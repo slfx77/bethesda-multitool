@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -89,10 +90,16 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
     private readonly GpuRingBuffer12 _ringBuffer;
     private readonly GpuDescriptorHeapAllocator12 _cbvSrvUavHeap;
     private readonly TerrainTextureResolver12 _textureResolver;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this owner to _retiredResources after the store; failed releases remain retryable.")]
     private readonly ShaderPipelineResources _pipelineResources;
     private readonly ID3D12PipelineState _colorPso;
     private readonly ID3D12PipelineState _mirrorPso;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Borrowed from _pipelineResources; the pipeline family owns and retires this PSO.")]
     private readonly ID3D12PipelineState _shadowPso;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this owner to _retiredResources, which retains and retries failed releases.")]
     private readonly GpuTerrainClipmapStore12 _store;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private readonly TerrainClipmapBandData _bandData = new();
@@ -109,6 +116,8 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
 
     // One world load (render thread).
     private bool _worldLoaded;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Unload disposes the reader; Dispose transfers it to _retiredResources for retryable cleanup.")]
     private BtdFile? _btd;
     private TerrainClipmapLayout? _layout;
     private TerrainClipmapTextureSets? _sets;
@@ -274,6 +283,8 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
     ///     Always false: the store has no hard byte cap (the near terrain's comes from its planned cell budget; the
     ///     grids' sets are fixed by their width), so no demand is ever unreachable (addendum B7).
     /// </summary>
+    [SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Keeps the renderer's instance memory-status contract; clipmap stores have no hard budget and always report false.")]
     public bool MemoryBudgetUnreachable => false;
 
     /// <summary>Whether a texture, list, staging region or ring still awaits retirement (the store's, B5.3).</summary>

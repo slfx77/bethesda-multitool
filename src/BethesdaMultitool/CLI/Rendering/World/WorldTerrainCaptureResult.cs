@@ -27,4 +27,12 @@ internal sealed record WorldTerrainCaptureResult(SpriteResult Image, int Terrain
     ///     receipt line (<see cref="DetailReceipt.Line" />); set by the command, null only before it is.
     /// </summary>
     internal ResolvedViewerDetail? Detail { get; init; }
+
+    /// <summary>
+    ///     Present only for <c>--view perspective</c> (FO76-GROUND-CLI design D6): the ground grids' figures. In that
+    ///     variant <see cref="TerrainCells" /> and <see cref="TerrainQuadrants" /> are 0 (no near cell is drawn) and
+    ///     <see cref="TextureCount" /> is 0, since the shared texture resolver exposes no resident count; its reads are
+    ///     in <see cref="TextureReads" />.
+    /// </summary>
+    internal WorldTerrainGridsCaptureResult? Grids { get; init; }
 }

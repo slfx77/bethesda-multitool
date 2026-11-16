@@ -15,6 +15,9 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.ObjectLod;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 using Slfx77.Multitool.Core.Lifetime;
 using Vortice.Mathematics;
 
@@ -27,6 +30,8 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting, unless --hour
 /// selects the viewer's Fallout 3 / New Vegas / Fallout 4 atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
 /// Water uses the viewer's orthographic export path; contextual weather and perspective refraction remain separate.
+/// CaptureGrids (FO76-GROUND-CLI) draws instead one perspective frame of Fallout 76's ground grids through the live
+/// frame's own entry points, in the same device, target, readback and retirement; no near terrain is drawn there.
 /// </remarks>
 internal sealed class WorldTerrainNativeCapture12 : IDisposable
 {
@@ -48,6 +53,9 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private WorldReferenceNativeCapture12? _references;
     [SuppressMessage("Usage", "CA2213", Justification = "Water retires after GPU fencing and before its borrowed texture resolver.")]
     private WorldWaterNativeCapture12? _water;
+    [SuppressMessage("Usage", "CA2213",
+        Justification = "Ground grids retire at stage 0 after GPU fencing, before their borrowed texture resolver.")]
+    private TerrainClipmapRenderer12? _clipmap;
     private RetiredResourceDisposal? _retirement;
     private bool _running;
     private bool _unfencedSubmission;
@@ -336,6 +344,318 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         }
     }
 
+    /// <summary>
+    ///     Draws ONE perspective frame of Fallout 76's ground grids (FO76-GROUND-CLI design D4) through the live
+    ///     frame's own entry points and returns detached pixels once the existing settlement gate
+    ///     (<see cref="StreamingQuiescence.IsQuiesced" /> over the grids' stats, with patches listed) has held for
+    ///     three frames and the drawn level-0 width is the width asked for. Shares <see cref="Capture" />'s
+    ///     gate, source ownership, two-minute deadline, retirement and readback; creates no near terrain, placed-object
+    ///     pipeline or water.
+    /// </summary>
+    /// <param name="cells">The selected square (no halo).</param>
+    /// <param name="game">Fallout 76; any other game is refused.</param>
+    /// <param name="landTextures">The source's LTEX records.</param>
+    /// <param name="textureSets">The source's TXST records.</param>
+    /// <param name="texturePlan">Immutable ordered texture mounts retained by the native resolver.</param>
+    /// <param name="imageSize">Square output size, 64 to 4,096 pixels.</param>
+    /// <param name="x">Requested west grid coordinate.</param>
+    /// <param name="y">Requested south grid coordinate.</param>
+    /// <param name="cellCount">Requested square side, 1 to 32 cells.</param>
+    /// <param name="imageSpace">Display-grade selection, resolved at the camera's target.</param>
+    /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission.</param>
+    /// <param name="token">Command cancellation, observed throughout preparation and the frame loop.</param>
+    /// <param name="btdPath">The world's loose terrain file (TerrainClipmapCaptureSources).</param>
+    /// <param name="lodSettings">The world's <c>.lod</c> grid.</param>
+    /// <param name="level0Width">The level-0 width asked for (GroundDetail.Level0Width of the resolved values).</param>
+    /// <param name="renderDistanceUnits">The draw distance R the far plane takes, world units.</param>
+    /// <returns>The pixels with the grids' figures (<see cref="WorldTerrainCaptureResult.Grids" />).</returns>
+    internal static WorldTerrainCaptureResult CaptureGrids(Dictionary<(int X, int Y), CellRecord> cells,
+        BethesdaGame game, IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
+        IReadOnlyDictionary<uint, TextureSetRecord> textureSets, AssetSourcePlan texturePlan, int imageSize, int x,
+        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, IDisposable? sourceLifetime,
+        CancellationToken token, string btdPath, ObjectLodSettings lodSettings, int level0Width,
+        float renderDistanceUnits)
+    {
+        var owner = new WorldTerrainNativeCapture12(sourceLifetime);
+        WorldTerrainCaptureResult? result = null;
+        Exception? failure = null;
+        try
+        {
+            lock (CaptureGate)
+            {
+                token.ThrowIfCancellationRequested();
+                if (_retained is { } previous)
+                {
+                    previous.VerifyAccess();
+                    if (previous._running)
+                    {
+                        throw new InvalidOperationException(CliText.Get("Cli_WorldTerrain_GridsActive"));
+                    }
+
+                    previous.Dispose();
+                }
+
+                _retained = owner;
+                owner._running = true;
+            }
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromMinutes(2));
+            result = owner.CaptureGridsCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y,
+                cellCount, imageSpace, deadline.Token, btdPath, lodSettings, level0Width, renderDistanceUnits);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+        finally
+        {
+            try
+            {
+                owner.Dispose();
+            }
+            catch (Exception exception)
+            {
+                failure = failure is null
+                    ? exception
+                    : new AggregateException(CliText.Get("Cli_WorldTerrain_GridsRetirementPending"), failure,
+                        exception);
+            }
+            finally
+            {
+                lock (CaptureGate)
+                {
+                    owner._running = false;
+                }
+            }
+        }
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        return result ?? throw new InvalidOperationException(CliText.Get("Cli_WorldTerrain_GridsNoPixels"));
+    }
+
+    /// <summary>
+    ///     Admits the square and finds its highest visible ground (the camera's height) before any native allocation,
+    ///     then creates the graphics, the texture resolver (as <see cref="CaptureCore" /> does), the grids' renderer at
+    ///     the width asked for and the target, and loads the world into the grids.
+    /// </summary>
+    private WorldTerrainCaptureResult CaptureGridsCore(Dictionary<(int X, int Y), CellRecord> cells,
+        BethesdaGame game, IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
+        IReadOnlyDictionary<uint, TextureSetRecord> textureSets, AssetSourcePlan texturePlan, int imageSize, int x,
+        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, CancellationToken token, string btdPath,
+        ObjectLodSettings lodSettings, int level0Width, float renderDistanceUnits)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        ArgumentNullException.ThrowIfNull(landTextures);
+        ArgumentNullException.ThrowIfNull(textureSets);
+        ArgumentNullException.ThrowIfNull(texturePlan);
+        ArgumentNullException.ThrowIfNull(imageSpace);
+        ArgumentException.ThrowIfNullOrEmpty(btdPath);
+        ArgumentOutOfRangeException.ThrowIfLessThan(imageSize, 64);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(imageSize, 4096);
+        ArgumentOutOfRangeException.ThrowIfLessThan(cellCount, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellCount, 32);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(renderDistanceUnits);
+        if (!float.IsFinite(renderDistanceUnits))
+        {
+            throw new ArgumentOutOfRangeException(nameof(renderDistanceUnits));
+        }
+
+        _ = TerrainClipmapMemoryPlan.CellsFromLevel0Width(level0Width);
+        if (game != BethesdaGame.Fallout76)
+        {
+            throw new NotSupportedException(CliText.Format("Cli_WorldTerrain_GridsGame", game));
+        }
+
+        token.ThrowIfCancellationRequested();
+        var gridSize = WorldTerrainCaptureGeometry.GridSizeForGame(game);
+        var sourceCells = new Dictionary<(int X, int Y), CellRecord>(cells);
+        var selected = new List<CellRecord>();
+        foreach (var (key, cell) in sourceCells)
+        {
+            token.ThrowIfCancellationRequested();
+            if (cell is null || cell.IsInterior || cell.GridX != key.X || cell.GridY != key.Y ||
+                key.X < x || key.Y < y || (long)key.X >= (long)x + cellCount || (long)key.Y >= (long)y + cellCount)
+            {
+                throw new InvalidDataException(CliText.Get("Cli_WorldTerrain_GridsSquare"));
+            }
+
+            WorldTerrainCaptureGeometry.ValidateCellGrid(cell, game);
+            selected.Add(cell);
+        }
+
+        // The camera's height: the largest visible native height of the square (design D3), the same extrema the
+        // orthographic capture's bounds take (IncludeBounds: every visible 129-grid vertex, strict BTD reads).
+        var visible = HeightmapRenderer.GetTerrainCells(selected, cancellationToken: token);
+        if (visible.Count == 0)
+        {
+            throw new InvalidOperationException(CliText.Get("Cli_WorldTerrain_GridsNoGround"));
+        }
+
+        var minimum = new Vector3(float.MaxValue);
+        var maximum = new Vector3(float.MinValue);
+        foreach (var (cell, decoded) in visible)
+        {
+            WorldTerrainCaptureGeometry.IncludeBounds(cell, decoded, gridSize, ref minimum, ref maximum, token);
+        }
+
+        var camera = TerrainClipmapCaptureCamera.Create(x, y, cellCount, maximum.Z);
+        var target = new Vector3(TerrainClipmapCaptureCamera.Target(x, y, cellCount), maximum.Z);
+        var display = imageSpace.Resolve(sourceCells, target);
+        token.ThrowIfCancellationRequested();
+        if (Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") == "0")
+        {
+            throw new NotSupportedException(CliText.Get("Cli_WorldTerrain_GridsHdrOff"));
+        }
+
+        _graphics = BethesdaSceneViewerGraphicsContext12.CreateIndependent();
+        _textures = new TerrainTextureResolver12(_graphics.Gpu, _graphics.Recorder, _graphics.DescriptorHeap,
+            _graphics.DeletionQueue, landTextures, textureSets, [], game, texturePlan);
+        _clipmap = new TerrainClipmapRenderer12(_graphics.Gpu, _graphics.Recorder, _graphics.RingBuffer,
+            _graphics.RootSignature, _graphics.DescriptorHeap, _graphics.DeletionQueue, _textures, level0Width);
+        _clipmap.SetDebugModes(true, true);
+        _clipmap.LoadWorld(btdPath, lodSettings);
+        if (!_clipmap.IsLoaded)
+        {
+            // The renderer logs its reason (a Starfield-style or unreadable file, an unusable .lod grid, too many
+            // texture slots, a failed bootstrap) and exposes no text: the log holds it. Never the near ground instead.
+            throw new InvalidOperationException(CliText.Format("Cli_WorldTerrain_GridsNotLoaded", btdPath));
+        }
+
+        _target = GpuOffscreenSceneTarget12.CreateRetained(_graphics.Gpu, imageSize, imageSize,
+            created => _target = created);
+        _target.TonemapSettings = display.Settings;
+        return RecordGrids(camera, target, level0Width, renderDistanceUnits, imageSize, cellCount, display, token);
+    }
+
+    /// <summary>
+    ///     Records the grids' frames in the live frame's order (WorldView3DControl.Frame.cs): Update at the eye, the
+    ///     far plane from the reach, the live pass's cut, the draw; reads back once the gate has held for three frames,
+    ///     then refuses a picture of another level-0 width.
+    /// </summary>
+    private WorldTerrainCaptureResult RecordGrids(CameraState camera, Vector3 target, int level0Width,
+        float renderDistanceUnits, int imageSize, int cellCount, WorldTerrainImageSpace display,
+        CancellationToken token)
+    {
+        var graphics = _graphics!;
+        var textures = _textures!;
+        var clipmap = _clipmap!;
+        var gpuTarget = _target!;
+        var eye = camera.Position;
+        var eyeXY = new Vector2(eye.X, eye.Y);
+        var started = Stopwatch.GetTimestamp();
+        var frames = 0;
+        var readyFrames = 0;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(90))
+            {
+                // Every term of the gate as the last frame left it, so a timeout says what it waited for.
+                var last = clipmap.LastStats;
+                throw new TimeoutException(CliText.Format("Cli_WorldTerrain_GridsTimeout",
+                    last.TerrainClipmapLevelsPending, level0Width, last.NewUploads, last.TerrainDemandIncomplete,
+                    last.TextureActiveResolves, last.TexturePendingResolves, last.TexturePendingUploads,
+                    last.TerrainDrawsTruncated, last.TerrainDraws, frames));
+            }
+
+            // As the orthographic loop: no earlier frame may still reference what this one rewrites.
+            graphics.WaitForGpuIdle();
+            bool captured;
+            using (var recording = graphics.BeginFrame())
+            {
+                var commands = graphics.Recorder.CommandList;
+                gpuTarget.Bind(commands, new Color4(0.04f, 0.045f, 0.055f, 1f));
+                BethesdaViewerFrameConstants12.Bind(commands, graphics.Recorder.FrameIndex, graphics.RingBuffer);
+                // The live frame's order: refill and choose the set, then the far plane takes the reach, then the
+                // live pass's own cut, then the draw (absolute world frame: render origin zero).
+                clipmap.Update(eyeXY);
+                camera.FarPlane = TerrainClipmapViewPolicy.PerspectiveFarPlane(renderDistanceUnits, eye.Z, CellSize,
+                    clipmap.Reach);
+                clipmap.PrepareLivePass(camera, TerrainClipmapCaptureCamera.Aspect, camera.FarPlane);
+                var viewProjection = TerrainClipmapCaptureCamera.ViewProjection(camera);
+                clipmap.Render(viewProjection, Vector3.Zero);
+                frames++;
+                token.ThrowIfCancellationRequested();
+                // The existing settlement gate over this frame's grids stats (after Update, PrepareLivePass and
+                // Render): no band copied, no level of the width asked for pending at the eye, the demand complete,
+                // no texture resolve or upload pending, no patch truncated; and the live pass listed patches.
+                // Three consecutive ready frames, as the placed-object capture waits.
+                captured = StreamingQuiescence.IsQuiesced(null, null, strict: true,
+                    terrainClipmap: clipmap.LastStats) && clipmap.LastStats.TerrainDraws > 0;
+                readyFrames = captured ? readyFrames + 1 : 0;
+                captured &= readyFrames >= 3;
+                if (captured)
+                {
+                    if (textures.AssetReceiptsTruncated)
+                    {
+                        throw new InvalidOperationException(CliText.Get("Cli_WorldTerrain_GridsEvidenceTruncated"));
+                    }
+
+                    gpuTarget.RecordReadback(graphics.Recorder);
+                }
+                else
+                {
+                    gpuTarget.FinishFrameWithoutReadback(commands);
+                }
+
+                var submission = recording.Submit();
+                if (!submission.Succeeded)
+                {
+                    _unfencedSubmission = submission.CommandListMayHaveReachedQueue;
+                    if (_unfencedSubmission)
+                    {
+                        graphics.TerminalizeDeviceAfterUnfencedSubmission();
+                    }
+
+                    submission.ThrowIfFailed();
+                }
+            }
+
+            if (captured)
+            {
+                graphics.WaitForGpuIdle();
+                token.ThrowIfCancellationRequested();
+                var pixels = gpuTarget.ReadbackToBytes();
+                // Never the fallback's picture as the width asked for (design D5).
+                if (clipmap.Level0Width != level0Width)
+                {
+                    throw new InvalidOperationException(CliText.Format("Cli_WorldTerrain_GridsWidth",
+                        clipmap.Level0Width, level0Width));
+                }
+
+                for (var offset = 0; offset < pixels.Length; offset += 4)
+                {
+                    (pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
+                }
+
+                var extent = cellCount * CellSize;
+                var image = new SpriteResult
+                {
+                    Pixels = pixels,
+                    Width = imageSize,
+                    Height = imageSize,
+                    BoundsWidth = extent,
+                    BoundsHeight = extent,
+                    HasTexture = true
+                };
+                var grids = new WorldTerrainGridsCaptureResult(clipmap.Level0Width, clipmap.DrawnLevelCount,
+                    clipmap.LastLiveCut, clipmap.LastFarPlane, clipmap.Reach, eye, target, frames);
+                return new WorldTerrainCaptureResult(image, 0, 0, 0, textures.AssetReadReceipts.ToArray(),
+                    graphics.IsSoftwareAdapter, display)
+                {
+                    Grids = grids
+                };
+            }
+
+            token.WaitHandle.WaitOne(10);
+        }
+    }
+
     /// <summary>Rejects a thread change before touching native state or retrying retirement.</summary>
     private void VerifyAccess()
     {
@@ -364,6 +684,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             _retirement.Add(_terrain, "native terrain renderer and CPU builders");
             _retirement.Add(_references, "native placed-object pipeline");
             _retirement.Add(_water, "native CELL-water renderer");
+            _retirement.Add(_clipmap, "native terrain grids renderer");
             _retirement.Add(_target, "native terrain offscreen target");
             _retirement.Add(_textures, "native terrain texture sources", 1);
             _retirement.Add(_graphics, "native terrain graphics", 2);
