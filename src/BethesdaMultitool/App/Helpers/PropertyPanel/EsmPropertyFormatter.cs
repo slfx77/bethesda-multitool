@@ -25,16 +25,6 @@ namespace BethesdaMultitool;
 internal static class EsmPropertyFormatter
 {
     /// <summary>
-    ///     Known property names that represent FormID references but don't end with "FormId".
-    /// </summary>
-    internal static readonly HashSet<string> KnownFormIdFields = new(StringComparer.Ordinal)
-    {
-        "Race", "Class", "VoiceType", "DefaultHair", "Script",
-        "CombatStyle", "DeathItem", "Template", "BaseSpell",
-        "Hair", "Eyes", "HeadPart", "AttackRace"
-    };
-
-    /// <summary>
     ///     Property names to rename for display (e.g., "EyesFormId" -> "Eyes").
     /// </summary>
     internal static readonly Dictionary<string, string> PropertyDisplayNames = new(StringComparer.Ordinal)
@@ -315,8 +305,7 @@ internal static class EsmPropertyFormatter
 
         // Handle FormID reference fields - unified format per matrix:
         // Full Name (Editor ID) [Form ID] | Editor ID [Form ID] | Full Name [Form ID] | Form ID
-        if ((propertyType == typeof(uint) || propertyType == typeof(uint?)) &&
-            (name.EndsWith("FormId", StringComparison.Ordinal) || KnownFormIdFields.Contains(name)))
+        if (ReflectedReferenceFieldRule.IsReferenceField(name, propertyType))
         {
             var formId = value is uint u ? u : ((uint?)value).GetValueOrDefault();
             if (formId == 0)
@@ -460,11 +449,18 @@ internal static class EsmPropertyFormatter
 
             // References (other FormID fields)
             _ when name.EndsWith("FormId", StringComparison.Ordinal) => "References",
-            _ when KnownFormIdFields.Contains(name) => "References",
+            _ when ReflectedReferenceFieldRule.LegacyNames.Contains(name) => "References",
             _ when name.EndsWith("Sound", StringComparison.Ordinal) => "References",
 
             _ => "General"
         };
+    }
+
+    /// <summary>A reference row keeps its named category; one bound for General goes to References.</summary>
+    private static string ReferenceCategory(string propertyName)
+    {
+        var category = CategorizeProperty(propertyName);
+        return category == "General" ? "References" : category;
     }
 
     /// <summary>
@@ -585,10 +581,7 @@ internal static class EsmPropertyFormatter
         }
 
         // Check if this is a FormID reference field that should use column layout
-        var isFormIdField = (prop.PropertyType == typeof(uint) || prop.PropertyType == typeof(uint?)) &&
-                            (prop.Name.EndsWith("FormId", StringComparison.Ordinal) ||
-                             KnownFormIdFields.Contains(prop.Name)) &&
-                            prop.Name != "FormId";
+        var isFormIdField = ReflectedReferenceFieldRule.IsReferenceField(prop.Name, prop.PropertyType);
 
         if (isFormIdField && value is uint formIdVal && formIdVal != 0)
         {
@@ -599,7 +592,7 @@ internal static class EsmPropertyFormatter
             {
                 Name = displayName,
                 Value = FormatFormIdReference(formIdVal, editorId, fullName),
-                Category = CategorizeProperty(prop.Name),
+                Category = ReferenceCategory(prop.Name),
                 LinkedFormId = formIdVal
             });
             return true;

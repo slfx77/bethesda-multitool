@@ -302,9 +302,8 @@ internal static class EsmItemPropertyBuilder
 
                     // Resolve FormID-like fields in sub-items
                     if (val is uint fid && fid != 0 &&
-                        (prop.Name.EndsWith("FormId", StringComparison.Ordinal) ||
-                         prop.Name == "FormId" ||
-                         EsmPropertyFormatter.KnownFormIdFields.Contains(prop.Name)))
+                        (prop.Name == "FormId" ||
+                         ReflectedReferenceFieldRule.IsReferenceField(prop.Name, prop.PropertyType)))
                     {
                         var dispName = resolver?.GetDisplayName(fid);
                         var edId = resolver?.GetEditorId(fid);
