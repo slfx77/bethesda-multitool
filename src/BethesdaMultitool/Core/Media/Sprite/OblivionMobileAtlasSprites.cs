@@ -163,6 +163,94 @@ internal static class OblivionMobileAtlasSprites
     }
 
     /// <summary>
+    ///     The game's sprite lookup (docs/formats/reference/travels-mobile.md, "Oblivion mobile: actor templates"):
+    ///     entries in file order, an entry whose resolved name is <c>/4.png</c> skipped as <see cref="Cut" /> skips it, then
+    ///     the first sprite whose id matches. A whole-image entry takes the cut's id rule (the stored id unless absent or 0,
+    ///     then the entry's default id).
+    /// </summary>
+    /// <param name="atlas">The parsed atlas.</param>
+    /// <param name="id">The sprite id.</param>
+    /// <returns>The sprite's place, or null when no entry matches or the first match is a whole-image entry.</returns>
+    public static OblivionMobileSpriteLocation? FindSprite(OblivionMobileAtlas atlas, byte id)
+    {
+        ArgumentNullException.ThrowIfNull(atlas);
+
+        for (var index = 0; index < atlas.Sheets.Count; index++)
+        {
+            var entry = atlas.Sheets[index];
+            var name = entry.Path.StartsWith('/') ? entry.Path : atlas.Prefix + entry.Path;
+            if (string.Equals(name, SkippedImageName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (entry.IsWholeImage)
+            {
+                var wholeId = entry.ImageAttributes.Id is { } stored && stored != 0 ? stored : entry.DefaultId;
+                if (wholeId == id)
+                {
+                    return null;
+                }
+
+                continue;
+            }
+
+            for (var ordinal = 0; ordinal < entry.Sprites.Count; ordinal++)
+            {
+                if (entry.Sprites[ordinal].Id == id)
+                {
+                    return new OblivionMobileSpriteLocation(index, ordinal, entry, entry.Sprites[ordinal]);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Cuts the FIRST frame of each id in <paramref name="ids" />, in the same order, each through its own entry's
+    ///     palette pairs, decoding each sheet once for the whole call. An element is null when
+    ///     <see cref="FindSprite" /> gives null or the sprite has no first frame of a nonzero width and height (the cut
+    ///     skips such frames). Bounded: one frame per id, each at most 255 x 255 pixels (a frame's width and height are
+    ///     bytes); a sheet's own PNG decode is not bounded here.
+    /// </summary>
+    /// <param name="atlas">The parsed atlas.</param>
+    /// <param name="ids">The sprite ids.</param>
+    /// <param name="readResource">The sheet reader, as for <see cref="Cut" />.</param>
+    /// <returns>One element per id.</returns>
+    /// <exception cref="FileNotFoundException">A needed entry's sheet is not in the source.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     A needed entry's sheet is not a PNG. A sheet that is a PNG but fails to decode raises the PNG decoder's own
+    ///     exception.
+    /// </exception>
+    public static IReadOnlyList<OblivionMobileFirstFrame?> CutFirstFrames(
+        OblivionMobileAtlas atlas, IReadOnlyList<byte> ids, Func<string, byte[]?> readResource)
+    {
+        ArgumentNullException.ThrowIfNull(atlas);
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(readResource);
+
+        var sheets = new Dictionary<string, (DecodedTexture Texture, bool Recolored)>(StringComparer.Ordinal);
+        var frames = new OblivionMobileFirstFrame?[ids.Count];
+        for (var i = 0; i < ids.Count; i++)
+        {
+            if (FindSprite(atlas, ids[i]) is not { HasFirstFrame: true } location)
+            {
+                continue;
+            }
+
+            var entry = location.Entry;
+            var frame = location.Sprite.Frames[0];
+            var name = entry.Path.StartsWith('/') ? entry.Path : atlas.Prefix + entry.Path;
+            var (sheet, recolored) = LoadSheet(atlas, location.EntryIndex, entry, name, readResource, sheets);
+            frames[i] = new OblivionMobileFirstFrame(location, frame, CutFrame(sheet, frame),
+                SheetSource(entry, recolored));
+        }
+
+        return frames;
+    }
+
+    /// <summary>
     ///     Reads and decodes an entry's sheet through the entry's palette pairs once per
     ///     <see cref="OblivionMobileAtlasSheet.ImageKey" /> (never by path alone: one atlas lists a PNG with and without
     ///     pairs), and says whether the pairs changed it.
@@ -311,3 +399,33 @@ internal sealed record OblivionMobileCutFrame(
     int OffsetY,
     string PaletteSource,
     string Detail);
+
+/// <summary>Where a sprite sits in an atlas (<see cref="OblivionMobileAtlasSprites.FindSprite" />).</summary>
+/// <param name="EntryIndex">The image entry's index, in file order.</param>
+/// <param name="Ordinal">The sprite's ordinal in its entry.</param>
+/// <param name="Entry">The entry.</param>
+/// <param name="Sprite">The sprite.</param>
+internal sealed record OblivionMobileSpriteLocation(
+    int EntryIndex,
+    int Ordinal,
+    OblivionMobileAtlasSheet Entry,
+    OblivionMobileSprite Sprite)
+{
+    /// <summary>The label <see cref="OblivionMobileAtlasSprites.Cut" /> gives this sprite's first frame: <c>eKK_sSSS_idIII_f00</c>.</summary>
+    public string FirstFrameLabel =>
+        string.Create(CultureInfo.InvariantCulture, $"e{EntryIndex:D2}_s{Ordinal:D3}_id{Sprite.Id:D3}_f00");
+
+    /// <summary>Whether the sprite has a first frame of a nonzero width and height, which the cut gives a frame.</summary>
+    public bool HasFirstFrame => Sprite.Frames.Count > 0 && Sprite.Frames[0].Width > 0 && Sprite.Frames[0].Height > 0;
+}
+
+/// <summary>A sprite's first frame, cut (<see cref="OblivionMobileAtlasSprites.CutFirstFrames" />).</summary>
+/// <param name="Location">Where the sprite sits.</param>
+/// <param name="Frame">The stored frame.</param>
+/// <param name="Texture">Its RGBA, mirrored as the game mirrors it.</param>
+/// <param name="PaletteSource">The sheet and whether its entry's pairs recolored it.</param>
+internal sealed record OblivionMobileFirstFrame(
+    OblivionMobileSpriteLocation Location,
+    OblivionMobileFrame Frame,
+    DecodedTexture Texture,
+    string PaletteSource);

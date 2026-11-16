@@ -3,6 +3,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
+using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
@@ -10,7 +11,7 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     Synthesizes browsable records from an Oblivion mobile (2006, J2ME, Vir2L) install — the
 ///     MIDlet JAR itself, or the directory it was unpacked into, reached through the mounted
-///     <see cref="IGameFileSystem" />. Four families over the three reserved
+///     <see cref="IGameFileSystem" />. Five families over the three reserved
 ///     <see cref="ClassicFormIdScheme" /> domains <c>0x4C-0x4E</c>:
 ///     <list type="table">
 ///         <item>
@@ -38,9 +39,18 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///                 China 2007-9-10 build.
 ///             </description>
 ///         </item>
+///         <item>
+///             <term><c>OMAC</c> (0x4E, index bit 23 set)</term>
+///             <description>
+///                 one per actor template of <c>startup.scr</c>: 20 in the English and China 2007-9-20 builds, 23 in
+///                 the China 2007-9-10 build, with the SPAWNs that name it and the frames its four standing facings and
+///                 its shadow are drawn from (docs/formats/reference/travels-mobile.md, "Oblivion mobile: actor
+///                 templates").
+///             </description>
+///         </item>
 ///     </list>
 ///     <para>
-///         <b>Why maps and atlases share a domain.</b> Four families, three domains: geometry is the
+///         <b>Why maps and atlases share a domain.</b> Five families, three domains: geometry is the
 ///         pair that browses together, because an <c>OMAP</c> names the <c>OATL</c> it draws with
 ///         and every tile id it uses resolves there, so <c>show</c> walks map to atlas without
 ///         crossing a domain. Scripts take their own domain (their identity is a whole file name,
@@ -85,7 +95,10 @@ internal static class OblivionMobileRecordSource
     /// <summary>Domain byte for <c>OMSC</c> script records.</summary>
     public const byte ScriptDomain = 0x4D;
 
-    /// <summary>Domain byte for <c>OMTX</c> lang-string records.</summary>
+    /// <summary>
+    ///     Domain byte for <c>OMTX</c> lang-string records and, with index bit 23 set, <c>OMAC</c> actor templates (the
+    ///     retail OMTX maximum index is 12,862, far below the bit; a collision is refused by <see cref="Populate" />).
+    /// </summary>
     public const byte TextDomain = 0x4E;
 
     /// <summary>First reserved domain byte for Oblivion mobile records.</summary>
@@ -109,6 +122,20 @@ internal static class OblivionMobileRecordSource
     /// </summary>
     public const string TextRecordType = "OMTX";
 
+    /// <summary>The record signature used for one actor template of <c>startup.scr</c>.</summary>
+    public const string ActorTemplateRecordType = "OMAC";
+
+    /// <summary>The <c>Atlas</c> field of a template whose sprite set the install holds.</summary>
+    public const string AtlasPresent = "in this install";
+
+    /// <summary>
+    ///     The <c>Atlas</c> field of a template whose sprite set the install does not hold (the China 2007-9-10 build's
+    ///     template 5, <c>/oh_npc.cml</c>; Read in that build: its atlas loader fails and the game stops at its error
+    ///     screen).
+    /// </summary>
+    public const string AtlasMissing =
+        "not in this install: the game cannot spawn this template (its atlas loader fails and the game stops at its error screen)";
+
     /// <summary>
     ///     Placeholder for a map no script draws (<c>l01_r.jtm</c> alone in the English and China 2007-9-20 builds;
     ///     none in the China 2007-9-10 build).
@@ -127,6 +154,9 @@ internal static class OblivionMobileRecordSource
     /// <summary>Set in an <c>OATL</c> index so an atlas never collides with a map sharing its stem.</summary>
     private const uint AtlasFamilyBit = 1u << GeometryHashBits;
 
+    /// <summary>Set in an <c>OMAC</c> index so that a template never meets an <c>OMTX</c> record in <see cref="TextDomain" />.</summary>
+    private const uint TemplateFamilyBit = 1u << 23;
+
     /// <summary>PNG signature (8) + length (4) + "IHDR" (4) + width (4) + height (4).</summary>
     private const int PngDimensionsLength = 24;
 
@@ -138,6 +168,41 @@ internal static class OblivionMobileRecordSource
 
     /// <summary>The two scripts nothing LOADSCRs — where the overlay walk starts.</summary>
     private static readonly string[] RootScripts = ["startup.scr", "l01_1.scr"];
+
+    /// <summary>
+    ///     The template keys a record names, with their audited names (key 0 is the row, key 1 the sprite set; keys 12 and
+    ///     16 are not read).
+    /// </summary>
+    private static readonly (byte Key, string Name)[] TemplateKeys =
+    [
+        (2, "Level"),
+        (3, "Strength"),
+        (4, "Intelligence"),
+        (5, "Willpower"),
+        (6, "Agility"),
+        (7, "Speed"),
+        (8, "Endurance"),
+        (9, "Personality"),
+        (10, "Weapon"),
+        (11, "Armor"),
+        (12, "Key12"),
+        (13, "Team"),
+        (14, "DetectionRange"),
+        (15, "AttackRange"),
+        (16, "Key16"),
+        (17, "GrowthProfile"),
+        (18, "CombatStyle"),
+        (19, "Spell"),
+        (20, "AttackInterval")
+    ];
+
+    /// <summary>The template keys that name a row of another table of <c>startup.scr</c>: weapon, armor and spell.</summary>
+    private static readonly Dictionary<byte, OblivionMobileBlockKind> TemplateItemKinds = new()
+    {
+        [10] = OblivionMobileBlockKind.Weapon,
+        [11] = OblivionMobileBlockKind.Armor,
+        [19] = OblivionMobileBlockKind.Spell
+    };
 
 
     /// <summary>
@@ -176,6 +241,7 @@ internal static class OblivionMobileRecordSource
         built.AddRange(BuildTileMapRecords(maps, atlases, scripts));
         built.AddRange(BuildAtlasRecords(install, assets, atlases, scripts));
         built.AddRange(BuildScriptRecords(scripts, langs));
+        built.AddRange(BuildActorTemplateRecords(scripts, atlases, langs));
         built.AddRange(BuildTextRecords(langs));
 
         var seen = new Dictionary<uint, string>();
@@ -739,6 +805,239 @@ internal static class OblivionMobileRecordSource
         }
 
         return inForce;
+    }
+
+    /// <summary>
+    ///     One <c>OMAC</c> record per actor template of <c>startup.scr</c> (<see cref="OblivionMobileActorTemplates.Read" />),
+    ///     with its stats, the SPAWNs of every script that name it and the first-frame labels its four standing facings and
+    ///     its shadow are drawn from (<see cref="OblivionMobileAtlasSprites.FindSprite" />); no sheet is decoded here. An
+    ///     install without <c>startup.scr</c> has none.
+    /// </summary>
+    private static IEnumerable<GenericEsmRecord> BuildActorTemplateRecords(
+        List<(string Name, int Size, OblivionMobileScript Script)> scripts,
+        List<(string Name, OblivionMobileAtlas Atlas)> atlases,
+        List<OblivionMobileLang> langs)
+    {
+        OblivionMobileScript? startup = null;
+        foreach (var (name, _, script) in scripts)
+        {
+            if (string.Equals(name, OblivionMobileActorTemplates.StartupScript, StringComparison.OrdinalIgnoreCase))
+            {
+                startup = script;
+                break;
+            }
+        }
+
+        if (startup is null)
+        {
+            yield break;
+        }
+
+        var parsed = scripts.Select(static entry => entry.Script).ToList();
+        var spawns = OblivionMobileActorTemplates.Spawns(parsed);
+        var writers = OblivionMobileActorTemplates.BlockStringWriters(parsed);
+        var atlasByName = atlases.ToDictionary(a => a.Name, a => a.Atlas, StringComparer.OrdinalIgnoreCase);
+        var text = TextLookup(scripts, langs);
+        foreach (var template in OblivionMobileActorTemplates.Read(startup))
+        {
+            yield return BuildActorTemplateRecord(template, startup, spawns, writers, atlasByName, text);
+        }
+    }
+
+    private static GenericEsmRecord BuildActorTemplateRecord(
+        OblivionMobileActorTemplate template,
+        OblivionMobileScript startup,
+        IReadOnlyList<OblivionMobileTemplateSpawn> spawns,
+        IReadOnlyList<string> writers,
+        Dictionary<string, OblivionMobileAtlas> atlasByName,
+        Func<string, int, string?> text)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        OblivionMobileAtlas? atlas = null;
+        string atlasText;
+        string? noPicture = null;
+        if (template.SpriteSet is not { } spriteSet)
+        {
+            atlasText = template.SpriteSetText;
+            noPicture = "no picture: " + template.SpriteSetText;
+        }
+        else if (atlasByName.TryGetValue(FileNameOf(spriteSet), out var found))
+        {
+            atlas = found;
+            atlasText = AtlasPresent;
+        }
+        else
+        {
+            atlasText = AtlasMissing;
+            noPicture = "no picture: the install holds no " + spriteSet;
+        }
+
+        object stringIndex = template.StringIndex.HasValue ? template.StringIndex.Value : "(none)";
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Row"] = (int)template.Row,
+            ["SpriteSet"] = template.SpriteSet ?? "(none)",
+            ["StringIndex"] = stringIndex,
+            ["SpriteSetFrom"] = template.SpriteSetFromKey1 ? "key 1" : "string index 0 (the row names no key 1)",
+            ["Atlas"] = atlasText
+        };
+
+        foreach (var (key, name) in TemplateKeys)
+        {
+            if (!template.Names(key))
+            {
+                continue;
+            }
+
+            var value = template.Value(key);
+            fields[name] = TemplateItemKinds.TryGetValue(key, out var kind)
+                ? ItemText(startup, kind, value, text)
+                : (object)value;
+        }
+
+        var mine = spawns.Where(spawn => spawn.Template == template.Row).ToList();
+        fields["Spawns"] = mine.Count;
+        fields["SpawnsOutsideSlot0"] = mine.Count(static spawn => spawn.Slot != 0);
+        fields["SpawnNames"] = SpawnNames(mine, text);
+        if (writers.Count > 0)
+        {
+            fields["BlockStringWriters"] = string.Join(", ", writers);
+        }
+
+        fields["SpawnFacing"] = (int)OblivionMobileActorPicture.SpawnFacing;
+        AddFacingFields(fields, atlas, noPicture);
+
+        return new GenericEsmRecord
+        {
+            FormId = ClassicFormIdScheme.Compose(TextDomain, TemplateFamilyBit | template.Row),
+            RecordType = ActorTemplateRecordType,
+            EditorId = ClassicRecordNaming.ToEditorId(string.Create(culture, $"Template{template.Row:D2}")),
+            FullName = template.SpriteSet is null ? null : StemOf(FileNameOf(template.SpriteSet)),
+            Fields = fields
+        };
+    }
+
+    /// <summary>
+    ///     The text a script's lang id shows: the base table first, then the overlay in force for that script (none in the
+    ///     China 2007-9-10 build), the lookup the <c>OMSC</c> records use.
+    /// </summary>
+    private static Func<string, int, string?> TextLookup(
+        List<(string Name, int Size, OblivionMobileScript Script)> scripts, List<OblivionMobileLang> langs)
+    {
+        var overlays = ResolveOverlays(scripts);
+        var byIndex = langs.ToDictionary(t => t.Index);
+        byIndex.TryGetValue(0, out var baseTable);
+        var singleTable = baseTable is { LookupByPosition: true };
+        return (script, id) =>
+        {
+            int? inForce = null;
+            if (!singleTable)
+            {
+                overlays.TryGetValue(script, out inForce);
+            }
+
+            var overlay = inForce is { } index && byIndex.TryGetValue(index, out var table) ? table : null;
+            return baseTable?.Find(id) ?? overlay?.Find(id);
+        };
+    }
+
+    /// <summary>
+    ///     A template key that names a row of another table of <c>startup.scr</c>: "0 (none)", or the row and its name
+    ///     (the table's key 1 through the text lookup), or the row alone when it has no name.
+    /// </summary>
+    private static string ItemText(
+        OblivionMobileScript startup, OblivionMobileBlockKind kind, int row, Func<string, int, string?> text)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (row == 0)
+        {
+            return "0 (none)";
+        }
+
+        var block = startup.Blocks.LastOrDefault(candidate =>
+            candidate.Kind == kind && OblivionMobileActorTemplates.RowOf(candidate) == row);
+        var field = block?.Fields.LastOrDefault(static candidate => candidate.Key == 1);
+        string? name = null;
+        if (field is { ValueKind: OblivionMobileValueKind.LangId, LangId: { } id })
+        {
+            name = text(startup.Name, id);
+        }
+        else if (field is { ValueKind: OblivionMobileValueKind.InlineText })
+        {
+            name = field.Text;
+        }
+
+        return name is null ? row.ToString(culture) : string.Create(culture, $"{row} ({name})");
+    }
+
+    /// <summary>The distinct names the SPAWNs give, in order, each resolved in its own script; "(none)" without one.</summary>
+    private static string SpawnNames(List<OblivionMobileTemplateSpawn> spawns, Func<string, int, string?> text)
+    {
+        var names = new List<string>();
+        foreach (var spawn in spawns)
+        {
+            var name = spawn.Name.Kind switch
+            {
+                OblivionMobileOperandKind.LangId => text(spawn.Script, spawn.Name.Value)
+                                                    ?? string.Create(CultureInfo.InvariantCulture,
+                                                        $"lang {spawn.Name.Value} (unresolved)"),
+                OblivionMobileOperandKind.InlineText => spawn.Name.Text,
+                _ => null
+            };
+            if (name is not null && !names.Contains(name, StringComparer.Ordinal))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names.Count == 0 ? "(none)" : string.Join("; ", names);
+    }
+
+    /// <summary>
+    ///     The first-frame label of each standing facing (sprites 1 to 4) and of the shadow (sprite 200), with
+    ///     " (stored mirrored)" on a mirrored frame and "no sprite N" for a missing one, and the mirrored facings; or the
+    ///     reason there is no picture.
+    /// </summary>
+    private static void AddFacingFields(Dictionary<string, object?> fields, OblivionMobileAtlas? atlas, string? noPicture)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var mirrored = new List<string>();
+        for (var facing = 1; facing <= OblivionMobileActorPicture.FacingCount; facing++)
+        {
+            var key = string.Create(culture, $"Facing{facing}");
+            if (atlas is null)
+            {
+                fields[key] = noPicture;
+                continue;
+            }
+
+            var location = OblivionMobileAtlasSprites.FindSprite(atlas, (byte)facing);
+            if (location is not { HasFirstFrame: true })
+            {
+                fields[key] = string.Create(culture, $"no sprite {facing}");
+                continue;
+            }
+
+            var stored = location.Sprite.Frames[0].Mirror;
+            fields[key] = stored ? location.FirstFrameLabel + " (stored mirrored)" : location.FirstFrameLabel;
+            if (stored)
+            {
+                mirrored.Add(facing.ToString(culture));
+            }
+        }
+
+        if (atlas is null)
+        {
+            fields["Shadow"] = noPicture;
+            return;
+        }
+
+        var shadow = OblivionMobileAtlasSprites.FindSprite(atlas, OblivionMobileActorPicture.ShadowSpriteId);
+        fields["Shadow"] = shadow is { HasFirstFrame: true } ? shadow.FirstFrameLabel : "no sprite 200";
+        if (mirrored.Count > 0)
+        {
+            fields["MirroredFacings"] = string.Join(", ", mirrored);
+        }
     }
 
     private static IEnumerable<GenericEsmRecord> BuildTextRecords(List<OblivionMobileLang> langs)

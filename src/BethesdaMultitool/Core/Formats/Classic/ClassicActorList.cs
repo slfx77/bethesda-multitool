@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
@@ -24,7 +25,16 @@ internal sealed record ClassicActor(
     string Name,
     string EditorId,
     string Kind,
-    IReadOnlyList<ClassicActorStat> Stats);
+    IReadOnlyList<ClassicActorStat> Stats)
+{
+    /// <summary>The picture a view may draw for the actor, or null when the source links no art to it.</summary>
+    public ClassicActorPicture? Picture { get; init; }
+}
+
+/// <summary>The art of a classic actor that a view draws from the install it was read from.</summary>
+/// <param name="Game">The game whose drawing applies: <c>OblivionMobile</c> (<see cref="OblivionMobileActorListBuilder" />).</param>
+/// <param name="Atlas">The sprite set, as the record names it.</param>
+internal sealed record ClassicActorPicture(string Game, string Atlas);
 
 /// <summary>A game's actors, ready for a list view.</summary>
 /// <param name="GameName">Label for the list.</param>
@@ -129,5 +139,30 @@ internal static class TravelsActorListBuilder
         return value is IFormattable formattable
             ? formattable.ToString(null, CultureInfo.InvariantCulture)
             : value.ToString() ?? string.Empty;
+    }
+}
+
+/// <summary>
+///     Which classic games list actors, and from which records: the one dispatch the Actors tab uses, kept here so that
+///     it is tested.
+/// </summary>
+internal static class ClassicActorLists
+{
+    /// <summary>The actor list of a classic game's records, or null when the game has no actor table.</summary>
+    /// <param name="game">The game.</param>
+    /// <param name="records">The game's synthesized records.</param>
+    /// <returns>The list, or null.</returns>
+    public static ClassicActorList? For(BethesdaGame game, IEnumerable<GenericEsmRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        return game switch
+        {
+            BethesdaGame.Stormhold => TravelsActorListBuilder.Build(records,
+                StormholdRecordSource.SignaturePrefix + TravelsRecordSynthesizer.MonsterCode, game.ToString()),
+            BethesdaGame.Dawnstar => TravelsActorListBuilder.Build(records,
+                DawnstarRecordSource.SignaturePrefix + TravelsRecordSynthesizer.MonsterCode, game.ToString()),
+            BethesdaGame.OblivionMobile => OblivionMobileActorListBuilder.Build(records, game.ToString()),
+            _ => null
+        };
     }
 }
