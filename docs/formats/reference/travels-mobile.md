@@ -244,27 +244,74 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
 - Frame: +X east, +Y up, +Z south; cell (x, y) spans X 144 x to 144 (x + 1) and Z 144 y to 144 (y + 1). ⚠ No column
   flip (Arena's column 0 is its east edge; these games' x 0 is the west). The layout map and every scene share one
   world mapping (144 units a cell), so a focus carries between the 2D and the 3D view; a map's model stands at its
-  layout offset.
+  layout offset, a map beyond its passages where the game's step enters it (below; across a hub edge that is 8 cells
+  from where the layout map draws it, so a focus there lands 8 cells off).
 - DERIVED: 144 units a cell (the face two cells ahead spans eight 18-pixel columns); the wall height is the opaque
   rows of that face's tile on the install's own sheet (Dawnstar 138, Stormhold 140); the eye where the faces two and
-  three cells ahead would meet (Dawnstar 107.3, Stormhold 112). ASSUMED: 2 m a cell.
-- Walls: Dawnstar `wallsi.png` x 0-35 (the town `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 or 8
-  times across a face (approximate: the game repeats its front tiles differently at each distance); unlit,
+  three cells ahead would meet (Dawnstar 107.3, Stormhold 112); the horizon row, the wall's first row plus the wall
+  height less the eye height (Dawnstar 38.667, Stormhold 36, of 156: the upper quarter). ASSUMED: 2 m a cell.
+- Walls: Dawnstar `wallsi.png` x 0-35 (the town `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4
+  times across a face in both games (`15f240509`; DERIVED, rule bmt.travels.wall-repeat/1, approximate). The games
+  draw no one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws
+  one 18-pixel strip a distance (four strips of `newwallsnok.png`); Dawnstar draws its 36-pixel tile one half a
+  column one and two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four
+  cells ahead. 4 is the count of columns both fill four cells ahead, not the picture the game shows there; before
+  `15f240509` Stormhold's strip repeated 8 times, the count two cells ahead, which drew tall thin bricks. Unlit,
   point-sampled, transparent pixels kept. A person's cell (32) and the special cell (8) are floor; people block the
   walk.
-- ⚠ Past a map edge: rock beyond (or no neighbor) is a wall; an open cell beyond is a CLOSING FACE showing the
-  background rows behind a face two cells ahead, not the next map; Dawnstar's gate stands ON the map edge, one cell
-  nearer than the game draws it.
-- Floor and ceiling: DERIVED flat colors (recipe bmt.travels.background-beside-reference-face/1: the mean of the floor
-  picture's rows above and below the face two cells ahead, down to row 155), in `scene.terrain` and `scene.ceilings`,
-  both drawn, each with a switch.
+- ⚠ Past a map edge: rock beyond (or no neighbor) is a wall. Beyond a passage the 3D view shows the next map
+  (`15f240509`, `TravelsSceneNeighbors`), flush where the game's step across that edge enters it, in its own art and
+  with its own cards; neither map draws a closing face there. ⚠ At a hub edge that is 8 cells nearer than the layout
+  map puts it (the layout keeps the hub's 8-cell margin, the step crosses none), so around the hub two dungeons on
+  neighboring edges overlap 8 x 8 cells at their corners. Measured over the 36 grids of each game
+  (TRAVELS-3D/d6/hub_corner_overlap.py, its output hub-corner-overlap-out.txt): in Stormhold's camp scene no cell is
+  open in both maps of a corner; in Dawnstar's town scene three corners hold open cells of both maps, and two cells
+  are open in both (map 20's (30, 3) and (30, 4), which are map 11's (3, 30) and (3, 31)). Only the maps directly
+  beyond the shown map's passages are shown (the game's view reads at most 4 cells past an edge and its in-game map
+  8); their own far passages keep what the edge rule gives them there: a CLOSING FACE showing the background rows
+  behind a face two cells ahead, or a gate where Dawnstar's rule gives one (the town's passages, and a dungeon's
+  passage into the town such as map 2's south edge). ⚠ This is the neighbor MAP, not the game's picture across an
+  edge, which classic screen export draws (Dawnstar continues into the neighbor's cells, Stormhold repeats the
+  neighbor's border cell). Dawnstar's gate stands ON the map edge, one cell nearer than the game draws it; its
+  transparent pixels, if any, show the next map. The world view loads such models under keys like
+  `travels/dungeon/2/open/5/0`; a model export is one map alone, its closing faces kept. No neighbor in 3D was compared
+  with a game: the placement is this app's presentation of the step.
+- Floor and ceiling (`15f240509`): DERIVED tiles, one a cell (recipe bmt.travels.background-unprojected/1), not the
+  game's floor. The games have no floor or ceiling picture: they draw one background picture (`floor3.png`;
+  Dawnstar's dungeons `floorIce.png`) that never moves. With a lens of 288 pixels a cell from the back edge of the
+  player's cell, each of a tile's 108 rows takes the background row that lies 2 to 3 cells ahead at its depth
+  (Stormhold: floor rows 110 to 147, ceiling 17 to 8; Dawnstar: 110 to 145 and 18 to 8), the picture's 36 columns
+  three times across the cell, row 0 on the cell's north edge, as for a viewer facing north. ⚠ Not evened out: the
+  picture's shading for its fixed view repeats cell by cell, and the ceiling tile spans only 10 or 11 picture rows.
+  In `scene.terrain` and `scene.ceilings`, both drawn, each with a switch; images `bmt.travels.unprojected-tile`,
+  36 x 108, diagnostic `bmt.travels.derived-floor-ceiling`. The flat colors of before
+  (bmt.travels.background-beside-reference-face/1) are still measured, not drawn.
+- Camera (`15f240509`, `TravelsSceneCamera`; DERIVED, rule bmt.travels.matched-camera/1, not the game's camera): the
+  games have no camera; they draw a front face one cell wide 180, 144, 108 and 72 pixels wide one to four cells
+  ahead, linearly, which no perspective lens reproduces. The closest plain lens, 288 pixels a cell from the back edge
+  of the player's cell (288, 144, 96, 72), spans 2 atan(78 / 288), 30.3 degrees, over the game's 156 view rows; each
+  scene states it (Shared's default is 60). The start eye stands 25 units inside the start cell's back edge (the walk
+  body's 24 plus one) and looks down by atan((78 - horizon) / 288) (Stormhold 8.3 degrees, Dawnstar 7.8), so a level
+  ray meets the frame on the horizon row (a tilt keystones the frame where a lens shift would not). After the start
+  the camera is free: walking stays level. A wide window shows more to the sides than the game's 176 columns.
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
   games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
-  one. The camera walks freely (the game steps a cell and turns a quarter); rock, people and the map edge block.
+  one. The camera walks freely (the game steps a cell and turns a quarter); rock and people block. In a dungeon's
+  scene the walk crosses into a map beyond a passage whose edge leads back, where the step would, and stops at that
+  map's other edges; in the town's or camp's scene the map edge blocks (its neighbors overlap at their corners).
 - Objects (`384650045`): the monsters, chests and people stand as upright cards on their cells, in `scene.markers`
   relabeled "Object cards" since `056ee2b80` (section "Stormhold and Dawnstar: objects"). Not in the model: bags and
-  items, the neighbor maps. An install whose view pictures do not read offers 2D only, and each map's detail says why
-  (`no 3D: ...`).
+  items; the neighbor maps stand beside it in the 3D view only (above). An install whose view pictures do not read
+  offers 2D only, and each map's detail says why (`no 3D: ...`).
+- Game screen (`15f240509`, `TravelsScreenFollower`, `ClassicGameScreenPanel`): in a map's 3D view, Explore > Maps'
+  side panel (Settings) shows the picture `classic screen export` writes, objects drawn, for the cell the 3D eye
+  stands in (the shown map or a map beyond its passages; where two of those cover the same cells at a corner of the
+  hub, the east or west one, as the game's cell read past a corner takes the x edge first) and the nearest of the
+  four facings, enlarged by the largest whole factor that fits (at most 16), point-sampled, with one line naming the
+  map, the cell and the facing. It reads the eye four times a second, draws again only when the cell or the facing
+  changes, and shows the export's own refusal where the game lets no player stand (rock, a person, a monster).
+  `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
+  has looked at the panel yet.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
@@ -274,7 +321,8 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   (the integrator: "No visible GUI run"). The model takes the pictures, sheet columns and cells that the view
   comparison of section "Stormhold and Dawnstar: the game's screen" checked at its 41 positions (the town or camp and
   map 2, along the cells those views read); that the model's walls agree with the game there is Inferred, not
-  compared.
+  compared. Those captures predate the floor and ceiling tiles, the four-repeat walls and the fitted lens and start
+  view (`15f240509`); the integrator has not captured the new look yet.
 
 ## Stormhold and Dawnstar: model export
 
