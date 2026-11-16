@@ -50,8 +50,8 @@ public sealed class ClassicWorldMapsSourceContractTests
     public void WorldViewer_IsWiredIntoTheMapsLifecycle()
     {
         var explore = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
-        SourceContract.AssertOrder(explore, "_session = source.Session;", "_worldMaps.Attach(_session);",
-            "UpdateMapSurfaces();", "if (_assetsPresentationActive) EnsureAssetsPresentation();");
+        SourceContract.AssertOrderIgnoringWhitespace(explore, "_session = source.Session;", "_worldMaps.Attach(_session);",
+            "UpdateMapSurfaces();", "if (_assetsPresentationActive) { EnsureAssetsPresentation(); }");
         var presentation = SourceContract.Extract(explore, "private bool EnsureAssetsPresentation()", "\n    }\n");
         SourceContract.AssertOrder(presentation, "AttachGallerySource();", "ShowTree(session);", "ShowGallery(session.Root);");
         var surfaces = SourceContract.Extract(explore, "private void UpdateMapSurfaces()", "\n    }\n");
