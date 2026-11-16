@@ -487,15 +487,17 @@ object multiplier m at run time; the role of fDistantLODFadeRadiusInner and Oute
 ### 8.10 What BMT does today against the game
 
 At `0fb896964` both the selection and the origin were uncorrected. The origin is corrected in `2feedf974`
-(FO76-BTD-ORIGIN: BtdFile.CellOriginSampleX/Y give res/2 + 128c; the reference note's TERRAIN FILE ORIGIN); the
-selection is still owed to a later package. BMT keeps what the verifier lists as valid: the header layout, the block
+(FO76-BTD-ORIGIN: BtdFile.CellOriginSampleX/Y give res/2 + 128c; the reference note's TERRAIN FILE ORIGIN), the
+selection in `1582ee471` (FO76-GROUND: the 3D view draws the five grids and the November 11 lane is removed; the
+reference note's Fallout 76 terrain LOD topic holds the rest and BMT's deviations). BMT keeps what the verifier lists
+as valid: the header layout, the block
 table, the zlib decode, the in-block order (equal to BMT's LoadBlockLines16 by the investigator's comparison only), the
 base arrays and SampleToHeight.
 
-| | The game (Fallout 76) | BMT at `0fb896964` |
-|---|---|---|
-| Selection | clipmap rings around snapped centers (8.4, 8.5); the quadtree draws no land (8.1) | TerrainLodSelection.Select and ShouldSplitTerrain: Fallout 4's quadtree split at 0.75 x the node half-diagonal, loading within 161,232 (`76cdbf5a5`, drawn since `4fe01788f` by TerrainLodRenderer12) |
-| Level per node | none: clipmap level L is BTD level L, drawn by ring membership | TerrainLodPatchKey.BtdLevelForNode: a node of L cells draws BTD level log2(L) - 1 (H2) |
-| Origin | cell c begins at level-0 sample res/2 + 128c (12,864 + 128c) | 128 (c - CellMin) = 12,800 + 128c in BtdFile's per-cell accessors (GetCellHeightMap, GetCellHeightSample, GetCellLandTexture, GetCellGroundCover, GetCellTerrainColor, through LoadTile) and in TerrainLodPatchBuilder.Build: 64 samples (2,048 units) off on both axes, near and far ground |
-| Seam | none for the clipmap: level 0 is drawn whole under the camera (8.7; that no other land renderer exists is Open); between levels a hard switch, only the +x and +y outermost patches sampling L + 1 (8.5) | per-cell near terrain plus patches: the fold to MinHeight - 2,048, the near terrain's exit margin, TerrainLodDrawnSet |
-| Look | height-blended land-texture arrays, the BTD color as a log2 overlay tint for L >= 2, normals from the R8G8 clipmap, albedo x 0.96, F0 0.04 (8.6, in outline) | the near land textures at the patch's level (provisional); vertex colors OPEN; normals computed on the CPU from the patch heights (TerrainLodPatchBuilder) |
+| | The game (Fallout 76) | BMT at `0fb896964` | BMT since `1582ee471` |
+|---|---|---|---|
+| Selection | clipmap rings around snapped centers (8.4, 8.5); the quadtree draws no land (8.1) | TerrainLodSelection.Select and ShouldSplitTerrain: Fallout 4's quadtree split at 0.75 x the node half-diagonal, loading within 161,232 (`76cdbf5a5`, drawn since `4fe01788f` by TerrainLodRenderer12) | the game's snap, windows, rings and level-4 clamp (TerrainClipmapLayout, TerrainClipmapFrame, TerrainClipmapRings) in every perspective frame of the 3D view; each pass cuts its own patch list by the game's outline rule with BMT's far plane and row rounding (TerrainClipmapViewCut) |
+| Level per node | none: clipmap level L is BTD level L, drawn by ring membership | TerrainLodPatchKey.BtdLevelForNode: a node of L cells draws BTD level log2(L) - 1 (H2) | none: level L is BTD level L (BtdFile.ReadLevelWindow), drawn by ring membership |
+| Origin | cell c begins at level-0 sample res/2 + 128c (12,864 + 128c) | 128 (c - CellMin) = 12,800 + 128c in BtdFile's per-cell accessors (GetCellHeightMap, GetCellHeightSample, GetCellLandTexture, GetCellGroundCover, GetCellTerrainColor, through LoadTile) and in TerrainLodPatchBuilder.Build: 64 samples (2,048 units) off on both axes, near and far ground | res/2 + 128c (since `2feedf974`) |
+| Seam | none for the clipmap: level 0 is drawn whole under the camera (8.7; that no other land renderer exists is Open); between levels a hard switch, only the +x and +y outermost patches sampling L + 1 (8.5); all four outer sides limited to factor 8 or less (FO76-EDGE-READS row 7) | per-cell near terrain plus patches: the fold to MinHeight - 2,048, the near terrain's exit margin, TerrainLodDrawnSet | level 0 drawn whole and the near cell ground not drawn in those frames; a hard switch; patch 31 and every outer side's odd vertices take level L + 1, and patch 30's east and north edges too (Ours) |
+| Look | height-blended land-texture arrays, the BTD color as a log2 overlay tint for L >= 2, normals from the R8G8 clipmap, albedo x 0.96, F0 0.04 (8.6, in outline) | the near land textures at the patch's level (provisional); vertex colors OPEN; normals computed on the CPU from the patch heights (TerrainLodPatchBuilder) | the stored land-texture word mixed per texel with the quadrant's texture set (BMT's mix; the game's height blend not read); normals by central differences into R8G8_SNORM; no tint; the near ground's lighting |

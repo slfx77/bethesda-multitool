@@ -137,7 +137,7 @@ diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files
 analyze <file>                         # Analyze memory dump structure
 world <markers|cell|persistent|heightmap|preview|lod> <file>  # World/terrain analysis (subcommands only)
 world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG
-world lod <data-folder-or-file> -w <world> [--x X --y Y [--terrain]] [--json] [-o <new.json>]  # Object LOD census (`88f7cefb9`), Fallout 76 terrain ring
+world lod <data-folder-or-file> -w <world> [--x X --y Y [--terrain]] [--json] [-o <new.json>]  # Object LOD census (`88f7cefb9`), Fallout 76 terrain grids
 
 # ESM commands
 esm <file>                      # Default ESM analysis
