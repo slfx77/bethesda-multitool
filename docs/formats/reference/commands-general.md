@@ -27,14 +27,19 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
                                        #   refused names, orphans, instanced blocks decoded; --x/--y: the selection at
                                        #   that cell's center (Fallout 4 float32 rule, m = 1). -w exact EditorID; -o new
                                        #   file only. Exit 0, 1 (bad argument, no .lod, a block not read), 130 canceled.
-                                       #   --terrain (`76cdbf5a5`; needs --x and --y): also the Fallout 76 distant
-                                       #   terrain ring from the loose Terrain\<world>.btd beside the archive that holds
-                                       #   the .lod, at that cell's center (BMT's own ring: Fallout 4's terrain split
-                                       #   and node L drawing BTD level log2(L) - 1; NOT the game's method, which is a
-                                       #   clipmap: fallout4-fallout76.md; every BTD cell of the near square counts as
-                                       #   full resolution); JSON schema bmt.world-lod/2 (/1 without
-                                       #   --terrain). --radius-cells 4..195 (default 16) needs --terrain. Exit 1 also:
-                                       #   no .btd, a Starfield .btd, a .lod level above L32.
+                                       #   --terrain (needs --x and --y; the five grids since `1582ee471`): also
+                                       #   Fallout 76's five terrain grids (the game's clipmap: fallout4-fallout76.md,
+                                       #   Fallout 76 terrain LOD) from the loose Terrain\<world>.btd beside the
+                                       #   archive that holds the .lod, for a camera at that cell's center: per grid
+                                       #   its center, window, sample rect, texel origin, drawn edges, patches drawn,
+                                       #   wholly past and partly past the file, reach past each file edge, and the
+                                       #   blocks a full fill reads (height, color, ground cover) beside the height
+                                       #   blocks read. No camera is applied, so the view cut is not printed.
+                                       #   JSON schema bmt.world-lod/3 (/1 without --terrain; /2 held the November
+                                       #   11 terrain ring, which is gone with --radius-cells). Exit 1 also: no
+                                       #   .btd, a Starfield-style .btd, a .lod fifth field that is not a power of
+                                       #   two up to 512, a terrain block that fails to decode (nothing is printed
+                                       #   then).
 ```
 
 ## `esm dump` exact selectors (`00ffd40a4`)

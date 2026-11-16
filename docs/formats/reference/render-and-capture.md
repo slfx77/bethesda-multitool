@@ -403,21 +403,25 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   memory.uploadRingBytes (null on the command line: no draw distance,
                                             #   memory not recorded), then detail.drawDistance, detail.lodDistance and
                                             #   detail.cellLods (PERF-P3b, `d0a159719`), each {value (the chosen word:
-                                            #   best, low, game, never, or cells), source, applies, gameRead}; render
+                                            #   best, low, game, never, or cells), source, applies, gameRead}, then
+                                            #   detail.groundDetail (`1582ee471`: game or the cells, 8, 16, 32 or 64;
+                                            #   it applies only to a Fallout 76 perspective view); render
                                             #   world and render world-terrain resolve them for an orthographic capture,
                                             #   where they never apply. The default on Fallout 4 prints
                                             #   detail.mode=faithful; detail.preset=faithful; detail.changedRows=[];
                                             #   detail.mergedModels={value=true, source=preset, applies=true,
                                             #   gameRead=true}, then the three nulls, then detail.drawDistance,
-                                            #   detail.lodDistance and detail.cellLods at Faithful's best, game and
-                                            #   true, each source=preset, applies=false, gameRead=false; world-terrain
+                                            #   detail.lodDistance, detail.cellLods and detail.groundDetail at
+                                            #   Faithful's best, game, true and game, each source=preset,
+                                            #   applies=false, gameRead=false; world-terrain
                                             #   draws no references and prints the receipt of what it resolved. The 3D
-                                            #   view's window capture writes the same ten fields, its draw distance and
+                                            #   view's window capture writes these eleven fields, its draw distance and
                                             #   memory budgets included, while a reference pipeline exists (else every
                                             #   field null). Since PERF-P3b (`8e76923ef`) the window resolves the View
                                             #   rows for a perspective view, so its detail.drawDistance and
                                             #   detail.lodDistance apply in Morrowind to Starfield (detail.cellLods in
-                                            #   no game), and detail.renderDistanceUnits is the distance the view draws:
+                                            #   no game; detail.groundDetail in Fallout 76 only, since `1582ee471`), and
+                                            #   detail.renderDistanceUnits is the distance the view draws:
                                             #   it is set from the rows when a world loads and when they change, and
                                             #   Page Up and Page Down save their step of the requested distance as a
                                             #   row change; the profilers' poses and a FALLOUT_VIEWER_STRESS_SCENE
@@ -473,6 +477,10 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   drawing flat. ⚠ The GUI read (GetExactHeights) stays tolerant: there a failed tile is still a grid of zeros,
   cached with its failure, so the strict read of the same cell refuses it. An authored height of zero passes both.
   The integrator's record: docs/complexity/btd-strict-capture-review-20261113.json.
+- Ground (`1582ee471`): the orthographic captures of both commands keep drawing this near cell ground
+  (TerrainRenderer12 on the 129 x 129 grids, every cell of the square). The 3D view's Fallout 76 perspective frames
+  draw the game's five grids instead (fallout4-fallout76.md, Fallout 76 terrain LOD), so the ground of these
+  captures is not the ground of a GUI capture of the same place, and detail.groundDetail never applies to them.
 - Camera (`67538b2d6`; both commands, every game they admit): orthographic, square, from the fixed three-quarter
   direction normalize(1, -1, 1.2), fitted to the PROJECTED extremes, in that same orientation, of what is visible
   (WorldCaptureBounds): every visible terrain vertex, the four corners of each kept water footprint (--water) and the

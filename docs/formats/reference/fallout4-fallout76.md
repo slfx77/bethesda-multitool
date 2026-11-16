@@ -384,7 +384,8 @@ another reference file (the table in CLAUDE.md lists them).
   recommendations on November 13. The card (`8e76923ef`): Preset (Faithful, Performance, Quality, and Use preset
   values under a line that counts the rows changed); View (Draw distance: Game best, Game low or Custom; LOD
   distance: Game, Custom or Never; no Cell LODs row), with the open world's cells and a word per row; Detail
-  (Merged models). The card shows the saved settings, never a distance a memory limit draws. Page Up and Page Down
+  (Merged models; since `1582ee471` also Ground detail, for Fallout 76 only: the Fallout 76 terrain LOD topic). The
+  card shows the saved settings, never a distance a memory limit draws. Page Up and Page Down
   in the 3D view step the requested distance by 1.25 (never the drawn one) and save it as a row change: LOD
   distance = c inside the draw distance; a step that reaches the draw distance from below stops there first (LOD
   distance Never, Draw distance kept, so a preset's Draw distance row stays); only a press from the draw distance
@@ -443,7 +444,11 @@ another reference file (the table in CLAUDE.md lists them).
   0 drawn whole, so the same clipmap draws the loaded cells' ground (that no other land renderer exists is Open): for a
   camera at the center of cell (0,0) the level edges lie 16,384 / 34,816 / 63,488 / 120,832 units out along +x and the
   end at 268,288 (Emulated; the edges move with the snap; by the investigator's derivation the end lies 48 to 80 cells
-  out along an axis). ⚠ Only the +x and +y outermost patches of a level sample level L + 1; never a symmetric ring.
+  out along an axis). Level 4 never draws its column and row 63, so its drawn end there lies 260,096 units out along
+  +x (Read + Emulated, FO76-EDGE-READS row 2). ⚠ Patch 31 (+x and +y) samples level L + 1 on every boundary vertex;
+  all four outer sides are limited to factor 8 or less, so their vertices sit on even texels, which hold level L + 1's
+  samples, and each outer edge runs straight between them (Read, FO76-EDGE-READS row 7). A reader that draws every
+  texel must put an outer edge's odd vertices on that line (the mean of their two even neighbors), on all four sides.
   Tessellation follows the projected error at a fixed 960 x 540; which setting is its threshold is NOT SETTLED.
   BGSLODTerrain reads none of the block, tree and split distance settings (the role of fDistantLODFadeRadiusInner and
   Outer is Open). ⚠ The .lod origin (-190, -221) is not the BTD's; its five fields are (-190, -221, 512, 4, 32), and the
@@ -458,27 +463,123 @@ another reference file (the table in CLAUDE.md lists them).
   since then BtdFile.CellOriginSampleX/Y give res/2 + 128c and every per-cell accessor reads in sample space; the
   per-cell range table is indexed by cell and never moves; a Fallout 76 file whose resolution is not a multiple of 128
   is refused (BMT's refusal, not a game rule). Outside the file every read is 0 (the game's zero fill of a request, Read
-  by the investigator only; whether the game draws that area is not read): BMT draws the outer half of Appalachia's east
-  and north border cells flat at -700, a wall up to about 35,000 units where the border is high. A quadrant past the map
+  by the investigator only; a request partly past the file is clamped and zero-filled, and its patches are drawn when
+  in view, so the game draws that ground at minH, -700 here: Read, FO76-EDGE-READS rows 3 and 6): BMT draws the outer
+  half of Appalachia's east and north border cells flat at -700, a wall up to about 35,000 units where the border is
+  high. A quadrant past the map
   (index 2 x cells, 402 in Appalachia) has no texture-set entry (16 bytes 0xFF, no ground-cover mask bits): BMT's
   choice, not read. Starfield keeps 128 (c - CellMin) (Starfield.exe not read; its tables fit it). Bucket B:
   BtdCellOriginRetailTests (Appalachia and the Pitt); at `2feedf974` it and the repinned TerrainLodRetailTests passed 31
   of 31 cases, and Fallout76LazyTerrainLayerTests on the original SeventySix.esm 2 of 2 (the integrator's record,
-  docs/complexity/sf-terrain-20261112.json); no picture of the moved ground was compared. ⛔ BMT, uncorrected at
-  `2feedf974`, STILL draws the quadtree patches of `76cdbf5a5` and `4fe01788f` (TerrainLodSelection: Fallout 4's split
-  at 0.75 x the node half-diagonal, float32, strict, loading within 161,232; TerrainLodPatchKey.BtdLevelForNode: node L
-  draws BTD level log2(L) - 1, H2), which are not the game's method: owed to a later package. BMT's own, not the game's:
-  patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its near
-  mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT: Core/WorldData/TerrainLod,
-  `world lod --terrain`. Bucket B: TerrainLodRetailTests. Package B (`4fe01788f`): the 3D world view draws it
-  (TerrainLodRenderer12), in perspective live frames and GUI captures only, never in shadows, the water mirror,
-  projection modes, the 3D export or the 2D map. ⚠ Until a planned patch uploads, last frame's patches over its area
-  stay drawn (TerrainLodDrawnSet), and the capture gate waits on TerrainLodPatchesPending. ⚠ The near terrain's exit
-  margin skips a cell only where the lane draws it that frame (a per-call predicate, null elsewhere). The fold is the
-  vertex shader's TERRAIN_LOD_FOLD variant, strict on both axes; the plain variant is unchanged. Provisional, not
-  owner-approved, not the game's: the near land textures at the patch's level; in BMT distant water, vertex colors, the
-  fade between levels and shadows stay OPEN (the game: no fade, a hard switch; the BTD color an overlay tint; far water
-  Open).
+  docs/complexity/sf-terrain-20261112.json); no picture of the moved ground was compared. ⛔ Since `1582ee471`
+  (FO76-GROUND; design TestOutput/re-wave-20261029-newgen/FO76-CLIPMAP-DRAW/r2/design/DESIGN.md with its three addenda
+  of 2026-11-15 in ../k2/design) BMT draws the game's five grids, and the November 11 lane (the quadtree patches of
+  `76cdbf5a5` and `4fe01788f`: Fallout 4's split rule, node L drawing BTD level log2(L) - 1, the fold and the drawn set)
+  is removed; of Core/WorldData/TerrainLod only TerrainLodWorldSupport stays (the Starfield-style refusal). In every
+  perspective frame of a Fallout 76 world whose loose Terrain\<world>.btd and .lod BMT can use, the grids draw the whole
+  ground, the near cells included, in color, sun shadows and the water mirror, and the near cell renderer is not called
+  (one renderer draws the ground, so nothing is drawn twice and no exit margin is passed). Each level is held as GPU
+  textures in the game's planes (height R16_UNORM, normal R8G8_SNORM, the stored land-texture word R16_UNORM) addressed
+  with wrap-around, and every listed patch is one fixed 17 x 17-vertex patch moved in the vertex program
+  (fo76_clipmap.vert.hlsl); the snap, the windows, the rings and the level-4 clamp are the read rule
+  (TerrainClipmapLayout, TerrainClipmapFrame, TerrainClipmapRings). Each pass builds its own patch list: the live color
+  pass, the water mirror and the GUI and profiler captures from their own camera, aspect and far plane
+  (TerrainClipmapViewCut: the game's outline rule and level-4 circle); the sun shadow pass lists every patch of the
+  drawn set inside the rings and the level-4 clamp, with no cut by the light's frustum (the GPU clips what falls outside
+  a cascade). A level whose center steps is refilled a strip at a time from the file (BtdFile.ReadLevelWindow) through
+  the store's 4 MiB staging ring, in the live color frame only, and switches when its strips are in and the drawn
+  windows nest (TerrainClipmapResidency); a level refilled whole is hidden until it switches, and the next coarser drawn
+  level draws its area, so no drawn level shows half-copied texels. A strip step that does not fit the ring's share of a
+  frame for three frames in a row (the ring's generations in flight) is refilled whole instead, hidden meanwhile. The
+  file is read on the render thread, in the frame that copies the bands: each level keeps the decoded blocks one band
+  row of its window touches (TerrainClipmapLevelData's block cache, Ours), and the bands of a level refilled whole stop
+  for the frame once its read budget is spent (TerrainClipmapBandPacing: the near terrain's 2.0 ms, scaled by the frame
+  time up to 8.0 ms), while a strip level released for a frame is always copied whole in it. A world BMT cannot use (no
+  loose .btd or .lod, a Starfield-style file, a .lod fifth field that is not a power of two up to 512), or whose
+  game-width grids fail to be created, keeps the near cell ground, with one log line naming the reason. `world lod
+  --terrain` prints the same grids for a camera at a cell's center, without the view cut (commands-general.md). Bucket
+  B: TerrainClipmapRetailTests.
+  BMT's own, not the game's (D1 to D17 of the design): every texel is a vertex (the game tessellates by projected
+  error, its threshold not settled), with the game's heights wherever the game has a vertex; besides patch 31, patch
+  30's east and north edges take level L + 1 (Ours: the one place BMT is coarser than the game); the far plane is
+  BMT's, from the render distance and the grids' farthest drawn patch corner (the game's is not read), so the level-4
+  circle cuts nothing and the outer edge can show more of the same ground than the game, never other ground; the cut
+  keeps every patch the outline touches (the game's row rounding is not read: patch counts can differ, the picture
+  should not, Inferred); every level always takes its after-load window and reads 0 past the file (the game freezes a
+  level whose new strip lies wholly past the file, so while the camera walks toward the edge BMT shows more of the
+  plain); normals are central differences of the level's heights; the land textures are mixed per texel from the
+  stored word and the quadrant's texture set with the near ground's 3-bit weights (the game's height blend is not
+  read), which on a synthetic cell agrees with the near ground's weights at 961 of 1,089 vertices and differs on the
+  cell's two midlines and its north and east edges (Fallout76ClipmapMixTests; in the 3D view the near ground also
+  sums the neighbor cells on its west and south edges, Inferred); no BTD color tint; past the map BMT's untextured
+  terrain color; lighting and fog are the near ground's.
+  Ground detail (Settings > Performance > Detail; Fallout 76's perspective view only; key Viewer.Detail.GroundDetail,
+  game or 8, 16, 32 or 64, stored only where it differs from the preset; receipt field detail.groundDetail, last): As
+  the game is the game's 1,024-texel level 0, about 4 cells of full detail (Read); 8 to 64 cells widen level 0 to cells
+  x 256 texels, 2,048 to 16,384 (Ours, "Our choice beyond the game's value"); levels 1 to 3 that a wider level 0 covers
+  are not drawn, level 4 always is, and past the row's width the coarser grids still draw. A level is drawn only inside
+  the next coarser drawn level's window (Ours): the windows nest at every width but 64 cells, where level 0 can pass
+  level 4's window by up to 16 cells on one or two sides and is cut at its edge, so at 64 cells the full-detail ground
+  ends at the coarsest grid's edge on the sides where it would pass it. Faithful and Performance keep the game's width,
+  Quality takes 64 cells; a change on the card applies to an open view at once. A wider level 0 is a second, whole set
+  beside the game-width set, which stays loaded while the world is: level textures (Arithmetic,
+  TerrainClipmapMemoryPlan) 30 MiB at the game's width and 42 / 108 / 390 / 1,542 MiB more at 8 / 16 / 32 / 64 cells,
+  plus patch lists sized by the width.
+  Memory (GpuTerrainClipmapStore12, with its own GeometryMemoryAdmission and staging ring; outside the GUI build gate,
+  so its tests run on WARP): at world load the game-width set, its quadrant map and texture-set table, its patch lists
+  and the ring (4,194,304 bytes, the ring's minimum) are created with the live memory hold off and charged at their
+  device-reported sizes; everything wider is admitted live, a refused growth is pending (never a failure) while the
+  game-width set draws, strips are copied only from the ring's existing capacity, and a charge returns only after its
+  native release succeeds. A failed creation of the game-width set is a failure, not pending work: the world keeps the
+  near cell ground until it is loaded again. When memory runs short a second FullDetailMemoryPolicy, with its own demand
+  revision and reset, steps the width down 64, 32, 16, 8 cells to the game's, saves nothing and shows "Memory limit:
+  ground full to {N} cells" on the 3D view's status line; the game-width set draws while the wider set retires, and a
+  narrower set is created only when admission passes. A step needs a complete census of the ground (a frame that drew
+  the grids at the width the policy gives, with the grids' demand revision unchanged since the frame before, so not a
+  frame that adopts a new camera step) and waits only for retirements that return a charge: the grids' textures, lists,
+  ring and failed native releases (MemoryChargeRetirementPending: never the ring's band copies in flight) and the shared
+  texture resolver's. So the width can step down while a wider set fills or the camera moves. The radius policy never
+  shrinks for the ground's own held work and is never held by the grids' band copies; under sustained Shed each policy
+  steps on its own dwell, so one pressure episode can halve the radius and the ground width together. A wider set the
+  device refuses to create falls back to the drawn width with one log line only: the ground policy is not limited, so
+  the status line says nothing. Capture gate: in frames where the grids draw, the near terrain's stats are null
+  (TerrainClipmapViewPolicy .NearGateStats) and the grids' stats take their place;
+  WorldRenderStats.TerrainClipmapLevelsPending (was TerrainLodPatchesPending) counts, for the capture's own camera, the
+  levels of the requested width whose drawn center is not that camera's target, and also all of them before its first
+  switch, every hidden level and, while a refill is in flight, every level that refill moves
+  (TerrainClipmapResidency.LevelsPendingFor): so a capture waits for the live frames' refill even when its camera is
+  back at the drawn centers, and does not pass while the set asked for is unfinished or hidden. While the width asked
+  for is wider than the game's and its set is not yet the one the live frame draws (the settle frames below
+  included), the count is at least 1 (TerrainClipmapGatePending), so a capture never takes the game-width fallback
+  for a wider request.
+  Limits (Arithmetic, not measured): through the ring a full level-0 fill takes at least about 5 frames at the game's
+  width and about 19, 73, 289 and 1,171 at 8, 16, 32 and 64 cells (the ring's share of each frame alone; the game-width
+  ground is drawn meanwhile). Reading the terrain file for those bands is a cost on the render thread, bounded by the
+  block cache and, for a level refilled whole, by the frame's read budget, so a fill can take more frames than the
+  ring's count; none of it is timed. A teleport or a world load draws no grid ground for at least about 23 to 26 frames
+  at the game's width (23 with no row padding, about 26 with the copies' 256-byte row pitch; every level refills, and
+  the near ground does not draw then either), and a hidden level 4 ends the ground at level 3's window while it refills.
+  At 32 and 64 cells every one-cell step is larger than the ring, so the game-width set is drawn for at least about 5
+  and 9 frames a step, and the wider set shows again only once it has drawn whole for three live frames in a row
+  (TerrainClipmapViewPolicy.WiderSetSettleFrames, the ring's generations in flight; Ours): while the camera crosses
+  cells faster than that, the game's width is drawn throughout rather than the wider ground blinking on for single
+  frames. At 16 cells a diagonal step does the same, at 8 cells no step. While a wider set fills, the game-width set
+  shares the ring with it, so a game-width step that does not fit its share is drawn at its old center for two
+  frames and in the third is refilled whole, its area drawn by the next coarser grid until it switches. The sun
+  shadow pass draws its whole list in every cascade, again whenever the drawn ground's content changes: up to 16,257
+  patches a cascade at the game's width
+  and 1,051,521 at 64 cells (Arithmetic). In frames that draw the grids the HUD's cell count is the wireframe's (the
+  grids' patches are on its Ground line) and the near renderer's stats line is not shown; the frame profile's
+  VisibleTerrain is the grids' patch count, and its dirty-frame count does not see their pending levels (it receives
+  their stats in the near slot). Near cells made resident in earlier projection frames stay resident while the grids
+  draw, until the world changes. Projection modes, the 3D export, the 2D map (which keeps the near ground's texture mix,
+  so it and the 3D view differ at texture borders) and the orthographic captures of `render world-terrain` and
+  `render world` keep the near cell ground. In Fallout 76 perspective frames Page Up and Page Down change how far
+  full models are drawn, not the ground.
+  Not measured: frame time and memory at each width, the cost of the reads and of the shadow pass, and how long the
+  memory step takes under real pressure. Open: the game's far plane, its row rounding, the walk freeze, the seams'
+  agreement and filter, the game's layer blend and normal build, the look of the plain past the file, the tint, far
+  water.
 - **Fallout 76 material swaps** (`973031435`; BMT's code Read; the suffix list is fo76utils'
   (c52da18cbe0b7529673bb1c373a89ee5efa37260, src/rndrbase.cpp:212-253), Inferred for the game (fo76utils, not
   Fallout76.exe, which is not read); the integrator's record
