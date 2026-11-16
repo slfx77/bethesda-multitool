@@ -311,7 +311,7 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   map, the cell and the facing. It reads the eye four times a second, draws again only when the cell or the facing
   changes, and shows the export's own refusal where the game lets no player stand (rock, a person, a monster).
   `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
-  has looked at the panel yet.
+  has looked at the panel: no window or capture of it has been run.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
@@ -321,8 +321,15 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   (the integrator: "No visible GUI run"). The model takes the pictures, sheet columns and cells that the view
   comparison of section "Stormhold and Dawnstar: the game's screen" checked at its 41 positions (the town or camp and
   map 2, along the cells those views read); that the model's walls agree with the game there is Inferred, not
-  compared. Those captures predate the floor and ceiling tiles, the four-repeat walls and the fitted lens and start
-  view (`15f240509`); the integrator has not captured the new look yet.
+  compared. Those captures predate `15f240509`: the maps beyond the passages (which take the place of the closing
+  faces there), the floor and ceiling tiles, the four-repeat walls and the fitted lens and start view. The integrator
+  has run no build, window or capture of `15f240509` (its entry of November 16: "No new BMT build or app/capture
+  validation yet"): nobody has seen the maps beyond the passages in 3D, the panel or the new look. The three
+  packages' tests passed in the Mobile session's own build copy (a separate clone at `3d07e0be1` on an earlier Shared
+  pin, the three packages applied, whose 47 paths the commit holds byte for byte by the Mobile session's comparison;
+  Fast profile, November 16): 1,656 tests of the classes it named, 0 failed, 422 opt-in skipped, and with
+  `RUN_BUCKET_B=1` 1,479, 0 failed, 1 skipped (a Shadowkey archive fixture). The Development and Full analyzer
+  profiles were not run.
 
 ## Stormhold and Dawnstar: model export
 
