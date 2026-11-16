@@ -1296,6 +1296,26 @@ Type: {2}
   <data name="AssetGallery_CopyPath" xml:space="preserve"><value>Copy relative path</value></data>
   <data name="AssetPreview_SpriteSheet.Content" xml:space="preserve"><value>Sprite sheet</value></data>
   <data name="AssetPreview_SpriteSheet.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show every frame at once in a grid of equal cells, each the size of the largest frame</value></data>
+  <data name="AssetPreview_SpritePlay.Content" xml:space="preserve"><value>Play</value></data>
+  <data name="AssetPreview_SpritePlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Play the current frame's sequence (its direction, record, image or animation), looping; the status line names the rate and where it comes from</value></data>
+  <data name="AssetPreview_SpritePlaying" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; frame {2:N0} of {3:N0} (zero-based); playing {4} (its frame {5:N0} of {6:N0}) at {7}, looping; {8}</value></data>
+  <data name="AssetPreview_SpritePlayTooLarge" xml:space="preserve"><value>This sequence is too large to play: its placed frames need more than {0:N0} pixels or {1:N0} bytes.</value></data>
+  <data name="AssetPreview_SpriteSteppedPlaced" xml:space="preserve"><value>{0:N0} × {1:N0} pixels, shown on its sequence's {2:N0} × {3:N0} canvas, {4}; frame {5:N0} of {6:N0} (zero-based)</value></data>
+  <data name="AssetPreview_SpriteRateStored" xml:space="preserve"><value>{0:N0} frames per second, the file's own rate</value></data>
+  <data name="AssetPreview_SpriteRateOurs" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game's is not read</value></data>
+  <data name="AssetPreview_SpriteRateEngineDefault" xml:space="preserve"><value>{0:N0} frames per second, our rate: the file asks for the engine's default, which is not read</value></data>
+  <data name="AssetPreview_SpriteRateSequencesNotApplied" xml:space="preserve"><value>{0:N0} frames per second, our rate, frames in stored order: the file's sequences and their rates are not applied</value></data>
+  <data name="AssetPreview_SpriteRateStoredPeriod" xml:space="preserve"><value>{1:N0} ms a frame, the image's stored frame period (BHDR +0x10; read from the game for the sky and water, inferred for other images)</value></data>
+  <data name="AssetPreview_SpriteRateNoStoredPeriod" xml:space="preserve"><value>{0:N0} frames per second, our rate: the file stores no frame period here</value></data>
+  <data name="AssetPreview_SpriteRatePeriodUnitUnread" xml:space="preserve"><value>{0:N0} frames per second, our rate: the record stores a frame period of {2:N0}, which the game divides its timer by; the timer's unit is not read, so the period is not applied</value></data>
+  <data name="AssetPreview_SpriteRateTimerNotRead" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game divides a timer (measured at about 800 units a second, not read) by a period stored per image; which field of this file holds it is not established</value></data>
+  <data name="AssetPreview_SpritePlacementStored" xml:space="preserve"><value>frames placed at their stored offsets</value></data>
+  <data name="AssetPreview_SpritePlacementBottomCenter" xml:space="preserve"><value>frames bottom-centered, their stored offsets not applied (ours)</value></data>
+  <data name="AssetPreview_SpriteSequenceWhole" xml:space="preserve"><value>all frames</value></data>
+  <data name="AssetPreview_SpriteSequenceDirection" xml:space="preserve"><value>direction {0:N0}</value></data>
+  <data name="AssetPreview_SpriteSequenceRecord" xml:space="preserve"><value>record {0:N0}</value></data>
+  <data name="AssetPreview_SpriteSequenceImage" xml:space="preserve"><value>image {0:N0}</value></data>
+  <data name="AssetPreview_SpriteSequenceAnimation" xml:space="preserve"><value>animation {0:N0} ({1}), direction {2:N0}</value></data>
   <data name="AssetPreview_Sheet" xml:space="preserve"><value>{0:N0} frames in {1:N0} columns and {2:N0} rows; each cell is {3:N0} × {4:N0} pixels</value></data>
   <data name="AssetPreview_SheetTooLarge" xml:space="preserve"><value>These {0:N0} frames are too large to show together; showing one frame at a time.</value></data>
   <data name="AssetGallery_KindFramesDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:g}; {5:N0} bytes</value></data>
@@ -2685,6 +2705,9 @@ Creature type: {3}</value></data>
   <data name="Cli_SpriteCommand_CreateInfoCommand_command_Help" xml:space="preserve"><value>Show frame/palette metadata for a sprite/image without writing PNGs</value></data>
   <data name="Cli_SpriteCommand_CreateInfoCommand_inputArg_Help" xml:space="preserve"><value>Loose image file or archive (with --entry)</value></data>
   <data name="Cli_SpriteCommand_CreateInfoCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the entry inside the archive input</value></data>
+  <data name="Cli_SpriteInfo_Playback" xml:space="preserve"><value>Playback in Explore &gt; Assets: {0:N0} sequence(s) of two or more frames, looping; {1}</value></data>
+  <data name="Cli_SpriteInfo_PlaybackRate" xml:space="preserve"><value>{0:N0} sequence(s) at {1}</value></data>
+  <data name="Cli_SpriteInfo_NoPlayback" xml:space="preserve"><value>Playback in Explore &gt; Assets: none (no sequence of two or more frames that this format plays)</value></data>
   <data name="Cli_VersionExtractCommand_Create_command_Help" xml:space="preserve"><value>Extract snapshot from a single ESM or DMP file</value></data>
   <data name="Cli_VersionExtractCommand_Create_fileArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_VersionExtractCommand_Create_outputOpt_Help" xml:space="preserve"><value>Snapshot output path (default: auto-named in cache dir)</value></data>

@@ -1,10 +1,13 @@
+using System.Diagnostics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Localization;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.WinUI.Localization;
 
@@ -61,6 +64,14 @@ public sealed partial class AssetBrowserTab
     private AssetMapTarget? _previewMapTarget;
     private bool _mapCardShown;
     private bool _previewProbesDeclined;
+    private readonly Dictionary<int, byte[]> _spriteCanvasFrames = [];
+    private DispatcherQueueTimer? _spriteTimer;
+    private SpriteSequenceCanvas? _spriteCanvas;
+    private int _spriteCanvasSequence = -1;
+    private int _spriteSequence = -1;
+    private int _spriteStartPosition;
+    private long _spriteStarted;
+    private bool _updatingImagePlay;
 
     /// <summary>The single entry point: shows <paramref name="node" /> on its surface and retires every other one.</summary>
     /// <param name="node">The selected current-source node; a folder shows the placeholder.</param>
@@ -161,6 +172,9 @@ public sealed partial class AssetBrowserTab
         _imagePreview = null;
         _imageFramesBgra = null;
         _imageFrameIndex = 0;
+        StopSpritePlayback();
+        ResetSpriteCanvas();
+        ImagePlayToggle.Visibility = Visibility.Collapsed;
         _imagePaletteSource = null;
         ImagePalettePanel.Visibility = Visibility.Collapsed;
         ImageFramePanel.Visibility = Visibility.Collapsed;
@@ -268,6 +282,9 @@ public sealed partial class AssetBrowserTab
         _imagePreview = preview;
         _imageFramesBgra = frames;
         _imageSheetLayout = null;
+        StopSpritePlayback();
+        ResetSpriteCanvas();
+        ImagePlayToggle.Visibility = preview.Animation is null ? Visibility.Collapsed : Visibility.Visible;
         _imageFrameIndex = Math.Clamp(preferredFrame, 0, frames.Length - 1);
         SetImagePaletteChoices(preview);
         _updatingImageFrame = true;
@@ -372,12 +389,41 @@ public sealed partial class AssetBrowserTab
 
         _imageSheetLayout = null;
         ImageFrame.IsEnabled = true;
+        ImagePlayToggle.IsEnabled = true;
         _imageFrameIndex = index;
         ShowImagePaletteSource();
         var frame = preview.Frames[index];
-        ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(frame.Width, frame.Height, frames[index]));
+        // A frame of a playable sequence is shown placed on its sequence's canvas, stepping included (owner decision
+        // O3), so pausing never jumps; any other frame, or a sequence over the canvas bounds, shows as stored.
+        var placed = SpriteCanvasFrame(preview, frames, index);
+        if (placed is { } canvas)
+        {
+            ImagePreview.SetSource(
+                AssetBitmapFactory.FromPremultipliedBgra(canvas.Width, canvas.Height, canvas.Pixels));
+        }
+        else
+        {
+            ImagePreview.SetSource(
+                AssetBitmapFactory.FromPremultipliedBgra(frame.Width, frame.Height, frames[index]));
+        }
+
         ImagePreview.Visibility = Visibility.Visible;
-        if (frames.Length > 1)
+        if (_spriteSequence >= 0 && preview.Animation is { } playing && playing.SequenceOf(index) == _spriteSequence)
+        {
+            var (sequence, width, height, count) = (_spriteSequence, frame.Width, frame.Height, frames.Length);
+            var position = playing.PositionOf(sequence, index);
+            RuntimeLocalization.Bind(AssetPreviewStatusText, TextBlock.TextProperty, catalog =>
+                SpritePlaybackText.Status(catalog, width, height, index, count, playing, sequence, position));
+        }
+        else if (placed is { } stepped && preview.Animation is { } placing)
+        {
+            // A stepped frame shown on its sequence's canvas says so: the stored size, the canvas's and the placement.
+            var (width, height, count, placement) = (frame.Width, frame.Height, frames.Length, placing.Placement);
+            RuntimeLocalization.Bind(AssetPreviewStatusText, TextBlock.TextProperty, catalog =>
+                SpritePlaybackText.Stepped(catalog, width, height, stepped.Width, stepped.Height, index, count,
+                    placement));
+        }
+        else if (frames.Length > 1)
         {
             RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ImageFrames", frame.Width, frame.Height,
                 index, frames.Length);
@@ -410,7 +456,17 @@ public sealed partial class AssetBrowserTab
         }
 
         var index = (int)value;
-        if (index != _imageFrameIndex) ShowImageFrame(index);
+        if (index == _imageFrameIndex) return;
+        // While playing, a chosen frame of a playable sequence restarts playback in that sequence (a direction, record
+        // or image); a frame of no playable sequence stops playback and shows that frame.
+        if (_spriteSequence >= 0 && _imagePreview?.Animation?.SequenceOf(index) is not null)
+        {
+            StartSpritePlayback(index);
+            return;
+        }
+
+        StopSpritePlayback();
+        ShowImageFrame(index);
     }
 
     /// <summary>
@@ -430,6 +486,8 @@ public sealed partial class AssetBrowserTab
         var sizes = preview.Frames.Select(frame => (frame.Width, frame.Height)).ToArray();
         var layout = SpriteSheetLayout.ForViewport(sizes, viewportWidth * scale, viewportHeight * scale,
             ImageSheetGutter);
+        // Asking for the sheet stops playback first, so a sheet too large keeps its message on the status line.
+        StopSpritePlayback();
         if (layout is null)
         {
             ShowImageFrame(_imageFrameIndex);
@@ -437,6 +495,8 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        // The sheet shows every frame at once: Play waits for the single-frame view.
+        ImagePlayToggle.IsEnabled = false;
         if (layout.Equals(_imageSheetLayout)) return;
         var sheet = SpriteSheetComposer.Compose(layout,
             preview.Frames.Select((frame, index) => (frame.Width, frame.Height, frames[index])).ToArray());
@@ -457,6 +517,180 @@ public sealed partial class AssetBrowserTab
         if (_disposed || _imageFramesBgra is null) return;
         if (ImageSheetToggle.IsChecked == true) ShowImageSheet();
         else ShowImageFrame(_imageFrameIndex);
+    }
+
+    /// <summary>Plays or stops the current frame's sequence; stopping restores the stepping status line.</summary>
+    /// <param name="sender">The Play toggle.</param>
+    /// <param name="args">The checked-state change.</param>
+    private void ImagePlayToggle_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_updatingImagePlay || _disposed) return;
+        if (ImagePlayToggle.IsChecked == true)
+        {
+            StartSpritePlayback(_imageFrameIndex);
+            return;
+        }
+
+        StopSpritePlayback();
+        ShowImageFrame(_imageFrameIndex);
+    }
+
+    /// <summary>
+    ///     Starts at the frame (or the first playable one) and shows frames by elapsed time (SpritePlaybackClock); a
+    ///     sequence over the canvas bounds is refused with its reason on the status line.
+    /// </summary>
+    /// <param name="frameIndex">The frame to start at, zero-based in the decoded order.</param>
+    private void StartSpritePlayback(int frameIndex)
+    {
+        if (_imagePreview is not { Animation: { } animation } preview || _imageFramesBgra is not { } frames)
+        {
+            StopSpritePlayback();
+            return;
+        }
+
+        var start = animation.PlayableStart(frameIndex);
+        var sequence = animation.SequenceOf(start)!.Value;
+        if (SpriteCanvasFrame(preview, frames, start) is null)
+        {
+            StopSpritePlayback();
+            RuntimeLocalization.SetText(AssetPreviewStatusText, SpritePlaybackText.TooLargeKey,
+                AssetImagePreviewSource.MaximumFramePixels, SpriteSequenceCanvas.MaximumSequenceBytes);
+            return;
+        }
+
+        _spriteSequence = sequence;
+        _spriteStartPosition = animation.PositionOf(sequence, start);
+        _spriteStarted = Stopwatch.GetTimestamp();
+        if (_spriteTimer is null)
+        {
+            _spriteTimer = DispatcherQueue.CreateTimer();
+            _spriteTimer.IsRepeating = true;
+            _spriteTimer.Tick += SpriteTimer_Tick;
+        }
+
+        // The interval has a floor (B-5); the frame shown still follows the elapsed time at the sequence's own rate.
+        _spriteTimer.Interval = SpritePlaybackClock.TimerInterval(animation.RateOf(sequence).FrameDuration);
+        SetImagePlayChecked(true);
+        SetImageFrameBox(start);
+        ShowImageFrame(start);
+        _spriteTimer.Start();
+    }
+
+    /// <summary>
+    ///     Shows the frame the elapsed time names; a late tick skips frames, never slows the rate. A tick after the
+    ///     control retired stops the timer, detaches it and releases the canvas without touching a control.
+    /// </summary>
+    /// <param name="sender">The playback timer.</param>
+    /// <param name="args">The tick.</param>
+    private void SpriteTimer_Tick(DispatcherQueueTimer sender, object args)
+    {
+        if (_disposed)
+        {
+            sender.Stop();
+            sender.Tick -= SpriteTimer_Tick;
+            _spriteTimer = null;
+            _spriteSequence = -1;
+            ResetSpriteCanvas();
+            return;
+        }
+
+        if (_spriteSequence < 0 || _imagePreview is not { Animation: { } animation })
+        {
+            StopSpritePlayback();
+            return;
+        }
+
+        var sequence = animation.Sequences[_spriteSequence];
+        var position = SpritePlaybackClock.PositionAt(_spriteStartPosition, sequence.Frames.Count,
+            animation.RateOf(_spriteSequence).FrameDuration, Stopwatch.GetElapsedTime(_spriteStarted));
+        var index = sequence.Frames[position];
+        if (index == _imageFrameIndex) return;
+        // The box is not rewritten while the user is in it: digits being typed would be replaced before Enter.
+        if (!ImageFrameHasFocus()) SetImageFrameBox(index);
+        ShowImageFrame(index);
+    }
+
+    /// <summary>Whether keyboard focus is in the frame box (its text field or one of its parts).</summary>
+    /// <returns>True while the user is in the box.</returns>
+    private bool ImageFrameHasFocus()
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused) return false;
+        for (var current = focused; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, ImageFrame)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Stops the timer and releases the toggle; the frame on screen stays.</summary>
+    private void StopSpritePlayback()
+    {
+        _spriteTimer?.Stop();
+        _spriteSequence = -1;
+        SetImagePlayChecked(false);
+    }
+
+    /// <summary>Stops playback and releases the sequence canvas: the Assets pane is no longer presented.</summary>
+    private void ReleaseSpritePlayback()
+    {
+        StopSpritePlayback();
+        ResetSpriteCanvas();
+    }
+
+    /// <summary>Sets the Play toggle without running its handler.</summary>
+    /// <param name="value">Whether the toggle shows playing.</param>
+    private void SetImagePlayChecked(bool value)
+    {
+        if (ImagePlayToggle.IsChecked == value) return;
+        _updatingImagePlay = true;
+        try { ImagePlayToggle.IsChecked = value; }
+        finally { _updatingImagePlay = false; }
+    }
+
+    /// <summary>Moves the frame box to the frame on screen without running its handler.</summary>
+    /// <param name="index">The zero-based frame index.</param>
+    private void SetImageFrameBox(int index)
+    {
+        _updatingImageFrame = true;
+        try { ImageFrame.Value = index; }
+        finally { _updatingImageFrame = false; }
+    }
+
+    /// <summary>Drops the placed frames of the last sequence; the next placed frame builds its canvas again.</summary>
+    private void ResetSpriteCanvas()
+    {
+        _spriteCanvasFrames.Clear();
+        _spriteCanvas = null;
+        _spriteCanvasSequence = -1;
+    }
+
+    /// <summary>The frame placed on its sequence's canvas, or null (no playable sequence, or too large).</summary>
+    /// <param name="preview">The picture on screen.</param>
+    /// <param name="frames">Its premultiplied frames.</param>
+    /// <param name="index">The zero-based frame index.</param>
+    /// <returns>The canvas size and the placed frame's premultiplied pixels, or null.</returns>
+    private (int Width, int Height, byte[] Pixels)? SpriteCanvasFrame(AssetImagePreview preview, byte[][] frames,
+        int index)
+    {
+        if (preview.Animation is not { } animation || animation.SequenceOf(index) is not { } sequence) return null;
+        if (sequence != _spriteCanvasSequence)
+        {
+            _spriteCanvasFrames.Clear();
+            _spriteCanvasSequence = sequence;
+            _spriteCanvas = SpriteSequenceCanvas.For(animation, sequence,
+                preview.Frames.Select(static frame => (frame.Width, frame.Height)).ToArray());
+        }
+
+        if (_spriteCanvas is not { } canvas) return null;
+        if (!_spriteCanvasFrames.TryGetValue(index, out var pixels))
+        {
+            var frame = preview.Frames[index];
+            pixels = canvas.Compose(animation.PositionOf(sequence, index), frame.Width, frame.Height, frames[index]);
+            _spriteCanvasFrames[index] = pixels;
+        }
+
+        return (canvas.Width, canvas.Height, pixels);
     }
 
     /// <summary>Lays the sheet out again when the pane is resized; an unchanged arrangement is kept as it is.</summary>
@@ -503,6 +737,9 @@ public sealed partial class AssetBrowserTab
         _imageSheetLayout = null;
         ImageFrame.IsEnabled = true;
         _imageFrameIndex = 0;
+        StopSpritePlayback();
+        ResetSpriteCanvas();
+        ImagePlayToggle.Visibility = Visibility.Collapsed;
         _imagePaletteSource = null;
         ImagePalettePanel.Visibility = Visibility.Collapsed;
         _updatingImagePalette = true;

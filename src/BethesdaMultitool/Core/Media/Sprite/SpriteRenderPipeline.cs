@@ -65,6 +65,10 @@ internal enum ClassicSpriteGame
 ///         headerless), CIF (plain and weapon animations) and RCI. The other classic families
 ///         (FRM, ZAR, TIL, SPR, BSI) join per game vertical.
 ///     </para>
+///     <para>
+///         A decode whose frames are animations also says what plays (<see cref="DecodedFrames.Animation" />): its
+///         sequences, rate and its source, and placement.
+///     </para>
 /// </summary>
 internal static class SpriteRenderPipeline
 {
@@ -330,7 +334,11 @@ internal static class SpriteRenderPipeline
                              (decoded.Adjustment is null || decoded.Adjustment.KeepsPaletteChoices);
             choices = selectable ? paletteChoices() : [];
         }
-        return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices);
+        return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices)
+        {
+            Animation = SpriteAnimation.TryCreate(decoded.Sequences, decoded.Rate, decoded.Placement,
+                result.Select(static frame => (frame.XOffset, frame.YOffset)).ToArray())
+        };
     }
 
     /// <summary>Decodes a loose image or archive entry and publishes each complete PNG frame.</summary>
@@ -837,6 +845,7 @@ internal static class SpriteRenderPipeline
         var sprite = TacticsSpriteFile.Parse(bytes, logicalName);
         var wanted = SelectAnimations(sprite, animation, logicalName);
         var frames = new List<DecodedFrame>();
+        var keys = new List<SpriteSequenceKey>();
         foreach (var index in wanted)
         {
             var header = sprite.Animations[index];
@@ -856,6 +865,7 @@ internal static class SpriteRenderPipeline
                         texture,
                         rect.X0,
                         rect.Y0));
+                    keys.Add(new SpriteSequenceKey(SpriteSequenceKind.Animation, index, direction, header.Name));
                 }
             }
         }
@@ -866,8 +876,17 @@ internal static class SpriteRenderPipeline
                 $"'{logicalName}' yielded no composited frame from {wanted.Count} of its {sprite.Animations.Count} animation(s).");
         }
 
+        // Frames play in stored order per (animation, direction); the file's own sequences and Anim Rates are not
+        // applied (their unit is not known), so the rate is ours and the status line says so.
         return new DecodedFrames(frames, "embedded (4 layer palettes per animation)", ClassicSpriteGame.Tactics,
-            Path.GetFileNameWithoutExtension(logicalName));
+            Path.GetFileNameWithoutExtension(logicalName))
+        {
+            Animation = SpriteAnimation.TryCreate(SpriteAnimation.Group(keys),
+                SpriteFrameRate.PerSecond(SpriteAnimation.OurFramesPerSecond,
+                    SpriteRateSource.OursSequencesNotApplied),
+                SpriteFramePlacement.StoredOffsets,
+                frames.Select(static frame => (frame.XOffset, frame.YOffset)).ToArray())
+        };
     }
 
     /// <summary>The tile's shared palette as RGB, for the (unseen on retail) palette-less stream.</summary>
@@ -1146,8 +1165,9 @@ internal static class SpriteRenderPipeline
         if (DaggerfallTextureFile.IsTextureFileName(logicalName))
         {
             var texture = DaggerfallTextureFile.Parse(bytes, logicalName);
-            var (images, labels) = Flatten(texture.Records.Select(r => (r.Index, r.Frames)));
-            return new Decoded(images, labels, null, ["ART_PAL.COL"], false);
+            var (images, labels, keys) = Flatten(texture.Records.Select(r => (r.Index, r.Frames)));
+            return new Decoded(images, labels, null, ["ART_PAL.COL"], false,
+                Sequences: TextureRecordSequences(texture, keys), Rate: SpriteAnimation.OursUnread);
         }
 
         return game == ClassicSpriteGame.Daggerfall
@@ -1169,6 +1189,7 @@ internal static class SpriteRenderPipeline
         var images = new List<IndexedBitmap>();
         var labels = new List<string>();
         var palettes = new List<Palette>();
+        var keys = new List<SpriteSequenceKey>();
         var fallback = Palette.FromRgb8(new byte[768]);
 
         for (var i = 0; i < file.Images.Count; i++)
@@ -1180,11 +1201,19 @@ internal static class SpriteRenderPipeline
                 images.Add(image.Frames[f]);
                 palettes.Add(palette);
                 labels.Add($"i{i:D2}_f{f:D2}");
+                keys.Add(new SpriteSequenceKey(SpriteSequenceKind.Image, i, 0, null));
             }
         }
 
-        // One image: let the pipeline's own single/multi-frame naming apply.
-        return new Decoded(images, file.Images.Count == 1 ? null : labels, palettes[0], null, false, palettes);
+        // One image: let the pipeline's own single/multi-frame naming apply. Each image plays at its own stored period
+        // (BHDR +0x10, milliseconds, BsiImage.FramePeriod).
+        SpriteSequence[] sequences =
+        [
+            .. SpriteAnimation.Group(keys).Select(sequence =>
+                sequence with { Rate = SpriteAnimation.BattlespireRate(file.Images[sequence.Key.Index].FramePeriod) })
+        ];
+        return new Decoded(images, file.Images.Count == 1 ? null : labels, palettes[0], null, false, palettes,
+            Sequences: sequences, Rate: SpriteAnimation.OursUnread);
     }
 
     /// <summary>
@@ -1213,6 +1242,7 @@ internal static class SpriteRenderPipeline
         var images = new List<IndexedBitmap>();
         var labels = new List<string>();
         var palettes = new List<Palette>();
+        var keys = new List<SpriteSequenceKey>();
         var everyFrameHasOne = true;
 
         for (var i = 0; i < file.Images.Count; i++)
@@ -1222,6 +1252,7 @@ internal static class SpriteRenderPipeline
             {
                 images.Add(image.Frames[f]);
                 labels.Add(image.Frames.Count == 1 ? $"i{i:D2}" : $"i{i:D2}_f{f:D2}");
+                keys.Add(new SpriteSequenceKey(SpriteSequenceKind.Image, i, 0, null));
                 if (image.Palette is { } palette)
                 {
                     palettes.Add(palette);
@@ -1239,7 +1270,9 @@ internal static class SpriteRenderPipeline
             everyFrameHasOne && palettes.Count > 0 ? palettes[0] : null,
             null,
             false,
-            everyFrameHasOne && palettes.Count == images.Count ? palettes : null);
+            everyFrameHasOne && palettes.Count == images.Count ? palettes : null,
+            Sequences: SpriteAnimation.Group(keys),
+            Rate: SpriteAnimation.RedguardTexBsiRate);
     }
 
     /// <summary>
@@ -1301,6 +1334,7 @@ internal static class SpriteRenderPipeline
         var file = FalloutFrmFile.Parse(bytes, logicalName);
         var images = new List<IndexedBitmap>();
         var labels = new List<string>();
+        var keys = new List<SpriteSequenceKey>();
         var seen = new HashSet<uint>();
 
         foreach (var direction in file.Directions)
@@ -1314,13 +1348,18 @@ internal static class SpriteRenderPipeline
             {
                 images.Add(direction.Frames[f].Bitmap);
                 labels.Add($"d{direction.Index}_f{f:D2}");
+                keys.Add(new SpriteSequenceKey(SpriteSequenceKind.Direction, direction.Index, direction.Index, null));
             }
         }
 
         // Index 0 is transparent in every Fallout sprite; FalloutPalette applies that itself when
-        // COLOR.PAL is the source, and TransparentZero covers the other palette routes.
+        // COLOR.PAL is the source, and TransparentZero covers the other palette routes. Each distinct direction run
+        // plays at the file's fps word (0: the engine's default, not read, so ours), bottom-centered (ours: Fallout's
+        // use of the per-frame offsets is not read).
         return new Decoded(
-            images, images.Count == 1 ? null : labels, null, FalloutPalette.CandidatesFor(logicalName), true);
+            images, images.Count == 1 ? null : labels, null, FalloutPalette.CandidatesFor(logicalName), true,
+            Sequences: SpriteAnimation.Group(keys), Rate: SpriteAnimation.FalloutRate(file.FramesPerSecond),
+            Placement: SpriteFramePlacement.BottomCenter);
     }
 
     /// <summary>
@@ -1369,14 +1408,19 @@ internal static class SpriteRenderPipeline
                 return new Decoded(ArenaCifDecoder.Decode(bytes, logicalName), null, null, preferred, true);
             case ".dfa":
                 var sky = ArenaSkySprites.IsMoon(logicalName) ? ArenaMoonNightSky : null;
-                return new Decoded(ArenaDfaDecoder.Decode(bytes), null, null, preferred, true, null, sky);
+                var dfaFrames = ArenaDfaDecoder.Decode(bytes);
+                return new Decoded(dfaFrames, null, null, preferred, true, null, sky,
+                    Sequences: SpriteAnimation.Whole(dfaFrames.Count), Rate: SpriteAnimation.OursUnread);
             case ".cfa":
                 var frames = ArenaCfaDecoder.Decode(bytes, logicalName);
                 var shading = ArenaLightLevelTexels.UsesOnlyLightLevelTexels(frames) ? ArenaLightLevelShading : null;
-                return new Decoded(frames, null, null, preferred, true, null, shading);
+                return new Decoded(frames, null, null, preferred, true, null, shading,
+                    Sequences: SpriteAnimation.Whole(frames.Count), Rate: SpriteAnimation.OursUnread);
             case ".rci" when IsChasmSurface(logicalName, bytes.Length):
                 // WATERANI.RCI and LAVAANI.RCI, the chasm surfaces: five raw frames, index 0 drawn as a color.
-                return new Decoded(ChasmSurfaceFrames(bytes), null, null, preferred, false);
+                var chasm = ChasmSurfaceFrames(bytes);
+                return new Decoded(chasm, null, null, preferred, false,
+                    Sequences: SpriteAnimation.Whole(chasm.Count), Rate: SpriteAnimation.OursUnread);
             default:
                 throw new NotSupportedException(
                     $"'{extension}' is not a supported Arena sprite format. Supported: " +
@@ -1418,10 +1462,11 @@ internal static class SpriteRenderPipeline
         if (DaggerfallCifRciFile.IsCifRciFileName(logicalName))
         {
             var cif = DaggerfallCifRciFile.Parse(bytes, logicalName);
-            var (images, labels) = Flatten(cif.Records.Select(r => (r.Index, r.Frames)));
+            var (images, labels, keys) = Flatten(cif.Records.Select(r => (r.Index, r.Frames)));
 
             // CIF/RCI hold sprites, portraits and weapon frames: index 0 is the keyed-out background.
-            return new Decoded(images, labels, null, [DaggerfallCifRciFile.PaletteName], true);
+            return new Decoded(images, labels, null, [DaggerfallCifRciFile.PaletteName], true,
+                Sequences: SpriteAnimation.Group(keys), Rate: SpriteAnimation.OursUnread);
         }
 
         // XnGine's .CFA animation format is shared. Daggerfall ships four (MOON00I0/MOON01I0, the
@@ -1430,8 +1475,10 @@ internal static class SpriteRenderPipeline
         // they are lit by ART_PAL.COL like the rest of ARENA2.
         if (Path.GetExtension(logicalName).Equals(".cfa", StringComparison.OrdinalIgnoreCase))
         {
+            var cfaFrames = ArenaCfaDecoder.Decode(bytes, logicalName);
             return new Decoded(
-                ArenaCfaDecoder.Decode(bytes, logicalName), null, null, [DaggerfallCifRciFile.PaletteName], true);
+                cfaFrames, null, null, [DaggerfallCifRciFile.PaletteName], true,
+                Sequences: SpriteAnimation.Whole(cfaFrames.Count), Rate: SpriteAnimation.OursUnread);
         }
 
         var extension = Path.GetExtension(logicalName).ToLowerInvariant();
@@ -1440,22 +1487,47 @@ internal static class SpriteRenderPipeline
             "TEXTURE.nnn, .IMG, .CIF, .RCI, .CFA, SKYnn.DAT.");
     }
 
-    /// <summary>Record-major flattening with <c>rNN</c> / <c>rNN_fMM</c> labels.</summary>
-    private static (List<IndexedBitmap> Images, List<string> Labels) Flatten(
+    /// <summary>
+    ///     A TEXTURE.nnn's sequences (one per record), each carrying its record's stored frame period (descriptor
+    ///     +0x16, <see cref="DaggerfallTextureRecordHeader.FramePeriod" />) in its rate's words; the timer the game
+    ///     divides by it is not read, so the rate itself is ours.
+    /// </summary>
+    private static SpriteSequence[] TextureRecordSequences(DaggerfallTextureFile texture, List<SpriteSequenceKey> keys)
+    {
+        var periods = new Dictionary<int, int>();
+        foreach (var record in texture.Records)
+        {
+            periods[record.Index] = record.Header.FramePeriod;
+        }
+
+        return
+        [
+            .. SpriteAnimation.Group(keys).Select(sequence =>
+                sequence with { Rate = SpriteAnimation.TextureRecordRate(periods[sequence.Key.Index]) })
+        ];
+    }
+
+    /// <summary>
+    ///     Record-major flattening with <c>rNN</c> / <c>rNN_fMM</c> labels, and each frame's record as its playback
+    ///     sequence key.
+    /// </summary>
+    private static (List<IndexedBitmap> Images, List<string> Labels, List<SpriteSequenceKey> Keys) Flatten(
         IEnumerable<(int Index, IReadOnlyList<IndexedBitmap> Frames)> records)
     {
         var images = new List<IndexedBitmap>();
         var labels = new List<string>();
+        var keys = new List<SpriteSequenceKey>();
         foreach (var (index, frames) in records)
         {
             for (var f = 0; f < frames.Count; f++)
             {
                 images.Add(frames[f]);
                 labels.Add(frames.Count == 1 ? $"r{index:D2}" : $"r{index:D2}_f{f:D2}");
+                keys.Add(new SpriteSequenceKey(SpriteSequenceKind.Record, index, 0, null));
             }
         }
 
-        return (images, labels);
+        return (images, labels, keys);
     }
 
     /// <summary>Resolves a palette by trying the caller's lookup for each candidate in order.</summary>
@@ -1715,6 +1787,8 @@ internal static class SpriteRenderPipeline
     ///     Everything a decode yields besides the frames themselves. <see cref="PalettePerFrame" />
     ///     is set by formats that light each frame differently (a Daggerfall sky set carries 32
     ///     time-of-day palettes); it overrides every other palette source for those frames.
+    ///     <see cref="Sequences" />, <see cref="Rate" /> and <see cref="Placement" /> say what Explore &gt; Assets
+    ///     plays (<see cref="SpriteAnimation" />); a format whose frames are not one animation leaves them null.
     /// </summary>
     private sealed record Decoded(
         IReadOnlyList<IndexedBitmap> Frames,
@@ -1723,7 +1797,10 @@ internal static class SpriteRenderPipeline
         IReadOnlyList<string>? PreferredPaletteFiles,
         bool TransparentZero,
         IReadOnlyList<Palette>? PalettePerFrame = null,
-        PaletteAdjustment? Adjustment = null);
+        PaletteAdjustment? Adjustment = null,
+        IReadOnlyList<SpriteSequence>? Sequences = null,
+        SpriteFrameRate? Rate = null,
+        SpriteFramePlacement Placement = SpriteFramePlacement.StoredOffsets);
 
     /// <summary>
     ///     A last rewrite of the resolved palette for texels that are not plain colors, and the
@@ -1749,7 +1826,11 @@ internal static class SpriteRenderPipeline
         string PaletteSource,
         ClassicSpriteGame Game,
         string BaseName,
-        IReadOnlyList<string>? PaletteChoices = null);
+        IReadOnlyList<string>? PaletteChoices = null)
+    {
+        /// <summary>What Explore &gt; Assets plays, or null.</summary>
+        internal SpriteAnimation? Animation { get; init; }
+    }
 
     /// <summary>One row of <c>sprite info</c>: what a format calls a frame, and its geometry.</summary>
     internal sealed record FrameInfo(string Label, int Width, int Height, int XOffset, int YOffset, string Detail);

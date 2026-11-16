@@ -463,7 +463,8 @@
                   </StackPanel>
 
                   <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
-                        every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.  -->
+                        every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.
+                        Play animates the current frame's sequence (SpriteAnimation) on one canvas.  -->
                   <StackPanel Grid.Row="1" Spacing="8">
                     <StackPanel x:Name="ImagePalettePanel" Margin="0,8,0,0" Spacing="4" Visibility="Collapsed">
                       <ComboBox x:Name="ImagePalette" HorizontalAlignment="Stretch"
@@ -481,6 +482,10 @@
                                live:RuntimeLocalization.Uid="AssetPreview_Frame"
                                ValueChanged="ImageFrame_ValueChanged"
                                AutomationProperties.AutomationId="Assets.Image.Frame" />
+                    <ToggleButton x:Name="ImagePlayToggle" VerticalAlignment="Bottom" Visibility="Collapsed"
+                                  live:RuntimeLocalization.Uid="AssetPreview_SpritePlay"
+                                  Checked="ImagePlayToggle_Changed" Unchecked="ImagePlayToggle_Changed"
+                                  AutomationProperties.AutomationId="Assets.Image.Play" />
                     <ToggleButton x:Name="ImageSheetToggle" VerticalAlignment="Bottom"
                                   live:RuntimeLocalization.Uid="AssetPreview_SpriteSheet"
                                   Checked="ImageSheetToggle_Changed" Unchecked="ImageSheetToggle_Changed"

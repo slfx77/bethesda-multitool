@@ -65,7 +65,13 @@ public sealed partial class AssetBrowserTab
     internal Exception? SetAssetsPresentationActive(bool active)
     {
         _assetsPresentationActive = active;
-        if (!active) return null;
+        if (!active)
+        {
+            // Leaving the Assets pane (another Explore page, Maps, or Explore's own teardown) stops a playing sprite
+            // and releases its canvas; the frame on screen stays.
+            ReleaseSpritePlayback();
+            return null;
+        }
         try
         {
             EnsureAssetsPresentation();

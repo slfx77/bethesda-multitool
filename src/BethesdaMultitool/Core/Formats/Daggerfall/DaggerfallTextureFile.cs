@@ -683,7 +683,9 @@ internal enum DaggerfallTextureRecordForm
 /// <param name="DataOffset">Descriptor +14: the pixel data's offset from the descriptor.</param>
 /// <param name="IsNormal">Descriptor +18, raw.</param>
 /// <param name="FrameCount">Descriptor +20.</param>
-/// <param name="Unknown">Descriptor +22, raw.</param>
+/// <param name="Unknown">
+///     Descriptor +22 (0x16), raw: the frame period, named <see cref="DaggerfallTextureRecordHeader.FramePeriod" />.
+/// </param>
 /// <param name="ScaleX">Descriptor +24, raw.</param>
 /// <param name="ScaleY">Descriptor +26, raw.</param>
 /// <param name="Type1">Record header +0, raw.</param>
@@ -712,6 +714,14 @@ internal sealed record DaggerfallTextureRecordHeader(
     DaggerfallTextureRecordForm Form,
     int? SolidIndex)
 {
+    /// <summary>
+    ///     Descriptor +0x16 read as the u16 the engines take it as: the frame period. FALL.EXE picks a flat's frame
+    ///     as q = timer[0x1343C0] / this word (q mod FrameCount), read from code
+    ///     (docs/formats/daggerfall-fall-exe-scene-placement-20261006.md:130); RG.EXE does the same with its timer
+    ///     (docs/formats/redguard-rg-exe-flats-and-scape-20261006.md:37). Neither timer's unit is read.
+    /// </summary>
+    public int FramePeriod => (ushort)Unknown;
+
     /// <summary>Where the record's pixel data starts: the descriptor plus <see cref="DataOffset" />.</summary>
     public long DataStart => DescriptorOffset + DataOffset;
 

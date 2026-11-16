@@ -63,7 +63,8 @@ internal static class AssetImagePreviewSource
 
         return new AssetImagePreview(frames, info, null, decoded.PaletteSources, decoded.PaletteChoices)
         {
-            ApproximationReason = decoded.ApproximationReason
+            ApproximationReason = decoded.ApproximationReason,
+            Animation = decoded.Animation
         };
     }
 }
