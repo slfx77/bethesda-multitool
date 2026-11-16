@@ -15,6 +15,8 @@ using BethesdaMultitool.Core.WorldData.Detail;
 #if WINDOWS_GUI
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 #endif
 
 namespace BethesdaMultitool.CLI.Commands.Render;
@@ -36,6 +38,15 @@ internal static class WorldTerrainNativeCaptureCommand
 
     /// <summary>The <c>--detail</c> value that reads the app's saved choices (<see cref="DetailMode.Saved" />).</summary>
     internal const string DetailSaved = "saved";
+
+    /// <summary>The <c>--view</c> value for the fitted orthographic capture, the default (every game).</summary>
+    internal const string ViewOrthographic = "orthographic";
+
+    /// <summary>
+    ///     The <c>--view</c> value for one perspective frame of Fallout 76's ground grids (FO76-GROUND-CLI); drawn by
+    ///     <c>render world-terrain</c> alone (<c>render world</c> refuses it with a stated reason).
+    /// </summary>
+    internal const string ViewPerspective = "perspective";
 
     /// <summary>Creates the same syntax on all platforms without opening sources or starting graphics.</summary>
     /// <returns>A Windows native capture command; valid portable requests return status two without file access.</returns>
@@ -82,12 +93,23 @@ internal static class WorldTerrainNativeCaptureCommand
             DefaultValueFactory = _ => DetailFaithful, Description = CliText.Get("Cli_WorldTerrain_Detail")
         };
         detail.AcceptOnlyFromAmong(DetailFaithful, DetailPerformance, DetailQuality, DetailSaved);
+        // FO76-GROUND-CLI design D1 and fix BEH-1: on both commands, orthographic by default, so every existing command
+        // line behaves as it did; perspective is drawn by world-terrain and refused by world (ValidateView).
+        var view = new Option<string>("--view")
+        {
+            DefaultValueFactory = _ => ViewOrthographic,
+            Description = CliText.Get("Cli_WorldTerrain_View")
+        };
+        view.AcceptOnlyFromAmong(ViewOrthographic, ViewPerspective);
         command.Arguments.Add(input);
         foreach (var option in new Option[] { output, world, x, y, cells, size, water, hour, weather, imageSpace, textures, loadOrder, allowMissing, detail })
         {
             command.Options.Add(option);
         }
         if (includeReferences) { command.Options.Add(meshes); }
+        // Both commands take --view, so that render world refuses perspective with a stated reason (ValidateView).
+        command.Options.Add(view);
+
         command.SetAction((parsed, token) =>
         {
             try
@@ -98,15 +120,21 @@ internal static class WorldTerrainNativeCaptureCommand
                     parsed.GetValue(size), parsed.GetValue(output)!, parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(hour), parsed.GetValue(weather));
                 var detailMode = ParseDetailMode(parsed.GetValue(detail)!);
+                // Refused before any source or destination access (exit 1), as ValidateOptions refuses.
+                var captureView = ParseView(parsed.GetValue(view)!);
+                ValidateView(captureView, includeReferences, parsed.GetValue(water), parsed.GetValue(hour),
+                    parsed.GetValue(weather), parsed.GetValue(loadOrder));
 #if WINDOWS_GUI
                 return RunAsync(parsed.GetValue(input)!, parsed.GetValue(output)!, parsed.GetValue(world)!,
                     parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells), parsed.GetValue(size),
                     parsed.GetValue(textures), parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(imageSpace)!, token, includeReferences,
                     includeReferences ? parsed.GetValue(meshes) : null, parsed.GetValue(water),
-                    parsed.GetValue(hour), parsed.GetValue(weather), detailMode, new FileViewerDetailSettingsSource());
+                    parsed.GetValue(hour), parsed.GetValue(weather), captureView,
+                    detailMode, new FileViewerDetailSettingsSource());
 #else
                 _ = detailMode;
+                _ = captureView;
                 Console.Error.WriteLine(CliText.Get("Cli_WorldTerrain_Unavailable"));
                 return Task.FromResult(2);
 #endif
@@ -186,26 +214,102 @@ internal static class WorldTerrainNativeCaptureCommand
     }
 
     /// <summary>
+    ///     Maps a <c>--view</c> value to the kind of frame (FO76-GROUND-CLI design D1): <c>orthographic</c> is
+    ///     <see cref="DetailView.Orthographic" /> (today's capture), <c>perspective</c> is
+    ///     <see cref="DetailView.Perspective" /> (one frame of Fallout 76's ground grids). The parser admits only these
+    ///     two words.
+    /// </summary>
+    /// <param name="value">The parsed <c>--view</c> value.</param>
+    /// <returns>The view.</returns>
+    /// <exception cref="ArgumentException"><paramref name="value" /> is neither word.</exception>
+    internal static DetailView ParseView(string value)
+    {
+        return value switch
+        {
+            ViewOrthographic => DetailView.Orthographic,
+            ViewPerspective => DetailView.Perspective,
+            _ => throw new ArgumentException(CliText.Format("Cli_WorldTerrain_ViewUnknown", value), nameof(value))
+        };
+    }
+
+    /// <summary>
+    ///     Refuses what the ground grids' perspective frame cannot honor, before any source or destination access (an
+    ///     invalid option combination, exit 1, as <see cref="ValidateOptions" /> refuses): <c>render world</c> itself
+    ///     (placed objects; Cli_WorldNative_ViewRefused), then <c>--water</c>, <c>--hour</c>, <c>--weather</c> and
+    ///     <c>--load-order</c> (the standalone Fallout 76 master is the only source the command admits for it), the
+    ///     first one present named. The orthographic view admits everything as today, on both commands.
+    /// </summary>
+    /// <param name="view">The parsed view.</param>
+    /// <param name="includeReferences">Whether this is <c>render world</c> (placed objects).</param>
+    /// <param name="includeWater">Whether <c>--water</c> was given.</param>
+    /// <param name="hour">The <c>--hour</c> value, if any.</param>
+    /// <param name="weather">The <c>--weather</c> value, if any.</param>
+    /// <param name="loadOrder">The <c>--load-order</c> specifications, if any.</param>
+    /// <exception cref="ArgumentException">The perspective view was asked for on render world or with one of the four
+    ///     options.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="view" /> is neither view.</exception>
+    internal static void ValidateView(DetailView view, bool includeReferences, bool includeWater, float? hour,
+        string? weather, string[]? loadOrder)
+    {
+        if (view is not (DetailView.Orthographic or DetailView.Perspective))
+        {
+            throw new ArgumentOutOfRangeException(nameof(view), view, null);
+        }
+
+        if (view == DetailView.Orthographic)
+        {
+            return;
+        }
+
+        if (includeReferences)
+        {
+            throw new ArgumentException(CliText.Get("Cli_WorldNative_ViewRefused"));
+        }
+
+        if (includeWater)
+        {
+            throw new ArgumentException(CliText.Format("Cli_WorldTerrain_ViewRefused", "--water"));
+        }
+
+        if (hour is not null)
+        {
+            throw new ArgumentException(CliText.Format("Cli_WorldTerrain_ViewRefused", "--hour"));
+        }
+
+        if (weather is not null)
+        {
+            throw new ArgumentException(CliText.Format("Cli_WorldTerrain_ViewRefused", "--weather"));
+        }
+
+        if (loadOrder is { Length: > 0 })
+        {
+            throw new ArgumentException(CliText.Format("Cli_WorldTerrain_ViewRefused", "--load-order"));
+        }
+    }
+
+    /// <summary>
     ///     Resolves the Performance values a capture draws with and prints in its receipt, once per run. Only
     ///     <see cref="DetailMode.Saved" /> reads <paramref name="savedSettings" />; every other mode starts from
     ///     <c>new ViewerDetailSettings()</c>, which the resolver replaces with the mode's preset, so the default capture
     ///     never reads the app's file and resolves exactly as P1's capture did. Resolved for an orthographic capture
     ///     (<see cref="DetailView.Orthographic" />, design PERF-P3B 4.4): the View rows do not apply, so the receipt
-    ///     prints them at Faithful's value with <c>applies=false</c>.
+    ///     prints them at Faithful's value with <c>applies=false</c>. <c>--view perspective</c> (FO76-GROUND-CLI design
+    ///     D1) passes <see cref="DetailView.Perspective" />: the View rows and Ground detail apply, as in the 3D view.
     /// </summary>
     /// <param name="mode">The parsed <c>--detail</c> mode.</param>
     /// <param name="game">The game being captured.</param>
     /// <param name="savedSettings">The saved settings (production: the app's file, read-only; tests: in memory).</param>
     /// <param name="warn">Receives a warning line of the saved-settings read (the command line: standard error).</param>
+    /// <param name="view">The kind of frame; <see cref="DetailView.Orthographic" />, today's, by default.</param>
     /// <returns>The resolved values.</returns>
     internal static ResolvedViewerDetail ResolveDetail(DetailMode mode, BethesdaGame game,
-        IViewerDetailSettingsSource savedSettings, Action<string> warn)
+        IViewerDetailSettingsSource savedSettings, Action<string> warn, DetailView view = DetailView.Orthographic)
     {
         ArgumentNullException.ThrowIfNull(savedSettings);
         ArgumentNullException.ThrowIfNull(warn);
         var settings = mode == DetailMode.Saved ? savedSettings.Read(warn) : new ViewerDetailSettings();
         return ViewerDetailResolver.Resolve(
-            settings, mode, game, BethesdaMultitool.Core.EnvironmentVariables.Get, DetailView.Orthographic);
+            settings, mode, game, BethesdaMultitool.Core.EnvironmentVariables.Get, view);
     }
 
     /// <summary>
@@ -438,13 +542,19 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="includeWater">Explicitly includes CELL water using the native orthographic export policy.</param>
     /// <param name="hour">Optional --hour: lights the capture with the viewer's atmosphere at that hour.</param>
     /// <param name="weatherSelector">Optional --weather: the WTHR that replaces the climate default.</param>
+    /// <param name="view">
+    ///     The --view frame: <see cref="DetailView.Orthographic" /> (today's capture) or, for world-terrain,
+    ///     <see cref="DetailView.Perspective" /> (one frame of Fallout 76's ground grids,
+    ///     <see cref="RunGridsAsync" />).
+    /// </param>
     /// <param name="detailMode">The --detail mode; resolved once per run and printed as the receipt line.</param>
     /// <param name="detailSettings">The saved settings, read only under --detail saved.</param>
     /// <returns>Zero for a published PNG, one for failure, two for unsupported input and 130 for cancellation.</returns>
     private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int cells,
         int imageSize, string[]? textureArchives, string[]? loadOrder, bool allowMissing,
         string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives, bool includeWater,
-        float? hour, string? weatherSelector, DetailMode detailMode, IViewerDetailSettingsSource detailSettings)
+        float? hour, string? weatherSelector, DetailView view, DetailMode detailMode,
+        IViewerDetailSettingsSource detailSettings)
     {
         UnifiedAnalysisResult? loaded = null;
         try
@@ -469,6 +579,19 @@ internal static class WorldTerrainNativeCaptureCommand
             if (!includeReferences && selected is null && records.Game == BethesdaGame.Fallout76)
             {
                 ValidateStandaloneFallout76Source(loaded!, token);
+            }
+            if (view == DetailView.Perspective)
+            {
+                // FO76-GROUND-CLI: the grids are Fallout 76's alone (exit 2 before any native work), from the
+                // standalone master validated above; the source's ownership moves to the grids' run.
+                if (records.Game != BethesdaGame.Fallout76 || selected is not null || loaded is null)
+                {
+                    throw new NotSupportedException(CliText.Format("Cli_WorldTerrain_GridsGame", records.Game));
+                }
+                var gridsSource = loaded;
+                loaded = null;
+                return await RunGridsAsync(gridsSource, records, input, output, selector, x, y, cells, imageSize,
+                    textureArchives, imageSpaceSelector, detailMode, detailSettings, token);
             }
             // One resolution per run: the placed-object pass draws with it and the receipt line prints it.
             var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);
@@ -616,6 +739,135 @@ internal static class WorldTerrainNativeCaptureCommand
             return 1;
         }
         finally { loaded?.Dispose(); }
+    }
+
+    /// <summary>
+    ///     <c>--view perspective</c> (FO76-GROUND-CLI): one perspective frame of Fallout 76's ground grids through the
+    ///     capture's windowless device (<see cref="WorldTerrainNativeCapture12.CaptureGrids" />), and its receipt. A
+    ///     diagnostic of the grids, not a picture of the app window: fixed neutral lighting, no shadows, mirror,
+    ///     atmosphere, fog, placed objects or water. The grids' inputs missing is a failure with its reason (exit 1);
+    ///     the near ground is never drawn in their place. Exceptions reach <see cref="RunAsync" />'s handlers.
+    /// </summary>
+    /// <param name="source">The validated standalone master; owned here until the capture takes it.</param>
+    /// <param name="records">Its records.</param>
+    /// <param name="input">The plugin path; the grids' inputs are found through its folder's mesh archives.</param>
+    /// <param name="output">New PNG destination.</param>
+    /// <param name="selector">Explicit world identity.</param>
+    /// <param name="x">The square's west cell.</param>
+    /// <param name="y">The square's south cell.</param>
+    /// <param name="cells">The square's side; its center is the camera's target.</param>
+    /// <param name="imageSize">Square output resolution.</param>
+    /// <param name="textureArchives">Explicit ordered texture archives, or null for established discovery.</param>
+    /// <param name="imageSpaceSelector">None, automatic, or an exact IMGS identity, resolved at the target.</param>
+    /// <param name="detailMode">The --detail mode, resolved for a perspective view.</param>
+    /// <param name="detailSettings">The saved settings, read only under --detail saved.</param>
+    /// <param name="token">Cancellation during preparation, native work and publication.</param>
+    /// <returns>Zero for a published PNG; failures throw to the caller's handlers.</returns>
+    private static async Task<int> RunGridsAsync(UnifiedAnalysisResult source, RecordCollection records, string input,
+        string output, string selector, int x, int y, int cells, int imageSize, string[]? textureArchives,
+        string imageSpaceSelector, DetailMode detailMode, IViewerDetailSettingsSource detailSettings,
+        CancellationToken token)
+    {
+        UnifiedAnalysisResult? owned = source;
+        try
+        {
+            // One resolution per run, for a perspective view: the draw distance and Ground detail apply.
+            var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine,
+                DetailView.Perspective);
+            var level0Width = GroundDetail.Level0Width(detail);
+            var renderDistanceUnits = TerrainClipmapCaptureCamera.RenderDistanceUnits(detail);
+            var world = WorldPreviewCommand.SelectWorld(records, selector);
+            // The square alone: the grids draw no near cell, so no texture context halo is selected.
+            var region = WorldPreviewCommand.SelectRegion(world, x, y, cells, token);
+            string[] sources = [Path.GetFullPath(input)];
+            var texturePlan = ResolveTexturePlan(input, sources, textureArchives, token);
+            var landTextures = records.LandTextures.ToDictionary(record => record.FormId);
+            var textureSets = records.TextureSets.ToDictionary(record => record.FormId);
+            var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
+                records.ImageSpaces, imageSpaceSelector)
+            {
+                Climates = records.Climate,
+                Weathers = records.Weather,
+                Modifiers = records.ImageSpaceModifiers,
+                GameSettings = records.GameSettings
+            };
+            using var grids = TerrainClipmapCaptureSources.Locate(input, world.EditorId, token);
+            if (!grids.IsFound)
+            {
+                throw new InvalidOperationException(CliText.Format("Cli_WorldTerrain_GridsAbsent", grids.Absence));
+            }
+
+            // The capture owns the source from here, even when it fails. Never dispose it twice.
+            var transferredSource = owned;
+            owned = null;
+            var captured = WorldTerrainNativeCapture12.CaptureGrids(region, records.Game, landTextures, textureSets,
+                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, grids.BtdPath,
+                grids.Index.Settings, level0Width, renderDistanceUnits) with { Detail = detail };
+            token.ThrowIfCancellationRequested();
+            var figures = captured.Grids ?? throw new InvalidOperationException(
+                CliText.Get("Cli_WorldTerrain_GridsNoPixels"));
+            await WorldPreviewCommand.SaveRgbaAsync(captured.Image.Pixels, captured.Image.Width,
+                captured.Image.Height, output, token);
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_World", world.FormId.ToString("X8"),
+                world.EditorId ?? world.FullName, records.Game));
+            foreach (var path in sources)
+            {
+                Console.WriteLine(CliText.Format("Cli_WorldTerrain_Source", path));
+            }
+
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_GridsRegion", x, (long)x + cells - 1, y,
+                (long)y + cells - 1, figures.Target.X, figures.Target.Y, figures.Target.Z, imageSize));
+            // The detail receipt with the draw distance the frame's far plane took (the 3D view's conversion).
+            Console.WriteLine(DetailReceipt.Line(captured.Detail ?? detail, renderDistanceUnits: renderDistanceUnits,
+                decodedCacheBytes: null, uploadRingBytes: null));
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_ImageSpaceResult", captured.ImageSpace.Source,
+                captured.ImageSpace.FormId?.ToString("X8") ?? "-", captured.ImageSpace.EditorId ?? "-",
+                captured.ImageSpace.FocusCellFormId?.ToString("X8") ?? "-", captured.ImageSpace.Settings.Mode,
+                captured.ImageSpace.UsesBuiltInDefault));
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_WeatherGradeResult", captured.ImageSpace.WeatherSource,
+                captured.ImageSpace.ClimateWorldFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.ClimateFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.WeatherFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.WeatherEvaluation?.Telemetry ?? "-"));
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_TexturePolicy", texturePlan.Policy,
+                texturePlan.Identity));
+            foreach (var mount in texturePlan.Mounts)
+            {
+                Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureSource", mount.Kind, mount.Path));
+            }
+
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureReads", captured.TextureReads.Count,
+                captured.TextureReads.Count(receipt => receipt.Status == AssetSelectionStatus.Selected)));
+            foreach (var receipt in captured.TextureReads.DistinctBy(receipt => (receipt.RequestedPath,
+                         receipt.Status, receipt.Selected, receipt.PayloadSha256)))
+            {
+                if (receipt.Selected is { } selectedTexture)
+                {
+                    Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureSelected", receipt.RequestedPath,
+                        selectedTexture.SourcePath, selectedTexture.VirtualPath, selectedTexture.MountIndex,
+                        selectedTexture.Occurrence, receipt.PayloadSha256 ?? "-"));
+                }
+                else
+                {
+                    var attempts = receipt.Attempts.Select(attempt => $"{attempt.MountIndex}:{attempt.Status}");
+                    Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureUnresolved", receipt.RequestedPath,
+                        receipt.Status, string.Join("; ", attempts)));
+                }
+            }
+
+            var cut = figures.LastLiveCut;
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_GridsResult", figures.Level0Width,
+                figures.DrawnLevelCount, cut.Level0, cut.Level1, cut.Level2, cut.Level3, cut.Level4, cut.Written,
+                cut.Truncated, figures.FarPlane, figures.Reach, figures.Eye.X, figures.Eye.Y, figures.Eye.Z,
+                figures.FramesRecorded, captured.IsSoftwareAdapter ? "WARP" : "hardware"));
+            Console.WriteLine(CliText.Get("Cli_WorldTerrain_GridsScope"));
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_Output", Path.GetFullPath(output)));
+            return 0;
+        }
+        finally
+        {
+            owned?.Dispose();
+        }
     }
 #endif
 }
