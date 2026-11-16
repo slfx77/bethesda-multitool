@@ -614,8 +614,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         /// <summary>Frustum-rejected but inside the sun-shadow caster ring: casts, never drawn.</summary>
         ShadowOnlyCaster,
-        /// <summary>Eligible inside the live radius but outside the view and shadow frusta.</summary>
-        MemoryOnly,
     }
 
     /// <summary>Per-partition scratch for the parallel establishment cull. Reused across frames —
@@ -625,7 +623,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public readonly List<RenderableReference> Candidates = new(256);
         public readonly List<RenderableReference> Survivors = new(1024);
         public readonly List<RenderableReference> ShadowOnly = new(128);
-        public readonly List<RenderableReference> MemoryOnly = new(128);
+        public readonly ReferencePlacementQueryCounters QueryCounters = new();
         public int CellsVisited;
         public int CandidateCount;
         public int Culled;
@@ -634,7 +632,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         {
             Survivors.Clear();
             ShadowOnly.Clear();
-            MemoryOnly.Clear();
+            QueryCounters.Reset();
             CellsVisited = 0;
             CandidateCount = 0;
             Culled = 0;
@@ -689,70 +687,37 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // dominant late-frame cost). The resolve+batch pass still runs each frame so streamed-in meshes
     // appear. Persists across frames (it's the cache); cleared only on a fresh cull or LoadData.
     private readonly List<RenderableReference> _cachedCullSurvivors = new(2048);
-    private readonly List<RenderableReference> _cachedSpatialMemoryDemand = new(512);
-    private readonly Dictionary<ReferenceMeshDemandIdentity12, string> _memoryDemandKeys = [];
-    private readonly Dictionary<string, string> _memoryDemandSourceKeys = new(StringComparer.OrdinalIgnoreCase);
-    private int _memoryDemandCullEpoch = -1;
     private bool _liveMemoryPolicy;
-    private float _memoryDemandSlack;
-    private ReferenceVisibilityKey _memoryDemandVisibility;
-    private float _memoryDemandShadowRing;
-    private float _memoryDemandShadowFarRing;
-    private int _memoryDemandBoundsCount;
-    private int _memoryDemandInvalidationGeneration;
+
+    // The live memory census: its own sliced pass over the drawn radius plus its slack, apart from the drawn
+    // cull, published into the mesh cache only when complete (design FO76-REFS-MOTION).
+    private readonly ReferenceMemoryCensusGatherer12<CellRecord> _memoryCensus;
+    private readonly List<global::BethesdaMultitool.Core.WorldData.WorldSpatialCell> _memoryCensusSpatialCells = new();
+    private readonly List<CellRecord> _memoryCensusCells = new();
+    private ReferenceMemoryCensusRequest12? _publishedCensus;
+    private ReferenceMemoryCensusRequest12? _memoryCensusOverflowLatch;
+    private bool _memoryCensusRefreshQueued;
+    private int _memoryCensusEscapeStreak;
+    private long _memoryStandInSinceTimestamp;
+    private int _memoryStandInFrames;
+    private int _worldGeneration;
+    // C.7: the largest known resolved local radius, and the sequential cull's resolved-bounds counts.
+    private float _maxMeshLocalRadius;
+    private readonly ReferencePlacementQueryCounters _cullQueryCounters = new();
+    // C.4: the largest resolved-bounds enlargement since the census in flight, and the published one, began.
+    private float _inFlightBoundsGrowth;
+    private float _publishedBoundsGrowth;
+    // C-2: advanced at every recorded growth (a new radius or a raised one); the cull cache re-culls when it moves.
+    private int _resolvedBoundsGrowthGeneration;
+    // C.6 and C.8: a full protection set is reported to the governor once per overflow.
+    private ReferenceMemoryCensusRequest12? _memoryProtectionOverflowLatch;
+    private bool _memoryProtectionOverflowConsumed;
 
     /// <summary>Gets the complete live reference demand and exact retirement witness.</summary>
     public ReferenceMemoryDemandSnapshot12 ReferenceMemoryDemand => _meshCache.MemoryDemand;
 
     /// <summary>Retires inactive references after a live policy radius reduction, preserving exact GPU retirement.</summary>
     public void RetireInactiveMemoryDemand() => _meshCache.RetireInactiveMemoryDemand();
-
-    /// <summary>Memoizes complete admission identities within one census, independently of compact draw hashes.</summary>
-    /// <param name="reference">Placement whose source, appearance and geometry identity must be protected.</param>
-    /// <returns>The exact admission key.</returns>
-    private string GetMemoryDemandKey(in RenderableReference reference)
-    {
-        if (reference.BendableSplineMesh is { } generated)
-        {
-            return generated.CacheKey;
-        }
-        if (!_memoryDemandSourceKeys.TryGetValue(reference.ModelPath, out var sourceKey))
-        {
-            sourceKey = _meshCache.GetMemoryDemandSourceKey(reference.ModelPath);
-            _memoryDemandSourceKeys.Add(reference.ModelPath, sourceKey);
-        }
-        var identity = _meshCache.GetMemoryDemandIdentity(sourceKey, reference.AlternateTextures,
-            reference.FlamesOff, reference.CombinedGeometryOrigin);
-        if (_memoryDemandKeys.TryGetValue(identity, out var key))
-        {
-            return key;
-        }
-        key = identity.ToCacheKey();
-        _memoryDemandKeys.Add(identity, key);
-        return key;
-    }
-
-    /// <summary>Publishes a fresh conservative census before any mesh admission, or reuses its valid spatial snapshot.</summary>
-    private void CompleteLiveMemoryDemand()
-    {
-        if (!_liveMemoryPolicy || (_memoryDemandCullEpoch >= 0 && _meshCache.HasReusableMemoryDemand))
-        {
-            return;
-        }
-        _memoryDemandSourceKeys.Clear();
-        _memoryDemandKeys.Clear();
-        // This census includes the same exit margin, object bounds and drift envelope used by
-        // the full-radius cull. It conservatively retains edge demand until the envelope expires.
-        _meshCache.BeginMemoryDemand(new Vector2(_frameCylinderX, _frameCylinderY),
-            _frameCylinderRadius, _memoryDemandSlack);
-        foreach (var reference in _cachedSpatialMemoryDemand)
-        {
-            _meshCache.IncludeMemoryDemand(GetMemoryDemandKey(reference),
-                new Vector2(reference.BoundsCenter.X, reference.BoundsCenter.Y));
-        }
-        _meshCache.CompleteMemoryDemand();
-        _memoryDemandCullEpoch = _cullEpoch;
-    }
 
     private bool _cullCacheValid;
     private Matrix4x4 _cullCacheViewProj;
@@ -761,6 +726,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // detect the camera moving. The cylinder captures translation; together they cover the full pose.
     private VisibilityCylinder _cullCacheCylinder;
     private int _cullCacheMeshRadiusCount;
+    private int _cullCacheBoundsGrowthGeneration;
     private bool _cullCacheShowMarkers;
     private bool _cullCacheShowGrass;
     private bool _cullCacheShowImposters;
@@ -1085,6 +1051,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _deletionQueue = deletionQueue;
         _meshCache = meshCache;
         _enabledOverrides = enabledOverrides ?? new ReferenceEnabledOverrideStore();
+        _memoryCensus = new ReferenceMemoryCensusGatherer12<CellRecord>(
+            QueryMemoryCensusCell,
+            IncludeInMemoryCensus,
+            meshCache.GetMemoryDemandSourceKey,
+            meshCache.GetMemoryDemandIdentity,
+            Stopwatch.GetTimestamp);
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
 
@@ -1353,9 +1325,19 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         RetireOpaqueSubmissionPacket();
         ReleaseBatchResidency();
         _meshCache.ResetMemoryDemand();
-        _memoryDemandKeys.Clear();
-        _memoryDemandSourceKeys.Clear();
-        _memoryDemandCullEpoch = -1;
+        // The census holds the old world's cells; cancel and clear it before they are replaced.
+        CancelLiveMemoryCensus(CensusCancelReason.World);
+        _publishedCensus = null;
+        _memoryCensusOverflowLatch = null;
+        _memoryCensusEscapeStreak = 0;
+        _memoryCensusRefreshQueued = false;
+        _memoryStandInFrames = 0;
+        _memoryStandInSinceTimestamp = 0;
+        _inFlightBoundsGrowth = 0f;
+        _publishedBoundsGrowth = 0f;
+        _memoryProtectionOverflowLatch = null;
+        _memoryProtectionOverflowConsumed = false;
+        unchecked { _worldGeneration++; }
         _renderCache = renderCache;
         _cells = cells;
         _spatialIndex = spatialIndex;
@@ -2198,9 +2180,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     {
         if (_liveMemoryPolicy != liveMemoryPolicy)
         {
+            // An exact pass suspends the live census and never resets it (decision C.9).
             _cullCacheValid = false;
             _lastBuildValid = false;
-            _memoryDemandCullEpoch = -1;
         }
         _liveMemoryPolicy = liveMemoryPolicy;
         _meshCache.SetLiveMemoryPolicy(liveMemoryPolicy, liveMemoryGrowthBlocked);
@@ -2449,7 +2431,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var stagedBuildPinsCullSnapshot = _batchBuildState is not null
                                           && BatchBuildMatchesCurrent(
                                               _batchBuildState, renderOrigin, tolerant);
-        var meshBoundsCurrent = _cullCacheMeshRadiusCount == _meshLocalRadius.Count
+        // C-2: a raised radius that keeps the count is a growth too; the growth generation makes it re-cull.
+        var meshBoundsCurrent = (_cullCacheMeshRadiusCount == _meshLocalRadius.Count &&
+                                 _cullCacheBoundsGrowthGeneration == _resolvedBoundsGrowthGeneration)
                                 || stagedBuildPinsCullSnapshot
                                 || ((tolerant || viewIsStatic) && !streamingDrained &&
                                     _framesSinceCull < CullStreamingRefreshFrames);
@@ -2474,15 +2458,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                   && _cullCacheRadius == cylinder.Radius
                   && ChebyshevWithin(cylinder.Position, _cullCachePosition, CullPositionSlack)
                 : _cullCacheViewProj == cullFrustumSource && _cullCacheCylinder == cylinder);
-        var memoryCensusValid = _meshCache.HasReusableMemoryDemand && _memoryDemandCullEpoch >= 0
-            && _meshCache.CanReuseMemoryDemand(new Vector2(cylinderX, cylinderY), cylinder.Radius)
-            && _memoryDemandVisibility == visibilityKey
-            && _memoryDemandInvalidationGeneration == _batchInvalidationGeneration
-            && _memoryDemandShadowRing == shadowRing && _memoryDemandShadowFarRing == shadowFarRing
-            && (_memoryDemandBoundsCount == _meshLocalRadius.Count || stagedBuildPinsCullSnapshot ||
-                ((tolerant || viewIsStatic) && !streamingDrained && _framesSinceCull < CullStreamingRefreshFrames));
-        var refreshMemoryDemand = _liveMemoryPolicy && !memoryCensusValid;
-        var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid && !refreshMemoryDemand;
+        var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid;
         // A bounds-only refresh is safe to publish late: the old frozen set remains drawable while
         // the newly re-culled survivor set is staged. This is the critical MeshesMissing transition
         // where a landed mesh grows _meshLocalRadius; forcing the replacement batch pass to run
@@ -2644,10 +2620,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var cullStarted = StartTiming();
             _cachedCullSurvivors.Clear();
             _cachedShadowOnlyCasters.Clear();
-            if (refreshMemoryDemand)
-            {
-                _cachedSpatialMemoryDemand.Clear();
-            }
+            _cullQueryCounters.Reset();
             // Tolerant mode widens every cull bound by the drift slack so the survivor set is a
             // SUPERSET of the exact set for any camera position within CullPositionSlack of the
             // establishment position: √2× for the square footprint's corner reach, √3× for the 3D
@@ -2682,52 +2655,28 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     // the placement point, so large meshes (highways/buildings) with a missing/tiny OBND no
                     // longer get culled at the screen edge or when the camera is close. Falls back to the
                     // OBND sphere until the mesh first resolves (it then self-corrects on later frames).
-                    Vector3 cullCenter;
-                    float cullRadius;
-                    if (_meshLocalRadius.TryGetValue(r.MeshId, out var localRadius))
-                    {
-                        cullCenter = r.WorldMatrix.Translation;
-                        var basisX = new Vector3(r.WorldMatrix.M11, r.WorldMatrix.M12, r.WorldMatrix.M13);
-                        cullRadius = localRadius * basisX.Length(); // uniform-scale assumption (FNV refs)
-                    }
-                    else
-                    {
-                        cullCenter = r.BoundsCenter;
-                        cullRadius = r.BoundsRadius;
-                    }
-                    var dx = cullCenter.X - cylinderX;
-                    var dy = cullCenter.Y - cylinderY;
-                    var distSq = dx * dx + dy * dy; // retained for the small-prop distance LOD below
-                    // Include the same FrustumCullMargin the frustum test uses, so a reference whose OBND
-                    // bounds underestimate its real extent (or whose center sits just outside the square)
-                    // is not dropped at the cylinder edge a frame before its true mesh radius resolves.
-                    var maxDist = cylinderRadius + exitMargin + cullRadius + FrustumCullMargin + driftSlack;
-                    // Square ("Dist") footprint: reject iff the object falls outside the half-extent box
-                    // along either axis (Chebyshev), so references load as a square matching the terrain/
-                    // grid footprint instead of a circle.
-                    var rejected = MathF.Abs(dx) > maxDist || MathF.Abs(dy) > maxDist;
-                    // FNV's shipped fGrassStartFadeDistance/fGrassFadeRange describe a hard end at
-                    // 8000 world units. Only authored LAND/GRAS placements participate. The
-                    // establishment pass widens that end by the same camera-drift slack as the
-                    // other tolerant tests; DrawOpaqueBatches removes the slack every frame.
-                    if (!rejected && !GrassDistanceCullPolicy.Passes(
-                            r.IsGrass,
-                            in _grassDistanceEnvelope,
-                            HorizontalDistanceSquared(r.WorldMatrix.Translation, cylinderX, cylinderY),
-                            cylinderRadius,
-                            driftSlack))
-                    {
-                        rejected = true;
-                    }
-                    // A5 — distance LOD: drop small props (clutter — barrels, debris, rocks) well
-                    // beyond the near field. Shrinks the high-view-distance working set (fewer
-                    // decodes/uploads/draws). Large props (cullRadius >= threshold: cars, shacks,
-                    // buildings) are never distance-culled so landmark-scale geometry stays visible to
-                    // the far plane. Trade-off, opted in: small objects fade out in the distance.
-                    if (_enableDistanceLod && !rejected && cullRadius < SmallPropLodRadius && distSq > smallPropCutoffSq)
-                    {
-                        rejected = true;
-                    }
+                    // The square footprint, the grass hard end and the A5 small-prop distance LOD are the
+                    // shared non-frustum rule (ReferencePlacementReach12), which the live memory census runs
+                    // too; the drawn cull passes its drift slack for both slacks, so its verdicts are unchanged.
+                    ReferencePlacementReach12.ResolveCullSphere(
+                        in r, _meshLocalRadius, out var cullCenter, out var cullRadius);
+                    var rejected = ReferencePlacementReach12.IsOutsideReach(
+                        in r,
+                        cullCenter,
+                        cullRadius,
+                        cylinderX,
+                        cylinderY,
+                        cylinderRadius,
+                        exitMargin,
+                        FrustumCullMargin,
+                        driftSlack,
+                        driftSlack,
+                        in _grassDistanceEnvelope,
+                        _enableDistanceLod,
+                        SmallPropLodRadius,
+                        smallPropCutoffSq,
+                        out var dx,
+                        out var dy);
                     // Track the FRUSTUM-only rejection separately: an off-screen ref inside the
                     // shadow caster ring still CASTS (its shadow can land on-screen — without this,
                     // shadows pop when their caster leaves the frustum). Kept in a shadow-only list
@@ -2764,7 +2713,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             }
                         }
 
-                        return refreshMemoryDemand ? CullVerdict.MemoryOnly : CullVerdict.Culled;
+                        rejected = true;
                     }
 
                     return rejected ? CullVerdict.Culled : CullVerdict.Survivor;
@@ -2795,8 +2744,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 {
                     _cullCandidateScratch.Clear();
                     var totalPlacements = _renderCache.QueryPlacementCandidates(
-                        _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, refreshMemoryDemand ? null : broadphaseFrustum,
-                        FrustumCullMargin + frustumSlack, _cullCandidateScratch, broadphaseRingReach);
+                        _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                        FrustumCullMargin + frustumSlack, _cullCandidateScratch, broadphaseRingReach,
+                        _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters);
                     if (totalPlacements == 0 || _cullCandidateScratch.Count == 0) continue;
 
                     cellsVisited++;
@@ -2806,21 +2756,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         switch (TestCandidate(in r))
                         {
                             case CullVerdict.Survivor:
-                                if (refreshMemoryDemand)
-                                {
-                                    _cachedSpatialMemoryDemand.Add(r);
-                                }
                                 _cachedCullSurvivors.Add(r);
                                 break;
-                            case CullVerdict.MemoryOnly:
-                                _cachedSpatialMemoryDemand.Add(r);
-                                culled++;
-                                break;
                             case CullVerdict.ShadowOnlyCaster:
-                                if (refreshMemoryDemand)
-                                {
-                                    _cachedSpatialMemoryDemand.Add(r);
-                                }
                                 _cachedShadowOnlyCasters.Add(r);
                                 culled++;
                                 break;
@@ -2853,8 +2791,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     {
                         state.Candidates.Clear();
                         var totalPlacements = _renderCache.QueryPlacementCandidates(
-                            _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, refreshMemoryDemand ? null : broadphaseFrustum,
-                            FrustumCullMargin + frustumSlack, state.Candidates, broadphaseRingReach);
+                            _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                            FrustumCullMargin + frustumSlack, state.Candidates, broadphaseRingReach,
+                            _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters);
                         if (totalPlacements == 0 || state.Candidates.Count == 0) continue;
 
                         state.CellsVisited++;
@@ -2864,21 +2803,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             switch (TestCandidate(in r))
                             {
                                 case CullVerdict.Survivor:
-                                    if (refreshMemoryDemand)
-                                    {
-                                        state.MemoryOnly.Add(r);
-                                    }
                                     state.Survivors.Add(r);
                                     break;
-                                case CullVerdict.MemoryOnly:
-                                    state.MemoryOnly.Add(r);
-                                    state.Culled++;
-                                    break;
                                 case CullVerdict.ShadowOnlyCaster:
-                                    if (refreshMemoryDemand)
-                                    {
-                                        state.MemoryOnly.Add(r);
-                                    }
                                     state.ShadowOnly.Add(r);
                                     state.Culled++;
                                     break;
@@ -2895,26 +2822,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     var state = _cullPartitions![p];
                     _cachedCullSurvivors.AddRange(state.Survivors);
                     _cachedShadowOnlyCasters.AddRange(state.ShadowOnly);
-                    if (refreshMemoryDemand)
-                    {
-                        _cachedSpatialMemoryDemand.AddRange(state.MemoryOnly);
-                    }
                     cellsVisited += state.CellsVisited;
                     candidates += state.CandidateCount;
                     culled += state.Culled;
+                    _cullQueryCounters.ResolvedChecks += state.QueryCounters.ResolvedChecks;
+                    _cullQueryCounters.ResolvedAdmissions += state.QueryCounters.ResolvedAdmissions;
                 }
             }
-            if (refreshMemoryDemand)
-            {
-                _memoryDemandCullEpoch = -1;
-                _memoryDemandSlack = driftSlack;
-                _memoryDemandVisibility = visibilityKey;
-                _memoryDemandShadowRing = shadowRing;
-                _memoryDemandShadowFarRing = shadowFarRing;
-                _memoryDemandBoundsCount = _meshLocalRadius.Count;
-                _memoryDemandInvalidationGeneration = _batchInvalidationGeneration;
-            }
             cullMs = ElapsedMilliseconds(cullStarted);
+            LastStats.ReferenceBroadphaseResolvedChecks = _cullQueryCounters.ResolvedChecks;
+            LastStats.ReferenceBroadphaseResolvedAdmissions = _cullQueryCounters.ResolvedAdmissions;
 
             // Snapshot the cache key. MeshRadiusCount is captured BEFORE the resolve pass (below) adds
             // this frame's newly-resolved radii, so the next frame re-culls iff a new mesh resolved.
@@ -2930,6 +2847,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // historical exact-forward compare.
             _cullCacheForwardCos = effectiveAngleSlack > 0f ? MathF.Cos(effectiveAngleSlack) : 1f;
             _cullCacheMeshRadiusCount = _meshLocalRadius.Count;
+            _cullCacheBoundsGrowthGeneration = _resolvedBoundsGrowthGeneration;
             _cullCacheCascadeAnchorXY = _cascadeFit is { } cullFit
                 ? new Vector2(cullFit.Anchor.X, cullFit.Anchor.Y)
                 : null;
@@ -2956,7 +2874,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _frameCylinderX = cylinderX;
         _frameCylinderY = cylinderY;
         _frameCylinderRadius = cylinderRadius;
-        CompleteLiveMemoryDemand();
+        AdvanceLiveMemoryCensus(cylinderX, cylinderY, cylinderRadius, visibilityKey);
         _meshCache.UpdateMemoryDemandOrigin(new Vector2(cylinderX, cylinderY));
         _frameCameraPosition = frameCameraPosition;
         _frameRenderOrigin = renderOrigin;
@@ -3159,7 +3077,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // culled. Even though the staged batch itself is complete, the next bounds refresh/build is
         // still pending and capture must not advance its clean-snapshot count in this one-frame gap.
         LastStats.ReferenceCullRefreshPending =
-            _cullCacheMeshRadiusCount != _meshLocalRadius.Count;
+            _cullCacheMeshRadiusCount != _meshLocalRadius.Count ||
+            _cullCacheBoundsGrowthGeneration != _resolvedBoundsGrowthGeneration;
         LastStats.ReferenceBatchBuildIncrementalAdvanced = incrementalAdvanced;
         LastStats.ReferenceBatchBuildPublished = buildPublished;
         LastStats.ReferenceBatchBuildSynchronousFallback = synchronousFallback;
@@ -3180,9 +3099,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // Legacy live particles: every visible unique particle submesh receives one coherent transient
         // VB/IB update before either blended pass binds geometry. Ring exhaustion/malformed controller data
         // clears the override and draws the existing immutable static cloud for this frame.
+        var meshPinRetainStarted = StartTiming();
         RetainPublishedMeshesForRecording();
+        LastStats.ReferenceMeshPinRetainMilliseconds = ElapsedMilliseconds(meshPinRetainStarted);
         _capturedRecordingGeneration = _recorder.RecordingGeneration;
+        var particleFramesStarted = StartTiming();
         UpdateLiveParticleFrames(frameIndex);
+        LastStats.ReferenceParticleFramesMilliseconds = ElapsedMilliseconds(particleFramesStarted);
 
         // Keyframe playback: re-pose + CPU-skin every in-budget animated mesh into fresh ring
         // allocations (or clear all overrides when disabled) BEFORE any pass binds a vertex buffer —
@@ -3190,9 +3113,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // resolveRan means a COMPLETE resolve/publication pass, not merely that this frame advanced a
         // staged slice. Partial slices buffer new sightings and must not expire/decay published meshes
         // that their cursor has not reached yet.
+        var skinningTickStarted = StartTiming();
         _skinner.Tick(
             frameIndex, _ringBuffer, _animationClockSeconds, cylinder.Position, AnimationsEnabled,
             resolveRan: buildPublished);
+        LastStats.ReferenceSkinningTickMilliseconds = ElapsedMilliseconds(skinningTickStarted);
 
         ID3D12PipelineState? currentPso = null;
         var opaqueSubmissionStarted = StartTiming();
@@ -3244,6 +3169,21 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceTextureActiveResolves = _meshCache.FrameActiveTextureResolves;
         LastStats.ReferenceTexturePendingResolves = _meshCache.PendingTextureResolves;
         LastStats.ReferenceTexturePendingUploads = _meshCache.PendingTextureUploads;
+        // The collision sampler's refusals happen before Render; the cache keeps them apart from its frame
+        // counters (zeroed by ResetFrameStats), and a live frame takes them (BEH-9); an exact pass leaves them
+        // for the next live frame's log (FB-7).
+        var collisionRefusals = 0;
+        string? collisionRefusedPath = null;
+        if (_liveMemoryPolicy)
+        {
+            collisionRefusals = _meshCache.TakeCollisionStandInLruRefusals(out collisionRefusedPath);
+        }
+        LastStats.ReferenceMemoryStandInLruRefusals = _meshCache.FrameStandInLruRefusals + collisionRefusals;
+        LastStats.ReferenceMemoryStandInBudgetRefusals = _meshCache.FrameStandInBudgetRefusals;
+        LastStats.ReferenceMemoryStandInLastRefusedPath = _meshCache.LastStandInRefusedPath ?? collisionRefusedPath;
+        LastStats.ReferenceMemoryStandInEvictions = _meshCache.FrameStandInEvictions;
+        LastStats.ReferenceMemoryStandInRequestedKeys = _meshCache.StandInRequestedKeys;
+        LastStats.ReferenceMemoryStandInRequestedOverflow = _meshCache.StandInRequestedOverflow;
         LastStats.ReferenceCullMilliseconds = cullMs;
         LastStats.ReferenceBatchBuildMilliseconds = batchBuildMs;
         LastStats.ReferenceMeshResolveMilliseconds = meshResolveMs;
@@ -3255,9 +3195,25 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceSrvBindMilliseconds = srvBindMs;
         LastStats.ReferenceDrawCallMilliseconds = drawCallMs;
         LastStats.CpuFrameMilliseconds = ElapsedMilliseconds(started);
+        // What refs.cpuMs holds that no named timer of this stage covers (0 while detailed timing is off).
+        LastStats.ReferenceUnattributedMilliseconds = Math.Max(
+            0.0,
+            LastStats.CpuFrameMilliseconds
+            - LastStats.ReferenceStateSetupMilliseconds
+            - cullMs
+            - LastStats.ReferenceMemoryCensusStepMilliseconds
+            - batchBuildMs
+            - blendedRefreshMs
+            - LastStats.ReferenceMeshPinRetainMilliseconds
+            - LastStats.ReferenceParticleFramesMilliseconds
+            - LastStats.ReferenceSkinningTickMilliseconds
+            - LastStats.ReferenceOpaqueSubmissionMilliseconds
+            - LastStats.ReferenceBlendedSubmissionMilliseconds);
         // Only a completed render may publish its current witness or advance a previously requested
         // trim. ResetFrameStats runs before culling and must never evict against the old spatial set.
+        var demandPublishStarted = StartTiming();
         _meshCache.PublishMemoryDemandForFrame();
+        LastStats.ReferenceMemoryDemandPublishMilliseconds = ElapsedMilliseconds(demandPublishStarted);
         return drawn;
     }
 
@@ -3555,7 +3511,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         if (mesh is not null)
         {
-            _meshLocalRadius[reference.MeshId] = mesh.LocalBoundsRadius;
+            var resolvedRadius = mesh.LocalBoundsRadius;
+            if (!_meshLocalRadius.TryGetValue(reference.MeshId, out var priorRadius) || resolvedRadius > priorRadius)
+            {
+                RecordResolvedBoundsGrowth(reference.MeshId, resolvedRadius);
+            }
+            _meshLocalRadius[reference.MeshId] = resolvedRadius;
             _meshLocalBounds[reference.MeshId] = (mesh.LocalBoundsMin, mesh.LocalBoundsMax);
             if (registerAnimation && mesh.Animation is not null)
             {
@@ -4821,6 +4782,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     public void Dispose()
     {
         VerifyDisposalAccess();
+        // The census owns only managed lists: cancel it and drop their capacity before the retired stages.
+        CancelLiveMemoryCensus(CensusCancelReason.World);
+        _memoryCensus.ReleaseStorage();
         if (!_disposed)
         {
             var retired = new RetiredResourceDisposal();
@@ -4958,6 +4922,457 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         {
             yield return cell;
         }
+    }
+
+    /// <summary>
+    ///     Step 2 of a live frame, after the drawn cull and before any admission: tells the mesh cache whether a
+    ///     published census covers the camera (else its readers are on the stand-in), cancels, starts and advances
+    ///     the sliced memory census, publishes it in one call when complete, and writes the census fields of the
+    ///     frame log. An exact pass leaves the census suspended (decision C.9).
+    /// </summary>
+    /// <param name="cylinderX">Camera world X.</param>
+    /// <param name="cylinderY">Camera world Y.</param>
+    /// <param name="cylinderRadius">Drawn radius in world units.</param>
+    /// <param name="visibilityKey">This frame's visibility key.</param>
+    private void AdvanceLiveMemoryCensus(float cylinderX, float cylinderY, float cylinderRadius,
+        ReferenceVisibilityKey visibilityKey)
+    {
+        if (!_liveMemoryPolicy)
+        {
+            LastStats.ReferenceMemoryCensusCoverage = (int)CensusCoverage.Off;
+            return;
+        }
+
+        var stepStarted = StartTiming();
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var gen0Before = GC.CollectionCount(0);
+        var gen1Before = GC.CollectionCount(1);
+        var gen2Before = GC.CollectionCount(2);
+        var camera = new Vector2(cylinderX, cylinderY);
+        var cancelReason = CensusCancelReason.None;
+        var overflows = 0;
+        var budgetMilliseconds = 0.0;
+        var sliceMilliseconds = 0.0;
+        var collectMilliseconds = 0.0;
+        var publishMilliseconds = 0.0;
+        var publishedThisFrame = false;
+
+        if (_memoryCensus.Phase == CensusPhase.Gathering)
+        {
+            var inFlight = _memoryCensus.Request;
+            var reason = ReferenceMemoryCensusPolicy12.InFlightCancelReason(
+                inFlight.WorldGeneration != _worldGeneration,
+                inFlight.Visibility != visibilityKey,
+                !inFlight.Radius.Equals(cylinderRadius),
+                !ReferenceMemoryCensusPolicy12.Covers(
+                    inFlight.Origin, inFlight.Radius, inFlight.Slack, camera, cylinderRadius, CullPositionSlack));
+            if (reason != CensusCancelReason.None)
+            {
+                if (reason == CensusCancelReason.Escaped)
+                {
+                    _memoryCensusEscapeStreak++;
+                }
+                CancelLiveMemoryCensus(reason);
+                cancelReason = reason;
+            }
+        }
+
+        // Both overflow latches clear on a radius, visibility or world change (C.8); the cache's overflow is
+        // cleared only when neither holds.
+        if (_memoryCensusOverflowLatch is { } latch &&
+            (!latch.Radius.Equals(cylinderRadius) || latch.Visibility != visibilityKey ||
+             latch.WorldGeneration != _worldGeneration))
+        {
+            _memoryCensusOverflowLatch = null;
+        }
+        if (_memoryProtectionOverflowLatch is { } protectionLatch &&
+            (!protectionLatch.Radius.Equals(cylinderRadius) || protectionLatch.Visibility != visibilityKey ||
+             protectionLatch.WorldGeneration != _worldGeneration))
+        {
+            _memoryProtectionOverflowLatch = null;
+        }
+        if (_memoryCensusOverflowLatch is null && _memoryProtectionOverflowLatch is null)
+        {
+            _meshCache.ClearMemoryDemandOverflow();
+        }
+
+        // Decided once a frame, before the first admission (decision C.2).
+        var coverage = ClassifyMemoryCensus(camera, cylinderRadius, visibilityKey);
+        _meshCache.SetMemoryDemandCoverage(coverage == CensusCoverage.Covered);
+
+        // C.6: a full protection set stops eviction and is reported to the governor once per overflow; it
+        // re-arms only after the set stops overflowing. It does not stop the census: a publication recovers it.
+        var protectionOverflow = _meshCache.MemoryProtectionOverflow;
+        if (!protectionOverflow)
+        {
+            ReleaseRecoveredProtectionOverflow();
+        }
+        else if (!_memoryProtectionOverflowConsumed)
+        {
+            _memoryProtectionOverflowLatch = new ReferenceMemoryCensusRequest12(
+                camera, cylinderRadius, 0f, visibilityKey, _worldGeneration, 0);
+            _meshCache.MarkMemoryDemandOverflowed(cylinderRadius);
+            _memoryProtectionOverflowConsumed = true;
+            Core.Diagnostics.Logger.Instance.Warn(
+                "ReferenceRenderer12: a memory protection set reached its bound at radius {0}; live eviction " +
+                "stops until it recovers and the radius governor is told.",
+                cylinderRadius);
+        }
+
+        // C.10: a changed asset identity seen at admission asks for a census that holds its new key.
+        if (_meshCache.TakeMemoryChangedIdentityDetected())
+        {
+            _memoryCensusRefreshQueued = true;
+        }
+
+        var offset = 0f;
+        var coverageReach = 0f;
+        var radiusChanged = false;
+        if (_publishedCensus is { } current)
+        {
+            offset = ReferenceMemoryCensusPolicy12.ChebyshevDistance(camera, current.Origin);
+            coverageReach = ReferenceMemoryCensusPolicy12.CoverageReach(current.Slack, CullPositionSlack);
+            radiusChanged = !current.Radius.Equals(cylinderRadius);
+        }
+        if (ReferenceMemoryCensusPolicy12.ShouldStart(
+                _memoryCensus.Phase == CensusPhase.Gathering,
+                _memoryCensusOverflowLatch is not null,
+                coverage,
+                offset,
+                coverageReach,
+                radiusChanged,
+                _memoryCensusRefreshQueued))
+        {
+            var collectStarted = StartTiming();
+            var slack = ReferenceMemoryCensusPolicy12.EnvelopeSlack(cylinderRadius);
+            var request = new ReferenceMemoryCensusRequest12(
+                camera, cylinderRadius, slack, visibilityKey, _worldGeneration, _meshLocalRadius.Count);
+            CollectMemoryCensusCells(cylinderX, cylinderY, cylinderRadius + WorldGridConstants.CellSize + slack);
+            _memoryCensus.Begin(in request, _memoryCensusCells);
+            _memoryCensusCells.Clear();
+            _memoryCensusRefreshQueued = false;
+            _inFlightBoundsGrowth = 0f;
+            collectMilliseconds = ElapsedMilliseconds(collectStarted);
+        }
+
+        if (_memoryCensus.Phase == CensusPhase.Gathering)
+        {
+            budgetMilliseconds = ReferenceMemoryCensusPolicy12.SliceBudgetMilliseconds(
+                IncrementalBatchBuildBudgetMilliseconds,
+                coverage != CensusCoverage.Covered,
+                _memoryCensusEscapeStreak);
+            var sliceStarted = StartTiming();
+            var result = _memoryCensus.Advance(Stopwatch.GetTimestamp(), budgetMilliseconds, _worldGeneration);
+            sliceMilliseconds = ElapsedMilliseconds(sliceStarted);
+            // Read before publication or cancellation clears the census's own storage.
+            LastStats.ReferenceMemoryCensusCellsVisited = _memoryCensus.SliceCellsVisited;
+            LastStats.ReferenceMemoryCensusCellBakes = _memoryCensus.SliceCellBakes;
+            LastStats.ReferenceMemoryCensusMaxCellMilliseconds = _memoryCensus.SliceMaxCellMilliseconds;
+            LastStats.ReferenceMemoryCensusPlacementsWalked = _memoryCensus.SlicePlacementsWalked;
+            LastStats.ReferenceMemoryCensusSourceKeyCalls = _memoryCensus.SliceSourceKeyCalls;
+            LastStats.ReferenceMemoryCensusCellsDone = _memoryCensus.CellsDone;
+            LastStats.ReferenceMemoryCensusCellsTotal = _memoryCensus.CellsTotal;
+            LastStats.ReferenceMemoryCensusPlacements = _memoryCensus.PlacementsIncluded;
+            LastStats.ReferenceMemoryCensusDistinctPaths = _memoryCensus.DistinctPaths;
+            LastStats.ReferenceMemoryCensusDistinctIdentities = _memoryCensus.DistinctIdentities;
+            LastStats.ReferenceMemoryCensusGatherFrames = _memoryCensus.GatherFrames;
+            if (result == ReferenceMemoryCensusAdvanceResult12.Complete)
+            {
+                var completed = _memoryCensus.Request;
+                var publishStarted = StartTiming();
+                _meshCache.PublishMemoryDemand(_memoryCensus.Builder);
+                publishMilliseconds = ElapsedMilliseconds(publishStarted);
+                _publishedCensus = completed;
+                _publishedBoundsGrowth = _inFlightBoundsGrowth;
+                _memoryCensusEscapeStreak = 0;
+                _memoryCensus.Builder.Clear();
+                publishedThisFrame = true;
+                // This frame's admissions already see the new census (BoundsGrew if its own growth fails C.4).
+                coverage = ClassifyMemoryCensus(camera, cylinderRadius, visibilityKey);
+                _meshCache.SetMemoryDemandCoverage(coverage == CensusCoverage.Covered);
+                // Publication clears the demand's overflow. A protection set this publication recovered reports
+                // none in this frame's snapshot (FB-3); one still full (changed identities kept, FB-1) keeps its
+                // latched reason.
+                if (_memoryProtectionOverflowLatch is { } keptLatch && _meshCache.MemoryProtectionOverflow)
+                {
+                    _meshCache.MarkMemoryDemandOverflowed(keptLatch.Radius);
+                }
+                else
+                {
+                    ReleaseRecoveredProtectionOverflow();
+                }
+            }
+            else if (result == ReferenceMemoryCensusAdvanceResult12.Overflowed)
+            {
+                var overflowed = _memoryCensus.Request;
+                Core.Diagnostics.Logger.Instance.Warn(
+                    "ReferenceRenderer12: the live memory census at radius {0} reached a storage bound " +
+                    "({1} placements, bound {2}; {3} keys, bound {4}) and is not published; the radius " +
+                    "governor is told.",
+                    overflowed.Radius,
+                    _memoryCensus.PlacementsIncluded,
+                    ReferenceMemoryCensusPolicy12.MaxCensusPlacements,
+                    _memoryCensus.DistinctIdentities,
+                    ReferenceMemoryCensusPolicy12.MaxCensusKeys);
+                _memoryCensusOverflowLatch = overflowed;
+                _meshCache.MarkMemoryDemandOverflowed(overflowed.Radius);
+                CancelLiveMemoryCensus(CensusCancelReason.Overflow);
+                cancelReason = CensusCancelReason.Overflow;
+                overflows = 1;
+                coverage = ClassifyMemoryCensus(camera, cylinderRadius, visibilityKey);
+            }
+            else if (result == ReferenceMemoryCensusAdvanceResult12.Cancelled)
+            {
+                cancelReason = _memoryCensus.LastCancelReason;
+            }
+        }
+
+        if (coverage == CensusCoverage.Covered)
+        {
+            _memoryStandInFrames = 0;
+            _memoryStandInSinceTimestamp = 0;
+        }
+        else
+        {
+            if (_memoryStandInFrames == 0)
+            {
+                _memoryStandInSinceTimestamp = Stopwatch.GetTimestamp();
+            }
+            _memoryStandInFrames++;
+        }
+
+        // refMemoryCensusMs is the slice alone (its budget bound is checkable); the cell collection of a start
+        // frame and the publication have their own timers, and the whole step is refMemoryCensusStepMs.
+        LastStats.ReferenceMemoryCensusMilliseconds = sliceMilliseconds;
+        LastStats.ReferenceMemoryCensusCollectMilliseconds = collectMilliseconds;
+        LastStats.ReferenceMemoryCensusPublishMilliseconds = publishMilliseconds;
+        LastStats.ReferenceMemoryCensusStepMilliseconds = ElapsedMilliseconds(stepStarted);
+        LastStats.ReferenceMemoryCensusBudgetMilliseconds = budgetMilliseconds;
+        LastStats.ReferenceMemoryCensusPhase = (int)ReportedMemoryCensusPhase(publishedThisFrame);
+        LastStats.ReferenceMemoryCensusCoverage = (int)coverage;
+        LastStats.ReferenceMemoryCensusCancelReason = (int)cancelReason;
+        LastStats.ReferenceMemoryCensusEscapeStreak = _memoryCensusEscapeStreak;
+        LastStats.ReferenceMemoryCensusOverflows = overflows;
+        LastStats.ReferenceMemoryCensusBoundsGrowth = _publishedBoundsGrowth;
+        LastStats.ReferenceMemoryProtectionOverflow = protectionOverflow;
+        LastStats.ReferenceMemoryOverflowKind = (_memoryCensusOverflowLatch, _memoryProtectionOverflowLatch) switch
+        {
+            ({ }, _) => 1,
+            (null, { }) => 2,
+            _ => 0
+        };
+        LastStats.ReferenceMemoryChangedIdentities = _meshCache.MemoryChangedIdentities;
+        LastStats.ReferenceMemoryCensusThreadAllocatedBytes =
+            GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        LastStats.ReferenceMemoryCensusGcGen0 = GC.CollectionCount(0) - gen0Before;
+        LastStats.ReferenceMemoryCensusGcGen1 = GC.CollectionCount(1) - gen1Before;
+        LastStats.ReferenceMemoryCensusGcGen2 = GC.CollectionCount(2) - gen2Before;
+        if (_publishedCensus is { } reported)
+        {
+            LastStats.ReferenceMemoryCensusOffset = ReferenceMemoryCensusPolicy12.ChebyshevDistance(
+                camera, reported.Origin);
+            LastStats.ReferenceMemoryCensusSlack = reported.Slack;
+        }
+        LastStats.ReferenceMemoryCensusGeneration = _meshCache.MemoryDemand.Generation;
+        LastStats.ReferenceMemoryStandInFrames = _memoryStandInFrames;
+        LastStats.ReferenceMemoryStandInMilliseconds = _memoryStandInFrames == 0
+            ? 0
+            : Stopwatch.GetElapsedTime(_memoryStandInSinceTimestamp).TotalMilliseconds;
+    }
+
+    /// <summary>
+    ///     A resolved radius was added or raised (C.4, C.7): raises the largest known radius for the drawn
+    ///     broadphase and the growth bound since the census in flight and the published one began. Runs for exact
+    ///     passes too: any resolve can grow a radius the census relied on. A radius that is not finite or is
+    ///     negative is ignored here (FB-6): MathF.Max would carry a NaN into every later broadphase test. Such a
+    ///     mesh is still written to _meshLocalRadius, where the broadphase skips its group (stored-bounds verdict
+    ///     for its bucket) and its candidates keep the per-candidate test they had before the package. Each
+    ///     recorded growth also advances the generation the cull cache is keyed on (C-2).
+    /// </summary>
+    /// <param name="meshId">The resolved mesh.</param>
+    /// <param name="localRadius">Its new resolved local radius.</param>
+    private void RecordResolvedBoundsGrowth(uint meshId, float localRadius)
+    {
+        if (!float.IsFinite(localRadius) || localRadius < 0f)
+        {
+            return;
+        }
+        unchecked { _resolvedBoundsGrowthGeneration++; }
+        _maxMeshLocalRadius = MathF.Max(_maxMeshLocalRadius, localRadius);
+        if (_renderCache is not { } renderCache)
+        {
+            return;
+        }
+        var enlargement = renderCache.ResolvedBoundsEnlargement(meshId, localRadius);
+        _inFlightBoundsGrowth = MathF.Max(_inFlightBoundsGrowth, enlargement);
+        _publishedBoundsGrowth = MathF.Max(_publishedBoundsGrowth, enlargement);
+    }
+
+    /// <summary>The census phase the frame log reports: Published only on the frame that published.</summary>
+    /// <param name="publishedThisFrame">Whether this frame published a census.</param>
+    /// <returns>The reported phase.</returns>
+    private CensusPhase ReportedMemoryCensusPhase(bool publishedThisFrame)
+    {
+        if (publishedThisFrame)
+        {
+            return CensusPhase.Published;
+        }
+        if (_memoryCensus.Phase == CensusPhase.Gathering)
+        {
+            return CensusPhase.Gathering;
+        }
+        return _memoryCensusOverflowLatch is not null ? CensusPhase.Overflowed : CensusPhase.Idle;
+    }
+
+    /// <summary>
+    ///     A protection set that is no longer full re-arms its edge and withdraws its latch, and the cache's
+    ///     overflow when no census overflow is latched, so no radius reduction lands later for an overflow that
+    ///     has recovered (FB-3). An overflow still present when retirement clears keeps its one reduction; one that
+    ///     recurs after recovery is a new overflow, reported once again.
+    /// </summary>
+    private void ReleaseRecoveredProtectionOverflow()
+    {
+        if (_meshCache.MemoryProtectionOverflow)
+        {
+            return;
+        }
+        _memoryProtectionOverflowConsumed = false;
+        if (_memoryProtectionOverflowLatch is null)
+        {
+            return;
+        }
+        _memoryProtectionOverflowLatch = null;
+        if (_memoryCensusOverflowLatch is null)
+        {
+            _meshCache.ClearMemoryDemandOverflow();
+        }
+    }
+
+    /// <summary>Classifies what the mesh-cache readers stand on against the published census.</summary>
+    /// <param name="camera">Camera position.</param>
+    /// <param name="cameraRadius">Drawn radius.</param>
+    /// <param name="visibilityKey">This frame's visibility key.</param>
+    /// <returns>The coverage.</returns>
+    private CensusCoverage ClassifyMemoryCensus(Vector2 camera, float cameraRadius,
+        ReferenceVisibilityKey visibilityKey)
+    {
+        var latched = _memoryCensusOverflowLatch is not null;
+        if (_publishedCensus is not { } published)
+        {
+            return ReferenceMemoryCensusPolicy12.Classify(
+                hasPublished: false, superseded: false, radiusGrew: false, covers: false, overflowLatched: latched);
+        }
+        var offset = ReferenceMemoryCensusPolicy12.ChebyshevDistance(camera, published.Origin);
+        var coverageReach = ReferenceMemoryCensusPolicy12.CoverageReach(published.Slack, CullPositionSlack);
+        return ReferenceMemoryCensusPolicy12.Classify(
+            hasPublished: true,
+            superseded: published.Visibility != visibilityKey || published.WorldGeneration != _worldGeneration,
+            radiusGrew: cameraRadius > published.Radius,
+            covers: ReferenceMemoryCensusPolicy12.Covers(
+                published.Origin, published.Radius, published.Slack, camera, cameraRadius, CullPositionSlack),
+            overflowLatched: latched,
+            boundsGrew: !ReferenceMemoryCensusPolicy12.BoundsGrowthCovered(
+                offset, coverageReach, _publishedBoundsGrowth, _enableDistanceLod));
+    }
+
+    /// <summary>Cancels the live census and clears the renderer's own census cell lists (decision C.5).</summary>
+    /// <param name="reason">Why the census stops.</param>
+    private void CancelLiveMemoryCensus(CensusCancelReason reason)
+    {
+        _memoryCensus.Cancel(reason);
+        _memoryCensusCells.Clear();
+        _memoryCensusSpatialCells.Clear();
+    }
+
+    /// <summary>
+    ///     Collects the census cells at a query radius: the spatial-index query of
+    ///     <see cref="EnumerateVisibleCells" />, or its <c>_cells</c> branch without a spatial index, both without the
+    ///     distance sort (which only orders streaming).
+    /// </summary>
+    /// <param name="originX">Census origin X.</param>
+    /// <param name="originY">Census origin Y.</param>
+    /// <param name="queryRadius">Drawn radius plus one cell plus the census slack.</param>
+    private void CollectMemoryCensusCells(float originX, float originY, float queryRadius)
+    {
+        _memoryCensusCells.Clear();
+        if (_spatialIndex is not null)
+        {
+            _spatialIndex.QueryCellsInRadius(originX, -originY, queryRadius, _memoryCensusSpatialCells);
+            foreach (var candidate in _memoryCensusSpatialCells)
+            {
+                _memoryCensusCells.Add(candidate.Cell);
+            }
+            _memoryCensusSpatialCells.Clear();
+            return;
+        }
+        if (_cells is null)
+        {
+            return;
+        }
+        var cylinder = new VisibilityCylinder(new Vector3(originX, originY, 0f), queryRadius);
+        foreach (var (key, cell) in _cells)
+        {
+            if (cylinder.ContainsCell(key.gx, key.gy))
+            {
+                _memoryCensusCells.Add(cell);
+            }
+        }
+    }
+
+    /// <summary>The census's cell query: every bucket within the census's bucket reach, no frustum.</summary>
+    /// <param name="cell">Census cell.</param>
+    /// <param name="request">The census being gathered.</param>
+    /// <param name="destination">The gatherer's scratch list.</param>
+    /// <returns>Whether the cell's placement index existed before this query.</returns>
+    private bool QueryMemoryCensusCell(CellRecord cell, ReferenceMemoryCensusRequest12 request,
+        List<RenderableReference> destination)
+    {
+        if (_renderCache is not { } renderCache)
+        {
+            return true;
+        }
+        var indexExisted = renderCache.HasPlacementIndex(cell);
+        var reach = ((request.Radius + WorldGridConstants.CellSize) * SquareBroadphaseFactor) +
+                    (request.Slack * ReferenceMemoryCensusPolicy12.RadialSlackFactor);
+        renderCache.QueryPlacementCandidates(
+            cell, request.Origin.X, request.Origin.Y, reach, null, 0f, destination, 0f);
+        return indexExisted;
+    }
+
+    /// <summary>
+    ///     The census's filter: the drawn cull's visibility test and its non-frustum reach at the census origin, with
+    ///     the census slack S for the per-axis terms and 1.41422 x S for the straight-line terms (decision C.3).
+    /// </summary>
+    /// <param name="reference">Placement under test.</param>
+    /// <param name="request">The census being gathered.</param>
+    /// <returns>Whether the placement belongs to the census.</returns>
+    private bool IncludeInMemoryCensus(in RenderableReference reference, in ReferenceMemoryCensusRequest12 request)
+    {
+        if (!request.Visibility.IsVisible(reference, _enabledOverrides, DayNightStates))
+        {
+            return false;
+        }
+        ReferencePlacementReach12.ResolveCullSphere(
+            in reference, _meshLocalRadius, out var cullCenter, out var cullRadius);
+        var radialSlack = request.Slack * ReferenceMemoryCensusPolicy12.RadialSlackFactor;
+        var smallPropCutoff = (request.Radius * SmallPropDistanceFraction) + radialSlack;
+        return !ReferencePlacementReach12.IsOutsideReach(
+            in reference,
+            cullCenter,
+            cullRadius,
+            request.Origin.X,
+            request.Origin.Y,
+            request.Radius,
+            WorldGridConstants.CellSize,
+            FrustumCullMargin,
+            request.Slack,
+            radialSlack,
+            in _grassDistanceEnvelope,
+            _enableDistanceLod,
+            SmallPropLodRadius,
+            smallPropCutoff * smallPropCutoff,
+            out _,
+            out _);
     }
 
     // Applies the placement matrix to each authored water vertex. Bounds are recomputed only for

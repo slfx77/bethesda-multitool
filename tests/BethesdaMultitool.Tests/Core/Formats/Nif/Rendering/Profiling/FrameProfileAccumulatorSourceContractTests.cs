@@ -26,6 +26,58 @@ public sealed class FrameProfileAccumulatorSourceContractTests
         Assert.Contains(mapping, Source(), StringComparison.Ordinal);
     }
 
+    /// <summary>Each live memory census key of profile.log maps to its own accumulator (FO76-REFS-MOTION).</summary>
+    [Theory]
+    [InlineData("[\"refsMemoryCensusAvgMs\"] = Avg(_refMemoryCensus),")]
+    [InlineData("[\"refsMemoryCensusCollectAvgMs\"] = Avg(_refMemoryCensusCollect),")]
+    [InlineData("[\"refsMemoryCensusStepAvgMs\"] = Avg(_refMemoryCensusStep),")]
+    [InlineData("[\"refsMemoryCensusPublishAvgMs\"] = Avg(_refMemoryCensusPublish),")]
+    [InlineData("[\"refsMemoryCensusBudgetAvgMs\"] = Avg(_refMemoryCensusBudget),")]
+    [InlineData("[\"refsMemoryCensusPublishRate\"] = Rate(_refMemoryCensusPublishedFrames, _refSampleFrames),")]
+    [InlineData("[\"refsMemoryCensusStandInRate\"] = Rate(_refMemoryCensusStandInFrames, _refSampleFrames),")]
+    [InlineData("[\"refsMemoryCensusCancels\"] = _refMemoryCensusCancels,")]
+    [InlineData("[\"refsMemoryCensusCellsAvg\"] = Avg(_refMemoryCensusCells),")]
+    [InlineData("[\"refsMemoryCensusCellBakesAvg\"] = Avg(_refMemoryCensusCellBakes),")]
+    [InlineData("[\"refsMemoryCensusPlacementsWalkedAvg\"] = Avg(_refMemoryCensusPlacementsWalked),")]
+    [InlineData("[\"refsMemoryCensusSourceKeyCallsAvg\"] = Avg(_refMemoryCensusSourceKeyCalls),")]
+    [InlineData("[\"refsMemoryCensusAllocatedAvgBytes\"] = Avg(_refMemoryCensusAllocatedBytes),")]
+    [InlineData("[\"refsMemoryStandInMaxMs\"] = _refMemoryStandInMaxMs,")]
+    [InlineData("[\"refsMemoryStandInLruRefusals\"] = _refMemoryStandInLruRefusals,")]
+    [InlineData("[\"refsMemoryStandInBudgetRefusals\"] = _refMemoryStandInBudgetRefusals,")]
+    [InlineData("[\"refsMeshPinRetainAvgMs\"] = Avg(_refMeshPinRetain),")]
+    [InlineData("[\"refsParticleFramesAvgMs\"] = Avg(_refParticleFrames),")]
+    [InlineData("[\"refsSkinningTickAvgMs\"] = Avg(_refSkinningTick),")]
+    [InlineData("[\"refsMemoryDemandPublishAvgMs\"] = Avg(_refMemoryDemandPublish),")]
+    [InlineData("[\"refsUnattributedAvgMs\"] = Avg(_refUnattributed),")]
+    [InlineData("census={Avg(_refMemoryCensus):0.00} unattributed={Avg(_refUnattributed):0.00} ")]
+    public void Aggregate_emits_the_memory_census_fields(string mapping)
+    {
+        Assert.Contains(mapping, Source(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The census accumulators are fed from the reference stats and cleared with the window.</summary>
+    [Fact]
+    public void Memory_census_fields_are_accumulated_and_cleared_after_flush()
+    {
+        var source = Source();
+        var add = SourceContract.Extract(source, "internal void Add(", "internal bool TryFlush(");
+        var reset = SourceContract.Extract(source, "private void Reset()", "private static void IncrementHistogram");
+
+        Assert.Contains("_refMemoryCensus += references.ReferenceMemoryCensusMilliseconds;", add,
+            StringComparison.Ordinal);
+        Assert.Contains("_refUnattributed += references.ReferenceUnattributedMilliseconds;", add,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "_refMemoryStandInMaxMs = Math.Max(_refMemoryStandInMaxMs, references.ReferenceMemoryStandInMilliseconds);",
+            add,
+            StringComparison.Ordinal);
+        Assert.Contains("_refMemoryCensus = 0;", reset, StringComparison.Ordinal);
+        Assert.Contains("_refUnattributed = 0;", reset, StringComparison.Ordinal);
+        Assert.Contains("_refMemoryStandInMaxMs = 0;", reset, StringComparison.Ordinal);
+        Assert.Contains("_refMemoryCensusPublishedFrames = 0;", reset, StringComparison.Ordinal);
+        Assert.Contains("_refMemoryCensusStandInFrames = 0;", reset, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Historical_mesh_upload_key_aliases_the_renamed_whole_batch_pass()
     {

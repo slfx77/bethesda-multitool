@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Assets;
 /// <summary>Stat-based cache admission; payload hashes belong to actual-read receipts.</summary>
 internal static class AssetCacheIdentity
 {
-    private const string Marker = "\u001easset=";
+    internal const string Marker = "\u001easset=";
     internal static string PathOf(string key) => key.Split(Marker, 2, StringSplitOptions.None)[0];
 
     /// <summary>

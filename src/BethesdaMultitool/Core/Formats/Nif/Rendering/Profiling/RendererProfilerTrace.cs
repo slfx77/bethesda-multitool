@@ -384,6 +384,59 @@ internal static class RendererProfilerTrace
         Add("refCbUpdateMs", stats.ReferenceCbUpdateMilliseconds);
         Add("refSrvBindMs", stats.ReferenceSrvBindMilliseconds);
         Add("refDrawCallMs", stats.ReferenceDrawCallMilliseconds);
+        // The live memory census, the stand-in its readers use without one, and the frame's formerly
+        // untimed statements (design FO76-REFS-MOTION section 4).
+        Add("refMemoryCensusMs", stats.ReferenceMemoryCensusMilliseconds);
+        Add("refMemoryCensusCollectMs", stats.ReferenceMemoryCensusCollectMilliseconds);
+        Add("refMemoryCensusStepMs", stats.ReferenceMemoryCensusStepMilliseconds);
+        Add("refMemoryCensusPublishMs", stats.ReferenceMemoryCensusPublishMilliseconds);
+        Add("refBroadphaseResolvedChecks", stats.ReferenceBroadphaseResolvedChecks);
+        Add("refBroadphaseResolvedAdmissions", stats.ReferenceBroadphaseResolvedAdmissions);
+        Add("refMemoryCensusBoundsGrowthUnits", stats.ReferenceMemoryCensusBoundsGrowth);
+        Add("refMemoryProtectionOverflow", stats.ReferenceMemoryProtectionOverflow);
+        Add("refMemoryOverflowKind", stats.ReferenceMemoryOverflowKind);
+        Add("refMemoryChangedIdentities", stats.ReferenceMemoryChangedIdentities);
+        Add("refMemoryCensusBudgetMs", stats.ReferenceMemoryCensusBudgetMilliseconds);
+        Add("refMemoryCensusPhase", stats.ReferenceMemoryCensusPhase);
+        Add("refMemoryCensusCoverage", stats.ReferenceMemoryCensusCoverage);
+        Add("refMemoryCensusCancelReason", stats.ReferenceMemoryCensusCancelReason);
+        Add("refMemoryCensusEscapeStreak", stats.ReferenceMemoryCensusEscapeStreak);
+        Add("refMemoryCensusOverflows", stats.ReferenceMemoryCensusOverflows);
+        Add("refMemoryCensusCellsVisited", stats.ReferenceMemoryCensusCellsVisited);
+        Add("refMemoryCensusCellBakes", stats.ReferenceMemoryCensusCellBakes);
+        Add("refMemoryCensusMaxCellMs", stats.ReferenceMemoryCensusMaxCellMilliseconds);
+        Add("refMemoryCensusCellsDone", stats.ReferenceMemoryCensusCellsDone);
+        Add("refMemoryCensusCellsTotal", stats.ReferenceMemoryCensusCellsTotal);
+        Add("refMemoryCensusPlacementsWalked", stats.ReferenceMemoryCensusPlacementsWalked);
+        Add("refMemoryCensusSourceKeyCalls", stats.ReferenceMemoryCensusSourceKeyCalls);
+        Add("refMemoryCensusPlacements", stats.ReferenceMemoryCensusPlacements);
+        Add("refMemoryCensusDistinctPaths", stats.ReferenceMemoryCensusDistinctPaths);
+        Add("refMemoryCensusDistinctIdentities", stats.ReferenceMemoryCensusDistinctIdentities);
+        Add("refMemoryCensusGatherFrames", stats.ReferenceMemoryCensusGatherFrames);
+        Add("refMemoryCensusThreadAllocatedBytes", stats.ReferenceMemoryCensusThreadAllocatedBytes);
+        Add("refMemoryCensusGcGen0", stats.ReferenceMemoryCensusGcGen0);
+        Add("refMemoryCensusGcGen1", stats.ReferenceMemoryCensusGcGen1);
+        Add("refMemoryCensusGcGen2", stats.ReferenceMemoryCensusGcGen2);
+        Add("refMemoryCensusOffsetUnits", stats.ReferenceMemoryCensusOffset);
+        Add("refMemoryCensusSlackUnits", stats.ReferenceMemoryCensusSlack);
+        Add("refMemoryCensusGeneration", stats.ReferenceMemoryCensusGeneration);
+        Add("refMemoryStandInFrames", stats.ReferenceMemoryStandInFrames);
+        Add("refMemoryStandInMs", stats.ReferenceMemoryStandInMilliseconds);
+        Add("refMemoryStandInLruRefusals", stats.ReferenceMemoryStandInLruRefusals);
+        Add("refMemoryStandInBudgetRefusals", stats.ReferenceMemoryStandInBudgetRefusals);
+        if (stats.ReferenceMemoryStandInLastRefusedPath is not null)
+        {
+            Add("refMemoryStandInLastRefusedPath", stats.ReferenceMemoryStandInLastRefusedPath);
+        }
+
+        Add("refMemoryStandInEvictions", stats.ReferenceMemoryStandInEvictions);
+        Add("refMemoryStandInRequestedKeys", stats.ReferenceMemoryStandInRequestedKeys);
+        Add("refMemoryStandInRequestedOverflow", stats.ReferenceMemoryStandInRequestedOverflow);
+        Add("refMeshPinRetainMs", stats.ReferenceMeshPinRetainMilliseconds);
+        Add("refParticleFramesMs", stats.ReferenceParticleFramesMilliseconds);
+        Add("refSkinningTickMs", stats.ReferenceSkinningTickMilliseconds);
+        Add("refMemoryDemandPublishMs", stats.ReferenceMemoryDemandPublishMilliseconds);
+        Add("refUnattributedMs", stats.ReferenceUnattributedMilliseconds);
         return result;
 
         void Add(string name, object value)

@@ -209,6 +209,26 @@ internal sealed class LruCache<TKey, TValue> : ITrackableResource, IDisposable
     }
 
     /// <summary>
+    ///     Finds the least-recently-used key that <paramref name="eligible" /> accepts, walking the recency list from
+    ///     its tail, WITHOUT touching recency or hit/miss counters. Evicts nothing.
+    /// </summary>
+    /// <param name="eligible">Receives each key and value, least recent first.</param>
+    /// <returns>The tail-most eligible key, or default when none is eligible.</returns>
+    public TKey? FindLeastRecent(Func<TKey, TValue, bool> eligible)
+    {
+        ArgumentNullException.ThrowIfNull(eligible);
+        for (var node = _order.Last; node is not null; node = node.Previous)
+        {
+            if (_entries.TryGetValue(node.Value, out var entry) && eligible(node.Value, entry.Value))
+            {
+                return node.Value;
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>
     ///     Evicts one specific entry THROUGH <c>onEvicted</c> (the dispose cascade) — unlike
     ///     <see cref="Remove" />, which hands ownership to the caller. Exists for policy-ordered
     ///     eviction (distance, cost-to-rebuild) where LRU order is the wrong order. Returns the

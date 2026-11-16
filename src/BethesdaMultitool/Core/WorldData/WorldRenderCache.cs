@@ -43,6 +43,8 @@ internal sealed class WorldRenderCache : ITrackableResource
     private readonly ConcurrentDictionary<CellRecord, RenderableReference[]> _placements =
         new(ReferenceEqualityComparer.Instance);
 
+    // Per mesh, the largest resolved-bounds terms over every installed placement index (C.4); merged at install.
+    private readonly ConcurrentDictionary<uint, ReferencePlacementMeshGroup> _meshBoundsTerms = new();
     private readonly ConcurrentDictionary<CellRecord, ReferencePlacementSpatialIndex> _placementSpatialIndexes =
         new(ReferenceEqualityComparer.Instance);
 
@@ -594,6 +596,7 @@ internal sealed class WorldRenderCache : ITrackableResource
 
             _placementSpatialIndexes[cell] = built;
             TrackInstalled(built.EstimatedBytes);
+            MergeMeshBoundsTerms(built);
             return built;
         }
     }
@@ -676,6 +679,15 @@ internal sealed class WorldRenderCache : ITrackableResource
     }
 
     /// <summary>
+    ///     Tests whether this cell's placement spatial index exists already, without building it. Every index,
+    ///     combined-art cells included, is installed in the same table, so a false here means the next
+    ///     <see cref="QueryPlacementCandidates" /> for the cell bakes one.
+    /// </summary>
+    /// <param name="cell">Cell to test.</param>
+    /// <returns>Whether the cell's index exists.</returns>
+    internal bool HasPlacementIndex(CellRecord cell) => _placementSpatialIndexes.ContainsKey(cell);
+
+    /// <summary>
     ///     Returns this cell's static-mesh references whose cached aggregate bucket bounds may
     ///     intersect the current reference visibility volume. The renderer still runs exact
     ///     per-reference sphere/frustum tests afterward; this only avoids visiting whole
@@ -693,7 +705,10 @@ internal sealed class WorldRenderCache : ITrackableResource
         Frustum? frustum,
         float frustumMargin,
         List<RenderableReference> destination,
-        float ringRadius = 0f)
+        float ringRadius = 0f,
+        Dictionary<uint, float>? resolvedLocalRadius = null,
+        float maxResolvedLocalRadius = 0f,
+        ReferencePlacementQueryCounters? counters = null)
     {
         if (!_placementSpatialIndexes.TryGetValue(cell, out var index) && IsCombinedArtCell(cell))
         {
@@ -707,6 +722,7 @@ internal sealed class WorldRenderCache : ITrackableResource
             if (_placementSpatialIndexes.TryAdd(cell, mine))
             {
                 TrackInstalled(mine.EstimatedBytes);
+                MergeMeshBoundsTerms(mine);
                 index = mine;
             }
             else
@@ -715,8 +731,39 @@ internal sealed class WorldRenderCache : ITrackableResource
             }
         }
 
-        index.Query(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius);
+        index.Query(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius, resolvedLocalRadius,
+            maxResolvedLocalRadius, counters);
         return index.Count;
+    }
+
+    /// <summary>
+    ///     The largest enlargement a resolved local radius can give a placement of this mesh over its stored sphere,
+    ///     over every installed index of this world (FO76-REFS-MOTION C.4): L x scale + max(0, offset). A mesh with
+    ///     no installed placement gives 0 (nothing tested it).
+    /// </summary>
+    /// <param name="meshId">The resolved mesh.</param>
+    /// <param name="localRadius">Its resolved local radius.</param>
+    /// <returns>The enlargement bound, never negative.</returns>
+    internal float ResolvedBoundsEnlargement(uint meshId, float localRadius) =>
+        _meshBoundsTerms.TryGetValue(meshId, out var terms)
+            ? MathF.Max(0f, (localRadius * terms.MaxScale) + MathF.Max(0f, terms.MaxOffsetMinusRadius))
+            : 0f;
+
+    /// <summary>Folds an installed index's mesh groups into the world aggregate, componentwise max.</summary>
+    /// <param name="index">The index just installed.</param>
+    private void MergeMeshBoundsTerms(ReferencePlacementSpatialIndex index)
+    {
+        foreach (var group in index.MeshGroups)
+        {
+            _meshBoundsTerms.AddOrUpdate(
+                group.MeshId,
+                static (_, added) => added,
+                static (_, existing, added) => new ReferencePlacementMeshGroup(
+                    existing.MeshId,
+                    MathF.Max(existing.MaxScale, added.MaxScale),
+                    MathF.Max(existing.MaxOffsetMinusRadius, added.MaxOffsetMinusRadius)),
+                group);
+        }
     }
 
     private RenderableReference[] BuildPlacementList(CellRecord cell, out Vector3[]? hiddenCenters)
@@ -996,30 +1043,39 @@ internal sealed class WorldRenderCache : ITrackableResource
 internal sealed class ReferencePlacementSpatialIndex
 {
     private const float BucketSize = WorldGridConstants.CellSize / 4f;
-    private static readonly ReferencePlacementSpatialIndex Empty = new([], [], 0);
+    private static readonly ReferencePlacementSpatialIndex Empty = new([], [], [], 0);
 
     private readonly ReferencePlacementBucket[] _buckets;
+
+    private readonly ReferencePlacementMeshGroup[] _groups;
 
     private readonly RenderableReference[] _placements;
 
     private ReferencePlacementSpatialIndex(
-        RenderableReference[] placements, ReferencePlacementBucket[] buckets, int count)
+        RenderableReference[] placements, ReferencePlacementBucket[] buckets, ReferencePlacementMeshGroup[] groups,
+        int count)
     {
         _placements = placements;
         _buckets = buckets;
+        _groups = groups;
         Count = count;
     }
 
     internal int Count { get; }
 
+    /// <summary>Per bucket and mesh, the largest placement scale and stored-sphere offset (C.7).</summary>
+    internal ReadOnlySpan<ReferencePlacementMeshGroup> MeshGroups => _groups;
+
     /// <summary>
-    ///     Approximate managed footprint: two bounds vectors and a range per bucket, and nothing
+    ///     Approximate managed footprint: two bounds vectors and a range per bucket, plus the
+    ///     resolved-bounds terms (16 bytes per bucket, 12 per mesh group), and nothing
     ///     more. The placements are deliberately NOT counted, because this index does not own them
     ///     - it describes ranges over the cell's own placement array, which
     ///     <c>GetPlacementList</c> has already charged for. It used to copy every placement into a
     ///     per-bucket array, so the struct payload of an entire worldspace was resident twice.
     /// </summary>
-    internal long EstimatedBytes => (long)_buckets.Length * (2 * 12 + 2 * sizeof(int));
+    internal long EstimatedBytes =>
+        ((long)_buckets.Length * (2 * 12 + 2 * sizeof(int) + 16)) + ((long)_groups.Length * 12);
 
     /// <summary>The bucket a placement belongs to. Shared with the sort that groups them.</summary>
     internal static (int bx, int by) BucketKeyOf(RenderableReference placement)
@@ -1045,30 +1101,62 @@ internal sealed class ReferencePlacementSpatialIndex
         }
 
         var buckets = new List<ReferencePlacementBucket>();
+        var groups = new List<ReferencePlacementMeshGroup>();
+        // MeshId to its group's position in `groups`, for the bucket being built; cleared per bucket.
+        var groupOfMesh = new Dictionary<uint, int>();
         var start = 0;
+        var groupStart = 0;
         var currentKey = BucketKeyOf(placements[0]);
         var min = new Vector3(float.PositiveInfinity);
         var max = new Vector3(float.NegativeInfinity);
+        var bucketScale = 0f;
+        var bucketOffset = float.NegativeInfinity;
 
         for (var i = 0; i < placements.Length; i++)
         {
             var key = BucketKeyOf(placements[i]);
             if (key != currentKey)
             {
-                buckets.Add(new ReferencePlacementBucket(start, i - start, min, max));
+                buckets.Add(new ReferencePlacementBucket(start, i - start, min, max, bucketScale, bucketOffset,
+                    groupStart, groups.Count - groupStart));
                 start = i;
+                groupStart = groups.Count;
+                groupOfMesh.Clear();
                 currentKey = key;
                 min = new Vector3(float.PositiveInfinity);
                 max = new Vector3(float.NegativeInfinity);
+                bucketScale = 0f;
+                bucketOffset = float.NegativeInfinity;
             }
 
             var radius = placements[i].BoundsRadius;
             min = Vector3.Min(min, placements[i].BoundsCenter - new Vector3(radius));
             max = Vector3.Max(max, placements[i].BoundsCenter + new Vector3(radius));
+
+            // Resolved-bounds terms (C.7): a resolved sphere of local radius L lies inside the stored sphere
+            // grown by |Translation - BoundsCenter| + L x scale - BoundsRadius <= L x scale + offset.
+            var world = placements[i].WorldMatrix;
+            var scale = new Vector3(world.M11, world.M12, world.M13).Length();
+            var offset = Vector3.Distance(world.Translation, placements[i].BoundsCenter) - radius;
+            bucketScale = MathF.Max(bucketScale, scale);
+            bucketOffset = MathF.Max(bucketOffset, offset);
+            var meshId = placements[i].MeshId;
+            if (groupOfMesh.TryGetValue(meshId, out var groupIndex))
+            {
+                var group = groups[groupIndex];
+                groups[groupIndex] = new ReferencePlacementMeshGroup(
+                    meshId, MathF.Max(group.MaxScale, scale), MathF.Max(group.MaxOffsetMinusRadius, offset));
+            }
+            else
+            {
+                groupOfMesh.Add(meshId, groups.Count);
+                groups.Add(new ReferencePlacementMeshGroup(meshId, scale, offset));
+            }
         }
 
-        buckets.Add(new ReferencePlacementBucket(start, placements.Length - start, min, max));
-        return new ReferencePlacementSpatialIndex(placements, [.. buckets], placements.Length);
+        buckets.Add(new ReferencePlacementBucket(start, placements.Length - start, min, max, bucketScale,
+            bucketOffset, groupStart, groups.Count - groupStart));
+        return new ReferencePlacementSpatialIndex(placements, [.. buckets], [.. groups], placements.Length);
     }
 
     /// <summary>
@@ -1082,6 +1170,12 @@ internal sealed class ReferencePlacementSpatialIndex
     ///         per-reference loop. The ring cannot be expressed as a frustum margin (it is a 360° region),
     ///         hence a disjunction rather than a wider <paramref name="frustumMargin" />.
     ///     </para>
+    ///     <para>
+    ///         <paramref name="resolvedLocalRadius" /> (FO76-REFS-MOTION C.7): a bucket the stored bounds
+    ///         reject is still admitted when the same test passes with the margin grown by the largest
+    ///         enlargement its placements' known resolved spheres can have over their stored spheres. Without
+    ///         it the method is exactly the stored-bounds test.
+    ///     </para>
     /// </summary>
     internal void Query(
         float centerX,
@@ -1090,7 +1184,10 @@ internal sealed class ReferencePlacementSpatialIndex
         Frustum? frustum,
         float frustumMargin,
         List<RenderableReference> destination,
-        float ringRadius = 0f)
+        float ringRadius = 0f,
+        Dictionary<uint, float>? resolvedLocalRadius = null,
+        float maxResolvedLocalRadius = 0f,
+        ReferencePlacementQueryCounters? counters = null)
     {
         var radiusSq = radius * radius;
         var margin = frustumMargin > 0f ? new Vector3(frustumMargin) : Vector3.Zero;
@@ -1106,7 +1203,10 @@ internal sealed class ReferencePlacementSpatialIndex
                 var min = bucket.Min - margin;
                 var max = bucket.Max + margin;
                 if (!frustum.Value.IntersectsAabb(min, max) &&
-                    !OverlapsChebyshevSquare(min, max, centerX, centerY, ringRadius))
+                    !OverlapsChebyshevSquare(min, max, centerX, centerY, ringRadius) &&
+                    (resolvedLocalRadius is null ||
+                     !AdmitsResolvedBounds(bucket, frustum.Value, min, max, centerX, centerY, ringRadius,
+                         resolvedLocalRadius, maxResolvedLocalRadius, counters)))
                 {
                     continue;
                 }
@@ -1118,6 +1218,67 @@ internal sealed class ReferencePlacementSpatialIndex
                 destination.Add(_placements[i]);
             }
         }
+    }
+
+    /// <summary>
+    ///     Two stages (C.7): an upper bound from the largest known local radius and the bucket's largest scale and
+    ///     offset, then the exact largest enlargement over the bucket's mesh groups with a known finite radius. The
+    ///     bucket is admitted only when the frustum or ring test passes with the stored bounds grown by that
+    ///     enlargement.
+    /// </summary>
+    /// <param name="bucket">A bucket the stored-bounds test rejected.</param>
+    /// <param name="frustum">The broadphase frustum.</param>
+    /// <param name="min">The bucket's minimum corner, already grown by the frustum margin.</param>
+    /// <param name="max">The bucket's maximum corner, already grown by the frustum margin.</param>
+    /// <param name="centerX">Camera X, for the ring.</param>
+    /// <param name="centerY">Camera Y, for the ring.</param>
+    /// <param name="ringRadius">The caster ring's half-extent, 0 for none.</param>
+    /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id; read only.</param>
+    /// <param name="maxResolvedLocalRadius">The largest value the dictionary holds (or more).</param>
+    /// <param name="counters">Optional exact-stage and admission counts.</param>
+    /// <returns>Whether a placement's resolved sphere may reach the frustum or the ring.</returns>
+    private bool AdmitsResolvedBounds(in ReferencePlacementBucket bucket, in Frustum frustum, Vector3 min,
+        Vector3 max, float centerX, float centerY, float ringRadius, Dictionary<uint, float> resolvedLocalRadius,
+        float maxResolvedLocalRadius, ReferencePlacementQueryCounters? counters)
+    {
+        var upper = (maxResolvedLocalRadius * bucket.MaxScale) + bucket.MaxOffsetMinusRadius;
+        if (!(upper > 0f) || !PassesGrown(frustum, min, max, upper, centerX, centerY, ringRadius))
+        {
+            return false;
+        }
+        if (counters is not null)
+        {
+            counters.ResolvedChecks++;
+        }
+        var enlargement = 0f;
+        var end = bucket.GroupStart + bucket.GroupCount;
+        for (var g = bucket.GroupStart; g < end; g++)
+        {
+            var group = _groups[g];
+            // A radius that is not finite skips its group (FB-6): MathF.Max would carry a NaN over every group.
+            if (resolvedLocalRadius.TryGetValue(group.MeshId, out var localRadius) && float.IsFinite(localRadius))
+            {
+                enlargement = MathF.Max(enlargement, (localRadius * group.MaxScale) + group.MaxOffsetMinusRadius);
+            }
+        }
+        if (!(enlargement > 0f) || !PassesGrown(frustum, min, max, enlargement, centerX, centerY, ringRadius))
+        {
+            return false;
+        }
+        if (counters is not null)
+        {
+            counters.ResolvedAdmissions++;
+        }
+        return true;
+    }
+
+    private static bool PassesGrown(in Frustum frustum, Vector3 min, Vector3 max, float grow, float centerX,
+        float centerY, float ringRadius)
+    {
+        var grownMin = min - new Vector3(grow);
+        var grownMax = max + new Vector3(grow);
+        return frustum.IntersectsAabb(grownMin, grownMax) ||
+               OverlapsChebyshevSquare(grownMin, grownMax, centerX, centerY, ringRadius);
     }
 
     /// <summary>
@@ -1146,12 +1307,42 @@ internal sealed class ReferencePlacementSpatialIndex
         return ((int)MathF.Floor(x / BucketSize), (int)MathF.Floor(y / BucketSize));
     }
 
-    /// <summary>A half-open range over the cell's placement array, plus that range's bounds.</summary>
+    /// <summary>
+    ///     A half-open range over the cell's placement array, plus that range's bounds, its largest placement scale
+    ///     and stored-sphere offset, and its range of mesh groups.
+    /// </summary>
     private readonly record struct ReferencePlacementBucket(
         int Start,
         int Count,
         Vector3 Min,
-        Vector3 Max);
+        Vector3 Max,
+        float MaxScale,
+        float MaxOffsetMinusRadius,
+        int GroupStart,
+        int GroupCount);
+}
+
+/// <summary>Per mesh in one bucket: the largest |basis X| and |Translation - BoundsCenter| - radius.</summary>
+/// <param name="MeshId">The placements' mesh id.</param>
+/// <param name="MaxScale">The largest uniform scale of the mesh's placements in the bucket.</param>
+/// <param name="MaxOffsetMinusRadius">The largest offset of the placement origin, less the stored radius.</param>
+internal readonly record struct ReferencePlacementMeshGroup(uint MeshId, float MaxScale, float MaxOffsetMinusRadius);
+
+/// <summary>Counts of the drawn broadphase's resolved-bounds stage (C.7); one instance per thread of a cull.</summary>
+internal sealed class ReferencePlacementQueryCounters
+{
+    /// <summary>Buckets that reached the exact stage.</summary>
+    internal int ResolvedChecks;
+
+    /// <summary>Buckets admitted by their resolved bounds.</summary>
+    internal int ResolvedAdmissions;
+
+    /// <summary>Zeroes both counts.</summary>
+    internal void Reset()
+    {
+        ResolvedChecks = 0;
+        ResolvedAdmissions = 0;
+    }
 }
 
 internal sealed class DecodedTerrainCell

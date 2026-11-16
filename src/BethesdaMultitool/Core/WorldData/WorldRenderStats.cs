@@ -384,6 +384,106 @@ internal sealed class WorldRenderStats
     internal double ReferenceSrvBindMilliseconds { get; set; } // BindSrvIfChanged + SetCullModeIfChanged
     internal double ReferenceDrawCallMilliseconds { get; set; }
 
+    // Live memory census (design FO76-REFS-MOTION section 4). The census is its own sliced pass after the
+    // cull; these say what it cost this frame, how far it got, and what the mesh-cache readers stood on.
+    /// <summary>The census slice alone (its Advance), so its budget bound is checkable; 0 when idle.</summary>
+    internal double ReferenceMemoryCensusMilliseconds { get; set; }
+    /// <summary>A start frame's cell collection and Begin (0 unless a census started this frame).</summary>
+    internal double ReferenceMemoryCensusCollectMilliseconds { get; set; }
+    /// <summary>The whole census step of this frame: coverage, collection, slice and publication.</summary>
+    internal double ReferenceMemoryCensusStepMilliseconds { get; set; }
+    /// <summary>Publication of a completed census into the mesh cache (0 unless published this frame).</summary>
+    internal double ReferenceMemoryCensusPublishMilliseconds { get; set; }
+    /// <summary>Drawn-broadphase buckets that reached the exact resolved-bounds stage (C.7); 0 on a cull hit.</summary>
+    internal int ReferenceBroadphaseResolvedChecks { get; set; }
+    /// <summary>Drawn-broadphase buckets admitted by their resolved bounds (C.7); 0 on a cull hit.</summary>
+    internal int ReferenceBroadphaseResolvedAdmissions { get; set; }
+    /// <summary>The largest resolved-bounds growth since the published census began (C.4).</summary>
+    internal float ReferenceMemoryCensusBoundsGrowth { get; set; }
+    /// <summary>Whether a protection set is full, which stops live eviction (C.6).</summary>
+    internal bool ReferenceMemoryProtectionOverflow { get; set; }
+    /// <summary>The latched overflow reported to the governor: 0 none, 1 storage, 2 protection (C.8).</summary>
+    internal int ReferenceMemoryOverflowKind { get; set; }
+    /// <summary>Changed asset identities seen at admission since the last publication (C.10).</summary>
+    internal int ReferenceMemoryChangedIdentities { get; set; }
+    /// <summary>The slice budget used this frame (0 when idle).</summary>
+    internal double ReferenceMemoryCensusBudgetMilliseconds { get; set; }
+    /// <summary>CensusPhase at frame end: 0 idle, 1 gathering, 2 published this frame, 3 overflowed.</summary>
+    internal int ReferenceMemoryCensusPhase { get; set; }
+    /// <summary>CensusCoverage the readers saw: 0 off, 1 covered, 2 to 6 the stand-in's causes.</summary>
+    internal int ReferenceMemoryCensusCoverage { get; set; }
+    /// <summary>CensusCancelReason of the last cancel this frame (0 none).</summary>
+    internal int ReferenceMemoryCensusCancelReason { get; set; }
+    /// <summary>Consecutive escaped cancels since the last publication.</summary>
+    internal int ReferenceMemoryCensusEscapeStreak { get; set; }
+    /// <summary>Censuses that overflowed a storage bound this frame (0 or 1).</summary>
+    internal int ReferenceMemoryCensusOverflows { get; set; }
+    /// <summary>Cells this frame's slice visited.</summary>
+    internal int ReferenceMemoryCensusCellsVisited { get; set; }
+    /// <summary>Cells this slice visited whose placement index had to be built.</summary>
+    internal int ReferenceMemoryCensusCellBakes { get; set; }
+    /// <summary>Slowest single cell of this slice.</summary>
+    internal double ReferenceMemoryCensusMaxCellMilliseconds { get; set; }
+    /// <summary>Cells the census in flight has gathered.</summary>
+    internal int ReferenceMemoryCensusCellsDone { get; set; }
+    /// <summary>Cells of the census in flight.</summary>
+    internal int ReferenceMemoryCensusCellsTotal { get; set; }
+    /// <summary>Placements this slice walked.</summary>
+    internal int ReferenceMemoryCensusPlacementsWalked { get; set; }
+    /// <summary>Source-key calls this slice made.</summary>
+    internal int ReferenceMemoryCensusSourceKeyCalls { get; set; }
+    /// <summary>Placements included so far (the census total on a published frame).</summary>
+    internal int ReferenceMemoryCensusPlacements { get; set; }
+    /// <summary>Distinct model paths of the census.</summary>
+    internal int ReferenceMemoryCensusDistinctPaths { get; set; }
+    /// <summary>Distinct admission keys of the census.</summary>
+    internal int ReferenceMemoryCensusDistinctIdentities { get; set; }
+    /// <summary>Frames the census in flight has advanced.</summary>
+    internal int ReferenceMemoryCensusGatherFrames { get; set; }
+    /// <summary>This thread's allocated bytes across the census step.</summary>
+    internal long ReferenceMemoryCensusThreadAllocatedBytes { get; set; }
+    /// <summary>Process gen0 collections across the census step.</summary>
+    internal int ReferenceMemoryCensusGcGen0 { get; set; }
+    /// <summary>Process gen1 collections across the census step.</summary>
+    internal int ReferenceMemoryCensusGcGen1 { get; set; }
+    /// <summary>Process gen2 collections across the census step.</summary>
+    internal int ReferenceMemoryCensusGcGen2 { get; set; }
+    /// <summary>Chebyshev camera offset from the published census origin, -1 without one.</summary>
+    internal float ReferenceMemoryCensusOffset { get; set; } = -1f;
+    /// <summary>Per-axis slack of the published census, 0 without one.</summary>
+    internal float ReferenceMemoryCensusSlack { get; set; }
+    /// <summary>The mesh cache's demand generation.</summary>
+    internal long ReferenceMemoryCensusGeneration { get; set; }
+    /// <summary>Frames of the current stand-in (0 when covered).</summary>
+    internal int ReferenceMemoryStandInFrames { get; set; }
+    /// <summary>Age of the current stand-in (0 when covered).</summary>
+    internal double ReferenceMemoryStandInMilliseconds { get; set; }
+    /// <summary>Live insertions refused on the stand-in this frame.</summary>
+    internal int ReferenceMemoryStandInLruRefusals { get; set; }
+    /// <summary>Live admissions declined by a budget on the stand-in this frame.</summary>
+    internal int ReferenceMemoryStandInBudgetRefusals { get; set; }
+    /// <summary>Decode path of the last insertion refused on the stand-in this frame, or null.</summary>
+    internal string? ReferenceMemoryStandInLastRefusedPath { get; set; }
+    /// <summary>Evictions chosen by the stand-in rule this frame.</summary>
+    internal int ReferenceMemoryStandInEvictions { get; set; }
+    /// <summary>Keys requested since coverage was lost (the stand-in request set).</summary>
+    internal int ReferenceMemoryStandInRequestedKeys { get; set; }
+    /// <summary>Whether the stand-in request set reached its bound.</summary>
+    internal bool ReferenceMemoryStandInRequestedOverflow { get; set; }
+    /// <summary>RetainPublishedMeshesForRecording.</summary>
+    internal double ReferenceMeshPinRetainMilliseconds { get; set; }
+    /// <summary>UpdateLiveParticleFrames.</summary>
+    internal double ReferenceParticleFramesMilliseconds { get; set; }
+    /// <summary>The CPU skinner's per-frame tick.</summary>
+    internal double ReferenceSkinningTickMilliseconds { get; set; }
+    /// <summary>PublishMemoryDemandForFrame (outside CpuFrameMilliseconds, inside the stage's frame time).</summary>
+    internal double ReferenceMemoryDemandPublishMilliseconds { get; set; }
+    /// <summary>
+    ///     CpuFrameMilliseconds less state, cull, the whole census step, batch build, blended refresh, the pin,
+    ///     particle and skinning timers and the inline submissions recorded by then.
+    /// </summary>
+    internal double ReferenceUnattributedMilliseconds { get; set; }
+
     internal void Reset()
     {
         VisibleCandidates = 0;
@@ -615,6 +715,53 @@ internal sealed class WorldRenderStats
         ReferenceCbUpdateMilliseconds = 0;
         ReferenceSrvBindMilliseconds = 0;
         ReferenceDrawCallMilliseconds = 0;
+        ReferenceMemoryCensusMilliseconds = 0;
+        ReferenceMemoryCensusCollectMilliseconds = 0;
+        ReferenceMemoryCensusStepMilliseconds = 0;
+        ReferenceMemoryCensusPublishMilliseconds = 0;
+        ReferenceBroadphaseResolvedChecks = 0;
+        ReferenceBroadphaseResolvedAdmissions = 0;
+        ReferenceMemoryCensusBoundsGrowth = 0f;
+        ReferenceMemoryProtectionOverflow = false;
+        ReferenceMemoryOverflowKind = 0;
+        ReferenceMemoryChangedIdentities = 0;
+        ReferenceMemoryCensusBudgetMilliseconds = 0;
+        ReferenceMemoryCensusPhase = 0;
+        ReferenceMemoryCensusCoverage = 0;
+        ReferenceMemoryCensusCancelReason = 0;
+        ReferenceMemoryCensusEscapeStreak = 0;
+        ReferenceMemoryCensusOverflows = 0;
+        ReferenceMemoryCensusCellsVisited = 0;
+        ReferenceMemoryCensusCellBakes = 0;
+        ReferenceMemoryCensusMaxCellMilliseconds = 0;
+        ReferenceMemoryCensusCellsDone = 0;
+        ReferenceMemoryCensusCellsTotal = 0;
+        ReferenceMemoryCensusPlacementsWalked = 0;
+        ReferenceMemoryCensusSourceKeyCalls = 0;
+        ReferenceMemoryCensusPlacements = 0;
+        ReferenceMemoryCensusDistinctPaths = 0;
+        ReferenceMemoryCensusDistinctIdentities = 0;
+        ReferenceMemoryCensusGatherFrames = 0;
+        ReferenceMemoryCensusThreadAllocatedBytes = 0;
+        ReferenceMemoryCensusGcGen0 = 0;
+        ReferenceMemoryCensusGcGen1 = 0;
+        ReferenceMemoryCensusGcGen2 = 0;
+        ReferenceMemoryCensusOffset = -1f;
+        ReferenceMemoryCensusSlack = 0f;
+        ReferenceMemoryCensusGeneration = 0;
+        ReferenceMemoryStandInFrames = 0;
+        ReferenceMemoryStandInMilliseconds = 0;
+        ReferenceMemoryStandInLruRefusals = 0;
+        ReferenceMemoryStandInBudgetRefusals = 0;
+        ReferenceMemoryStandInLastRefusedPath = null;
+        ReferenceMemoryStandInEvictions = 0;
+        ReferenceMemoryStandInRequestedKeys = 0;
+        ReferenceMemoryStandInRequestedOverflow = false;
+        ReferenceMeshPinRetainMilliseconds = 0;
+        ReferenceParticleFramesMilliseconds = 0;
+        ReferenceSkinningTickMilliseconds = 0;
+        ReferenceMemoryDemandPublishMilliseconds = 0;
+        ReferenceUnattributedMilliseconds = 0;
     }
 
     internal WorldRenderStats Snapshot()
@@ -849,7 +996,54 @@ internal sealed class WorldRenderStats
             ReferenceBlendedSubmissionMilliseconds = ReferenceBlendedSubmissionMilliseconds,
             ReferenceCbUpdateMilliseconds = ReferenceCbUpdateMilliseconds,
             ReferenceSrvBindMilliseconds = ReferenceSrvBindMilliseconds,
-            ReferenceDrawCallMilliseconds = ReferenceDrawCallMilliseconds
+            ReferenceDrawCallMilliseconds = ReferenceDrawCallMilliseconds,
+            ReferenceMemoryCensusMilliseconds = ReferenceMemoryCensusMilliseconds,
+            ReferenceMemoryCensusCollectMilliseconds = ReferenceMemoryCensusCollectMilliseconds,
+            ReferenceMemoryCensusStepMilliseconds = ReferenceMemoryCensusStepMilliseconds,
+            ReferenceMemoryCensusPublishMilliseconds = ReferenceMemoryCensusPublishMilliseconds,
+            ReferenceBroadphaseResolvedChecks = ReferenceBroadphaseResolvedChecks,
+            ReferenceBroadphaseResolvedAdmissions = ReferenceBroadphaseResolvedAdmissions,
+            ReferenceMemoryCensusBoundsGrowth = ReferenceMemoryCensusBoundsGrowth,
+            ReferenceMemoryProtectionOverflow = ReferenceMemoryProtectionOverflow,
+            ReferenceMemoryOverflowKind = ReferenceMemoryOverflowKind,
+            ReferenceMemoryChangedIdentities = ReferenceMemoryChangedIdentities,
+            ReferenceMemoryCensusBudgetMilliseconds = ReferenceMemoryCensusBudgetMilliseconds,
+            ReferenceMemoryCensusPhase = ReferenceMemoryCensusPhase,
+            ReferenceMemoryCensusCoverage = ReferenceMemoryCensusCoverage,
+            ReferenceMemoryCensusCancelReason = ReferenceMemoryCensusCancelReason,
+            ReferenceMemoryCensusEscapeStreak = ReferenceMemoryCensusEscapeStreak,
+            ReferenceMemoryCensusOverflows = ReferenceMemoryCensusOverflows,
+            ReferenceMemoryCensusCellsVisited = ReferenceMemoryCensusCellsVisited,
+            ReferenceMemoryCensusCellBakes = ReferenceMemoryCensusCellBakes,
+            ReferenceMemoryCensusMaxCellMilliseconds = ReferenceMemoryCensusMaxCellMilliseconds,
+            ReferenceMemoryCensusCellsDone = ReferenceMemoryCensusCellsDone,
+            ReferenceMemoryCensusCellsTotal = ReferenceMemoryCensusCellsTotal,
+            ReferenceMemoryCensusPlacementsWalked = ReferenceMemoryCensusPlacementsWalked,
+            ReferenceMemoryCensusSourceKeyCalls = ReferenceMemoryCensusSourceKeyCalls,
+            ReferenceMemoryCensusPlacements = ReferenceMemoryCensusPlacements,
+            ReferenceMemoryCensusDistinctPaths = ReferenceMemoryCensusDistinctPaths,
+            ReferenceMemoryCensusDistinctIdentities = ReferenceMemoryCensusDistinctIdentities,
+            ReferenceMemoryCensusGatherFrames = ReferenceMemoryCensusGatherFrames,
+            ReferenceMemoryCensusThreadAllocatedBytes = ReferenceMemoryCensusThreadAllocatedBytes,
+            ReferenceMemoryCensusGcGen0 = ReferenceMemoryCensusGcGen0,
+            ReferenceMemoryCensusGcGen1 = ReferenceMemoryCensusGcGen1,
+            ReferenceMemoryCensusGcGen2 = ReferenceMemoryCensusGcGen2,
+            ReferenceMemoryCensusOffset = ReferenceMemoryCensusOffset,
+            ReferenceMemoryCensusSlack = ReferenceMemoryCensusSlack,
+            ReferenceMemoryCensusGeneration = ReferenceMemoryCensusGeneration,
+            ReferenceMemoryStandInFrames = ReferenceMemoryStandInFrames,
+            ReferenceMemoryStandInMilliseconds = ReferenceMemoryStandInMilliseconds,
+            ReferenceMemoryStandInLruRefusals = ReferenceMemoryStandInLruRefusals,
+            ReferenceMemoryStandInBudgetRefusals = ReferenceMemoryStandInBudgetRefusals,
+            ReferenceMemoryStandInLastRefusedPath = ReferenceMemoryStandInLastRefusedPath,
+            ReferenceMemoryStandInEvictions = ReferenceMemoryStandInEvictions,
+            ReferenceMemoryStandInRequestedKeys = ReferenceMemoryStandInRequestedKeys,
+            ReferenceMemoryStandInRequestedOverflow = ReferenceMemoryStandInRequestedOverflow,
+            ReferenceMeshPinRetainMilliseconds = ReferenceMeshPinRetainMilliseconds,
+            ReferenceParticleFramesMilliseconds = ReferenceParticleFramesMilliseconds,
+            ReferenceSkinningTickMilliseconds = ReferenceSkinningTickMilliseconds,
+            ReferenceMemoryDemandPublishMilliseconds = ReferenceMemoryDemandPublishMilliseconds,
+            ReferenceUnattributedMilliseconds = ReferenceUnattributedMilliseconds
         };
     }
 }

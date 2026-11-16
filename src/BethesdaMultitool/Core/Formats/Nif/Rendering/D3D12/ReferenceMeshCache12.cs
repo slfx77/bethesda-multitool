@@ -103,8 +103,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private bool _liveMemoryPolicy;
     private bool _liveGrowthBlocked;
     private long _liveGrowthCeiling;
-    private bool _trimInactiveDemand;
     private bool _liveAdmissionHeld;
+    // Stand-in refusals of the collision sampler, which runs before Render; taken by the renderer (BEH-9).
+    private int _collisionStandInLruRefusals;
+    private string? _collisionStandInRefusedPath;
     private Func<string, bool>? _heldDemandPredicate;
     private int _meshEntryCapacity;
     private readonly List<(Node Node, ResourceResidencyEntry<string, GpuMeshResources12> Entry)> _recordingCandidates = [];
@@ -506,27 +508,21 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     }
 
     /// <summary>Gets the complete live demand witness without treating a logical eviction as released bytes.</summary>
-    public ReferenceMemoryDemandSnapshot12 MemoryDemand => new(
-        _liveDemand.Generation, _liveDemand.Radius, _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.IsComplete,
-        _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.BudgetUnreachable,
-        _residency.RetiringBytes != 0 || _geometryBackingPressure.RetirementPending || _trimInactiveDemand ||
-        _geometryArena.MemoryRetirementPending,
-        _liveDemand.IsCurrent && _liveMemoryPolicy && _liveAdmissionHeld);
-
-    /// <summary>Gets reusable internal census state, independent of whether this frame has finished validating it.</summary>
-    public bool HasReusableMemoryDemand => _liveMemoryPolicy && _liveDemand.IsComplete;
+    public ReferenceMemoryDemandSnapshot12 MemoryDemand => _liveDemand.Snapshot(
+        _liveMemoryPolicy,
+        retirementPending: _residency.RetiringBytes != 0 || _geometryBackingPressure.RetirementPending ||
+            _geometryArena.MemoryRetirementPending,
+        _liveAdmissionHeld);
 
     /// <summary>Selects live policy for this render only; explicit capture/export renders pass false.</summary>
+    /// <remarks>An exact pass suspends the live census rather than resetting it (decision C.9): the census, the
+    /// stand-in request set, the overflow latch and a requested inactive trim all survive it.</remarks>
     /// <param name="enabled">Whether this render opted into live demand policy.</param>
     /// <param name="growthBlocked">Whether Watch holds attributed ranges and physical geometry/staging growth.</param>
     public void SetLiveMemoryPolicy(bool enabled, bool growthBlocked)
     {
         _liveDemand.BeginFrame();
         _liveAdmissionHeld = false;
-        if (enabled != _liveMemoryPolicy)
-        {
-            _liveDemand.Reset();
-        }
         _liveMemoryPolicy = enabled;
         growthBlocked &= enabled;
         if (growthBlocked && !_liveGrowthBlocked)
@@ -535,10 +531,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
         _liveGrowthBlocked = growthBlocked;
         _geometryArena.SetLiveMemoryAdmission(enabled, growthBlocked);
-        if (!enabled)
-        {
-            _trimInactiveDemand = false;
-        }
     }
 
     /// <summary>Invalidates world-local demand without resetting exact retirement owners.</summary>
@@ -547,35 +539,67 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _liveDemand.BeginFrame();
         _liveAdmissionHeld = false;
         _liveDemand.Reset();
-        _trimInactiveDemand = false;
         _liveGrowthBlocked = false;
         _geometryArena.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
     }
-
-    /// <summary>Starts the complete main and shadow census before any mesh resolves.</summary>
-    /// <param name="origin">World-space census center.</param>
-    /// <param name="radius">Effective render radius.</param>
-    /// <param name="coverageSlack">Actual conservative per-axis establishment margin.</param>
-    public void BeginMemoryDemand(Vector2 origin, float radius, float coverageSlack) =>
-        _liveDemand.Begin(origin, radius, coverageSlack);
-
-    /// <summary>Tests the original census envelope, including its actual establishment slack.</summary>
-    /// <param name="origin">Current world-space center.</param>
-    /// <param name="radius">Current effective radius.</param>
-    /// <returns>Whether the existing spatial envelope still covers demand.</returns>
-    public bool CanReuseMemoryDemand(Vector2 origin, float radius) => _liveDemand.CanReuseSpatial(origin, radius);
 
     /// <summary>Updates distance priorities within the existing conservative spatial census.</summary>
     /// <param name="origin">Current camera center for distance ranking.</param>
     public void UpdateMemoryDemandOrigin(Vector2 origin) => _liveDemand.UpdateOrigin(origin);
 
-    /// <summary>Records one placement under its exact admission key.</summary>
-    /// <param name="key">Complete admission identity.</param>
-    /// <param name="position">One instance position.</param>
-    public void IncludeMemoryDemand(string key, Vector2 position) => _liveDemand.Include(key, position);
+    /// <summary>Replaces the published census with a complete staged one in one call, before admission.</summary>
+    /// <param name="builder">A complete, not overflowed, staged census.</param>
+    public void PublishMemoryDemand(ReferenceMeshDemandCensusBuilder12 builder) =>
+        _liveDemand.Publish(builder, _meshLru.ContainsKey);
 
-    /// <summary>Publishes all desired identities before the first admission can request an eviction.</summary>
-    public void CompleteMemoryDemand() => _liveDemand.Complete(_meshLru.SnapshotKeys());
+    /// <summary>Tells the readers whether the published census covers the camera; false is the stand-in.</summary>
+    /// <remarks>Losing coverage cancels a requested inactive trim (ReferenceMeshDemand12.SetCoverage): it was
+    /// computed against a census that no longer covers, so it has nothing valid to drain, and left set it would
+    /// hold RetirementPending (and the radius governor) for the whole stand-in. The cancellation is counted
+    /// (the snapshot's TrimCancellations); the memory policy requests the trim again at the first frame whose
+    /// census is complete, with no overflow latched, while Shed or the hold that asked for it still holds, and
+    /// forgets it once that condition has ended (InactiveTrimRequestPolicy, FB-2).</remarks>
+    /// <param name="covering">Whether the census is usable this frame.</param>
+    public void SetMemoryDemandCoverage(bool covering) => _liveDemand.SetCoverage(covering);
+
+    /// <summary>Reports a census or protection overflow to the governor, at the drawn radius; the demand also
+    /// cancels a pending inactive trim so it cannot hold the reduction.</summary>
+    /// <param name="radius">Drawn radius the overflow happened at.</param>
+    public void MarkMemoryDemandOverflowed(float radius) => _liveDemand.MarkOverflowed(radius);
+
+    /// <summary>Gets whether a protection set is full, which stops every live eviction until it recovers.</summary>
+    public bool MemoryProtectionOverflow => _liveDemand.ProtectionOverflow;
+
+    /// <summary>Gets the number of changed identities seen since the last publication.</summary>
+    public int MemoryChangedIdentities => _liveDemand.ChangedIdentityCount;
+
+    /// <summary>Returns whether admission saw a changed identity since the last call, and clears it.</summary>
+    /// <returns>Whether a census refresh should be queued.</returns>
+    public bool TakeMemoryChangedIdentityDetected() => _liveDemand.TakeChangedIdentityDetected();
+
+    /// <summary>
+    ///     Returns the collision sampler's stand-in insertion refusals since the last call, and clears them. They
+    ///     happen before Render, whose ResetFrameStats would otherwise zero them before the frame log reads them.
+    /// </summary>
+    /// <param name="lastPath">The last refused decode path, or null.</param>
+    /// <returns>The refusal count.</returns>
+    public int TakeCollisionStandInLruRefusals(out string? lastPath)
+    {
+        var refusals = _collisionStandInLruRefusals;
+        lastPath = _collisionStandInRefusedPath;
+        _collisionStandInLruRefusals = 0;
+        _collisionStandInRefusedPath = null;
+        return refusals;
+    }
+
+    /// <summary>Clears a reported overflow once the radius, visibility or world changed.</summary>
+    public void ClearMemoryDemandOverflow() => _liveDemand.ClearOverflow();
+
+    /// <summary>Gets the number of keys requested since the readers lost coverage.</summary>
+    public int StandInRequestedKeys => _liveDemand.StandInRequestedCount;
+
+    /// <summary>Gets whether the stand-in request set reached its bound.</summary>
+    public bool StandInRequestedOverflow => _liveDemand.StandInRequestedOverflow;
 
     /// <summary>Gets the nearest complete-demand priority rather than the first encountered instance.</summary>
     /// <param name="key">Complete admission identity.</param>
@@ -591,7 +615,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         {
             return;
         }
-        _trimInactiveDemand = true;
+        _liveDemand.RequestInactiveTrim();
         DrainInactiveMemoryDemand();
     }
 
@@ -630,7 +654,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <summary>Advances a continued trim only against this frame's confirmed spatial demand.</summary>
     private void DrainInactiveMemoryDemand()
     {
-        if (!_liveDemand.IsCurrent || !_trimInactiveDemand || !_liveMemoryPolicy || !_liveDemand.IsComplete ||
+        if (!_liveDemand.IsCurrent || !_liveDemand.InactiveTrimRequested || !_liveMemoryPolicy ||
+            !_liveDemand.IsComplete ||
             _geometryBackingPressure.RetirementPending)
         {
             return;
@@ -640,7 +665,16 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         if (!_geometryBackingPressure.TryRequestEviction(1, _residency.MaximumBytes, _meshLru,
                 _pressureTrimSentinel, static node => node.Residency, _liveDemand))
         {
-            _trimInactiveDemand = false;
+            // Nothing left to retire completes the trim; a refusal while a protection set is full stops it
+            // unfinished, and the memory policy asks again once the overflow is gone (FB-2).
+            if (_liveDemand.ProtectionOverflow)
+            {
+                _liveDemand.CancelUnfinishedInactiveTrim();
+            }
+            else
+            {
+                _liveDemand.CancelInactiveTrim();
+            }
         }
     }
 
@@ -657,6 +691,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // It must not retire GPU residents against yesterday's camera census to add a CPU node.
             if (!allowLiveEviction)
             {
+                if (_liveDemand.IsStandIn)
+                {
+                    // Collision sampling runs before Render; its count survives ResetFrameStats (BEH-9).
+                    _collisionStandInLruRefusals++;
+                    _collisionStandInRefusedPath = node.DecodePath;
+                }
                 return false;
             }
             // Prevent LruCache.Set's automatic tail eviction from bypassing complete live demand.
@@ -664,16 +704,53 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 static candidate => candidate.Residency is null, resident: false);
             if (victim is not null)
             {
+                if (_liveDemand.IsStandIn)
+                {
+                    FrameStandInEvictions++;
+                }
                 _meshLru.Evict(victim);
             }
             else if (!TryRelieveLiveBudget(key, node, 1, _residency.MaximumBytes))
             {
+                RecordStandInLruRefusal(node);
                 return false;
             }
         }
         _meshLru.Set(key, node);
         _liveDemand.NotifyCacheMutation(key);
         return true;
+    }
+
+    /// <summary>Counts one live insertion refused while the readers are on the stand-in, and keeps its path.</summary>
+    /// <param name="node">The refused node.</param>
+    private void RecordStandInLruRefusal(Node node)
+    {
+        if (_liveMemoryPolicy && _liveDemand.IsStandIn)
+        {
+            FrameStandInLruRefusals++;
+            LastStandInRefusedPath = node.DecodePath;
+        }
+    }
+
+    /// <summary>Counts one live admission declined by a budget while the readers are on the stand-in.</summary>
+    private void RecordStandInBudgetRefusal()
+    {
+        if (_liveMemoryPolicy && _liveDemand.IsStandIn)
+        {
+            FrameStandInBudgetRefusals++;
+        }
+    }
+
+    /// <summary>Counts one eviction the stand-in rule chose.</summary>
+    /// <param name="evicted">Whether an eviction was requested.</param>
+    /// <returns><paramref name="evicted" />, unchanged.</returns>
+    private bool RecordStandInEviction(bool evicted)
+    {
+        if (evicted && _liveDemand.IsStandIn)
+        {
+            FrameStandInEvictions++;
+        }
+        return evicted;
     }
 
     /// <summary>Requests one inactive retirement or records a settled hard-budget rejection.</summary>
@@ -686,8 +763,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private bool TryRelieveLiveBudget(string key, Node node, long bytes, long maximumBytes,
         long rejectedCandidateBytes = 0)
     {
-        if (_geometryBackingPressure.TryRequestEviction(bytes, maximumBytes, _meshLru, node,
-                static candidate => candidate.Residency, _liveDemand))
+        if (RecordStandInEviction(_geometryBackingPressure.TryRequestEviction(bytes, maximumBytes, _meshLru, node,
+                static candidate => candidate.Residency, _liveDemand)))
         {
             return true;
         }
@@ -701,7 +778,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         return false;
     }
 
-    /// <summary>Resolves the current source identity; callers may memoize it only within one census.</summary>
+    /// <summary>Resolves the current source identity; callers may memoize it only within one frame.</summary>
     /// <param name="modelPath">Model path normalized by the existing decoder.</param>
     /// <returns>The current actor or archive source identity.</returns>
     public string GetMemoryDemandSourceKey(string modelPath)
@@ -860,6 +937,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public int PendingMaterializationRetryCount => _pendingMaterializationRetries;
     public double FrameGpuUploadMilliseconds => _frameUploadMsConsumed;
     public int FrameByteBudgetDeferrals { get; private set; }
+    /// <summary>Live insertions refused this frame on the stand-in (every LRU entry protected).</summary>
+    public int FrameStandInLruRefusals { get; private set; }
+    /// <summary>Live admissions declined by a budget this frame while the readers were on the stand-in.</summary>
+    public int FrameStandInBudgetRefusals { get; private set; }
+    /// <summary>Evictions chosen by the stand-in rule this frame.</summary>
+    public int FrameStandInEvictions { get; private set; }
+    /// <summary>Decode path of the last insertion refused on the stand-in this frame, or null.</summary>
+    public string? LastStandInRefusedPath { get; private set; }
     public int FrameCompressedTextureUploads => _textureCache.FrameCompressedUploads;
     public int FrameRgbaTextureUploads => _textureCache.FrameRgbaFallbackUploads;
     public int FrameQueuedTextureResolves => _textureCache.FrameQueuedResolves;
@@ -894,6 +979,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         FrameGpuUploads = 0;
         FrameMaterializationFailures = 0;
         FrameByteBudgetDeferrals = 0;
+        FrameStandInLruRefusals = 0;
+        FrameStandInBudgetRefusals = 0;
+        FrameStandInEvictions = 0;
+        LastStandInRefusedPath = null;
 
         // Self-measured frame duration → the time-based streaming pace for this frame. Driven from a
         // SMOOTHED frame time: the raw previous frame is the output of a loop this budget feeds, so
@@ -1064,6 +1153,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         StartQueuedDecodes();
 
         var cacheKey = generated.CacheKey;
+        if (_liveMemoryPolicy)
+        {
+            // Noted before the lookup so both the hit and the miss path are covered (C.2).
+            _liveDemand.NoteRequest(cacheKey);
+        }
         if (_meshLru.TryGet(cacheKey, out var existing))
         {
             // DecodedCacheAvailable is only a hint and remains true until a failed LRU probe clears
@@ -1170,6 +1264,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
         var decodePath = ReferenceMeshDecoder12.NormalizeModelPath(modelPath);
         var cacheKey = GetMemoryDemandKey(modelPath, alternateTextures, flamesOff, combinedGeometryOrigin);
+        if (_liveMemoryPolicy)
+        {
+            // Every live request, the collision sampler's included (C.2, W.5): protected at once on the
+            // stand-in; while a census covers, checked for a changed identity (C.10).
+            _liveDemand.NoteRequest(cacheKey);
+        }
         var detachFlames = flamesOff && _flameIdentity is not null;
         priority = MemoryDemandPriority(cacheKey, priority);
         // TryGet bumps the hit to MRU — the old explicit Touch.
@@ -1238,6 +1338,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             if (_actorScenes is not null) shutdown.Add(_actorScenes, "actor composition sources", 1);
             shutdown.Add(_decodeCancellation, "mesh decode cancellation", 1);
             shutdown.Add(_meshLru, "resident mesh LRU", 1);
+            shutdown.Add(_liveDemand.Reset, "live memory census and stand-in requests", 1);
             shutdown.Add(_decodeQueue.Clear, "queued mesh decodes", 1);
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
@@ -1586,6 +1687,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     {
                         TryRelieveLiveBudget(modelPath, node, materialization.RequestedBackingBytes,
                             _geometryArena.MaximumBackingBytes, entry.AllocationBytes);
+                        RecordStandInBudgetRefusal();
                     }
                     else
                     {
@@ -1640,6 +1742,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             throw new InvalidOperationException("World mesh materialization requires an active command recording.");
         if (_liveMemoryPolicy && _liveDemand.IsBudgetBlocked(key))
         {
+            RecordStandInBudgetRefusal();
             return false;
         }
         if (bytes > _residency.MaximumBytes)
@@ -1648,6 +1751,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             {
                 _liveDemand.MarkBudgetBlocked(key);
             }
+            RecordStandInBudgetRefusal();
             return false;
         }
         if (_liveMemoryPolicy)
@@ -1656,6 +1760,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 bytes > _residency.MaximumBytes - _residency.TotalBytes)
             {
                 TryRelieveLiveBudget(key, node, bytes, _residency.MaximumBytes);
+                RecordStandInBudgetRefusal();
                 return false;
             }
             if (_liveGrowthBlocked && bytes > _liveGrowthCeiling - _residency.TotalBytes)
@@ -1663,8 +1768,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 node.LiveHeldRangeBytes = bytes;
                 // Watch permits replacement after exact retirement, not an increase in charged bytes.
                 // This intentional hold is not evidence that the unchanged hard budget is unreachable.
-                _geometryBackingPressure.TryRequestEviction(bytes, _residency.MaximumBytes, _meshLru, node,
-                    static candidate => candidate.Residency, _liveDemand);
+                RecordStandInEviction(_geometryBackingPressure.TryRequestEviction(bytes, _residency.MaximumBytes,
+                    _meshLru, node, static candidate => candidate.Residency, _liveDemand));
+                RecordStandInBudgetRefusal();
                 return false;
             }
         }

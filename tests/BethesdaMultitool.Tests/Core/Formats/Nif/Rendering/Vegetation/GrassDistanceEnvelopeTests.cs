@@ -165,10 +165,14 @@ public sealed class GrassDistanceEnvelopeTests
 
         // Cold and resident establishment both use the authored placement origin, not OBND or
         // mesh-local cull-center offsets.
+        var reach = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Scene",
+            "ReferencePlacementReach12.cs");
         Assert.Contains(
-            "HorizontalDistanceSquared(r.WorldMatrix.Translation, cylinderX, cylinderY)",
-            renderer,
+            "HorizontalDistanceSquared(reference.WorldMatrix.Translation, centerX, centerY)",
+            reach,
             StringComparison.Ordinal);
+        Assert.Contains("ReferencePlacementReach12.IsOutsideReach(", renderer, StringComparison.Ordinal);
 
         // In FNV, a submesh shared by envelope-covered GRAS and an ordinary REFR must split. The
         // qualified policy bit keeps every non-FNV placement on the established false key.

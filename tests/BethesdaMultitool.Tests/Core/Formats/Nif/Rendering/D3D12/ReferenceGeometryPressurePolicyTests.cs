@@ -285,7 +285,7 @@ public sealed class ReferenceGeometryPressurePolicyTests
     public void FrameFreshnessIsSeparateFromReusableSpatialCensus()
     {
         var demand = new ReferenceMeshDemand12();
-        demand.Begin(default, 100, coverageSlack: 10);
+        demand.Begin(default, 100);
         demand.Include("old", default);
         demand.Complete(["old"]);
         demand.MarkBudgetBlocked("old");
@@ -295,7 +295,6 @@ public sealed class ReferenceGeometryPressurePolicyTests
         demand.BeginFrame(); // Ring failure or an early exit never calls ConfirmFrame.
         Assert.False(demand.IsCurrent);
         Assert.True(demand.IsComplete);
-        Assert.True(demand.CanReuseSpatial(default, 100));
         Assert.True(demand.BudgetUnreachable);
         Assert.Equal(generation, demand.Generation);
         demand.ConfirmFrame(); // A later successful render may reuse the exact same census.
@@ -381,25 +380,20 @@ public sealed class ReferenceGeometryPressurePolicyTests
         Assert.Equal(2, visits);
     }
 
-    /// <summary>Reuse cannot expand beyond the original slack, even when the next view would permit more drift.</summary>
+    /// <summary>A published census re-ranks by the current origin without starting a new generation.</summary>
+    /// <remarks>Whether a census covers a camera is ReferenceMemoryCensusPolicy12.Covers (its own tests).</remarks>
     [Fact]
-    public void SpatialReuseProtectsEnteringEdgesOnlyInsideEstablishedEnvelope()
+    public void PublishedCensusReranksByCurrentOriginWithoutNewGeneration()
     {
         var demand = new ReferenceMeshDemand12();
-        demand.Begin(default, 100, coverageSlack: 10);
+        demand.Begin(default, 100);
         demand.Include("entering-edge", new(109, 0));
         demand.Complete([]);
         var generation = demand.Generation;
-        Assert.True(demand.CanReuseSpatial(new(10, 10), 100));
         Assert.True(demand.Contains("entering-edge"));
         demand.UpdateOrigin(new(10, 0));
         Assert.Equal(9801f, demand.NearestDistanceSquared("entering-edge"));
         Assert.Equal(generation, demand.Generation);
-        Assert.False(demand.CanReuseSpatial(new(11, 0), 100));
-        Assert.False(demand.CanReuseSpatial(default, 101));
-        demand.Begin(default, 100); // Exact establishment has no inherited live slack.
-        demand.Complete([]);
-        Assert.False(demand.CanReuseSpatial(new(1, 0), 100));
     }
 
     /// <summary>World replacement discards every old position and failure without reusing a census revision.</summary>
@@ -423,7 +417,7 @@ public sealed class ReferenceGeometryPressurePolicyTests
     /// <summary>Creates recency storage whose eviction retires entries without pretending that their resources have released.</summary>
     /// <param name="cache">Exact residency owner retained for later proven retirement.</param>
     /// <returns>An LRU charging only resident meshes, as the production cache does after publication.</returns>
-    private static LruCache<string, ResourceResidencyEntry<string, GpuMeshResources12>> CreateLru(
+    internal static LruCache<string, ResourceResidencyEntry<string, GpuMeshResources12>> CreateLru(
         ResourceResidencyCache<string, GpuMeshResources12> cache) =>
         new("physical-pressure-test", ResourceCategory.GpuAttributed,
             sizeOf: static (_, entry) => entry.State == ResourceResidencyState.Resident ? entry.AllocationBytes : 0,
@@ -436,7 +430,7 @@ public sealed class ReferenceGeometryPressurePolicyTests
     /// <param name="probe">Optional release failure and observation probe.</param>
     /// <param name="publish">Whether to publish; false leaves a prepared candidate that must be skipped.</param>
     /// <returns>The exact prepared or resident entry.</returns>
-    private static ResourceResidencyEntry<string, GpuMeshResources12> AddResident(
+    internal static ResourceResidencyEntry<string, GpuMeshResources12> AddResident(
         ResourceResidencyCache<string, GpuMeshResources12> cache,
         LruCache<string, ResourceResidencyEntry<string, GpuMeshResources12>> lru,
         string key, GpuSubmissionProbe12? probe = null, bool publish = true)

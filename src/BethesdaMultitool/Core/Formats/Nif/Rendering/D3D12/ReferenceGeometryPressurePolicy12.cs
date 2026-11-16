@@ -60,6 +60,27 @@ internal sealed class ReferenceGeometryPressurePolicy12
         _pendingVictim = null;
         if (demand is not null)
         {
+            if (demand.IsStandIn)
+            {
+                if (demand.ProtectionOverflow)
+                {
+                    // A full protection set: a dropped request could be active, so nothing is evicted (C.6).
+                    return false;
+                }
+                // Stand-in: no census covers the camera. The last census and every key requested since
+                // coverage was lost stay protected; the least recent other resident is the victim.
+                var standInKey = meshes.FindLeastRecent((key, candidate) =>
+                    !ReferenceEquals(candidate, demandedNode) &&
+                    !demand.IsStandInProtected(key) &&
+                    getResidency(candidate) is { State: ResourceResidencyState.Resident });
+                if (standInKey is null || !meshes.TryPeek(standInKey, out var standInVictim))
+                {
+                    return false;
+                }
+                _pendingVictim = getResidency(standInVictim);
+                meshes.Evict(standInKey);
+                return true;
+            }
             if (!demand.IsComplete)
             {
                 return false;
@@ -100,7 +121,16 @@ internal sealed class ReferenceGeometryPressurePolicy12
     internal string? FindInactiveVictim<TNode>(LruCache<string, TNode> meshes,
         ReferenceMeshDemand12 demand, Func<TNode, bool> eligible, bool resident = true)
     {
-        if (!demand.IsComplete || (resident ? _noResident : _noUnowned).Matches(demand))
+        if (demand.IsStandIn)
+        {
+            // Stand-in: recency, never a negative memo, over everything the stand-in does not protect; nothing
+            // at all while a protection set is full (C.6).
+            return demand.ProtectionOverflow
+                ? null
+                : meshes.FindLeastRecent((key, candidate) => eligible(candidate) && !demand.IsStandInProtected(key));
+        }
+        if (!demand.IsComplete || demand.ChangedIdentityOverflow ||
+            (resident ? _noResident : _noUnowned).Matches(demand))
         {
             return null;
         }
@@ -108,7 +138,8 @@ internal sealed class ReferenceGeometryPressurePolicy12
         var farthest = float.NegativeInfinity;
         foreach (var key in meshes.SnapshotKeys())
         {
-            if (demand.Contains(key) || !meshes.TryPeek(key, out var candidate) || !eligible(candidate))
+            if (demand.Contains(key) || demand.IsChangedIdentity(key) || !meshes.TryPeek(key, out var candidate) ||
+                !eligible(candidate))
             {
                 continue;
             }

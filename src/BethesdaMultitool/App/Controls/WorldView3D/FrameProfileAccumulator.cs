@@ -131,6 +131,27 @@ internal sealed class FrameProfileAccumulator
     private double _refLiveParticleParticles;
     private double _refLiveParticleUploadBytes;
     private double _refMainCpu;
+    private double _refMemoryCensus;
+    private double _refMemoryCensusAllocatedBytes;
+    private double _refMemoryCensusBudget;
+    private int _refMemoryCensusCancels;
+    private double _refMemoryCensusCellBakes;
+    private double _refMemoryCensusCells;
+    private double _refMemoryCensusCollect;
+    private double _refMemoryCensusStep;
+    private double _refMemoryCensusPlacementsWalked;
+    private double _refMemoryCensusPublish;
+    private int _refMemoryCensusPublishedFrames;
+    private double _refMemoryCensusSourceKeyCalls;
+    private int _refMemoryCensusStandInFrames;
+    private double _refMemoryDemandPublish;
+    private int _refMemoryStandInBudgetRefusals;
+    private int _refMemoryStandInLruRefusals;
+    private double _refMemoryStandInMaxMs;
+    private double _refMeshPinRetain;
+    private double _refParticleFrames;
+    private double _refSkinningTick;
+    private double _refUnattributed;
     private int _refMeshMaterializationPending;
     private double _refMeshMisses;
     private double _refMeshMissing;
@@ -473,6 +494,28 @@ internal sealed class FrameProfileAccumulator
             _refCb += references.ReferenceCbUpdateMilliseconds;
             _refSrvBind += references.ReferenceSrvBindMilliseconds;
             _refDrawCall += references.ReferenceDrawCallMilliseconds;
+            _refMemoryCensus += references.ReferenceMemoryCensusMilliseconds;
+            _refMemoryCensusCollect += references.ReferenceMemoryCensusCollectMilliseconds;
+            _refMemoryCensusStep += references.ReferenceMemoryCensusStepMilliseconds;
+            _refMemoryCensusPublish += references.ReferenceMemoryCensusPublishMilliseconds;
+            _refMemoryCensusBudget += references.ReferenceMemoryCensusBudgetMilliseconds;
+            // CensusPhase.Published is 2; CensusCoverage Off is 0 and Covered is 1, every other value a stand-in.
+            if (references.ReferenceMemoryCensusPhase == 2) _refMemoryCensusPublishedFrames++;
+            if (references.ReferenceMemoryCensusCoverage > 1) _refMemoryCensusStandInFrames++;
+            if (references.ReferenceMemoryCensusCancelReason != 0) _refMemoryCensusCancels++;
+            _refMemoryCensusCells += references.ReferenceMemoryCensusCellsVisited;
+            _refMemoryCensusCellBakes += references.ReferenceMemoryCensusCellBakes;
+            _refMemoryCensusPlacementsWalked += references.ReferenceMemoryCensusPlacementsWalked;
+            _refMemoryCensusSourceKeyCalls += references.ReferenceMemoryCensusSourceKeyCalls;
+            _refMemoryCensusAllocatedBytes += references.ReferenceMemoryCensusThreadAllocatedBytes;
+            _refMemoryStandInMaxMs = Math.Max(_refMemoryStandInMaxMs, references.ReferenceMemoryStandInMilliseconds);
+            _refMemoryStandInLruRefusals += references.ReferenceMemoryStandInLruRefusals;
+            _refMemoryStandInBudgetRefusals += references.ReferenceMemoryStandInBudgetRefusals;
+            _refMeshPinRetain += references.ReferenceMeshPinRetainMilliseconds;
+            _refParticleFrames += references.ReferenceParticleFramesMilliseconds;
+            _refSkinningTick += references.ReferenceSkinningTickMilliseconds;
+            _refMemoryDemandPublish += references.ReferenceMemoryDemandPublishMilliseconds;
+            _refUnattributed += references.ReferenceUnattributedMilliseconds;
         }
     }
 
@@ -572,6 +615,28 @@ internal sealed class FrameProfileAccumulator
             ["refsBatchFinalizeAvgMs"] = Avg(_refBatchFinalize),
             ["refsGpuUploadAvgMs"] = Avg(_refGpuUpload),
             ["refsBlendedRefreshAvgMs"] = Avg(_refBlendedRefresh),
+            // Live memory census and the stand-in (design FO76-REFS-MOTION section 4).
+            ["refsMemoryCensusAvgMs"] = Avg(_refMemoryCensus),
+            ["refsMemoryCensusCollectAvgMs"] = Avg(_refMemoryCensusCollect),
+            ["refsMemoryCensusStepAvgMs"] = Avg(_refMemoryCensusStep),
+            ["refsMemoryCensusPublishAvgMs"] = Avg(_refMemoryCensusPublish),
+            ["refsMemoryCensusBudgetAvgMs"] = Avg(_refMemoryCensusBudget),
+            ["refsMemoryCensusPublishRate"] = Rate(_refMemoryCensusPublishedFrames, _refSampleFrames),
+            ["refsMemoryCensusStandInRate"] = Rate(_refMemoryCensusStandInFrames, _refSampleFrames),
+            ["refsMemoryCensusCancels"] = _refMemoryCensusCancels,
+            ["refsMemoryCensusCellsAvg"] = Avg(_refMemoryCensusCells),
+            ["refsMemoryCensusCellBakesAvg"] = Avg(_refMemoryCensusCellBakes),
+            ["refsMemoryCensusPlacementsWalkedAvg"] = Avg(_refMemoryCensusPlacementsWalked),
+            ["refsMemoryCensusSourceKeyCallsAvg"] = Avg(_refMemoryCensusSourceKeyCalls),
+            ["refsMemoryCensusAllocatedAvgBytes"] = Avg(_refMemoryCensusAllocatedBytes),
+            ["refsMemoryStandInMaxMs"] = _refMemoryStandInMaxMs,
+            ["refsMemoryStandInLruRefusals"] = _refMemoryStandInLruRefusals,
+            ["refsMemoryStandInBudgetRefusals"] = _refMemoryStandInBudgetRefusals,
+            ["refsMeshPinRetainAvgMs"] = Avg(_refMeshPinRetain),
+            ["refsParticleFramesAvgMs"] = Avg(_refParticleFrames),
+            ["refsSkinningTickAvgMs"] = Avg(_refSkinningTick),
+            ["refsMemoryDemandPublishAvgMs"] = Avg(_refMemoryDemandPublish),
+            ["refsUnattributedAvgMs"] = Avg(_refUnattributed),
             ["refsSampleFrames"] = _refSampleFrames,
             ["refsCullCacheHitRate"] = Rate(_refCullCacheHits, _refSampleFrames),
             ["refsBatchReuseRate"] = Rate(_refBatchReuseFrames, _refSampleFrames),
@@ -703,6 +768,8 @@ internal sealed class FrameProfileAccumulator
                 $"upload={Avg(_wireUpload):0.00} draw={Avg(_wireDrawCall):0.00} cells={Avg(_visibleWireframe):0.0} | ") +
             string.Create(CultureInfo.InvariantCulture,
                 $"refs cpu={Avg(_refMainCpu):0.00} state={Avg(_refState):0.00} cull={Avg(_refCull):0.00} batch={Avg(_refBatchBuild):0.00} ") +
+            string.Create(CultureInfo.InvariantCulture,
+                $"census={Avg(_refMemoryCensus):0.00} unattributed={Avg(_refUnattributed):0.00} ") +
             string.Create(CultureInfo.InvariantCulture,
                 $"resolve={Avg(_refMeshResolve):0.00} bucket={Avg(_refInstanceBucket):0.00} finalize={Avg(_refBatchFinalize):0.00} gpuUp={Avg(_refGpuUpload):0.00} ") +
             string.Create(CultureInfo.InvariantCulture,
@@ -919,6 +986,27 @@ internal sealed class FrameProfileAccumulator
         _refCb = 0;
         _refSrvBind = 0;
         _refDrawCall = 0;
+        _refMemoryCensus = 0;
+        _refMemoryCensusCollect = 0;
+        _refMemoryCensusStep = 0;
+        _refMemoryCensusPublish = 0;
+        _refMemoryCensusBudget = 0;
+        _refMemoryCensusPublishedFrames = 0;
+        _refMemoryCensusStandInFrames = 0;
+        _refMemoryCensusCancels = 0;
+        _refMemoryCensusCells = 0;
+        _refMemoryCensusCellBakes = 0;
+        _refMemoryCensusPlacementsWalked = 0;
+        _refMemoryCensusSourceKeyCalls = 0;
+        _refMemoryCensusAllocatedBytes = 0;
+        _refMemoryStandInMaxMs = 0;
+        _refMemoryStandInLruRefusals = 0;
+        _refMemoryStandInBudgetRefusals = 0;
+        _refMeshPinRetain = 0;
+        _refParticleFrames = 0;
+        _refSkinningTick = 0;
+        _refMemoryDemandPublish = 0;
+        _refUnattributed = 0;
     }
 
     private static void IncrementHistogram(Dictionary<int, int> histogram, int key)
