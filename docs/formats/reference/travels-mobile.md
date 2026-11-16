@@ -236,7 +236,9 @@ these games overwrites).
   41 captured positions, where no object stood; it passed in the Mobile session's own build copy, in the run named in
   the "Compared:" bullet (not the integrator's run).
 - The player's cell of `classic screen export` is read from the grid with the object bits: a cell where a monster
-  stands at the start is refused, with or without `--no-objects`. No object stands on a gate cell (rooms lie in 3 to
+  stands at the start is refused, with or without `--no-objects` (the Faithful walk of Explore > Maps reads the grid
+  it draws from, so without the Object cards it stands on a monster's or a person's cell). No object stands on a gate
+  cell (rooms lie in 3 to
   31), so the gates are unchanged.
 - In 3D (Explore > Maps and its headless capture `render classic-world`, and `scene convert` with `--include markers`;
   `384650045`, `TravelsSceneCards`): each object stands as an upright card on the middle of its cell, (144 x + 72, 0,
@@ -334,6 +336,32 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   changes, and shows the export's own refusal where the game lets no player stand (rock, a person, a monster).
   `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
   has looked at the panel: no window or capture of it has been run.
+- Faithful / 3D (`f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`, `ClassicFaithfulWalkView`): for a Stormhold or
+  Dawnstar map in 3D, Explore > Maps' side panel (Settings; the panel starts collapsed, so it is expanded first)
+  offers View: Faithful or 3D (3D first). Faithful covers the 3D view with the picture `classic screen export` writes,
+  the game's screen as its written rules draw it (section "Stormhold and Dawnstar: the game's screen": its walls,
+  floor and gates equal the running games at 41 positions of the town or camp and map 2; the objects it draws were
+  not compared; the status panel, the overlays and the in-game maps are not drawn), enlarged by the largest whole
+  factor that fits, point-sampled, for a walk moved by the games' step rules (TRAVELS-3D S5 2.1, 2.3, S7): Up or W
+  forward, Down or S back, Left or A and Right or D a quarter turn, Q and E a sidestep (the games' digit keys are not
+  taken), and six buttons. A held key does not repeat, as in the games (S7 1.3: neither game overrides the repeat
+  handler, Read; that the platform's own does nothing, Inferred). A step across an edge enters the map the row names,
+  the facing kept, the cross coordinate moved by 8 between the hub and a dungeon; a forward or back step onto the
+  special cell sends the walk to the hub (Dawnstar (13, 6) facing west, Stormhold (12, 14) facing north; a sidestep
+  onto it ends there facing west in Dawnstar and turned back in Stormhold, S7 1.2 finding K1, Inferred). ⚠ Where the
+  game would fail (an edge whose row names no map, a cross coordinate outside the map beyond) the app refuses the
+  step. Rock always refuses a step; people and monsters only while the Object cards are shown (the game always tests
+  them; the 3D view's walk always blocks a person). Not simulated: stamina, fights, chests and bags, the crystal,
+  talk and the way back, messages and map names, the roaming monster, Stormhold's boss healing, the game's 250 ms
+  pass and its busy flag (the app keeps one pending press, the last), and Dawnstar's stale sidestep flag after a way
+  back. The walk starts in the 3D eye's cell and nearest facing, or where the scene starts; the 3D camera follows it,
+  so the 2D map's focus does too, and back in 3D the camera stands in the walk's cell by the camera's start rule, in
+  walk mode, in the walk's own map's entry. The game screen panel leaves the Settings in Faithful mode. Shared's
+  viewer shows the Faithful view over the 3D view, which keeps drawing under it; native captures and exports contain
+  the scene, not the Faithful view (its picture is `classic screen export`). This choice is none of the app's
+  three other uses of "Faithful": the Faithful preset of the Performance card (the game on its best settings), the
+  viewer's faithful texture filtering, and `render classic-world --faithful` (textures point sampled at full
+  resolution). Nobody has looked at it: no window or capture of it has been run.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
