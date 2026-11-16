@@ -1,3 +1,4 @@
+using System.Reflection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 using BethesdaMultitool.Tests.Helpers;
@@ -98,6 +99,60 @@ public sealed class GpuTerrainClipmapStoreTests
     }
 
     /// <summary>
+    ///     A rejected copy ticket leaves no pending work or reserved ring bytes; restoring admission lets the same
+    ///     band upload and retire normally. Fast-forwards the empty queue's clock as the queue's own wrap test does.
+    /// </summary>
+    [Trait("Category", GpuTestGuard.Category)]
+    [Fact]
+    public void RejectedCopyTicket_LeavesNoPendingWorkAndTheBandCanRetry()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var rig = new Rig();
+        var store = rig.Store;
+        Assert.True(store.Bootstrap(QuadrantsSide, QuadrantsSide, MapTexels(), TableTexels()));
+        var ring = store.StagingRing;
+        Assert.NotNull(ring);
+        var backing = store.NativeBackingBytes;
+        Assert.False(store.MemoryRetirementPending);
+        Assert.Equal(0L, ring.LiveBytes);
+        Assert.Equal(0, rig.Queue.GetStats().QueueDepth);
+
+        rig.Recorder.BeginFrame();
+        var cmd = rig.Recorder.CommandList;
+        var band = GameBand(4);
+        var (heights, normals, words) = BandPlanes(band);
+        var clock = typeof(GpuDeletionQueue12).GetField("_frameOrdinal", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(clock);
+        var originalOrdinal = (ulong)clock.GetValue(rig.Queue)!;
+        try
+        {
+            clock.SetValue(rig.Queue, ulong.MaxValue - 1);
+            Assert.Throws<OverflowException>(() =>
+                store.TryStageBand(cmd, store.GameWidthSet!, band, heights, normals, words));
+            Assert.False(store.MemoryRetirementPending);
+            Assert.Equal(0L, ring.LiveBytes);
+            Assert.Equal(backing, store.NativeBackingBytes);
+            Assert.Equal(0, rig.Queue.GetStats().QueueDepth);
+        }
+        finally
+        {
+            clock.SetValue(rig.Queue, originalOrdinal);
+        }
+
+        Assert.True(store.TryStageBand(cmd, store.GameWidthSet!, band, heights, normals, words));
+        Assert.True(store.MemoryRetirementPending);
+        Assert.True(ring.LiveBytes > 0);
+        rig.Recorder.EndFrame();
+        rig.Recorder.WaitForGpuIdle();
+        rig.Queue.Tick();
+        rig.Queue.Tick();
+        Assert.False(store.MemoryRetirementPending);
+        Assert.Equal(0L, ring.LiveBytes);
+        Assert.Equal(backing, store.NativeBackingBytes);
+        Assert.Equal(0, rig.Queue.GetStats().QueueDepth);
+    }
+
+    /// <summary>
     ///     T-B2 (C1): the bootstrap's charge is the device-reported floor of the memory plan, the ring's capacity
     ///     included: the plan's FloorBytes counts logical bytes, the store the device's, so the charge is the exact
     ///     device sum of the plan's terms and at least FloorBytes. Near miss: a floor without the ring's term (the
@@ -194,8 +249,8 @@ public sealed class GpuTerrainClipmapStoreTests
     }
 
     /// <summary>
-    ///     T-B5 (C4): a creation of the floor that the device refuses (a quadrant map wider than its largest texture)
-    ///     is a failure: reported, not held, not pending; what was created retires with its charges kept until the
+    ///     T-B5 (C4): floor creation exhausts the existing descriptor budget after the game-width set is created.
+    ///     This is a failure: reported, not held, not pending; what was created retires with its charges kept until the
     ///     releases; waiting never clears it; a new world load retries. Near miss: a store that reports the failure
     ///     as a hold or as pending work.
     /// </summary>
@@ -206,27 +261,47 @@ public sealed class GpuTerrainClipmapStoreTests
         GpuTestGuard.SkipUnlessEnabled();
         using var rig = new Rig();
         var store = rig.Store;
-        const int tooWide = 16_385;
+        // Leave exactly 15 descriptors for the game-width set's five levels and three planes. The quadrant map's
+        // next descriptor then fails deterministically; WARP may accept textures wider than a hardware limit.
+        const int reservedCount = 49;
+        Assert.Equal(64U, rig.Heap.PersistentCapacity);
+        var reserved = new List<uint>(reservedCount);
+        try
+        {
+            for (var index = 0; index < reservedCount; index++)
+            {
+                reserved.Add(rig.Heap.AllocatePersistent().BindlessIndex);
+            }
 
-        Assert.False(store.Bootstrap(tooWide, 1, new float[tooWide], TableTexels()));
-        Assert.True(store.HasFailedBootstrap);
-        Assert.False(string.IsNullOrEmpty(store.BootstrapFailure));
-        Assert.False(store.IsWorldLoaded);
-        Assert.False(store.IsHeld);
-        Assert.False(store.WorldUploadsPending);
-        Assert.Null(store.GameWidthSet);
-        Assert.Equal(0L, store.ReservableBytes);
-        Assert.Throws<InvalidOperationException>(() => store.TryCreateSet(2048, out _));
-        Assert.True(store.MemoryRetirementPending);
-        Assert.True(store.NativeBackingBytes >= SetBytes(rig.Gpu, GameWidth));
+            Assert.False(store.Bootstrap(QuadrantsSide, QuadrantsSide, MapTexels(), TableTexels()));
+            Assert.True(store.HasFailedBootstrap);
+            Assert.NotNull(store.BootstrapFailure);
+            Assert.Contains("persistent region exhausted (64/64)", store.BootstrapFailure, StringComparison.Ordinal);
+            Assert.False(store.IsWorldLoaded);
+            Assert.False(store.IsHeld);
+            Assert.False(store.WorldUploadsPending);
+            Assert.Null(store.GameWidthSet);
+            Assert.Equal(0L, store.ReservableBytes);
+            Assert.Throws<InvalidOperationException>(() => store.TryCreateSet(2048, out _));
+            Assert.True(store.MemoryRetirementPending);
+            Assert.True(store.NativeBackingBytes >= SetBytes(rig.Gpu, GameWidth));
 
-        rig.Queue.Tick();
-        Assert.True(store.NativeBackingBytes >= SetBytes(rig.Gpu, GameWidth));
-        rig.Queue.Tick();
-        store.ReleaseRetiredGeometry();
-        Assert.Equal(0L, store.NativeBackingBytes);
-        Assert.False(store.MemoryRetirementPending);
-        Assert.True(store.HasFailedBootstrap);
+            rig.Queue.Tick();
+            Assert.True(store.NativeBackingBytes >= SetBytes(rig.Gpu, GameWidth));
+            rig.Queue.Tick();
+            store.ReleaseRetiredGeometry();
+            Assert.Equal(0L, store.NativeBackingBytes);
+            Assert.False(store.MemoryRetirementPending);
+            Assert.True(store.HasFailedBootstrap);
+        }
+        finally
+        {
+            // These fixture slots were never written or submitted to the GPU.
+            foreach (var index in reserved)
+            {
+                rig.Heap.FreePersistent(index);
+            }
+        }
 
         store.UnloadWorld();
         Assert.False(store.HasFailedBootstrap);

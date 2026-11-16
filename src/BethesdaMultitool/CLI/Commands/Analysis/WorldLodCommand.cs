@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Esm.Land;
 using BethesdaMultitool.Core.Formats.Esm.Land.Btd;
@@ -48,8 +49,7 @@ internal static class WorldLodCommand
     {
         var command = new Command("lod", CliText.Get("Cli_WorldLod_Help"));
         var input = new Argument<string>("input") { Description = CliText.Get("Cli_WorldLod_Input") };
-        // ExactlyOne, stated (as the tree did for --radius-cells): a bare value option followed by another option is
-        // a parse error, never a silent default, and the terrain options' parse test does not rest on a default.
+        // ExactlyOne rejects absent values. The grammar below also rejects known option tokens consumed as values.
         var world = new Option<string>("-w", "--worldspace")
         {
             Required = true,
@@ -79,6 +79,7 @@ internal static class WorldLodCommand
             command.Options.Add(option);
         }
 
+        CliOptionValueGrammar.Apply(command);
         command.SetAction((parsed, token) => ExecuteAsync(parsed.GetValue(input)!, parsed.GetValue(world)!,
             parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(json), parsed.GetValue(output), Console.Out,
             Console.Error, token, parsed.GetValue(terrain)));

@@ -173,6 +173,32 @@ public class BtdLevelWindowTests
         }
     }
 
+    /// <summary>Raw-deflate blocks use the fallback decoder without losing their height or texture samples.</summary>
+    [Fact]
+    public void RawDeflateBlock_ReadsTheSameSamplesAsZlib()
+    {
+        var bytes = (byte[])SyntheticOddFallout76Btd.Bytes.Clone();
+        var entry = Level1TableOffset + ((Level1BlocksPerSide + 1) << 3);
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(entry));
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(entry + 4));
+        Assert.Equal(0x78, bytes[BlockDataOffset + (int)offset]);
+        Assert.True(size > 6);
+        // Strip the two-byte zlib header and four-byte checksum by narrowing this entry's range.
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(entry), offset + 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(entry + 4), size - 6);
+        using var btd = new BtdFile(bytes);
+        var heights = new ushort[400 * 8];
+        var words = new ushort[400 * 8];
+
+        var result = btd.ReadLevelWindow(0, 200, 300, 400, 8, heights, words);
+
+        Assert.Equal(0, result.FailedBlockCount);
+        Assert.Equal(10, result.BlocksRead);
+        var expected = Expected(0, 200, 300, 400, 8);
+        Assert.Equal(expected.Heights, heights);
+        Assert.Equal(expected.Words, words);
+    }
+
     /// <summary>
     ///     One damaged block: level-1 block (1, 1) (file 256..511 on both axes; table entry 6 of the level-1 table)
     ///     has every compressed byte set to 0xFF, which neither zlib nor raw deflate accepts. A level-0 window over
