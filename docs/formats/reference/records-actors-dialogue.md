@@ -174,3 +174,40 @@ lip inspect <file.lip> [--json] [--samples]  # One bare LIP's stored weights; ne
                                 #   LipCorpusTests (Bucket B plus BMT_LIP_CORPUS_ROOT and BMT_LIP_CORPUS_MANIFESTS, else
                                 #   skipped). Special Edition's LIP profile is not established.
 ```
+
+## Quest stages and the Quest picker
+
+Records view, QUST (`8ae410a03`): the Stages section lists each log entry of each stage as the record stores it (INDX,
+QSDT, CNAM, the embedded SCHR/SCDA/SCTX), with its flags, log text and result script: the plugin's SCTX verbatim when
+present, else the decompiled SCDA labeled Reconstruction (SCDA). Oblivion, Fallout 3 and New Vegas decode with their own
+command tables (QuestStageEntryReader, QuestStageEntrySection; Oblivion's stage scripts do not take the INFO route,
+which decodes Oblivion bytecode with New Vegas's table: opcode 0x107B is PayFine in Oblivion's table and
+IsGreetingPlayer in New Vegas's); a stage with no log entry says "(this stage has no log entry)", an entry without a
+script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list: their stage scripts are
+Papyrus fragments named in VMAD and their log text is a nested lstring array. INDX is read little-endian on PC and Xbox
+360 alike. `show <plugin> <quest> --full` prints the same section. In a load-order view a reconstruction (a stage script
+with no SCTX) names its referenced objects from the SCRO FormIDs as the override plugin stores them, not mapped into the
+load order, so a reference to another plugin's record can show the wrong name or a raw FormID; stored SCTX text is not
+affected (Read; not run).
+
+Quest picker (DialogueQuestTopicIndex, `8ae410a03`): a topic is listed under every quest that owns one of its lines,
+with only that quest's lines and their count; a line has one quest (DialogueQuestOwnership.EffectiveQuest, the same rule
+the viewer filters with), so no line is counted twice. A line's quest is its own QSTI; Skyrim, Fallout 4 and Fallout 76
+INFO records have no quest field, so a line attached to its topic takes the topic's DIAL QNAM: OUR rule, not read in an
+executable (Skyrim since `b4cbe9e20`, Fallout 4 and Fallout 76 since `8ae410a03`), and the INFO panel says "(from its
+topic, DIAL QNAM)" after the quest's name (DialogueRecordDetailBuilder.TopicQuestSuffix; Skyrim's panel shows that row
+too since `8ae410a03`; a panel built for a line of another topic, a choice preview, shows none). Starfield is not in the
+rule: its typed parse reads no DIAL QNAM, and its picker lists each line under the INFO's own quest, as the viewer opens
+it. Quest nodes sort by the name they show; the search under a quest matches the topic name or the lines that quest
+shows. `dialogue stats` prints the picker's reach in a "Quest picker (GUI)" table; `dialogue tree -q` prints one quest
+as the picker lists it (its topics in the picker's order, each with that quest's lines only, also under Links to; a
+linked topic the quest does not list prints in full).
+
+Tests: QuestStageEntryReaderTests, QuestStageEntrySectionTests, DialogueQuestTopicIndexTests and
+DialogueQuestOwnershipTests (default suite); opt-in QuestStageEntryRetailTests (New Vegas, Fallout 3, Oblivion) and
+QuestPickerCoverageRetailTests (the same and Fallout 4), 7 of 7. The commit was built and tested by the Bethesda session
+in its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages applied together; build.ps1
+-Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316 tests, 32,588 passed, 0 failed,
+9,728 skipped), not by the integrator; the Full analyzer profile was not run. The App side (the Records tree, the
+picker, the INFO panel) is compiled by no test. Nobody has looked at the Stages section, the Quest picker or the INFO
+panel's Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
