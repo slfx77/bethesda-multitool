@@ -204,6 +204,7 @@ render <prefix> --bsa <bsa> -o <dir>       # Batch render NIFs from BSA by prefi
 render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites; --gpu is native capture on original Skyrim, Oblivion, FO3 and NV
 generate-actor-thumbnails <install-or-Data> -o <dir> [--filter F] [--limit N] [--size N] [--force]  # Equipped actor portraits of an installed game, one PNG each (Windows build only)
 render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
+render classic-model <archive-or-folder> --asset <id-or-name> -o <new.png>  # A classic mesh as its Assets tile
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
 render classic-world <data-root> -e <id> -o <new.png>  # Headless capture of one classic world's 3D view (Windows build only)
 render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's comparer
