@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Maps;
@@ -95,7 +96,8 @@ public sealed class TravelsWorldMapDocumentTests
     private static readonly (byte R, byte G, byte B, byte A) PersonPixel = (240, 176, 64, 255);
 
     /// <summary>
-    ///     The document: the layout's frame (cells, no world mapping), the bounds of every footprint, the 35-cell slot
+    ///     The document: the layout's frame (cells, 144 world units a cell, shared with the scenes), the bounds of
+    ///     every footprint, the 35-cell slot
     ///     grid with no labels, the four-category legend, and the six layers in drawing order, the floor plans second
     ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the doorways and the maps carrying
     ///     markers (74 and 37, the domain counting all 111: a picture adds no target). Control: a layer with a group or
@@ -109,7 +111,10 @@ public sealed class TravelsWorldMapDocumentTests
 
         Assert.Equal("travels/dungeons", document.Coordinates.WorldId);
         Assert.Equal(TravelsWorldFrame.Units, document.Coordinates.Units);
-        Assert.False(document.Coordinates.HasWorldMapping);
+        Assert.True(document.Coordinates.HasWorldMapping);
+        Assert.Equal(Vector3.Zero, document.Coordinates.WorldOrigin);
+        Assert.Equal(new Vector3(144, 0, 0), document.Coordinates.HorizontalAxis);
+        Assert.Equal(new Vector3(0, 0, 144), document.Coordinates.VerticalAxis);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), document.Bounds);
         Assert.NotNull(document.Grid);
         Assert.Equal((new MapPoint(0, 0), 35d, 35d), (document.Grid.Origin, document.Grid.CellWidth,

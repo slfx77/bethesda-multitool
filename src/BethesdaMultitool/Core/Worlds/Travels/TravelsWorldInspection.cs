@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -9,8 +10,8 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
-///     What the world viewer's Inspection panel shows for a Stormhold or Dawnstar layout marker, and the map
-///     presentation that carries it. Both games are two-dimensional: there is no scene presentation.
+///     What the world viewer's Inspection panel shows for a Stormhold or Dawnstar layout marker and for a map's 3D
+///     model, and the map and scene presentations that carry them.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -26,9 +27,17 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         whether the map beyond opens the shared edge too, the cells its passage covers in its map's own grid, and
 ///         the element identity. Property names are English, as the World tab's are.
 ///     </para>
+///     <para>
+///         A map's <b>3D model</b> gives the category, the map's id, its size and units, the wall and eye heights and
+///         where they come from, the start cell with its rule, the recipe of the floor and ceiling colors, and the
+///         element identity.
+///     </para>
 /// </remarks>
 internal static class TravelsWorldInspection
 {
+    /// <summary>The Inspection category of a map's 3D model.</summary>
+    public const string SceneCategory = "Map: a 3D model built from the game's cells and pictures";
+
     /// <summary>
     ///     The map presentation of an entry: the layout document, the materialized marker bridge the host would build
     ///     itself, and the marker descriptions over that bridge.
@@ -53,6 +62,59 @@ internal static class TravelsWorldInspection
             Elements = elements,
             Describe = target => DescribeTarget(map, elements, markers, target)
         };
+    }
+
+    /// <summary>The scene presentation of a map entry, describing its one model instance.</summary>
+    /// <param name="entry">The entry, which offers a scene.</param>
+    /// <param name="scene">The entry's scene (<see cref="TravelsWorldSceneBuilder" />).</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, TravelsWorldSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+        };
+    }
+
+    /// <summary>The model instance's details, or null for an identity the scene does not place.</summary>
+    /// <param name="entry">The entry the scene belongs to.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="elementId">The element identity.</param>
+    /// <returns>The details, or null.</returns>
+    public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, TravelsWorldSceneResult scene,
+        ulong elementId)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        if (elementId != TravelsWorldLegend.MapElement(scene.MapId))
+        {
+            return null;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var art = scene.Art;
+        var wall = art.Wall;
+        var start = scene.Start;
+        return new MapInspectionDetails(entry.Label,
+        [
+            Property("Category", SceneCategory),
+            Property("Map id", scene.MapId.ToString(culture)),
+            Property("Size", string.Create(culture,
+                $"{scene.Size} x {scene.Size} cells, {TravelsSceneUnits.CellUnits} units a cell (derived), " +
+                $"about 2 m a cell (assumed)")),
+            Property("Wall height", string.Create(culture,
+                $"{art.WallHeight:0.###} units: rows {wall.Y} to {wall.LastRow} of {wall.Picture} columns " +
+                $"{wall.X} to {wall.LastColumn} (derived)")),
+            Property("Eye height", string.Create(culture,
+                $"{art.EyeHeight:0.###} units (derived from the faces two and three cells ahead)")),
+            Property("Start", string.Create(culture,
+                $"cell ({start.X}, {start.Y}) facing {TravelsWorldSceneBuilder.FacingName(start.Facing)}: " +
+                $"{start.Rule}")),
+            Property("Floor and ceiling", string.Create(culture, $"derived colors ({TravelsSceneArt.ColorRecipe})")),
+            Property("Element ID", "0x" + elementId.ToString("X16", culture))
+        ]);
     }
 
     /// <summary>A marker's inspection details (see the type remarks).</summary>

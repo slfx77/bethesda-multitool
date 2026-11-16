@@ -351,8 +351,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>
     ///     Uses the source's default-off layers, preserves the unfiltered texture sampling of Daggerfall and Shadowkey,
     ///     whose engines sample every surface point-wise with no mip chain (6r51.app: one texel fetched with no blend,
-    ///     0x1005116C and 0x10056288, read 2026-10-27), and draws palette light programs through the pane's registry (see
-    ///     the type remarks).
+    ///     0x1005116C and 0x10056288, read 2026-10-27), and of Stormhold and Dawnstar, whose view copies its pictures
+    ///     pixel for pixel, never scaled or blended (the view rules as <c>TravelsViewCompositor</c> draws them), and
+    ///     draws palette light programs through the pane's registry (see the type remarks).
     /// </summary>
     /// <param name="source">The source the presenter is created for.</param>
     /// <param name="paletteLights">The pane's registry, which every source fills.</param>
@@ -368,12 +369,16 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         };
     }
 
-    /// <summary>Whether a source's scenes open with distant filtering: every classic world but Daggerfall's and Shadowkey's.</summary>
+    /// <summary>
+    ///     Whether a source's scenes open with distant filtering: every classic world but Daggerfall's, Shadowkey's,
+    ///     Stormhold's and Dawnstar's.
+    /// </summary>
     /// <param name="source">The source.</param>
     /// <returns>True when the presenter filters distant textures for it.</returns>
     private static bool FiltersDistantTextures(ClassicWorldSource source)
     {
-        return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey);
+        return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey or BethesdaGame.Stormhold
+            or BethesdaGame.Dawnstar);
     }
 
     /// <summary>Turns a source's default-off layer sets off on the presenter an earlier source created.</summary>

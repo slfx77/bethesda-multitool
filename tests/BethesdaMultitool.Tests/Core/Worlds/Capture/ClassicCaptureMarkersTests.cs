@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Capture;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
+using BethesdaMultitool.Tests.Core.Worlds.Travels;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
@@ -15,6 +16,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 public sealed class ClassicCaptureMarkersTests
 {
     private const long Bound = 256L * 1024 * 1024;
+
+    private static readonly string[] _stormholdMarkerMembers = ["ESGame.class", "charin.dat", "monsterfilenamesin.dat"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -49,6 +52,49 @@ public sealed class ClassicCaptureMarkersTests
         await File.WriteAllBytesAsync(plain, new byte[4096], Token);
         var absent = await ClassicCaptureMarkers.HashAsync(Markers, plain, ArchiveReader.Opener, Bound, Token);
         Assert.All(absent, static marker => Assert.Equal(ClassicCaptureMarkers.AbsentNote, marker.Note));
+    }
+
+    /// <summary>
+    ///     A Stormhold JAR's members hash as the folder it was unpacked into (travels-3d): the same lengths, digests and
+    ///     relative paths, each marker naming its JAR entry. Controls: a zip no profile names stays absent; a JAR rewritten
+    ///     with one charin.dat byte changed (same length) fails the final check.
+    /// </summary>
+    /// <returns>Completion after unchanged and modified JAR members have been checked.</returns>
+    [Fact]
+    public async Task JarMembers_HashAsTheUnpackedFolder()
+    {
+        var files = TravelsWorldTestData.StormholdFiles(
+            TravelsWorldTestData.Geomin(TravelsWorldTestData.TwoArmRows()));
+        files["ESGame.class"] = [0x01, 0x02, 0x03];
+        files["charin.dat"] = [0x04, 0x05, 0x06, 0x07];
+        using var jar = TravelsWorldTestData.WriteJar(files);
+        using var tree = TravelsWorldTestData.WriteDirectory(files);
+        var markers = GameProfiles.For(BethesdaGame.Stormhold).InstallMarkers;
+
+        var fromTree = await ClassicCaptureMarkers.HashAsync(markers, tree.Root, ArchiveReader.Opener, Bound, Token);
+        var fromJar = await ClassicCaptureMarkers.HashAsync(markers, jar.Root, ArchiveReader.Opener, Bound, Token);
+
+        Assert.Equal(3, fromJar.Count);
+        Assert.All(fromJar, static marker => Assert.NotNull(marker.Sha256));
+        Assert.Equal(fromTree.Select(static marker => (marker.Length, marker.Sha256)),
+            fromJar.Select(static marker => (marker.Length, marker.Sha256)));
+        Assert.Equal(fromTree.Select(marker => Path.GetRelativePath(tree.Root, marker.Path)),
+            fromJar.Select(marker => Path.GetRelativePath(jar.Root, marker.Path)));
+        Assert.Equal(_stormholdMarkerMembers, fromJar.Select(static marker => marker.ImageMember));
+        await ClassicCaptureMarkers.VerifyUnchangedAsync(fromJar, ArchiveReader.Opener, Bound, Token);
+
+        using var foreign = TravelsWorldTestData.WriteJar(new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["readme.txt"] = [0x41]
+        });
+        var absent = await ClassicCaptureMarkers.HashAsync(markers, foreign.Root, ArchiveReader.Opener, Bound, Token);
+        Assert.All(absent, static marker => Assert.Equal(ClassicCaptureMarkers.AbsentNote, marker.Note));
+
+        files["charin.dat"] = [0x04, 0x05, 0x06, 0x08];
+        using var changed = TravelsWorldTestData.WriteJar(files);
+        File.Copy(changed.Root, jar.Root, overwrite: true);
+        await Assert.ThrowsAsync<IOException>(() =>
+            ClassicCaptureMarkers.VerifyUnchangedAsync(fromJar, ArchiveReader.Opener, Bound, Token));
     }
 
     /// <summary>

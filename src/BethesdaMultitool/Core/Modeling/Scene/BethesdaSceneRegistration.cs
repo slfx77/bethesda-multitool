@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling.Scene;
@@ -29,7 +30,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///     arithmetic, header constants and key echo, registered after the BS6 reader); and since psp-zone-export the Oblivion
 ///     PSP zone reader (<see cref="OblivionPspZoneSceneModelReader" />, <c>bmt.oblivionpsp.world</c>, a zone of a
 ///     <c>GR.ARC</c> served by <see cref="OblivionPspZoneSource" />, recognized by its class registry declaring
-///     <c>CZone</c>: 281 of the 690 retail entries). No input is recognized by two of the nine probes, and the registry
+///     <c>CZone</c>: 281 of the 690 retail entries); and since travels-export the Stormhold and Dawnstar map reader
+///     (<see cref="TravelsDungeonSceneModelReader" />, <c>bmt.travels.generated</c>, a map of an install served by
+///     <see cref="TravelsDungeonSource" />, recognized by its <c>bmt.travels.cells/1</c> line). No input is recognized
+///     by two of the ten probes, and the registry
 ///     breaks no tie by order (two recognitions make a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): the Shadowkey zone moved here from <c>mesh</c> (S6). Every scene
 ///     reader declares its dimension (<see cref="SceneDimension" />) and the six conventional layer sets
 ///     (<see cref="SceneLayerKinds" />: the five default-off include kinds and the default-on ceilings).
@@ -44,7 +48,8 @@ public static class BethesdaSceneRegistration
             new Bs6SceneModelReader(), new BosLevelSceneModelReader(), new RedguardSceneModelReader(),
             new DaggerfallRdbSceneModelReader(),
             new DaggerfallDungeonSceneModelReader(), new ArenaMifSceneModelReader(), new ArenaRmdSceneModelReader(),
-            new DaggerfallRmbSceneModelReader(), new OblivionPspZoneSceneModelReader()
+            new DaggerfallRmbSceneModelReader(), new OblivionPspZoneSceneModelReader(),
+            new TravelsDungeonSceneModelReader()
         ]);
     }
 

@@ -4,17 +4,18 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
-///     The Stormhold and Dawnstar world source as the Shared world viewer host loads it (2D only):
-///     <see cref="TravelsWorldSource" />'s catalog, and the layout map every entry opens wrapped in its presentation
-///     with the inspection text (<see cref="TravelsWorldInspection" />). Registered for <c>BethesdaGame.Stormhold</c>
-///     and <c>BethesdaGame.Dawnstar</c> in <see cref="ClassicWorldAdapters" />.
+///     The Stormhold and Dawnstar world source as the Shared world viewer host loads it:
+///     <see cref="TravelsWorldSource" />'s catalog, the layout map every entry opens and each map's 3D scene, each
+///     wrapped in its presentation with the inspection text (<see cref="TravelsWorldInspection" />). Registered for
+///     <c>BethesdaGame.Stormhold</c> and <c>BethesdaGame.Dawnstar</c> in <see cref="ClassicWorldAdapters" />.
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
 ///     stale and foreign entries refused with <see cref="ArgumentException" />. The map presentation names its
 ///     materialized marker bridge explicitly, so its descriptions and the host's selection use one numbering. A scene
-///     request checks its entry and returns null: both games' profiles are two-dimensional and no entry offers a 3D
-///     view. The wrapped source reads nothing until the catalog loads, and opening only checks that the path exists.
+///     request returns null for an entry that offers no 3D view (the layout, or every map of an install whose view
+///     pictures do not read). The wrapped source reads nothing until the catalog loads, and opening only checks that
+///     the path exists.
 /// </remarks>
 internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource
 {
@@ -95,11 +96,11 @@ internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource
     }
 
     /// <inheritdoc />
-    public ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
+    public async ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        Source.CheckSceneEntry(entry);
-        return ValueTask.FromResult<WorldScenePresentation?>(null);
+        var scene = await Source.LoadSceneResultAsync(entry, cancellationToken).ConfigureAwait(false);
+        return scene is null ? null : TravelsWorldInspection.ScenePresentation(entry, scene);
     }
 
     /// <inheritdoc />

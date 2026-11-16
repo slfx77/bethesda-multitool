@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using Slfx77.Multitool.Core.Assets;
@@ -47,6 +48,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         <c>GR.ARC</c> file (by content), an extracted UMD build folder with <c>--entry</c> or <c>--all</c>
 ///         (<see cref="IsZoneInstallDirectory" />; without a selection a directory stays the file batch), and a UMD image,
 ///         which takes <c>--all</c> too, so the disc image refusal of <c>--all</c> applies to the other images only.
+///         Since travels-export a Stormhold or Dawnstar install opens as a container of maps
+///         (<see cref="TravelsDungeonSource" />, entries <c>travels/dungeon/&lt;n&gt;</c>): its MIDlet JAR, by its
+///         install markers, or the folder it was unpacked into with <c>--entry</c> or <c>--all</c>
+///         (<see cref="IsContainerDirectory" />).
 ///     </para>
 ///     <para>
 ///         Companions: always the classic ones (<see cref="ClassicModelCompanions" />) over the given data roots, else the
@@ -84,7 +89,8 @@ public static class BethesdaSceneWorkflow
     ///     and, since slice S4 of the BoS level plan, disc images (<see cref="SceneDiscImage" />).
     /// </summary>
     public const string ContainerKinds = BethesdaModelWorkflow.ArchiveKinds +
-                                         ", an Oblivion PSP GR.ARC or extracted build folder, or " + SceneDiscImage.Kinds;
+                                         ", an Oblivion PSP GR.ARC or extracted build folder, a Stormhold or Dawnstar " +
+                                         "JAR or the folder it was unpacked into, or " + SceneDiscImage.Kinds;
 
     /// <summary>The usage error of a container input without <c>--entry</c> on <c>scene info</c>.</summary>
     public const string ContainerNeedsEntry =
@@ -185,10 +191,13 @@ public static class BethesdaSceneWorkflow
 
     /// <summary>Inspects one scene: a level file, or one container entry.</summary>
     /// <remarks>
-    ///     Oblivion PSP zones decode their bound textures and resolve writer fidelity under the memory gate without
-    ///     writing output. Other scene sources retain pixel-free inspection.
+    ///     Oblivion PSP zones and Stormhold or Dawnstar maps decode their pictures and resolve writer fidelity under the
+    ///     memory gate without writing output. Other scene sources retain pixel-free inspection.
     /// </remarks>
-    /// <param name="input">The scene file or container, or an Oblivion PSP build folder (a zone container).</param>
+    /// <param name="input">
+    ///     The scene file or container, or an Oblivion PSP build folder (a zone container) or the folder a Stormhold or
+    ///     Dawnstar JAR was unpacked into (a map container).
+    /// </param>
     /// <param name="entry">The container entry; required for a container, refused for a file.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="dataRoots">Data folders companions resolve from, earlier first; null or empty infers them.</param>
@@ -198,7 +207,8 @@ public static class BethesdaSceneWorkflow
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
     /// <exception cref="SceneUsageException">A container without <c>--entry</c>, or <c>--entry</c> on a file.</exception>
     /// <exception cref="FileNotFoundException">
-    ///     The input is neither an existing file nor an Oblivion PSP build folder, or the container has no such entry.
+    ///     The input is neither an existing file nor an Oblivion PSP build folder nor a Stormhold or Dawnstar folder, or
+    ///     the container has no such entry.
     /// </exception>
     public static async Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
@@ -206,11 +216,12 @@ public static class BethesdaSceneWorkflow
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         var full = Path.GetFullPath(input);
-        var zoneFolder = IsZoneInstallDirectory(full);
+        var zoneFolder = IsContainerDirectory(full);
         if (!File.Exists(full) && !zoneFolder)
         {
             throw new FileNotFoundException(
-                "The scene input must be an existing file, or an Oblivion PSP build folder with --entry.", full);
+                "The scene input must be an existing file, or an Oblivion PSP build folder or a Stormhold or Dawnstar " +
+                "folder with --entry.", full);
         }
 
         var container = zoneFolder || IsContainer(full);
@@ -234,8 +245,9 @@ public static class BethesdaSceneWorkflow
             item => EstimateMemory(item, resolver, cancellationToken),
             appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
             companionResolver: resolver,
-            // The PSP view-document reader decodes textures; use the explicit preparation route, not pixel-free admission.
-            resolveFidelity: opened.Item.Source.Source is OblivionPspZoneSource);
+            // The PSP and Travels view-document readers decode pictures; use the explicit preparation route, not
+            // pixel-free admission.
+            resolveFidelity: opened.Item.Source.Source is OblivionPspZoneSource or TravelsDungeonSource);
         var result = await new ModelInfoOperation(readers ?? BethesdaSceneRegistration.CreateReaders(),
                 BethesdaModelWorkflow.CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -281,7 +293,7 @@ public static class BethesdaSceneWorkflow
         var full = Path.GetFullPath(input);
         IAssetSource source;
         IAsyncEnumerable<ModelInputItem> inputs;
-        var zoneFolder = (entry is not null || all) && IsZoneInstallDirectory(full);
+        var zoneFolder = (entry is not null || all) && IsContainerDirectory(full);
         if (Directory.Exists(full) && !zoneFolder)
         {
             if (entry is not null || all)
@@ -307,6 +319,19 @@ public static class BethesdaSceneWorkflow
 
             var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
             var archive = OpenContainer(full);
+            if (wanted is not null && archive is TravelsDungeonSource maps)
+            {
+                try
+                {
+                    await maps.RequireEntryAsync(wanted, cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    await archive.DisposeAsync().ConfigureAwait(false);
+                    throw;
+                }
+            }
+
             if (all && archive is SceneArchiveSource && SceneDiscImage.IsDiscImage(full))
             {
                 await archive.DisposeAsync().ConfigureAwait(false);
@@ -447,7 +472,8 @@ public static class BethesdaSceneWorkflow
 
     /// <summary>
     ///     Opens a container input: an Oblivion PSP pack as its zones (<see cref="OblivionPspZoneSource.TryOpen" />: a
-    ///     <c>GR.ARC</c> file, a build folder, or a UMD image holding <c>PSP_GAME/USRDIR/GR.ARC</c>), else a disc image
+    ///     <c>GR.ARC</c> file, a build folder, or a UMD image holding <c>PSP_GAME/USRDIR/GR.ARC</c>), else a Stormhold or
+    ///     Dawnstar install as its maps (<see cref="TravelsDungeonSource.TryOpen" />), else a disc image
     ///     (<see cref="SceneDiscImage" />) as the bounded archive source with the Brotherhood of Steel level file's bound
     ///     (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />), a Daggerfall MAPS.BSA as its dungeons
     ///     (<see cref="DaggerfallDungeonSource.TryOpen" />, recognized by its directory, never by its name), anything else as
@@ -466,6 +492,11 @@ public static class BethesdaSceneWorkflow
         if (OblivionPspZoneSource.TryOpen(fullPath) is { } zones)
         {
             return zones;
+        }
+
+        if (TravelsDungeonSource.TryOpen(fullPath) is { } maps)
+        {
+            return maps;
         }
 
         if (SceneDiscImage.IsDiscImage(fullPath))
@@ -488,7 +519,8 @@ public static class BethesdaSceneWorkflow
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         return BethesdaModelWorkflow.IsArchive(fullPath) || SceneDiscImage.IsDiscImage(fullPath) ||
-               (File.Exists(fullPath) && OblivionPspArchive.TryProbe(fullPath));
+               (File.Exists(fullPath) && OblivionPspArchive.TryProbe(fullPath)) ||
+               TravelsDungeonSource.IsInstallFile(fullPath);
     }
 
     /// <summary>
@@ -503,6 +535,18 @@ public static class BethesdaSceneWorkflow
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         return Directory.Exists(fullPath) && OblivionPspWorldInstall.FindPack(fullPath) is { } pack &&
                OblivionPspArchive.TryProbe(pack);
+    }
+
+    /// <summary>
+    ///     Whether a directory is a container the scene command opens: an Oblivion PSP build folder
+    ///     (<see cref="IsZoneInstallDirectory" />) or, since travels-export, the folder a Stormhold or Dawnstar JAR was
+    ///     unpacked into (<see cref="TravelsDungeonSource.IsInstallDirectory" />).
+    /// </summary>
+    /// <param name="fullPath">The directory's full path.</param>
+    /// <returns>True for a container directory.</returns>
+    internal static bool IsContainerDirectory(string fullPath)
+    {
+        return IsZoneInstallDirectory(fullPath) || TravelsDungeonSource.IsInstallDirectory(fullPath);
     }
 
     /// <summary>
@@ -537,6 +581,11 @@ public static class BethesdaSceneWorkflow
         var archive = OpenContainer(full);
         try
         {
+            if (archive is TravelsDungeonSource maps)
+            {
+                await maps.RequireEntryAsync(wanted, cancellationToken).ConfigureAwait(false);
+            }
+
             var directory = wanted.Contains('/', StringComparison.Ordinal) ? wanted[..wanted.LastIndexOf('/')] : null;
             await foreach (var candidate in archive.EnumerateAsync(directory, cancellationToken).ConfigureAwait(false))
             {

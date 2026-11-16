@@ -12,11 +12,11 @@ namespace BethesdaMultitool.Core.Games;
 public enum WorldDimensions
 {
     /// <summary>
-    ///     3D worlds: every plugin-era game, the XnGine games, Shadowkey, Oblivion PSP and Brotherhood of Steel. The
-    ///     default, so a profile states only the exception.
+    ///     3D worlds: every plugin-era game, the XnGine games, Shadowkey, Stormhold, Dawnstar, Oblivion PSP and
+    ///     Brotherhood of Steel. The default, so a profile states only the exception.
     /// </summary>
     ThreeDimensional = 0,
 
-    /// <summary>2D worlds only: Fallout 1 and 2, Fallout Tactics, and the J2ME Travels titles.</summary>
+    /// <summary>2D worlds only: Fallout 1 and 2, Fallout Tactics, and Oblivion mobile (J2ME).</summary>
     TwoDimensional = 1
 }

@@ -1,0 +1,29 @@
+using Slfx77.Multitool.Core.Media;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.Travels;
+
+/// <summary>
+///     Resolves a Stormhold or Dawnstar scene's content keys for the shared default renderer: a model key is a map
+///     entry's identity (<see cref="TravelsWorldIds" />) and resolves to that map's model
+///     (<see cref="TravelsWorldSource.LoadModelAsync" />). The scenes place no billboard yet (objects, monsters and
+///     people are not drawn), so no sprite key resolves.
+/// </summary>
+/// <param name="source">The world source that owns the install, its view pictures and its interiors.</param>
+internal sealed class TravelsWorldSceneContent(TravelsWorldSource source) : IWorldSceneContentProvider
+{
+    /// <inheritdoc />
+    public ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken = default)
+    {
+        return source.LoadModelAsync(modelKey, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<DecodedImage?> LoadSpriteAsync(string spriteKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(spriteKey);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<DecodedImage?>(null);
+    }
+}

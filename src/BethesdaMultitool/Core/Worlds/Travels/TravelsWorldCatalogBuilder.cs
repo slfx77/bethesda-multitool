@@ -18,8 +18,9 @@ internal sealed record TravelsWorldCatalogResult(
     IReadOnlyDictionary<int, string> Labels);
 
 /// <summary>
-///     Builds the Stormhold or Dawnstar world catalog: the layout of every map (<c>travels/dungeons</c>) and, nested
-///     under it, one entry per <c>geomin.dat</c> map in id order, all 2D.
+///     Builds the Stormhold or Dawnstar world catalog: the layout of every map (<c>travels/dungeons</c>, 2D) and,
+///     nested under it, one entry per <c>geomin.dat</c> map in id order, each 2D and, when the install's view
+///     pictures read, 3D.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -42,7 +43,9 @@ internal sealed record TravelsWorldCatalogResult(
 ///         the maps; <c>DefaultFrame</c> every footprint. A map: kind Level, nested under the layout; its detail gives
 ///         its id, size, slot, doorways, steps from the hub through passages and its dungeon record's FormID (the
 ///         record Explore's records list shows); <c>GridCell</c> its slot; <c>DefaultFrame</c> its footprint with
-///         <see cref="TravelsWorldFrame.MapFramePadding" /> cells around it.
+///         <see cref="TravelsWorldFrame.MapFramePadding" /> cells around it. A map offers its 3D scene only when the
+///         install's view pictures read; otherwise its detail says why (<c>no 3D: ...</c>, before the record), as
+///         Shadowkey's and Redguard's entries do.
 ///     </para>
 ///     <para>
 ///         <b>Refusals.</b> When the tables do not read (no <c>geomin.dat</c>, or a table that does not parse) the
@@ -67,8 +70,12 @@ internal static class TravelsWorldCatalogBuilder
     /// <summary>Builds the catalog.</summary>
     /// <param name="data">The install's map tables.</param>
     /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="sceneRefusal">
+    ///     Why the install's view pictures do not read, or null when they do (every placed map then offers a 3D view);
+    ///     not used when the tables do not read.
+    /// </param>
     /// <returns>The catalog and what it opens.</returns>
-    public static TravelsWorldCatalogResult Build(TravelsWorldData data, long generation)
+    public static TravelsWorldCatalogResult Build(TravelsWorldData data, long generation, string? sceneRefusal)
     {
         ArgumentNullException.ThrowIfNull(data);
         var groups = new List<WorldCatalogGroup> { new(TravelsWorldIds.Group, GroupLabel) };
@@ -87,7 +94,8 @@ internal static class TravelsWorldCatalogBuilder
         var layout = TravelsDungeonLayout.Build(graph);
         var labels = graph.Dungeons.ToDictionary(static row => row.Id, row => Label(data, row.Id));
         var entries = new List<WorldEntry>(graph.Dungeons.Length + 1) { LayoutEntry(data, layout, generation) };
-        entries.AddRange(graph.Dungeons.Select(row => MapEntry(data, layout, labels[row.Id], row.Id, generation)));
+        entries.AddRange(graph.Dungeons.Select(row =>
+            MapEntry(data, layout, labels[row.Id], row.Id, generation, sceneRefusal)));
         return new TravelsWorldCatalogResult(new WorldCatalog(generation, groups, entries), data, layout, labels);
     }
 
@@ -155,7 +163,7 @@ internal static class TravelsWorldCatalogBuilder
 
     /// <summary>A map's entry (see the type remarks).</summary>
     private static WorldEntry MapEntry(TravelsWorldData data, TravelsDungeonLayout layout, string label, int mapId,
-        long generation)
+        long generation, string? sceneRefusal)
     {
         var id = TravelsWorldIds.Map(mapId);
         if (!layout.IsPlaced || layout.Map(mapId) is not { } map)
@@ -169,11 +177,13 @@ internal static class TravelsWorldCatalogBuilder
             };
         }
 
-        return new WorldEntry(id, label, WorldEntryKind.Level, TravelsWorldIds.Group, WorldCapabilities.Map2D,
-            generation)
+        var capabilities = sceneRefusal is null
+            ? WorldCapabilities.Map2D | WorldCapabilities.Scene3D
+            : WorldCapabilities.Map2D;
+        return new WorldEntry(id, label, WorldEntryKind.Level, TravelsWorldIds.Group, capabilities, generation)
         {
             ParentId = TravelsWorldIds.Layout,
-            Detail = MapDetail(data, layout, map),
+            Detail = MapDetail(data, layout, map, sceneRefusal),
             GridCell = new MapGridCell(map.SlotX, map.SlotY),
             Coordinates = TravelsWorldFrame.Coordinates,
             DefaultFrame = TravelsWorldFrame.Frame(map)
@@ -218,7 +228,8 @@ internal static class TravelsWorldCatalogBuilder
     ///     A placed map's detail: <c>map 2, 35 x 35 cells, slot (0, -1), onward east to 3, return south to 1, 1 step
     ///     from the hub, SGEO 0x40080001</c>.
     /// </summary>
-    private static string MapDetail(TravelsWorldData data, TravelsDungeonLayout layout, TravelsPlacedMap map)
+    private static string MapDetail(TravelsWorldData data, TravelsDungeonLayout layout, TravelsPlacedMap map,
+        string? sceneRefusal)
     {
         var culture = CultureInfo.InvariantCulture;
         var parts = new List<string>(8)
@@ -245,6 +256,11 @@ internal static class TravelsWorldCatalogBuilder
                 1 => "1 step from the hub",
                 { } steps => string.Create(culture, $"{steps} steps from the hub")
             });
+        }
+
+        if (sceneRefusal is not null)
+        {
+            parts.Add("no 3D: " + sceneRefusal.TrimEnd('.'));
         }
 
         parts.Add(RecordDetail(data, map.Id));

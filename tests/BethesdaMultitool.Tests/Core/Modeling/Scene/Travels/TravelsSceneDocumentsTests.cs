@@ -1,0 +1,348 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.Core.Models;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
+
+/// <summary>
+///     The model document of fixture G (<see cref="TravelsSceneGeometryTests" />) as Dawnstar map 2 over the synthetic
+///     pictures (<see cref="TravelsSceneTestPictures" />): wall height 131, every tile 36 texels wide (repeat 4), the
+///     gate from Y 3 to 131.
+/// </summary>
+public sealed class TravelsSceneDocumentsTests
+{
+    private static readonly int[] RootNodes = [0];
+
+    private static readonly int[] RootChildren = [1, 2, 3];
+
+    private static readonly int[] WallIndicesStart = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+
+    private static readonly string[] NodeNames =
+        ["Dungeon 2", "Dungeon 2 walls", "Dungeon 2 floor (derived color)", "Dungeon 2 ceiling (derived color)"];
+
+    private static readonly string[] LayerIds =
+        ["scene.lights", "scene.markers", "scene.collision", "scene.editor", "scene.terrain", "scene.ceilings"];
+
+    private static readonly string[] LayerLabels =
+    [
+        "lights",
+        "markers",
+        "collision",
+        "editor",
+        "terrain: the floor, a derived color",
+        "ceilings: a derived color"
+    ];
+
+    private static readonly bool[] LayerDefaults = [false, false, false, false, false, true];
+
+    private static readonly int[] FloorMembers = [2];
+
+    private static readonly int[] CeilingMembers = [3];
+
+    private static readonly string[] ImageNames =
+    [
+        "wall tile (wallsi.png x 0-35, y 10-140)",
+        "closing face (floorIce.png x 0-35, y 10-140)",
+        "floor (derived color)",
+        "ceiling (derived color)",
+        "gate (gate.png x 0-35, y 2-129)"
+    ];
+
+    private static readonly string[] ImageRecipes =
+    [
+        "bmt.travels.picture-cut/1",
+        "bmt.travels.picture-cut/1",
+        "bmt.travels.background-beside-reference-face/1",
+        "bmt.travels.background-beside-reference-face/1",
+        "bmt.travels.picture-cut/1"
+    ];
+
+    private static readonly SceneAlphaMode[] AlphaModes =
+    [
+        SceneAlphaMode.Mask,
+        SceneAlphaMode.Opaque,
+        SceneAlphaMode.Opaque,
+        SceneAlphaMode.Opaque,
+        SceneAlphaMode.Opaque
+    ];
+
+    private static readonly string[] DiagnosticCodes =
+        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-colors"];
+
+    private static readonly int[] CeilingRows = [0, 9];
+
+    private static readonly int[] FloorRows = [141, 155];
+
+    private static readonly int[] CeilingRgb = [18, 40, 2];
+
+    private static readonly string[] RockOnlyPrimitives = ["walls"];
+
+    /// <summary>
+    ///     Format, nodes, meshes and indices: format <c>bmt.travels.generated</c>; name and scene "Dungeon 2" with root
+    ///     [0]; node 0 the map (children 1 to 3, no mesh), nodes 1 to 3 meshes 0 to 2; mesh 0 holds "walls" (material 0,
+    ///     8 quads: 32 vertices, 48 indices), the closing faces (material 1, 4 and 6) and "gates" (material 4, 4 and 6),
+    ///     mesh 1 "floor" (material 2, 16 and 24), mesh 2 "ceiling" (material 3, 16 and 24); the walls' indices begin
+    ///     0 1 2 0 2 3 4 5 6 4 6 7; the walls' first quad is W1 at height 131 with uv (0, 1) (4, 1) (4, 0) (0, 0); the gate
+    ///     is (144, 3, 0), (288, 3, 0), (288, 131, 0), (144, 131, 0); every primitive has flat normals; Shared's structural
+    ///     validation accepts the document. A changed corner order, height or repeat fails the vertex checks.
+    /// </summary>
+    [Fact]
+    public void Document_HasItsFormatNodesMeshesAndIndices()
+    {
+        var document = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.FixtureOutside().Read),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal("bmt.travels.generated", document.SourceFormat);
+        Assert.Equal("Dungeon 2", document.Name);
+        Assert.Equal("travels/dawnstar/map/2", document.SourceIdentity);
+        var scene = Assert.Single(document.Scenes);
+        Assert.Equal("Dungeon 2", scene.Name);
+        Assert.Equal(RootNodes, scene.RootNodeIndices);
+        Assert.Equal(NodeNames, document.Nodes.Select(static node => node.Name));
+        Assert.Equal(RootChildren, document.Nodes[0].Children);
+        Assert.Null(document.Nodes[0].MeshIndex);
+        Assert.Equal(0, document.Nodes[1].MeshIndex);
+        Assert.Equal(1, document.Nodes[2].MeshIndex);
+        Assert.Equal(2, document.Nodes[3].MeshIndex);
+
+        Assert.Equal(3, document.Meshes.Count);
+        var wallsMesh = document.Meshes[0].Primitives;
+        Assert.Equal(3, wallsMesh.Count);
+        AssertPrimitive(wallsMesh[0], "walls", 0, 32, 48);
+        AssertPrimitive(wallsMesh[1], "closing faces (not the game's)", 1, 4, 6);
+        AssertPrimitive(wallsMesh[2], "gates", 4, 4, 6);
+        AssertPrimitive(Assert.Single(document.Meshes[1].Primitives), "floor", 2, 16, 24);
+        AssertPrimitive(Assert.Single(document.Meshes[2].Primitives), "ceiling", 3, 16, 24);
+        Assert.Equal(WallIndicesStart, wallsMesh[0].Indices.Take(12));
+
+        var walls = wallsMesh[0].Vertices;
+        Assert.Equal(new Vector3(0, 0, 144), walls[0].Position);
+        Assert.Equal(new Vector3(144, 0, 144), walls[1].Position);
+        Assert.Equal(new Vector3(144, 131, 144), walls[2].Position);
+        Assert.Equal(new Vector3(0, 131, 144), walls[3].Position);
+        Assert.Equal(new Vector2(0, 1), walls[0].TexCoord);
+        Assert.Equal(new Vector2(4, 1), walls[1].TexCoord);
+        Assert.Equal(new Vector2(4, 0), walls[2].TexCoord);
+        Assert.Equal(new Vector2(0, 0), walls[3].TexCoord);
+        Assert.All(walls.Take(4), static vertex => Assert.Equal(Vector3.UnitZ, vertex.Normal));
+        var gate = wallsMesh[2].Vertices;
+        Assert.Equal(new Vector3(144, 3, 0), gate[0].Position);
+        Assert.Equal(new Vector3(288, 3, 0), gate[1].Position);
+        Assert.Equal(new Vector3(288, 131, 0), gate[2].Position);
+        Assert.Equal(new Vector3(144, 131, 0), gate[3].Position);
+
+        Assert.All(document.Meshes.SelectMany(static mesh => mesh.Primitives),
+            static primitive => Assert.Equal(SceneNormalMode.Flat, primitive.NormalMode));
+        SceneValidation.ValidateStructure(document, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    ///     Units, basis, layer sets and sampler: 2 / 144 m a unit, Assumed; up (0, 1, 0), forward (0, 0, 1), right
+    ///     (1, 0, 0), right-handed; the six conventional layer sets in order with members [] [] [] [] [2] [3], every one
+    ///     default-off but the ceilings, labels "lights" to "editor" and the two derived-color labels, source kind
+    ///     <c>bmt.scene.include</c>; one sampler (Repeat, ClampToEdge, Nearest, Nearest); the source provenance
+    ///     "generated/travels-dawnstar-map-02" with the grid's digest.
+    /// </summary>
+    [Fact]
+    public void Document_StatesItsUnitsBasisLayersAndSampler()
+    {
+        var document = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.FixtureOutside().Read),
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(document.Units);
+        Assert.Equal(2.0 / 144, document.Units.MetersPerUnit);
+        Assert.Equal(SceneValueProvenance.Assumed, document.Units.Provenance);
+        Assert.NotNull(document.SourceBasis);
+        Assert.Equal<Vector3?>(Vector3.UnitY, document.SourceBasis.Up);
+        Assert.Equal<Vector3?>(Vector3.UnitZ, document.SourceBasis.Forward);
+        Assert.Equal<Vector3?>(Vector3.UnitX, document.SourceBasis.Right);
+        Assert.Equal(SceneHandedness.RightHanded, document.SourceBasis.Handedness);
+
+        Assert.Equal(LayerIds, document.LayerSets.Select(static set => set.Id));
+        Assert.Equal(LayerLabels, document.LayerSets.Select(static set => set.Label));
+        Assert.Equal(LayerDefaults, document.LayerSets.Select(static set => set.DefaultOn));
+        Assert.All(document.LayerSets, static set => Assert.Equal("bmt.scene.include", set.SourceKind));
+        Assert.All(document.LayerSets.Take(4), static set => Assert.Empty(set.Members));
+        Assert.Equal(FloorMembers, document.LayerSets[4].Members);
+        Assert.Equal(CeilingMembers, document.LayerSets[5].Members);
+
+        var sampler = Assert.Single(document.Samplers);
+        Assert.Equal(SceneTextureWrap.Repeat, sampler.WrapU);
+        Assert.Equal(SceneTextureWrap.ClampToEdge, sampler.WrapV);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MinFilter);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MagFilter);
+
+        Assert.NotNull(document.SourceProvenance);
+        Assert.Equal("generated/travels-dawnstar-map-02", document.SourceProvenance.RelativePath);
+        Assert.Equal(TravelsSceneGeometryTests.FixtureGrid().Sha256, document.SourceProvenance.Sha256);
+    }
+
+    /// <summary>
+    ///     Five derived images named after their cuts, each with the cut or color recipe and a PNG payload; the wall
+    ///     payload, decoded by the app's PNG decoder (not this package's code), is 36 x 131 with alpha 0 only at
+    ///     (5, 40) and every opaque pixel (u, v + 10, 4); the floor image's one pixel is (18, 200, 2, 255); every
+    ///     material is unlit and double-sided, the wall masked and the others opaque. A cut taken from other rows, a
+    ///     recolored or rescaled payload, or a material that ignores the transparency fails it.
+    /// </summary>
+    [Fact]
+    public void Images_AreDerivedCutsWithTheirPixels()
+    {
+        var document = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.FixtureOutside().Read),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ImageNames, document.Images.Select(static image => image.Name));
+        for (var index = 0; index < document.Images.Count; index++)
+        {
+            var source = document.Images[index].Source;
+            Assert.NotNull(source);
+            Assert.Equal(SceneImageOrigin.Derived, source.Origin);
+            Assert.NotNull(source.Derivation);
+            Assert.Equal(ImageRecipes[index], source.Derivation.Recipe);
+            Assert.Empty(source.Derivation.InputImageIndices);
+            Assert.NotNull(source.Derivation.Payload);
+            Assert.Equal("png", source.Derivation.Payload.Container);
+        }
+
+        var wall = PngImageDecoder.Decode(Payload(document, 0));
+        Assert.Equal(36, wall.Width);
+        Assert.Equal(131, wall.Height);
+        for (var v = 0; v < 131; v++)
+        {
+            for (var u = 0; u < 36; u++)
+            {
+                var at = 4 * (v * 36 + u);
+                var alpha = wall.Pixels[at + 3];
+                if (u == 5 && v == 40)
+                {
+                    Assert.Equal(0, alpha);
+                    continue;
+                }
+
+                var actual = (wall.Pixels[at], wall.Pixels[at + 1], wall.Pixels[at + 2], alpha);
+                if (actual != ((byte)u, (byte)(v + 10), (byte)4, (byte)255))
+                {
+                    Assert.Fail($"Wall payload pixel ({u}, {v}) is {actual}.");
+                }
+            }
+        }
+
+        var floor = PngImageDecoder.Decode(Payload(document, 2));
+        Assert.Equal(1, floor.Width);
+        Assert.Equal(1, floor.Height);
+        Assert.Equal(((byte)18, (byte)200, (byte)2, (byte)255),
+            (floor.Pixels[0], floor.Pixels[1], floor.Pixels[2], floor.Pixels[3]));
+
+        Assert.Equal(AlphaModes, document.Materials.Select(static material => material.AlphaMode));
+        Assert.All(document.Materials, static material =>
+        {
+            Assert.True(material.Unlit);
+            Assert.True(material.DoubleSided);
+        });
+    }
+
+    /// <summary>
+    ///     The native row and the three diagnostics: one row of kind <c>bmt.travels.generated.map</c>, version 1, giving
+    ///     map 2, size 3, seed 16000, wall height 131, eye height 98.25, faces 8 walls, 1 gate, 1 closing, 4 floors and 4
+    ///     ceilings, the ceiling rows [0, 9] and color [18, 40, 2], the floor rows [141, 155]; the diagnostics' codes in
+    ///     the order generated, geometry, colors; the generated text names the seed; the geometry text starts with the
+    ///     disclaimer and counts 1 closing face and 1 gate; the colors text gives (18, 40, 2) and (18, 200, 2). Control:
+    ///     an outside that answers rock everywhere gives no gates primitive (only "walls"), four images, a row whose gate
+    ///     is null and a geometry text without the gate.
+    /// </summary>
+    [Fact]
+    public void NativeRowAndDiagnostics_StateWhatIsDerived()
+    {
+        var document = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.FixtureOutside().Read),
+            TestContext.Current.CancellationToken);
+
+        var row = Assert.Single(document.NativeStates);
+        Assert.Equal("bmt.travels.generated.map", row.Kind);
+        Assert.Equal(1, row.Version);
+        var payload = JsonNode.Parse(row.PayloadJson);
+        Assert.NotNull(payload);
+        Assert.Equal(2, payload["map"]!.GetValue<int>());
+        Assert.Equal(3, payload["size"]!.GetValue<int>());
+        Assert.Equal(16000L, payload["seed"]!.GetValue<long>());
+        Assert.Equal(131.0, payload["wallHeight"]!["value"]!.GetValue<double>());
+        Assert.Equal(98.25, payload["eyeHeight"]!["value"]!.GetValue<double>());
+        var faces = payload["faces"]!;
+        Assert.Equal(8, faces["walls"]!.GetValue<int>());
+        Assert.Equal(1, faces["gates"]!.GetValue<int>());
+        Assert.Equal(1, faces["closings"]!.GetValue<int>());
+        Assert.Equal(4, faces["floors"]!.GetValue<int>());
+        Assert.Equal(4, faces["ceilings"]!.GetValue<int>());
+        Assert.Equal(CeilingRows, Ints(payload["ceiling"]!["rows"]));
+        Assert.Equal(FloorRows, Ints(payload["floor"]!["rows"]));
+        Assert.Equal(CeilingRgb, Ints(payload["ceiling"]!["rgb"]));
+        Assert.NotNull(payload["gate"]);
+
+        Assert.Equal(DiagnosticCodes, document.Diagnostics.Select(static diagnostic => diagnostic.Code));
+        Assert.Contains("Dawnstar map 2 (Dungeon 2), 3 x 3 cells", Text(document, 0), StringComparison.Ordinal);
+        Assert.Contains("java.util.Random seeded with 16000", Text(document, 0), StringComparison.Ordinal);
+        var geometry = Text(document, 1);
+        Assert.StartsWith("This mesh is not evidence that the game's art was polygonal", geometry,
+            StringComparison.Ordinal);
+        Assert.Contains("1 closing faces", geometry, StringComparison.Ordinal);
+        Assert.Contains("1 gates stand at the map edge", geometry, StringComparison.Ordinal);
+        Assert.Contains("gate.png", geometry, StringComparison.Ordinal);
+        var colors = Text(document, 2);
+        Assert.Contains("(18, 40, 2)", colors, StringComparison.Ordinal);
+        Assert.Contains("(18, 200, 2)", colors, StringComparison.Ordinal);
+
+        var rockOnly = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.RockEverywhere),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(RockOnlyPrimitives, rockOnly.Meshes[0].Primitives.Select(static primitive => primitive.Name));
+        Assert.Equal(4, rockOnly.Images.Count);
+        Assert.Equal(4, rockOnly.Materials.Count);
+        var rockPayload = JsonNode.Parse(Assert.Single(rockOnly.NativeStates).PayloadJson);
+        Assert.NotNull(rockPayload);
+        Assert.Null(rockPayload["gate"]);
+        Assert.Equal(0, rockPayload["faces"]!["gates"]!.GetValue<int>());
+        var rockGeometry = Text(rockOnly, 1);
+        Assert.DoesNotContain("gates stand", rockGeometry, StringComparison.Ordinal);
+        Assert.DoesNotContain("gate.png", rockGeometry, StringComparison.Ordinal);
+    }
+
+    /// <summary>Dawnstar map 2 over fixture G and the synthetic pictures, with an outside.</summary>
+    private static TravelsSceneInputs Inputs(Func<int, int, TravelsCellBits> outside)
+    {
+        return new TravelsSceneInputs(TravelsViewGame.Dawnstar, 2, "Dungeon 2",
+            TravelsSceneGeometryTests.FixtureGrid(), new TravelsInteriorProvenance("test-rule", 16000, 1234, 20, null),
+            new TravelsDungeonLink(2, 3, 0, 1, 0, 1, 3), outside,
+            TravelsSceneArt.Cut(TravelsSceneTestPictures.Dawnstar(), 2));
+    }
+
+    private static void AssertPrimitive(ScenePrimitive primitive, string name, int material, int vertices, int indices)
+    {
+        Assert.Equal(name, primitive.Name);
+        Assert.Equal(material, primitive.MaterialIndex);
+        Assert.Equal(vertices, primitive.Vertices.Count);
+        Assert.Equal(indices, primitive.Indices.Count);
+    }
+
+    private static byte[] Payload(ModelDocument document, int image)
+    {
+        var payload = document.Images[image].Source?.Derivation?.Payload;
+        Assert.NotNull(payload);
+        return payload.CopyContent();
+    }
+
+    private static string Text(ModelDocument document, int diagnostic)
+    {
+        return document.Diagnostics[diagnostic].Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
+    }
+
+    private static int[] Ints(JsonNode? node)
+    {
+        Assert.NotNull(node);
+        return node.AsArray().Select(static item => item!.GetValue<int>()).ToArray();
+    }
+}

@@ -25,7 +25,7 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     </para>
 ///     <para>
 ///         <b>Cost.</b> No file is opened: the build reads only the parsed rows. <see cref="TravelsWorldSource" />
-///         builds one set per source at its first map load and keeps it with the layout document.
+///         builds one set per source at its first map, scene or model load and keeps it for the source's life.
 ///     </para>
 /// </remarks>
 internal sealed class TravelsWorldInteriors

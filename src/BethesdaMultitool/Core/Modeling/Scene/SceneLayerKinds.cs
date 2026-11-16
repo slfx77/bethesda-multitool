@@ -27,8 +27,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         viewer's Layers toggle hides to look in from above: the Arena readers' ceiling nodes (the interior ceiling
 ///         <c>ArenaSceneAssembler</c> builds over every voxel that is not a solid wall), and the Oblivion PSP placement parts'
 ///         sky-dome models held by ordinary scene objects (<c>OblivionPspZoneModelParts</c>, psp-map-and-picking; the
-///         viewer's split scene only, the whole-zone document leaves the set empty); every other reader declares it empty,
-///         its ceilings being part of its meshes. Shared's world view draws every non-exclusive set, so a default-on set
+///         viewer's split scene only, the whole-zone document leaves the set empty), and the Stormhold and Dawnstar map
+///         reader's derived ceiling node (<c>TravelsSceneDocuments.CeilingNode</c>; the map's derived floor node is the
+///         one member of the default-off terrain set); every other reader declares it empty, its ceilings being part
+///         of its meshes. Shared's world view draws every non-exclusive set, so a default-on set
 ///         changes nothing it draws; the top views (Arena's, Oblivion PSP's) hide it.
 ///     </para>
 /// </remarks>

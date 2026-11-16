@@ -14,10 +14,11 @@
   accepted image against its own horizontal mirror stays within the tolerance (the chirality control); otherwise exact,
   or within the stated luma tolerance, or failed.
 
-  Baseline run (no -AcceptedDirectory): the nine gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire L1,
-  Redguard START, Shadowkey azra, Oblivion PSP Rhalta_2 of 2007-1-31 twice: from the extracted tree and from the
-  UMD image under ..\Media, and Fallout: Brotherhood of Steel BAR from the PS2 build and from the Xbox disc's extracted
-  tree) are captured at -Size into -OutputDirectory and nothing is compared. That directory is a
+  Baseline run (no -AcceptedDirectory): the eleven gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire
+  L1, Redguard START, Shadowkey azra, Oblivion PSP Rhalta_2 of 2007-1-31 twice: from the extracted tree and from the
+  UMD image under ..\Media, Fallout: Brotherhood of Steel BAR from the PS2 build and from the Xbox disc's extracted
+  tree, the Stormhold camp from its unpacked tree and Dawnstar map 2 from its unpacked tree) are captured at -Size
+  into -OutputDirectory and nothing is compared. That directory is a
   candidate accepted set: review it, then pass it as -AcceptedDirectory from then on (see the one-world viewer design,
   section 4.2).
 
@@ -84,7 +85,7 @@
   each accepted receipt's size.
 
 .PARAMETER DataRoot
-  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey, OblivionPsp, BosPs2, BosXbox) or by entry name (for example
+  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey, OblivionPsp, BosPs2, BosXbox, Stormhold, Dawnstar) or by entry name (for example
   oblivionpsp-rhalta2-umd), overriding both the accepted receipts' and the default resolution; an entry name wins over
   its game. A game key never applies to an entry that captures an image (Media): both Oblivion PSP entries share the
   game, and their inputs compare equal by relative path and digest, so a game key would turn the image capture into a
@@ -158,9 +159,9 @@ $receiptSuffix = '.png.capture.json'
 $starvationWindowSeconds = 30.0
 $starvedCpuShare = 0.05
 
-# The gate's nine entries, one per classic 3D game, the Oblivion PSP zone twice and Brotherhood of Steel's BAR once per
+# The gate's eleven entries, one per classic 3D game, the Oblivion PSP zone twice and Brotherhood of Steel's BAR once per
 # console; the data root is what earlier captures passed (an install root the classic locator detects), relative to a
-# Steam library or, for Shadowkey, Oblivion PSP and Brotherhood of Steel, to the repository's Sample/Builds. An entry naming Media captures that image under ..\Media\<build>
+# Steam library or, for Shadowkey, Oblivion PSP, Brotherhood of Steel, Stormhold and Dawnstar, to the repository's Sample/Builds. An entry naming Media captures that image under ..\Media\<build>
 # instead (psp-zone-export: the image root hashes its markers inside the image).
 $gateEntries = @(
   [pscustomobject]@{ Name = 'arena-start'; Game = 'Arena'; Entry = 'arena/mif/START.MIF'; Media = $null },
@@ -176,6 +177,10 @@ $gateEntries = @(
   [pscustomobject]@{ Name = 'bos-ps2-bar'; Game = 'BosPs2'; Entry = 'bos/level/data/c1/bar'; Media = $null },
   [pscustomobject]@{ Name = 'bos-xbox-bar'; Game = 'BosXbox'; Entry = 'bos/level/resx/c1/bar'; Media = $null }
   # END bos-map-layers gate entries
+  # BEGIN travels-3d gate entries
+  [pscustomobject]@{ Name = 'stormhold-camp'; Game = 'Stormhold'; Entry = 'travels/dungeon/1'; Media = $null },
+  [pscustomobject]@{ Name = 'dawnstar-map2'; Game = 'Dawnstar'; Entry = 'travels/dungeon/2'; Media = $null }
+  # END travels-3d gate entries
 )
 $steamRelativeRoots = @{
   Arena = 'The Elder Scrolls Arena\ARENA'
@@ -198,6 +203,13 @@ $bosBuilds = @{
   BosXbox = 'Fallout - Brotherhood of Steel (2003-10-4, Xbox - Final)\extracted'
 }
 # END bos-map-layers builds
+# BEGIN travels-3d builds
+# The unpacked J2ME trees under Sample\Builds, as the tests' StormholdRoots and DawnstarRoots resolve them.
+$travelsBuilds = @{
+  Stormhold = 'The Elder Scrolls Travels - Stormhold (J2ME - Final)'
+  Dawnstar = 'The Elder Scrolls Travels - Dawnstar (J2ME - Final)'
+}
+# END travels-3d builds
 
 function Get-OptionalProperty {
   param([AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Property)
@@ -286,6 +298,14 @@ function Resolve-GameRoot {
     return $null
   }
   # END bos-map-layers game root
+
+  # BEGIN travels-3d game root
+  if ($travelsBuilds.ContainsKey($Game)) {
+    $candidate = Join-Path $repoRoot "Sample\Builds\$($travelsBuilds[$Game])"
+    if (Test-Path -LiteralPath $candidate -PathType Container) { return $candidate }
+    return $null
+  }
+  # END travels-3d game root
 
   $relative = $steamRelativeRoots[$Game]
   if ($null -eq $relative) { return $null }
