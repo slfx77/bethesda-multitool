@@ -62,7 +62,8 @@ directory (`system/apps/6R51`). Travels accepts the game's JAR or extracted dire
 dungeon numbers. The command draws the existing GUI `MapDocument` in catalog framing: default terrain,
 shapes, paths, marker footprints, labels and grid. It keeps the document's coordinates, including raster
 orientation already set by its builder. A selected Travels dungeon frames that area of the world layout, each map
-with its generated floor plan (walls only: no monsters, chests or people markers).
+with its generated floor plan and, as markers, its monsters, chests and people (where the game puts them at the
+start; monsters can move and chests can be emptied in play).
 
 Shadowkey's default `--colors textures` selects its floor plan, or the same named diagnostic fallback
 used when floor-plan art is unavailable. `--colors diagnostic` writes three pictures: floor height,
@@ -115,7 +116,8 @@ marker, shape and view-raster sources are refused rather than silently omitted.
 - The games' room loop has no bound. The port stops at 100,000 attempts and refuses the map. It also refuses a map
   on a draw where the game's own generator fails (a room origin drawn from the minimum int). A refused map keeps
   its plain footprint and its inspection says why. No retail map is refused (21 to 63 attempts).
-- Not generated: monsters, chests, dropped items, the people as markers. A gate is no cell value: Dawnstar's view
+- Not generated: dropped items. The objects: section "Stormhold and Dawnstar: objects". A gate is no cell value:
+  Dawnstar's view
   makes one up two cells past a town edge (section "Stormhold and Dawnstar: the game's screen"). The floor
   plan is the grid right after the generator; in play the games set and clear only object bits on a dungeon's grid
   (monster 2, bag 4, chest 16), never rock or the special cell (read in Dawnstar's code; in Stormhold's, inferred
@@ -126,7 +128,8 @@ marker, shape and view-raster sources are refused rather than silently omitted.
 
 ## Stormhold and Dawnstar: the game's screen
 
-`classic screen export <JAR|its folder> --world-entry travels/dungeon/<n> --cell x,y --facing n|e|s|w -o <dir>`
+`classic screen export <JAR|its folder> --world-entry travels/dungeon/<n> --cell x,y --facing n|e|s|w
+[--no-objects] -o <dir>`
 (`d71b0ee46`) writes the view area of the game's screen, 176 x 156 (x 0 to 175, y 0 to 155), and a report beside it:
 `<stem>_<x>_<y>_<f>_screen.png` and `.txt`, new files only (an existing output is refused; `classic map export` for
 these games overwrites).
@@ -143,9 +146,10 @@ these games overwrites).
   ⚠ Stormhold's left side walls are its right side strips drawn mirrored.
 - ⚠ Past a map edge Dawnstar's view CONTINUES into the neighbor, and an empty cell two cells past a town edge shows
   the gate picture; Stormhold's view CLAMPS to the neighbor's border row or column at every distance and has no gate.
-- Not drawn: objects, monsters and people in view, the status bars, the message box, hit pictures, text, the facing
-  letter and the in-game map, and the player states Blind and Troll Thirst / Vampirism. The report names each, with
-  its rectangle where known, so that a comparison with a capture can mask it.
+- Drawn by default: the monsters, chests and people in view (section "Stormhold and Dawnstar: objects";
+  `--no-objects` leaves them out). Not drawn: the status bars, the message box, hit pictures, text, the facing letter
+  and the in-game map, and the player states Blind and Troll Thirst / Vampirism. The report names each, with its
+  rectangle where known, so that a comparison with a capture can mask it.
 - Written from a specification of the games' code (clean room). The written rules were compared with the running
   games: on 2026-11-15 both ran under an emulator, and at 41 positions (Dawnstar 20: the town and map 2, the gate and
   the view through it included; Stormhold 21: the camp and map 2) a picture drawn by an independent implementation of
@@ -154,7 +158,82 @@ these games overwrites).
   `TravelsViewRetailTests.RetailViews_EqualTheCapturedFrames` (opt-in, `RUN_BUCKET_B=1`) compares the app's own
   picture with the digests of those frames. It passed on the build of `d71b0ee46` (the integrator's run of
   2026-11-15), so the app's own picture equals the running games at those 41 positions, outside the overlays
-  (Measured). Not compared: other maps, Dawnstar's side gates, anything the picture leaves out.
+  (Measured). Not compared: other maps, Dawnstar's side gates, the objects it draws (two rectangles of one captured
+  monster aside, section "Stormhold and Dawnstar: objects"), anything the picture leaves out.
+
+## Stormhold and Dawnstar: objects
+
+- The object step continues each dungeon's Random after the walls (`TravelsObjectGenerator`, `TravelsWorldObjects`,
+  `384650045`): 15 monsters, one on each room's point in room order (a roll 1 to 10 picks a column of the
+  level's row of a 37 x 4 type table), then 15 keys 1 to 1,000 sort the rooms (descending, stable) and the first five
+  get a chest: its contents, its cell anywhere in the room, its lock byte (tier x 64 + level). Dawnstar 58 draws a map;
+  Stormhold 48 + 2 per cell attempt, and map 37's last monster is type 41 with no draw. ⚠ The chest cell retry
+  differs: Dawnstar redraws only on bits 8 AND 32 (never), Stormhold on bit 8 (never on the special cell).
+- ⚠ Dawnstar makes the objects of all 36 dungeons at load; Stormhold only when a group of dungeons opens (a new game:
+  maps 2, 3, 4, 11, 12, 13, 20, 21, 22, 29, 30, 31). Cells, types and locks depend on the map alone, contents also on
+  the three tables, none on play; Stormhold's serials of the later groups depend on play and are not shown.
+- The three tables the step reads (itemsin.dat, droppeditemsin.dat, monstersin.dat) are read with the map tables; when
+  one is missing or does not read, no map gets monsters or chests (the games load all three before any dungeon). The
+  hub's people and Dawnstar's four champions need no table.
+- Compared: Dawnstar's records (540 monsters, 180 chests, the grids with object bits, the next draws) equal the game's
+  own generator run (Measured, by an independent implementation of the same specification; the game's run used a
+  stand-in for its one-line random helper, through which the chest room order and the monster types pass);
+  Stormhold's item draws for chests 1 to 4 of the 12 first-group maps (48 values) equal the values the running game
+  prints in a new game (Measured, same kind), and its monster records, chest 0, lock bytes and serials were not
+  compared; in both running games the in-game map shows chests on the rules' cells in map 2 (Measured, TRAVELS-3D
+  emulator/COMPARE-MAP.md section 1). Monsters move in play (Inferred, the same file's section 3: in Dawnstar's map
+  frames 004 and 006 the rules' start cell (12, 29) shows open floor, and in 006 a monster stands in the cell ahead).
+  Whether the app's own code gives those records is the opt-in TravelsObjectRetailTests (`RUN_BUCKET_B=1`): it
+  passed in the Mobile session's own build copy (a separate clone, not the integrator's run) at `056ee2b80` with the
+  OBL-MARKERS package applied, on 2026-11-15, in a run of every test class whose name holds OblivionMobile or
+  Travels: 1,396 passed, 0 failed, 1 skipped (a Shadowkey archive fixture).
+- Explore > Maps and `classic map export` (`384650045`): the layer `travels.objects` ("Monsters, chests and people
+  (where the game puts them at the start)"), between the doorways and the map names, puts a 3-DIP dot on the middle
+  of each object's cell, drawn at every scale and labeled above 16 DIPs a cell (a monster with its type's
+  monstersin.dat name, a chest "chest", a person with the name). Three legend categories, each its own switch and
+  shown by default: monsters, chests, people (the hub's people and Dawnstar's champions). A map's inspection lists its
+  objects (rows Objects, Monsters, Chests, People); an object's inspection gives its record (type and table byte, lock
+  byte and contents, the serial, or for Stormhold's later groups why it depends on play). The floor plan pixels stay
+  the walls' grid (no object bit is colored). When an object table is missing or does not read, only the people are
+  shown, each dungeon's inspection says why, and the layout's catalog detail says that no monster or chest was
+  placed.
+- `classic screen export` draws the objects in view by the games' slot rules (`384650045`): 13 slots, hiding by rock,
+  Dawnstar's first offer wins, Stormhold's guards and last write; far to near, from the games' own pictures (Dawnstar's
+  PNGs from `imgfiles.lmp`'s members, Stormhold's loose `.cus` files with their 4-bit channels widened by 17).
+  `--no-objects` leaves them out. The report names every object drawn, with its slot, cell and pictures. ⚠ Not drawn
+  and named in the report: Dawnstar's monster types 11 to 40 and its champions (its picture loader is not settled),
+  and the part of a near Stormhold type 36, 37 or 40 after its missing picture. ⚠ The app still draws the Dawnstar
+  slots after a not-drawn monster; the game may draw none of them (its object pass stops at a failing picture), and
+  the report says so.
+- Captures of one monster in view (Dawnstar, map 2, the player at (15, 29) facing west; Measured) show a figure 36 x 96
+  with its top left at (62, 38), where S6-slots-dawnstar puts a whole monster picture in the middle slot, and, with the
+  in-game map showing the monster in the cell ahead, a figure from (43, 48) down to row 155, where the rules compose the
+  near figure. The pixels inside those rectangles and the other slots are not compared; the report's object block names
+  only those two rectangles (its second line's comparison covers the walls and gates). The opt-in
+  `TravelsViewObjectRetailTests.RetailViews_WithObjects_EqualTheCapturedFrames` compares the export with objects at the
+  41 captured positions, where no object stood; it passed in the Mobile session's own build copy, in the run named in
+  the "Compared:" bullet (not the integrator's run).
+- The player's cell of `classic screen export` is read from the grid with the object bits: a cell where a monster
+  stands at the start is refused, with or without `--no-objects`. No object stands on a gate cell (rooms lie in 3 to
+  31), so the gates are unchanged.
+- In 3D (Explore > Maps and its headless capture `render classic-world`, and `scene convert` with `--include markers`;
+  `384650045`, `TravelsSceneCards`): each object stands as an upright card on the middle of its cell, (144 x + 72, 0,
+  144 y + 72), showing the whole picture the game draws for it two cells ahead (its middle slots): Dawnstar
+  `ban_male_mid.png`, `ban_fem_mid.png`, `trollmid.png` or `ice_mid.png` by type, the bandit mid pictures for its people
+  by the name the game offers, `chestmidclosed.png`; Stormhold its families' mid `.cus` pictures, `wardenmid.cus`,
+  `chestmidclosed.cus`. One unit a pixel (a Dawnstar monster card is 96 units high, the wall 138), the bottom on the
+  floor, turned about +Y to the camera as Arena's flats; masked where the picture is transparent, unlit, point-sampled.
+  DERIVED: the size and the standing point. ⚠ Dawnstar's trolls, ice warriors and champions get cards of the pictures
+  its drawing code names, though its view may not draw them (its picture loader is not settled); the diagnostic counts
+  them. ⚠ Stormhold's camp people get no card (the game draws them only when straight ahead, composed of parts). An
+  object whose picture the install lacks or does not read gets no card. The diagnostic `bmt.travels.object-cards` names
+  each object without a card while its text stays within 2,048 characters, then counts the rest (the payload's
+  `objects.notCarded` names every one); a map has it whenever the install's object tables read or a card stands, and
+  without either the model is the walls-only one. The walk passes through the monster and chest cards; a person's cell
+  blocks it. No card was compared with anything: the cards are this app's presentation. The integrator viewed one
+  native capture with a Dawnstar card in view and its control of the same pose with `scene.markers` hidden, in its
+  words: "56814 changed pixels only within the figure's bounds. Both were viewed; the card faces the camera with
+  transparent edges and disappears when scene.markers is hidden" and "derived scale/placement remain approximate".
 
 ## Stormhold and Dawnstar: the 3D view
 
@@ -182,8 +261,10 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
   games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
   one. The camera walks freely (the game steps a cell and turns a quarter); rock, people and the map edge block.
-- Not in the model: objects, monsters, people as figures, the neighbor maps. An install whose view pictures do not
-  read offers 2D only, and each map's detail says why (`no 3D: ...`).
+- Objects (`384650045`): the monsters, chests and people stand as upright cards on their cells, in `scene.markers`
+  relabeled "Object cards" since `056ee2b80` (section "Stormhold and Dawnstar: objects"). Not in the model: bags and
+  items, the neighbor maps. An install whose view pictures do not read offers 2D only, and each map's detail says why
+  (`no 3D: ...`).
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
@@ -204,29 +285,40 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
 - ⚠ Entries are the world catalog's ids, travels/dungeon/1 (the hub) to travels/dungeon/37; `dungeon/<n>` is refused
   (exit 2) with the right name. Output: `<dir>/<JAR or folder stem>/travels/dungeon/<n>.glb`; an output named `out.glb`
   is a directory.
-- ⚠ By the scene layer convention the default export's scene does not draw the derived floor (`scene.terrain`,
-  default off) and does draw the derived ceiling (`scene.ceilings`, default on), though the 3D view draws both:
-  `--include terrain` adds the floor, `--layers scene.markers` (an empty set) draws the walls alone. The closing faces
-  are in the walls mesh. The floor stays in the file as a node without a mesh, referenced by no scene. A `.blend`
-  holds the floor object in the collection `mt_layer:scene.terrain`, hidden by default.
+- ⚠ By the scene layer convention the default export's scene draws neither the derived floor (`scene.terrain`) nor
+  the object cards (`scene.markers`, `384650045`), both default off, and does draw the derived ceiling
+  (`scene.ceilings`, default on), though the 3D view draws all three: `--include terrain` adds the floor,
+  `--include markers` the cards, `--layers scene.lights` (an empty set) draws the walls alone. The closing faces are
+  in the walls mesh. The floor stays in the file as a node without a mesh, referenced by no scene. A `.blend` holds
+  the floor object in the collection `mt_layer:scene.terrain`, hidden by default. A card in a GLB keeps its rest pose
+  (facing +Z, south) with its billboard declaration in the extras, as Arena's flats do; the Blender package aims it
+  with a constraint (Inferred: ArenaSceneFlats' remarks on the GLB writer and the Blender admission of a typed
+  billboard). The integrator's all-layer GLBs of `8491d3575` hold Dawnstar's cards in its marker alternative (the run
+  bullet below); a Blender package with cards was not run.
 - ⚠ `--layers all` with a GLB: before `8491d3575` (the Shared pin with all-layer export) Shared's GLB writer could not
   give one root different children per layer scene, and each item ended Unsupported (exit 1). Since then the
   integrator ran it on both JARs, in its words: "Original Dawnstar map2 and Stormhold camp JAR all-layer GLBs now
   PASS: seven scenes each and Khronos 0 errors/0 warnings". `--layers all` with the Blender package was not run.
-- The three diagnostics print as `source warning` lines of `scene convert`; neither they nor the native row (seed,
+- The three diagnostics (four on a map with an object card set, `384650045`) print as `source warning` lines of
+  `scene convert`; neither they nor the native row (seed,
   digests, cuts) are in the GLB. Shared replaces a scene's initial extras with its typed carriers (the contract the
   test corrected in `fe2d1a60e` pins), so the GLB's `extras` hold `multitoolSource` (`relativePath`
   `generated/travels-<game>-map-<nn>` and `sha256`, the grid's) and
   `multitoolFidelity` (source provenance `ReaderSupplied`; each derived image a row `image.produced-payload` with
-  the outcome Degraded and its recipe), and the file holds the two layer labels. The format id
+  the outcome Degraded and its recipe), and the file holds the relabeled layer labels (the floor's, the ceiling's
+  and, with cards, the markers'). The format id
   `bmt.travels.generated` and the document's identity are in the source document (`scene info` prints the format),
   not in the GLB.
 - A map is read only through its install. An install whose view pictures do not read lists its maps and refuses each
   read, quoting the map's catalog detail.
-- Run on the real games (2026-11-15, Stormhold's map 1 and Dawnstar's map 2): `scene info`, the GLB (Khronos
-  validator: no error, no warning) and the Blender package, which Blender 5.3 reopens with the floor hidden by
-  default and shown with `--include terrain`. No exported model has been compared with a game: the model is this
-  app's presentation of the generated cells.
+- Run by the integrator on the real games (2026-11-15), before the cards: Stormhold's map 1 and Dawnstar's map 2,
+  once `44f4917cd` had made the generated PNGs "declare the existing row-major contract"; its words: "Original
+  Stormhold 1/Dawnstar 2 scene info and GLB export now pass. Both real GLBs pass installed Khronos 2.0.0-dev.3.10 with
+  0 errors/0 warnings. Both real Blender exports and Dawnstar include-terrain pass; Blender 5.3 independently reopens
+  all 3, confirming terrain hidden by default and visible when included." After the cards, at `8491d3575`, the
+  all-layer GLBs of the same two maps (the `--layers all` bullet), in its words: "Dawnstar's marker alternative
+  contains 15 monsters + 5 chests; its default excludes them. Stormhold camp has zero admitted cards." No exported
+  model has been compared with a game: the model is this app's presentation of the generated cells.
 
 ## Oblivion mobile: classic map info and classic map export
 
