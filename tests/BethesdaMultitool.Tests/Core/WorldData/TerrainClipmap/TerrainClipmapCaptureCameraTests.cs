@@ -37,13 +37,16 @@ public sealed class TerrainClipmapCaptureCameraTests
     ///     the target only (eye at z 32,768, and the target at z 1,000 projects below the center), the offset in the
     ///     wrong axis (eye x moved by two cells), and no height at all (eye at z 32,768).
     /// </summary>
-    [Fact]
-    public void Create_RaisesTheWholeCameraByTheGroundHeightAndAimsAtTheTargetThere()
+    [Theory]
+    [InlineData(-16, -64, -63488f, -260096f)]
+    [InlineData(0, 0, 2048f, 2048f)]
+    public void Create_RaisesTheWholeCameraByTheGroundHeightAndAimsAtTheTargetThere(int x, int y,
+        float targetX, float targetY)
     {
-        var camera = TerrainClipmapCaptureCamera.Create(-16, -64, 1, 1000f);
+        var camera = TerrainClipmapCaptureCamera.Create(x, y, 1, 1000f);
 
-        // (-63,488, -260,096 - 8,192, 32,768 + 1,000)
-        Assert.Equal(new Vector3(-63488f, -268288f, 33768f), camera.Position);
+        // Both a distant square and a near-origin control keep the same two-cell/eight-cell framing.
+        Assert.Equal(new Vector3(targetX, targetY - 8192f, 33768f), camera.Position);
         Assert.Equal(0f, camera.Yaw);
         Assert.InRange(camera.Pitch, ExpectedPitch - 1e-6f, ExpectedPitch + 1e-6f);
         // CameraState's defaults are kept: 60 degrees and 16 units.
@@ -52,13 +55,13 @@ public sealed class TerrainClipmapCaptureCameraTests
 
         camera.FarPlane = 400_000f;
         var viewProjection = TerrainClipmapCaptureCamera.ViewProjection(camera);
-        var center = Project(new Vector3(-63488f, -260096f, 1000f), viewProjection);
+        var center = Project(new Vector3(targetX, targetY, 1000f), viewProjection);
         Assert.InRange(center.X, -1e-3f, 1e-3f);
         Assert.InRange(center.Y, -1e-3f, 1e-3f);
         Assert.InRange(center.Z, 0f, 1f);
         // One cell east of the target lies right of the center (yaw 0: right is +X), and one cell north above it.
-        Assert.True(Project(new Vector3(-63488f + 4096f, -260096f, 1000f), viewProjection).X > 0.01f);
-        Assert.True(Project(new Vector3(-63488f, -260096f + 4096f, 1000f), viewProjection).Y > 0.01f);
+        Assert.True(Project(new Vector3(targetX + 4096f, targetY, 1000f), viewProjection).X > 0.01f);
+        Assert.True(Project(new Vector3(targetX, targetY + 4096f, 1000f), viewProjection).Y > 0.01f);
     }
 
     /// <summary>

@@ -42,8 +42,7 @@ public sealed class TravelsSceneCardsTests
         "with the running games: the cards are this app's presentation. The 3D view's walk passes through the " +
         "monster and chest cards; a person's cell blocks it.";
 
-    private const string MarkersLabel =
-        "markers: monsters, chests and people as cards, where the game puts them at the start";
+    private const string MarkersLabel = "Object cards";
 
     private const string HubTail =
         "The people whose picture the install holds stand as cards (diagnostic bmt.travels.object-cards, which " +

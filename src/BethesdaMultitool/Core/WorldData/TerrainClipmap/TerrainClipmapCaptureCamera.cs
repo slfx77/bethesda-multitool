@@ -69,15 +69,19 @@ internal static class TerrainClipmapCaptureCamera
     }
 
     /// <summary>
-    ///     The frame's view-projection in the absolute world frame: <c>GetViewMatrix() x GetProjectionMatrix(1)</c>,
-    ///     drawn with a render origin of zero. Call after the far plane is set.
+    ///     The frame's view-projection in the absolute world frame, drawn with a render origin of zero. Compose the
+    ///     eye translation with the camera-relative rotation so large coordinates do not round its unit direction.
+    ///     Call after the far plane is set.
     /// </summary>
     /// <param name="camera">The capture's camera.</param>
     /// <returns>The view-projection (reversed Z).</returns>
     internal static Matrix4x4 ViewProjection(CameraState camera)
     {
         ArgumentNullException.ThrowIfNull(camera);
-        return camera.GetViewMatrix() * camera.GetProjectionMatrix(Aspect);
+        // At y = -268,288 a float step is 0.03125: adding Forward.Y (about 0.24254) to the eye rounds it to 0.25.
+        // Derive the rotation at zero, then translate the world, rather than reconstructing a rounded direction.
+        var view = Matrix4x4.CreateTranslation(-camera.Position) * camera.GetViewMatrixCameraRelative();
+        return view * camera.GetProjectionMatrix(Aspect);
     }
 
     /// <summary>

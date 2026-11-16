@@ -474,7 +474,7 @@ public sealed class TravelsWorldObjectMarkersTests
     /// <summary>An object's identity, written here: family 3, map id, kind, index.</summary>
     private static ulong Id(int mapId, int kind, int index)
     {
-        return (3UL << 56) | ((ulong)mapId << 16) | ((ulong)kind << 8) | (ulong)index;
+        return (3UL << 56) | ((ulong)(uint)mapId << 16) | ((ulong)(uint)kind << 8) | (ulong)(uint)index;
     }
 
     /// <summary>An object marker by identity.</summary>
@@ -492,7 +492,7 @@ public sealed class TravelsWorldObjectMarkersTests
     /// <summary>A map marker's inspection.</summary>
     private static MapInspectionDetails DescribeMap(TravelsWorldMapResult result, int id)
     {
-        var element = (1UL << 56) | (ulong)id;
+        var element = (1UL << 56) | (ulong)(uint)id;
         var marker = Layer(result.Document, "travels.maps").Markers.Single(candidate => candidate.Id == element);
         return TravelsWorldInspection.DescribeMarker(result, marker);
     }
