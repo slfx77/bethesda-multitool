@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Export.Geck;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
@@ -112,19 +113,17 @@ internal static class DialogueTreeCommand
                 return;
             }
 
-            if (tree.QuestTrees.TryGetValue(questFormId, out var questNode))
-            {
-                tree = new DialogueTreeResult
-                {
-                    QuestTrees = new Dictionary<uint, QuestDialogueNode> { [questFormId] = questNode },
-                    OrphanTopics = []
-                };
-            }
-            else
+            // The quest as the Quest picker lists it: each topic with that quest's lines only, shared topics and
+            // quests reached only through their lines included.
+            var selectedQuest = DialogueQuestTopicIndex.SelectQuest(tree, questFormId, result.Game,
+                id => lookup.GetValueOrDefault(id));
+            if (selectedQuest is null)
             {
                 AnsiConsole.MarkupLine("[yellow]Quest 0x{0:X8} not found in dialogue tree.[/]", questFormId);
                 return;
             }
+
+            tree = selectedQuest;
         }
 
         // Apply limit

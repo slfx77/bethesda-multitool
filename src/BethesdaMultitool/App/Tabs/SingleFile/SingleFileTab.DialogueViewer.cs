@@ -140,6 +140,7 @@ public sealed partial class SingleFileTab
 
             _session.DialogueFormIdIndex =
                 DialogueMetadataBuilder.BuildDialogueFormIdIndex(_session.DialogueTree);
+            _session.DialogueQuestTopics = DialogueQuestTopicIndex.Build(_session.DialogueTree, result.Game);
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
 
@@ -187,8 +188,13 @@ public sealed partial class SingleFileTab
         List<TreeViewNode> nodes;
         if (byQuest)
         {
+            if (_session.DialogueQuestTopics is not { } questTopics)
+            {
+                return;
+            }
+
             nodes = DialoguePickerTreeBuilder.BuildQuestPickerNodes(
-                tree, searchQuery, _dialogueShowEditorIds ? ResolveEditorId : ResolveFormName);
+                tree, questTopics, searchQuery, _dialogueShowEditorIds ? ResolveEditorId : ResolveFormName);
         }
         else if (_session.TopicsBySpeaker != null)
         {
@@ -288,7 +294,7 @@ public sealed partial class SingleFileTab
 
     private void SyncDialogueTreeSelection(TopicDialogueNode topic)
     {
-        foreach (var rootNode in DialoguePickerTree.RootNodes)
+        foreach (var rootNode in SelectionOrder())
         {
             if (rootNode.Content is not EsmBrowserNode categoryNode)
             {
@@ -332,6 +338,21 @@ public sealed partial class SingleFileTab
 
             return;
         }
+    }
+
+    /// <summary>
+    ///     The picker's roots with the quest the current topic was opened from first, so a shared topic listed under
+    ///     several quests is selected under that quest.
+    /// </summary>
+    private IEnumerable<TreeViewNode> SelectionOrder()
+    {
+        var preferred = _dialogueQuestFilter is { } questFilter
+            ? DialoguePickerTree.RootNodes.FirstOrDefault(root => root.Content is EsmBrowserNode
+            {
+                DataObject: DialoguePickerTreeBuilder.QuestPickerData data
+            } && data.QuestFormId == questFilter)
+            : null;
+        return preferred is null ? DialoguePickerTree.RootNodes : DialoguePickerTree.RootNodes.Prepend(preferred);
     }
 
     private bool TrySelectTopicInChildren(TreeViewNode parentNode, uint topicFormId)
@@ -456,7 +477,8 @@ public sealed partial class SingleFileTab
         var rows = DialogueRecordDetailBuilder.BuildRecordDetailRows(
             info, csvSubtitle, ResolveFormName, ResolveSpeakerName, topicEditorId,
             ResolveEditorId, ResolveQuestVariable,
-            _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame);
+            _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame,
+            topicQuestFormId: DialogueQuestOwnership.TopicQuestFor(info, _currentDialogueTopic, DialogueGame));
 
         return DialogueTreeRenderer.BuildDetailPanel(
             rows,
@@ -540,7 +562,8 @@ public sealed partial class SingleFileTab
                 // In the game, when a dialogue branch ends without goodbye/script,
                 // it returns to the parent topic's choices (the previous choice list).
                 var parentTopic = _session.DialogueTree != null
-                    ? DialogueViewerHelper.FindParentTopic(topic, _session.DialogueTree, _dialogueQuestFilter)
+                    ? DialogueViewerHelper.FindParentTopic(topic, _session.DialogueTree, _dialogueQuestFilter,
+                        _session.DialogueQuestTopics?.TopicsByQuest)
                     : null;
 
                 if (parentTopic != null)
@@ -631,7 +654,8 @@ public sealed partial class SingleFileTab
             currentTopic,
             _dialogueQuestFilter,
             _dialogueSpeakerFilter,
-            DialogueGame);
+            DialogueGame,
+            _session.DialogueQuestTopics?.TopicsByQuest);
 
         if (loopbackTopics.Count == 0)
         {

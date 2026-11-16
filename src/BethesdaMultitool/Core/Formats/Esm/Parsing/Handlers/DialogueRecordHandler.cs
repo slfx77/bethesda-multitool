@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -370,6 +371,7 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
         var objectives = new List<QuestObjective>();
         var conditions = new List<DialogueCondition>(); // top-level
         var conditionStrings = new ConditionStringSiblingBinder();
+        var rawSubrecords = new List<RawSubrecord>();
 
         // Stage being assembled.
         int? currentStageIndex = null;
@@ -454,6 +456,7 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
         {
             conditionScope.Advance(sub.Signature, sub.DataLength);
             var subData = data.AsSpan(sub.DataOffset, sub.DataLength);
+            rawSubrecords.Add(new RawSubrecord(sub.Signature, subData.ToArray()));
             if (conditionStrings.TryConsume(sub.Signature, subData))
             {
                 continue;
@@ -528,6 +531,9 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
         // Final flushes for any in-progress scope at end of record.
         FlushObjective();
         FlushStage();
+        var stageEntries = QuestStageEntryReader.Read(rawSubrecords, record.IsBigEndian, Context.Game,
+            editorId ?? Context.GetEditorId(record.FormId), record.FormId, Context.ResolveFormName,
+            Context.MinidumpInfo is not null, Context.ExternalScriptVariables);
 
         return new QuestRecord
         {
@@ -540,6 +546,7 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
             Script = script,
             Conditions = conditions,
             Stages = stages.OrderBy(s => s.Index).ToList(),
+            StageEntries = stageEntries,
             Objectives = objectives.OrderBy(o => o.Index).ToList(),
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
