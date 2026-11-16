@@ -648,7 +648,7 @@ internal static class WorldTerrainNativeCaptureCommand
                 { Cells = WorldReferenceCaptureCells.Select(world, x, y, cells, token), Detail = detail };
             }
             // Capture owns this source even when initialization or retirement fails. Never dispose it twice.
-            var transferredSource = loaded;
+            var transferredSource = loaded is null ? null : new WorldTerrainCaptureSourceLease(loaded);
             loaded = null;
             var captured = WorldTerrainNativeCapture12.Capture(region, records.Game, landTextures, textureSets,
                 texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references, waterContext,
@@ -798,7 +798,7 @@ internal static class WorldTerrainNativeCaptureCommand
             }
 
             // The capture owns the source from here, even when it fails. Never dispose it twice.
-            var transferredSource = owned;
+            var transferredSource = owned is null ? null : new WorldTerrainCaptureSourceLease(owned);
             owned = null;
             var captured = WorldTerrainNativeCapture12.CaptureGrids(region, records.Game, landTextures, textureSets,
                 texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, grids.BtdPath,
