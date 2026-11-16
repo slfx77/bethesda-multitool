@@ -208,6 +208,7 @@ render classic-world <data-root> --list [-e <filter>]   # A classic install's wo
 render classic-world <data-root> -e <id> -o <new.png>  # Headless capture of one classic world's 3D view (Windows build only)
 render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's comparer
 render world-terrain <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless native D3D12 terrain + materials PNG
+render world-terrain <plugin> -w <world> --x X --y Y --view perspective -o <new.png>  # Fallout 76: one perspective frame of the ground grids
 render world <plugin> -w <world> --x X --y Y -o <new.png>  # The world-terrain capture plus placed objects and supported actors
 
 # Export commands (output: GLB/glTF models)

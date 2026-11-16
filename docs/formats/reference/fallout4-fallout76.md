@@ -374,7 +374,9 @@ another reference file (the table in CLAUDE.md lists them).
   Starfield take 16 cells (Ours), as LOD distance "game" does in every game. Fallout 76's ground follows none of them,
   and Cell LODs applies to no game (no game's far models are drawn). Every detail receipt prints the three rows as
   detail.drawDistance, detail.lodDistance and detail.cellLods (PERF-P3b, `d0a159719`); render world and render
-  world-terrain resolve them for an orthographic capture, where they never apply. The 3D view resolves them for a
+  world-terrain resolve them for an orthographic capture, where they never apply (the frame of
+  `render world-terrain --view perspective`, `6cccb3d98`, resolves them for a perspective view). The 3D view
+  resolves them for a
   perspective view (`8e76923ef`): full detail R = min(L, D) in cells of the open world, 16 cells under Faithful and
   Performance in every game, set when a world loads (a new world, or a new cell size) and when the rows change,
   never on a worldspace switch or an asset refresh inside the same world. The view's 800,000-unit limit and the
@@ -574,8 +576,11 @@ another reference file (the table in CLAUDE.md lists them).
   their stats in the near slot). Near cells made resident in earlier projection frames stay resident while the grids
   draw, until the world changes. Projection modes, the 3D export, the 2D map (which keeps the near ground's texture mix,
   so it and the 3D view differ at texture borders) and the orthographic captures of `render world-terrain` and
-  `render world` keep the near cell ground. In Fallout 76 perspective frames Page Up and Page Down change how far
-  full models are drawn, not the ground.
+  `render world` keep the near cell ground. The command line draws the grids too since `6cccb3d98`:
+  `render world-terrain --view perspective`, one perspective frame in the live frame's order, gated by
+  StreamingQuiescence over the grids' stats and refused when the width asked for is not the width drawn
+  (render-and-capture.md, Fallout 76 world captures and the fitted camera). In Fallout 76 perspective frames Page
+  Up and Page Down change how far full models are drawn, not the ground.
   Not measured: frame time and memory at each width, the cost of the reads and of the shadow pass, and how long the
   memory step takes under real pressure. Open: the game's far plane, its row rounding, the walk freeze, the seams'
   agreement and filter, the game's layer blend and normal build, the look of the plain past the file, the tint, far

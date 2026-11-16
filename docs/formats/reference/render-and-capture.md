@@ -407,7 +407,9 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   detail.groundDetail (`1582ee471`: game or the cells, 8, 16, 32 or 64;
                                             #   it applies only to a Fallout 76 perspective view); render
                                             #   world and render world-terrain resolve them for an orthographic capture,
-                                            #   where they never apply. The default on Fallout 4 prints
+                                            #   where they never apply (render world-terrain --view perspective,
+                                            #   `6cccb3d98`, resolves them for a perspective view and prints
+                                            #   detail.renderDistanceUnits). The default on Fallout 4 prints
                                             #   detail.mode=faithful; detail.preset=faithful; detail.changedRows=[];
                                             #   detail.mergedModels={value=true, source=preset, applies=true,
                                             #   gameRead=true}, then the three nulls, then detail.drawDistance,
@@ -493,6 +495,44 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   capture back to the world-box fit and prints once "Camera bounds: legacy world-box fit for <model> (<reason>).": look
   for that line before comparing two captures' framing. A newly decoded placement may refit the camera, which restarts
   the ready count.
+- Perspective ground grids (`6cccb3d98`; the view's composition `056ee2b80`; ownership and cancellation signatures
+  `95407f5d6`): `render world-terrain --view perspective` draws ONE perspective frame of Fallout 76's ground grids
+  (TerrainClipmapRenderer12: fallout4-fallout76.md, Fallout 76 terrain LOD) through the same windowless device. The
+  default is `--view orthographic`, so every earlier command line is unchanged; `render world` takes the option and
+  refuses perspective (exit 1, "--view perspective is render world-terrain's alone: it draws the Fallout 76 ground
+  grids without placed objects."). Each frame follows the live frame's order
+  (WorldTerrainNativeCapture12.CaptureGrids): Update at the eye with live memory admission off, the far plane of
+  TerrainClipmapViewPolicy.PerspectiveFarPlane (max(2R, the grids' reach) + |eye z| + 2 cells), PrepareLivePass with
+  aspect 1, Render with a render origin of zero. The frame is read back after three consecutive frames in which
+  StreamingQuiescence.IsQuiesced (strict) holds over the grids' stats and the live pass listed patches. A drawn level
+  0 other than the width asked for fails ("the picture is not published"), and 90 seconds without a settled frame
+  fail with every gate term of the last frame (both exit 1).
+  Camera (TerrainClipmapCaptureCamera): CameraState's defaults, FrameExterior at the square's center with 4,096-unit
+  cells, the whole camera then raised by the square's highest terrain height, so it stands two cells south of and
+  eight cells above the ground it aims at; the image is square. ⚠ Since `056ee2b80` the view is the translation by
+  the negated eye times the camera-relative rotation. Before it the view was built from the eye plus the forward
+  vector, which rounds the direction at large coordinates: at y = -268,288 a float step is 0.03125, so a forward y of
+  about 0.24254 became 0.25.
+  --detail resolves for a perspective view: Ground detail gives level 0's width, and R is the 3D view's full detail
+  at 4,096-unit cells, clamped to 4 cells .. 800,000 units and printed as detail.renderDistanceUnits (65,536 under
+  Faithful). The inputs are found as `world lod --terrain` finds them (TerrainClipmapCaptureSources): the plugin
+  folder's mesh archives give the world's .lod grid, and the loose Terrain\<EditorID>.btd is taken from the Data
+  folder of the archive that holds it. Either one missing, or grids that do not load, exits 1 with the reason; the
+  near ground is never drawn in their place. ⚠ REFUSED before any file access (exit 1): --water, --hour, --weather
+  and --load-order; another game exits 2.
+  Scope line (Cli_WorldTerrain_GridsScope): "Fallout 76 ground grids, one perspective frame from one fixed camera,
+  live memory admission off, fixed neutral lighting: no camera motion, no memory-pressure recovery, no sun shadows, no
+  water mirror, no atmosphere or fog, no placed objects, no water. A diagnostic of the grids, not the app window's
+  view." No resident texture count is printed (the result line says "resident textures not counted").
+  Measured (the integrator's, November 15, at `056ee2b80`, hardware adapter): Appalachia (-16, -64), one cell, 1920 x
+  1920, Faithful: passes in 40.759 s after 109 frames; level 0 of 1,024 texels, 5 levels drawn, patches kept by level
+  0 to 4: 4,096, 2,112, 356, 0 and 0 (written 6,564, truncated 0), far plane 478,321, reach 421,401, eye (-63488,
+  -268288, 48728). In its words: "Terrain coverage is present with visible large material-color boundaries", and the
+  picture "does not qualify live motion/pressure recovery, shadows, mirror, atmosphere, water, objects or engine
+  texture blending/tint". Seen in that picture at full size and not explained: thin dotted dark lines that run
+  straight across the upper left and meet at a corner, and material areas that meet in square steps (the seams'
+  agreement and filter are open: fallout4-fallout76.md). Not measured: memory, and any wider Ground detail (whether
+  90 seconds fill one is open: about 289 frames at 32 cells and 1,171 at 64 through the ring, Arithmetic).
 - Measured (the integrator's; Appalachia (-16, -64), one cell, 1920 x 1920; the records of `67538b2d6` and `973031435`
   give `render world SeventySix.esm --worldspace 0x0025DA15 --x -16 --y -64 --cells 1 --size 1920 --detail faithful
   --imagespace none`, the `7849eb4ff` record no command line; hardware adapter recorded at `7849eb4ff` and `973031435`):
@@ -502,7 +542,8 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   `973031435` 161 and 0 in 90.923 s, observed peak 8,324,321,280 private bytes. ⚠ ONE cell costs 70 to 91 s and 8.2 to
   9.6 GB of private bytes at the observed peak (sampled, as the records of `7849eb4ff` and `67538b2d6` say: spikes
   between samples are not measured): check the memory headroom before a larger --cells. The three recorded runs are
-  `render world`; no Fallout 76 `render world-terrain` run is recorded. Limits: near terrain and static placed geometry
-  under neutral lighting; not the game's look (material parity open); the ground contact plausible on inspection only
-  (the earlier numeric alignment kept, not remeasured); not the GUI, not exports. Open: actors, water, atmosphere,
-  distant terrain and object LOD.
+  `render world`; no orthographic Fallout 76 `render world-terrain` run is recorded (its one perspective run is
+  in the item above). Limits: near terrain and static placed geometry under neutral lighting; not the game's
+  look (material parity open); the ground contact plausible on inspection only (the earlier numeric alignment
+  kept, not remeasured); not the GUI, not exports. Open: actors, water, atmosphere, distant terrain and object
+  LOD.
