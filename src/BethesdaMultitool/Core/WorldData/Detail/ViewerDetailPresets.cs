@@ -14,7 +14,7 @@ internal static class ViewerDetailPresets
 
     /// <summary>
     ///     The Draw distance row's name (design PERF-P3A 4.5). Rows run in this order in every list and key:
-    ///     MergedModels, DrawDistance, LodDistance, CellLods.
+    ///     MergedModels, DrawDistance, LodDistance, CellLods, GroundDetail.
     /// </summary>
     internal const string DrawDistanceRow = "DrawDistance";
 
@@ -23,6 +23,9 @@ internal static class ViewerDetailPresets
 
     /// <summary>The Cell LODs row's name.</summary>
     internal const string CellLodsRow = "CellLods";
+
+    /// <summary>The Ground detail row's name (Fallout 76; FO76-CLIPMAP-DRAW r2 7.2): last in every list.</summary>
+    internal const string GroundDetailRow = "GroundDetail";
 
     private const string NotTracedUnderQuality = "NiLODNode children, Oblivion's grass fade";
 
@@ -49,7 +52,8 @@ internal static class ViewerDetailPresets
             MergedModels = Pick(table.MergedModels, preset),
             DrawDistance = Pick(table.DrawDistance, preset),
             LodDistance = Pick(table.LodDistance, preset),
-            CellLods = Pick(table.CellLods, preset)
+            CellLods = Pick(table.CellLods, preset),
+            GroundDetail = Pick(table.GroundDetail, preset)
         };
     }
 
@@ -100,6 +104,11 @@ internal static class ViewerDetailPresets
             rows.Add(CellLodsRow);
         }
 
+        if (settings.GroundDetail != preset.GroundDetail)
+        {
+            rows.Add(GroundDetailRow);
+        }
+
         return rows;
     }
 
@@ -135,6 +144,11 @@ internal static class ViewerDetailPresets
             rows.Add(CellLodsRow);
         }
 
+        if (resolved.GroundDetail is { Applies: true, Source: DetailSource.Saved })
+        {
+            rows.Add(GroundDetailRow);
+        }
+
         return rows;
     }
 
@@ -144,7 +158,8 @@ internal static class ViewerDetailPresets
     ///     The rows are Merged models and the View rows, Draw distance, LOD distance and Cell LODs (design PERF-P3B
     ///     4.3), which apply only under a perspective view. Today Draw distance's game value is read in Fallout 4
     ///     alone, and LOD distance's and Cell LODs' in no game, so those two are never listed until a read makes their
-    ///     GameRead true.
+    ///     GameRead true. Ground detail (Fallout 76, perspective) comes last: its game value is read, so it is listed
+    ///     whenever its value is above the game's width (Quality's 64 cells).
     /// </summary>
     /// <param name="resolved">The resolved values.</param>
     /// <returns>The row names; empty when every such row draws as the game does.</returns>
@@ -186,6 +201,12 @@ internal static class ViewerDetailPresets
             rows.Add(CellLodsRow);
         }
 
+        if (resolved.GroundDetail is { Applies: true, GameRead: true } groundDetail &&
+            groundDetail.Value != faithful.GroundDetail)
+        {
+            rows.Add(GroundDetailRow);
+        }
+
         return rows;
     }
 
@@ -221,6 +242,12 @@ internal static class ViewerDetailPresets
             rows.Add(CellLodsRow);
         }
 
+        // Ground detail's game value is read wherever it applies, so it is never listed today; kept for a later read.
+        if (resolved.GroundDetail is { Applies: true, GameRead: false })
+        {
+            rows.Add(GroundDetailRow);
+        }
+
         return rows;
     }
 
@@ -228,12 +255,14 @@ internal static class ViewerDetailPresets
     ///     The log line written once per world load when the values are first resolved (design PERF-PRESETS 7):
     ///     <c>[Performance] {game}: preset {name}; rows changed: {names or none}; unlike the game: {names or none}; not
     ///     read from the game yet: {names or none}</c>, and under Quality <c>; not traced: NiLODNode children, Oblivion's
-    ///     grass fade</c>. The lists hold Merged models and the View rows (design PERF-P3B 4.3), which apply only under
-    ///     a perspective view. In "not read from the game yet" each View row carries in brackets where FAITHFUL's value
+    ///     grass fade</c>. The lists hold Merged models, the View rows (design PERF-P3B 4.3) and Ground detail (Fallout
+    ///     76 only), which apply only under a perspective view. In "not read from the game yet" each View row carries
+    ///     in brackets where FAITHFUL's value
     ///     comes from (the same source as the row's GameRead), not the value the row now holds:
     ///     <c>DrawDistance (game value)</c> where Faithful's value is a game word and the game has that file value
     ///     (Inferred or ValueOnly; a Read value is never in this list), else <c>DrawDistance (our choice)</c>;
-    ///     <c>LodDistance (our choice)</c> and <c>CellLods (our choice)</c>; Merged models has no bracket. So Skyrim
+    ///     <c>LodDistance (our choice)</c> and <c>CellLods (our choice)</c>; Merged models and Ground detail have no
+    ///     bracket. So Skyrim
     ///     with a saved Draw distance of 40 cells still prints <c>DrawDistance (game value)</c>; the drawn distance is
     ///     in the receipt.
     /// </summary>
@@ -305,7 +334,8 @@ internal static class ViewerDetailPresets
     ///     A row's name in "not read from the game yet" (design PERF-P3B 4.3): Merged models bare; Draw distance with
     ///     <c>(game value)</c> where Faithful's value in <paramref name="table" /> is a game word and
     ///     <see cref="GameDetailValues.DrawDistance" /> has that value for the game, else <c>(our choice)</c>; LOD
-    ///     distance and Cell LODs with <c>(our choice)</c> (LOD distance's Game value is ours: 16 cells, or D).
+    ///     distance and Cell LODs with <c>(our choice)</c> (LOD distance's Game value is ours: 16 cells, or D); Ground
+    ///     detail bare (never listed while its GameRead is true; named so the switch cannot throw if that changes).
     /// </summary>
     private static string NotReadName(ResolvedViewerDetail resolved, string row, ViewerDetailPresetTable table)
     {
@@ -318,6 +348,7 @@ internal static class ViewerDetailPresets
             MergedModelsRow => row,
             DrawDistanceRow => row + (gameValue ? " (game value)" : " (our choice)"),
             LodDistanceRow or CellLodsRow => row + " (our choice)",
+            GroundDetailRow => row,
             _ => throw new ArgumentOutOfRangeException(nameof(row), row, "Unknown detail row.")
         };
     }
@@ -352,7 +383,8 @@ internal sealed record ViewerDetailPresetTable
         MergedModelsGameRead = true,
         DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
         LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
-        CellLods = (Faithful: true, Performance: true, Quality: false)
+        CellLods = (Faithful: true, Performance: true, Quality: false),
+        GroundDetail = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Of(64f))
     };
 
     /// <summary>Merged models (Fallout 4) under each preset.</summary>
@@ -372,4 +404,10 @@ internal sealed record ViewerDetailPresetTable
 
     /// <summary>Cell LODs under each preset.</summary>
     public required (bool Faithful, bool Performance, bool Quality) CellLods { get; init; }
+
+    /// <summary>
+    ///     Ground detail (Fallout 76) under each preset (FO76-CLIPMAP-DRAW r2 7.2): As the game (Read: level 0 is
+    ///     1,024 texels), As the game, 64 cells (our choice beyond the game's value).
+    /// </summary>
+    public required (DetailValue Faithful, DetailValue Performance, DetailValue Quality) GroundDetail { get; init; }
 }

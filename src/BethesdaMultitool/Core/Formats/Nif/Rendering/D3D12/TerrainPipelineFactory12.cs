@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.D3DCompiler;
 using Vortice.Direct3D;
@@ -23,9 +25,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///         and so need no per-cell variants at all.
 ///     </para>
 ///     <para>
-///         The Fallout 76 distant terrain (FO76-TERRLOD) builds its color PSOs through
-///         <see cref="BuildColorPipelineStates" /> too, from <see cref="CompileLodVertexShader" /> and the unchanged
-///         pixel shader; it has no depth-only, shadow or mirror variant.
+///         The Fallout 76 terrain grids (FO76-CLIPMAP-DRAW K2) have their own two programs
+///         (<see cref="ClipmapVertexShaderFile" />, <see cref="ClipmapPixelShaderFile" />), no input layout (every
+///         vertex is rebuilt from <c>SV_VertexID</c> and its patch's list entry), and their own family of three
+///         pipelines: <see cref="BuildClipmapColorPipelineStates" /> (color and mirror) and
+///         <see cref="BuildClipmapShadowPipelineState" />. Their per-draw block at <c>b1</c> is written by
+///         <see cref="WriteClipmapDrawConstants" />.
 ///     </para>
 /// </summary>
 internal static class TerrainPipelineFactory12
@@ -36,12 +41,64 @@ internal static class TerrainPipelineFactory12
     /// <summary>The macro both terrain shaders switch their layer-weight count on.</summary>
     public const string BlendQuadMacro = "TERRAIN_BLEND_QUADS";
 
+    /// <summary>The terrain grids' vertex program (no macros; <c>ShaderPermutations.Terrain</c> lists it).</summary>
+    public const string ClipmapVertexShaderFile = "fo76_clipmap.vert.hlsl";
+
+    /// <summary>The terrain grids' pixel program (no macros; <c>ShaderPermutations.Terrain</c> lists it).</summary>
+    public const string ClipmapPixelShaderFile = "fo76_clipmap.frag.hlsl";
+
+    /// <summary>Pipelines in a terrain grid family: color, mirror, shadow.</summary>
+    public const int ClipmapPipelineCapacity = 3;
+
+    /// <summary>The terrain grid family's color pipeline slot.</summary>
+    public const int ClipmapColorPipelineSlot = 0;
+
+    /// <summary>The terrain grid family's mirror-winding pipeline slot.</summary>
+    public const int ClipmapMirrorPipelineSlot = 1;
+
+    /// <summary>The terrain grid family's sun-shadow pipeline slot.</summary>
+    public const int ClipmapShadowPipelineSlot = 2;
+
     /// <summary>
-    ///     The macro that compiles the fold of the Fallout 76 distant terrain into the vertex shader (FO76-TERRLOD T5,
-    ///     BMT's own drawing choice). Every line it adds sits inside <c>#if TERRAIN_LOD_FOLD</c>, so a permutation
-    ///     without it preprocesses to the text the shader had before the fold existed.
+    ///     Texture slots the grids' per-draw block maps to bindless indices: 256, because a quadrant's texture-set
+    ///     entry is one byte (<c>BtdFile.GetCellTextureSet</c>: 1 to 255 name the file's table, the default slot is
+    ///     one past it). Shader: <c>CLIPMAP_TEXTURE_SLOTS</c>.
     /// </summary>
-    public const string LodFoldMacro = "TERRAIN_LOD_FOLD";
+    public const int ClipmapTextureSlotLimit = 256;
+
+    /// <summary>Bytes of one level row in the per-draw block (one float4, int4 or uint4).</summary>
+    public const int ClipmapRowBytes = 16;
+
+    /// <summary>Byte offset of <c>uLevelOrigin[5]</c> (float4: origin x, y less the render origin; spacing).</summary>
+    public const int ClipmapLevelOriginOffset = 0;
+
+    /// <summary>Byte offset of <c>uLevelWindow[5]</c> (int4: first texel x, y; patches; next drawn coarser).</summary>
+    public const int ClipmapLevelWindowOffset =
+        ClipmapLevelOriginOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
+
+    /// <summary>Byte offset of <c>uLevelLinks[5]</c> (int4: next drawn finer level; drawn; 0; 0).</summary>
+    public const int ClipmapLevelLinksOffset =
+        ClipmapLevelWindowOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
+
+    /// <summary>Byte offset of <c>uLevelTextures[5]</c> (uint4: height, normal, word indices; wrap mask).</summary>
+    public const int ClipmapLevelTexturesOffset =
+        ClipmapLevelLinksOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
+
+    /// <summary>Byte offset of <c>uHeightRange</c> (float4: minH less origin z; maxH - minH; UV scale; on).</summary>
+    public const int ClipmapHeightRangeOffset =
+        ClipmapLevelTexturesOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
+
+    /// <summary>Byte offset of <c>uWorldTextures</c> (uint4: quadrant map, table indices; quadrants x, y).</summary>
+    public const int ClipmapWorldTexturesOffset = ClipmapHeightRangeOffset + ClipmapRowBytes;
+
+    /// <summary>Byte offset of <c>uSlots</c> (int4: slots in use; default slot; res / 2 on x, y).</summary>
+    public const int ClipmapSlotsOffset = ClipmapWorldTexturesOffset + ClipmapRowBytes;
+
+    /// <summary>Byte offset of <c>uSlotDiffuse[64]</c> (uint4 rows, four slots a row).</summary>
+    public const int ClipmapSlotDiffuseOffset = ClipmapSlotsOffset + ClipmapRowBytes;
+
+    /// <summary>The whole per-draw block at <c>b1</c>: 1,392 bytes.</summary>
+    public const int ClipmapDrawConstantsBytes = ClipmapSlotDiffuseOffset + (ClipmapTextureSlotLimit * sizeof(uint));
 
     /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
     /// <param name="name">Embedded shader file name.</param>
@@ -56,34 +113,15 @@ internal static class TerrainPipelineFactory12
     public static ReadOnlyMemory<byte> CompileVertexShader(int blendQuadCount) =>
         GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", BlendQuadMacros(blendQuadCount));
 
-    /// <summary>
-    ///     The Fallout 76 distant-terrain vertex shader (FO76-TERRLOD 4.13): the terrain vertex shader for
-    ///     <paramref name="blendQuadCount" /> layer-weight quads with <see cref="LodFoldMacro" /> defined. Its b2
-    ///     per-mode block is 48 bytes: the plain shader's 16, then the fold rectangle (min x, min y, max x, max y) at
-    ///     byte 16 and the fold parameters (x = the fold floor, an absolute world height) at byte 32. It pairs with
-    ///     <see cref="CompilePixelShader" /> of the same count, which the fold leaves unchanged.
-    /// </summary>
-    /// <param name="blendQuadCount">Layer-weight width, from one through the maximum supported terrain width.</param>
-    /// <returns>Read-only cached vertex bytecode of the fold permutation.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The layer-weight width is outside the supported range.</exception>
-    public static ReadOnlyMemory<byte> CompileLodVertexShader(int blendQuadCount) =>
-        GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", LodVertexMacros(blendQuadCount));
+    /// <summary>The terrain grids' vertex program (color, mirror and shadow passes).</summary>
+    /// <returns>Read-only cached vertex bytecode.</returns>
+    public static ReadOnlyMemory<byte> CompileClipmapVertexShader() =>
+        GpuShaderCompiler12.Compile(ClipmapVertexShaderFile, "main", "vs_5_1");
 
-    /// <summary>
-    ///     The macros of <see cref="CompileLodVertexShader" />: the blend-quad count, then <see cref="LodFoldMacro" />
-    ///     defined as 1. <c>ShaderPermutations.Terrain</c> lists the same four sets, so the shipped bytecode pack
-    ///     holds them.
-    /// </summary>
-    /// <param name="blendQuadCount">Layer-weight width, from one through the maximum supported terrain width.</param>
-    /// <returns>A new macro array.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The layer-weight width is outside the supported range.</exception>
-    internal static ShaderMacro[] LodVertexMacros(int blendQuadCount)
-    {
-        // No zero-quad fold variant: the distant terrain has no depth-only, shadow or mirror pass (T9).
-        ArgumentOutOfRangeException.ThrowIfLessThan(blendQuadCount, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(blendQuadCount, TerrainVertexLayout.MaxBlendQuads);
-        return [.. BlendQuadMacros(blendQuadCount), new ShaderMacro(LodFoldMacro, "1")];
-    }
+    /// <summary>The terrain grids' pixel program.</summary>
+    /// <returns>Read-only cached pixel bytecode.</returns>
+    public static ReadOnlyMemory<byte> CompileClipmapPixelShader() =>
+        GpuShaderCompiler12.Compile(ClipmapPixelShaderFile, "main", "ps_5_1");
 
     /// <summary>Terrain pixel shader for the same count. Never compiled at 0 — see the class remarks.</summary>
     /// <returns>Read-only cached pixel bytecode for the requested layer-weight layout.</returns>
@@ -137,6 +175,127 @@ internal static class TerrainPipelineFactory12
         ArgumentOutOfRangeException.ThrowIfLessThan(blendQuadCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(blendQuadCount, TerrainVertexLayout.MaxBlendQuads);
         var colorSlot = 2 + 2 * (blendQuadCount - 1);
+        return BuildColorPair(gpu, pipelineResources, colorSlot, vsBytecode, psBytecode,
+            new InputLayoutDescription(inputElements));
+    }
+
+    /// <summary>
+    ///     The terrain grids' color pipeline and its mirror-winding twin (FO76-CLIPMAP-DRAW K2): the near terrain's
+    ///     rasterizer, reversed-Z depth and opaque blend, the grid programs, and no input layout. Slots
+    ///     <see cref="ClipmapColorPipelineSlot" /> and <see cref="ClipmapMirrorPipelineSlot" /> of a family of
+    ///     <see cref="ClipmapPipelineCapacity" /> created from the world root.
+    /// </summary>
+    /// <param name="gpu">Borrowed device supplying the scene sample count.</param>
+    /// <param name="pipelineResources">The grids' own family sharing the world root.</param>
+    /// <returns>Borrowed color and mirror handles retained by the family.</returns>
+    public static (ID3D12PipelineState Pso, ID3D12PipelineState MirrorPso) BuildClipmapColorPipelineStates(
+        GpuDevice12 gpu,
+        ShaderPipelineResources pipelineResources)
+    {
+        return BuildColorPair(gpu, pipelineResources, ClipmapColorPipelineSlot, CompileClipmapVertexShader(),
+            CompileClipmapPixelShader(), new InputLayoutDescription(Array.Empty<InputElementDescription>()));
+    }
+
+    /// <summary>
+    ///     The terrain grids' sun-shadow pipeline: the near terrain's shadow state (single sample, cull none, negative
+    ///     bias) with the grid vertex program and no input layout, at <see cref="ClipmapShadowPipelineSlot" />.
+    /// </summary>
+    /// <param name="pipelineResources">The grids' own family sharing the world root.</param>
+    /// <returns>The borrowed shadow handle retained by the family.</returns>
+    public static ID3D12PipelineState BuildClipmapShadowPipelineState(ShaderPipelineResources pipelineResources)
+    {
+        return BuildShadow(pipelineResources, ClipmapShadowPipelineSlot, CompileClipmapVertexShader(),
+            new InputLayoutDescription(Array.Empty<InputElementDescription>()));
+    }
+
+    /// <summary>
+    ///     Writes the terrain grids' per-draw block (<c>cbuffer ClipmapDraw : register(b1)</c> of both grid programs)
+    ///     in its HLSL layout: the offsets are the <c>Clipmap*Offset</c> constants, pinned against the compiled
+    ///     programs by <c>TerrainClipmapShaderCompileTests</c>. Slots past <paramref name="slotDiffuse" /> are 0.
+    /// </summary>
+    /// <param name="destination">At least <see cref="ClipmapDrawConstantsBytes" /> bytes.</param>
+    /// <param name="levels">Five rows, level 0 first; a level not drawn has <c>Drawn</c> false.</param>
+    /// <param name="world">The world's terms.</param>
+    /// <param name="slotDiffuse">The diffuse bindless index of every texture slot in use, slot 0 first.</param>
+    /// <exception cref="ArgumentException">A span has the wrong length.</exception>
+    internal static void WriteClipmapDrawConstants(Span<byte> destination,
+        ReadOnlySpan<TerrainClipmapLevelConstants> levels, in TerrainClipmapDrawWorld world,
+        ReadOnlySpan<uint> slotDiffuse)
+    {
+        if (destination.Length < ClipmapDrawConstantsBytes)
+        {
+            throw new ArgumentException("The terrain grid block needs 1,392 bytes.", nameof(destination));
+        }
+
+        if (levels.Length != TerrainClipmapLayout.LevelCount)
+        {
+            throw new ArgumentException("The terrain grid block holds five levels.", nameof(levels));
+        }
+
+        if (slotDiffuse.Length > ClipmapTextureSlotLimit || world.SlotCount != slotDiffuse.Length)
+        {
+            throw new ArgumentException("One diffuse index a texture slot in use, at most 256.", nameof(slotDiffuse));
+        }
+
+        var block = destination[..ClipmapDrawConstantsBytes];
+        block.Clear();
+        for (var level = 0; level < TerrainClipmapLayout.LevelCount; level++)
+        {
+            var row = levels[level];
+            var at = level * ClipmapRowBytes;
+            WriteFloats(block[(ClipmapLevelOriginOffset + at)..], row.OriginX, row.OriginY, row.Spacing, 0f);
+            WriteInts(block[(ClipmapLevelWindowOffset + at)..], row.TexelX, row.TexelY, row.PatchesPerSide,
+                row.CoarserLevel);
+            WriteInts(block[(ClipmapLevelLinksOffset + at)..], row.FinerLevel, row.Drawn ? 1 : 0, 0, 0);
+            WriteUInts(block[(ClipmapLevelTexturesOffset + at)..], row.HeightIndex, row.NormalIndex,
+                row.LandTextureIndex, row.WrapMask);
+        }
+
+        WriteFloats(block[ClipmapHeightRangeOffset..], world.HeightBase, world.HeightRange, world.UvScale,
+            world.ShowTextures ? 1f : 0f);
+        WriteUInts(block[ClipmapWorldTexturesOffset..], world.QuadrantMapIndex, world.SetTableIndex,
+            (uint)world.QuadrantsX, (uint)world.QuadrantsY);
+        WriteInts(block[ClipmapSlotsOffset..], world.SlotCount, world.DefaultSlot, world.HalfResolutionX,
+            world.HalfResolutionY);
+        for (var slot = 0; slot < slotDiffuse.Length; slot++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(block[(ClipmapSlotDiffuseOffset + (slot * sizeof(uint)))..],
+                slotDiffuse[slot]);
+        }
+    }
+
+    private static void WriteFloats(Span<byte> destination, float x, float y, float z, float w)
+    {
+        BinaryPrimitives.WriteSingleLittleEndian(destination, x);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[4..], y);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[8..], z);
+        BinaryPrimitives.WriteSingleLittleEndian(destination[12..], w);
+    }
+
+    private static void WriteInts(Span<byte> destination, int x, int y, int z, int w)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(destination, x);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[4..], y);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[8..], z);
+        BinaryPrimitives.WriteInt32LittleEndian(destination[12..], w);
+    }
+
+    private static void WriteUInts(Span<byte> destination, uint x, uint y, uint z, uint w)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(destination, x);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[4..], y);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[8..], z);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[12..], w);
+    }
+
+    private static (ID3D12PipelineState Pso, ID3D12PipelineState MirrorPso) BuildColorPair(
+        GpuDevice12 gpu,
+        ShaderPipelineResources pipelineResources,
+        int colorSlot,
+        ReadOnlyMemory<byte> vsBytecode,
+        ReadOnlyMemory<byte> psBytecode,
+        InputLayoutDescription inputLayout)
+    {
         var rasterizer = new D12.RasterizerDescription
         {
             FillMode = D12.FillMode.Solid,
@@ -175,7 +334,7 @@ internal static class TerrainPipelineFactory12
             BlendState = blend,
             RasterizerState = rasterizer,
             DepthStencilState = depth,
-            InputLayout = new InputLayoutDescription(inputElements),
+            InputLayout = inputLayout,
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = new[] { Gpu.D3D12.GpuSceneFormats.SceneColor },
             DepthStencilFormat = Format.D32_Float,
@@ -265,6 +424,15 @@ internal static class TerrainPipelineFactory12
         ReadOnlyMemory<byte> vsBytecode,
         InputElementDescription[] inputElements)
     {
+        return BuildShadow(pipelineResources, 1, vsBytecode, new InputLayoutDescription(inputElements));
+    }
+
+    private static ID3D12PipelineState BuildShadow(
+        ShaderPipelineResources pipelineResources,
+        int slot,
+        ReadOnlyMemory<byte> vsBytecode,
+        InputLayoutDescription inputLayout)
+    {
         var rasterizer = new D12.RasterizerDescription
         {
             FillMode = D12.FillMode.Solid,
@@ -291,13 +459,73 @@ internal static class TerrainPipelineFactory12
             BlendState = D12.BlendDescription.Opaque,
             RasterizerState = rasterizer,
             DepthStencilState = depth,
-            InputLayout = new InputLayoutDescription(inputElements),
+            InputLayout = inputLayout,
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = Array.Empty<Format>(),
             DepthStencilFormat = Format.D32_Float,
             SampleDescription = new SampleDescription(1, 0),
             SampleMask = uint.MaxValue,
         };
-        return pipelineResources.CreateGraphics(1, psoDesc);
+        return pipelineResources.CreateGraphics(slot, psoDesc);
     }
 }
+
+/// <summary>
+///     One level's row of the terrain grids' per-draw block
+///     (<see cref="TerrainPipelineFactory12.WriteClipmapDrawConstants" />), filled by the renderer from the DRAWN
+///     frame of the pass.
+/// </summary>
+/// <param name="OriginX">World X of texel <paramref name="TexelX" /> less the render origin's X (in double).</param>
+/// <param name="OriginY">World Y of texel <paramref name="TexelY" /> less the render origin's Y.</param>
+/// <param name="Spacing">The level's texel spacing in world units: 32 x 2^L.</param>
+/// <param name="TexelX">The drawn window's first texel on X (absolute, from file sample 0).</param>
+/// <param name="TexelY">The drawn window's first texel on Y.</param>
+/// <param name="PatchesPerSide">The level's patches a side (64; W0 / 16 at level 0).</param>
+/// <param name="CoarserLevel">The next DRAWN coarser level (hidden and absent levels skipped), or -1.</param>
+/// <param name="FinerLevel">The next DRAWN finer level, or -1.</param>
+/// <param name="Drawn">Whether the pass draws the level.</param>
+/// <param name="HeightIndex">The height texture's bindless index.</param>
+/// <param name="NormalIndex">The normal texture's bindless index.</param>
+/// <param name="LandTextureIndex">The land-texture word texture's bindless index.</param>
+/// <param name="WrapMask">The texture side less 1.</param>
+internal readonly record struct TerrainClipmapLevelConstants(
+    float OriginX,
+    float OriginY,
+    float Spacing,
+    int TexelX,
+    int TexelY,
+    int PatchesPerSide,
+    int CoarserLevel,
+    int FinerLevel,
+    bool Drawn,
+    uint HeightIndex,
+    uint NormalIndex,
+    uint LandTextureIndex,
+    uint WrapMask);
+
+/// <summary>The world's terms of the terrain grids' per-draw block.</summary>
+/// <param name="HeightBase">minH less the render origin's Z.</param>
+/// <param name="HeightRange">maxH - minH.</param>
+/// <param name="UvScale">The diffuse UV scale (world units to texture repeats, as the near terrain's).</param>
+/// <param name="ShowTextures">The "show textures" debug mode.</param>
+/// <param name="QuadrantMapIndex">The quadrant map's bindless index.</param>
+/// <param name="SetTableIndex">The texture-set table's bindless index.</param>
+/// <param name="QuadrantsX">The map's quadrants on X.</param>
+/// <param name="QuadrantsY">The map's quadrants on Y.</param>
+/// <param name="SlotCount">Texture slots in use (<c>TextureSlotCount</c>), at most 256.</param>
+/// <param name="DefaultSlot">The default slot (<c>TerrainClipmapTextureSets.DefaultTextureSlot</c>).</param>
+/// <param name="HalfResolutionX">res / 2 on X in file samples (<c>TerrainClipmapLayout.HalfResolution</c>).</param>
+/// <param name="HalfResolutionY">res / 2 on Y.</param>
+internal readonly record struct TerrainClipmapDrawWorld(
+    float HeightBase,
+    float HeightRange,
+    float UvScale,
+    bool ShowTextures,
+    uint QuadrantMapIndex,
+    uint SetTableIndex,
+    int QuadrantsX,
+    int QuadrantsY,
+    int SlotCount,
+    int DefaultSlot,
+    int HalfResolutionX,
+    int HalfResolutionY);

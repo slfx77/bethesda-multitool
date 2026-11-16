@@ -111,7 +111,8 @@ internal static class DetailCard
     [
         ViewerDetailPresets.MergedModelsRow,
         ViewerDetailPresets.DrawDistanceRow,
-        ViewerDetailPresets.LodDistanceRow
+        ViewerDetailPresets.LodDistanceRow,
+        ViewerDetailPresets.GroundDetailRow
     ];
 
     private static readonly DetailChoice[] DrawDistanceChoiceList =
@@ -131,7 +132,10 @@ internal static class DetailCard
     private static readonly IReadOnlyList<DetailChoice> DrawDistanceChoices = Array.AsReadOnly(DrawDistanceChoiceList);
     private static readonly IReadOnlyList<DetailChoice> LodDistanceChoices = Array.AsReadOnly(LodDistanceChoiceList);
 
-    /// <summary>The rows the card shows, in row order: MergedModels, DrawDistance, LodDistance.</summary>
+    /// <summary>
+    ///     The rows the card shows, in row order: MergedModels, DrawDistance, LodDistance, GroundDetail
+    ///     (FO76-CLIPMAP-DRAW addendum C2).
+    /// </summary>
     internal static IReadOnlyList<string> CardRows { get; } = Array.AsReadOnly(CardRowNames);
 
     /// <summary>
@@ -139,7 +143,7 @@ internal static class DetailCard
     ///     that the card shows (<see cref="CardRows" />), applying or not; Cell LODs has no row and is not counted.
     /// </summary>
     /// <param name="settings">The saved settings.</param>
-    /// <returns>0 to 3.</returns>
+    /// <returns>0 to 4.</returns>
     internal static int ChangedRowCount(ViewerDetailSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -151,8 +155,8 @@ internal static class DetailCard
     ///     The changed line's catalog key: null when no row is changed, Performance_ChangedOne for 1, else
     ///     Performance_ChangedMany. The count is <see cref="ChangedRowCount" />: the rows of
     ///     <see cref="ViewerDetailPresets.ChangedRows(ViewerDetailSettings)" /> that the card shows
-    ///     (<see cref="CardRows" />: MergedModels, DrawDistance, LodDistance), applying or not; Cell LODs has no row
-    ///     and is not counted.
+    ///     (<see cref="CardRows" />: MergedModels, DrawDistance, LodDistance, GroundDetail), applying or not; Cell LODs
+    ///     has no row and is not counted.
     /// </summary>
     /// <param name="settings">The saved settings.</param>
     /// <returns>The key, or null.</returns>
@@ -191,7 +195,8 @@ internal static class DetailCard
     ///     detail, clamped as the view's funnel clamps it, to 4 cells and <see cref="DetailWorld.MaxDrawnUnits" />,
     ///     so a change past the view's limit changes nothing; a world the View rows do not apply to keeps its default
     ///     either way. R is the requested distance; the view's memory policy may hold the drawn distance shorter, which
-    ///     the 3D view says.
+    ///     the 3D view says. Performance_StatusViewLive also when an applying Ground detail value differs (Fallout 76;
+    ///     FO76-CLIPMAP-DRAW addendum C2): the requested width, which the view's ground memory step may hold narrower.
     /// </summary>
     /// <param name="before">The settings before the save.</param>
     /// <param name="after">The settings the save stores.</param>
@@ -227,6 +232,11 @@ internal static class DetailCard
         var was = Resolve(before, world.Game);
         var now = Resolve(after, world.Game);
         if (now.MergedModels.Applies && was.MergedModels.Value != now.MergedModels.Value)
+        {
+            return StatusViewLiveKey;
+        }
+
+        if (now.GroundDetail.Applies && was.GroundDetail.Value != now.GroundDetail.Value)
         {
             return StatusViewLiveKey;
         }
@@ -496,6 +506,41 @@ internal static class DetailCard
         ArgumentNullException.ThrowIfNull(drawDistance);
         ArgumentNullException.ThrowIfNull(lodDistance);
         return drawDistance.PastViewLimit || lodDistance.PastViewLimit ? ViewStopsKey : null;
+    }
+
+    /// <summary>
+    ///     The Ground detail row's grey word (FO76-CLIPMAP-DRAW addendum C2; its catalog key is <see cref="WordKey" />'s).
+    ///     With a Fallout 76 world open: Changed for a saved row (it differs from its preset), Our choice for a value
+    ///     above the game's width (design 7.2's "Our choice beyond the game's value": Quality's 64 cells), None at the
+    ///     game's width. In a world the row does not apply to (every game but Fallout 76): None. With no world open:
+    ///     Changed for a changed row, else None, as the distance rows. The row has no number and no view limit.
+    /// </summary>
+    /// <param name="settings">The saved settings.</param>
+    /// <param name="world">The open world (MainWindow.LiveWorld), or null.</param>
+    /// <returns>The word.</returns>
+    internal static DetailRowWord GroundDetailWord(ViewerDetailSettings settings, DetailWorld? world)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (world is null)
+        {
+            return ViewerDetailPresets.ChangedRows(settings).Contains(ViewerDetailPresets.GroundDetailRow,
+                StringComparer.Ordinal)
+                ? DetailRowWord.Changed
+                : DetailRowWord.None;
+        }
+
+        var groundDetail = Resolve(settings, world.Game).GroundDetail;
+        if (!groundDetail.Applies)
+        {
+            return DetailRowWord.None;
+        }
+
+        if (groundDetail.Source == DetailSource.Saved)
+        {
+            return DetailRowWord.Changed;
+        }
+
+        return groundDetail.Value.Kind == DetailValueKind.Game ? DetailRowWord.None : DetailRowWord.OurChoice;
     }
 
     /// <summary>The Draw distance word, first match (design PERF-P3B 4.8 rules 1 to 6).</summary>

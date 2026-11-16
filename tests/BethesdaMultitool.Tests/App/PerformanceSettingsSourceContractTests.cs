@@ -5,7 +5,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.App;
 
 /// <summary>
-///     The Performance card's wiring (design PERF-SECTION step P1). All ten facts read source text, the repo's last
+///     The Performance card's wiring (design PERF-SECTION step P1). All eleven facts read source text, the repo's last
 ///     resort, because the code cannot run headless: the 3D view's subscription and reload live in WorldView3DControl,
 ///     an App file that is not compiled into the test framework and whose pipelines need a D3D12 device; the command-line
 ///     capture is WINDOWS_GUI code whose Initialize builds a D3D12 mesh cache. Everything that can run headless is tested
@@ -19,7 +19,9 @@ namespace BethesdaMultitool.Tests.App;
 ///     does the same for the preset group, whose choices and lines are tested headless in DetailCardTests. The ninth
 ///     (PERF-P3B S4, T45) does the same for the View rows, whose choices, cells and words are tested headless there too.
 ///     The tenth (PERF-P3B S5, T47) pins the window's keys and the panel's read-only line; the step they save is
-///     tested headless in WindowDetailViewTests (T46).
+///     tested headless in WindowDetailViewTests (T46). The eleventh (FO76-CLIPMAP-DRAW addendum C2) does the same
+///     for the Ground detail row, whose word and status are tested headless in DetailCardTests and whose values in
+///     GroundDetailTests.
 /// </summary>
 public sealed class PerformanceSettingsSourceContractTests
 {
@@ -175,6 +177,47 @@ public sealed class PerformanceSettingsSourceContractTests
         "ResetForWorld",
         "_memoryDistanceAdaptationEnabled",
         "Profiler_"
+    ];
+
+    /// <summary>
+    ///     The Ground detail row's catalog entries and their English text (FO76-CLIPMAP-DRAW addendum C2).
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> GroundDetailStrings =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Performance_GroundDetailLabel.Text"] = "Ground detail",
+            ["Performance_GroundDetailGame.Text"] = "Fallout 76",
+            ["Performance_GroundDetail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"] =
+                "Ground detail (Fallout 76)",
+            ["Performance_GroundDetail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"] =
+                "How far the ground is drawn in full. Past it, the game's coarser grids.",
+            ["Performance_GroundChoiceGame.Content"] = "As the game",
+            ["Performance_GroundChoice8.Content"] = "8 cells",
+            ["Performance_GroundChoice16.Content"] = "16 cells",
+            ["Performance_GroundChoice32.Content"] = "32 cells",
+            ["Performance_GroundChoice64.Content"] = "64 cells, the most"
+        };
+
+    /// <summary>
+    ///     The Ground detail row's markup in order: after the Merged models switch, its label, caption, list and the
+    ///     five items in GroundDetail.Choices order, then its word, before the status line.
+    /// </summary>
+    private static readonly string[] GroundDetailMarkupOrder =
+    [
+        "AutomationProperties.AutomationId=\"Settings.Performance.MergedModels\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundDetailLabel\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundDetailGame\"",
+        "x:Name=\"GroundDetailChoice\"",
+        "SelectionChanged=\"GroundDetailChoice_SelectionChanged\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundDetail\"",
+        "AutomationProperties.AutomationId=\"Settings.Performance.GroundDetail\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundChoiceGame\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundChoice8\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundChoice16\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundChoice32\"",
+        "l10n:RuntimeLocalization.Uid=\"Performance_GroundChoice64\"",
+        "x:Name=\"GroundDetailWord\"",
+        "x:Name=\"StatusText\""
     ];
 
     /// <summary>T47: the settings panel's slider, its converter and its guard, gone from the window's files.</summary>
@@ -736,7 +779,8 @@ public sealed class PerformanceSettingsSourceContractTests
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "Minimum=\"4\""));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "Maximum=\"200\""));
         Assert.Equal(2, SourceContract.CountOccurrences(markup, "SmallChange=\"1\""));
-        Assert.Equal(6, SourceContract.CountOccurrences(markup, "<ComboBoxItem "));
+        // Six for the two View rows and five for the Ground detail row (FO76-CLIPMAP-DRAW addendum C2, F2).
+        Assert.Equal(11, SourceContract.CountOccurrences(markup, "<ComboBoxItem "));
         Assert.DoesNotContain("Performance_CellLods", markup, StringComparison.Ordinal);
 
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
@@ -799,6 +843,59 @@ public sealed class PerformanceSettingsSourceContractTests
         Assert.DoesNotContain("RequestedCells", code, StringComparison.Ordinal);
         Assert.DoesNotContain("_fullDetailMemoryPolicy", code, StringComparison.Ordinal);
         Assert.DoesNotContain("_renderDistance", code, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The Ground detail row (FO76-CLIPMAP-DRAW addendum C2, F2): every key exists in the English catalog with its
+    ///     text (read for real); the markup puts the row after the Merged models switch and before the status line,
+    ///     with its five items in GroundDetail.Choices order, its prefixes, automation identifier and handler; the
+    ///     code enables the list with the other controls, shows it from GroundDetail and DetailCard in every Show
+    ///     under the showing guard, and saves a choice through the store's row change, shown and worded as a preset
+    ///     selection is. The row's word and status are tested headless in DetailCardTests and its values in
+    ///     GroundDetailTests; these pins prove only the App wiring. Near misses: items in another order than Choices
+    ///     (a pick of 8 cells would save 16), the list left disabled, a row not shown by Show (the saved value would
+    ///     not show on a Settings visit), a choice saved through SelectPresetAsync (the other rows would be reset), a
+    ///     handler without the showing guard (Show would save what it shows), and a key typed differently in the
+    ///     markup and the catalog.
+    /// </summary>
+    [Fact]
+    public void TheGroundDetailRowsStringsExistAndTheCardUsesThem()
+    {
+        foreach (var (key, text) in GroundDetailStrings)
+        {
+            Assert.True(EnglishResources.All.TryGetValue(key, out var actual), key);
+            Assert.Equal(text, actual);
+        }
+
+        var markup = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml");
+        SourceContract.AssertOrder(markup, GroundDetailMarkupOrder);
+        Assert.Equal(1,
+            SourceContract.CountOccurrences(markup, "SelectionChanged=\"GroundDetailChoice_SelectionChanged\""));
+
+        var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
+        var enable = SourceContract.Extract(code, "private void SetControlsEnabled(bool enabled)",
+            "private void Show(ViewerDetailSettings settings)");
+        Assert.Contains("GroundDetailChoice.IsEnabled = enabled;", enable, StringComparison.Ordinal);
+        var show = SourceContract.Extract(code, "private void Show(ViewerDetailSettings settings)",
+            "private void ShowRows(");
+        SourceContract.AssertOrder(show, "_showing = true;", "ShowRows(settings);", "ShowGroundDetail(settings);",
+            "_showing = false;");
+        var ground = SourceContract.Extract(code, "private void ShowGroundDetail(", "private void ShowChangedLine(");
+        SourceContract.AssertOrderIgnoringWhitespace(ground,
+            "GroundDetailChoice.SelectedIndex = GroundDetail.ChoiceIndex(settings.GroundDetail);",
+            "DetailCard.GroundDetailWord(settings, MainWindow.Instance?.LiveWorld)",
+            "DetailCard.WordKey(word)",
+            "RuntimeLocalization.SetText(GroundDetailWord, wordKey);");
+        var handler = SourceContract.Extract(code, "private void GroundDetailChoice_SelectionChanged(",
+            "private void DistanceChoice_SelectionChanged(");
+        SourceContract.AssertOrderIgnoringWhitespace(handler,
+            "if (_showing || _retired || _store is not { } store)",
+            "GroundDetail.Choices[index]",
+            "if (value == before.GroundDetail)",
+            "store.SaveAsync(before with { GroundDetail = value })",
+            "SaveSelection(save, before, store.Current);");
+        Assert.DoesNotContain("SelectPresetAsync", handler, StringComparison.Ordinal);
+        Assert.Equal(2, SourceContract.CountOccurrences(code, "SelectPresetAsync("));
     }
 
     /// <summary>

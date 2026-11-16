@@ -7,10 +7,9 @@ using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Esm.Land;
 using BethesdaMultitool.Core.Formats.Esm.Land.Btd;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.WorldData.ObjectLod;
-using BethesdaMultitool.Core.WorldData.TerrainLod;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 
 namespace BethesdaMultitool.CLI.Commands.Analysis;
 
@@ -19,28 +18,27 @@ namespace BethesdaMultitool.CLI.Commands.Analysis;
 ///     so it runs without the master): the <c>.lod</c> grid, the blocks per archive and level with the refused names and
 ///     the orphans, every instanced block decoded once (instances, transforms, distinct meshes, (mesh, binding) variants,
 ///     unresolved resource IDs and resolved paths whose hashes do not re-compute to their triple), and with --x and --y
-///     the selection a camera at that cell's center makes. With --terrain (and --x and --y) it also plans the distant
-///     terrain ring the world view would draw from the loose <c>Terrain\&lt;world&gt;.btd</c> (FO76-TERRLOD 4.10): the
-///     terrain selection, the patches by level, the cells, draws and reach, and the textures each patch names. No plugin
-///     is opened there either, so every BTD cell in the admitted square is taken as full resolution (the world view uses
-///     the CELL list, O-5); the report says so.
+///     the selection a camera at that cell's center makes. With --terrain (and --x and --y) it also prints the five
+///     terrain grids Fallout 76 draws there, from the loose <c>Terrain\&lt;world&gt;.btd</c> and the <c>.lod</c> grid
+///     (FO76-CLIPMAP-DRAW design r2 9.1, <see cref="TerrainGrids" />): per grid its center, window, texel origin, drawn
+///     edges, patches, the patches wholly and partly past the file, the reach past each file edge and the blocks a full
+///     fill reads, each grid's window read once through <see cref="BtdFile.ReadLevelWindow" />. No camera is applied
+///     (the game's no-camera state: every row full, the level-4 clamp), so the view cut is not printed; the report says
+///     so.
 /// </summary>
 internal static class WorldLodCommand
 {
-    /// <summary>The JSON schema written by --json and -o without --terrain (unchanged by the terrain ring, R2-S2).</summary>
+    /// <summary>The JSON schema written by --json and -o without --terrain (unchanged by the terrain grids).</summary>
     internal const string Schema = "bmt.world-lod/1";
 
-    /// <summary>The JSON schema of a document that carries the <c>terrain</c> object: /1 plus <c>terrain</c>.</summary>
-    internal const string TerrainSchema = "bmt.world-lod/2";
+    /// <summary>
+    ///     The JSON schema of a document that carries the <c>terrain</c> object: /1 plus <c>terrain</c>, which holds
+    ///     the five grids (/3; /2 held the November 11 terrain ring, which the grids replace).
+    /// </summary>
+    internal const string TerrainSchema = "bmt.world-lod/3";
 
-    /// <summary>The ring's default radius in cells: the world view's default render distance (16 cells).</summary>
-    internal const int DefaultRadiusCells = 16;
-
-    /// <summary>The smallest radius: the world view's MinRenderDistanceCells (4).</summary>
-    internal const int MinimumRadiusCells = 4;
-
-    /// <summary>The largest radius: the world view's MaxRenderDistance, 800,000 units, in whole cells (195).</summary>
-    internal const int MaximumRadiusCells = 195;
+    /// <summary>The line the terrain report prints, and its JSON states, for the camera it does not apply.</summary>
+    internal const string NoCameraLine = "no camera applied: the view cut is not printed";
 
     private const float CellSize = 4096f;
 
@@ -50,27 +48,40 @@ internal static class WorldLodCommand
     {
         var command = new Command("lod", CliText.Get("Cli_WorldLod_Help"));
         var input = new Argument<string>("input") { Description = CliText.Get("Cli_WorldLod_Input") };
-        var world = new Option<string>("-w", "--worldspace") { Required = true, Description = CliText.Get("Cli_WorldLod_World") };
-        var x = new Option<int?>("--x") { Description = CliText.Get("Cli_WorldLod_X") };
-        var y = new Option<int?>("--y") { Description = CliText.Get("Cli_WorldLod_Y") };
-        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_WorldLod_Json") };
-        var output = new Option<string?>("-o", "--output") { Description = CliText.Get("Cli_WorldLod_Output") };
-        var terrain = new Option<bool>("--terrain") { Description = CliText.Get("Cli_WorldLod_Terrain") };
-
-        // ExactlyOne, stated: a bare --radius-cells followed by another option is a parse error, never a silent default.
-        var radiusCells = new Option<int?>("--radius-cells")
+        // ExactlyOne, stated (as the tree did for --radius-cells): a bare value option followed by another option is
+        // a parse error, never a silent default, and the terrain options' parse test does not rest on a default.
+        var world = new Option<string>("-w", "--worldspace")
         {
-            Description = CliText.Get("Cli_WorldLod_RadiusCells"), Arity = ArgumentArity.ExactlyOne
+            Required = true,
+            Description = CliText.Get("Cli_WorldLod_World"),
+            Arity = ArgumentArity.ExactlyOne
         };
+        var x = new Option<int?>("--x")
+        {
+            Description = CliText.Get("Cli_WorldLod_X"),
+            Arity = ArgumentArity.ExactlyOne
+        };
+        var y = new Option<int?>("--y")
+        {
+            Description = CliText.Get("Cli_WorldLod_Y"),
+            Arity = ArgumentArity.ExactlyOne
+        };
+        var json = new Option<bool>("--json") { Description = CliText.Get("Cli_WorldLod_Json") };
+        var output = new Option<string?>("-o", "--output")
+        {
+            Description = CliText.Get("Cli_WorldLod_Output"),
+            Arity = ArgumentArity.ExactlyOne
+        };
+        var terrain = new Option<bool>("--terrain") { Description = CliText.Get("Cli_WorldLod_Terrain") };
         command.Arguments.Add(input);
-        foreach (var option in new Option[] { world, x, y, json, output, terrain, radiusCells })
+        foreach (var option in new Option[] { world, x, y, json, output, terrain })
         {
             command.Options.Add(option);
         }
 
         command.SetAction((parsed, token) => ExecuteAsync(parsed.GetValue(input)!, parsed.GetValue(world)!,
             parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(json), parsed.GetValue(output), Console.Out,
-            Console.Error, token, parsed.GetValue(terrain), parsed.GetValue(radiusCells)));
+            Console.Error, token, parsed.GetValue(terrain)));
         return command;
     }
 
@@ -84,17 +95,15 @@ internal static class WorldLodCommand
     /// <param name="stdout">Standard output.</param>
     /// <param name="stderr">Standard error.</param>
     /// <param name="token">Cancellation.</param>
-    /// <param name="terrain">Also plan the distant terrain ring (needs --x and --y and the loose terrain file).</param>
-    /// <param name="radiusCells">
-    ///     The near terrain's render distance in cells (4 to 195), null when not given (then
-    ///     <see cref="DefaultRadiusCells" /> with --terrain); refused without --terrain.
+    /// <param name="terrain">
+    ///     Also print the five terrain grids at the cell's center (needs --x and --y and the loose terrain file).
     /// </param>
     /// <returns>
-    ///     0; 1 for a bad argument, no <c>.lod</c>, no terrain file with --terrain, or a read failure; 130 when canceled.
+    ///     0; 1 for a bad argument, no <c>.lod</c>, no terrain file with --terrain, a Starfield-style terrain file, a
+    ///     terrain block that fails to decode (nothing is printed then), or a read failure; 130 when canceled.
     /// </returns>
     internal static async Task<int> ExecuteAsync(string input, string worldEditorId, int? cellX, int? cellY, bool json,
-        string? output, TextWriter stdout, TextWriter stderr, CancellationToken token, bool terrain = false,
-        int? radiusCells = null)
+        string? output, TextWriter stdout, TextWriter stderr, CancellationToken token, bool terrain = false)
     {
         try
         {
@@ -109,21 +118,9 @@ internal static class WorldLodCommand
                 throw new ArgumentException("--x and --y are given together or not at all.");
             }
 
-            if (radiusCells.HasValue && !terrain)
-            {
-                throw new ArgumentException("--radius-cells needs --terrain.");
-            }
-
             if (terrain && !cellX.HasValue)
             {
-                throw new ArgumentException("--terrain needs --x and --y (the ring is planned for a camera).");
-            }
-
-            var radius = radiusCells ?? DefaultRadiusCells;
-            if (radius is < MinimumRadiusCells or > MaximumRadiusCells)
-            {
-                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                    $"--radius-cells takes {MinimumRadiusCells} to {MaximumRadiusCells} cells (the world view's render distances), not {radius}."));
+                throw new ArgumentException("--terrain needs --x and --y (the grids are placed at that cell).");
             }
 
             if (output is not null && (File.Exists(output) || Directory.Exists(output)))
@@ -154,12 +151,13 @@ internal static class WorldLodCommand
                 return 1;
             }
 
-            // One camera point for the object selection and the terrain ring: the cell's center.
+            // One camera point for the object selection and the terrain grids: the cell's center (the grids take it
+            // through TerrainClipmapFrame.AtCellCenter, the same point in double).
             Vector2? camera = cellX is { } cameraCellX && cellY is { } cameraCellY
                 ? CellCenter(cameraCellX, cameraCellY)
                 : null;
-            TerrainRing? ring = null;
-            if (terrain && cellX is { } tx && cellY is { } ty && camera is { } ringCamera)
+            TerrainGrids? grids = null;
+            if (terrain && cellX is { } tx && cellY is { } ty)
             {
                 // The Data folder is the one the archives came from (BsaDiscovery falls through to an install root's
                 // Data folder), and on a case-sensitive host the file is matched ignoring case, as the .lod is (review
@@ -175,7 +173,13 @@ internal static class WorldLodCommand
                     return 1;
                 }
 
-                ring = TerrainRing.Read(btdPath, index.Settings, tx, ty, ringCamera, radius, token);
+                // Strict, as GetRequiredExactHeights: a block that fails to decode is never printed as ground at -700.
+                grids = TerrainGrids.Read(btdPath, index.Settings, tx, ty, token);
+                if (grids.FailedBlocks > 0)
+                {
+                    await stderr.WriteLineAsync("world lod: " + grids.FailureText()).ConfigureAwait(false);
+                    return 1;
+                }
             }
 
             var resources = ObjectLodResourceIndex.Build(archives, token);
@@ -188,14 +192,14 @@ internal static class WorldLodCommand
                 selection = new Selection(cx, cy, selectionCamera, result, census.TransformsByBlock);
             }
 
-            var document = WriteJson(index, resources, census, selection, ring);
+            var document = WriteJson(index, resources, census, selection, grids);
             if (json)
             {
                 await stdout.WriteLineAsync(document).ConfigureAwait(false);
             }
             else
             {
-                await stdout.WriteAsync(WriteText(index, resources, census, selection, ring)).ConfigureAwait(false);
+                await stdout.WriteAsync(WriteText(index, resources, census, selection, grids)).ConfigureAwait(false);
             }
 
             if (output is not null)
@@ -221,8 +225,8 @@ internal static class WorldLodCommand
     }
 
     /// <summary>
-    ///     The camera point of a camera cell: its center, the one value the object selection and the terrain ring share
-    ///     (review RULE-4).
+    ///     The camera point of a camera cell: its center, the one value the object selection takes (review RULE-4); the
+    ///     terrain grids take the same point (<see cref="TerrainClipmapFrame.AtCellCenter" />).
     /// </summary>
     /// <param name="cellX">The camera cell X.</param>
     /// <param name="cellY">The camera cell Y.</param>
@@ -233,7 +237,7 @@ internal static class WorldLodCommand
     }
 
     private static string WriteText(ObjectLodArchiveIndex index, ObjectLodResourceIndex resources, Census census,
-        Selection? selection, TerrainRing? ring)
+        Selection? selection, TerrainGrids? grids)
     {
         var text = new StringBuilder();
         var s = index.Settings;
@@ -286,51 +290,84 @@ internal static class WorldLodCommand
             Line(text, string.Create(invariant, $"  total transforms {chosen.TotalTransforms}"));
         }
 
-        if (ring is not null)
+        if (grids is not null)
         {
-            WriteTerrainText(text, index.Settings, ring);
+            WriteTerrainText(text, grids);
         }
 
         return text.ToString();
     }
 
-    private static void WriteTerrainText(StringBuilder text, ObjectLodSettings settings, TerrainRing ring)
+    /// <summary>
+    ///     The terrain grids as text: a header, the no-camera line, then three lines a grid (where it is, its drawn
+    ///     edges and patches, the file and the blocks) and a total line. Every distance is in world units unless it
+    ///     says cells; a sample rect is inclusive, a window in cells half-open.
+    /// </summary>
+    private static void WriteTerrainText(StringBuilder text, TerrainGrids grids)
     {
         var invariant = CultureInfo.InvariantCulture;
-        var e = ring.Extent;
-        var plan = ring.Plan;
-        Line(text, string.Create(invariant,
-            $"Terrain {ring.BtdPath}: cells ({e.CellMinX}, {e.CellMinY}) to ({e.CellMaxX}, {e.CellMaxY}), levels 0 to {TerrainLodPatchKey.CoarsestBtdLevel}, heights {ring.MinHeight:R} to {ring.MaxHeight:R}, {ring.LandTextures} land textures, {ring.GroundCovers} ground covers"));
-        Line(text, string.Create(invariant,
-            $"Terrain ring at cell ({ring.CellX}, {ring.CellY}) center ({ring.Camera.X:R}, {ring.Camera.Y:R}), R = {ring.RadiusCells} cells ({plan.RenderDistance:R} units), load distance {ring.Distances.MaximumDistance:R}, split multiplier {ring.Distances.SplitDistanceMultiplier:R}, Fallout 4 1.10.155's terrain split (Inferred for Fallout 76), node L drawing BTD level log2(L) - 1 (Inferred, Open): {ring.Selection.Selected.Count} nodes, {ring.Selection.NodeVisits} nodes visited"));
-        Line(text, string.Create(invariant,
-            $"  Full resolution: every BTD cell in the admitted square is taken as present, no plugin is opened: {plan.FullResolutionCells} cells"));
-        foreach (var level in Levels(settings))
+        var frame = grids.Frame;
+        var layout = frame.Layout;
+        text.Append(invariant, $"Terrain grids {grids.BtdPath}: Fallout 76's five grids, ");
+        text.Append(invariant, $"{layout.SampleResolutionX} x {layout.SampleResolutionY} file samples, ");
+        text.Append(invariant, $"heights {grids.MinHeight:R} to {grids.MaxHeight:R}, camera at cell ");
+        text.Append(invariant, $"({grids.CellX}, {grids.CellY}) center ({frame.CameraX:R}, {frame.CameraY:R})");
+        text.Append('\n');
+        Line(text, "  " + NoCameraLine);
+        Line(text, "  every row full, less level 4's column 63 and row 63 (the game's state without a camera)");
+        foreach (var grid in grids.Levels)
         {
-            var btdLevel = TerrainLodPatchKey.BtdLevelForNode(level);
-            var head = string.Create(invariant,
-                $"  L{level}: {ring.Selection.CountAt(level)} nodes, {plan.PatchCountAt(btdLevel)} patches (BTD level {btdLevel}, spacing {32 << btdLevel})");
-            if (ring.TexturesMax(btdLevel) is { } max)
-            {
-                head += string.Create(invariant,
-                    $", ring cells {ring.RingCellsAt(btdLevel)}, folded cells {ring.FoldedCellsAt(btdLevel)}, textures a patch median {ring.TexturesMedian(btdLevel)}, max {max}, over 16 {ring.PatchesOverSixteen(btdLevel)}");
-            }
+            var level = grid.Level;
+            var x = TerrainClipmapAxis.X;
+            var y = TerrainClipmapAxis.Y;
+            var cellsX = frame.WindowWorld(level, x);
+            var cellsY = frame.WindowWorld(level, y);
+            var samplesX = frame.WindowSamples(level, x);
+            var samplesY = frame.WindowSamples(level, y);
+            text.Append(invariant, $"  L{level}: center ({frame.Center(level, x)}, {frame.Center(level, y)}) x 512, ");
+            text.Append(invariant, $"world ({frame.CenterWorld(level, x)}, {frame.CenterWorld(level, y)}); window x ");
+            text.Append(invariant, $"[{Cells(cellsX.Start):R}, {Cells(cellsX.End):R}) y ");
+            text.Append(invariant, $"[{Cells(cellsY.Start):R}, {Cells(cellsY.End):R}) cells; sample rect x ");
+            text.Append(invariant, $"[{samplesX.Start}, {samplesX.Last}] y [{samplesY.Start}, {samplesY.Last}]; ");
+            text.Append(invariant, $"texel origin ({frame.TexelOrigin(level, x)}, {frame.TexelOrigin(level, y)})");
+            text.Append('\n');
 
-            Line(text, head);
+            var edges = frame.DrawnEdgesFromCamera(level);
+            text.Append(invariant, $"    drawn edges from the camera +x {edges.PlusX:R}, -x {edges.MinusX:R}, ");
+            text.Append(invariant, $"+y {edges.PlusY:R}, -y {edges.MinusY:R}; patches drawn {grid.Census.Drawn}, ");
+            text.Append(invariant, $"wholly past the file {grid.Census.WhollyPast}, partly {grid.Census.Partly}");
+            text.Append('\n');
+
+            var reach = frame.ReachPastFileCells(level);
+            var fill = grid.Fill;
+            text.Append(invariant, $"    reach past the file east {reach.PlusX:R}, west {reach.MinusX:R}, ");
+            text.Append(invariant, $"north {reach.PlusY:R}, south {reach.MinusY:R} cells; blocks a full fill reads ");
+            text.Append(invariant, $"{fill.Total} (height and land texture {fill.HeightBlocks}, color ");
+            text.Append(invariant, $"{fill.ColorBlocks}, ground cover {fill.GroundCoverBlocks}); height blocks read ");
+            text.Append(invariant, $"{grid.Read.BlocksRead}, failed {grid.Read.FailedBlockCount}");
+            text.Append('\n');
         }
 
-        Line(text, string.Create(invariant,
-            $"  Ring: {plan.Patches.Count} patches, ring cells {plan.RingCells}, folded cells {plan.FoldedCells}, vertices {plan.Vertices}, triangles {plan.Triangles}, draws {ring.Draws}, reach {plan.Reach:R}"));
+        text.Append(invariant, $"  All grids: {frame.TotalPatchesDrawn()} patches drawn, farthest drawn corner ");
+        text.Append(invariant, $"{frame.Reach:R}, blocks a full fill reads {grids.FullFillBlocks}, ");
+        text.Append(invariant, $"height blocks read {grids.HeightBlocksRead}");
+        text.Append('\n');
+    }
+
+    /// <summary>A world coordinate in cells.</summary>
+    private static double Cells(int world)
+    {
+        return world / (double)TerrainClipmapLayout.UnitsPerCell;
     }
 
     private static string WriteJson(ObjectLodArchiveIndex index, ObjectLodResourceIndex resources, Census census,
-        Selection? selection, TerrainRing? ring)
+        Selection? selection, TerrainGrids? grids)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
         {
             writer.WriteStartObject();
-            writer.WriteString("schema", ring is null ? Schema : TerrainSchema);
+            writer.WriteString("schema", grids is null ? Schema : TerrainSchema);
             writer.WriteString("world", index.WorldEditorId);
             writer.WriteString("settingsPath", index.SettingsPath);
             writer.WriteString("settingsArchive", index.SettingsArchivePath);
@@ -443,9 +480,9 @@ internal static class WorldLodCommand
                 writer.WriteEndObject();
             }
 
-            if (ring is not null)
+            if (grids is not null)
             {
-                WriteTerrainJson(writer, index.Settings, ring);
+                WriteTerrainJson(writer, grids);
             }
 
             writer.WriteEndObject();
@@ -454,75 +491,93 @@ internal static class WorldLodCommand
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    private static void WriteTerrainJson(Utf8JsonWriter writer, ObjectLodSettings settings, TerrainRing ring)
+    /// <summary>
+    ///     The <c>terrain</c> object of schema /3: the file, the camera point (none applied), the totals, and one
+    ///     object a drawn grid in <c>levels</c>, finest first. Centers are in 512-unit snap units, sample rects
+    ///     inclusive absolute file samples, windows in cells half-open, distances in world units.
+    /// </summary>
+    private static void WriteTerrainJson(Utf8JsonWriter writer, TerrainGrids grids)
     {
-        var plan = ring.Plan;
+        var frame = grids.Frame;
+        var layout = frame.Layout;
+        var x = TerrainClipmapAxis.X;
+        var y = TerrainClipmapAxis.Y;
         writer.WriteStartObject("terrain");
-        writer.WriteString("btdPath", ring.BtdPath);
-        writer.WriteNumber("cellMinX", ring.Extent.CellMinX);
-        writer.WriteNumber("cellMinY", ring.Extent.CellMinY);
-        writer.WriteNumber("cellMaxX", ring.Extent.CellMaxX);
-        writer.WriteNumber("cellMaxY", ring.Extent.CellMaxY);
-        writer.WriteNumber("coarsestLevel", TerrainLodPatchKey.CoarsestBtdLevel);
-        writer.WriteNumber("minHeight", ring.MinHeight);
-        writer.WriteNumber("maxHeight", ring.MaxHeight);
-        writer.WriteNumber("landTextures", ring.LandTextures);
-        writer.WriteNumber("groundCovers", ring.GroundCovers);
-        writer.WriteNumber("cellX", ring.CellX);
-        writer.WriteNumber("cellY", ring.CellY);
-        writer.WriteNumber("cameraX", ring.Camera.X);
-        writer.WriteNumber("cameraY", ring.Camera.Y);
-        writer.WriteNumber("radiusCells", ring.RadiusCells);
-        writer.WriteNumber("renderDistance", plan.RenderDistance);
-        writer.WriteNumber("maximumDistance", ring.Distances.MaximumDistance);
-        writer.WriteNumber("splitDistanceMultiplier", ring.Distances.SplitDistanceMultiplier);
+        writer.WriteString("btdPath", grids.BtdPath);
+        writer.WriteNumber("sampleResolutionX", layout.SampleResolutionX);
+        writer.WriteNumber("sampleResolutionY", layout.SampleResolutionY);
+        writer.WriteNumber("minHeight", grids.MinHeight);
+        writer.WriteNumber("maxHeight", grids.MaxHeight);
+        writer.WriteNumber("cellX", grids.CellX);
+        writer.WriteNumber("cellY", grids.CellY);
+        writer.WriteNumber("cameraX", frame.CameraX);
+        writer.WriteNumber("cameraY", frame.CameraY);
+        writer.WriteString("camera", "none");
+        writer.WriteString("viewCut", NoCameraLine);
         writer.WriteString("rule",
-            "Fallout 4 1.10.155 BGSTerrainNode::ShouldSplitTerrain (Read-FO4); Inferred for Fallout 76; node L draws BTD level log2(L) - 1 (T2, Inferred, Open)");
-        writer.WriteString("fullResolution",
-            "every BTD cell in the admitted square is taken as full resolution: no plugin is opened (the world view uses the CELL list, O-5)");
-        writer.WriteString("textureCount",
-            "a patch names its vertices' quadrant bases and every layer with a nonzero alpha (BTD table entries, before the 16-slot projection); the median is the sorted counts' element n / 2");
-        writer.WriteNumber("nodeVisits", ring.Selection.NodeVisits);
-        writer.WriteNumber("selectedNodes", ring.Selection.Selected.Count);
-        writer.WriteNumber("fullResolutionCells", plan.FullResolutionCells);
-        writer.WriteNumber("ringCells", plan.RingCells);
-        writer.WriteNumber("foldedCells", plan.FoldedCells);
-        writer.WriteNumber("patches", plan.Patches.Count);
-        writer.WriteNumber("vertices", plan.Vertices);
-        writer.WriteNumber("triangles", plan.Triangles);
-        writer.WriteNumber("draws", ring.Draws);
-        writer.WriteNumber("reach", plan.Reach);
-        writer.WriteStartObject("byLevel");
-        foreach (var level in Levels(settings))
+            "Fallout 76 BGSLODTerrain: five grids, nearest snap, rings, the level-4 clamp and the past-file classes " +
+            "(Read; FO76-CLIPMAP and FO76-EDGE-READS verify); every row full (no camera)");
+        writer.WriteNumber("level0Width", frame.Level0Width);
+        writer.WriteNumber("patchesDrawn", frame.TotalPatchesDrawn());
+        writer.WriteNumber("reach", frame.Reach);
+        writer.WriteNumber("fullFillBlocks", grids.FullFillBlocks);
+        writer.WriteNumber("heightBlocksRead", grids.HeightBlocksRead);
+        writer.WriteStartArray("levels");
+        foreach (var grid in grids.Levels)
         {
-            var btdLevel = TerrainLodPatchKey.BtdLevelForNode(level);
-            writer.WriteStartObject(level.ToString(CultureInfo.InvariantCulture));
-            writer.WriteNumber("btdLevel", btdLevel);
-            writer.WriteNumber("spacing", 32 << btdLevel);
-            writer.WriteNumber("selectedNodes", ring.Selection.CountAt(level));
-            writer.WriteNumber("patches", plan.PatchCountAt(btdLevel));
-            writer.WriteNumber("ringCells", ring.RingCellsAt(btdLevel));
-            writer.WriteNumber("foldedCells", ring.FoldedCellsAt(btdLevel));
-            WriteNumberOrNull(writer, "texturesMedian", ring.TexturesMedian(btdLevel));
-            WriteNumberOrNull(writer, "texturesMax", ring.TexturesMax(btdLevel));
-            writer.WriteNumber("patchesOver16", ring.PatchesOverSixteen(btdLevel));
+            var level = grid.Level;
+            writer.WriteStartObject();
+            writer.WriteNumber("level", level);
+            writer.WriteNumber("centerX", frame.Center(level, x));
+            writer.WriteNumber("centerY", frame.Center(level, y));
+            writer.WriteNumber("centerWorldX", frame.CenterWorld(level, x));
+            writer.WriteNumber("centerWorldY", frame.CenterWorld(level, y));
+            var cellsX = frame.WindowWorld(level, x);
+            var cellsY = frame.WindowWorld(level, y);
+            writer.WriteStartObject("windowCells");
+            writer.WriteNumber("startX", Cells(cellsX.Start));
+            writer.WriteNumber("endX", Cells(cellsX.End));
+            writer.WriteNumber("startY", Cells(cellsY.Start));
+            writer.WriteNumber("endY", Cells(cellsY.End));
+            writer.WriteEndObject();
+            var samplesX = frame.WindowSamples(level, x);
+            var samplesY = frame.WindowSamples(level, y);
+            writer.WriteStartObject("sampleRect");
+            writer.WriteNumber("minX", samplesX.Start);
+            writer.WriteNumber("maxX", samplesX.Last);
+            writer.WriteNumber("minY", samplesY.Start);
+            writer.WriteNumber("maxY", samplesY.Last);
+            writer.WriteEndObject();
+            writer.WriteNumber("texelOriginX", frame.TexelOrigin(level, x));
+            writer.WriteNumber("texelOriginY", frame.TexelOrigin(level, y));
+            var edges = frame.DrawnEdgesFromCamera(level);
+            writer.WriteStartObject("drawnEdges");
+            writer.WriteNumber("plusX", edges.PlusX);
+            writer.WriteNumber("minusX", edges.MinusX);
+            writer.WriteNumber("plusY", edges.PlusY);
+            writer.WriteNumber("minusY", edges.MinusY);
+            writer.WriteEndObject();
+            writer.WriteNumber("patchesDrawn", grid.Census.Drawn);
+            writer.WriteNumber("whollyPastFile", grid.Census.WhollyPast);
+            writer.WriteNumber("partlyPastFile", grid.Census.Partly);
+            var reach = frame.ReachPastFileCells(level);
+            writer.WriteStartObject("reachPastFileCells");
+            writer.WriteNumber("east", reach.PlusX);
+            writer.WriteNumber("west", reach.MinusX);
+            writer.WriteNumber("north", reach.PlusY);
+            writer.WriteNumber("south", reach.MinusY);
+            writer.WriteEndObject();
+            writer.WriteNumber("fullFillBlocks", grid.Fill.Total);
+            writer.WriteNumber("heightBlocks", grid.Fill.HeightBlocks);
+            writer.WriteNumber("colorBlocks", grid.Fill.ColorBlocks);
+            writer.WriteNumber("groundCoverBlocks", grid.Fill.GroundCoverBlocks);
+            writer.WriteNumber("heightBlocksRead", grid.Read.BlocksRead);
+            writer.WriteNumber("failedBlocks", grid.Read.FailedBlockCount);
             writer.WriteEndObject();
         }
 
+        writer.WriteEndArray();
         writer.WriteEndObject();
-        writer.WriteEndObject();
-    }
-
-    private static void WriteNumberOrNull(Utf8JsonWriter writer, string name, int? value)
-    {
-        if (value is { } number)
-        {
-            writer.WriteNumber(name, number);
-        }
-        else
-        {
-            writer.WriteNull(name);
-        }
     }
 
     private static void WriteKey(Utf8JsonWriter writer, ObjectLodBlockKey key)
@@ -675,148 +730,166 @@ internal static class WorldLodCommand
     }
 
     /// <summary>
-    ///     The distant terrain ring of one camera, read from the terrain file alone (--terrain, FO76-TERRLOD 4.10): the
-    ///     selection (<see cref="TerrainLodSelection" />, T1: Fallout 4 1.10.155's terrain split, Read-FO4, Inferred for
-    ///     Fallout 76), the plan (<see cref="TerrainLodRingPlan" />, T3, T5, T6, T7) with every admitted BTD cell taken as
-    ///     full resolution, the draws with every such cell folded (the corner runs of revision 2a included), and the
-    ///     land textures each drawn patch names (<see cref="TerrainLodPatch.NamedTextureCount" />, built through
-    ///     <see cref="TerrainLodPatchBuilder" />), in the order of the plan's patches.
+    ///     Fallout 76's five terrain grids at the center of one cell, from the loose terrain file and the world's
+    ///     <c>.lod</c> grid (--terrain; FO76-CLIPMAP-DRAW design r2 9.1): the frame
+    ///     (<see cref="TerrainClipmapFrame" />, the game's snap, windows, rings and level-4 clamp, Read) in the game's
+    ///     no-camera state, and per drawn grid its patches against the file, the blocks a full fill reads and one read
+    ///     of its whole window through <see cref="BtdFile.ReadLevelWindow" />, which never throws for a bad block but
+    ///     counts it (the command refuses then).
     /// </summary>
-    internal sealed record TerrainRing(
+    /// <param name="BtdPath">The loose terrain file.</param>
+    /// <param name="MinHeight">The file's lowest height (raw 0, also the height past the file).</param>
+    /// <param name="MaxHeight">The file's highest height.</param>
+    /// <param name="CellX">The camera cell X.</param>
+    /// <param name="CellY">The camera cell Y.</param>
+    /// <param name="Frame">The grids at the cell's center.</param>
+    /// <param name="Levels">The drawn grids, finest first.</param>
+    internal sealed record TerrainGrids(
         string BtdPath,
-        TerrainLodExtent Extent,
         float MinHeight,
         float MaxHeight,
-        int LandTextures,
-        int GroundCovers,
         int CellX,
         int CellY,
-        Vector2 Camera,
-        int RadiusCells,
-        ObjectLodDistanceSettings Distances,
-        TerrainLodSelectionResult Selection,
-        TerrainLodRingPlan Plan,
-        int Draws,
-        IReadOnlyList<int> NamedTextures)
+        TerrainClipmapFrame Frame,
+        IReadOnlyList<TerrainGridLevel> Levels)
     {
+        /// <summary>A stored block's side in its level's texels, as a shift (128).</summary>
+        private const int BlockTexelShift = 7;
+
+        /// <summary>The blocks a full fill of every grid reads (Appalachia: 655 at cells (0, 0), (-30, 20)).</summary>
+        public int FullFillBlocks => Levels.Sum(grid => grid.Fill.Total);
+
+        /// <summary>The height blocks the five window reads inflated.</summary>
+        public int HeightBlocksRead => Levels.Sum(grid => grid.Read.BlocksRead);
+
+        /// <summary>The blocks that failed to decode, over every grid.</summary>
+        public int FailedBlocks => Levels.Sum(grid => grid.Read.FailedBlockCount);
+
         /// <summary>
-        ///     Reads the ring. Refuses (InvalidDataException) a Starfield-style terrain file (T9: the ring is Fallout 76's)
-        ///     and a <c>.lod</c> grid with a level the block-size map T2 cannot draw (above L32: a BTD stores levels 0 to
-        ///     4).
+        ///     Reads the grids. Refuses (InvalidDataException) a Starfield-style terrain file: the grids are Fallout
+        ///     76's, and Starfield's terrain program is not read. The layout refuses (ArgumentOutOfRangeException) a
+        ///     <c>.lod</c> fifth field that is not a power of two up to 512 and a resolution that is not a multiple of
+        ///     128.
         /// </summary>
         /// <param name="btdPath">The loose terrain file.</param>
-        /// <param name="settings">The world's <c>.lod</c> grid.</param>
-        /// <param name="cellX">The camera cell X, reported with the ring.</param>
+        /// <param name="settings">The world's <c>.lod</c> grid (south-west cell and fifth field).</param>
+        /// <param name="cellX">The camera cell X.</param>
         /// <param name="cellY">The camera cell Y.</param>
-        /// <param name="camera">
-        ///     The camera point: the command passes the one value its object selection uses, the cell's center
-        ///     (<see cref="CellCenter" />).
-        /// </param>
-        /// <param name="radiusCells">The near terrain's render distance in cells.</param>
-        /// <param name="token">Cancels between patch builds.</param>
-        /// <returns>The ring.</returns>
-        internal static TerrainRing Read(string btdPath, ObjectLodSettings settings, int cellX, int cellY,
-            Vector2 camera, int radiusCells, CancellationToken token)
+        /// <param name="token">Cancels between window reads.</param>
+        /// <returns>The grids, with every window's read result (failures counted, never thrown).</returns>
+        internal static TerrainGrids Read(string btdPath, ObjectLodSettings settings, int cellX, int cellY,
+            CancellationToken token)
         {
-            foreach (var level in Levels(settings))
-            {
-                try
-                {
-                    _ = TerrainLodPatchKey.BtdLevelForNode(level);
-                }
-                catch (ArgumentOutOfRangeException failure)
-                {
-                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                        $"the .lod grid's levels {settings.MinLevel} to {settings.MaxLevel} include L{level}, which the block-size map T2 (BTD level log2(L) - 1, Inferred) cannot draw: a BTD stores levels 0 to {TerrainLodPatchKey.CoarsestBtdLevel}"),
-                        failure);
-                }
-            }
-
             using var btd = new BtdFile(btdPath);
             if (btd.IsStarfield)
             {
                 throw new InvalidDataException(btdPath +
-                                               " is a Starfield-style terrain file; the terrain ring is planned for Fallout 76 terrain files only (T9)");
+                                               " is a Starfield-style terrain file; the terrain grids are read for " +
+                                               "Fallout 76 only");
             }
 
-            var extent = TerrainLodExtent.FromBtd(btd);
-            var distances = ObjectLodDistanceSettings.Default;
-            var selection = TerrainLodSelection.Select(settings, extent, camera, distances, CellSize);
-            var plan = TerrainLodRingPlan.Build(selection, extent, camera, radiusCells * CellSize, static (_, _) => true,
-                CellSize);
-            var draws = plan.CountRuns(plan.IsCovered);
-            var named = new List<int>(plan.Patches.Count);
-            foreach (var patch in plan.Patches)
+            var layout = new TerrainClipmapLayout(settings, btd.SampleResolutionX, btd.SampleResolutionY);
+            var frame = TerrainClipmapFrame.AtCellCenter(layout, cellX, cellY);
+            var side = Math.Max(frame.Level0Width, TerrainClipmapLayout.WindowTexels);
+            var heights = new ushort[side * side];
+            var levels = new List<TerrainGridLevel>(frame.DrawnLevels.Count);
+            foreach (var level in frame.DrawnLevels)
             {
                 token.ThrowIfCancellationRequested();
-                named.Add(TerrainLodPatchBuilder.Build(btd, patch.Key, CellSize, token).NamedTextureCount);
+                var texels = frame.WindowTexels(level);
+                var read = btd.ReadLevelWindow(level, frame.TexelOrigin(level, TerrainClipmapAxis.X),
+                    frame.TexelOrigin(level, TerrainClipmapAxis.Y), texels, texels, heights, null);
+                levels.Add(new TerrainGridLevel(level, frame.Census(level), FullFill(frame, level), read));
             }
 
-            return new TerrainRing(btdPath, extent, btd.MinHeight, btd.MaxHeight, btd.LandTextureCount,
-                btd.GroundCoverCount, cellX, cellY, camera, radiusCells, distances, selection, plan, draws, named);
-        }
-
-        /// <summary>The ring cells of the drawn patches of one BTD level.</summary>
-        /// <param name="btdLevel">A BTD level (1 to 4).</param>
-        /// <returns>The count.</returns>
-        public int RingCellsAt(int btdLevel)
-        {
-            return Plan.Patches.Where(patch => patch.Key.BtdLevel == btdLevel).Sum(patch => patch.RingCellCount);
-        }
-
-        /// <summary>The covered (folded) cells of the drawn patches of one BTD level.</summary>
-        /// <param name="btdLevel">A BTD level (1 to 4).</param>
-        /// <returns>The count.</returns>
-        public int FoldedCellsAt(int btdLevel)
-        {
-            return Plan.Patches.Where(patch => patch.Key.BtdLevel == btdLevel).Sum(patch => patch.CoveredCellCount);
+            return new TerrainGrids(btdPath, btd.MinHeight, btd.MaxHeight, cellX, cellY, frame, levels);
         }
 
         /// <summary>
-        ///     The median of the textures a drawn patch of one level names: the sorted counts' element n / 2 (the upper
-        ///     median, as the design's band.py takes it), or null when the level draws no patch.
+        ///     The blocks the game reads to fill one grid's whole window (design r2 2.2, round one's survey
+        ///     <c>s1_clipmap_numbers.py</c>, <c>refill</c>): for each stored level l from 3 down to the grid's level,
+        ///     the level-l blocks (128 x 128 level-l texels) the window touches inside the file, [0, res) on each axis,
+        ///     once as height and land texture; again as color when the grid is level 2 or coarser and l is 2 or 3; and
+        ///     the level-0 blocks again as ground cover for grid 0 (CLIPMAP row 1, Read). Level 4 reads the base
+        ///     arrays only: 0. Appalachia: 655 at the centers of cells (0, 0) and (-30, 20).
         /// </summary>
-        /// <param name="btdLevel">A BTD level (1 to 4).</param>
-        /// <returns>The median, or null.</returns>
-        public int? TexturesMedian(int btdLevel)
+        /// <param name="frame">The grids.</param>
+        /// <param name="level">A drawn level, 0 to 4.</param>
+        /// <returns>The block counts by kind.</returns>
+        internal static TerrainGridFill FullFill(TerrainClipmapFrame frame, int level)
         {
-            var counts = CountsAt(btdLevel);
-            counts.Sort();
-            return counts.Count == 0 ? null : counts[counts.Count / 2];
-        }
-
-        /// <summary>The most textures a drawn patch of one level names, or null when the level draws no patch.</summary>
-        /// <param name="btdLevel">A BTD level (1 to 4).</param>
-        /// <returns>The maximum, or null.</returns>
-        public int? TexturesMax(int btdLevel)
-        {
-            var counts = CountsAt(btdLevel);
-            return counts.Count == 0 ? null : counts.Max();
-        }
-
-        /// <summary>
-        ///     The drawn patches of one level that name more textures than the near terrain's 16 slots
-        ///     (<see cref="CellTerrainTextureSet.MaxSlots" />), whose lightest the projection drops (SA-5).
-        /// </summary>
-        /// <param name="btdLevel">A BTD level (1 to 4).</param>
-        /// <returns>The count.</returns>
-        public int PatchesOverSixteen(int btdLevel)
-        {
-            return CountsAt(btdLevel).Count(count => count > CellTerrainTextureSet.MaxSlots);
-        }
-
-        private List<int> CountsAt(int btdLevel)
-        {
-            var counts = new List<int>();
-            for (var i = 0; i < Plan.Patches.Count; i++)
+            ArgumentNullException.ThrowIfNull(frame);
+            var height = 0;
+            var color = 0;
+            var groundCover = 0;
+            for (var stored = TerrainClipmapLayout.CoarsestLevel - 1; stored >= level; stored--)
             {
-                if (Plan.Patches[i].Key.BtdLevel == btdLevel)
+                var blocks = BlocksTouched(frame, level, stored, TerrainClipmapAxis.X) *
+                             BlocksTouched(frame, level, stored, TerrainClipmapAxis.Y);
+                height += blocks;
+                if (level >= 2 && stored >= 2)
                 {
-                    counts.Add(NamedTextures[i]);
+                    color += blocks;
+                }
+
+                if (level == 0 && stored == 0)
+                {
+                    groundCover += blocks;
                 }
             }
 
-            return counts;
+            return new TerrainGridFill(height, color, groundCover);
+        }
+
+        /// <summary>
+        ///     The text of a failed read: the file, each grid level with its failed block count, and the first
+        ///     failure's block and message.
+        /// </summary>
+        /// <returns>One line.</returns>
+        public string FailureText()
+        {
+            var failed = Levels.Where(grid => grid.Read.FailedBlockCount > 0).ToList();
+            var counts = string.Join(", ", failed.Select(grid => string.Create(CultureInfo.InvariantCulture,
+                $"grid level {grid.Level}: {grid.Read.FailedBlockCount} failed")));
+            var first = failed.Count == 0 ? null : failed[0].Read.FirstFailureMessage;
+            return BtdPath + ": terrain blocks that fail to decode, " + counts + "; first: " + first +
+                   "; the grids are not printed";
+        }
+
+        /// <summary>
+        ///     The level-<paramref name="stored" /> blocks a grid's window touches inside the file on one axis. The
+        ///     window starts on a multiple of 16 file samples (the layout's resolution rule), so its first level-l
+        ///     texel (l at most 3) is exact.
+        /// </summary>
+        private static int BlocksTouched(TerrainClipmapFrame frame, int level, int stored, TerrainClipmapAxis axis)
+        {
+            var window = frame.WindowSamples(level, axis);
+            var first = Math.Max(window.Start, 0);
+            var end = Math.Min(window.End, frame.Layout.SampleResolution(axis));
+            if (first >= end)
+            {
+                return 0;
+            }
+
+            return ((end - 1) >> stored >> BlockTexelShift) - (first >> stored >> BlockTexelShift) + 1;
         }
     }
+
+    /// <summary>The blocks a grid's full fill reads, by kind (<see cref="TerrainGrids.FullFill" />).</summary>
+    /// <param name="HeightBlocks">Height and land-texture blocks (the blocks the reader inflates).</param>
+    /// <param name="ColorBlocks">Color blocks (grids 2 to 4, stored levels 2 and 3).</param>
+    /// <param name="GroundCoverBlocks">Ground-cover blocks (grid 0, stored level 0).</param>
+    internal readonly record struct TerrainGridFill(int HeightBlocks, int ColorBlocks, int GroundCoverBlocks)
+    {
+        /// <summary>All three kinds.</summary>
+        public int Total => HeightBlocks + ColorBlocks + GroundCoverBlocks;
+    }
+
+    /// <summary>One drawn grid: its patches against the file, its full fill and what the reader read.</summary>
+    /// <param name="Level">The grid level, 0 to 4.</param>
+    /// <param name="Census">The drawn patches and those wholly and partly past the file (no camera).</param>
+    /// <param name="Fill">The blocks a full fill reads.</param>
+    /// <param name="Read">The window read once through <see cref="BtdFile.ReadLevelWindow" />.</param>
+    internal sealed record TerrainGridLevel(int Level, TerrainClipmapPatchCensus Census, TerrainGridFill Fill,
+        BtdWindowReadResult Read);
 }

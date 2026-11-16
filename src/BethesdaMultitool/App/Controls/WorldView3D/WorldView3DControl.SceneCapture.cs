@@ -92,28 +92,32 @@ public sealed partial class WorldView3DControl
         // Disabled layers MUST contribute null: their renderers retain LastStats from the last frame
         // they drew, and waiting on those stale counters can deadlock a capture of the remaining
         // layers. Terrain was previously omitted entirely; references were previously passed even
-        // while the Meshes parent was off. The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13) joins
-        // under the same rule: its stats only while terrain is shown and the last live frame drew it
-        // (null for every other game, whose lane field is null, and after a projection-mode frame).
+        // while the Meshes parent was off. The Fallout 76 ground grids (FO76-CLIPMAP-DRAW addendum B9) join under
+        // the same rule: their stats only while terrain is shown and the last live frame drew them, with the pending
+        // levels taken for this camera; in such a frame the near terrain did not run, so its stats go null (A1).
         StreamingQuiescence.IsQuiesced(
             _showReferences ? _references?.LastStats : null,
-            terrain: _showTerrain ? _terrain?.LastStats : null,
+            terrain: Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.NearGateStats(
+                _showTerrain, _terrainClipmapLiveFrameDrawn, _terrain?.LastStats),
             strict: true,
-            terrainLod: Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(
-                _showTerrain, _terrainLodLiveFrameDrawn, _terrainLod?.LastStats));
+            terrainClipmap: Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.GateStats(
+                _showTerrain, _terrainClipmapLiveFrameDrawn,
+                _terrainClipmap?.StatsFor(new Vector2(_camera.Position.X, _camera.Position.Y))));
 
     /// <summary>
     ///     This frame's demand-set census for the capture completion gate (see
     ///     <see cref="CaptureSceneCensus" /> — completion is a FIXPOINT over consecutive censuses,
-    ///     not a single quiescence sample). Disabled layers contribute nothing; the distant terrain
-    ///     lane's pending patches count under the quiescence rule above.
+    ///     not a single quiescence sample). Disabled layers contribute nothing; the Fallout 76 ground
+    ///     grids' stats join under the quiescence rule above (the near stats null in their frames).
     /// </summary>
     internal CaptureSceneCensus Profiler_CaptureSceneCensus =>
         CaptureSceneCensus.From(
             _showReferences ? _references?.LastStats : null,
-            _showTerrain ? _terrain?.LastStats : null,
-            Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(
-                _showTerrain, _terrainLodLiveFrameDrawn, _terrainLod?.LastStats));
+            Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.NearGateStats(
+                _showTerrain, _terrainClipmapLiveFrameDrawn, _terrain?.LastStats),
+            Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.GateStats(
+                _showTerrain, _terrainClipmapLiveFrameDrawn,
+                _terrainClipmap?.StatsFor(new Vector2(_camera.Position.X, _camera.Position.Y))));
 
     /// <summary>
     ///     EditorID of the worldspace picker entry at <paramref name="selectionIndex" /> ("(unlinked
@@ -543,18 +547,18 @@ public sealed partial class WorldView3DControl
         var aspect = w / (float)h;
         _camera.FarPlane = captureInputs.RenderDistance * 2f + MathF.Abs(captureInputs.CameraPosition.Z)
                                                       + 2f * captureInputs.CellSize;
-        // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13): the capture draws the drawn set the last live frame
-        // planned and uploaded, with the far plane over its reach (T7), so it shows what the live view shows. It does
-        // not update the lane itself: no command list is open here, where the projection needs the reach, and the
-        // capture gate has already waited for the lane's pending patches. False for every other game (no lane) and
-        // after a projection-mode live frame (a stale drawn set).
-        var captureTerrainLodDrawn = Core.WorldData.TerrainLod.TerrainLodViewPolicy.CaptureDrawsLane(
-            captureInputs.ShowTerrain, _terrain is not null, _terrainLod?.IsLoaded == true, _terrainLodLiveFrameDrawn);
-        if (captureTerrainLodDrawn)
+        // The Fallout 76 ground grids (FO76-CLIPMAP-DRAW design 4.1): the capture draws the set and textures the last
+        // live frame left, with the far plane over their reach for the capture's own camera, so it shows what the live
+        // view shows. It never refills them: no command list is open here, and the capture gate has already waited for
+        // the levels pending at this camera. False for every other game (no grids) and after a projection-mode frame.
+        var captureClipmapDrawn = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.CaptureDrawsClipmap(
+            captureInputs.ShowTerrain, _terrainClipmap?.IsLoaded == true, _terrainClipmapLiveFrameDrawn);
+        if (captureClipmapDrawn)
         {
-            _camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(
+            _camera.FarPlane = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.PerspectiveFarPlane(
                 captureInputs.RenderDistance, captureInputs.CameraPosition.Z, captureInputs.CellSize,
-                _terrainLod!.Reach);
+                _terrainClipmap!.ReachFor(
+                    new Vector2(captureInputs.CameraPosition.X, captureInputs.CameraPosition.Y)));
         }
 
         var proj = _camera.GetProjectionMatrix(aspect);
@@ -861,15 +865,18 @@ public sealed partial class WorldView3DControl
                                                        target, captureInputs.World);
                 }
 
-                // As the live frame (FO76-TERRLOD 4.13): the near terrain's exit-margin predicate only when the capture
-                // draws the distant terrain, which then draws after the near color render has uploaded its cells.
+                // As the live frame (FO76-CLIPMAP-DRAW design 4.1, R2-30): the grids stand in for the near terrain when
+                // the capture draws them, cut with the capture's own camera, aspect and far plane into its own list.
                 if (captureTerrainEnabled)
                 {
-                    _terrain!.Render(viewProj, cylinder, captureRenderOrigin,
-                        captureTerrainLodDrawn ? _terrainLod!.DrawsCell : null);
-                    if (captureTerrainLodDrawn)
+                    if (captureClipmapDrawn)
                     {
-                        _terrainLod!.Render(viewProj, captureRenderOrigin, _terrain!.IsCellResident);
+                        _terrainClipmap!.RenderCapture(viewProj, captureRenderOrigin, _camera, aspect,
+                            _camera.FarPlane, profilerCapture: true);
+                    }
+                    else
+                    {
+                        _terrain!.Render(viewProj, cylinder, captureRenderOrigin);
                     }
                 }
 
@@ -920,7 +927,13 @@ public sealed partial class WorldView3DControl
                         RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, captureInputs.World,
                             animationTimeSeconds: animationTimeSeconds,
                             skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
-                        if (captureTerrainEnabled)
+                        if (captureTerrainEnabled && captureClipmapDrawn)
+                        {
+                            _terrainClipmap!.RenderMirror(captureMirrorViewProj, captureRenderOrigin, _camera,
+                                captureMirrorPlaneHeight,
+                                captureMirrorTarget.Width / (float)captureMirrorTarget.Height, _camera.FarPlane);
+                        }
+                        else if (captureTerrainEnabled)
                         {
                             _terrain!.RenderMirror(captureMirrorViewProj, cylinder);
                         }
@@ -1201,7 +1214,8 @@ public sealed partial class WorldView3DControl
                     RecordSunShadowPass(cmd, captureRenderOrigin, captureInputs.CameraPosition,
                         forceCurrentLadder: forceCurrentShadowLadder,
                         captureArmedSunDirection: captureArmedSunDirection,
-                        diagnosticDefer: isPrime && primeAttempts == 1 && deferFirstPrime);
+                        diagnosticDefer: isPrime && primeAttempts == 1 && deferFirstPrime,
+                        clipmapDrawn: captureTerrainEnabled && captureClipmapDrawn);
                     // Submitted work is not sampled-map identity. The post-prime fingerprint and
                     // real-color binding events below identify the generation the saved image used.
                     Log.Info(
@@ -1333,7 +1347,9 @@ public sealed partial class WorldView3DControl
 
         var captureReferenceStats = captureReferencesEnabled ? _references!.LastStats : null;
         var captureWaterStats = captureWaterEnabled ? _water!.LastStats : null;
-        var captureTerrainStats = captureTerrainEnabled ? _terrain!.LastStats : null;
+        // A capture that draws the ground grids reports their stats, never the near terrain's (review K25-5).
+        var captureGroundStats = captureClipmapDrawn ? _terrainClipmap!.LastStats : _terrain?.LastStats;
+        var captureTerrainStats = captureTerrainEnabled ? captureGroundStats : null;
 
         // This compact event is deliberately emitted as soon as the offscreen command lists have
         // been submitted.  The much larger capture-state payload below describes visual parity,

@@ -126,8 +126,8 @@ internal static class ViewerDetailResolver
     ///     checked in that order.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     A View row's value is not one its row takes (<see cref="DetailRowSpec" />), checked after the preset and for
-    ///     every view.
+    ///     A View row's or Ground detail's value is not one its row takes (<see cref="DetailRowSpec" />), checked after
+    ///     the preset and for every view.
     /// </exception>
     internal static ResolvedViewerDetail Resolve(
         ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment,
@@ -165,6 +165,12 @@ internal static class ViewerDetailResolver
                 NotAcceptedMessage(ViewerDetailPresets.LodDistanceRow, input.LodDistance), nameof(settings));
         }
 
+        if (!DetailRowSpec.GroundDetail.Accepts(input.GroundDetail))
+        {
+            throw new ArgumentException(
+                NotAcceptedMessage(ViewerDetailPresets.GroundDetailRow, input.GroundDetail), nameof(settings));
+        }
+
         var viewRowsApply = ViewRowsApply(game, view);
 
         return new ResolvedViewerDetail
@@ -187,8 +193,26 @@ internal static class ViewerDetailResolver
                 (PresetLayer(preset.LodDistance), DetailSource.Default)),
             CellLods = Layer(viewRowsApply && GameDetailValues.DrawsGameFarModels(game), false, faithful.CellLods,
                 (ChangedLayer(input.CellLods, preset.CellLods), DetailSource.Saved),
-                (PresetLayer(preset.CellLods), DetailSource.Default))
+                (PresetLayer(preset.CellLods), DetailSource.Default)),
+            // Ground detail's GameRead: the game's level-0 width of 1,024 texels is Read (FO76-CLIPMAP-DRAW r2 2.1).
+            GroundDetail = Layer(GroundDetailApplies(game, view), true, faithful.GroundDetail,
+                (ChangedLayer(input.GroundDetail, preset.GroundDetail), DetailSource.Saved),
+                (PresetLayer(preset.GroundDetail), DetailSource.Default))
         };
+    }
+
+    /// <summary>
+    ///     Whether Ground detail applies (FO76-CLIPMAP-DRAW r2 7.2): Fallout 76 alone, under
+    ///     <see cref="DetailView.Perspective" />. Fallout 76's ground is drawn by the game's five grids only in a
+    ///     perspective frame; projection modes, the 3D export, the 2D map and the command-line captures keep the near
+    ///     ground (design D11).
+    /// </summary>
+    /// <param name="game">The game.</param>
+    /// <param name="view">The kind of frame.</param>
+    /// <returns>True for a perspective frame of Fallout 76.</returns>
+    internal static bool GroundDetailApplies(BethesdaGame game, DetailView view)
+    {
+        return view == DetailView.Perspective && game == BethesdaGame.Fallout76;
     }
 
     /// <summary>

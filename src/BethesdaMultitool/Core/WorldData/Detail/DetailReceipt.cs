@@ -32,6 +32,11 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         boolean. A row that does not apply (an unnamed or orthographic view, a game outside Morrowind to
 ///         Starfield, and Cell LODs in every game today) prints Faithful's value with <c>applies=false</c>.
 ///     </para>
+///     <para>
+///         Then Ground detail (FO76-CLIPMAP-DRAW r2 7.2), a row as the distance rows: <c>detail.groundDetail</c>,
+///         its value <c>game</c> or the cells (<c>8</c> to <c>64</c>). It applies to Fallout 76 under a perspective
+///         view only, so the command line's orthographic captures print <c>game</c> with <c>applies=false</c>.
+///     </para>
 /// </summary>
 internal static class DetailReceipt
 {
@@ -65,18 +70,24 @@ internal static class DetailReceipt
     /// <summary>The Cell LODs row.</summary>
     internal const string CellLodsField = "detail.cellLods";
 
+    /// <summary>
+    ///     The Ground detail row (Fallout 76; FO76-CLIPMAP-DRAW r2 7.2): its value is the chosen word, <c>game</c> or
+    ///     the cells (<c>64</c>), never texels.
+    /// </summary>
+    internal const string GroundDetailField = "detail.groundDetail";
+
     /// <summary>The field names in the order <see cref="Fields" /> writes them.</summary>
     internal static IReadOnlyList<string> FieldNames { get; } =
     [
         ModeField, PresetField, ChangedRowsField, MergedModelsField, RenderDistanceUnitsField, DecodedCacheBytesField,
-        UploadRingBytesField, DrawDistanceField, LodDistanceField, CellLodsField
+        UploadRingBytesField, DrawDistanceField, LodDistanceField, CellLodsField, GroundDetailField
     ];
 
     /// <summary>
     ///     The receipt's fields in order. Values: a string for the mode and the preset, a string array for the changed
     ///     rows, per row a dictionary with <c>value</c>, <c>source</c>, <c>applies</c> and <c>gameRead</c> in that
-    ///     order, then the host's three values as given (null where it has none), then the three View rows as
-    ///     dictionaries of the same four keys, whose distance values are strings
+    ///     order, then the host's three values as given (null where it has none), then the three View rows and Ground
+    ///     detail as dictionaries of the same four keys, whose distance and Ground detail values are strings
     ///     (<see cref="DetailValueWords.Text" />). Every value is a type the window's trace writer takes (string, bool,
     ///     a number, a string array, a dictionary of those). The window capture serializes them as they are.
     /// </summary>
@@ -101,7 +112,8 @@ internal static class DetailReceipt
             new KeyValuePair<string, object?>(UploadRingBytesField, uploadRingBytes),
             new KeyValuePair<string, object?>(DrawDistanceField, ValueRow(resolved.DrawDistance)),
             new KeyValuePair<string, object?>(LodDistanceField, ValueRow(resolved.LodDistance)),
-            new KeyValuePair<string, object?>(CellLodsField, Row(resolved.CellLods))
+            new KeyValuePair<string, object?>(CellLodsField, Row(resolved.CellLods)),
+            new KeyValuePair<string, object?>(GroundDetailField, ValueRow(resolved.GroundDetail))
         ];
     }
 

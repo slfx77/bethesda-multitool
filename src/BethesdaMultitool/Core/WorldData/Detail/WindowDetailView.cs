@@ -61,9 +61,10 @@ internal static class WindowDetailView
     }
 
     /// <summary>
-    ///     True when Draw distance, LOD distance or Cell LODs differs between the two, in value or in Applies. Merged
-    ///     models is not compared: it is the pipeline's, changed only by a rebuild. A row's source alone is not a
-    ///     difference: the same value from a preset or from a changed row draws the same.
+    ///     True when Draw distance, LOD distance, Cell LODs or Ground detail (FO76-CLIPMAP-DRAW addendum C2) differs
+    ///     between the two, in value or in Applies. Merged models is not compared: it is the pipeline's, changed only
+    ///     by a rebuild. A row's source alone is not a difference: the same value from a preset or from a changed row
+    ///     draws the same.
     /// </summary>
     /// <param name="applied">The resolve the view last applied.</param>
     /// <param name="resolved">A newer resolve of the same world.</param>
@@ -74,7 +75,8 @@ internal static class WindowDetailView
         ArgumentNullException.ThrowIfNull(resolved);
         return RowDiffers(applied.DrawDistance, resolved.DrawDistance) ||
                RowDiffers(applied.LodDistance, resolved.LodDistance) ||
-               RowDiffers(applied.CellLods, resolved.CellLods);
+               RowDiffers(applied.CellLods, resolved.CellLods) ||
+               RowDiffers(applied.GroundDetail, resolved.GroundDetail);
     }
 
     /// <summary>

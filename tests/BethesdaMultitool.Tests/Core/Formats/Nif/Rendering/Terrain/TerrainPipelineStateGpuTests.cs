@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Tests.Helpers;
@@ -151,5 +152,34 @@ public sealed class TerrainPipelineStateGpuTests
         };
 
         Assert.ThrowsAny<Exception>(() => device.Device.CreateGraphicsPipelineState(description));
+    }
+
+    [Fact]
+    public void The_terrain_grid_family_builds_its_color_mirror_and_shadow_pipelines_with_no_input_layout()
+    {
+        // The Fallout 76 terrain grids (FO76-CLIPMAP-DRAW K2) read every vertex from SV_VertexID, the instance list at
+        // t8 (root slot 5, vertex-visible), the per-draw block at b1 and the bindless table; the driver cross-checks
+        // those bindings against the world root here. Near miss: a grid program that declares an input element, or a
+        // register the root signature does not give it (t8 outside space 0, a b5), which PSO creation refuses.
+        GpuTestGuard.SkipUnlessEnabled();
+
+        using var device = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(device);
+        using var rootSignature = GpuRootSignature12.Create(device);
+        using var family = rootSignature.CreatePipelineResources(TerrainPipelineFactory12.ClipmapPipelineCapacity);
+
+        var (color, mirror) = TerrainPipelineFactory12.BuildClipmapColorPipelineStates(device, family);
+        var shadow = TerrainPipelineFactory12.BuildClipmapShadowPipelineState(family);
+
+        Assert.NotNull(color);
+        Assert.NotNull(mirror);
+        Assert.NotNull(shadow);
+        Assert.NotSame(color, mirror);
+        Assert.True(family.TryGetPipeline(TerrainPipelineFactory12.ClipmapColorPipelineSlot, out var colorSlot));
+        Assert.Same(color, colorSlot);
+        Assert.True(family.TryGetPipeline(TerrainPipelineFactory12.ClipmapMirrorPipelineSlot, out var mirrorSlot));
+        Assert.Same(mirror, mirrorSlot);
+        Assert.True(family.TryGetPipeline(TerrainPipelineFactory12.ClipmapShadowPipelineSlot, out var shadowSlot));
+        Assert.Same(shadow, shadowSlot);
     }
 }

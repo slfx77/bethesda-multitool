@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
+using BethesdaMultitool.Tests.Core.WorldData.TerrainClipmap;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.WorldData;
@@ -253,69 +255,155 @@ public sealed class CaptureSceneCensusTests
     }
 
     [Fact]
-    public void TerrainLodPendingPatches_AreDirty_Named_AndChangeTheCensus()
+    public void TerrainClipmapPendingLevels_AreDirty_Named_AndChangeTheCensus()
     {
-        // The Fallout 76 distant terrain lane: a planned patch not yet resident is pending work.
-        var lod = new WorldRenderStats { TerrainLodPatchesPending = 1 };
+        // The Fallout 76 ground grids: a level not yet switched to the camera's targets is pending work.
+        var grids = new WorldRenderStats { TerrainClipmapLevelsPending = 1 };
 
-        var census = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), lod);
+        var census = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), grids);
 
-        Assert.Equal(1, census.TerrainLodPatchesPending);
+        Assert.Equal(1, census.TerrainClipmapLevelsPending);
         Assert.False(census.IsClean);
         Assert.NotEqual(CaptureSceneCensus.From(CleanRefs(), CleanTerrain()), census);
-        Assert.Equal("TerrainLodPatchesPending=1", census.DescribeDirt(census));
+        Assert.Equal("TerrainClipmapLevelsPending=1", census.DescribeDirt(census));
     }
 
     [Fact]
-    public void TerrainLodTruncatedDraws_AreDirty_AndAddToTheTerrainTerm()
+    public void TerrainClipmapTruncatedDraws_AreDirty_AndAddToTheTerrainTerm()
     {
-        // A lane draw skipped for lack of ring space is a missing patch on screen, as a truncated
-        // near draw is a missing cell: it joins TerrainDrawsTruncated. Near miss: the lane's
+        // A grids draw cut short (a full instance list) is missing ground on screen, as a truncated
+        // near draw is a missing cell: it joins TerrainDrawsTruncated. Near miss: the grids'
         // truncation ignored (clean), or replacing the near term instead of adding to it (2, not 3).
         var terrain = CleanTerrain();
         terrain.TerrainDrawsTruncated = 1;
-        var lod = new WorldRenderStats { TerrainDrawsTruncated = 2 };
+        var grids = new WorldRenderStats { TerrainDrawsTruncated = 2 };
 
-        var laneOnly = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), lod);
-        Assert.Equal(2, laneOnly.TerrainDrawsTruncated);
-        Assert.False(laneOnly.IsClean);
-        Assert.Equal("TerrainDrawsTruncated=2", laneOnly.DescribeDirt(laneOnly));
+        var gridsOnly = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), grids);
+        Assert.Equal(2, gridsOnly.TerrainDrawsTruncated);
+        Assert.False(gridsOnly.IsClean);
+        Assert.Equal("TerrainDrawsTruncated=2", gridsOnly.DescribeDirt(gridsOnly));
 
-        Assert.Equal(3, CaptureSceneCensus.From(CleanRefs(), terrain, lod).TerrainDrawsTruncated);
+        Assert.Equal(3, CaptureSceneCensus.From(CleanRefs(), terrain, grids).TerrainDrawsTruncated);
         Assert.Equal(1, CaptureSceneCensus.From(CleanRefs(), terrain, null).TerrainDrawsTruncated);
     }
 
     [Fact]
-    public void TerrainLodPendingPatches_AreNotHiddenByFrameCeilingMaintenance()
+    public void TerrainClipmapPendingLevels_AreNotHiddenByFrameCeilingMaintenance()
     {
         var refs = CleanRefs();
         refs.ReferenceBatchBuildInProgress = true;
         refs.ReferenceBatchBuildTrigger = CaptureSceneCensus.FrameCeilingBatchBuildTriggerCode;
-        var lod = new WorldRenderStats { TerrainLodPatchesPending = 2 };
+        var grids = new WorldRenderStats { TerrainClipmapLevelsPending = 2 };
 
         Assert.True(CaptureSceneCensus.From(refs, CleanTerrain())
             .IsCleanOrFrameCeilingMaintenance(refs.ReferenceBatchBuildTrigger));
-        Assert.False(CaptureSceneCensus.From(refs, CleanTerrain(), lod)
+        Assert.False(CaptureSceneCensus.From(refs, CleanTerrain(), grids)
             .IsCleanOrFrameCeilingMaintenance(refs.ReferenceBatchBuildTrigger));
     }
 
     [Fact]
-    public void DisabledTerrainLodLane_LeavesTheCensusAsBefore()
+    public void DisabledTerrainClipmap_LeavesTheCensusAsBefore()
     {
-        // Near miss of the two tests above: null = the lane did not draw this frame (every other
-        // game, a projection mode, terrain hidden). It must leave the census exactly as before.
+        // Near miss of the tests above: null = the grids did not draw this frame (every other game, a
+        // projection mode, terrain hidden). It must leave the census exactly as before.
         var before = CaptureSceneCensus.From(CleanRefs(), CleanTerrain());
         var disabled = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), null);
 
         Assert.True(disabled.IsClean);
-        Assert.Equal(0, disabled.TerrainLodPatchesPending);
+        Assert.Equal(0, disabled.TerrainClipmapLevelsPending);
         Assert.Equal(before, disabled);
         Assert.Equal(string.Empty, disabled.DescribeDirt(before));
 
-        // The census carries the lane's pending patches only: its uploads gate through
-        // StreamingQuiescence.IsQuiesced, so a lane with nothing pending leaves the census unchanged.
+        // While the near stats are given, the near terrain's uploads stand: the grids' own uploads gate
+        // through StreamingQuiescence.IsQuiesced, so grids with nothing pending leave the census unchanged.
         var uploading = new WorldRenderStats { NewUploads = 3 };
         Assert.Equal(before, CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), uploading));
+    }
+
+    /// <summary>
+    ///     Addendum B9.4: a frame that drew the grids passes null near stats, and the grids' uploads,
+    ///     texture terms and draws stand for the ground's. Near misses: the grids' terms dropped with the
+    ///     near stats (a census clean while land textures upload), and the grids' terms taken although
+    ///     the near terrain ran (the census of every other frame changed).
+    /// </summary>
+    [Fact]
+    public void GridsWithTheNearStatsNull_SupplyTheGroundsTerms()
+    {
+        var grids = new WorldRenderStats
+        {
+            NewUploads = 2,
+            TextureActiveResolves = 3,
+            TexturePendingResolves = 4,
+            TexturePendingUploads = 5,
+            TerrainDraws = 40
+        };
+
+        var census = CaptureSceneCensus.From(CleanRefs(), null, grids);
+
+        Assert.Equal(2, census.TerrainUploads);
+        Assert.Equal(3, census.TerrainTextureActiveResolves);
+        Assert.Equal(4, census.TerrainTextureResolves);
+        Assert.Equal(5, census.TerrainTextureUploads);
+        Assert.Equal(40, census.TerrainDraws);
+        Assert.Equal(
+            "TerrainUploads=2 TerrainTextureActiveResolves=3 TerrainTextureResolves=4 TerrainTextureUploads=5",
+            census.DescribeDirt(census));
+        Assert.Equal(CaptureSceneCensus.From(CleanRefs(), CleanTerrain()),
+            CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), grids));
+    }
+
+    /// <summary>
+    ///     The grids' incomplete demand (from the world load until their first completed update, and while
+    ///     the set asked for is not created) joins the near term, with or without near stats. Near miss: the
+    ///     near term alone (an empty census published while the grids' world is still loading).
+    /// </summary>
+    [Fact]
+    public void GridsIncompleteDemand_JoinsTheNearTerm()
+    {
+        var grids = new WorldRenderStats { TerrainDemandIncomplete = true };
+
+        var gridsOnly = CaptureSceneCensus.From(CleanRefs(), null, grids);
+        Assert.True(gridsOnly.TerrainDemandIncomplete);
+        Assert.Equal("TerrainDemandIncomplete=true", gridsOnly.DescribeDirt(gridsOnly));
+        Assert.False(CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), grids).IsClean);
+    }
+
+    /// <summary>
+    ///     Design 4.1: a camera moved by one cell east of cell (0, 0)'s center ((2,048, 2,048) to (6,144, 2,048))
+    ///     moves level 0 alone (center 4 to 12; levels 1 to 4 stay at 8, 0, -16 and 16), so the census names 1
+    ///     pending level until level 0 switches, then none. Near misses: every level counted (5) or none before
+    ///     the switch (0).
+    /// </summary>
+    [Fact]
+    public void ACameraMovedOneCell_GivesOnePendingLevel_UntilLevel0Switches()
+    {
+        var residency = new TerrainClipmapResidency(TerrainClipmapLayoutTests.Appalachia());
+        Assert.True(residency.Plan(2048.0, 2048.0));
+        CopyEveryBand(residency);
+        Assert.True(residency.TrySwitch());
+
+        var moved = CaptureSceneCensus.From(CleanRefs(), null,
+            new WorldRenderStats { TerrainClipmapLevelsPending = residency.LevelsPendingFor(6144.0, 2048.0) });
+        Assert.Equal(1, moved.TerrainClipmapLevelsPending);
+        Assert.Equal("TerrainClipmapLevelsPending=1", moved.DescribeDirt(moved));
+
+        Assert.True(residency.Plan(6144.0, 2048.0));
+        CopyEveryBand(residency);
+        Assert.True(residency.TrySwitch());
+        var switched = CaptureSceneCensus.From(CleanRefs(), null,
+            new WorldRenderStats { TerrainClipmapLevelsPending = residency.LevelsPendingFor(6144.0, 2048.0) });
+        Assert.Equal(0, switched.TerrainClipmapLevelsPending);
+        Assert.True(switched.IsClean);
+    }
+
+    // Releases every band the residency can serve (unlimited bytes) and records each band's copy.
+    private static void CopyEveryBand(TerrainClipmapResidency residency)
+    {
+        residency.Release(long.MaxValue);
+        while (residency.TryPeekBand(out _))
+        {
+            residency.CompleteBand();
+        }
     }
 
     [Fact]

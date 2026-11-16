@@ -111,9 +111,9 @@ internal static class GameDetailValues
 
     /// <summary>
     ///     Whether the app draws this game's own far models for whole cells (its cell LODs). False for every game in
-    ///     step P3a: Fallout 76's ground grids are not cell LODs, and the November 11 far-land lane
-    ///     (TerrainLodViewPolicy) is not the game's method. Step P7 makes it true for Fallout 76 when its far objects
-    ///     are drawn.
+    ///     step P3a: Fallout 76's ground grids are not cell LODs, and the November 11 far-land lane (replaced by the
+    ///     ground grids) was not the game's method. Step P7 makes it true for Fallout 76 when its far objects are
+    ///     drawn.
     /// </summary>
     /// <param name="game">The game (read from step P7 on).</param>
     /// <returns>False.</returns>

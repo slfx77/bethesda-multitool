@@ -233,10 +233,20 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         {
             DrawDistance = DetailValue.Of(40f),
             LodDistance = DetailValue.Never,
-            CellLods = false
+            CellLods = false,
+            GroundDetail = DetailValue.Of(64f)
         };
         foreach (var mode in _everyDetailMode)
         {
+            // Ground detail applies to Fallout 76 perspective frames only: the orthographic capture of Fallout 76
+            // keeps the game's width under every mode, Quality's 64 cells and the saved 64 cells included.
+            var fallout76 = WorldTerrainNativeCaptureCommand.ResolveDetail(mode, BethesdaGame.Fallout76,
+                new InMemorySettingsSource(changed), NoWarning);
+            Assert.Equal(
+                new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Default, false, false),
+                fallout76.GroundDetail);
+            Assert.Empty(ViewerDetailPresets.ChangedRows(fallout76));
+
             var saved = new InMemorySettingsSource(changed);
             var resolved = WorldTerrainNativeCaptureCommand.ResolveDetail(mode, BethesdaGame.Fallout4, saved,
                 NoWarning);
@@ -543,12 +553,14 @@ public sealed class WorldTerrainNativeCaptureCommandTests
 
     /// <summary>
     ///     The three View fields of the command line's receipt (design PERF-P3B 7.2): the capture is orthographic, so
-    ///     no View row applies and each keeps Faithful's production value (best, game, on) from the preset.
+    ///     no View row applies and each keeps Faithful's production value (best, game, on) from the preset; then
+    ///     Ground detail (FO76-CLIPMAP-DRAW addendum C1), which applies to perspective frames only, at the game's width.
     /// </summary>
     private const string OrthographicViewRows =
         "; detail.drawDistance={value=best, source=preset, applies=false, gameRead=false}; " +
         "detail.lodDistance={value=game, source=preset, applies=false, gameRead=false}; " +
-        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}";
+        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}; " +
+        "detail.groundDetail={value=game, source=preset, applies=false, gameRead=false}";
 
     /// <summary>The four --detail modes (T36).</summary>
     private static readonly DetailMode[] _everyDetailMode =

@@ -19,7 +19,8 @@ public sealed class DetailCardTests
     [
         "MergedModels",
         "DrawDistance",
-        "LodDistance"
+        "LodDistance",
+        "GroundDetail"
     ];
 
     private static readonly DetailChoice[] _drawDistanceChoices =
@@ -79,6 +80,14 @@ public sealed class DetailCardTests
         Assert.Equal("Performance_ChangedMany", DetailCard.ChangedLineKey(allThree));
         Assert.Equal(3, DetailCard.ChangedRowCount(allThree));
 
+        // Ground detail (FO76-CLIPMAP-DRAW addendum C2) is a card row: alone it is one row, with the other three four.
+        var ground64 = faithful with { GroundDetail = DetailValue.Of(64f) };
+        Assert.Equal("Performance_ChangedOne", DetailCard.ChangedLineKey(ground64));
+        Assert.Equal(1, DetailCard.ChangedRowCount(ground64));
+        var allFour = allThree with { GroundDetail = DetailValue.Of(64f) };
+        Assert.Equal("Performance_ChangedMany", DetailCard.ChangedLineKey(allFour));
+        Assert.Equal(4, DetailCard.ChangedRowCount(allFour));
+
         var cellLodsOnly = faithful with { CellLods = false };
         Assert.Null(DetailCard.ChangedLineKey(cellLodsOnly));
         Assert.Equal(0, DetailCard.ChangedRowCount(cellLodsOnly));
@@ -91,7 +100,9 @@ public sealed class DetailCardTests
         Assert.Equal("Performance_ChangedOne", DetailCard.ChangedLineKey(cellLodsAndLod));
     }
 
-    /// <summary>The card's rows, literally, in row order; no Cell LODs row (it applies to no game).</summary>
+    /// <summary>
+    ///     The card's rows, literally, in row order, Ground detail last; no Cell LODs row (it applies to no game).
+    /// </summary>
     [Fact]
     public void CardRows_AreLiteral()
     {
@@ -209,6 +220,62 @@ public sealed class DetailCardTests
         var draw50 = draw150 with { DrawDistance = DetailValue.Of(50f) };
         var draw90 = draw150 with { DrawDistance = DetailValue.Of(90f) };
         Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(draw50, draw90, MorrowindWorld));
+    }
+
+    /// <summary>
+    ///     Ground detail alone (FO76-CLIPMAP-DRAW addendum C2): in Fallout 76, the game's width to 64 cells and back,
+    ///     and 16 to 32 cells, are live (R and Merged models do not move); in Fallout 4 the same change, which the row
+    ///     does not apply to, changes nothing. Near misses: a status that ignores the row (Fallout 76 "No change" for
+    ///     a wider ground), and one that ignores Applies (Fallout 4 "updates now" for a row it does not have).
+    /// </summary>
+    [Fact]
+    public void StatusKey_GroundDetailIsLiveOnlyInFallout76()
+    {
+        var faithful = new ViewerDetailSettings();
+        var sixtyFour = faithful with { GroundDetail = DetailValue.Of(64f) };
+        var sixteen = faithful with { GroundDetail = DetailValue.Of(16f) };
+        var thirtyTwo = faithful with { GroundDetail = DetailValue.Of(32f) };
+
+        Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(faithful, sixtyFour, Fallout76World));
+        Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(sixtyFour, faithful, Fallout76World));
+        Assert.Equal("Performance_StatusViewLive", DetailCard.StatusKey(sixteen, thirtyTwo, Fallout76World));
+        Assert.Equal("Performance_StatusViewNoChange", DetailCard.StatusKey(faithful, sixtyFour, Fallout4World));
+        Assert.Equal("Performance_StatusViewNextLoad", DetailCard.StatusKey(faithful, sixtyFour, null));
+    }
+
+    /// <summary>
+    ///     The Ground detail row's word (addendum C2; design 7.2's label "Our choice beyond the game's value"). Fallout
+    ///     76 open: Faithful and Performance (the game's width) None; Quality (64 cells from the preset) Our choice; 16
+    ///     cells saved under Faithful, or the game's width saved under Quality, Changed. Fallout 4 open: None whatever
+    ///     is saved. No world: Changed for a changed row, else None (Quality's own 64 cells too), as the distance rows.
+    ///     Its key is WordKey's (Performance_LabelOurs, Performance_LabelChanged). Near misses: Our choice at the
+    ///     game's width, Changed for Quality's own value, a word in a game the row does not apply to, and Our choice
+    ///     with no world open.
+    /// </summary>
+    [Fact]
+    public void GroundDetailWord_FollowsTheRowsRules()
+    {
+        var faithful = new ViewerDetailSettings();
+        var performance = ViewerDetailPresets.Settings(DetailPreset.Performance);
+        var quality = ViewerDetailPresets.Settings(DetailPreset.Quality);
+        var sixteen = faithful with { GroundDetail = DetailValue.Of(16f) };
+        var qualityGame = quality with { GroundDetail = DetailValue.Game };
+
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(faithful, Fallout76World));
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(performance, Fallout76World));
+        Assert.Equal(DetailRowWord.OurChoice, DetailCard.GroundDetailWord(quality, Fallout76World));
+        Assert.Equal(DetailRowWord.Changed, DetailCard.GroundDetailWord(sixteen, Fallout76World));
+        Assert.Equal(DetailRowWord.Changed, DetailCard.GroundDetailWord(qualityGame, Fallout76World));
+
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(quality, Fallout4World));
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(sixteen, Fallout4World));
+
+        Assert.Equal(DetailRowWord.Changed, DetailCard.GroundDetailWord(sixteen, null));
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(quality, null));
+        Assert.Equal(DetailRowWord.None, DetailCard.GroundDetailWord(faithful, null));
+
+        Assert.Equal("Performance_LabelOurs", DetailCard.WordKey(DetailCard.GroundDetailWord(quality, Fallout76World)));
+        Assert.Throws<ArgumentNullException>(() => DetailCard.GroundDetailWord(null!, Fallout76World));
     }
 
     /// <summary>A world whose numbers the view could not have reported is a programming error.</summary>

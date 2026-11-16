@@ -40,9 +40,10 @@ internal readonly record struct CaptureSceneCensus(
     int ReferenceMeshMissing,
     int TerrainDraws,
     int WaterDraws,
-    // Pending-work term of the Fallout 76 distant terrain lane, appended last with a default so
-    // every existing construction binds unchanged. Zero whenever the lane is disabled (null stats).
-    int TerrainLodPatchesPending = 0,
+    // Pending-work term of the Fallout 76 ground grids (levels not yet switched to the camera's targets),
+    // appended last with a default so every existing construction binds unchanged. Zero whenever the grids
+    // did not draw (null stats).
+    int TerrainClipmapLevelsPending = 0,
     // Near-terrain demand survives gaps between CPU build completions and GPU upload waves.
     int TerrainCellsPending = 0,
     bool TerrainDemandIncomplete = false)
@@ -63,7 +64,7 @@ internal readonly record struct CaptureSceneCensus(
         && TerrainUploads == 0 && TerrainTextureActiveResolves == 0
         && TerrainTextureResolves == 0 && TerrainTextureUploads == 0
         && TerrainDrawsTruncated == 0
-        && TerrainLodPatchesPending == 0
+        && TerrainClipmapLevelsPending == 0
         && TerrainCellsPending == 0 && !TerrainDemandIncomplete;
 
     /// <summary>
@@ -83,14 +84,18 @@ internal readonly record struct CaptureSceneCensus(
     /// <summary>
     ///     Builds the census from the layers rendered this frame. A null stats parameter means that
     ///     layer is disabled — it contributes nothing (same contract as
-    ///     <see cref="StreamingQuiescence.IsQuiesced" />). <paramref name="terrainLod" /> is the
-    ///     Fallout 76 distant terrain lane's stats, null when that lane did not draw this frame; it
-    ///     supplies <see cref="TerrainLodPatchesPending" /> and adds its skipped draws to
-    ///     <see cref="TerrainDrawsTruncated" /> (a skipped lane draw is a missing patch on screen).
+    ///     <see cref="StreamingQuiescence.IsQuiesced" />). <paramref name="terrainClipmap" /> is the
+    ///     Fallout 76 ground grids' stats, null when the grids did not draw this frame. It supplies
+    ///     <see cref="TerrainClipmapLevelsPending" />, adds its skipped draws to
+    ///     <see cref="TerrainDrawsTruncated" /> and its incomplete demand to
+    ///     <see cref="TerrainDemandIncomplete" />. A frame that drew the grids never ran the near
+    ///     renderer, so the caller passes null for <paramref name="terrain" />: the grids' uploads,
+    ///     texture terms and draws then stand for the near terrain's (they are the ground on screen).
     /// </summary>
     public static CaptureSceneCensus From(
-        WorldRenderStats? references, WorldRenderStats? terrain, WorldRenderStats? terrainLod = null)
+        WorldRenderStats? references, WorldRenderStats? terrain, WorldRenderStats? terrainClipmap = null)
     {
+        var ground = terrain ?? terrainClipmap;
         return new CaptureSceneCensus(
             references?.ReferenceBatchBuildInProgress ?? false,
             references?.ReferenceCullRefreshPending ?? false,
@@ -103,20 +108,20 @@ internal readonly record struct CaptureSceneCensus(
             references?.ReferenceTexturePendingResolves ?? 0,
             references?.ReferenceTexturePendingUploads ?? 0,
             references?.ReferenceTexturePending ?? 0,
-            terrain?.NewUploads ?? 0,
-            terrain?.TextureActiveResolves ?? 0,
-            terrain?.TexturePendingResolves ?? 0,
-            terrain?.TexturePendingUploads ?? 0,
-            (terrain?.TerrainDrawsTruncated ?? 0) + (terrainLod?.TerrainDrawsTruncated ?? 0),
+            ground?.NewUploads ?? 0,
+            ground?.TextureActiveResolves ?? 0,
+            ground?.TexturePendingResolves ?? 0,
+            ground?.TexturePendingUploads ?? 0,
+            (terrain?.TerrainDrawsTruncated ?? 0) + (terrainClipmap?.TerrainDrawsTruncated ?? 0),
             references?.ReferenceInstances ?? 0,
             references?.ReferenceDrawn ?? 0,
             references?.ReferenceSubmeshDraws ?? 0,
             references?.ReferenceMeshMissing ?? 0,
-            terrain?.TerrainDraws ?? 0,
+            ground?.TerrainDraws ?? 0,
             (references ?? terrain)?.WaterDraws ?? 0,
-            terrainLod?.TerrainLodPatchesPending ?? 0,
+            terrainClipmap?.TerrainClipmapLevelsPending ?? 0,
             terrain?.TerrainCellsPending ?? 0,
-            terrain?.TerrainDemandIncomplete ?? false);
+            (terrain?.TerrainDemandIncomplete ?? false) || (terrainClipmap?.TerrainDemandIncomplete ?? false));
     }
 
     /// <summary>
@@ -157,7 +162,7 @@ internal readonly record struct CaptureSceneCensus(
         Pending(nameof(TerrainTextureResolves), TerrainTextureResolves);
         Pending(nameof(TerrainTextureUploads), TerrainTextureUploads);
         Pending(nameof(TerrainDrawsTruncated), TerrainDrawsTruncated);
-        Pending(nameof(TerrainLodPatchesPending), TerrainLodPatchesPending);
+        Pending(nameof(TerrainClipmapLevelsPending), TerrainClipmapLevelsPending);
         Pending(nameof(TerrainCellsPending), TerrainCellsPending);
         if (TerrainDemandIncomplete)
         {

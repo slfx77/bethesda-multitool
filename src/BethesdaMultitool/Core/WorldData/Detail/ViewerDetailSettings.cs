@@ -47,4 +47,13 @@ internal sealed record ViewerDetailSettings
     ///     Faithful's value. Persisted as <see cref="ViewerDetailSettingsStore.CellLodsKey" />.
     /// </summary>
     public bool CellLods { get; init; } = ViewerDetailPresetTable.Current.CellLods.Faithful;
+
+    /// <summary>
+    ///     Ground detail (Fallout 76; FO76-CLIPMAP-DRAW r2 7.2): how far the ground is drawn in full, the width of the
+    ///     finest of the game's five ground grids, as the game's width (<see cref="DetailValue.Game" />, about 4 cells)
+    ///     or 8, 16, 32 or 64 cells (<see cref="DetailRowSpec.GroundDetail" />; <c>GroundDetail.Level0Width</c>
+    ///     gives the grid's width in texels). The default is Faithful's value. Persisted as
+    ///     <see cref="ViewerDetailSettingsStore.GroundDetailKey" />.
+    /// </summary>
+    public DetailValue GroundDetail { get; init; } = ViewerDetailPresetTable.Current.GroundDetail.Faithful;
 }

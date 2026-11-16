@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Land;
 ///     res/2 + 128 CellMin: 64 samples on Appalachia (201 cells), 0 on the Pitt (50 cells). The control is the file's
 ///     own per-cell (min, max) table, read here from the bytes, never through <see cref="BtdFile" />. The figures are
 ///     Measured by the design's scripts: <c>design/d1_walks.txt</c> (Appalachia), <c>design/d5_pitt.txt</c> (the Pitt).
-///     No plugin is opened. The data folder is FALLOUT76_DATA_DIR, else the Steam install, as TerrainLodRetailTests.
+///     No plugin is opened. The data folder is FALLOUT76_DATA_DIR, else the Steam install, as
+///     TerrainClipmapRetailTests.
 /// </summary>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]

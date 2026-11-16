@@ -2,7 +2,8 @@
 <!-- The Performance card's rows (design PERF-SECTION 2). The Settings page wraps this control in a SettingsSection whose
      header and description PerformanceSettingsCard.CreateSection binds. Step P1 builds one row, Merged models; step
      P3b adds the preset group and the View rows above it (design PERF-P3B 4.7, 4.8; no Cell LODs row: it applies to
-     no game); a row appears only once its feature is built. Every
+     no game); the Ground detail row (Fallout 76) follows Merged models in the Detail group (FO76-CLIPMAP-DRAW
+     addendum C2); a row appears only once its feature is built. Every
      interactive control is named through RuntimeLocalization.Uid. -->
 <UserControl x:Class="BethesdaMultitool.PerformanceSettingsCard"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -171,12 +172,18 @@
     <TextBlock l10n:RuntimeLocalization.Uid="Performance_DetailGroup"
                AutomationProperties.HeadingLevel="Level3"
                FontWeight="SemiBold" />
-    <Grid ColumnSpacing="12">
+    <Grid ColumnSpacing="12"
+          RowSpacing="8">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
       <TextBlock x:Name="MergedModelsLabel"
                  VerticalAlignment="Center"
                  TextWrapping="Wrap"
@@ -194,6 +201,39 @@
                     Toggled="MergedModelsToggle_Toggled"
                     l10n:RuntimeLocalization.Uid="Performance_MergedModels"
                     AutomationProperties.AutomationId="Settings.Performance.MergedModels" />
+      <!-- Ground detail (Fallout 76; FO76-CLIPMAP-DRAW addendum C2): items stand in GroundDetail.Choices order. -->
+      <TextBlock x:Name="GroundDetailLabel"
+                 Grid.Row="1"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 l10n:RuntimeLocalization.Uid="Performance_GroundDetailLabel" />
+      <TextBlock Grid.Row="1"
+                 Grid.Column="1"
+                 VerticalAlignment="Center"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Performance_GroundDetailGame" />
+      <ComboBox x:Name="GroundDetailChoice"
+                Grid.Row="1"
+                Grid.Column="2"
+                MinWidth="140"
+                IsEnabled="False"
+                SelectionChanged="GroundDetailChoice_SelectionChanged"
+                l10n:RuntimeLocalization.Uid="Performance_GroundDetail"
+                AutomationProperties.AutomationId="Settings.Performance.GroundDetail">
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_GroundChoiceGame" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_GroundChoice8" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_GroundChoice16" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_GroundChoice32" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_GroundChoice64" />
+      </ComboBox>
+      <TextBlock x:Name="GroundDetailWord"
+                 Grid.Row="1"
+                 Grid.Column="3"
+                 VerticalAlignment="Center"
+                 Visibility="Collapsed"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
     </Grid>
     <TextBlock x:Name="StatusText"
                Visibility="Collapsed"

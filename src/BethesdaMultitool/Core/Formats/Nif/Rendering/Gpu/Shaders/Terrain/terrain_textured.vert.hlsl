@@ -38,16 +38,6 @@ cbuffer PerMode : register(b2)
     // y = diffuse UV scale (world units → texture repeats; 1/512 = 8 repeats per cell)
     // z = apply VCLR; w = FNV terrain-normal gate (both consumed by the fragment shader)
     float4 uDebugMode_UvScale_Pad;
-#if TERRAIN_LOD_FOLD
-    // Fallout 76 distant terrain only (FO76-TERRLOD T5; TerrainPipelineFactory12.CompileLodVertexShader). The plain
-    // variant never sees these lines, so its block stays 16 bytes and its bytecode stays as it was. Both are world
-    // units, absolute (not camera-relative): uFoldRect = min x, min y, max x, max y of the fold rectangle
-    // (TerrainLodRingPlan.FoldRectangle; an unfolded run gets TerrainLodRingPlan.EmptyFoldRectangle, min above max,
-    // which no vertex passes); uFoldParams.x = the fold floor, an absolute world height like aHeight
-    // (TerrainLodRingPlan.FoldFloor: the BTD header's MinHeight less the Assumed margin 2,048); y, z, w unused.
-    float4 uFoldRect;
-    float4 uFoldParams;
-#endif
 };
 
 // 1G — camera-relative render origin (xyz) from the shared atmosphere CB (b3). Subtracted from each
@@ -139,16 +129,6 @@ VSOutput main(VSInput input)
     precise float worldX = uCellOriginXy.x + (float)gridIndexX * uVertexSpacing;
     precise float worldY = uCellOriginXy.y + (float)gridIndexY * uVertexSpacing;
     float3 worldPos = float3(worldX, worldY, input.aHeight);
-#if TERRAIN_LOD_FOLD
-    // The fold (FO76-TERRLOD T5, revision 2 M1; BMT's own drawing choice, not a claim about the game, whose seam is
-    // Open): a distant-terrain vertex STRICTLY inside the fold rectangle on both axes is lowered to the fold floor, so
-    // the vertices on the cut line (the rectangle's edge) keep their height and the first LOD segment inside the cut
-    // falls under the near ground. TerrainLodRingPlan.FoldsVertex is the C# twin of this test: keep them identical.
-    if (worldX > uFoldRect.x && worldX < uFoldRect.z && worldY > uFoldRect.y && worldY < uFoldRect.w)
-    {
-        worldPos.z = min(worldPos.z, uFoldParams.x);
-    }
-#endif
 
     // Camera-relative: shift the vertex by -origin before projection. UVs keep ABSOLUTE world XY so the
     // terrain texture tiling is unchanged. vWorldPos becomes camera-relative to match the shader's

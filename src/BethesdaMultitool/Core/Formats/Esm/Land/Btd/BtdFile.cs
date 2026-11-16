@@ -56,6 +56,13 @@ public sealed class BtdFile : IDisposable
     // Runs one axis of a cell window can split into (SplitAxis): at most 3.
     private const int MaxAxisRuns = 3;
 
+    // The coarsest clipmap level: the level-4 base arrays alone (ReadLevelWindow).
+    private const int MaxClipmapLevel = 4;
+
+    // One inflated height block (b = 0): 12,288 height words, then 12,288 land-texture words (LoadBlock).
+    private const int HeightBlockBytes = 49_152;
+    private const int HeightBlockWords = 12_288;
+
     // Header / layout, mirroring BTDFile member names.
     private readonly long _cellHeightMinMaxMapOffs;
     private readonly long _gcvrMapOffs;
@@ -582,6 +589,269 @@ public sealed class BtdFile : IDisposable
 
         _tileCache = newCache;
         // _tileCacheMap entries still reference the same TileData objects, which are preserved.
+    }
+
+    // ---- level windows (Fallout 76's clipmap levels) -------------------------
+
+    /// <summary>
+    ///     Reads the level-<paramref name="level" /> texels [<paramref name="texelX0" />, + <paramref name="width" />)
+    ///     x [<paramref name="texelY0" />, + <paramref name="height" />) into <paramref name="heights" />[j x width +
+    ///     i], row-major south to north, and their stored land-texture words into <paramref name="landTextureWords" />
+    ///     when it is given. Texel g of level L is file sample g &lt;&lt; L, so level L is the game's clipmap level L:
+    ///     the level-4 base arrays merged with the stored blocks of levels 3 down to L (FO76-CLIPMAP VERDICT rows 1
+    ///     and 2). Each file sample has one source: the base for a sample at a multiple of 16 on both axes, else the
+    ///     block of level l for a sample at a multiple of 2^l on both axes and not of 2^(l + 1) on both. A level's
+    ///     block does not store its even-even positions (it stores 12,288 of its 128 x 128): they come from the
+    ///     coarser levels.
+    ///     A sample below 0, or at or past the file's sample limit, reads 0 (height 0 is <see cref="MinHeight" />; the
+    ///     game zero-fills a request there, FO76-EDGE-READS VERDICT row 3). The land-texture words are the stored
+    ///     words, not reordered as <see cref="GetCellLandTexture" /> reorders them.
+    ///     <para>
+    ///         Each stored block the window touches is decompressed once per call, outside the tile cache, which this
+    ///         method neither reads nor changes; with <paramref name="blockCache" /> given, a block it holds is taken
+    ///         from it and a block decoded is stored in it, so consecutive windows that share a block row inflate it
+    ///         once (the terrain grids' bands; the command line passes none). The texels are the same either way. A
+    ///         block that fails to decode (<see cref="IOException" />,
+    ///         <see cref="InvalidDataException" /> or <see cref="NotSupportedException" />, the three that
+    ///         <c>BtdHeightSource.ReadExactHeights</c> catches) leaves its samples 0 and is counted in the result: this
+    ///         method never throws for one. The caller chooses: a viewer draws and logs once, the command line exits 1.
+    ///     </para>
+    /// </summary>
+    /// <exception cref="NotSupportedException">A Starfield-style file: its terrain program is not read.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A level outside 0..4, or a negative width or height.</exception>
+    /// <exception cref="ArgumentException">An array shorter than width x height.</exception>
+    /// <param name="level">The level, 0 to 4.</param>
+    /// <param name="texelX0">The window's first level texel on X (negative past the file's west edge).</param>
+    /// <param name="texelY0">The window's first level texel on Y.</param>
+    /// <param name="width">The window's texels on X.</param>
+    /// <param name="height">The window's texels on Y.</param>
+    /// <param name="heights">The raw heights, at least width x height.</param>
+    /// <param name="landTextureWords">The stored land-texture words, or null.</param>
+    /// <param name="blockCache">Decoded blocks shared with earlier calls on THIS file (null: none, as before).</param>
+    /// <returns>The blocks read and failed.</returns>
+    internal BtdWindowReadResult ReadLevelWindow(int level, int texelX0, int texelY0, int width, int height,
+        ushort[] heights, ushort[]? landTextureWords, BtdBlockCache? blockCache = null)
+    {
+        ArgumentNullException.ThrowIfNull(heights);
+        if (IsStarfield)
+        {
+            throw new NotSupportedException(
+                "BTD level windows are read for Fallout 76 only: the Starfield terrain program is not read.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(level);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, MaxClipmapLevel);
+        ArgumentOutOfRangeException.ThrowIfNegative(width);
+        ArgumentOutOfRangeException.ThrowIfNegative(height);
+        var count = (long)width * height;
+        if (heights.Length < count)
+        {
+            throw new ArgumentException($"The height array holds {heights.Length} of the window's {count} texels.",
+                nameof(heights));
+        }
+
+        if (landTextureWords is not null && landTextureWords.Length < count)
+        {
+            throw new ArgumentException(
+                $"The land-texture array holds {landTextureWords.Length} of the window's {count} texels.",
+                nameof(landTextureWords));
+        }
+
+        // Every element starts at 0: a sample past the file, and a sample of a block that fails, stays 0.
+        Array.Clear(heights, 0, (int)count);
+        if (landTextureWords is not null)
+        {
+            Array.Clear(landTextureWords, 0, (int)count);
+        }
+
+        if (count == 0)
+        {
+            return new BtdWindowReadResult(0, 0, null);
+        }
+
+        var window = new LevelWindow(level, texelX0, texelY0, width, height);
+        ReadBaseWindow(window, heights, landTextureWords);
+        if (level == MaxClipmapLevel)
+        {
+            return new BtdWindowReadResult(0, 0, null);
+        }
+
+        var blocksRead = 0;
+        var failedBlocks = 0;
+        string? firstFailure = null;
+        var zlibBuf = ArrayPool<byte>.Shared.Rent(HeightBlockBytes);
+        try
+        {
+            for (var blockLevel = MaxClipmapLevel - 1; blockLevel >= level; blockLevel--)
+            {
+                var (read, failed, failure) =
+                    ReadBlockWindows(window, blockLevel, zlibBuf, heights, landTextureWords, blockCache);
+                blocksRead += read;
+                failedBlocks += failed;
+                firstFailure ??= failure;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(zlibBuf);
+        }
+
+        return new BtdWindowReadResult(blocksRead, failedBlocks, firstFailure);
+    }
+
+    /// <summary>
+    ///     Writes the level-4 base samples of a level window: the base holds the file samples at multiples of 16 on
+    ///     both axes, base column s &gt;&gt; 4 and row s &gt;&gt; 4, 8 a cell from file sample 0 (LoadTileAt's
+    ///     level-4 loop). A level-L texel is one when it is a multiple of 16 &gt;&gt; L.
+    /// </summary>
+    private void ReadBaseWindow(LevelWindow window, ushort[] heights, ushort[]? landTextureWords)
+    {
+        var step = 16 >> window.Level;
+        var baseWidth = (long)NCellsX << 3;
+        for (var j = FirstMultiple(window.TexelY0, step); j < window.Height; j += step)
+        {
+            var sy = ((long)window.TexelY0 + j) << window.Level;
+            if (sy < 0 || sy >= _sampleLimitY)
+            {
+                continue;
+            }
+
+            var rowOffs = (sy >> 4) * baseWidth;
+            for (var i = FirstMultiple(window.TexelX0, step); i < window.Width; i += step)
+            {
+                var sx = ((long)window.TexelX0 + i) << window.Level;
+                if (sx < 0 || sx >= _sampleLimitX)
+                {
+                    continue;
+                }
+
+                var offs = (rowOffs + (sx >> 4)) << 1;
+                var index = (j * window.Width) + i;
+                heights[index] = ReadU16(_heightMapLod4 + offs);
+                if (landTextureWords is not null)
+                {
+                    landTextureWords[index] = ReadU16(_landTexturesLod4 + offs);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Writes the samples that the stored blocks of <paramref name="blockLevel" /> hold in a level window:
+    ///     level-l texel t is file sample t &lt;&lt; l, so level-L texel t &lt;&lt; (l - L). Each block the window
+    ///     touches inside the file is inflated once, or taken from <paramref name="blockCache" /> when it holds it (a
+    ///     block decoded is stored there); a block that fails is counted, never stored, and its samples stay 0.
+    /// </summary>
+    /// <returns>The blocks read, the blocks that failed, and the first failure's message (null if none).</returns>
+    private (int Read, int Failed, string? FirstFailure) ReadBlockWindows(LevelWindow window, int blockLevel,
+        byte[] zlibBuf, ushort[] heights, ushort[]? landTextureWords, BtdBlockCache? blockCache)
+    {
+        var shift = blockLevel - window.Level;
+
+        // The level-l texels whose samples lie in the window and in [0, the sample limit).
+        var firstX = Math.Max(CeilShift(window.TexelX0, shift), 0L);
+        var lastX = Math.Min(((long)window.TexelX0 + window.Width - 1) >> shift, (_sampleLimitX - 1L) >> blockLevel);
+        var firstY = Math.Max(CeilShift(window.TexelY0, shift), 0L);
+        var lastY = Math.Min(((long)window.TexelY0 + window.Height - 1) >> shift, (_sampleLimitY - 1L) >> blockLevel);
+        if (firstX > lastX || firstY > lastY)
+        {
+            return (0, 0, null);
+        }
+
+        var blocksPerRow = (NCellsX + (1 << blockLevel) - 1) >> blockLevel;
+        var read = 0;
+        var failed = 0;
+        string? firstFailure = null;
+        for (var by = (int)(firstY >> 7); by <= (int)(lastY >> 7); by++)
+        {
+            for (var bx = (int)(firstX >> 7); bx <= (int)(lastX >> 7); bx++)
+            {
+                var blockIndex = ((long)by * blocksPerRow) + bx;
+                if (blockCache is null || !blockCache.TryGet(blockLevel, blockIndex, out var block))
+                {
+                    try
+                    {
+                        DecompressHeightBlock(blockLevel, blockIndex, zlibBuf);
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
+                    {
+                        failed++;
+                        firstFailure ??= $"level {blockLevel} block ({bx}, {by}): {ex.Message}";
+                        continue;
+                    }
+
+                    blockCache?.Add(blockLevel, blockIndex, zlibBuf);
+                    block = zlibBuf;
+                }
+
+                read++;
+                var blockX0 = (long)bx << 7;
+                var blockY0 = (long)by << 7;
+                var c0 = (int)(Math.Max(firstX, blockX0) - blockX0);
+                var c1 = (int)(Math.Min(lastX, blockX0 + 127) - blockX0);
+                var r0 = (int)(Math.Max(firstY, blockY0) - blockY0);
+                var r1 = (int)(Math.Min(lastY, blockY0 + 127) - blockY0);
+                for (var r = r0; r <= r1; r++)
+                {
+                    var rowIndex = (int)(((blockY0 + r) << shift) - window.TexelY0) * window.Width;
+
+                    // LoadBlockLines16's order: per row pair, the even row's 64 odd columns, then the odd row's 128
+                    // columns. An even row's even columns are not stored here: the coarser levels hold them.
+                    var odd = (r & 1) != 0;
+                    var rowWord = ((r >> 1) * 192) + (odd ? 64 : 0);
+                    for (var c = odd ? c0 : c0 | 1; c <= c1; c += odd ? 1 : 2)
+                    {
+                        var at = (rowWord + (odd ? c : c >> 1)) << 1;
+                        var index = rowIndex + (int)(((blockX0 + c) << shift) - window.TexelX0);
+                        heights[index] = (ushort)(block[at] | (block[at + 1] << 8));
+                        if (landTextureWords is not null)
+                        {
+                            var ltexAt = at + (HeightBlockWords << 1);
+                            landTextureWords[index] = (ushort)(block[ltexAt] | (block[ltexAt + 1] << 8));
+                        }
+                    }
+                }
+            }
+        }
+
+        return (read, failed, firstFailure);
+    }
+
+    /// <summary>
+    ///     Inflates height block <paramref name="n" /> (b = 0: heights, then land textures) of
+    ///     <paramref name="level" /> into <paramref name="zlibBuf" />, by LoadBlock's table and size rules.
+    /// </summary>
+    private void DecompressHeightBlock(int level, long n, byte[] zlibBuf)
+    {
+        // Levels 2 and 3 pair each height block with a color block in their tables: entry (n << 1) + 0.
+        var tableOffs = level switch
+        {
+            1 => _zlibBlkTableOffsLod1,
+            2 => _zlibBlkTableOffsLod2,
+            3 => _zlibBlkTableOffsLod3,
+            _ => _zlibBlkTableOffsLod0
+        } + ((level >= 2 ? n << 1 : n) << 3);
+
+        var offs = ReadU32(tableOffs) + _zlibBlocksDataOffs;
+        var compressedSize = (int)ReadU32(tableOffs + 4);
+        if (offs + compressedSize > SourceLength)
+        {
+            throw new InvalidDataException("BTD: compressed block extends past end of file.");
+        }
+
+        DecompressBlock(offs, compressedSize, zlibBuf, HeightBlockBytes);
+    }
+
+    /// <summary>The first i &gt;= 0 at which <paramref name="origin" /> + i is a multiple of a power of 2.</summary>
+    private static int FirstMultiple(int origin, int powerOfTwo)
+    {
+        return (int)(-(long)origin & (powerOfTwo - 1));
+    }
+
+    /// <summary>The smallest t with t &lt;&lt; <paramref name="shift" /> &gt;= <paramref name="value" />.</summary>
+    private static long CeilShift(long value, int shift)
+    {
+        return -(-value >> shift);
     }
 
     // ---- cell windows in sample space ----------------------------------------
@@ -1112,6 +1382,12 @@ public sealed class BtdFile : IDisposable
     ///     all in tile <c>Tile</c>, or all outside the file when Tile is -1.
     /// </summary>
     private readonly record struct AxisRun(int First, int Count, int Tile);
+
+    /// <summary>
+    ///     One level window of <see cref="ReadLevelWindow" />: level-<c>Level</c> texels TexelX0..TexelX0 + Width - 1
+    ///     by TexelY0..TexelY0 + Height - 1, element (i, j) at j x Width + i.
+    /// </summary>
+    private readonly record struct LevelWindow(int Level, int TexelX0, int TexelY0, int Width, int Height);
 
     /// <summary>
     ///     One decompressed tile of 8 x 8 file blocks (1024x1024 height/ltex, 256x256 vertex color); a cell window
