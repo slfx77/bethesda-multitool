@@ -426,3 +426,46 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   set over a color fill; SPRCMD (34) is SETATTR, which writes one field of a live actor; SPRX (41) and SPRY (42) are
   MOVEX and MOVEY, walk targets on one axis; RESETACTOR (67) is RESETTMPL, which restores an actor template and changes
   no live actor. ⚠ 48 stays OP48: two builds clear the map layers, 2007-9-10 restores a saved map.
+
+## Oblivion mobile: what the scripts place at level start
+
+- **Explore > Maps draws each script's start on the level it loads** (`27ef9b8f2`; javap listings Read, corpus Measured
+  2026-11-12). The start of a script is exact without running it: the loader CALLs label 1, CALL is immediate, RET
+  resumes after it, a push past depth 8 is skipped, and only RET, CALL and LOADSCR move the read position (no jump, no
+  condition), so label 1's walk through its CALLs is what runs, in order. ⚠ From STATE0 on, a player event can run a
+  whole label first. A cell operand pair (first, second) indexes first * H + second (H = header byte 1, no range
+  check): first is BMT's column i, second the row j, and a second of H or more wraps into the next column. TRIGRECT
+  spans first o1..o3 and second o2..o4, both inclusive; the third label is the ACTION key's, and the action lookup
+  reads signed bytes, so only 1..127 run (0, 254 and 255 never). A world position (x, y) is cell (x >> 7, y >> 7)
+  and map point ((x - y) >> 3, (x + y) >> 4). Slot 0's SPAWN re-places the existing player (name and template only
+  on a new game). Templates and their .cml names live only in startup.scr; a pickup is a row of the script's own
+  kind-6 table (key 2 gold, else 4 armor, 3 weapon, 5 potion). A walk that runs GENLEVEL places nothing on the .jtm.
+  One checklist layer per script that places something, shown at open only when it is the level's only one (the
+  owner's rulings of 2026-11-13 and 2026-11-15; nothing is stored); actors are dots where they are placed, a later
+  walk target is a fact (the sprite anchor is not read). Retail, the 2006 and 2007-9-20 builds: 26 layers on 14
+  levels, 178 actors, 70 regions (9 exits), 40 pickups, 18 respawn points; 2007-9-10: 27 on 15, 216, 69 (8), 40, 19.
+  Bucket B: OblivionMobileWorldScriptLayerRetailTests.
+- `classic map export <JAR|its folder> --world-entry oblivion-mobile/level/<stem> --colors annotated [--script NAME]
+  -o <dir>` (`27ef9b8f2`; Read in `OblivionMobileMapCommandSupport.ExportAnnotated` and `ClassicCommand`) writes one
+  new PNG, named for the entry id with every character but a letter, digit, `_`, `-` and `.` made `_`, then
+  `_annotated.png` (`oblivion-mobile_level_l02_1_annotated.png`), and prints its scale and the scripts drawn. It draws
+  the map document of Explore > Maps with the layers the GUI shows at open (`DefaultLayers` of
+  `MobileWorldMapCommandSupport`: every initially visible layer, the first visible member of an exclusive group),
+  so a script layer is drawn only when it is the level's only one; one pixel a screen pixel with a 16-pixel margin
+  on each edge, reduced only to fit 4,096 pixels. `--script NAME` (a stem or a `.scr` file name, in any case; help
+  `Cli_ClassicCommand_CreateMapExportCommand_scriptOption_Help`) draws that script's layer in place of the default
+  script layers. Refused with exit 1 before anything is written (`ClassicCommand.Guarded`): `--script` without
+  annotated ("--script requires --colors annotated."), annotated without an Oblivion mobile entry ("--colors
+  annotated requires --world-entry oblivion-mobile/level/STEM."), an empty or path-shaped name ("--script requires a
+  script stem or filename from this level."), a name with no placing layer on the level ("The level has no
+  starting-placement layer for script NAME."), `--scale` and `--storey` (the textures mode's refusals), and an
+  existing output ("The output exists and is never overwritten: PATH"). `--colors textures`, the default, writes the
+  same pictures as before; any other mode is refused ("Oblivion mobile --colors takes textures (the default) or
+  annotated; MODE is not available."). A region's exit script is the one its enter or leave label loads, else its
+  action label's only when that label is 1 to 127 (`OblivionMobileStartRegion.ExitScript`; the integrator's
+  correction in the same commit). Run by the integrator (2026-11-15), in its words: "All 93 focused cases PASS 0 skip
+  in 21.33s, including the three original builds, corrected reader/map boundaries and 17 new CLI behavior cases", and
+  "Original English JAR exports all PASS and were viewed at their native map sizes": level l02_1 (992 x 512) "shows
+  its sole script layer", and level l01_1 (1680 x 856), exported twice, "keeps ambiguous layers hidden until explicit
+  l01_1.scr selection and then shows the added regions/markers. These are CLI map exports, not GUI screenshots or
+  original-game frame parity."
