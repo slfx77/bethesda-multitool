@@ -76,7 +76,10 @@ internal static class TerrainPipelineFactory12
     public const int ClipmapLevelWindowOffset =
         ClipmapLevelOriginOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
 
-    /// <summary>Byte offset of <c>uLevelLinks[5]</c> (int4: next drawn finer level; drawn; 0; 0).</summary>
+    /// <summary>
+    ///     Byte offset of <c>uLevelLinks[5]</c> (int4: the finer level whose window this level clips, or -1; drawn; 0;
+    ///     0).
+    /// </summary>
     public const int ClipmapLevelLinksOffset =
         ClipmapLevelWindowOffset + (TerrainClipmapLayout.LevelCount * ClipmapRowBytes);
 
@@ -288,7 +291,20 @@ internal static class TerrainPipelineFactory12
         BinaryPrimitives.WriteUInt32LittleEndian(destination[12..], w);
     }
 
-    private static (ID3D12PipelineState Pso, ID3D12PipelineState MirrorPso) BuildColorPair(
+    /// <summary>
+    ///     The color pipeline and its mirror-winding twin at <paramref name="colorSlot" /> and the slot after it: the
+    ///     near terrain's rasterizer, reversed-Z depth and opaque blend at the scene's sample count. Internal for
+    ///     TerrainClipmapCoverageGpuTests, which pairs the grids' pixel program with a test vertex program under this
+    ///     state.
+    /// </summary>
+    /// <param name="gpu">Borrowed device supplying the scene sample count.</param>
+    /// <param name="pipelineResources">Retained family sharing the world root and owning the returned handles.</param>
+    /// <param name="colorSlot">The color pipeline's slot; the mirror twin takes the next one.</param>
+    /// <param name="vsBytecode">Compiled vertex program.</param>
+    /// <param name="psBytecode">Compiled pixel program.</param>
+    /// <param name="inputLayout">The vertex layout the vertex program reads (empty for the grids).</param>
+    /// <returns>Borrowed color and mirror handles retained by the family.</returns>
+    internal static (ID3D12PipelineState Pso, ID3D12PipelineState MirrorPso) BuildColorPair(
         GpuDevice12 gpu,
         ShaderPipelineResources pipelineResources,
         int colorSlot,
@@ -482,7 +498,9 @@ internal static class TerrainPipelineFactory12
 /// <param name="TexelY">The drawn window's first texel on Y.</param>
 /// <param name="PatchesPerSide">The level's patches a side (64; W0 / 16 at level 0).</param>
 /// <param name="CoarserLevel">The next DRAWN coarser level (hidden and absent levels skipped), or -1.</param>
-/// <param name="FinerLevel">The next DRAWN finer level, or -1.</param>
+/// <param name="FinerLevel">
+///     The finer drawn level whose window this level clips per sample (TerrainClipmapFrame.FinerClipLevel), or -1.
+/// </param>
 /// <param name="Drawn">Whether the pass draws the level.</param>
 /// <param name="HeightIndex">The height texture's bindless index.</param>
 /// <param name="NormalIndex">The normal texture's bindless index.</param>

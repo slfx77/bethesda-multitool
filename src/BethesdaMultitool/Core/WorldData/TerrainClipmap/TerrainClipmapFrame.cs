@@ -109,7 +109,8 @@ internal readonly record struct TerrainClipmapPatchCensus(int Drawn, int WhollyP
 ///         Ours: at the game's width W0 = 1,024 all five). A drawn level's ring hole is the previous drawn level's
 ///         window (5.3, Read; 5.6, Ours, on a wider level 0). A drawn level draws only inside the next coarser drawn
 ///         level's window (fix pass BEH-3, Ours; <see cref="DrawnPatchSpan" />): it changes only a level 0 of 16,384
-///         texels, the one width whose windows do not nest.
+///         texels, the one width whose windows do not nest. A level clips the finer window in its pixel program only
+///         where its hole is not whole patches (<see cref="FinerClipLevel" />).
 ///     </para>
 /// </summary>
 internal sealed class TerrainClipmapFrame
@@ -560,6 +561,38 @@ internal sealed class TerrainClipmapFrame
     }
 
     /// <summary>
+    ///     The finer drawn level whose window a level clips in its pixel program, or -1 (FO76-GROUND-SEAMS D1, Ours):
+    ///     the previous drawn level when the level's <see cref="Hole" /> has positive area on both axes and at least
+    ///     one of its four edges is not a whole number of this level's patches, else -1. The view cut skips a coarser
+    ///     patch only when it lies wholly inside the hole, so with whole-number edges no kept patch overlaps the finer
+    ///     window and nothing needs a pixel clip (the game's width with every level drawn, for any camera and refill);
+    ///     with a fractional edge the straddling patches are kept and overlap it (the drawn pairs (0, 3), (0, 4) and
+    ///     (1, 4): a level 0 of 4,096 texels or wider, or hidden levels that leave level 0 next to level 3 or 4, or
+    ///     level 1 next to level 4 (at the game's width two or more consecutive hidden levels; at 8 cells level 2
+    ///     alone)). The hole's edges are exact in double.
+    /// </summary>
+    /// <param name="level">The level, 0 to 4.</param>
+    /// <returns>
+    ///     The finer level to clip, or -1 when the level is not drawn, has no hole, or its hole is whole.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not 0 to 4.</exception>
+    public int FinerClipLevel(int level)
+    {
+        TerrainClipmapLayout.ValidateLevel(level);
+        if (Hole(level) is not { } hole || PreviousDrawnLevel(level) is not { } finer)
+        {
+            return -1;
+        }
+
+        if (hole.EndX <= hole.StartX || hole.EndY <= hole.StartY)
+        {
+            return -1;
+        }
+
+        return IsWhole(hole.StartX) && IsWhole(hole.EndX) && IsWhole(hole.StartY) && IsWhole(hole.EndY) ? -1 : finer;
+    }
+
+    /// <summary>
     ///     True when a level draws patch (<paramref name="patchX" />, <paramref name="patchY" />) in the no-camera
     ///     state: the level is drawn, the index is in range, it lies in the level's <see cref="DrawnPatchSpan" /> on
     ///     both axes (so it is not level 4's column or row 63, signed 31, and not past the next coarser drawn level's
@@ -730,6 +763,8 @@ internal sealed class TerrainClipmapFrame
             ? TerrainClipmapFileExtent.Partly
             : TerrainClipmapFileExtent.Inside;
     }
+
+    private static bool IsWhole(double value) => Math.Floor(value) == value;
 
     private static void ValidateCamera(double coordinate, string name)
     {
