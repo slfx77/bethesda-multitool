@@ -85,10 +85,16 @@ internal static class ArchiveProbe
         }
 
         // 3c. Strong magic: InstallShield 5 cabinet ("ISc(" — Redguard Disc 1's DATA1.CAB holds
-        //     the whole install). Magic-only gate; the parser owns the informative failure.
+        //     the whole install). Magic-only gate; the parser owns the informative failure. The same magic opens an
+        //     InstallShield 6 or 9 set (the Morrowind, Tribunal and Bloodmoon CDs: 6; the Oblivion, Shivering Isles
+        //     and Fallout 3 DVDs: 9) from its data1.hdr or any of its dataN.cab volumes as one archive:
+        //     InstallShieldSet.FindHeader reads the version dword; every other version takes the InstallShield 5
+        //     reader.
         if (InstallShieldCabinet.TryProbe(path))
         {
-            return new InstallShieldBackend(InstallShieldCabinet.Parse(path));
+            return InstallShieldSet.FindHeader(path) is { } header
+                ? new InstallShieldSetBackend(InstallShieldSet.Open(header))
+                : new InstallShieldBackend(InstallShieldCabinet.Parse(path));
         }
 
         // 3c-bis. Strong magic plus a CRC: a Fallout: Brotherhood of Steel clump (.CLP, the same container on the PS2
