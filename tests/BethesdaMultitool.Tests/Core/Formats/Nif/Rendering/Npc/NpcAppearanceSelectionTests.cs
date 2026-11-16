@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -12,6 +13,57 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 public sealed class NpcAppearanceSelectionTests
 {
+    /// <summary>The male list after the rebase: the plugin-owned TXST mapped, the zero kept.</summary>
+    private static readonly AlternateTextureEntry[] ExpectedRebasedMaleList =
+    [
+        new("UpperBody", 0x02000300u, 5),
+        new("Arms", 0u, 1)
+    ];
+
+    /// <summary>The female list after the rebase.</summary>
+    private static readonly AlternateTextureEntry[] ExpectedRebasedFemaleList =
+    [
+        new("Arms", 0x02000301u, 0)
+    ];
+
+    /// <summary>
+    ///     A Fallout armor's MODS and MO3S lists survive the load-order rebase: each non-zero TXST is mapped, zero is
+    ///     kept, and a TXST whose owner is unavailable is reported on its own sex's issues.
+    /// </summary>
+    [Fact]
+    public void Append_RebasesFalloutArmorListsAndReportsClampedTextureSets()
+    {
+        var source = new NpcAppearanceIndex { Game = BethesdaGame.FalloutNewVegas };
+        source.Armors[0x00000010] = new ArmoScanEntry
+        {
+            BipedFlags = 0x04,
+            MaleBipedModelPath = "m.nif",
+            MaleBipedAlternateTextures = [new("UpperBody", 0x00000300u, 5), new("Arms", 0u, 1)],
+            FemaleBipedAlternateTextures = [new("Arms", 0x00000301u, 0)]
+        };
+        var target = new NpcAppearanceIndex { Game = BethesdaGame.FalloutNewVegas };
+
+        NpcAppearanceSelection.Append(target, source, id => id + 0x02000000, id => id != 0x00000301);
+
+        var armor = target.Armors[0x02000010];
+        Assert.Equal(ExpectedRebasedMaleList, armor.MaleBipedAlternateTextures);
+        Assert.Equal(ExpectedRebasedFemaleList, armor.FemaleBipedAlternateTextures);
+        Assert.Contains("clamped", Assert.Single(armor.FemaleBipedAlternateTextureIssues));
+        Assert.Empty(armor.MaleBipedAlternateTextureIssues);
+    }
+
+    /// <summary>The appearance index reads TXST for Fallout 3, New Vegas and Skyrim only.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true)]
+    [InlineData(BethesdaGame.Skyrim, true)]
+    [InlineData(BethesdaGame.Oblivion, false)]
+    [InlineData(BethesdaGame.Unknown, false)]
+    internal void IsAppearanceRecord_ReadsTextureSetsForFalloutAndSkyrimOnly(BethesdaGame game, bool expected)
+    {
+        Assert.Equal(expected, NpcAppearanceIndexBuilder.IsAppearanceRecord("TXST", game));
+    }
+
     [Fact]
     public void Ammunition_rebases_only_plugin_owned_swaps_and_keeps_unavailable_reference_issues()
     {

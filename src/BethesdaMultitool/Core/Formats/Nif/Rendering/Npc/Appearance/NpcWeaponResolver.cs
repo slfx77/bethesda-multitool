@@ -67,7 +67,7 @@ internal sealed class NpcWeaponResolver
         _combatStyles = combatStyles ?? new Dictionary<uint, CstyEntry>();
         _game = game;
         _idlesByEditorId = BuildIdleEditorLookup(idles);
-        _handToHandAddonsByPath = BuildHandToHandAddonLookup(armorAddons);
+        _handToHandAddonsByPath = BuildHandToHandAddonLookup(armorAddons, game);
     }
 
     /// <summary>Selects a visible weapon, restricting generated previews to positive-count concrete inventory members.</summary>
@@ -632,7 +632,7 @@ internal sealed class NpcWeaponResolver
 
         foreach (var addon in addons)
         {
-            var meshPath = SelectAddonMeshPath(addon, isFemale);
+            var meshPath = SelectAddonMeshPath(addon, isFemale, _game);
             var derivedMeshPath = NpcAppearancePathDeriver.AsMeshPath(meshPath);
             if (derivedMeshPath == null)
             {
@@ -646,7 +646,10 @@ internal sealed class NpcWeaponResolver
                 visuals.Add(visual);
             }
             foreach (var id in _assetAddons.Where(pair => ReferenceEquals(pair.Value, addon)).Select(pair => pair.Key))
-                visual!.AssetOwners.Add(new(id, isFemale && !string.IsNullOrEmpty(addon.FemaleModelPath) ? "FemaleModelPath" : "MaleModelPath"));
+                visual!.AssetOwners.Add(new(id,
+                    isFemale && !string.IsNullOrEmpty(WeaponFemaleModelPath(addon, _game))
+                        ? "FemaleModelPath"
+                        : "MaleModelPath"));
 
             if (primaryMeshPath != null &&
                 string.Equals(primaryMeshPath, derivedMeshPath, StringComparison.OrdinalIgnoreCase))
@@ -714,14 +717,15 @@ internal sealed class NpcWeaponResolver
     }
 
     private static Dictionary<string, List<ArmaAddonScanEntry>> BuildHandToHandAddonLookup(
-        IReadOnlyDictionary<uint, ArmaAddonScanEntry> armorAddons)
+        IReadOnlyDictionary<uint, ArmaAddonScanEntry> armorAddons,
+        BethesdaGame game)
     {
         var lookup = new Dictionary<string, List<ArmaAddonScanEntry>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var addon in armorAddons.Values)
         {
             AddLookupEntry(addon.MaleModelPath, addon);
-            AddLookupEntry(addon.FemaleModelPath, addon);
+            AddLookupEntry(WeaponFemaleModelPath(addon, game), addon);
         }
 
         return lookup;
@@ -829,15 +833,24 @@ internal sealed class NpcWeaponResolver
         return normalized;
     }
 
-    private static string? SelectAddonMeshPath(ArmaAddonScanEntry addon, bool isFemale)
+    private static string? SelectAddonMeshPath(ArmaAddonScanEntry addon, bool isFemale, BethesdaGame game)
     {
+        var femalePath = WeaponFemaleModelPath(addon, game);
         if (isFemale)
         {
-            return addon.FemaleModelPath ?? addon.MaleModelPath;
+            return femalePath ?? addon.MaleModelPath;
         }
 
-        return addon.MaleModelPath ?? addon.FemaleModelPath;
+        return addon.MaleModelPath ?? femalePath;
     }
+
+    /// <summary>
+    ///     The addon's female model as the weapon route reads it. Fallout 3 / New Vegas: null, as at HEAD (where the
+    ///     scanner left it null for every hand-to-hand ARMA): the scanner now reads MOD3 for worn armor, but the
+    ///     weapon route's female model is not read from the game yet. Every other game: the scanned path, unchanged.
+    /// </summary>
+    private static string? WeaponFemaleModelPath(ArmaAddonScanEntry addon, BethesdaGame game) =>
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas ? null : addon.FemaleModelPath;
 
     private static bool IsPowerFistFamilyModelPath(string? modelPath)
     {

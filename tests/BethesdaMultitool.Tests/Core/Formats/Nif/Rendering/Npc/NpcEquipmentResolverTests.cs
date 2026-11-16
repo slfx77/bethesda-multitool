@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -421,6 +422,147 @@ public sealed class NpcEquipmentResolverTests
         Assert.Null(appearance.EquippedItems);
         var fallbackItem = Assert.Single(unavailableAppearance.EquippedItems!);
         Assert.Equal(@"meshes\armor\base-inventory.nif", fallbackItem.MeshPath);
+    }
+
+    /// <summary>
+    ///     A female New Vegas actor wearing an armor with a female model takes that model's MO3S list, paired with
+    ///     its TXST record.
+    /// </summary>
+    [Fact]
+    public void Resolve_FalloutFemale_TakesTheMo3sListOfTheFemaleModelWithItsTextureSet()
+    {
+        var femaleTexture = FemaleTextureSet();
+        var resolver = CreateFalloutResolver(
+            new Dictionary<uint, ArmoScanEntry> { [0x10] = ListedArmor(withFemaleModel: true) },
+            new Dictionary<uint, ArmaAddonScanEntry>(),
+            new Dictionary<uint, List<uint>>(),
+            BethesdaGame.FalloutNewVegas,
+            femaleTexture);
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(0x10, 1)], isFemale: true)!);
+
+        Assert.EndsWith("f.nif", item.MeshPath, StringComparison.Ordinal);
+        Assert.Equal("MO3S", item.FalloutAlternateTextureField);
+        var pair = Assert.Single(item.FalloutAlternateTextures);
+        Assert.Equal(new AlternateTextureEntry("UpperBody", 0x300u, 0), pair.Key);
+        Assert.Same(femaleTexture, pair.Value);
+    }
+
+    /// <summary>
+    ///     A female actor whose armor has no female model wears the male model with its MODS list, never the MO3S
+    ///     list paired with the male model. 0x200 is no loaded TXST, so its record is null.
+    /// </summary>
+    [Fact]
+    public void Resolve_FalloutFemaleWithoutFemaleModel_TakesTheMaleModelAndItsModsList()
+    {
+        var resolver = CreateFalloutResolver(
+            new Dictionary<uint, ArmoScanEntry> { [0x10] = ListedArmor(withFemaleModel: false) },
+            new Dictionary<uint, ArmaAddonScanEntry>(),
+            new Dictionary<uint, List<uint>>(),
+            BethesdaGame.FalloutNewVegas,
+            FemaleTextureSet());
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(0x10, 1)], isFemale: true)!);
+
+        Assert.EndsWith("m.nif", item.MeshPath, StringComparison.Ordinal);
+        Assert.Equal("MODS", item.FalloutAlternateTextureField);
+        var pair = Assert.Single(item.FalloutAlternateTextures);
+        Assert.Equal(new AlternateTextureEntry("UpperBody", 0x200u, 0), pair.Key);
+        Assert.Null(pair.Value);
+    }
+
+    /// <summary>A BIPL addon is a separate worn model: it carries its own ARMA list, never the armor's.</summary>
+    [Fact]
+    public void Resolve_FalloutBipedModelListAddon_CarriesTheAddonsOwnList()
+    {
+        var armor = new ArmoScanEntry
+        {
+            BipedFlags = 0x04,
+            MaleBipedModelPath = "m.nif",
+            BipedModelListFormId = 0x40,
+            MaleBipedAlternateTextures = [new AlternateTextureEntry("UpperBody", 0x200u, 0)]
+        };
+        var addon = new ArmaAddonScanEntry
+        {
+            BipedFlags = 0x10,
+            MaleModelPath = "glove.nif",
+            MaleAlternateTextures = [new AlternateTextureEntry("PARightHand", 0x201u, 0)]
+        };
+        var resolver = CreateFalloutResolver(
+            new Dictionary<uint, ArmoScanEntry> { [0x10] = armor },
+            new Dictionary<uint, ArmaAddonScanEntry> { [0x50] = addon },
+            new Dictionary<uint, List<uint>> { [0x40] = new List<uint> { 0x50 } },
+            BethesdaGame.FalloutNewVegas,
+            FemaleTextureSet());
+
+        var items = resolver.Resolve([new InventoryItem(0x10, 1)], isFemale: false)!;
+
+        Assert.Equal(2, items.Count);
+        var glove = Assert.Single(items, item => item.MeshPath.EndsWith("glove.nif", StringComparison.Ordinal));
+        Assert.Equal(new AlternateTextureEntry("PARightHand", 0x201u, 0),
+            Assert.Single(glove.FalloutAlternateTextures).Key);
+        Assert.Equal("MODS", glove.FalloutAlternateTextureField);
+        var body = Assert.Single(items, item => item.MeshPath.EndsWith("m.nif", StringComparison.Ordinal));
+        Assert.Equal(new AlternateTextureEntry("UpperBody", 0x200u, 0),
+            Assert.Single(body.FalloutAlternateTextures).Key);
+    }
+
+    /// <summary>Oblivion and Skyrim carry no Fallout list even when the scan entry holds one.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Skyrim)]
+    internal void Resolve_NonFalloutGame_CarriesNoList(BethesdaGame game)
+    {
+        var resolver = CreateFalloutResolver(
+            new Dictionary<uint, ArmoScanEntry> { [0x10] = ListedArmor(withFemaleModel: true) },
+            new Dictionary<uint, ArmaAddonScanEntry>(),
+            new Dictionary<uint, List<uint>>(),
+            game,
+            FemaleTextureSet());
+
+        var item = Assert.Single(resolver.Resolve([new InventoryItem(0x10, 1)], isFemale: true)!);
+
+        Assert.Empty(item.FalloutAlternateTextures);
+        Assert.Null(item.FalloutAlternateTextureField);
+    }
+
+    /// <summary>Armor 0x10: male m.nif with MODS (UpperBody, 0x200, 0), optionally female f.nif (MO3S 0x300).</summary>
+    private static ArmoScanEntry ListedArmor(bool withFemaleModel)
+    {
+        return new ArmoScanEntry
+        {
+            BipedFlags = 0x04,
+            MaleBipedModelPath = "m.nif",
+            FemaleBipedModelPath = withFemaleModel ? "f.nif" : null,
+            MaleBipedAlternateTextures = [new AlternateTextureEntry("UpperBody", 0x200u, 0)],
+            FemaleBipedAlternateTextures = [new AlternateTextureEntry("UpperBody", 0x300u, 0)]
+        };
+    }
+
+    /// <summary>The one loaded TXST, 0x300 (the female list's).</summary>
+    private static TextureSetRecord FemaleTextureSet()
+    {
+        return new TextureSetRecord
+        {
+            FormId = 0x300,
+            DiffuseTexture = @"Armor\X\F.dds"
+        };
+    }
+
+    private static NpcEquipmentResolver CreateFalloutResolver(
+        IReadOnlyDictionary<uint, ArmoScanEntry> armors,
+        IReadOnlyDictionary<uint, ArmaAddonScanEntry> addons,
+        IReadOnlyDictionary<uint, List<uint>> formLists,
+        BethesdaGame game,
+        TextureSetRecord textureSet)
+    {
+        return new NpcEquipmentResolver(
+            armors,
+            addons,
+            formLists,
+            new Dictionary<uint, List<uint>>(),
+            game,
+            new Dictionary<uint, TextureSetRecord> { [textureSet.FormId] = textureSet });
     }
 
     private static NpcEquipmentResolver CreateResolver(

@@ -61,17 +61,22 @@ internal static class NpcExportSceneBuilder
         Action<RenderableSubmesh>? mutateSubmesh = null,
         string? filterShapeName = null,
         float[]? preSkinMorphDeltas = null,
-        Func<string?, bool>? excludeShape = null)
+        Func<string?, bool>? excludeShape = null,
+        EquippedItem? alternateTextureSource = null)
     {
-        var extracted = LoadExtractedNif(
-            nifPath,
-            meshArchives,
-            filterShapeName,
-            preSkinMorphDeltas);
-        if (extracted == null)
+        // LoadExtractedNif inlined (with no pre-skin morph target, as it was called from here) so the Fallout 3 /
+        // New Vegas armor alternate-texture swap resolves on the same bytes the parts are extracted from.
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(nifPath, meshArchives);
+        if (raw == null)
         {
             return;
         }
+
+        var extracted = NifExportExtractor.Extract(raw.Value.Data, raw.Value.Info, filterShapeName: filterShapeName,
+            preSkinMorphDeltas: preSkinMorphDeltas);
+        var swap = alternateTextureSource is null
+            ? FalloutArmorTextureSwap.None
+            : FalloutArmorAlternateTexturePolicy.Resolve(raw.Value.Data, raw.Value.Info, alternateTextureSource);
 
         foreach (var part in extracted.MeshParts)
         {
@@ -80,6 +85,7 @@ internal static class NpcExportSceneBuilder
                 continue;
             }
 
+            FalloutArmorAlternateTexturePolicy.Apply(part.Submesh, swap);
             mutateSubmesh?.Invoke(part.Submesh);
             if (part.Skin != null)
             {

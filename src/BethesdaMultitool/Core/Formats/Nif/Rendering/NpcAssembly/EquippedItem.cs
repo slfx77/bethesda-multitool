@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 /// <summary>
@@ -13,6 +15,20 @@ internal sealed class EquippedItem
     public EquipmentAttachmentMode AttachmentMode { get; init; }
     public string MeshPath { get; init; } = "";
     internal OriginalSkyrimArmature? SkyrimArmature { get; init; }
+
+    /// <summary>
+    ///     Fallout 3 / New Vegas: the alternate-texture list of THIS model (the ARMO's or the ARMA's MODS for
+    ///     the male biped model, MO3S for the female one) in stored order, each with its TXST record or null
+    ///     when no loaded record has that FormID. Empty for every other game and for a model without a list.
+    /// </summary>
+    internal IReadOnlyList<KeyValuePair<AlternateTextureEntry, TextureSetRecord?>> FalloutAlternateTextures
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>"MODS" or "MO3S": the field the list came from; null when the list is empty.</summary>
+    internal string? FalloutAlternateTextureField { get; init; }
     internal List<EquipmentAssetOwner> AssetOwners { get; } = [];
 
     /// <summary>

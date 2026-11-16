@@ -2,6 +2,7 @@ using System.Text.Json;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -68,6 +69,51 @@ public sealed class AssetUseGraphTests
         var list = Assert.Single(graph.Nodes, n => n.Id == Assert.Single(mesh.Parents));
         Assert.Equal("FLST", list.Owner!.Signature);
         Assert.Equal("Unavailable", list.Owner.Status);
+    }
+
+    /// <summary>
+    ///     A Fallout worn model's alternate-texture swap is recorded with the TXST that re-textures it, so a gallery
+    ///     tile depends on that record.
+    /// </summary>
+    [Fact]
+    public void Fallout_armor_texture_swap_records_its_texture_set()
+    {
+        var index = new NpcAppearanceIndex { Game = BethesdaGame.FalloutNewVegas };
+        index.Armors[1] = new()
+        {
+            BipedFlags = 4,
+            MaleBipedModelPath = "m.nif",
+            MaleBipedAlternateTextures = [new AlternateTextureEntry("UpperBody", 9, 0)]
+        };
+        index.TextureSets[9] = new TextureSetRecord
+        {
+            FormId = 9,
+            DiffuseTexture = @"Armor\S.dds"
+        };
+        var resolver = new NpcEquipmentResolver(index.Armors, index.ArmorAddons, index.FormLists, index.LeveledItems,
+            index.Game, index.TextureSets);
+        var items = resolver.Resolve([new InventoryItem(1, 1)], false)!;
+        var npc = new NpcAppearance
+        {
+            NpcFormId = 7,
+            Game = BethesdaGame.FalloutNewVegas,
+            EquippedItems = items
+        };
+
+        var graph = NpcAssetUseFactory.Build(index, npc, "fixture.esm", null, null, null, null);
+
+        var swap = Assert.Single(graph.Nodes, n => n.Component == "equipment-texture-swap");
+        Assert.Equal("MODS", swap.Field);
+        Assert.Equal("ARMO", swap.Owner!.Signature);
+        Assert.Equal(1u, swap.Owner.LoadOrderFormId);
+        var textureSet = Assert.Single(graph.Nodes, n => n.Component == "equipment-texture-set");
+        Assert.Equal("TXST", textureSet.Owner!.Signature);
+        Assert.Equal(9u, textureSet.Owner.LoadOrderFormId);
+        Assert.Equal(swap.Id, Assert.Single(textureSet.Parents));
+        var diffuse = Assert.Single(graph.Nodes, n => n.Component == "equipment-texture" && n.Field == "TX00");
+        Assert.Equal(NpcAppearancePathDeriver.AsTexturePath(@"Armor\S.dds"), diffuse.RequestedPath);
+        Assert.Equal(textureSet.Id, Assert.Single(diffuse.Parents));
+        Assert.DoesNotContain(graph.Nodes, n => n.Component == "equipment-texture" && n.Field == "TX01");
     }
 
     [Theory]

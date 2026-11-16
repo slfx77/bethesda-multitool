@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -206,6 +207,9 @@ internal static class NpcEquipmentAttacher
                 continue;
             }
 
+            // Fallout 3 / New Vegas armor alternate textures (empty list, no swap, for every other game).
+            var swap = FalloutArmorAlternateTexturePolicy.Resolve(equipRaw.Value.Data, equipRaw.Value.Info, item);
+
             if (useRigidAttachment)
             {
                 if (!NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
@@ -243,6 +247,7 @@ internal static class NpcEquipmentAttacher
                     continue;
                 }
 
+                FalloutArmorAlternateTexturePolicy.Apply(sub, swap);
                 OblivionNpcNormalMapResolver.ApplyMissingNormalMap(
                     sub, plan.Appearance.Game, textureResolver);
                 var skinTexture = NpcTextureHelpers.ResolveEquipmentSkinTextureOverride(

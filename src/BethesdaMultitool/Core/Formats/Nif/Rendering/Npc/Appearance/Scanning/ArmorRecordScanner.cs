@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
@@ -27,6 +28,15 @@ internal static class ArmorRecordScanner
         }
 
         var subrecords = EsmRecordParser.ParseSubrecords(recordData, bigEndian);
+        // Fallout 3 / New Vegas only: the biped models' alternate-texture lists (MODS with MODL, MO3S with MOD3).
+        // The world-model lists (MO2S, MO4S) never reach a worn model; every other game reads no list.
+        var falloutLists = game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+        var maleLists = falloutLists
+            ? FalloutBipedAlternateTextureReader.Read(subrecords, "MODS", bigEndian)
+            : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
+        var femaleLists = falloutLists
+            ? FalloutBipedAlternateTextureReader.Read(subrecords, "MO3S", bigEndian)
+            : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
         string? editorId = null;
         string? maleBipedModel = null;
         string? femaleBipedModel = null;
@@ -132,7 +142,11 @@ internal static class ArmorRecordScanner
             AddonFormIds = addonFormIds.AsReadOnly(),
             TemplateArmorFormId = templateArmorFormId,
             EquipmentType = game == BethesdaGame.Skyrim
-                ? OriginalSkyrimEquipmentSourceScanner.ReadArmor(recordData, subrecords, bigEndian) : null
+                ? OriginalSkyrimEquipmentSourceScanner.ReadArmor(recordData, subrecords, bigEndian) : null,
+            MaleBipedAlternateTextures = maleLists.Entries,
+            FemaleBipedAlternateTextures = femaleLists.Entries,
+            MaleBipedAlternateTextureIssues = maleLists.Issues,
+            FemaleBipedAlternateTextureIssues = femaleLists.Issues
         };
     }
 }

@@ -5,7 +5,10 @@ using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 
-/// <summary>Retains original Skyrim's eight authored TXST file slots without shader-slot guessing.</summary>
+/// <summary>
+///     Retains a TXST's eight authored file slots (Skyrim TX00-TX07; Fallout 3 and New Vegas use TX00-TX05) without
+///     shader-slot guessing.
+/// </summary>
 internal static class TextureSetRecordScanner
 {
     internal static TextureSetRecord? Process(byte[] data, bool bigEndian, AnalyzerRecordInfo record)

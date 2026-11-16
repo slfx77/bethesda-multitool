@@ -47,6 +47,8 @@ internal static class NpcExportBodyAssembler
                     var extracted = NpcExportSceneBuilder.LoadExtractedNif(item.MeshPath, meshArchives);
                     if (extracted != null && extracted.MeshParts.Count > 0)
                     {
+                        // Fallout 3 / New Vegas armor alternate textures, resolved on the same model's bytes.
+                        var swap = FalloutArmorAlternateTexturePolicy.Resolve(raw.Value.Data, raw.Value.Info, item);
                         foreach (var part in extracted.MeshParts)
                         {
                             if (IsExcludedPipBoyShape(part.Name, pipBoyVisible))
@@ -55,6 +57,7 @@ internal static class NpcExportBodyAssembler
                             }
 
                             var submesh = NpcExportSceneBuilder.CloneSubmesh(part.Submesh);
+                            FalloutArmorAlternateTexturePolicy.Apply(submesh, swap);
                             var composedTransform = part.ShapeWorldTransform * attachmentTransform;
                             NpcRenderHelpers.TransformSubmesh(submesh, composedTransform);
                             ApplyEquipmentTextureOverride(
@@ -87,7 +90,8 @@ internal static class NpcExportBodyAssembler
                     plan.Appearance,
                     textureResolver,
                     plan.EffectiveBodyTextures),
-                excludeShape: name => IsExcludedPipBoyShape(name, pipBoyVisible));
+                excludeShape: name => IsExcludedPipBoyShape(name, pipBoyVisible),
+                alternateTextureSource: item);
         }
     }
 
