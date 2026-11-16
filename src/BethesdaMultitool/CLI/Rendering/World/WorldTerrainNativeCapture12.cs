@@ -26,7 +26,8 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <summary>Captures bounded plugin-era terrain through the live native renderer, without a window or desktop input.</summary>
 /// <remarks>
 /// The transferred semantic source, CPU builders, textures and graphics remain owned through retirement.
-/// A failed retirement retains the whole graph on its creating thread, as the native NPC capture does.
+/// After capture admission, a failed retirement retains the whole graph on its creating thread.
+/// Before admission, the finally block attempts cleanup without retaining a failed source disposal.
 /// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting, unless --hour
 /// selects the viewer's Fallout 3 / New Vegas / Fallout 4 atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
 /// Water uses the viewer's orthographic export path; contextual weather and perspective refraction remain separate.
@@ -363,18 +364,20 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="cellCount">Requested square side, 1 to 32 cells.</param>
     /// <param name="imageSpace">Display-grade selection, resolved at the camera's target.</param>
     /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission.</param>
-    /// <param name="token">Command cancellation, observed throughout preparation and the frame loop.</param>
     /// <param name="btdPath">The world's loose terrain file (TerrainClipmapCaptureSources).</param>
     /// <param name="lodSettings">The world's <c>.lod</c> grid.</param>
     /// <param name="level0Width">The level-0 width asked for (GroundDetail.Level0Width of the resolved values).</param>
     /// <param name="renderDistanceUnits">The draw distance R the far plane takes, world units.</param>
+    /// <param name="token">Command cancellation, observed throughout preparation and the frame loop.</param>
     /// <returns>The pixels with the grids' figures (<see cref="WorldTerrainCaptureResult.Grids" />).</returns>
+    [SuppressMessage("Reliability", "CA2000",
+        Justification = "The finally block always calls Dispose; after capture admission, _retained keeps failed retirement reachable.")]
     internal static WorldTerrainCaptureResult CaptureGrids(Dictionary<(int X, int Y), CellRecord> cells,
         BethesdaGame game, IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
         IReadOnlyDictionary<uint, TextureSetRecord> textureSets, AssetSourcePlan texturePlan, int imageSize, int x,
         int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, IDisposable? sourceLifetime,
-        CancellationToken token, string btdPath, ObjectLodSettings lodSettings, int level0Width,
-        float renderDistanceUnits)
+        string btdPath, ObjectLodSettings lodSettings, int level0Width, float renderDistanceUnits,
+        CancellationToken token)
     {
         var owner = new WorldTerrainNativeCapture12(sourceLifetime);
         WorldTerrainCaptureResult? result = null;
@@ -402,7 +405,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromMinutes(2));
             result = owner.CaptureGridsCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y,
-                cellCount, imageSpace, deadline.Token, btdPath, lodSettings, level0Width, renderDistanceUnits);
+                cellCount, imageSpace, btdPath, lodSettings, level0Width, renderDistanceUnits, deadline.Token);
         }
         catch (Exception exception)
         {
@@ -446,8 +449,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private WorldTerrainCaptureResult CaptureGridsCore(Dictionary<(int X, int Y), CellRecord> cells,
         BethesdaGame game, IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
         IReadOnlyDictionary<uint, TextureSetRecord> textureSets, AssetSourcePlan texturePlan, int imageSize, int x,
-        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, CancellationToken token, string btdPath,
-        ObjectLodSettings lodSettings, int level0Width, float renderDistanceUnits)
+        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, string btdPath,
+        ObjectLodSettings lodSettings, int level0Width, float renderDistanceUnits, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(landTextures);

@@ -801,8 +801,11 @@ internal static class WorldTerrainNativeCaptureCommand
             var transferredSource = owned;
             owned = null;
             var captured = WorldTerrainNativeCapture12.CaptureGrids(region, records.Game, landTextures, textureSets,
-                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, grids.BtdPath,
-                grids.Index.Settings, level0Width, renderDistanceUnits) with { Detail = detail };
+                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, grids.BtdPath,
+                grids.Index.Settings, level0Width, renderDistanceUnits, token) with
+            {
+                Detail = detail
+            };
             token.ThrowIfCancellationRequested();
             var figures = captured.Grids ?? throw new InvalidOperationException(
                 CliText.Get("Cli_WorldTerrain_GridsNoPixels"));
