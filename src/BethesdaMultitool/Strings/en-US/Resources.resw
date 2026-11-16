@@ -1435,6 +1435,37 @@ Creature type: {3}</value></data>
   <data name="ClassicMapGameScreen_East" xml:space="preserve"><value>east</value></data>
   <data name="ClassicMapGameScreen_South" xml:space="preserve"><value>south</value></data>
   <data name="ClassicMapGameScreen_West" xml:space="preserve"><value>west</value></data>
+  <!-- ===== Explore > Maps, Stormhold and Dawnstar Faithful walk (ClassicTravelsViewChoice; ClassicFaithfulWalkView) ===== -->
+  <data name="ClassicMapFaithful_Choice" xml:space="preserve"><value>View</value></data>
+  <data name="ClassicMapFaithful_ChoiceHelp" xml:space="preserve"><value>Faithful shows the game's screen as its written rules draw it and walks the map by the game's own steps. 3D is this app's derived 3D view, with fly, orbit and walk.</value></data>
+  <data name="ClassicMapFaithful_Faithful" xml:space="preserve"><value>Faithful</value></data>
+  <data name="ClassicMapFaithful_ThreeD" xml:space="preserve"><value>3D</value></data>
+  <data name="ClassicMapFaithful_Moves" xml:space="preserve"><value>Moves</value></data>
+  <data name="ClassicMapFaithful_Forward" xml:space="preserve"><value>Forward</value></data>
+  <data name="ClassicMapFaithful_Back" xml:space="preserve"><value>Back</value></data>
+  <data name="ClassicMapFaithful_TurnLeft" xml:space="preserve"><value>Turn left</value></data>
+  <data name="ClassicMapFaithful_TurnRight" xml:space="preserve"><value>Turn right</value></data>
+  <data name="ClassicMapFaithful_SidestepLeft" xml:space="preserve"><value>Sidestep left</value></data>
+  <data name="ClassicMapFaithful_SidestepRight" xml:space="preserve"><value>Sidestep right</value></data>
+  <data name="ClassicMapFaithful_ForwardTip" xml:space="preserve"><value>Step one cell forward (Up arrow or W)</value></data>
+  <data name="ClassicMapFaithful_BackTip" xml:space="preserve"><value>Step one cell back (Down arrow or S)</value></data>
+  <data name="ClassicMapFaithful_TurnLeftTip" xml:space="preserve"><value>Turn a quarter to the left (Left arrow or A)</value></data>
+  <data name="ClassicMapFaithful_TurnRightTip" xml:space="preserve"><value>Turn a quarter to the right (Right arrow or D)</value></data>
+  <data name="ClassicMapFaithful_SidestepLeftTip" xml:space="preserve"><value>Step one cell to the left, keeping the facing (Q)</value></data>
+  <data name="ClassicMapFaithful_SidestepRightTip" xml:space="preserve"><value>Step one cell to the right, keeping the facing (E)</value></data>
+  <data name="ClassicMapFaithful_Refused" xml:space="preserve"><value>Not moved: {0}.</value></data>
+  <data name="ClassicMapFaithful_Rock" xml:space="preserve"><value>rock</value></data>
+  <data name="ClassicMapFaithful_Person" xml:space="preserve"><value>a person</value></data>
+  <data name="ClassicMapFaithful_Monster" xml:space="preserve"><value>a monster</value></data>
+  <data name="ClassicMapFaithful_NoMap" xml:space="preserve"><value>this edge of the map leads to no map</value></data>
+  <data name="ClassicMapFaithful_NoCell" xml:space="preserve"><value>the map beyond has no cell there</value></data>
+  <data name="ClassicMapFaithful_Warped" xml:space="preserve"><value>The special cell sent the walk to map 1, as the game's step does.</value></data>
+  <data name="ClassicMapFaithful_SceneStart" xml:space="preserve"><value>The 3D eye stood in no cell a player can stand in, so the walk starts where the scene starts.</value></data>
+  <data name="ClassicMapFaithful_ObjectsBlock" xml:space="preserve"><value>Monsters and people block steps: the object cards are shown.</value></data>
+  <data name="ClassicMapFaithful_ObjectsPass" xml:space="preserve"><value>Monsters and people do not block steps: the object cards are hidden.</value></data>
+  <data name="ClassicMapFaithful_About" xml:space="preserve"><value>The view area of the game's screen as its written rules draw it, without the game's status panel, maps, overlays or messages. Steps, turns, the crossings between maps and the special cell's warp follow the game's written step rules; at an edge the game cannot cross, this app refuses the step. Not simulated: stamina, fights, chests and bags, the crystal, talk, the way back, map names, the roaming monster and Stormhold's boss healing.</value></data>
+  <data name="ClassicMapFaithful_ViewName" xml:space="preserve"><value>Faithful walk</value></data>
+  <data name="ClassicMapFaithful_PictureHelp" xml:space="preserve"><value>The game's view area for the walk's map, cell and facing, as its written rules draw it, enlarged by a whole factor</value></data>
   <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
   <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
   <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>

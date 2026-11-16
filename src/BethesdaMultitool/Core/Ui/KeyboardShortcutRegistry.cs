@@ -34,6 +34,12 @@ public static class KeyboardShortcutRegistry
     /// </summary>
     public const string AssetBrowser3DGroup = "Asset Browser 3D Preview";
 
+    /// <summary>
+    ///     Group heading for the Faithful walk of Explore &gt; Maps (Stormhold and Dawnstar): the direct KeyDown handling
+    ///     of the walk's view (ClassicFaithfulWalkView), through <c>TravelsWalkKeys</c>.
+    /// </summary>
+    public const string FaithfulWalkGroup = "Maps: Faithful walk (Stormhold, Dawnstar)";
+
     /// <summary>Every shortcut, in display order.</summary>
     public static IReadOnlyList<KeyboardShortcut> All { get; } =
     [
@@ -91,6 +97,15 @@ public static class KeyboardShortcutRegistry
         new(WorldViewer2DGroup, "Mouse drag", "Pan the map"),
         new(WorldViewer2DGroup, "Mouse wheel", "Zoom in / out"),
         new(WorldViewer2DGroup, "R", "Reset view (re-frame the worldspace or interior)"),
+
+        // The walk's view handles these directly (ClassicFaithfulWalkView) through TravelsWalkKeys.ActionFor; keep the
+        // two in step (TravelsWalkKeysTests checks every row against it).
+        new(FaithfulWalkGroup, "Up / W", "Step forward one cell"),
+        new(FaithfulWalkGroup, "Down / S", "Step back one cell"),
+        new(FaithfulWalkGroup, "Left / A", "Turn a quarter left"),
+        new(FaithfulWalkGroup, "Right / D", "Turn a quarter right"),
+        new(FaithfulWalkGroup, "Q", "Sidestep one cell left"),
+        new(FaithfulWalkGroup, "E", "Sidestep one cell right"),
 
         new("Help", "F1", "Show this keyboard shortcuts dialog")
     ];

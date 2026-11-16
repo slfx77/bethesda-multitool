@@ -30,7 +30,9 @@ internal enum TravelsCellBits : byte
     Bag = 4,
 
     /// <summary>
-    ///     Value 8: the special cell of a dungeon (at most one a map); a warp spot to the town in Dawnstar.
+    ///     Value 8: the special cell of a dungeon (at most one a map); a step onto it sends the player to the hub, in
+    ///     Dawnstar to the town's (13, 6) facing west, in Stormhold to the camp's (12, 14) facing north (TRAVELS-3D S7
+    ///     3.3).
     /// </summary>
     Warp = 8,
 
