@@ -113,9 +113,12 @@ another reference file (the table in CLAUDE.md lists them).
 #     0 concrete, 1 brick, 2 metal_thin, 3 metal_thick, 4 ceramics, 5 grass, 6 plant_hard,
 #     7 plant_soft, 8 dirt, 9 gravel, 10 rock, 11 mud, 12 swamp, 13 water, 14 rubber, 15 ethereal,
 #     16 carpet, 17 plastic, 18 glass. Retail uses only 3 (829) and 0 (89).
-#   `sprite render <x>.spr` writes every animation as <name>_a<NN>_<Anim>_d<NN>_f<NNN>.png;
-#     -a/--animation <index|name substring> narrows it. `sprite info` prints a header summary plus one
-#     row per animation (.spr) or per image (.til) — it does NOT decode a .spr's pixels.
+#   `sprite render <x>.spr` writes every animation as <name>_a<NN>_<Anim>_d<NN>_f<NNN>.png; -a/--animation <index|name
+#     substring> narrows it. `sprite info` prints a header summary plus one row per animation (.spr) or per image (.til)
+#     without decoding a .spr's pixels; since `fd09d435e` it then runs `sprite render`'s decode for its playback lines
+#     (sprites-and-palettes.md; Read; not run on a .spr). Explore > Assets plays each (animation, direction) of a .spr
+#     in stored frame order at our 10 frames per second: the file's own sequences and Anim Rates (no unit, above) are
+#     not applied, and the canvas is the union of the frames' rectangles (sequence sizes not measured).
 ```
 
 ## Notes that followed `classic map` in the command list

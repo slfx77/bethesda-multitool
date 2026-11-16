@@ -33,6 +33,14 @@ another reference file (the table in CLAUDE.md lists them).
 #     Directions sharing artwork share an offset, so only distinct runs render (labelled dN_fMM).
 #     Version is 4 on all 4,928 retail sprites but ART\INVEN\OKNIFE.FRM, which says 3 and is laid
 #     out identically - do NOT dispatch on the version word.
+#     PLAYBACK: fps 0 asks for the engine's default, which is not read: 1,698 of the 6,232 multi-frame FRMs in Fallout
+#     2's critter.dat store 0 and 3,802 store 10 (measured by the playback design's script, not pinned). Since
+#     `fd09d435e` Explore > Assets plays each direction run at the stored fps, and an fps-0 FRM at our 10 frames per
+#     second, saying so; its frames are bottom-centered on the direction's canvas, their stored offsets not applied
+#     (ours; Fallout's use of them is not read). HANPWRAB.FRM (fps 10, runs of 8) and HANPWRBD.FRM (fps 0, runs of 22)
+#     are pinned against their header bytes (SpriteAnimationRetailTests). A run whose frames the game picks one at a
+#     time (the talking heads' mouth shapes, the world map dial: per the format's community documentation, not read from
+#     the game) still plays in stored order (sprites-and-palettes.md).
 #   ⚠⚠ Fallout's FULL-SCREEN SLIDES SHIP THEIR OWN PALETTE, named by stem beside the art:
 #     DEATH.FRM takes DEATH.PAL, the ending takes SEQ*.PAL. 17 of MASTER.DAT's 18 per-image PALs
 #     pair with a same-stem FRM in the same directory (the 18th, ART\CUTS\SUBTITLE.PAL, overlays

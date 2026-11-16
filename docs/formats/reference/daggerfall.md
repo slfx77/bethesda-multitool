@@ -63,6 +63,15 @@ another reference file (the table in CLAUDE.md lists them).
 #     (223, 178, 178)). It is the one 8-bit source sub_CD367 gets: its four other callers shift 6-bit sources (map.pal, the
 #     palette after a 64,000-byte picture) left by 2 first, so those reach the DAC unchanged, as BMT promotes them. Every
 #     other .COL is still drawn as stored.
+#   TEXTURE.nnn descriptor +0x16 (+22) is the record's frame period (DaggerfallTextureRecordHeader.FramePeriod, the u16
+#     of the field the reader keeps raw as Unknown): FALL.EXE picks a flat's frame q = timer[0x1343C0] / period, or q
+#     mod the frame count once q reaches it (docs/formats/daggerfall-fall-exe-scene-placement-20261006.md:130, read from
+#     code). The timer's unit is not read, so since `fd09d435e` Explore > Assets plays an animated record at our 10
+#     frames per second and shows the period it stores ("the timer's unit is not read, so the period is not applied");
+#     SpriteAnimation.TextureRecordRate is the one place to change once it is read. 1,113 of the 1,114 multi-frame
+#     records in ARENA2 store a period, 71 to 4,081 (measured by the package's review); TEXTURE.176's seven, 142, 142,
+#     157, 142, 157, 514 and 228, are pinned (SpriteAnimationRetailTests). CIF and RCI records and the four .CFA play
+#     ours (the game's rate is not read).
 ```
 
 ## Notes that followed `classic text` in the command list
