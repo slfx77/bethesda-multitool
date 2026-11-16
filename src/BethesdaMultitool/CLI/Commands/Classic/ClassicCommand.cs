@@ -2369,7 +2369,8 @@ public static class ClassicCommand
         };
         colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors,
             OblivionPspTopViewCommandSupport.StoredColors, BosMapCommandSupport.LightingColors,
-            BosMapCommandSupport.HeightColors, BosMapCommandSupport.AllColors);
+            BosMapCommandSupport.HeightColors, BosMapCommandSupport.AllColors,
+            OblivionMobileMapCommandSupport.AnnotatedColors);
         var heightColorsOption = new Option<string?>("--height-colors")
         {
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_heightColorsOption_Help")
@@ -2398,11 +2399,16 @@ public static class ClassicCommand
         {
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_storeyOption_Help")
         };
+        var scriptOption = new Option<string?>("--script")
+        {
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_scriptOption_Help")
+        };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
         command.Options.Add(scaleOption);
         command.Options.Add(colorsOption);
+        command.Options.Add(scriptOption);
         command.Options.Add(heightColorsOption);
         command.Options.Add(thinWallsOption);
         command.Options.Add(locationOption);
@@ -2413,6 +2419,20 @@ public static class ClassicCommand
         {
             var worldEntry = parseResult.GetValue(worldEntryOption);
             var storey = parseResult.GetValue(storeyOption);
+            var colors = parseResult.GetValue(colorsOption)!;
+            var script = parseResult.GetValue(scriptOption);
+            if (script is not null && colors != OblivionMobileMapCommandSupport.AnnotatedColors)
+            {
+                return Guarded(() => throw new InvalidOperationException("--script requires --colors annotated."));
+            }
+
+            if (colors == OblivionMobileMapCommandSupport.AnnotatedColors &&
+                (worldEntry is null || !worldEntry.StartsWith(OblivionMobileMapCommandSupport.IdPrefix, StringComparison.Ordinal)))
+            {
+                return Guarded(() => throw new InvalidOperationException(
+                    "--colors annotated requires --world-entry oblivion-mobile/level/STEM."));
+            }
+
             if (worldEntry is not null)
             {
                 // An Arena or file option given explicitly with a world entry is a usage error (review DR-N3: --weather
@@ -2429,7 +2449,6 @@ public static class ClassicCommand
                                                             "takes no " + string.Join(", ", given) + ".");
                     }
 
-                    var colors = parseResult.GetValue(colorsOption)!;
                     if (worldEntry.StartsWith("oblivion-psp/", StringComparison.Ordinal))
                     {
                         PrintLayers(OblivionPspTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
@@ -2442,7 +2461,7 @@ public static class ClassicCommand
                     {
                         PrintLayers(OblivionMobileMapCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
                             storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
-                            cancellationToken));
+                            script, cancellationToken));
                         return;
                     }
 

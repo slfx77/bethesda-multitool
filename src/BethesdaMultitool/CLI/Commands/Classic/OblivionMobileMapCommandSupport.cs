@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Worlds.OblivionMobile;
+using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Operations;
 using Spectre.Console;
 
@@ -28,14 +29,19 @@ namespace BethesdaMultitool.CLI.Commands.Classic;
 ///         an atlas writes the passability only and says why; no empty picture is written as art.
 ///     </para>
 ///     <para>
-///         <b>Refused</b>: <c>--scale</c>, <c>--storey</c> and any <c>--colors</c> but textures. Every output is a new file:
-///         an existing one refuses the export before any is written.
+///         <b>Annotated.</b> <c>--colors annotated</c> draws the GUI map document, with its default layers or one
+///         <c>--script</c> selection, on its full screen-coordinate bounds at one pixel per unit, reduced only to fit
+///         4,096 pixels. This is a diagram with markers, not an original game frame. Raw textures remain unchanged.
+///         <c>--scale</c> and <c>--storey</c> are refused. Every output is new; existing files are never overwritten.
 ///     </para>
 /// </remarks>
 internal static class OblivionMobileMapCommandSupport
 {
     /// <summary>The prefix of every Oblivion mobile world catalog id; the export route takes every id that starts with it.</summary>
     public const string IdPrefix = "oblivion-mobile/";
+
+    /// <summary>The color mode that renders the GUI map layers and script markers.</summary>
+    public const string AnnotatedColors = "annotated";
 
     /// <summary>The composed picture's label.</summary>
     public const string ComposedLabel =
@@ -137,7 +143,7 @@ internal static class OblivionMobileMapCommandSupport
     /// <param name="input">The JAR or the folder.</param>
     /// <param name="entryId">The exact catalog id <c>oblivion-mobile/level/STEM</c>.</param>
     /// <param name="storey">The <c>--storey</c> value: refused unless null.</param>
-    /// <param name="colors">The <c>--colors</c> value: textures only.</param>
+    /// <param name="colors">Textures for raw pictures, or annotated for the GUI map layers.</param>
     /// <param name="scale">The <c>--scale</c> value: refused unless null.</param>
     /// <param name="outputDir">The output directory.</param>
     /// <param name="cancellationToken">Observed between catalog, rendering, composition, encoding, and publication stages.</param>
@@ -146,6 +152,22 @@ internal static class OblivionMobileMapCommandSupport
     /// <exception cref="IOException">An output already exists.</exception>
     public static IReadOnlyList<ArenaMapRenderer.RenderedLayer> Export(string input, string entryId, string? storey,
         string colors, int? scale, string outputDir, CancellationToken cancellationToken = default)
+    {
+        return Export(input, entryId, storey, colors, scale, outputDir, null, cancellationToken);
+    }
+
+    /// <summary>Writes raw pictures or an annotated map, optionally selecting one script's starting placements.</summary>
+    /// <param name="input">The JAR or unpacked folder.</param>
+    /// <param name="entryId">The exact level catalog id.</param>
+    /// <param name="storey">Refused unless null.</param>
+    /// <param name="colors">Textures or annotated.</param>
+    /// <param name="scale">Refused unless null; annotated output is bounded automatically.</param>
+    /// <param name="outputDir">The directory for new PNG files.</param>
+    /// <param name="scriptName">An annotated script stem or filename, or null for the GUI's default visibility.</param>
+    /// <param name="cancellationToken">Cancels loading, rendering and publication.</param>
+    /// <returns>The pictures published.</returns>
+    public static IReadOnlyList<ArenaMapRenderer.RenderedLayer> Export(string input, string entryId, string? storey,
+        string colors, int? scale, string outputDir, string? scriptName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(entryId);
@@ -166,9 +188,15 @@ internal static class OblivionMobileMapCommandSupport
             throw new InvalidOperationException("--storey is not available for an Oblivion mobile level; a level has no storeys.");
         }
 
-        if (!string.Equals(colors, DaggerfallTopViewCommandSupport.TexturesColors, StringComparison.Ordinal))
+        if (scriptName is not null && colors != AnnotatedColors)
         {
-            throw new InvalidOperationException("Oblivion mobile --colors takes textures (the default); " + colors +
+            throw new InvalidOperationException("--script requires --colors annotated.");
+        }
+
+        if (colors != AnnotatedColors &&
+            !string.Equals(colors, DaggerfallTopViewCommandSupport.TexturesColors, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Oblivion mobile --colors takes textures (the default) or annotated; " + colors +
                                                 " is not available.");
         }
 
@@ -194,6 +222,11 @@ internal static class OblivionMobileMapCommandSupport
         if (target.Level is not { Map: { } map } level)
         {
             throw new InvalidOperationException(entryId + " offers no Oblivion mobile map: " + target.UnavailableReason);
+        }
+
+        if (colors == AnnotatedColors)
+        {
+            return ExportAnnotated(level, install, entryId, scriptName, outputDir, cancellationToken);
         }
 
         var source = OblivionMobileLevel2DSource.ForMap(map,
@@ -259,6 +292,76 @@ internal static class OblivionMobileMapCommandSupport
         }
 
         return written;
+    }
+
+    /// <summary>Renders the existing GUI document and publishes one new PNG while its install remains owned.</summary>
+    /// <param name="level">The validated catalog level.</param>
+    /// <param name="install">The caller-owned mounted install.</param>
+    /// <param name="entryId">The exact catalog identity, also used for the safe output stem.</param>
+    /// <param name="scriptName">An optional script stem or filename.</param>
+    /// <param name="outputDir">The output directory.</param>
+    /// <param name="token">Cancels map construction, drawing, encoding and publication.</param>
+    /// <returns>The single annotated picture.</returns>
+    private static ArenaMapRenderer.RenderedLayer[] ExportAnnotated(OblivionMobileWorldLevel level,
+        OblivionMobileWorldInstall install, string entryId, string? scriptName, string outputDir, CancellationToken token)
+    {
+        var document = OblivionMobileWorldMapBuilder.Build(level, install, install, 0, token).Document;
+        var visible = MobileWorldMapCommandSupport.DefaultLayers(document);
+        if (scriptName is not null)
+        {
+            var stem = scriptName.Trim();
+            if (stem.EndsWith(".scr", StringComparison.OrdinalIgnoreCase))
+            {
+                stem = stem[..^4];
+            }
+
+            if (stem.Length == 0 || stem.Contains('/', StringComparison.Ordinal) || stem.Contains('\\', StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("--script requires a script stem or filename from this level.");
+            }
+
+            var id = OblivionMobileWorldScriptLayers.LayerIdPrefix + OblivionMobileWorldIds.Key(stem);
+            if (!document.Layers.Any(layer => layer.Id == id))
+            {
+                throw new InvalidOperationException("The level has no starting-placement layer for script " + scriptName + ".");
+            }
+
+            visible.RemoveWhere(static id => id.StartsWith(OblivionMobileWorldScriptLayers.LayerIdPrefix, StringComparison.Ordinal));
+            visible.Add(id);
+        }
+
+        const int margin = 32;
+        var bounds = document.Bounds;
+        var extent = Math.Max(bounds.Width, bounds.Height);
+        if (!double.IsFinite(extent) || extent <= 0)
+        {
+            throw new InvalidOperationException("The annotated map has no finite nonempty bounds.");
+        }
+
+        var scale = Math.Ceiling(extent) + margin <= MobileMapPngExport.MaximumEdge
+            ? 1d
+            : Math.BitDecrement((MobileMapPngExport.MaximumEdge - margin) / extent);
+        var viewport = new MapViewportState(bounds.Center, scale, Math.Ceiling(bounds.Width * scale) + margin,
+            Math.Ceiling(bounds.Height * scale) + margin);
+        var outputStem = string.Concat(entryId.Select(static c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' ? c : '_'));
+        var path = Path.Combine(outputDir, outputStem + "_annotated.png");
+        if (File.Exists(path))
+        {
+            throw new IOException("The output exists and is never overwritten: " + path);
+        }
+
+        var image = MobileMapPngExport.Render(document, viewport, visible, token);
+        token.ThrowIfCancellationRequested();
+        var png = TruecolorPngEncoder.Encode(image.Width, image.Height, image.Pixels.Span, alpha: true);
+        token.ThrowIfCancellationRequested();
+        StagedStreamExport.WriteGeneratedAsync(path, (stream, cancellation) => stream.WriteAsync(png, cancellation).AsTask(),
+            overwrite: false, cancellationToken: token).GetAwaiter().GetResult();
+        var scripts = document.Layers.Where(layer => visible.Contains(layer.Id) &&
+            layer.Id.StartsWith(OblivionMobileWorldScriptLayers.LayerIdPrefix, StringComparison.Ordinal))
+            .Select(static layer => layer.Id[OblivionMobileWorldScriptLayers.LayerIdPrefix.Length..] + ".scr");
+        var report = string.Create(CultureInfo.InvariantCulture,
+            $"{entryId}; {scale:G9} px per screen pixel; scripts: {string.Join(", ", scripts.DefaultIfEmpty("none"))}");
+        return [new ArenaMapRenderer.RenderedLayer(path, "Annotated map", image.Width, image.Height, 0, report)];
     }
 
     /// <summary>

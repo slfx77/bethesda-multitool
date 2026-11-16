@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionMobile;
 ///         32, 16), its top vertex at grid corner (i, j), its right at (i + 1, j), its bottom at (i + 1, j + 1) and its left
 ///         at (i, j + 1). The .jtm's i axis (its width, the column) runs down and to the right, its j axis (its height, the
 ///         row) down and to the left. With 128 world units a cell, this is the engine's projection
-///         <c>sx = (wx - wy) / 8</c>, <c>sy = (wx + wy) / 16</c> without its constant 16-pixel blit offset.
+///         <c>sx = (wx - wy) / 8</c>, <c>sy = (wx + wy) / 16</c> without its constant 16-pixel blit offset. A world
+///         position (x, y) in engine units is the map point ((x - y) >> 3, (x + y) >> 4) (<see cref="FromWorld" />),
+///         the projection the engine applies before its camera offset.
 ///     </para>
 ///     <para>
 ///         <b>Why pixels, not cells.</b> The rasters are the classic 2D pane's pictures (the engine's isometric composite and
@@ -170,5 +172,17 @@ internal static class OblivionMobileWorldFrame
     public static (int X, int Y) WorldCorner(int i, int j)
     {
         return (i * WorldUnitsPerCell, j * WorldUnitsPerCell);
+    }
+
+    /// <summary>
+    ///     The map point of an engine world position: ((x - y) >> 3, (x + y) >> 4), the engine's own projection with its
+    ///     arithmetic shifts, so a cell's corner (128 i, 128 j) lands on <see cref="FromCell" /> (i, j).
+    /// </summary>
+    /// <param name="x">The world x, engine units.</param>
+    /// <param name="y">The world y, engine units.</param>
+    /// <returns>The map point.</returns>
+    public static MapPoint FromWorld(int x, int y)
+    {
+        return new MapPoint((x - y) >> 3, (x + y) >> 4);
     }
 }

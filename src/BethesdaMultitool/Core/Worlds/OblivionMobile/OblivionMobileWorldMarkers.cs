@@ -34,10 +34,9 @@ internal sealed record OblivionMobileWorldMarkerSet(
 ///         the cell each value blocks is not established (the passability raster colors them as blocked).
 ///     </para>
 ///     <para>
-///         <b>Not placed:</b> anything the scripts position. Their opcodes carry cells (<c>TRIGCELL</c>,
-///         <c>TRIGCELLCLR</c>, <c>TRIGRECT</c>, <c>PLACELOOT</c>) and world-unit points (<c>SPAWN</c>, <c>MOVETO</c>,
-///         <c>TELEPORT</c>, <c>WALKTO</c>) whose meaning is read from the interpreters, but a script's instructions are not
-///         tied to a level without following its control flow; so no spawn, actor, door, item or trigger marker is drawn.
+///         <b>Script placements.</b> What the scripts that load the level place when it starts (actors, trigger regions,
+///         pickups, the respawn point) is not a <c>.jtm</c> marker: it is drawn by
+///         <see cref="OblivionMobileWorldScriptLayers" />, one layer per script.
 ///     </para>
 ///     <para>
 ///         <b>Grid.</b> One two-point line per cell boundary: i = 0 to W along the j axis and j = 0 to H along the i axis,

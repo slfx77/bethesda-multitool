@@ -18,7 +18,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionMobile;
 ///     its layer, its tile id and the atlas frame it draws from (or why it draws none), every tile layer's id at the cell,
 ///     the cell's passability and what the value means, the source (file and cell index), the level's <c>OMAP</c> record
 ///     (the record Explore's records list shows, <see cref="OblivionMobileRecordSource.TileMapFormId" />) and the element
-///     identity. Property names are English, as the World tab's are.
+///     identity. A script placement's properties are the facts its layer recorded
+///     (<see cref="OblivionMobileWorldScriptLayers" />), each naming where it comes from. Property names are English, as
+///     the World tab's are.
 /// </remarks>
 internal static class OblivionMobileWorldInspection
 {
@@ -44,21 +46,19 @@ internal static class OblivionMobileWorldInspection
         return new WorldMapPresentation(entry, document)
         {
             Elements = elements,
-            Describe = target => DescribeTarget(map.Level, document, elements, markers, target)
+            Describe = target => DescribeTarget(map, elements, markers, target)
         };
     }
 
     /// <summary>A marker's inspection details (see the type remarks).</summary>
-    /// <param name="level">The level the map was built from.</param>
-    /// <param name="document">The map document holding the marker.</param>
+    /// <param name="map">The map holding the marker: its document, its level and its script placements' facts.</param>
     /// <param name="marker">The marker.</param>
     /// <returns>The details.</returns>
-    public static MapInspectionDetails DescribeMarker(OblivionMobileWorldLevel level, MapDocument document,
-        MapMarker marker)
+    public static MapInspectionDetails DescribeMarker(OblivionMobileWorldMapResult map, MapMarker marker)
     {
-        ArgumentNullException.ThrowIfNull(level);
-        ArgumentNullException.ThrowIfNull(document);
-        var categories = document.Legend.Categories;
+        ArgumentNullException.ThrowIfNull(map);
+        var level = map.Level;
+        var categories = map.Document.Legend.Categories;
         var category = marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
             ? categories[marker.CategoryIndex].Label
             : null;
@@ -68,10 +68,15 @@ internal static class OblivionMobileWorldInspection
             properties.Add(Property("Category", category));
         }
 
-        if (level.Map is { } map && OblivionMobileWorldLegend.TryDecode(marker.Id, out var family, out var index) &&
-            index < map.CellCount)
+        if (map.PlacementFacts.TryGetValue(marker.Id, out var facts))
         {
-            AddCell(properties, level, map, family, index);
+            properties.AddRange(facts);
+        }
+        else if (level.Map is { } tileMap &&
+                 OblivionMobileWorldLegend.TryDecode(marker.Id, out var family, out var index) &&
+                 index < tileMap.CellCount)
+        {
+            AddCell(properties, level, tileMap, family, index);
         }
 
         properties.Add(Property("Element ID", ElementId(marker.Id)));
@@ -102,12 +107,12 @@ internal static class OblivionMobileWorldInspection
 
     /// <summary>Describes a map occurrence through the presentation's bridge.</summary>
     /// <exception cref="ArgumentException">The occurrence is not a marker of this map.</exception>
-    private static MapInspectionDetails DescribeTarget(OblivionMobileWorldLevel level, MapDocument document,
+    private static MapInspectionDetails DescribeTarget(OblivionMobileWorldMapResult map,
         MaterializedMarkerTargets elements, Dictionary<ulong, MapMarker> markers, InspectionTarget target)
     {
         if (elements.TryGetElementId(target, out var id) && markers.TryGetValue(id, out var marker))
         {
-            return DescribeMarker(level, document, marker);
+            return DescribeMarker(map, marker);
         }
 
         throw new ArgumentException("The occurrence is not a marker of this Oblivion mobile level map.", nameof(target));

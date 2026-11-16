@@ -197,9 +197,9 @@ public sealed class OblivionMobileMapCommandTests : IDisposable
     [Theory]
     [InlineData(Alpha, "--storey", "0", "--storey is not available for an Oblivion mobile level")]
     [InlineData(Alpha, "--colors", "diagnostic",
-        "Oblivion mobile --colors takes textures (the default); diagnostic is not available")]
-    [InlineData(Alpha, "--colors", "stored", "Oblivion mobile --colors takes textures (the default); stored is not available")]
-    [InlineData(Alpha, "--colors", "all", "Oblivion mobile --colors takes textures (the default); all is not available")]
+        "Oblivion mobile --colors takes textures (the default) or annotated; diagnostic is not available")]
+    [InlineData(Alpha, "--colors", "stored", "Oblivion mobile --colors takes textures (the default) or annotated; stored is not available")]
+    [InlineData(Alpha, "--colors", "all", "Oblivion mobile --colors takes textures (the default) or annotated; all is not available")]
     [InlineData(Alpha, "--scale", "1", "--scale is not available for an Oblivion mobile level")]
     [InlineData(Alpha, "--weather", "0", "takes no --weather")]
     [InlineData(Alpha, "-e", "alpha", "takes no --entry")]

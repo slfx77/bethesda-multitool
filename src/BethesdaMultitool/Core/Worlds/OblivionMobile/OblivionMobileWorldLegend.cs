@@ -19,6 +19,14 @@ namespace BethesdaMultitool.Core.Worlds.OblivionMobile;
 ///         j-major layout, <c>j * W + i</c>. Identities are unique within a document and stable across loads of the same
 ///         file.
 ///     </para>
+///     <para>
+///         <b>Script placements.</b> Five more categories, all shown by default, mark what the scripts that load a level
+///         place when it starts (<see cref="OblivionMobileWorldScriptLayers" />): actors, trigger regions, exits (trigger
+///         regions whose labels load another script), pickups and the respawn point. Their identities are family 3
+///         (<see cref="Placement" />): the family in the top byte, then the script's ordinal in the level's
+///         <c>LoadedBy</c>, the category, the occurrence (pickups only, else 0) and the source instruction's byte offset
+///         in the low 32 bits. <see cref="TryDecode" /> returns false for them, so they are never read as a cell.
+///     </para>
 /// </remarks>
 internal static class OblivionMobileWorldLegend
 {
@@ -34,6 +42,24 @@ internal static class OblivionMobileWorldLegend
     /// <summary>The family of a half-cell blocker.</summary>
     public const int HalfBlockerFamily = 2;
 
+    /// <summary>The actors a script places at start (<see cref="OblivionMobileWorldScriptLayers" />).</summary>
+    public const int ScriptActor = 2;
+
+    /// <summary>The trigger regions a script sets at start whose labels load no other script.</summary>
+    public const int ScriptRegion = 3;
+
+    /// <summary>The exits: trigger regions a script sets at start whose labels load another script.</summary>
+    public const int ScriptExit = 4;
+
+    /// <summary>The pickups a script places at start.</summary>
+    public const int ScriptPickup = 5;
+
+    /// <summary>The respawn point a script sets at start.</summary>
+    public const int ScriptRespawn = 6;
+
+    /// <summary>The family of a script placement (<see cref="Placement" />).</summary>
+    public const int PlacementFamily = 3;
+
     private const ulong OrdinalMask = 0x00FF_FFFF_FFFF_FFFFUL;
 
     /// <summary>The legend.</summary>
@@ -41,7 +67,13 @@ internal static class OblivionMobileWorldLegend
     [
         new MapCategory("oblivion-mobile.live-tile", "Live object layer tiles (the last .jtm layer)", Swatch(60)),
         new MapCategory("oblivion-mobile.half-blocker", "Half-cell blockers (passability 2 to 5)", Swatch(300),
-            visibleByDefault: false)
+            visibleByDefault: false),
+        new MapCategory("oblivion-mobile.script-actor", "Actors the script places at start", Swatch(200)),
+        new MapCategory("oblivion-mobile.script-region", "Trigger regions the script sets at start", Swatch(150)),
+        new MapCategory("oblivion-mobile.script-exit", "Exits: trigger regions whose labels load another script",
+            Swatch(20)),
+        new MapCategory("oblivion-mobile.script-pickup", "Pickups the script places at start", Swatch(100)),
+        new MapCategory("oblivion-mobile.script-respawn", "Respawn point the script sets at start", Swatch(250))
     ]);
 
     /// <summary>The element identity of a cell's marker.</summary>
@@ -54,6 +86,30 @@ internal static class OblivionMobileWorldLegend
         ArgumentOutOfRangeException.ThrowIfGreaterThan(family, HalfBlockerFamily);
         ArgumentOutOfRangeException.ThrowIfNegative(cellIndex);
         return ((ulong)(uint)family << 56) | (uint)cellIndex;
+    }
+
+    /// <summary>
+    ///     The element identity of a script placement: family 3 in the top byte, then the script's ordinal in the level's
+    ///     <c>LoadedBy</c>, the legend category, the occurrence (pickups only, else 0) and the source instruction's byte
+    ///     offset in the low 32 bits. One script layer per ordinal and one marker per (category, occurrence, offset) in it
+    ///     keep the identities unique within a document.
+    /// </summary>
+    /// <param name="script">The script's ordinal in the level's <c>LoadedBy</c>, 0 to 255.</param>
+    /// <param name="category">The category, <see cref="ScriptActor" /> to <see cref="ScriptRespawn" />.</param>
+    /// <param name="occurrence">The occurrence, 0 to 255.</param>
+    /// <param name="offset">The source instruction's byte offset.</param>
+    /// <returns>The identity.</returns>
+    public static ulong Placement(int script, int category, int occurrence, int offset)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(script);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(script, 255);
+        ArgumentOutOfRangeException.ThrowIfLessThan(category, ScriptActor);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(category, ScriptRespawn);
+        ArgumentOutOfRangeException.ThrowIfNegative(occurrence);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(occurrence, 255);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        return ((ulong)PlacementFamily << 56) | ((ulong)(uint)script << 48) | ((ulong)(uint)category << 40) |
+               ((ulong)(uint)occurrence << 32) | (uint)offset;
     }
 
     /// <summary>The family and cell index an identity carries, or false for one no marker of this legend carries.</summary>

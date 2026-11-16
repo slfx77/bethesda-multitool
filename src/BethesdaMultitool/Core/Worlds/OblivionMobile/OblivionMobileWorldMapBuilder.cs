@@ -6,15 +6,25 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionMobile;
 
-/// <summary>An Oblivion mobile level map and the level it was built from (its inspection reads the cells back).</summary>
+/// <summary>
+///     An Oblivion mobile level map, the level it was built from (its inspection reads the cells back) and the inspection
+///     facts of its script placements.
+/// </summary>
 /// <param name="Document">The map document.</param>
 /// <param name="Level">The level.</param>
-internal sealed record OblivionMobileWorldMapResult(MapDocument Document, OblivionMobileWorldLevel Level);
+/// <param name="PlacementFacts">
+///     Every script marker's inspection properties, by element identity (<see cref="OblivionMobileWorldScriptLayers" />).
+/// </param>
+internal sealed record OblivionMobileWorldMapResult(
+    MapDocument Document,
+    OblivionMobileWorldLevel Level,
+    IReadOnlyDictionary<ulong, IReadOnlyList<KeyValuePair<string, string>>> PlacementFacts);
 
 /// <summary>
 ///     Builds the map document of one Oblivion mobile level: the classic 2D pane's pictures as rasters at their own screen
-///     positions, the cell grid as lines, and the live object tiles and half-cell blockers as structured markers
-///     (<see cref="OblivionMobileWorldMarkers" />), all in the level's frame (<see cref="OblivionMobileWorldFrame" />).
+///     positions, the cell grid as lines, the live object tiles and half-cell blockers as structured markers
+///     (<see cref="OblivionMobileWorldMarkers" />) and what the scripts that load the level place when it starts
+///     (<see cref="OblivionMobileWorldScriptLayers" />), all in the level's frame (<see cref="OblivionMobileWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -30,7 +40,9 @@ internal sealed record OblivionMobileWorldMapResult(MapDocument Document, Oblivi
 ///     </para>
 ///     <para>
 ///         <b>Layers.</b> The background group, the live object art, the cell grid, then the half-cell blockers and the live
-///         object tiles as markers, the tiles drawn last and first to be hit.
+///         object tiles as markers; then one layer per script that loads the level and places something when it starts
+///         (<see cref="OblivionMobileWorldScriptLayers" />), drawn last and first to be hit, shown when the map opens
+///         only when it is the level's only one.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid's diamond box, every raster (wall art rises above row 0), every marker position and every
@@ -119,7 +131,7 @@ internal static class OblivionMobileWorldMapBuilder
 
     /// <summary>Builds the map of a level.</summary>
     /// <param name="level">The level, which shows a map.</param>
-    /// <param name="install">The install the atlas's PNG sheets are read from.</param>
+    /// <param name="install">The install the atlas's PNG sheets, the scripts and the text tables are read from.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
     /// <param name="cancellationToken">Cancels between layers.</param>
@@ -176,12 +188,14 @@ internal static class OblivionMobileWorldMapBuilder
             Markers = markers.LiveTiles,
             MarkerStyle = LiveTileStyle
         });
+        var scripts = OblivionMobileWorldScriptLayers.Build(level, install, cancellationToken);
+        layers.AddRange(scripts.Layers);
         var domain = new InspectionDomain(sourceIdentity, generation, OblivionMobileWorldIds.Level(level.Key),
             typeof(OblivionMobileWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, OblivionMobileWorldFrame.Coordinates(level.Key),
             Bounds(OblivionMobileWorldFrame.GridBounds(map.Width, map.Height), layers), layers,
             OblivionMobileWorldLegend.Legend);
-        return new OblivionMobileWorldMapResult(document, level);
+        return new OblivionMobileWorldMapResult(document, level, scripts.Facts);
     }
 
     /// <summary>A placed picture as a map raster on the screen rectangle it was drawn from, pixels borrowed.</summary>
