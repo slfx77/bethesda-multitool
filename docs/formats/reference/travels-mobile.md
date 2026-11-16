@@ -57,7 +57,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   Travels record synthesis (measured 2026-09-05): Stormhold 440 (S* — classes, races, skills,
 #   items, spells, monsters, sprite families, drops, dungeons, NPC strings), Dawnstar 482 (D*, the
 #   SAME table readers over its .lmp lumps plus helptext), Oblivion mobile 616 (OMAP levels, OATL
-#   atlases, OMSC scripts, OMTX lang strings), Shadowkey 9,365 (SZON zones, SENT placements, STRG
+#   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since f6c85d836),
+#   Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
 ```
@@ -498,7 +499,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
 
 - **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
   install marker is the text table each build's loader opens: lang_0.txt (2006-7-14), lang_0.dat (2007-9-20) or
-  lang.dat (2007-9-10). Records: 616, 616, 655 (maps 17/17/18, atlases 21/21/31, scripts 32, text 546/546/574);
+  lang.dat (2007-9-10). Records: 636, 636, 678 (maps 17/17/18, atlases 21/21/31, scripts 32, text 546/546/574,
+  actor templates 20/20/23 since f6c85d836);
   2007-9-20 is the 2006 data set (32 scripts, 17 maps byte-identical) with Chinese tables and re-cut sheets. A .dat
   table: big-endian u16 count, then per record s16 id, u16 byte length, Java modified UTF-8 (not Encoding.UTF8).
   ⚠ lang_N.dat is looked up by STORED id, base table then overlay, as lang_N.txt; lang.dat by record POSITION,
@@ -610,7 +612,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   size; only 2007-9-10 /b.png (l01_1.cml entry 7, id 99, a 62 x 17 PNG, a block without a size) differs, and no stored
   cell and no SETTILE places id 99. /4.png (startup.cml entry 3) gives no frame: the loader skips it. A sprite whose
   id an earlier one has is listed with "never drawn by the game" (lookup takes the first). Offsets are the stored
-  (dx, dy); an actor's body is placed from the bottom of its sprite's FIRST frame, which no view composes. The loop
+  (dx, dy); an actor's body is placed from the bottom of its sprite's FIRST frame, which the actor list composes
+  (section "Oblivion mobile: actor templates"). The loop
   flag is never played: `sprite info` names it ("loop flag set" or "loop flag not set") for a sprite of two or more
   frames, and the cut states no animation, so Explore > Assets shows no Play toggle for a .cml (Read in the code; not
   seen in the app). In the game the actor stepper (one step per 125 ms in 2006-7-14 and 2007-9-20, 200 ms in
@@ -626,3 +629,83 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   package's review fixes) gave 0 errors; the Full analyzer profile was not run. The integrator committed `70200ea3c`
   without a build of its own, and no build of it on the tree's Shared pin `7728388c` is recorded; nobody has looked
   at a .cml tile or its frames in the app window. Bucket B: OblivionMobileAtlasSpriteRetailTests.
+
+## Oblivion mobile: actor templates
+
+- **The Actors tab lists startup.scr's actor templates, each drawn standing through its own atlas** (`f6c85d836`; the
+  game's block reader, actor constructor, facing setters, actor draw and atlas loader Read in the three builds' javap
+  listings as a behavior oracle, 2026-11-12 and 2026-11-16; corpus Measured 2026-11-12). Explore a JAR or its unpacked
+  folder, Actors tab: one row per template, `oh_dremora (template 10)`, in row order: 20 in 2006-7-14 and 2007-9-20,
+  23 in 2007-9-10, which inserts row 5 (`/oh_npc.cml`, only key 13) and shifts the rows after it, so a row number does
+  not name the same actor across builds. The template has no name of its own: the name over an actor comes from each
+  SPAWN, so the names are a stat. `stats` counts the family OMAC; `list <JAR> -t OMAC` and `show <JAR> Template10`
+  print the records. No new command (the owner's O2): `sprite render` writes the frames the pictures are made of.
+- Rows (Read): only kind-0 blocks are templates, and only startup.scr carries them in the three builds (Measured). A
+  block replaces its whole row (keys it does not name become 0) and the LAST key 0 of a block selects the row; BMT's
+  `OblivionMobileScriptBlock.Slot` is the FIRST field's, so the template reader takes the last key 0 itself and
+  ignores rows past 24. The stats are the row as startup.scr leaves it, before any SETLEVEL or RESETTMPL.
+- The join: key 1 of a kind-0 block, and key 1 of a kind 1, 2, 4, 5 or 8 block when it is inline text rather than a
+  lang id, is stored at the next index of one block string table (each occurrence counted), the row keeping that index,
+  and SPAWN takes the atlas as the table's entry at the row's key 1 (Read). So the atlas of a row is table[k], k the
+  position of the last key-1 string of the row's last block, or 0 when that block names no key 1 (Inferred from the
+  two). ⚠ The map layer's sprite set (`OblivionMobileLevelStart`, the last block's own key-1 text) differs from the
+  OMAC row only for a row whose last block names no key 1: the game then spawns it with table[0]. Retail has no such
+  row: each template's key 1 points to its own string (Measured; OMAC `SpriteSetFrom` is "key 1" on every row, pinned
+  by OblivionMobileActorRetailTests). The table restarts at every script load; no level script carries a block string
+  (Measured), and a record names one that would (`BlockStringWriters`).
+- OMAC records (FormID 0x4E, index bit 23 set plus the row, beside the OMTX text records whose retail index stays
+  below 12,862): `Row`, `SpriteSet`, `StringIndex`, `SpriteSetFrom`, `Atlas` ("in this install", or not), then every
+  key the row names by its audited name (Level, Strength, Intelligence, Willpower, Agility, Speed, Endurance,
+  Personality, Weapon, Armor, Key12, Team, DetectionRange, AttackRange, Key16, GrowthProfile, CombatStyle, Spell,
+  AttackInterval; Weapon, Armor and Spell with the name of the row they select), `Spawns` and `SpawnsOutsideSlot0`
+  (the SPAWN instructions of every chunk of every script that name the template, and those whose slot operand is not
+  0), `SpawnNames` (resolved as the OMSC records resolve text), `SpawnFacing` 2, `Facing1` to `Facing4` and `Shadow`
+  (the first-frame label `sprite render` writes, " (stored mirrored)" when the frame's flag is set, "no sprite N"),
+  and `MirroredFacings` when any facing is stored mirrored. The list shows keys 12 and 16 as unnamed, the six
+  attributes (keys 3, 4, 5, 6, 8, 9) as "30 (90 in the game)" (the game shows them times 3; which six keys, Inferred
+  from the row's layout) and a range of 0 as the game's default ("0 (300 in the game)", "0 (200 in the game)").
+  Records: 636, 636, 678 (20, 20, 23 OMAC).
+- The picture is the FOUR standing facings: the first frame of sprites 1 to 4 (facing f, animation 0: sprite id
+  f + 0), each over the first frame of sprite 200, the shadow, side by side, the actors' points on one row, at the
+  largest whole scale up to 4 that fits. A spawned actor faces 2 (Read, all three builds: the actor constructor
+  stores 2 and nothing on the SPAWN, generator or summon path changes it), which shows it from behind, so no single
+  facing is chosen. Facing 1 looks down-left, 2 up-right (away), 3 down-right, 4 up-left: Read from the facing
+  comparisons, with screen y growing downward Inferred (the MIDP convention). Animation 0 has no name in the game:
+  "standing" is Inferred; no walk target, no target and no attack is Read. The caption says it: "Standing, facings 1
+  to 4 (down-left, up-right, down-right, up-left); a spawned actor faces 2. oh_dremora.cml."
+- The shadow's place (Read in the three builds; the 2007-9-10 frame draw past its first part not re-read), with the
+  actor's point at (0, 0), B the first frame of sprite f, S the first frame of sprite 200: shadow x =
+  (B.w >> 1) - (S.w >> 1) + S.dx, each width halved by itself (32 and 25 give 16 - 12 = 4, where halving the
+  difference gives 3); shadow y = 3 - S.h + S.dy (3 more in animations 2 and 3, not drawn); body x = B.dx, y = B.dy
+  - B.h. The shadow is drawn first. English oh_dremora: facing 2 is 33 x 51 with the point at (-1, 45), facing 1
+  33 x 44 at (-9, 38) (data Measured, rule Read), facings 3 and 4 33 x 44 at (-1, 38) and 33 x 51 at (-9, 45)
+  (Inferred by the same arithmetic). The actor's stored width (sprite 1's first frame, halved) sizes its footprint
+  only; the drawing never uses it (Read).
+- Frames are cut through the atlas sprite cut (section above): each through its own entry's palette pairs, so the
+  2007-9-10 characters stand in the game's colors; a mirrored frame is flipped inside its box (the flip Read, its
+  placement in the box Inferred), and the caption adds "Mirrored frames placed by an inferred rule." when one of the
+  four is stored mirrored.
+- ⚠ Correction of the section above and of the readings before 2026-11-16: a sprite id the atlas does not hold makes
+  the game's draw FAIL (Read: the draw reads the looked-up node before testing it, in all three builds; out of the
+  canvas's paint in 2006-7-14 and 2007-9-20; what a handset then shows is Open); it does not draw nothing. So a facing
+  without its sprite has no picture ("No sprite N."), and an atlas without sprite 200 gives no picture at all ("No
+  picture: oh_magic.cml has no sprite 200 (the game's draw fails for a missing sprite id).") and never a body alone.
+  oh_magic and oh_menu hold no sprite 200 (Measured); the opt-in census found every template atlas the three builds
+  ship holding sprites 1 to 4 and 200 (Measured by OblivionMobileActorRetailTests), so no template names either
+  (Inferred from the two).
+- 2007-9-10's template 5 names `/oh_npc.cml`, which that build does not ship: no picture, and "The game cannot spawn
+  this template in this build: its atlas loader fails and the game stops at its error screen." The loader and the
+  error screen are Read; that a missing resource yields no data is the platform's contract (Inferred). No SPAWN
+  instruction of the 2007-9-10 build names template 5 (0 of 282; Measured by OblivionMobileActorRetailTests, whose
+  total equals an earlier census of that build's SPAWNs), so its `Spawns` and `SpawnsOutsideSlot0` are 0. A SPAWN
+  into slot 0 loads no atlas while a player object exists (Read), which a count of instructions cannot know
+  (Inferred). The template of each GENLEVEL parameter row (row[17]) is not counted, so whether a generated level of
+  that build spawns template 5 is Open.
+- Limits: the first frame of each facing only; the game steps a standing sprite one frame each time more than 125 ms
+  (2006-7-14, 2007-9-20) or 200 ms (2007-9-10) have accumulated, and nothing here plays it. The actors a generated
+  level spawns and the summoned scamp (the constant /oh_scamp.cml on the caster's row) have no row of their own. A
+  partly transparent body pixel is blended over the shadow by straight-alpha source-over (Inferred; no retail sheet was
+  checked for partial alpha). A picture is at most 764 x 513 pixels (a frame's size is bytes, its offsets signed
+  bytes). Nobody has looked at the list in the app window. The tests passed in the Mobile session's own build copy
+  (Development analyzer profile; the Full profile and the whole default suite not run). Bucket B:
+  OblivionMobileActorRetailTests.
