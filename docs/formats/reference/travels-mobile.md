@@ -57,7 +57,7 @@ another reference file (the table in CLAUDE.md lists them).
 #   Travels record synthesis (measured 2026-09-05): Stormhold 440 (S* — classes, races, skills,
 #   items, spells, monsters, sprite families, drops, dungeons, NPC strings), Dawnstar 482 (D*, the
 #   SAME table readers over its .lmp lumps plus helptext), Oblivion mobile 616 (OMAP levels, OATL
-#   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since f6c85d836),
+#   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since `f6c85d836`),
 #   Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
@@ -500,7 +500,7 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
 - **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
   install marker is the text table each build's loader opens: lang_0.txt (2006-7-14), lang_0.dat (2007-9-20) or
   lang.dat (2007-9-10). Records: 636, 636, 678 (maps 17/17/18, atlases 21/21/31, scripts 32, text 546/546/574,
-  actor templates 20/20/23 since f6c85d836);
+  actor templates 20/20/23 since `f6c85d836`);
   2007-9-20 is the 2006 data set (32 scripts, 17 maps byte-identical) with Chinese tables and re-cut sheets. A .dat
   table: big-endian u16 count, then per record s16 id, u16 byte length, Java modified UTF-8 (not Encoding.UTF8).
   ⚠ lang_N.dat is looked up by STORED id, base table then overlay, as lang_N.txt; lang.dat by record POSITION,
@@ -653,8 +653,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   row: each template's key 1 points to its own string (Measured; OMAC `SpriteSetFrom` is "key 1" on every row, pinned
   by OblivionMobileActorRetailTests). The table restarts at every script load; no level script carries a block string
   (Measured), and a record names one that would (`BlockStringWriters`).
-- OMAC records (FormID 0x4E, index bit 23 set plus the row, beside the OMTX text records whose retail index stays
-  below 12,862): `Row`, `SpriteSet`, `StringIndex`, `SpriteSetFrom`, `Atlas` ("in this install", or not), then every
+- OMAC records (FormID 0x4E, index bit 23 set plus the row, beside the OMTX text records whose retail index is
+  at most 12,862): `Row`, `SpriteSet`, `StringIndex`, `SpriteSetFrom`, `Atlas` ("in this install", or not), then every
   key the row names by its audited name (Level, Strength, Intelligence, Willpower, Agility, Speed, Endurance,
   Personality, Weapon, Armor, Key12, Team, DetectionRange, AttackRange, Key16, GrowthProfile, CombatStyle, Spell,
   AttackInterval; Weapon, Armor and Spell with the name of the row they select), `Spawns` and `SpawnsOutsideSlot0`
