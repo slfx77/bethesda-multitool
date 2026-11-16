@@ -15,7 +15,8 @@ namespace BethesdaMultitool;
 /// not failed: its tile keeps the movie glyph and shows the reason; so is a texture this build has no exact reader for,
 /// under the declined picture glyph. NIF model tiles use the same source adapter as the selected preview and
 /// persist self-contained geometry, its first embedded clip at display time zero included, with verified texture
-/// dependencies; other NIFs retain session artwork.</remarks>
+/// dependencies; other NIFs retain session artwork. Daggerfall, Battlespire and Redguard meshes take the same
+/// producer with the preview's classic scene and persist under the digest of that scene.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     private readonly ThumbnailLoader<AssetNode> _loader;
@@ -65,7 +66,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _models = new AssetModelThumbnailProducer(source, _cellPixels, _deviceScale);
         _loader.BeginContentSession((node, pixels, token) =>
         {
-            var result = AssetNifPreviewSource.IsCandidate(node)
+            var result = AssetNifPreviewSource.IsCandidate(node) || ClassicMeshThumbnailSource.IsCandidate(node)
                 ? _models.Render(node, token)
                 : AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters, _deviceScale, token);
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
