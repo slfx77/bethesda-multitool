@@ -27,7 +27,11 @@ internal sealed record TravelsScreenExportResult(string PicturePath, string Repo
 ///         map tables are read as the world adapter reads them (<see cref="TravelsWorldInstall" />), every map's interior
 ///         is generated (<see cref="TravelsWorldInteriors" />), the view pictures are read from the same install
 ///         (<see cref="TravelsPictureStore" />), and the frame is drawn by <see cref="TravelsViewCompositor" /> over the
-///         engine's cell read of the whole world (<see cref="TravelsCellSampler" />), bound to the viewer's map.
+///         engine's cell read of the whole world (<see cref="TravelsCellSampler" />), bound to the viewer's map. The
+///         objects of every map are placed by the game's object step (<see cref="TravelsWorldObjects" />) and drawn
+///         over the walls by <see cref="TravelsViewObjectPass" /> unless --no-objects is given. The player's cell is
+///         always read from the object grid; the cells the view reads carry the object bits unless --no-objects is
+///         given.
 ///     </para>
 ///     <para>
 ///         <b>Refusals first.</b> The entry, the cell and the facing are parsed, the install detected, every map
@@ -56,6 +60,7 @@ internal static class TravelsScreenExport
     /// <param name="cell">The player's cell as <c>x,y</c>.</param>
     /// <param name="facing">The facing: n, e, s or w.</param>
     /// <param name="outputDir">The output directory.</param>
+    /// <param name="drawObjects">Whether the monsters, chests and people in view are drawn (not with --no-objects).</param>
     /// <param name="cancellationToken">Checked between the steps and handed to the generation and each publication.</param>
     /// <returns>The two paths and the report's lines.</returns>
     /// <exception cref="ArgumentException">The input or the output directory is blank.</exception>
@@ -65,7 +70,7 @@ internal static class TravelsScreenExport
     /// <exception cref="IOException">An output exists.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static TravelsScreenExportResult Export(string input, string entryId, string cell, string facing,
-        string outputDir, CancellationToken cancellationToken)
+        string outputDir, bool drawObjects, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDir);
@@ -110,7 +115,14 @@ internal static class TravelsScreenExport
             }
         }
 
-        var grid = interiors.Map(mapId).Grid!;
+        var objects = TravelsWorldObjects.Build(world, graph, interiors, data.ObjectTables, cancellationToken);
+        List<TravelsInteriorGrid> grids = [.. interiors.Maps.Select(static map => map.Grid!)];
+        if (drawObjects)
+        {
+            grids = [.. interiors.Maps.Select(map => objects.Map(map.MapId).Grid ?? map.Grid!)];
+        }
+
+        var grid = objects.Map(mapId).Grid ?? interiors.Map(mapId).Grid!;
         if (x >= grid.Size || y >= grid.Size)
         {
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
@@ -129,10 +141,23 @@ internal static class TravelsScreenExport
         var pictures = TravelsPictureStore.Read(view, full);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var sampler = new TravelsCellSampler(profile.Game, graph, [.. interiors.Maps.Select(static map => map.Grid!)]);
-        var frame = TravelsViewCompositor.Compose(pictures, (cellX, cellY) => sampler.Sample(mapId, cellX, cellY),
-            mapId, x, y, facingNumber);
-        var report = TravelsViewReport.Lines(frame);
+        var sampler = new TravelsCellSampler(profile.Game, graph, grids);
+        Func<int, int, TravelsCellBits> sample = (cellX, cellY) => sampler.Sample(mapId, cellX, cellY);
+        var frame = TravelsViewCompositor.Compose(pictures, sample, mapId, x, y, facingNumber);
+        var rgba = frame.Rgba;
+        ImmutableArray<string> report;
+        if (drawObjects)
+        {
+            var plan = TravelsViewObjectPass.Plan(view, objects.Map(mapId), sample, mapId, x, y, facingNumber);
+            var objectPictures = TravelsObjectPictures.Read(view, full, plan.PictureNames);
+            cancellationToken.ThrowIfCancellationRequested();
+            rgba = TravelsViewObjectPass.Draw(frame, plan, objectPictures).Rgba;
+            report = TravelsViewReport.Lines(frame, plan);
+        }
+        else
+        {
+            report = TravelsViewReport.LinesWithoutObjects(frame);
+        }
 
         var safe = string.Concat(entryId.Select(static c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'
             ? c
@@ -150,7 +175,7 @@ internal static class TravelsScreenExport
         }
 
         var pictureBytes = TruecolorPngEncoder.Encode(TravelsViewTable.Width, TravelsViewTable.Height,
-            frame.Rgba.Span, true);
+            rgba.Span, true);
         var text = new StringBuilder();
         foreach (var line in report)
         {

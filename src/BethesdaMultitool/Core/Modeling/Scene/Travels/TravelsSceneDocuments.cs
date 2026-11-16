@@ -26,7 +26,14 @@ internal sealed record TravelsSceneInputs(
     TravelsInteriorProvenance Provenance,
     TravelsDungeonLink Row,
     Func<int, int, TravelsCellBits> Outside,
-    TravelsSceneArt Art);
+    TravelsSceneArt Art)
+{
+    /// <summary>
+    ///     The map's objects as upright cards (<see cref="TravelsSceneCards" />), or null: without a set the document
+    ///     is the map alone, element for element.
+    /// </summary>
+    public TravelsSceneCardSet? Cards { get; init; }
+}
 
 /// <summary>
 ///     Builds the model of one Stormhold or Dawnstar map as a Shared <see cref="ModelDocument" />: the walls with the
@@ -53,6 +60,16 @@ internal sealed record TravelsSceneInputs(
 ///         <b>The cells.</b> The dungeons' cells come from the port of the games' wall generator, the hub's from its
 ///         fixed pattern; no file of either game holds a cell. The walls of all 72 dungeons equal the games' own
 ///         generators (docs/formats/reference/travels-mobile.md, "Stormhold and Dawnstar: generated interiors").
+///     </para>
+///     <para>
+///         <b>Cards.</b> The shape above is the map alone. With a card set (<see cref="TravelsSceneInputs.Cards" />)
+///         that holds a card, each object stands as a camera-facing card (<see cref="TravelsSceneCards" />): one image
+///         and material per picture after the fixed ones and the gate's, one mesh per picture after the ceiling's, one
+///         node per card after node 3 as a child of node 0, the card nodes in <c>scene.markers</c> under its own label,
+///         and the cards' sampler as sampler 1. Any set, even one without a card, adds the payload's <c>objects</c>, its
+///         shorter <c>notGenerated</c> and the cards diagnostic, and a dungeon's generated text names the kinds that
+///         stand as cards ("no object" without a card); the hub's text and the geometry text change only with a card.
+///         Without a set none of these is added.
 ///     </para>
 /// </remarks>
 internal static class TravelsSceneDocuments
@@ -188,6 +205,22 @@ internal static class TravelsSceneDocuments
             materials.Add(Material(images[GateImage].Name, GateImage, gate.HasTransparency));
         }
 
+        // The cards (TravelsSceneCards): one image, material and mesh per picture in first-use order, after the fixed
+        // ones; a map without a card gets none of them.
+        var cards = inputs.Cards;
+        var carded = cards is { Cards.Length: > 0 };
+        var cardMeshes = new List<SceneMesh>();
+        if (cards is not null)
+        {
+            foreach (var picture in cards.Pictures)
+            {
+                var (image, material, mesh) = TravelsSceneCards.Elements(picture, images.Count);
+                images.Add(image);
+                materials.Add(material);
+                cardMeshes.Add(mesh);
+            }
+        }
+
         var wallPrimitives = new List<ScenePrimitive>();
         if (faces.Walls.Count > 0)
         {
@@ -210,10 +243,19 @@ internal static class TravelsSceneDocuments
             new("floor", [Primitive("floor", faces.Floors, FloorImage)]),
             new("ceiling", [Primitive("ceiling", faces.Ceilings, CeilingImage)])
         };
+        meshes.AddRange(cardMeshes);
         var label = inputs.Label;
+        IEnumerable<int> children = RootChildren;
+        var cardNodes = Array.Empty<int>();
+        if (cards is not null && carded)
+        {
+            cardNodes = [.. Enumerable.Range(CeilingNode + 1, cards.Cards.Length)];
+            children = [.. RootChildren, .. cardNodes];
+        }
+
         var nodes = new List<SceneNode>
         {
-            new(label, Matrix4x4.Identity, RootChildren) { Role = SceneNodeRole.Transform },
+            new(label, Matrix4x4.Identity, children) { Role = SceneNodeRole.Transform },
             new(label + " walls", Matrix4x4.Identity, meshIndex: WallsMesh) { Role = SceneNodeRole.Transform },
             new(label + " floor (derived color)", Matrix4x4.Identity, meshIndex: FloorMesh)
             {
@@ -224,24 +266,41 @@ internal static class TravelsSceneDocuments
                 Role = SceneNodeRole.Transform
             }
         };
+        var samplers = new List<SceneSampler> { Sampler };
+        if (cards is not null && carded)
+        {
+            foreach (var card in cards.Cards)
+            {
+                nodes.Add(TravelsSceneCards.Node(card, CeilingMesh + 1 + card.Picture));
+            }
+
+            samplers.Add(TravelsSceneCards.Sampler);
+        }
+
         var scenes = new List<SceneDefinition> { new(label, RootNodes) };
         var sets = new List<SceneLayerSet>();
-        foreach (var set in SceneLayerKinds.CreateLayerSets(LayerMembers))
+        foreach (var set in SceneLayerKinds.CreateLayerSets(kind => LayerMembers(kind, cardNodes)))
         {
-            sets.Add(Relabel(set));
+            sets.Add(Relabel(set, carded));
         }
 
         var row = new SceneNativeState(new SceneElementRef(SceneElementKind.Document), RowKind, 1,
-            Payload(inputs, faces, gate).ToJsonString());
+            Payload(inputs, faces, gate, cards).ToJsonString());
         var diagnostics = new List<SceneDiagnostic>
         {
-            new(GeneratedDiagnostic, DocumentText.Raw(GeneratedText(inputs))),
-            new(GeometryDiagnostic, DocumentText.Raw(GeometryText(inputs, faces, gate))),
+            new(GeneratedDiagnostic, DocumentText.Raw(GeneratedText(inputs, cards))),
+            new(GeometryDiagnostic, DocumentText.Raw(GeometryText(inputs, faces, gate, carded))),
             new(ColorsDiagnostic, DocumentText.Raw(ColorsText(art)))
         };
+        if (cards is not null)
+        {
+            diagnostics.Add(new SceneDiagnostic(TravelsSceneCards.Diagnostic,
+                DocumentText.Raw(TravelsSceneCards.DiagnosticText(cards))));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         return new ModelDocument(FormatId, label, scenes, nodes, meshes, materials: materials, images: images,
-            samplers: [Sampler], sourceIdentity: SourceIdentity(inputs), diagnostics: diagnostics,
+            samplers: samplers, sourceIdentity: SourceIdentity(inputs), diagnostics: diagnostics,
             units: TravelsSceneUnits.Units, sourceBasis: TravelsSceneUnits.Basis, nativeStates: [row],
             layerSets: sets)
         {
@@ -269,11 +328,19 @@ internal static class TravelsSceneDocuments
                inputs.MapId.ToString("D2", CultureInfo.InvariantCulture);
     }
 
-    /// <summary>A conventional layer set's members: the floor in terrain, the ceiling in ceilings.</summary>
+    /// <summary>
+    ///     A conventional layer set's members: the floor in terrain, the ceiling in ceilings, the card nodes in markers.
+    /// </summary>
     /// <param name="kind">The layer kind.</param>
+    /// <param name="cards">The card nodes, none without a card.</param>
     /// <returns>The node indices.</returns>
-    private static IEnumerable<int> LayerMembers(string kind)
+    private static IEnumerable<int> LayerMembers(string kind, int[] cards)
     {
+        if (cards.Length > 0 && string.Equals(kind, SceneLayerKinds.Markers, StringComparison.Ordinal))
+        {
+            return cards;
+        }
+
         if (string.Equals(kind, SceneLayerKinds.Terrain, StringComparison.Ordinal))
         {
             return FloorMembers;
@@ -288,13 +355,22 @@ internal static class TravelsSceneDocuments
     }
 
     /// <summary>
-    ///     A conventional layer set with its display label replaced for the terrain and ceilings sets; the identity, the
-    ///     order, the default and the source kind stay the convention's.
+    ///     A conventional layer set with its display label replaced for the terrain and ceilings sets, and for the
+    ///     markers set when it holds cards; the identity, the order, the default and the source kind stay the
+    ///     convention's.
     /// </summary>
     /// <param name="set">The conventional set.</param>
+    /// <param name="carded">Whether a card stands in the map.</param>
     /// <returns>The set to declare.</returns>
-    private static SceneLayerSet Relabel(SceneLayerSet set)
+    private static SceneLayerSet Relabel(SceneLayerSet set, bool carded)
     {
+        if (carded &&
+            string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Markers), StringComparison.Ordinal))
+        {
+            return new SceneLayerSet(set.Id, TravelsSceneCards.MarkersLayerLabel, set.Members, set.DefaultOn,
+                set.SourceKind);
+        }
+
         if (string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Terrain), StringComparison.Ordinal))
         {
             return new SceneLayerSet(set.Id, FloorLayerLabel, set.Members, set.DefaultOn, set.SourceKind);
@@ -379,8 +455,10 @@ internal static class TravelsSceneDocuments
     /// <param name="inputs">The inputs.</param>
     /// <param name="faces">The quads.</param>
     /// <param name="gate">The gate cut the document holds, or null.</param>
+    /// <param name="cards">The card set, or null.</param>
     /// <returns>The payload.</returns>
-    private static JsonObject Payload(TravelsSceneInputs inputs, TravelsSceneFaces faces, TravelsSceneCut? gate)
+    private static JsonObject Payload(TravelsSceneInputs inputs, TravelsSceneFaces faces, TravelsSceneCut? gate,
+        TravelsSceneCardSet? cards)
     {
         var art = inputs.Art;
         var row = inputs.Row;
@@ -392,7 +470,7 @@ internal static class TravelsSceneDocuments
             gateNode["top"] = art.GateTop;
         }
 
-        return new JsonObject
+        var payload = new JsonObject
         {
             ["document"] = "travels/dungeon/" + inputs.MapId.ToString(CultureInfo.InvariantCulture),
             ["game"] = inputs.Game.Title,
@@ -447,6 +525,14 @@ internal static class TravelsSceneDocuments
             },
             ["notGenerated"] = new JsonArray(NotGenerated.Select(static item => (JsonNode?)item).ToArray())
         };
+        if (cards is not null)
+        {
+            payload["notGenerated"] = new JsonArray(TravelsSceneCards.NotGenerated(cards)
+                .Select(static item => (JsonNode?)item).ToArray());
+            payload["objects"] = TravelsSceneCards.PayloadNode(cards);
+        }
+
+        return payload;
     }
 
     /// <summary>A cut as a payload object.</summary>
@@ -485,8 +571,9 @@ internal static class TravelsSceneDocuments
 
     /// <summary>The text of the diagnostic that says how the cells were made.</summary>
     /// <param name="inputs">The inputs.</param>
+    /// <param name="cards">The card set, or null.</param>
     /// <returns>The text.</returns>
-    private static string GeneratedText(TravelsSceneInputs inputs)
+    private static string GeneratedText(TravelsSceneInputs inputs, TravelsSceneCardSet? cards)
     {
         var title = inputs.Game.Title;
         var size = inputs.Grid.Size;
@@ -494,28 +581,41 @@ internal static class TravelsSceneDocuments
         if (inputs.MapId == TravelsDungeonLayout.HubId)
         {
             // S4 1.1 and 2.1: the hub is never generated; the game builds a fixed pattern.
+            var hubTail = "Not drawn: the people (their cells are floor here) and anything the game writes while " +
+                          "it runs.";
+            if (cards is { Cards.Length: > 0 })
+            {
+                hubTail = TravelsSceneCards.HubTail;
+            }
+
             return string.Create(CultureInfo.InvariantCulture,
                 $"{title} map 1 ({inputs.Label}), {size} x {size} cells: the hub's fixed pattern as the game " +
                 $"builds it for a new session (rule {provenance.RuleId}); grid SHA-256 {inputs.Grid.Sha256} " +
-                $"(x outer, y inner). No file of the game holds a cell. Not drawn: the people (their cells are " +
-                $"floor here) and anything the game writes while it runs.");
+                $"(x outer, y inner). No file of the game holds a cell. {hubTail}");
         }
 
         // S2 3.3: after the walls only the walls and the special cell are written.
+        var tail = "Not generated: monsters, chests, bags and items; the people's cells are drawn as floor.";
+        if (cards is not null)
+        {
+            tail = TravelsSceneCards.GeneratedTail(cards);
+        }
+
         return string.Create(CultureInfo.InvariantCulture,
             $"{title} map {inputs.MapId} ({inputs.Label}), {size} x {size} cells, generated as the game " +
             $"generates it: a port of its wall generator (java.util.Random seeded with {provenance.Seed}, rule " +
             $"{provenance.RuleId}, {provenance.DrawCount} draws); grid SHA-256 {inputs.Grid.Sha256} (x outer, " +
-            $"y inner). No file of the game holds a cell. Not generated: monsters, chests, bags and items; the " +
-            $"people's cells are drawn as floor.");
+            $"y inner). No file of the game holds a cell. {tail}");
     }
 
     /// <summary>The text of the diagnostic that says what the geometry is and is not.</summary>
     /// <param name="inputs">The inputs.</param>
     /// <param name="faces">The quads.</param>
     /// <param name="gate">The gate cut the document holds, or null.</param>
+    /// <param name="carded">Whether a card stands in the map.</param>
     /// <returns>The text.</returns>
-    private static string GeometryText(TravelsSceneInputs inputs, TravelsSceneFaces faces, TravelsSceneCut? gate)
+    private static string GeometryText(TravelsSceneInputs inputs, TravelsSceneFaces faces, TravelsSceneCut? gate,
+        bool carded)
     {
         var art = inputs.Art;
         var wall = art.Wall;
@@ -567,8 +667,14 @@ internal static class TravelsSceneDocuments
                 "perspective camera reproduces it). ";
 
         // S6 9.1; S6 [J] 6.
+        var notModeled = "objects, monsters and people";
+        if (carded)
+        {
+            notModeled = TravelsSceneCards.NotModeled;
+        }
+
         text += string.Create(CultureInfo.InvariantCulture,
-            $"Not modeled: objects, monsters and people, the neighbor maps past an edge, and the player states " +
+            $"Not modeled: {notModeled}, the neighbor maps past an edge, and the player states " +
             $"that change the background (Blind, {inputs.Game.StatusFourName}). Declared unlit and point-sampled, " +
             $"as the game copies its pictures unscaled and unblended.");
         return text;

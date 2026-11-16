@@ -76,11 +76,18 @@ public sealed class TravelsWorldMapDocumentTests
     /// <summary>The floor-plan layer's label when every map has a picture, as a literal.</summary>
     private const string FloorPlansLabel = "Floor plans";
 
-    /// <summary>The six layer identities in drawing order, as literals.</summary>
+    /// <summary>The seven layer identities in drawing order, as literals.</summary>
     private static readonly string[] LayerIds =
     [
         "travels.footprints", "travels.interior", "travels.unopened-links", "travels.passages", "travels.doorways",
-        "travels.maps"
+        "travels.objects", "travels.maps"
+    ];
+
+    /// <summary>The seven legend categories in ordinal order, as literals.</summary>
+    private static readonly string[] CategoryIds =
+    [
+        "travels.map", "travels.onward-doorway", "travels.return-doorway", "travels.hub-opening", "travels.monster",
+        "travels.chest", "travels.person"
     ];
 
     /// <summary>
@@ -98,10 +105,11 @@ public sealed class TravelsWorldMapDocumentTests
     /// <summary>
     ///     The document: the layout's frame (cells, 144 world units a cell, shared with the scenes), the bounds of
     ///     every footprint, the 35-cell slot
-    ///     grid with no labels, the four-category legend, and the six layers in drawing order, the floor plans second
-    ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the doorways and the maps carrying
-    ///     markers (74 and 37, the domain counting all 111: a picture adds no target). Control: a layer with a group or
-    ///     a streamed source would make the PNG export move its grid or refuse the document.
+    ///     grid with no labels, the seven-category legend, the seven layers in drawing order, the floor plans second
+    ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the doorways, the objects and the maps
+    ///     carrying markers (74, 6 and 37, the domain counting all 117: a picture adds no target; the objects are the
+    ///     hub's 6 people, since the synthetic install holds no object table). Control: a layer with a group or a
+    ///     streamed source would make the PNG export move its grid or refuse the document.
     /// </summary>
     [Fact]
     public async Task Document_HasTheLayoutsFrameLayersAndGrid()
@@ -120,8 +128,7 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.Equal((new MapPoint(0, 0), 35d, 35d), (document.Grid.Origin, document.Grid.CellWidth,
             document.Grid.CellHeight));
         Assert.True(double.IsPositiveInfinity(document.Grid.LabelMinimumScale));
-        Assert.Equal(["travels.map", "travels.onward-doorway", "travels.return-doorway", "travels.hub-opening"],
-            document.Legend.Categories.Select(static category => category.Id));
+        Assert.Equal(CategoryIds, document.Legend.Categories.Select(static category => category.Id));
         Assert.Equal(LayerIds, document.Layers.Select(static layer => layer.Id));
         Assert.Equal("Map footprints", Layer(document, TravelsWorldMapBuilder.FootprintsLayerId).Label);
         var plans = Layer(document, TravelsWorldMapBuilder.InteriorLayerId);
@@ -138,8 +145,9 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.Null(plans.MarkerSource);
         Assert.Empty(plans.SupersedesLayerIds);
         Assert.Equal(74, Layer(document, TravelsWorldMapBuilder.DoorwaysLayerId).Markers.Count);
+        Assert.Equal(6, Layer(document, TravelsWorldMapBuilder.ObjectsLayerId).Markers.Count);
         Assert.Equal(37, Layer(document, TravelsWorldMapBuilder.MapsLayerId).Markers.Count);
-        Assert.Equal(111, document.Domain.TargetCount);
+        Assert.Equal(117, document.Domain.TargetCount);
         Assert.Empty(Layer(document, TravelsWorldMapBuilder.FootprintsLayerId).Markers);
     }
 
@@ -257,9 +265,10 @@ public sealed class TravelsWorldMapDocumentTests
             Property("Onward doorway", "north edge (code 1), to 3 (Hall 3)"),
             Property("Return doorway", "south edge (code 3), to 1 (Base Camp)"),
             Property("Passages from the hub", "1"),
-            Property("Interior", "generated walls; seed 2 x 5,000; no monsters, chests, items or gates"),
+            Property("Interior", "generated walls; seed 2 x 5,000"),
             Property("Interior generation", TwoArmMap2Generation),
             Property("Interior grid", DungeonGrid(TwoArmMap2Digest)),
+            Property("Objects", "none placed: the install holds no itemsin.dat"),
             Property("Record", "SGEO 0x40080001"),
             Property("Element ID", "0x0100000000000002")
         ], details.Properties);
@@ -271,8 +280,11 @@ public sealed class TravelsWorldMapDocumentTests
             "an opening at the middle of every edge (cell 9): the hub is open across its middle row and column"),
             hub.Properties);
         Assert.Contains(Property("Interior",
-            "fixed pattern; 62/361 open cells; 6 person cells (occupants not identified)"),
+            "fixed pattern; 62/361 open cells; 6 person cells (occupants in the People row)"),
             hub.Properties);
+        Assert.Contains(Property("People",
+            "Arantamo at (12, 3); Celegil at (3, 7); Favela Dralor at (15, 7); Vander at (6, 13); Beneca at (7, 2); " +
+            "Helga at (12, 13)"), hub.Properties);
         Assert.Contains(Property("Interior grid", "SHA-256 " + StormholdHubDigest +
             "; 361 bytes; x-major"), hub.Properties);
         Assert.Contains(Property("Onward doorway", "none (code -1)"), Describe(map, (1UL << 56) | 19).Properties);
@@ -327,13 +339,14 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.Contains(
             Property("Name", "none in the data: Dawnstar's map names are compiled into the MIDlet and are not read"),
             details.Properties);
-        Assert.Contains(Property("Interior",
-            "generated walls; seed 2 x 8,000; no monsters, chests, items or gates"),
+        Assert.Contains(Property("Interior", "generated walls; seed 2 x 8,000"), details.Properties);
+        Assert.Contains(
+            Property("Objects", "none placed: the install holds no itemsin.dat (neither loose nor in datfiles.lmp)"),
             details.Properties);
         Assert.Contains(Property("Interior generation", DawnstarTwoArmMap2Generation), details.Properties);
         Assert.Contains(Property("Interior grid", DungeonGrid(DawnstarTwoArmMap2Digest)), details.Properties);
         Assert.Contains(Property("Interior",
-            "fixed pattern; 90/361 open cells; 5 person cells (occupants not identified)"),
+            "fixed pattern; 90/361 open cells; 5 person cells (occupants in the People row)"),
             Describe(map, (1UL << 56) | 1).Properties);
         Assert.Contains(Property("Record", "DGEO 0x44080001"), details.Properties);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), map.Document.Bounds);
@@ -493,7 +506,10 @@ public sealed class TravelsWorldMapDocumentTests
         maps[4] = refused;
         var interiors = new TravelsWorldInteriors(TravelsWorldGame.Stormhold, maps);
 
-        var result = TravelsWorldMapBuilder.Build(catalog.Data, catalog.Layout, catalog.Labels, interiors, source, 0);
+        var objects = TravelsWorldObjects.Build(TravelsWorldGame.Stormhold, catalog.Layout.Graph, interiors,
+            catalog.Data.ObjectTables, token);
+        var result = TravelsWorldMapBuilder.Build(catalog.Data, catalog.Layout, catalog.Labels, interiors, objects,
+            source, 0);
         var plans = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId);
 
         Assert.Equal(36, interiors.GeneratedCount);
@@ -510,8 +526,8 @@ public sealed class TravelsWorldMapDocumentTests
             "own generator fails on such a draw and builds no map"),
             details.Properties);
         Assert.DoesNotContain(details.Properties,
-            static property => property.Key is "Interior generation" or "Interior grid");
-        Assert.Equal(111, result.Document.Domain.TargetCount);
+            static property => property.Key is "Interior generation" or "Interior grid" or "Objects");
+        Assert.Equal(117, result.Document.Domain.TargetCount);
     }
 
     /// <summary>

@@ -37,6 +37,11 @@ public sealed class TravelsScreenCommandTests : IDisposable
     // Pixel (72, 0) of the camp's center facing north: column 4 reads (9, 8) to (9, 5), all open, so floor copy 2
     // shows there at its u = 0, v = 0; the test floor's index there is 1, palette entry 1 = (16, 239, 7), opaque.
     private static readonly byte[] FloorEntryOne = [16, 239, 7, 255];
+
+    // The female bandit's pictures at their retail sizes (Measured: TestOutput/mobile-20261111/TRAVELS-3D/measure/
+    // pictures-dawnstar.tsv lines 4, 7 and 6), of which Eustacia ahead is composed.
+    private static readonly (string Name, int Width, int Height)[] EustaciaPictures =
+        [("ban_fem_body.png", 102, 108), ("ban_fem_heads.png", 72, 24), ("ban_fem_gloves.png", 52, 28)];
     private readonly string _work = Directory.CreateTempSubdirectory("bmt-travels-screen-cli-").FullName;
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -44,7 +49,7 @@ public sealed class TravelsScreenCommandTests : IDisposable
     public void Dispose() => Directory.Delete(_work, recursive: true);
 
     /// <summary>
-    ///     C1: the camp's center facing north writes a 176 x 156 opaque PNG and a 27-line report (LF, no byte order mark)
+    ///     C1: the camp's center facing north writes a 176 x 156 opaque PNG and a 30-line report (LF, no byte order mark)
     ///     whose lines are the printed ones, in order; the input is released. Pixel (72, 0) is the floor's (0, 0): column
     ///     4 reads (9, 8) to (9, 5), all open in the camp (S6 5.2), so floor copy 2 shows (S6 3 item 3). Control: a
     ///     command that writes the whole 176 x 208 screen, a report that differs from what it prints, or a PNG of
@@ -87,11 +92,11 @@ public sealed class TravelsScreenCommandTests : IDisposable
         Assert.DoesNotContain("\r", text, StringComparison.Ordinal);
         Assert.EndsWith("\n", text, StringComparison.Ordinal);
         var lines = text[..^1].Split('\n');
-        Assert.Equal(27, lines.Length);
+        Assert.Equal(30, lines.Length);
         Assert.Equal(
             "Stormhold map 1, cell (9, 9), facing north: the view area of the game's screen, 176 x 156 pixels (x 0 " +
             "to 175, y 0 to 155).", lines[0]);
-        Assert.Contains(txt + "  report, 27 lines", output, StringComparison.Ordinal);
+        Assert.Contains(txt + "  report, 30 lines", output, StringComparison.Ordinal);
 
         var printed = output.Split('\n').Select(static line => line.TrimEnd('\r')).ToList();
         var first = printed.IndexOf("  " + lines[0]);
@@ -131,7 +136,7 @@ public sealed class TravelsScreenCommandTests : IDisposable
 
         Assert.Equal(0, exitCode);
         var lines = await ReportLinesAsync(PassageReport);
-        Assert.Equal(28, lines.Length);
+        Assert.Equal(29, lines.Length);
         Assert.Equal(
             "Column 4, x 72 to 89: gate piece 1 of gate.png at y 8, picture columns 18 to 35, from cell (17, 36) " +
             "(L 0, F 2, front face).", lines[7]);
@@ -151,7 +156,7 @@ public sealed class TravelsScreenCommandTests : IDisposable
 
         Assert.Equal(0, exitCode);
         var lines = await ReportLinesAsync(PassageReport);
-        Assert.Equal(27, lines.Length);
+        Assert.Equal(30, lines.Length);
         Assert.Equal(
             "Column 1, x 18 to 35: wall piece 9 of newwallsnok.png, picture columns 125 down to 108, from cell " +
             "(18, 36) (L -1, F 2, side face).", lines[4]);
@@ -279,6 +284,90 @@ public sealed class TravelsScreenCommandTests : IDisposable
         Assert.Equal(
             "Stormhold map 1, cell (9, 9), facing east: the view area of the game's screen, 176 x 156 pixels (x 0 " +
             "to 175, y 0 to 155).", lines[0]);
+    }
+
+    /// <summary>
+    ///     C9: Dawnstar's town arrival (13, 6) facing west, with the female bandit's three pictures in
+    ///     <c>imgfiles.lmp</c>: the cell ahead (12, 6) has bit 32 and is Eustacia's, composed as type 8 with head frame 1
+    ///     (TRAVELS-3D S6-slots-dawnstar 7.2, 9.5); the town holds no monster or chest and no other person stands in a
+    ///     slot, so the object block is the header and her line, at indices 13 and 14: 29 lines. The install holds no
+    ///     object table, which the town's people do not need. Control: the same pictures loose, not in the lump, are
+    ///     refused with the store's text and nothing is written (the game's image loader reads the lump).
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_TownArrival_DrawsEustacia()
+    {
+        var loose = DawnstarFiles();
+        foreach (var (name, width, height) in EustaciaPictures)
+        {
+            loose[name] = TravelsViewTestPictures.Png(width, height, 0);
+        }
+
+        using (var refused = TravelsWorldTestData.WriteDirectory(loose))
+        {
+            var (refusedExit, refusedOutput) = await Run(refused.Root, Town, "13,6", "w");
+            Assert.Equal(1, refusedExit);
+            Assert.Contains(
+                "Error: Dawnstar draws its objects from ban_fem_body.png, which the install does not hold " +
+                "(imgfiles.lmp has no member of that name).", refusedOutput, StringComparison.Ordinal);
+            Assert.Empty(Directory.GetFiles(_work));
+        }
+
+        using var install = TravelsWorldTestData.WriteDirectory(
+            TravelsObjectTestPictures.WithObjectPictures(DawnstarFiles(), TravelsViewGame.Dawnstar, EustaciaPictures));
+        var (exitCode, _) = await Run(install.Root, Town, "13,6", "w");
+
+        Assert.Equal(0, exitCode);
+        var lines = await ReportLinesAsync("travels_dungeon_1_13_6_w_screen.txt");
+        Assert.Equal(29, lines.Length);
+        Assert.Equal(
+            "Objects as a new game places them, drawn from the game's own pictures by the written slot rules; in " +
+            "play monsters move and chests can be emptied. The object slots were compared with the running game " +
+            "only in captures of one Dawnstar monster: a figure 36 x 96 at (62, 38), the middle slot's position, " +
+            "and, with the monster in the cell ahead, a figure from (43, 48) down to row 155, the near figure's " +
+            "place:",
+            lines[13]);
+        Assert.Equal(
+            "- the person ahead (L 0, F 1): Eustacia at cell (12, 6), drawn as monster type 8 with head frame 1: " +
+            "ban_fem_body.png frame 0 of 2 at (43, 49); ban_fem_heads.png frame 1 of 3 at (61, 57); " +
+            "ban_fem_gloves.png at (43, 129).", lines[14]);
+    }
+
+    /// <summary>
+    ///     C10: <c>--no-objects</c>, given bare before <c>-o</c>: the camp's center facing north writes its PNG into the
+    ///     folder <c>-o</c> names and a 28-line report whose line 13 says the objects were left out and whose line 15
+    ///     names them among the layers the picture leaves out; the PNG has the bytes of the export with objects, which
+    ///     draws nothing here (no object of the camp stands in a slot, and its people are drawn only straight ahead).
+    ///     Control: an option that is ignored gives the 30-line report; one that took <c>-o</c> as its value would
+    ///     leave the folder empty. The option's help is read from <c>Resources.resw</c> (integrator edit E1): a missing
+    ///     entry gives the key itself as the help, which the first assertion refuses.
+    /// </summary>
+    [Fact]
+    public async Task NoObjects_IsTheWallsReport()
+    {
+        var export = TravelsScreenCommand.Create().Subcommands.Single(static child => child.Name == "export");
+        var help = export.Options.Single(static option => option.Name == "--no-objects").Description;
+        Assert.False(string.IsNullOrEmpty(help));
+        Assert.DoesNotContain("Cli_TravelsScreenCommand", help, StringComparison.Ordinal);
+
+        using var install = StormholdInstall(false);
+        var walls = Path.Combine(_work, "walls");
+        var (exitCode, output) = await SemanticTes3CommandInvoker.InvokeAsync(TravelsScreenCommand.Create(),
+            ["export", install.Root, "--world-entry", Town, "--cell", "9,9", "--facing", "n", "--no-objects", "-o", walls],
+            Token);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains(Path.Combine(walls, TownReport) + "  report, 28 lines", output, StringComparison.Ordinal);
+        var lines = await ReportLinesAsync(Path.Combine("walls", TownReport));
+        Assert.Equal(28, lines.Length);
+        Assert.Equal(
+            "Objects: not drawn (--no-objects); the game draws its monsters, chests and people into this area.",
+            lines[13]);
+        Assert.Equal("- floor objects, a person ahead and monsters in view (left out: --no-objects);", lines[15]);
+
+        Assert.Equal(0, (await Run(install.Root, Town, "9,9", "n")).ExitCode);
+        Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(_work, TownPicture), Token),
+            await File.ReadAllBytesAsync(Path.Combine(walls, TownPicture), Token));
     }
 
     /// <summary>A Stormhold install's files with its two view pictures, loose.</summary>

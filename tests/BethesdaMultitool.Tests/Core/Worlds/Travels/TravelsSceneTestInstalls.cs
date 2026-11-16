@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Tests.Core.Formats.Travels.View;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
@@ -53,6 +54,20 @@ internal static class TravelsSceneTestInstalls
     public static TravelsWorldTestData.Install DawnstarDirectory()
     {
         return TravelsWorldTestData.WriteDirectory(DawnstarFiles());
+    }
+
+    /// <summary>
+    ///     A Dawnstar install with its five view pictures and the named object pictures (pattern PNGs appended to
+    ///     <c>imgfiles.lmp</c> by <see cref="TravelsObjectTestPictures.WithObjectPictures" />), as the unpacked
+    ///     directory. It holds no object table.
+    /// </summary>
+    /// <param name="pictures">The object pictures: name, width and height.</param>
+    /// <returns>The install, which the caller disposes.</returns>
+    public static TravelsWorldTestData.Install DawnstarDirectoryWithObjectPictures(
+        IReadOnlyList<(string Name, int Width, int Height)> pictures)
+    {
+        return TravelsWorldTestData.WriteDirectory(
+            TravelsObjectTestPictures.WithObjectPictures(DawnstarFiles(), TravelsViewGame.Dawnstar, pictures));
     }
 
     /// <summary>Every file of the pictured Stormhold install.</summary>

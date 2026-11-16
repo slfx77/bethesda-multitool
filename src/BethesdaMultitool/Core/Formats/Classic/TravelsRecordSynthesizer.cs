@@ -101,11 +101,19 @@ internal static class TravelsRecordSynthesizer
     private const int SpriteTableId = 0x0A;
 
     private const string CharacterFile = "charin.dat";
-    private const string ItemFile = "itemsin.dat";
+
+    /// <summary>The item table, which the object step also reads.</summary>
+    public const string ItemFile = "itemsin.dat";
+
     private const string SpellFile = "spellsin.dat";
-    private const string MonsterFile = "monstersin.dat";
+
+    /// <summary>The monster table, which the object step also reads.</summary>
+    public const string MonsterFile = "monstersin.dat";
+
     private const string SpriteFile = "monsterfilenamesin.dat";
-    private const string DropFile = "droppeditemsin.dat";
+
+    /// <summary>The loot table, which the object step also reads.</summary>
+    public const string DropFile = "droppeditemsin.dat";
     private const string HelpFile = "helptext.dat";
     private const string StringFile = "npcstrings.dat";
 
@@ -232,6 +240,25 @@ internal static class TravelsRecordSynthesizer
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     The bytes of the three tables the object step reads, each the copy the mount serves when it has one, else
+    ///     the member of the game's table lump, else null; the lump is opened once.
+    /// </summary>
+    /// <param name="install">The mounted install.</param>
+    /// <param name="lumpName">The table lump (Dawnstar's <c>datfiles.lmp</c>), or null when the tables are loose.</param>
+    /// <returns>
+    ///     The bytes of <c>itemsin.dat</c>, <c>droppeditemsin.dat</c> and <c>monstersin.dat</c>, each or null.
+    /// </returns>
+    /// <exception cref="InvalidDataException">The lump does not read.</exception>
+    internal static (ReadOnlyMemory<byte>? Items, ReadOnlyMemory<byte>? Drops, ReadOnlyMemory<byte>? Monsters)
+        ReadObjectTableBytes(IGameFileSystem install, string? lumpName)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        var lump = OpenLump(install, lumpName);
+        return (ReadTable(install, lump, ItemFile), ReadTable(install, lump, DropFile),
+            ReadTable(install, lump, MonsterFile));
     }
 
     private static void AddCharacterRecords(

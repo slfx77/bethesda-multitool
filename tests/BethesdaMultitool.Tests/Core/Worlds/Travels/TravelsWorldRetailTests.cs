@@ -104,7 +104,8 @@ public sealed class TravelsWorldRetailTests
             var layout = Entry(catalog, Layout);
             Assert.Equal(
                 "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, names from " +
-                "dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)", layout.Detail);
+                "dungnamesin.dat, floor plans, monsters, chests and people generated from the game's rules",
+                layout.Detail);
             Assert.Equal(new MapRectangle(-175, -175, 385, 385), layout.DefaultFrame);
             foreach (var (id, detail) in StormholdDetails)
             {
@@ -135,8 +136,8 @@ public sealed class TravelsWorldRetailTests
                 catalog.GetChildren(Layout).Select(static entry => entry.Label));
             Assert.Equal(
                 "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, no names in " +
-                "the data (the game's names are compiled into the MIDlet), floor plans generated from the game's " +
-                "rules (no monsters or items)", Entry(catalog, Layout).Detail);
+                "the data (the game's names are compiled into the MIDlet), floor plans, monsters, chests and people " +
+                "generated from the game's rules", Entry(catalog, Layout).Detail);
             foreach (var (id, detail) in StormholdDetails)
             {
                 Assert.Equal(detail.Replace("SGEO 0x40", "DGEO 0x44", StringComparison.Ordinal),
@@ -186,7 +187,9 @@ public sealed class TravelsWorldRetailTests
         Assert.Equal(9, Enumerable.Range(1, 37).Max(id => layout.StepsFromHub(id) ?? -1));
 
         Assert.Equal(new MapRectangle(-175, -175, 385, 385), map.Document.Bounds);
-        Assert.Equal(109, map.Document.Domain.TargetCount);
+        // 72 doorways and 37 maps, then the objects: 36 dungeons x 15 monsters (Stormhold keeps every monster record),
+        // 36 x 5 chests and the camp's 6 people (design 2.7).
+        Assert.Equal(72 + 37 + 540 + 180 + 6, map.Document.Domain.TargetCount);
         Assert.Equal(37, Layer(map.Document, TravelsWorldMapBuilder.FootprintsLayerId).Shapes.Count);
         Assert.Equal(36, Layer(map.Document, TravelsWorldMapBuilder.PassagesLayerId).Shapes.Count);
         Assert.Equal(4, Layer(map.Document, TravelsWorldMapBuilder.UnopenedLinksLayerId).Shapes.Count);
@@ -195,8 +198,9 @@ public sealed class TravelsWorldRetailTests
     /// <summary>
     ///     The floor plans of each retail JAR are the game's grids: 37 pictures, every map generated, the 36 dungeons'
     ///     digests those of <see cref="TravelsWallGeneratorRetailTests" />, the hub's the specification's rows, the
-    ///     label the full one, the target count unchanged (109). Control: the wrong profile for a JAR; a refused
-    ///     retail map.
+    ///     label the full one, the target count 109 and the objects: 835 Stormhold (540 monsters, 180 chests, 6
+    ///     people), 838 Dawnstar (540 monsters, 180 chests, 5 town people, 4 champions). Control: the wrong profile for
+    ///     a JAR; a refused retail map.
     /// </summary>
     /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
     [Theory]
@@ -234,7 +238,9 @@ public sealed class TravelsWorldRetailTests
         var hub = result.Interiors.Map(1).Grid;
         Assert.NotNull(hub);
         Assert.Equal(dawnstar ? DawnstarHubDigest : StormholdHubDigest, hub.Sha256);
-        Assert.Equal(109, result.Document.Domain.TargetCount);
+        // Dawnstar's 540 monster records and 180 chest records are the game's own generator run's
+        // (TRAVELS-3D/spec/README.md line 30); Stormhold keeps 36 x 15 monsters and has 36 x 5 chests (design 2.7).
+        Assert.Equal(dawnstar ? 109 + 540 + 180 + 5 + 4 : 109 + 540 + 180 + 6, result.Document.Domain.TargetCount);
     }
 
     /// <summary>

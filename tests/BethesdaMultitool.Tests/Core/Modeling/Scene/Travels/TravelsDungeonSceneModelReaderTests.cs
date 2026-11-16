@@ -508,7 +508,8 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
         Assert.Equal("drawn as floor, as every cell without the rock bit; what the game does on its special " +
                      "cell (in Dawnstar, a warp to the town) is not modeled", coverage.Classifications[38].Reason);
         Assert.Equal("cell:2,1", coverage.Classifications[72].ElementIdentity);
-        Assert.Equal("drawn as floor, as every cell without the rock bit; the person who stands there is not modeled",
+        Assert.Equal("drawn as floor, as every cell without the rock bit; the person who stands there is not " +
+                     "part of the cell (a card shows the person where the install holds a card picture for them)",
             coverage.Classifications[72].Reason);
         Assert.Equal(2, coverage.Classifications.Count(static row => row.Reason is not null));
     }

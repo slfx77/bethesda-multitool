@@ -39,7 +39,10 @@ internal sealed record TravelsWorldCatalogResult(
 ///     </para>
 ///     <para>
 ///         <b>Entries.</b> The layout: kind Other, its detail counting the maps, links, passages and slots, saying
-///         where the names come from and, when it places, that its floor plans are generated; <c>ContentCount</c>
+///         where the names come from and, when it places, that its floor plans and people are generated, and its
+///         monsters and chests when the object tables read (<see cref="ObjectsDetail" />, else
+///         <see cref="FloorPlansDetail" />; the detail says only that the tables read: a dungeon whose objects the
+///         object step still refuses says why in its inspection); <c>ContentCount</c>
 ///         the maps; <c>DefaultFrame</c> every footprint. A map: kind Level, nested under the layout; its detail gives
 ///         its id, size, slot, doorways, steps from the hub through passages and its dungeon record's FormID (the
 ///         record Explore's records list shows); <c>GridCell</c> its slot; <c>DefaultFrame</c> its footprint with
@@ -64,8 +67,13 @@ internal static class TravelsWorldCatalogBuilder
     /// <summary>How many placement problems the layout's reason quotes before counting the rest.</summary>
     public const int QuotedProblems = 3;
 
-    /// <summary>What a placed layout's detail says of the interiors.</summary>
-    public const string FloorPlansDetail = "floor plans generated from the game's rules (no monsters or items)";
+    /// <summary>What a placed layout's detail says when the three object tables read.</summary>
+    public const string ObjectsDetail = "floor plans, monsters, chests and people generated from the game's rules";
+
+    /// <summary>What a placed layout's detail says when an object table is missing or does not read.</summary>
+    public const string FloorPlansDetail =
+        "floor plans and people generated from the game's rules (no monsters or chests: an object table is missing " +
+        "or does not read)";
 
     /// <summary>Builds the catalog.</summary>
     /// <param name="data">The install's map tables.</param>
@@ -192,8 +200,8 @@ internal static class TravelsWorldCatalogBuilder
 
     /// <summary>
     ///     The layout's detail: <c>geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11
-    ///     slots, names from dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)</c> on
-    ///     retail Stormhold. A layout that does not place opens no map and says nothing of floor plans.
+    ///     slots, names from dungnamesin.dat, floor plans, monsters, chests and people generated from the game's
+    ///     rules</c> on retail Stormhold. A layout that does not place opens no map and says nothing of floor plans.
     /// </summary>
     private static string LayoutDetail(TravelsWorldData data, TravelsDungeonLayout layout)
     {
@@ -218,7 +226,7 @@ internal static class TravelsWorldCatalogBuilder
             : "names from " + TravelsRecordSynthesizer.DungeonNameFile);
         if (layout.IsPlaced)
         {
-            parts.Add(FloorPlansDetail);
+            parts.Add(data.ObjectTables is { IsRead: true } ? ObjectsDetail : FloorPlansDetail);
         }
 
         return string.Join(", ", parts);

@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 
@@ -14,7 +15,11 @@ internal sealed record TravelsWorldData(
     TravelsWorldGame Game,
     TravelsGeometryTable? Graph,
     TravelsDungeonNameTable? Names,
-    string? Refusal);
+    string? Refusal)
+{
+    /// <summary>The three tables the object step reads, or why they do not read; null when not read.</summary>
+    public TravelsObjectTables? ObjectTables { get; init; }
+}
 
 /// <summary>
 ///     Reads a Stormhold or Dawnstar install's map tables for the world adapter: the MIDlet JAR itself (a J2ME title IS
@@ -33,7 +38,9 @@ internal sealed record TravelsWorldData(
 ///     </para>
 ///     <para>
 ///         <b>Once.</b> The tables are 222 and 563 bytes (Dawnstar's lump 11,217), so they are read once, when the
-///         catalog loads, and the mount is released at once; nothing else of the install is read.
+///         catalog loads, and the mount is released at once. The three tables the object step reads (itemsin.dat,
+///         droppeditemsin.dat, monstersin.dat) are read with them (<see cref="TravelsObjectTables" />); nothing else
+///         of the install is read.
 ///     </para>
 /// </remarks>
 internal static class TravelsWorldInstall
@@ -59,7 +66,10 @@ internal static class TravelsWorldInstall
                     ", the map graph the layout is placed from");
             }
 
-            return new TravelsWorldData(game, graph, names, null);
+            return new TravelsWorldData(game, graph, names, null)
+            {
+                ObjectTables = TravelsObjectTables.Read(files, game.LumpName)
+            };
         }
         catch (InvalidDataException error)
         {

@@ -53,7 +53,8 @@ public sealed class TravelsWorldSourceTests
         Assert.Equal(37L, layout.ContentCount);
         Assert.Equal(
             "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, names from " +
-            "dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)", layout.Detail);
+            "dungnamesin.dat, floor plans and people generated from the game's rules (no monsters or chests: an " +
+            "object table is missing or does not read)", layout.Detail);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), layout.DefaultFrame);
         Assert.Equal(Layout, layout.Coordinates?.WorldId);
         Assert.Equal(Enumerable.Range(1, 37).Select(static id => MapId(id)),
@@ -107,8 +108,9 @@ public sealed class TravelsWorldSourceTests
             catalog.Entries.Skip(2).Select(static entry => entry.Label));
         Assert.Equal(
             "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no names in the " +
-            "data (the game's names are compiled into the MIDlet), floor plans generated from the game's rules (no " +
-            "monsters or items)", Entry(catalog, Layout).Detail);
+            "data (the game's names are compiled into the MIDlet), floor plans and people generated from the game's " +
+            "rules (no monsters or chests: an object table is missing or does not read)",
+            Entry(catalog, Layout).Detail);
         Assert.EndsWith(", DGEO 0x44080001", Entry(catalog, MapId(2)).Detail, StringComparison.Ordinal);
         Assert.Equal(reference.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)),
             catalog.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)));
