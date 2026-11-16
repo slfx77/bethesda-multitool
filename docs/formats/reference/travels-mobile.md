@@ -29,11 +29,20 @@ another reference file (the table in CLAUDE.md lists them).
 #     id x 5,000 Stormhold / x 8,000 Dawnstar): no file holds a cell. The layout draws each map's floor plan from a
 #     port of the wall generator (section "Stormhold and Dawnstar: generated interiors"). Dawnstar's 37 map names
 #     are the one 37-entry String[] list a class initializer stores in a static String[] field of its own class
-#     (i.class on retail), read from the class file as data (TravelsMapNameLiteral, 44190d36f, nothing runs): entry k
+#     (i.class on retail), read from the class file as data (TravelsMapNameLiteral, `44190d36f`, nothing runs): entry k
 #     names map id k + 1, found by shape, never by class or field name; "exactly one" is counted among the class
 #     files that read (on retail all 13 read); none or several leave the maps numbered and the layout's detail says
 #     why. ⚠ The count before anewarray is the instruction before it in a LINEAR decode: reading the byte before the
-#     opcode misreads bipush 6..8 as iconst_3..5.
+#     opcode misreads bipush 6..8 as iconst_3..5. The names show in the Explore > Maps labels and the layout's map
+#     markers, the inspection's Name fact and the 37 DGEO records (FullName, Name, NameSource); Stormhold's do not
+#     change. Bucket B: TravelsMapNameLiteralRetailTests (the 37 names, their joined SHA-256, i.class's SHA-256, the
+#     literals of every class initializer of the JAR), TravelsWorldRetailTests.Dawnstar_ListsTheSameLayout_Named. The
+#     tests passed in the Mobile session's own build copy (a separate clone at `f127b86fb` with the Shared pin
+#     `7728388c`, the package applied; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors, November
+#     16): of the classes it named (Travels, JavaClass, RecordSource, the mobile map commands and others) 1,774 tests,
+#     1,392 passed, 0 failed, 382 opt-in skipped; with `RUN_BUCKET_B=1` the Travels, JavaClass and RecordSource classes
+#     1,567, 1,566 passed, 0 failed, 1 skipped. The Full analyzer profile and the whole default suite were not run, no
+#     other build of `44190d36f` is recorded, and nobody has looked at the names in the app window.
 ```
 
 ## Notes that followed `classic map` in the command list
