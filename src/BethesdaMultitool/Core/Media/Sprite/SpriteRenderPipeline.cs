@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
+using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
 using BethesdaMultitool.Core.Imaging;
@@ -51,7 +52,13 @@ internal enum ClassicSpriteGame
     ///     Fallout: Brotherhood of Steel (PS2), whose <c>.tex</c> textures carry their own CLUT and
     ///     sit inside <c>.CLP</c> clumps — a clump entry renders every texture it holds.
     /// </summary>
-    BrotherhoodOfSteel
+    BrotherhoodOfSteel,
+
+    /// <summary>
+    ///     TES Travels: Oblivion mobile (J2ME), whose <c>.cml</c> atlases cut sprite frames out of PNG sheets
+    ///     (<see cref="OblivionMobileAtlasSprites" />). Decided by the extension; no <c>--game</c> value names it.
+    /// </summary>
+    OblivionMobile
 }
 
 /// <summary>
@@ -117,6 +124,7 @@ internal static class SpriteRenderPipeline
             bytes, logicalName, resolvedGame,
             candidates => ResolvePalette(palettePath, candidates, sourceDir, archivePath,
                 resolvedGame == ClassicSpriteGame.Arena),
+            name => ReadCompanion(name, sourceDir, archivePath),
             animation, hasExplicitPalette: palettePath is not null);
     }
 
@@ -174,6 +182,7 @@ internal static class SpriteRenderPipeline
 
         return DecodeCore(bytes, logicalName, resolvedGame,
             candidates => ResolveViaLookup(Read, arenaPaletteSource is null ? candidates : [arenaPaletteSource]),
+            Read,
             hasExplicitPalette: arenaPaletteSource is not null,
             paletteChoices: includePaletteChoices ? () => AvailableArenaPalettes(Read) : null);
     }
@@ -183,6 +192,7 @@ internal static class SpriteRenderPipeline
         string logicalName,
         ClassicSpriteGame resolvedGame,
         Func<IReadOnlyList<string>, (Palette Palette, string Source)> resolveFromCandidates,
+        Func<string, byte[]?> readCompanion,
         string? animation = null,
         bool hasExplicitPalette = false,
         Func<IReadOnlyList<string>>? paletteChoices = null)
@@ -200,6 +210,13 @@ internal static class SpriteRenderPipeline
         if (StandardImageDecoder.FormatName(bytes, logicalName) is { } standardFormat)
         {
             return DecodeStandardImage(bytes, logicalName, standardFormat, resolvedGame);
+        }
+
+        // An Oblivion mobile .cml is an atlas, not an image: its frames are cut from the PNG sheets it names, each through
+        // its own entry's palette pairs (OblivionMobileAtlasSprites), so it reads those sheets from the same source.
+        if (IsOblivionMobileAtlas(bytes, logicalName))
+        {
+            return DecodeOblivionMobileAtlas(bytes, logicalName, readCompanion);
         }
 
         // A Fallout Tactics <zar> carries its own palette AND per-pixel alpha (translucent and
@@ -416,9 +433,16 @@ internal static class SpriteRenderPipeline
         out ClassicSpriteGame resolvedGame,
         out string summary)
     {
-        var (bytes, name, sourceDir, _) = LoadSource(input, entryName);
+        var (bytes, name, sourceDir, archivePath) = LoadSource(input, entryName);
         logicalName = name;
         resolvedGame = ResolveGame(game, sourceDir, name);
+
+        if (IsOblivionMobileAtlas(bytes, name))
+        {
+            resolvedGame = ClassicSpriteGame.OblivionMobile;
+            return DescribeOblivionMobileAtlas(bytes, name, companion => ReadCompanion(companion, sourceDir, archivePath),
+                out summary);
+        }
 
         if (TacticsTileFile.IsTile(bytes))
         {
@@ -616,6 +640,11 @@ internal static class SpriteRenderPipeline
             return ClassicSpriteGame.BrotherhoodOfSteel;
         }
 
+        if (extension.Equals(".cml", StringComparison.OrdinalIgnoreCase))
+        {
+            return ClassicSpriteGame.OblivionMobile;
+        }
+
         return ClassicSpriteGame.Arena;
     }
 
@@ -681,6 +710,79 @@ internal static class SpriteRenderPipeline
             "embedded (" + format + ")",
             resolvedGame,
             baseName);
+    }
+
+    /// <summary>
+    ///     Whether the source is an Oblivion mobile <c>.cml</c> atlas: decided by the extension, as the game's own files
+    ///     are, except that a PNG under that name stays a PNG.
+    /// </summary>
+    private static bool IsOblivionMobileAtlas(byte[] bytes, string logicalName) =>
+        Path.GetExtension(logicalName).Equals(".cml", StringComparison.OrdinalIgnoreCase) &&
+        !PngImageDecoder.HasPngSignature(bytes);
+
+    /// <summary>
+    ///     An Oblivion mobile <c>.cml</c> atlas as its sprite frames (<see cref="OblivionMobileAtlasSprites.Cut" />), each
+    ///     labeled by its entry, sprite and frame and offset by its stored draw offset; the sheets come from
+    ///     <paramref name="readCompanion" />.
+    /// </summary>
+    private static DecodedFrames DecodeOblivionMobileAtlas(byte[] bytes, string logicalName,
+        Func<string, byte[]?> readCompanion)
+    {
+        var cut = OblivionMobileAtlasSprites.Cut(OblivionMobileAtlas.Parse(bytes, logicalName), readCompanion);
+        var frames = new List<DecodedFrame>(cut.Frames.Count);
+        foreach (var frame in cut.Frames)
+        {
+            frames.Add(new DecodedFrame(frame.Label, frame.Texture, frame.OffsetX, frame.OffsetY, frame.PaletteSource));
+        }
+
+        var baseName = Path.GetFileNameWithoutExtension(logicalName);
+        if (string.IsNullOrEmpty(baseName))
+        {
+            baseName = logicalName.Replace('.', '_');
+        }
+
+        return new DecodedFrames(frames, cut.PaletteSource, ClassicSpriteGame.OblivionMobile, baseName);
+    }
+
+    /// <summary>The <c>sprite info</c> rows of an Oblivion mobile atlas: every frame the decode draws, with its detail.</summary>
+    private static List<FrameInfo> DescribeOblivionMobileAtlas(byte[] bytes, string logicalName,
+        Func<string, byte[]?> readCompanion, out string summary)
+    {
+        var cut = OblivionMobileAtlasSprites.Cut(OblivionMobileAtlas.Parse(bytes, logicalName), readCompanion);
+        summary = cut.Summary;
+        var rows = new List<FrameInfo>(cut.Frames.Count);
+        foreach (var frame in cut.Frames)
+        {
+            rows.Add(new FrameInfo(frame.Label, frame.Texture.Width, frame.Texture.Height, frame.OffsetX,
+                frame.OffsetY, frame.Detail));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    ///     Reads a file the source names (an atlas's sheet) by its path relative to the JAR root: from the archive the
+    ///     source came out of, else from the folder a loose source sits in, taken as an unpacked JAR's root. Null when it
+    ///     is not there; a rooted name or one with a <c>..</c> segment names nothing (a JAR resource cannot leave the JAR).
+    ///     The archive lookup ignores case; that it finds what the game finds is Inferred (JAR resources are
+    ///     case-sensitive; every corpus sheet name is spelled as stored).
+    /// </summary>
+    private static byte[]? ReadCompanion(string name, string sourceDir, string? archivePath)
+    {
+        if (Path.IsPathRooted(name) ||
+            Array.Exists(name.Split('/', '\\'), static segment => string.Equals(segment, "..", StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        if (archivePath is not null)
+        {
+            using var reader = ArchiveReader.Open(archivePath);
+            return reader.ReadFile(name);
+        }
+
+        var path = Path.Combine(sourceDir, name);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 
     /// <summary>

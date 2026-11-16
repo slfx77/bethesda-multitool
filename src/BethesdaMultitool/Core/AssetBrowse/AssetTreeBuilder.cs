@@ -341,13 +341,13 @@ public static class AssetTreeBuilder
             "cif" or "cfa" or "dfa" or "zar" or "til" or "spr" or "rci"
                 or "img" or "mnu" or "set" or "bsi" or "gxa"
                 // CUS is Stormhold's sprite set; SPR also covers Shadowkey's global.spr; RIX is Fallout's splash plate.
-                or "cus" or "rix" => AssetNodeKind.Sprite,
+                or "cus" or "rix" or "cml" => AssetNodeKind.Sprite,
             // MIF/RMD are Arena's voxel maps; WLD is Daggerfall's WOODS heightmap; PAK its
             // CLIMATE/POLITIC overlays; BS6 a Battlespire level.
-            // JTM/CML are Oblivion mobile's tile maps and atlas; ZMP is Shadowkey's cell grid.
+            // JTM is Oblivion mobile's tile map (its CML atlas is a sprite set, listed above); ZMP is Shadowkey's cell grid.
             // RGM is a Redguard map and RMB/RDB a Daggerfall city or dungeon block: levels the 3D level pane draws
             // (ClassicLevelPreviewSource) that have no 2D view.
-            "mif" or "rmd" or "wld" or "pak" or "bs6" or "jtm" or "cml" or "zmp" or "rgm" or "rmb" or "rdb"
+            "mif" or "rmd" or "wld" or "pak" or "bs6" or "jtm" or "zmp" or "rgm" or "rmb" or "rdb"
                 => AssetNodeKind.Map,
             "esm" or "esp" => AssetNodeKind.Plugin,
             "fos" or "fxs" => AssetNodeKind.Save,
