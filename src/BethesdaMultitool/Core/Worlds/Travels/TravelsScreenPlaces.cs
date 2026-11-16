@@ -32,7 +32,8 @@ internal readonly record struct TravelsScreenPlace(int MapId, int X, int Y, int 
 ///         or south, else east (+X) or west (-X); a direction with no horizontal part faces north.
 ///     </para>
 ///     <para>
-///         <b>The picture.</b> The largest whole scale at which the 176-pixel width fits the available device
+///         <b>The picture.</b> The largest whole scale at which the 176-pixel width (and, for <see cref="Fit" />, the
+///         156-pixel height) fits the available device
 ///         pixels, at most <see cref="MaximumFactor" />, each pixel repeated into a square of that side (no blending,
 ///         as the game copies its pictures pixel for pixel). Written from the clean-room specifications of the games'
 ///         view and edges (TRAVELS-3D S5, S6), themselves read from the games' classes with <c>javap</c> as a behavior
@@ -130,6 +131,29 @@ internal static class TravelsScreenPlaces
         // down to the scale below.
         var fits = Math.Floor(availableWidth * rasterizationScale / TravelsViewTable.Width + 1e-9);
         return (int)Math.Clamp(fits, 1, MaximumFactor);
+    }
+
+    /// <summary>
+    ///     The largest whole scale at which the 176 x 156 view area fits both a width and a height (see the type
+    ///     remarks): 1 when any argument is not finite or not positive, at most <see cref="MaximumFactor" />.
+    /// </summary>
+    /// <param name="availableWidth">The width available, in device-independent pixels.</param>
+    /// <param name="availableHeight">The height available, in device-independent pixels.</param>
+    /// <param name="rasterizationScale">The device pixels per device-independent pixel.</param>
+    /// <returns>The scale, 1 to <see cref="MaximumFactor" />.</returns>
+    public static int Fit(double availableWidth, double availableHeight, double rasterizationScale)
+    {
+        if (!double.IsFinite(availableWidth) || !double.IsFinite(availableHeight) ||
+            !double.IsFinite(rasterizationScale) || availableWidth <= 0 || availableHeight <= 0 ||
+            rasterizationScale <= 0)
+        {
+            return 1;
+        }
+
+        // As in Factor: the small addition keeps an exact fit at a fractional display scale from rounding down.
+        var across = Math.Floor(availableWidth * rasterizationScale / TravelsViewTable.Width + 1e-9);
+        var down = Math.Floor(availableHeight * rasterizationScale / TravelsViewTable.Height + 1e-9);
+        return (int)Math.Clamp(Math.Min(across, down), 1, MaximumFactor);
     }
 
     /// <summary>

@@ -5,6 +5,8 @@ using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Presentation;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
@@ -39,10 +41,21 @@ internal sealed record TravelsScreenFrame(ReadOnlyMemory<byte> Rgba, ImmutableAr
 ///         Written from the clean-room specifications of the games' view and edges (TRAVELS-3D S5, S6), themselves
 ///         read from the games' classes with <c>javap</c> as a behavior oracle; nothing is transliterated.
 ///     </para>
+///     <para>
+///         <b>The walk.</b> <see cref="Walker" /> steps over the same grids (<see cref="TravelsWalker" />);
+///         <see cref="ComposeWalked" /> draws a walked state, its stand test reading the grid it draws from;
+///         <see cref="Start" />, <see cref="Art" /> and <see cref="ScenePose" /> give a scene's start and the 3D pose
+///         of a place by the scene's own rules (<see cref="TravelsWorldSceneBuilder" />,
+///         <see cref="TravelsSceneCamera" />).
+///     </para>
 ///     <para>Not thread-safe: one call at a time.</para>
 /// </remarks>
 internal sealed class TravelsScreenWorld
 {
+    /// <summary>The rule a matched pose of the Faithful walk names (<see cref="ScenePose" />).</summary>
+    public const string WalkRule = "the Faithful walk's cell and facing";
+
+    private readonly Dictionary<int, TravelsSceneArt> _art = new();
     private readonly TravelsWorldInteriors _interiors;
     private readonly Dictionary<int, IReadOnlyList<TravelsSceneNeighbor>> _neighbors = new();
     private readonly TravelsWorldObjects _objects;
@@ -50,6 +63,8 @@ internal sealed class TravelsScreenWorld
     private TravelsCellSampler? _objectSampler;
     private TravelsViewPictures? _pictures;
     private TravelsCellSampler? _wallSampler;
+    private TravelsWalker? _walker;
+    private bool _walkerBuilt;
 
     private TravelsScreenWorld(BethesdaGame game, string root, TravelsGeometryTable graph,
         TravelsWorldInteriors interiors, TravelsWorldObjects objects)
@@ -152,15 +167,193 @@ internal sealed class TravelsScreenWorld
     public TravelsScreenFrame Compose(int mapId, int x, int y, int facing, bool drawObjects,
         CancellationToken cancellationToken)
     {
+        CheckPlace(mapId, x, y, facing);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ComposeOn(_objects.Map(mapId).Grid ?? _interiors.Map(mapId).Grid!, true, mapId, x, y, facing,
+            drawObjects, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Draws the view area of one map, cell and facing for the Faithful walk: as <see cref="Compose" />, but the
+    ///     player's cell is read from the grid the picture is drawn from (the object grid with objects, the walls' grid
+    ///     without) and, without objects, only for rock, so a monster's or a person's cell is refused only while the
+    ///     objects are drawn, as by the walk's own test (<see cref="TravelsWalker.Blocking" />).
+    /// </summary>
+    /// <param name="mapId">The map, 1 (the hub) to 37.</param>
+    /// <param name="x">The player's column.</param>
+    /// <param name="y">The player's row.</param>
+    /// <param name="facing">The facing: 1 north, 2 east, 3 south, 4 west.</param>
+    /// <param name="drawObjects">Whether the monsters, chests and people in view are drawn (and block).</param>
+    /// <param name="cancellationToken">As <see cref="Compose" />'s.</param>
+    /// <returns>The picture and its report.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">As <see cref="Compose" />'s.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The cell is outside the map, or holds rock, or (with objects) a person or a monster.
+    /// </exception>
+    /// <exception cref="InvalidDataException">A picture is missing or not the game's.</exception>
+    /// <exception cref="IOException">The install cannot be read.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    public TravelsScreenFrame ComposeWalked(int mapId, int x, int y, int facing, bool drawObjects,
+        CancellationToken cancellationToken)
+    {
+        CheckPlace(mapId, x, y, facing);
+        cancellationToken.ThrowIfCancellationRequested();
+        var standGrid = _interiors.Map(mapId).Grid!;
+        if (drawObjects)
+        {
+            standGrid = _objects.Map(mapId).Grid ?? standGrid;
+        }
+
+        return ComposeOn(standGrid, drawObjects, mapId, x, y, facing, drawObjects, cancellationToken);
+    }
+
+    /// <summary>
+    ///     The steps of the Faithful walk over every map's walls' grid and object grid (the object grid where objects
+    ///     were placed, else the walls'), built on the first read; null when the layout does not place.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    ///     A grid is not the size its map is placed at (not kept: thrown again on each read).
+    /// </exception>
+    public TravelsWalker? Walker
+    {
+        get
+        {
+            if (_walkerBuilt)
+            {
+                return _walker;
+            }
+
+            if (!Layout.IsPlaced)
+            {
+                _walkerBuilt = true;
+                return null;
+            }
+
+            var walls = new List<TravelsInteriorGrid>(_interiors.Maps.Count);
+            var objects = new List<TravelsInteriorGrid>(_interiors.Maps.Count);
+            foreach (var map in _interiors.Maps)
+            {
+                var grid = map.Grid!;
+                walls.Add(grid);
+                objects.Add(_objects.Map(map.MapId).Grid ?? grid);
+            }
+
+            // Kept only once the constructor returns: a failure is not cached and reaches the caller each time.
+            _walker = new TravelsWalker(Game, Layout, walls, objects);
+            _walkerBuilt = true;
+            return _walker;
+        }
+    }
+
+    /// <summary>A map's art (<see cref="TravelsSceneArt.Cut" />), cut once, as the world source cuts it.</summary>
+    /// <param name="mapId">The map, 1 to 37.</param>
+    /// <returns>The art.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The map id is not 1 to 37.</exception>
+    /// <exception cref="InvalidDataException">A picture is missing or not the game's, or does not cut.</exception>
+    /// <exception cref="IOException">The install cannot be read.</exception>
+    public TravelsSceneArt Art(int mapId)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(mapId, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(mapId, TravelsGeometryTable.RowCount);
+        if (!_art.TryGetValue(mapId, out var art))
+        {
+            art = TravelsSceneArt.Cut(_pictures ??= TravelsPictureStore.Read(View, _root), mapId);
+            _art[mapId] = art;
+        }
+
+        return art;
+    }
+
+    /// <summary>Where a map's 3D scene starts (<see cref="TravelsWorldSceneBuilder.Start" />).</summary>
+    /// <param name="sceneMapId">The map whose scene it is.</param>
+    /// <returns>The start cell and facing.</returns>
+    /// <exception cref="InvalidOperationException">The map is not placed.</exception>
+    /// <exception cref="InvalidDataException">No cell of the map is walkable, or its art does not cut.</exception>
+    /// <exception cref="IOException">The install cannot be read.</exception>
+    public TravelsSceneStart Start(int sceneMapId)
+    {
+        if (!Layout.IsPlaced || Layout.Map(sceneMapId) is not { } placed)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Map {sceneMapId} is not placed: the install's maps do not place on one plane."));
+        }
+
+        var collision = new TravelsGridCollision(_interiors.Map(sceneMapId).Grid!,
+            TravelsWorldSceneBuilder.Origin(placed), Art(sceneMapId).WallHeight);
+        return TravelsWorldSceneBuilder.Start(Game, placed, Layout, collision);
+    }
+
+    /// <summary>
+    ///     The 3D pose of a place in a map's scene by the scene's start rule
+    ///     (<see cref="TravelsSceneCamera.StartPose" />), the place's map standing where the scene places it; null when
+    ///     the scene shows no such map.
+    /// </summary>
+    /// <param name="sceneMapId">The map whose scene it is.</param>
+    /// <param name="place">The place.</param>
+    /// <returns>The pose, or null.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The place's map id or facing is outside the game's ranges.
+    /// </exception>
+    /// <exception cref="InvalidDataException">The place's art does not cut.</exception>
+    /// <exception cref="IOException">The install cannot be read.</exception>
+    public CameraPose? ScenePose(int sceneMapId, TravelsScreenPlace place)
+    {
+        if (!Layout.IsPlaced || Layout.Map(sceneMapId) is not { } shown)
+        {
+            return null;
+        }
+
+        Vector3 origin;
+        if (place.MapId == sceneMapId)
+        {
+            origin = TravelsWorldSceneBuilder.Origin(shown);
+        }
+        else if (Neighbors(sceneMapId).FirstOrDefault(neighbor => neighbor.MapId == place.MapId) is { } beyond)
+        {
+            origin = new Vector3(TravelsSceneUnits.CellUnits * beyond.OriginX, 0f,
+                TravelsSceneUnits.CellUnits * beyond.OriginY);
+        }
+        else
+        {
+            return null;
+        }
+
+        return TravelsSceneCamera.StartPose(origin, new TravelsSceneStart(place.X, place.Y, place.Facing, WalkRule),
+            Art(place.MapId));
+    }
+
+    /// <summary>Refuses a map, cell or facing outside the game's ranges, as <see cref="Compose" /> documents.</summary>
+    /// <param name="mapId">The map.</param>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <param name="facing">The facing.</param>
+    private static void CheckPlace(int mapId, int x, int y, int facing)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(mapId, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(mapId, TravelsGeometryTable.RowCount);
         ArgumentOutOfRangeException.ThrowIfNegative(x);
         ArgumentOutOfRangeException.ThrowIfNegative(y);
         ArgumentOutOfRangeException.ThrowIfLessThan(facing, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(facing, 4);
-        cancellationToken.ThrowIfCancellationRequested();
+    }
 
-        var grid = _objects.Map(mapId).Grid ?? _interiors.Map(mapId).Grid!;
+    /// <summary>
+    ///     The steps of <see cref="Compose" /> after the argument checks, on a given grid for the player's cell: the cell
+    ///     checks, the pictures, the frame and, with objects, the object pass and the report. Without
+    ///     <paramref name="objectsStand" /> only the cell's rock bit refuses it.
+    /// </summary>
+    /// <param name="grid">The grid the player's cell is read from.</param>
+    /// <param name="objectsStand">Whether a person or a monster on the cell refuses it too.</param>
+    /// <param name="mapId">The map.</param>
+    /// <param name="x">The player's column.</param>
+    /// <param name="y">The player's row.</param>
+    /// <param name="facing">The facing.</param>
+    /// <param name="drawObjects">Whether the objects in view are drawn.</param>
+    /// <param name="cancellationToken">As <see cref="Compose" />'s.</param>
+    /// <returns>The picture and its report.</returns>
+    private TravelsScreenFrame ComposeOn(TravelsInteriorGrid grid, bool objectsStand, int mapId, int x, int y,
+        int facing, bool drawObjects, CancellationToken cancellationToken)
+    {
         if (x >= grid.Size || y >= grid.Size)
         {
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
@@ -168,7 +361,14 @@ internal sealed class TravelsScreenWorld
                 $"{grid.Size - 1})."));
         }
 
-        if (Blocking(grid[x, y]) is { } what)
+        var stand = grid[x, y];
+        if (!objectsStand)
+        {
+            // The Faithful walk without objects: only rock refuses the player's own cell (TravelsWalker.Blocking).
+            stand &= TravelsCellBits.Rock;
+        }
+
+        if (Blocking(stand) is { } what)
         {
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                 $"The player cannot stand on cell ({x}, {y}) of map {mapId}: it holds {what}, and the game refuses a " +

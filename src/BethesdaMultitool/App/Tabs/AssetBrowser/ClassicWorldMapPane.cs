@@ -1,12 +1,16 @@
 using System.Diagnostics;
+using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.Travels;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Presentation;
 using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
 using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
@@ -75,6 +79,19 @@ namespace BethesdaMultitool;
 ///         (<see cref="ClassicGameScreenPanel" />): one panel reused for every entry, cleared when the source closes.
 ///     </para>
 ///     <para>
+///         <b>Faithful / 3D.</b> For the same entries the Settings also show a choice, Faithful or 3D
+///         (<see cref="ClassicTravelsViewChoice" />, 3D first). Faithful covers the 3D view with the game's screen as
+///         its written rules draw it, for a walk moved one cell or a quarter turn at a time by the games' step rules
+///         (<see cref="ClassicFaithfulWalkView" />, <see cref="TravelsFaithfulWalk" />). The host shows the view as
+///         the open entry's scene cover (<see cref="WorldViewerHost.SetSceneCover" />), in 3D only, so the scene and
+///         its camera stay bound; the native view keeps drawing under it, and native captures and exports contain the
+///         scene, not the view. The host detaches the cover when the entry or the source retires; the pane hands it
+///         over again for each Stormhold or Dawnstar entry while Faithful is chosen. The camera follows the walk, and
+///         the 2D map's focus with it, and a walk into a map the scene does not show opens that map's entry. The game
+///         screen panel leaves the Settings meanwhile. Monsters and people block while the scene's Object cards are
+///         shown. Back in 3D the camera stands in the walk's cell in walk mode, in the walk's own map's entry.
+///     </para>
+///     <para>
 ///         <b>Catalog for Assets.</b> The Assets pane asks whether a file is a listed entry before Maps has ever shown
 ///         (<see cref="Catalog" />, <see cref="EnsureCatalog" />): the first such question of a source starts ONE catalog
 ///         load on the thread pool, which the source caches, so the host's own load later returns the same catalog.
@@ -110,6 +127,51 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>The game screen panel, created the first time the host asks for it and reused for every entry.</summary>
     private ClassicGameScreenPanel? _gameScreen;
 
+    /// <summary>
+    ///     Whether a Stormhold or Dawnstar map opens in Faithful mode: false, 3D first, as every other game (a question
+    ///     on the owner's card).
+    /// </summary>
+    private const bool FaithfulFirst = false;
+
+    /// <summary>The 3D view's Object cards layer set: while it is shown, monsters and people block the walk.</summary>
+    private static readonly string MarkersSet = SceneLayerKinds.LayerId(SceneLayerKinds.Markers);
+
+    /// <summary>The native presenter whose camera the walk moves; its state changes apply a pending pose.</summary>
+    private NativeWorldScenePresenter? _coveredPresenter;
+
+    /// <summary>Whether Faithful is chosen, for the app's run (<see cref="FaithfulFirst" /> at each start).</summary>
+    private bool _faithful;
+
+    /// <summary>The walk's matched pose in the scene shown, or null when the scene does not show its map.</summary>
+    private CameraPose? _lastPose;
+
+    /// <summary>The walk's last state, or null.</summary>
+    private TravelsWalkState? _lastState;
+
+    /// <summary>A pose waiting for the presenter to be ready on the walk's scene.</summary>
+    private CameraPose? _pendingPose;
+
+    /// <summary>Whether the pending pose also switches the 3D camera to walk mode.</summary>
+    private bool _pendingWalkMode;
+
+    /// <summary>The Settings content of a Stormhold or Dawnstar map in 3D, created once.</summary>
+    private StackPanel? _travelsSettings;
+
+    /// <summary>The Faithful / 3D choice, created with the Settings content.</summary>
+    private ClassicTravelsViewChoice? _viewChoice;
+
+    /// <summary>Whether the next applied pose switches the 3D camera to walk mode (the return to 3D).</summary>
+    private bool _walkModeOnNextPose;
+
+    /// <summary>The map whose entry the walk opened, until that entry's scene is shown.</summary>
+    private int? _walkOpenedMap;
+
+    /// <summary>The map whose scene the walk was last begun or rescened for, or null.</summary>
+    private int? _walkSceneMap;
+
+    /// <summary>The Faithful view, created the first time Faithful is offered and reused for every entry.</summary>
+    private ClassicFaithfulWalkView? _walkView;
+
     /// <summary>The chosen height look, for the app's run (owner call O-3).</summary>
     private TopDownHeightLook _heightLook = TopDownHeightLook.Gray;
 
@@ -128,6 +190,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     {
         ArgumentNullException.ThrowIfNull(slot);
         _slot = slot;
+        _faithful = FaithfulFirst;
     }
 
     /// <summary>Whether the attached source is shown in the world viewer instead of the classic 2D map pane.</summary>
@@ -312,6 +375,14 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _pending = null;
         _host?.ClearSource();
         _gameScreen?.Clear();
+        _walkView?.Clear();
+        _walkSceneMap = null;
+        _walkOpenedMap = null;
+        _lastPose = null;
+        _lastState = null;
+        _pendingPose = null;
+        _pendingWalkMode = false;
+        _walkModeOnNextPose = false;
         CancelCatalogLoad();
         if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
             _sourceClose = CloseSourceCoreAsync();
@@ -426,6 +497,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 : null);
         host.SetPanelProvider(this);
         host.Map.DocumentChanged += MapDocumentChanged;
+        host.EntryChanged += HostEntryChanged;
+        host.ModeChanged += HostModeChanged;
         NativeResourcesRetired = false;
         host.SetPresentationActive(_active);
         _host = host;
@@ -434,7 +507,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     The game screen panel for a Stormhold or Dawnstar map in 3D, and the Height colors dropdown for a map of a game
+    ///     The Faithful / 3D choice with the game screen panel for a Stormhold or Dawnstar map in 3D, and the Height
+    ///     colors dropdown for a map of a game
     ///     that offers it (see the type remarks), each one instance for every entry; nothing for the export slot or any
     ///     other case.
     /// </summary>
@@ -451,7 +525,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _gameScreen ??= new ClassicGameScreenPanel(() => _host?.Scene?.CaptureCamera());
             _gameScreen.Show(screenSource.Profile.Game, screenSource.InstallRoot, screenSource.CurrentGeneration,
                 entry.Id);
-            return _gameScreen;
+            return TravelsSettings();
         }
 
         if (slot != WorldViewerPanelSlot.Settings || mode != WorldViewerMode.Map2D || entry is null ||
@@ -461,6 +535,370 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
 
         return _heightColors ??= new ClassicHeightColorsPanel(_heightLook, HeightLookChosen);
+    }
+
+    /// <summary>
+    ///     The Settings content for a Stormhold or Dawnstar map in 3D: the Faithful / 3D choice and, while 3D is chosen,
+    ///     the game screen panel under it; one instance for every entry.
+    /// </summary>
+    /// <returns>The content.</returns>
+    private StackPanel TravelsSettings()
+    {
+        if (_travelsSettings is null)
+        {
+            _viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen);
+            _travelsSettings = new StackPanel { Spacing = 12 };
+            _travelsSettings.Children.Add(_viewChoice);
+        }
+
+        UpdateTravelsSettings();
+        return _travelsSettings;
+    }
+
+    /// <summary>Shows the game screen panel under the choice in 3D and takes it away in Faithful mode.</summary>
+    private void UpdateTravelsSettings()
+    {
+        if (_travelsSettings is not { } settings || _gameScreen is not { } panel)
+        {
+            return;
+        }
+
+        var shown = settings.Children.Contains(panel);
+        if (_faithful && shown)
+        {
+            settings.Children.Remove(panel);
+        }
+        else if (!_faithful && !shown)
+        {
+            settings.Children.Add(panel);
+        }
+    }
+
+    /// <summary>
+    ///     Creates the Faithful view once and follows the host's native presenter, whose camera the walk moves; false
+    ///     without a native presenter (no 3D scene), so that Faithful is not offered.
+    /// </summary>
+    /// <returns>Whether the view and a native presenter exist.</returns>
+    private bool EnsureWalkView()
+    {
+        if (_host?.Scene is not NativeWorldScenePresenter native)
+        {
+            return false;
+        }
+
+        if (_walkView is null)
+        {
+            _walkView = new ClassicFaithfulWalkView(ObjectsShown);
+            _walkView.Presented += WalkPresented;
+        }
+
+        if (!ReferenceEquals(native, _coveredPresenter))
+        {
+            if (_coveredPresenter is { } previous)
+            {
+                previous.StateChanged -= SceneStateChanged;
+            }
+
+            native.StateChanged += SceneStateChanged;
+            _coveredPresenter = native;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Hands the Faithful view to the host as the open entry's scene cover
+    ///     (<see cref="WorldViewerHost.SetSceneCover" />): the host shows it over the 3D view only and detaches it
+    ///     when the entry or the source retires, so it is handed over again for each entry. The view is never added
+    ///     to a panel of the pane (the host takes only an unparented element); the view it already holds returns at
+    ///     once.
+    /// </summary>
+    private void AttachCover()
+    {
+        if (_host is { } host && _walkView is { } view)
+        {
+            host.SetSceneCover(view);
+        }
+    }
+
+    /// <summary>
+    ///     Takes the Faithful view back from the host; the host never disposes it. Never after the host's panel was
+    ///     detached in disposal, when the host may already refuse calls.
+    /// </summary>
+    private void DetachCover()
+    {
+        if (_host is { } host && !_hostPanelDetached)
+        {
+            host.SetSceneCover(null);
+        }
+    }
+
+    /// <summary>
+    ///     Whether Faithful is offered now: a Stormhold or Dawnstar map entry shown in 3D
+    ///     (<see cref="TravelsFaithfulWalk.IsOfferedFor" />) with a native 3D presenter.
+    /// </summary>
+    /// <param name="sceneMapId">The entry's map, or 0.</param>
+    /// <returns>Whether it is offered.</returns>
+    private bool FaithfulOffered(out int sceneMapId)
+    {
+        sceneMapId = 0;
+        return !_disposed && !_closingSource && _source is { } source &&
+               _host is { Mode: WorldViewerMode.Scene3D, CurrentEntry: { } entry } &&
+               TravelsFaithfulWalk.IsOfferedFor(source.Profile.Game, entry.Id) &&
+               TravelsWorldIds.TryParseMap(entry.Id, out sceneMapId) && EnsureWalkView();
+    }
+
+    /// <summary>
+    ///     Covers the 3D view with the Faithful view for the entry and view shown while Faithful is chosen: hands it
+    ///     to the host and begins the walk at a new scene's start, keeps the walk in a map it opened, or puts the 3D
+    ///     camera back at the walk's pose when the walk's own entry is shown again. With 3D chosen the view is not the
+    ///     host's cover (<see cref="ViewChosen" />), and a scene the return to 3D opened takes the walk's pose.
+    ///     Nothing is hidden here: the host hides the cover in 2D and while inactive, and detached it from an entry
+    ///     that retired. Keyboard focus moves into the view only for an entry the walk opened.
+    /// </summary>
+    private void SyncFaithful()
+    {
+        if (!FaithfulOffered(out var sceneMapId) || _walkView is not { } view || _source is not { } source)
+        {
+            return;
+        }
+
+        if (!_faithful)
+        {
+            if (_walkModeOnNextPose && _walkOpenedMap == sceneMapId)
+            {
+                // The return to 3D opened the walk's own map: its pose there, applied in walk mode once ready.
+                view.Rescene(sceneMapId);
+                _walkSceneMap = sceneMapId;
+                _walkOpenedMap = null;
+            }
+
+            return;
+        }
+
+        view.Visibility = Visibility.Visible;
+        AttachCover();
+        // An entry or a view the user chose keeps the user's keyboard focus; a map the walk opened takes it.
+        var walkOpened = _walkOpenedMap == sceneMapId;
+        if (_walkSceneMap != sceneMapId)
+        {
+            if (walkOpened)
+            {
+                view.Rescene(sceneMapId);
+            }
+            else
+            {
+                // Another entry chosen while Faithful is: the walk begins where that scene starts.
+                BeginWalk(view, source, sceneMapId, null, -Vector3.UnitZ);
+            }
+
+            _walkSceneMap = sceneMapId;
+            _walkOpenedMap = null;
+        }
+        else if (_lastPose is { } pose)
+        {
+            // The walk's own entry shown again (opened again, or back from 2D): the scene may have reloaded at its
+            // start, so the camera goes back to the walk's pose once the presenter is ready on it.
+            ApplyWalkCamera(pose, false);
+        }
+
+        if (walkOpened)
+        {
+            // Best effort: the host moves no focus.
+            _ = view.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>Begins the walk in a scene, forgetting the last walk's state, pose and pending camera.</summary>
+    /// <param name="view">The Faithful view.</param>
+    /// <param name="source">The attached source.</param>
+    /// <param name="sceneMapId">The map whose scene is shown.</param>
+    /// <param name="eye">The 3D eye's position, or null for the scene's start.</param>
+    /// <param name="forward">The 3D eye's forward direction.</param>
+    private void BeginWalk(ClassicFaithfulWalkView view, ClassicWorldSource source, int sceneMapId, Vector3? eye,
+        Vector3 forward)
+    {
+        _lastState = null;
+        _lastPose = null;
+        _pendingPose = null;
+        _pendingWalkMode = false;
+        _walkModeOnNextPose = false;
+        view.Begin(source.Profile.Game, source.InstallRoot, source.CurrentGeneration, sceneMapId, eye, forward);
+    }
+
+    /// <summary>
+    ///     The user's choice: Faithful begins the walk at the 3D eye's cell and nearest facing, covers the 3D view and
+    ///     takes keyboard focus; 3D takes the cover back from the host and puts the 3D camera in the walk's cell in
+    ///     walk mode, first opening the walk's own map's entry when the scene shown is another map's (the hub's scene
+    ///     does not walk into its neighbors).
+    /// </summary>
+    /// <param name="faithful">True for Faithful, false for 3D.</param>
+    private void ViewChosen(bool faithful)
+    {
+        if (faithful)
+        {
+            if (!FaithfulOffered(out var sceneMapId) || _walkView is not { } view || _source is not { } source)
+            {
+                // No native 3D scene: the choice stays 3D.
+                _viewChoice?.SetFaithful(false);
+                return;
+            }
+
+            _faithful = true;
+            UpdateTravelsSettings();
+            var camera = _host?.Scene?.CaptureCamera();
+            BeginWalk(view, source, sceneMapId, camera?.Pose.Position, camera?.Pose.Forward ?? -Vector3.UnitZ);
+            // Set before SyncFaithful runs, else it begins again at the scene's start and the carried eye is lost.
+            _walkSceneMap = sceneMapId;
+            _walkOpenedMap = null;
+            SyncFaithful();
+            // Best effort: the host moves no focus; the user asked for the walk.
+            _ = view.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        _faithful = false;
+        UpdateTravelsSettings();
+        DetachCover();
+
+        // Best effort: the camera input takes keys once its own viewport has focus, which a click on the 3D view gives.
+        _ = _coveredPresenter?.View.Focus(FocusState.Programmatic);
+        if (_lastState is { } state && state.MapId != _walkSceneMap && _host is { } host)
+        {
+            // Walk mode needs the walk's own map: open its entry; the pose follows once that scene is ready.
+            _walkModeOnNextPose = true;
+            _walkOpenedMap = state.MapId;
+            _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
+            return;
+        }
+
+        if (_lastPose is { } pose)
+        {
+            ApplyWalkCamera(pose, true);
+        }
+    }
+
+    /// <summary>
+    ///     Follows the walk with the 3D camera while Faithful is chosen (so the 2D map's focus follows it too), and opens
+    ///     the entry of a map the scene shown does not show; in 3D only the return to 3D moves the camera.
+    /// </summary>
+    /// <param name="sender">The Faithful view.</param>
+    /// <param name="update">The update shown.</param>
+    private void WalkPresented(object? sender, TravelsFaithfulUpdate update)
+    {
+        if (_disposed || _closingSource || update.State is not { } state)
+        {
+            return;
+        }
+
+        _lastState = state;
+        _lastPose = update.Pose;
+        if (!_faithful && !_walkModeOnNextPose)
+        {
+            // In 3D the camera is the user's: an update of the hidden walk moves nothing.
+            return;
+        }
+
+        if (update.Pose is { } pose)
+        {
+            ApplyWalkCamera(pose, _walkModeOnNextPose);
+            return;
+        }
+
+        if (_faithful && state.MapId != _walkSceneMap && _walkOpenedMap != state.MapId && _host is { } host)
+        {
+            // The scene shown does not show the walk's map: open that map's entry, where the walk is rescened.
+            _walkOpenedMap = state.MapId;
+            _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
+        }
+    }
+
+    /// <summary>
+    ///     Puts the 3D camera at a pose of the walk (<see cref="TravelsFaithfulWalk.Camera" />) once the presenter is
+    ///     ready on the walk's scene, else keeps the pose pending; with <paramref name="walkMode" /> also switches the
+    ///     camera to walk mode where the scene can walk. A refused pose is not retried: the next step brings a new one.
+    /// </summary>
+    /// <param name="pose">The walk's pose in the scene.</param>
+    /// <param name="walkMode">Whether to switch the camera to walk mode.</param>
+    private void ApplyWalkCamera(CameraPose pose, bool walkMode)
+    {
+        if (_coveredPresenter is not { IsReady: true } native || _walkSceneMap is not { } sceneMap ||
+            !string.Equals(native.Presentation?.Entry.Id, TravelsWorldIds.Map(sceneMap), StringComparison.Ordinal) ||
+            native.CaptureCamera() is not { } current)
+        {
+            _pendingPose = pose;
+            _pendingWalkMode |= walkMode;
+            return;
+        }
+
+        walkMode |= _pendingWalkMode;
+        _pendingPose = null;
+        _pendingWalkMode = false;
+        CameraNavigationState camera;
+        try
+        {
+            camera = TravelsFaithfulWalk.Camera(pose, current);
+        }
+        catch (ArgumentOutOfRangeException failure)
+        {
+            Logger.Instance.Warn("[Maps] The 3D camera could not follow the walk: {0}", failure.Message);
+            return;
+        }
+
+        if (!native.TryApplyCamera(camera) || !walkMode)
+        {
+            return;
+        }
+
+        _walkModeOnNextPose = false;
+        if (!native.CanWalk)
+        {
+            return;
+        }
+
+        try
+        {
+            native.CameraInput?.SetMode(CameraMotionMode.Walk);
+        }
+        catch (Exception failure) when (failure is NotSupportedException or InvalidOperationException or
+                                            OperationCanceledException)
+        {
+            Logger.Instance.Warn("[Maps] The 3D camera could not walk: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>Applies a pending pose of the walk when the presenter reports a new state (it may be ready now).</summary>
+    /// <param name="sender">The presenter.</param>
+    /// <param name="args">Unused.</param>
+    private void SceneStateChanged(object? sender, EventArgs args)
+    {
+        if (_pendingPose is { } pose && !_disposed && !_closingSource)
+        {
+            ApplyWalkCamera(pose, false);
+        }
+    }
+
+    /// <summary>Covers the entry the host opened with the Faithful view while Faithful is chosen.</summary>
+    /// <param name="sender">The host.</param>
+    /// <param name="args">Unused.</param>
+    private void HostEntryChanged(object? sender, WorldEntryChangedEventArgs args)
+    {
+        SyncFaithful();
+    }
+
+    /// <summary>Covers the entry with the Faithful view when the host shows it in 3D while Faithful is chosen.</summary>
+    /// <param name="sender">The host.</param>
+    /// <param name="args">Unused.</param>
+    private void HostModeChanged(object? sender, EventArgs args)
+    {
+        SyncFaithful();
+    }
+
+    /// <summary>Whether the 3D view shows its Object cards (before any native presenter: shown, the default).</summary>
+    /// <returns>True while the Object cards are shown.</returns>
+    private bool ObjectsShown()
+    {
+        return _coveredPresenter is not { } native || !native.HiddenLayerSets.Contains(MarkersSet);
     }
 
     /// <summary>No inspection content of the pane's own: the host's shared card.</summary>
@@ -692,6 +1130,24 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _pending = null;
         _gameScreen?.Dispose();
         _gameScreen = null;
+        if (_walkView is { } walkView)
+        {
+            walkView.Presented -= WalkPresented;
+            // Back from the host before the view goes; the host itself is disposed below.
+            DetachCover();
+        }
+
+        _walkView?.Dispose();
+        _walkView = null;
+        if (_coveredPresenter is { } covered)
+        {
+            covered.StateChanged -= SceneStateChanged;
+            _coveredPresenter = null;
+        }
+
+        _viewChoice?.Dispose();
+        _viewChoice = null;
+        _travelsSettings = null;
         CancelCatalogLoad();
         if (_sourceClose is { IsCompleted: false } close)
         {
@@ -710,6 +1166,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 // Once only: a retried terminal attempt finds a host that may already refuse calls.
                 _hostPanelDetached = true;
                 host.Map.DocumentChanged -= MapDocumentChanged;
+                host.EntryChanged -= HostEntryChanged;
+                host.ModeChanged -= HostModeChanged;
                 host.SetPanelProvider(null);
             }
 
