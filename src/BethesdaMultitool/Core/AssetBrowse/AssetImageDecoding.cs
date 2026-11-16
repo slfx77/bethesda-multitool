@@ -122,7 +122,11 @@ internal static class AssetImageDecoding
             }
 
             return frames[0].Width <= 0 || frames[0].Height <= 0 ? null : new ImageDecode(Array.AsReadOnly(frames),
-                decoded.Frames.Select(frame => frame.PaletteSource ?? decoded.PaletteSource).ToArray(), decoded.PaletteChoices);
+                decoded.Frames.Select(frame => frame.PaletteSource ?? decoded.PaletteSource).ToArray(),
+                decoded.PaletteChoices)
+            {
+                Animation = decoded.Animation
+            };
         }
         catch (Exception e) when (arenaPaletteSource is null &&
                                  e is InvalidDataException or NotSupportedException or IOException or ArgumentException)
@@ -155,6 +159,9 @@ internal static class AssetImageDecoding
 
         /// <summary>True when <see cref="Diagnostic" /> is a decline (no exact reader in this build), not a failure.</summary>
         internal bool Declined { get; init; }
+
+        /// <summary>What the preview plays (SpriteRenderPipeline's), or null.</summary>
+        internal SpriteAnimation? Animation { get; init; }
     }
 
     /// <summary>Whether a texture name takes the DDS decoder (<c>.dds</c> or Xbox <c>.ddx</c>) rather than the sprite pipeline.</summary>

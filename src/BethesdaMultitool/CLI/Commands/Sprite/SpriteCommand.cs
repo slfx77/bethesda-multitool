@@ -1,4 +1,5 @@
 using System.CommandLine;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Media.Sprite;
 using Spectre.Console;
 
@@ -172,6 +173,14 @@ public static class SpriteCommand
                 }
 
                 AnsiConsole.Write(table);
+                if (DescribePlayback(parseResult.GetValue(inputArg)!, parseResult.GetValue(entryOption),
+                        ParseGame(parseResult.GetValue(gameOption)!)) is { } playback)
+                {
+                    foreach (var line in playback)
+                    {
+                        AnsiConsole.MarkupLine("[grey]{0}[/]", Markup.Escape(line));
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
@@ -182,5 +191,58 @@ public static class SpriteCommand
             return Task.FromResult(0);
         });
         return command;
+    }
+
+    /// <summary>
+    ///     What Explore &gt; Assets plays for this sprite, through the decode (palette included) `sprite render` takes:
+    ///     a summary line, then one indented line per distinct rate in sequence order (a TEXTURE.nnn's records or a
+    ///     BSI's images can store different periods); null when that decode fails (a missing palette), so the frame
+    ///     table above still stands.
+    /// </summary>
+    /// <param name="input">The loose file or the archive.</param>
+    /// <param name="entry">The entry inside the archive, or null for a loose file.</param>
+    /// <param name="game">The game the decoders apply.</param>
+    /// <returns>The playback lines, or null.</returns>
+    internal static string[]? DescribePlayback(string input, string? entry, ClassicSpriteGame game)
+    {
+        SpriteAnimation? animation;
+        try
+        {
+            animation = SpriteRenderPipeline.Decode(input, entry, null, game).Animation;
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+
+        if (animation is null)
+        {
+            return [CliText.Get("Cli_SpriteInfo_NoPlayback")];
+        }
+
+        return PlaybackLines(animation);
+    }
+
+    /// <summary>The summary line and one line per distinct rate, in first-appearance order.</summary>
+    /// <param name="animation">The decode's animation.</param>
+    /// <returns>The lines.</returns>
+    private static string[] PlaybackLines(SpriteAnimation animation)
+    {
+        var playable = Enumerable.Range(0, animation.Sequences.Count)
+            .Where(sequence => animation.Sequences[sequence].Frames.Count > 1)
+            .ToArray();
+        var lines = new List<string>
+        {
+            CliText.Format("Cli_SpriteInfo_Playback", playable.Length,
+                CliText.Get(SpritePlaybackText.PlacementKey(animation.Placement)))
+        };
+        foreach (var rate in playable.Select(animation.RateOf).Distinct())
+        {
+            lines.Add("  " + CliText.Format("Cli_SpriteInfo_PlaybackRate",
+                playable.Count(sequence => animation.RateOf(sequence) == rate),
+                SpritePlaybackText.RateWords(CliText.Catalog, rate)));
+        }
+
+        return [.. lines];
     }
 }

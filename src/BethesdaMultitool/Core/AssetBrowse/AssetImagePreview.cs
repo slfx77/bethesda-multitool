@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Media.Sprite;
 using Slfx77.Multitool.Core.Documents;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -29,6 +30,9 @@ internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, 
     ///     failed. The pane shows it in place of its generic "no preview"; null otherwise.
     /// </summary>
     internal DocumentText? Reason { get; init; }
+
+    /// <summary>What the preview plays (SpriteRenderPipeline's), or null.</summary>
+    internal SpriteAnimation? Animation { get; init; }
 
     /// <summary>A preview with no frames and a reason, optionally describing the asset that was declined.</summary>
     /// <param name="key">The localization key of the decline message.</param>
