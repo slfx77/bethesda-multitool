@@ -24,6 +24,15 @@ internal static class DaggerfallQuestPreviewIndex
 
     private static readonly string[] MapsPrefixes = ["MAPNAMES.", "MAPTABLE.", "MAPPITEM.", "MAPDITEM."];
 
+    /// <summary>
+    ///     The start of the note for sound metadata the preview could not read. The 1.0 CD's PACKED.DAT route IS tried
+    ///     (the mount serves its DAGGER.SND as a layer), so the note names only the routes never opened and says that a
+    ///     PACKED.DAT that does not decode serves none.
+    /// </summary>
+    internal const string SoundUnavailableNote =
+        "Sound metadata unavailable (demo and nested routes are not opened; a PACKED.DAT that does not decode serves " +
+        "none): ";
+
     private static LayerObservation InspectLayers(IGameFileSystem filesystem, CancellationToken token)
     {
         var result = new List<IGameFileSystem>();
@@ -364,7 +373,7 @@ internal static class DaggerfallQuestPreviewIndex
                 reason = error.GetType().Name + ": " + error.Message;
             }
         }
-        notes.Add("Sound metadata unavailable (demo/nested/PACKED-only routes are not opened): " + reason);
+        notes.Add(SoundUnavailableNote + reason);
         components.Add(Unavailable(name, reason, mount?.Label));
         return null;
     }

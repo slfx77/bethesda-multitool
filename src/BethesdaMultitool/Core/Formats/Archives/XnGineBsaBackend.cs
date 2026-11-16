@@ -39,9 +39,10 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
     /// <summary>The separator between a repeated record id and its occurrence ordinal (D6): <c>5090~1</c>.</summary>
     public const char DuplicateSeparator = '~';
 
-    private readonly MemoryMappedViewAccessor _accessor;
+    private readonly MemoryMappedViewAccessor? _accessor;
     private readonly XnGineBsaArchive _archive;
-    private readonly MemoryMappedFile _mmf;
+    private readonly byte[]? _bytes;
+    private readonly MemoryMappedFile? _mmf;
     private readonly string[] _names;
 
     public XnGineBsaBackend(XnGineBsaArchive archive)
@@ -51,6 +52,18 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
         _mmf = MemoryMappedFile.CreateFromFile(
             archive.FilePath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         _accessor = _mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
+    }
+
+    /// <summary>
+    ///     An archive held in memory (<see cref="XnGineBsaParser.TryParse" />): reads copy from the array.
+    /// </summary>
+    /// <param name="archive">The directory parsed from <paramref name="bytes" />.</param>
+    /// <param name="bytes">The whole archive, which the backend keeps and never changes.</param>
+    public XnGineBsaBackend(XnGineBsaArchive archive, byte[] bytes)
+    {
+        _archive = archive;
+        _names = ListedNames(archive);
+        _bytes = bytes;
     }
 
     public string FormatName => _archive.IsNumbered ? "BSA (XnGine, numbered)" : "BSA (XnGine)";
@@ -121,11 +134,24 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
             return bytes;
         }
 
-        var read = _accessor.ReadArray(record.Offset, bytes, 0, record.Size);
-        if (read != record.Size)
+        if (_bytes is not null)
         {
-            throw new InvalidDataException(
-                $"XnGine BSA entry '{record.Name}' is truncated: read {read} of {record.Size} bytes.");
+            if (record.Offset < 0 || record.Offset + record.Size > _bytes.Length)
+            {
+                throw new InvalidDataException(
+                    $"XnGine BSA entry '{record.Name}' lies outside the {_bytes.Length}-byte archive.");
+            }
+
+            _bytes.AsSpan((int)record.Offset, record.Size).CopyTo(bytes);
+        }
+        else
+        {
+            var read = _accessor!.ReadArray(record.Offset, bytes, 0, record.Size);
+            if (read != record.Size)
+            {
+                throw new InvalidDataException(
+                    $"XnGine BSA entry '{record.Name}' is truncated: read {read} of {record.Size} bytes.");
+            }
         }
 
         // Battlespire's per-entry compression. The archive stores no decompressed size, so the
@@ -135,8 +161,8 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
 
     public void Dispose()
     {
-        _accessor.Dispose();
-        _mmf.Dispose();
+        _accessor?.Dispose();
+        _mmf?.Dispose();
     }
 
     /// <summary>

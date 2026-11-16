@@ -97,6 +97,7 @@ internal static class ImageDataRoot
         var bytes = image.ExtractBounded(entry, ArchiveAllowanceBytes);
         return archiveOpener.TryOpenInMemory(bytes, name) ??
                throw new InvalidDataException("'" + name + "' in the image is no archive that opens from memory " +
-                                              "(an Arena BSA, whose trailing directory must tile it exactly).");
+                                              "(an Arena or XnGine BSA, whose trailing directory must tile it " +
+                                              "exactly).");
     }
 }

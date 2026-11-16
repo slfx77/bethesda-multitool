@@ -208,8 +208,8 @@ public class DaggerfallQuestReferenceIndexTests
         // interval and chance slots are not sounds either.
         Assert.Equal(3, references.Count);
 
-        // Without the directory (the 1.0 CD keeps DAGGER.SND inside PACKED.DAT) every sound is unavailable.
-        Assert.Equal("no loose DAGGER.SND", At(DaggerfallQuestReferenceIndex.Empty.Resolve(program), 0, 1).Text);
+        // Without the directory (neither a loose nor a packed DAGGER.SND was read) every sound is unavailable.
+        Assert.Equal("no DAGGER.SND", At(DaggerfallQuestReferenceIndex.Empty.Resolve(program), 0, 1).Text);
     }
 
     [Fact]
@@ -297,13 +297,73 @@ public class DaggerfallQuestReferenceIndexTests
                 r => Assert.Equal(DaggerfallQuestReferenceStatus.Named, r.Status));
             Assert.Equal("DAGGER.SND entry 1, 2.00 s", At(index.Resolve(program), 0, 1).Text);
 
-            // A data root with only PACKED.DAT, as on the 1.0 CD: each missing file is noted, nothing is thrown.
+            // A data root whose PACKED.DAT no archive reader opens (three junk bytes): each missing file is noted, the
+            // container's failure in words, and nothing is thrown. Near misses: a silent empty note for the container,
+            // and "it holds no DAGGER.SND", which claims to know what a container nobody opened holds.
             var cd = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, packedOnly);
             Assert.Equal(
-                ["no MAPS.BSA", "no FACTION.TXT", "DAGGER.SND only inside PACKED.DAT (the 1.0 CD; not read here)"],
+                ["no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: no archive reader opens it"],
                 cd.Notes);
             Assert.All(cd.Resolve(program).Take(3),
                 r => Assert.Equal(DaggerfallQuestReferenceStatus.Unavailable, r.Status));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    ///     The 1.0 CD's shape: DAGGER.SND only inside PACKED.DAT. The directory is read out of the container in
+    ///     memory, so op 84's sound 386 names the second entry, 22,050 samples at 11,025 Hz = 2.00 s, as the loose file
+    ///     names it. Near miss: the reader that took the loose file only (a note and an unavailable sound).
+    /// </summary>
+    /// <summary>
+    ///     A PACKED.DAT that opens and holds ARCH3D.BSA but no DAGGER.SND: the note says what the opened container
+    ///     holds not. Near miss: "no archive reader opens it", the text of the other cause (the container opened).
+    /// </summary>
+    [Fact]
+    public void ForDataRoot_NotesAPackedDatThatHoldsNoDaggerSnd()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bmt-df-references-nosnd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "PACKED.DAT"), DaggerfallPackedArchiveTests.BuildContainer("ARENA2",
+                [("ARCH3D.BSA", DaggerfallSoundFileTests.Archive((451, [0x11, 0x12])))]));
+
+            var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
+
+            Assert.Equal(["no MAPS.BSA", "no FACTION.TXT", "PACKED.DAT does not read: it holds no DAGGER.SND"],
+                index.Notes);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void ForDataRoot_ReadsDaggerSndOutOfPackedDat()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bmt-df-references-packed-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "PACKED.DAT"), DaggerfallPackedArchiveTests.BuildContainer("ARENA2",
+                [("DAGGER.SND", DaggerfallSoundFileTests.Archive((19, new byte[11025]), (386, new byte[22050])))]));
+
+            var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, root);
+            Assert.Equal(["no MAPS.BSA", "no FACTION.TXT"], index.Notes);
+            Assert.Contains("DAGGER.SND (2 entries)", index.Describe(), StringComparison.Ordinal);
+
+            var program = Decode(
+                [],
+                [],
+                [ActionRecord(84, 4, -1, Reference(9, 0), Immediate(386), Immediate(5), Immediate(25))]);
+            var sound = At(index.Resolve(program), 0, 1);
+            Assert.Equal(DaggerfallQuestReferenceStatus.Named, sound.Status);
+            Assert.Equal("DAGGER.SND entry 1, 2.00 s", sound.Text);
         }
         finally
         {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -18,7 +19,8 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     mesh, one <c>DBLK</c> per BLOCKS entry, one <c>DQST</c> per quest (its QRC messages and
 ///     its decoded QBN program, whose places, people, sounds, movies and started quests are named
 ///     from the install's data: <see cref="DaggerfallQuestReferenceIndex" />), one <c>DSND</c> per
-///     DAGGER.SND sound and one <c>DMUS</c> per MIDI.BSA song.
+///     DAGGER.SND sound and one <c>DMUS</c> per MIDI.BSA song. ARCH3D.BSA and DAGGER.SND are read loose, else out of
+///     the 1.0 CD's PACKED.DAT (<c>ClassicPackedArchive</c>).
 /// </summary>
 internal static class DaggerfallRecordSource
 {
@@ -97,15 +99,22 @@ internal static class DaggerfallRecordSource
         ArgumentNullException.ThrowIfNull(dataRoot);
         ArgumentNullException.ThrowIfNull(records);
 
+        // A PACKED.DAT tried for ARCH3D.BSA or DAGGER.SND that served nothing is reported on the log, which the
+        // console shows, once per distinct text: both files' "no archive reader opens it" is one line.
+        var packedFailures = new SortedSet<string>(StringComparer.Ordinal);
         var maps = PopulateMaps(dataRoot, records, cancellationToken);
         PopulateText(dataRoot, records, cancellationToken);
         PopulateBooks(dataRoot, records, cancellationToken);
-        PopulateMeshes(dataRoot, records, cancellationToken);
+        PopulateMeshes(dataRoot, records, packedFailures, cancellationToken);
         PopulateBlocks(dataRoot, records, cancellationToken);
         PopulateQuests(dataRoot, maps, records, cancellationToken);
-        PopulateSounds(dataRoot, records, cancellationToken);
+        PopulateSounds(dataRoot, records, packedFailures, cancellationToken);
         PopulateMusic(dataRoot, records, cancellationToken);
         PopulateVideos(dataRoot, records, cancellationToken);
+        foreach (var failure in packedFailures)
+        {
+            Logger.Instance.Warn("Daggerfall records: " + failure + ".");
+        }
     }
 
     private static void PopulateVideos(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
@@ -155,15 +164,19 @@ internal static class DaggerfallRecordSource
         };
     }
 
-    private static void PopulateSounds(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
+    private static void PopulateSounds(string dataRoot, RecordCollection records, SortedSet<string> packedFailures,
+        CancellationToken cancellationToken)
     {
-        var path = Path.Combine(dataRoot, DaggerfallSoundFile.FileName);
-        if (!File.Exists(path))
+        if (DaggerfallSoundFile.OpenInDirectory(dataRoot, out var packedFailure) is not { } sounds)
         {
+            if (packedFailure is not null)
+            {
+                packedFailures.Add(packedFailure);
+            }
+
             return;
         }
 
-        var sounds = DaggerfallSoundFile.Open(path);
         for (var i = 0; i < sounds.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -586,15 +599,19 @@ internal static class DaggerfallRecordSource
         }
     }
 
-    private static void PopulateMeshes(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
+    private static void PopulateMeshes(string dataRoot, RecordCollection records, SortedSet<string> packedFailures,
+        CancellationToken cancellationToken)
     {
-        var arch3dPath = Path.Combine(dataRoot, DaggerfallArch3DFile.FileName);
-        if (!File.Exists(arch3dPath))
+        if (DaggerfallArch3DFile.OpenInDirectory(dataRoot, out var packedFailure) is not { } meshes)
         {
+            if (packedFailure is not null)
+            {
+                packedFailures.Add(packedFailure);
+            }
+
             return;
         }
 
-        var meshes = DaggerfallArch3DFile.Open(arch3dPath);
         for (var i = 0; i < meshes.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -26,9 +26,9 @@ public sealed class AssetMapCardRetailTests
 
     /// <summary>
     ///     Daggerfall's world maps in an ARENA2 folder opened by itself: the Steam build's (below its install root,
-    ///     <c>DF\DAGGER</c>) and the 1.0 CD's (a disc that is no install). The pane opens all three in each, with no fault,
-    ///     so each shows the card. ⛔ Control: each is provisional before its load finishes and goes to the probes without
-    ///     a target.
+    ///     <c>DF\DAGGER</c>) and the 1.0 CD's (its ARENA2 folder, opened by itself). The pane opens all three in each,
+    ///     with no fault, so each shows the card. ⛔ Control: each is provisional before its load finishes and goes to
+    ///     the probes without a target.
     /// </summary>
     [Fact]
     public void DaggerfallWorldMaps_OutsideAnInstall_ShowTheCard()

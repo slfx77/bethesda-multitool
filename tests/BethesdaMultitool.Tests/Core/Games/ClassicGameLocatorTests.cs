@@ -135,6 +135,79 @@ public sealed class ClassicGameLocatorTests : IDisposable
         Assert.Equal("ARENA2", profile!.ClassicLooseRoot);
     }
 
+    /// <summary>
+    ///     The 1.0 CD (and Steam's DF\DFCD\DAGGER, the same press) holds ARCH3D.BSA only inside ARENA2\PACKED.DAT:
+    ///     the first marker entry accepts the container in place of the loose archive. Near miss: a marker that still
+    ///     demands a loose ARCH3D.BSA finds nobody's install here.
+    /// </summary>
+    [Fact]
+    public void DetectFromDirectory_Daggerfall10Cd_MatchesPackedDatBesideMaps()
+    {
+        var cd = MakeInstall("df-cd", @"ARENA2\PACKED.DAT", @"ARENA2\MAPS.BSA", "FALL.EXE");
+        var profile = ClassicGameLocator.DetectFromDirectory(cd);
+
+        Assert.Equal(BethesdaGame.Daggerfall, profile?.Game);
+        Assert.Equal("ARENA2", profile!.ClassicLooseRoot);
+    }
+
+    /// <summary>
+    ///     MAPS.BSA stays required: PACKED.DAT without it, and the 1995 demos' shape (ARCH3D.BSA, DAGGER.SND, TEXT.RSC
+    ///     and no MAPS.BSA), are nobody's install. The demos stay undetected until their own package. Near miss: a rule
+    ///     that made MAPS.BSA optional would claim both.
+    /// </summary>
+    [Theory]
+    [InlineData(@"ARENA2\PACKED.DAT", "FALL.EXE")]
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", @"ARENA2\TEXT.RSC", "FALL.EXE")]
+    public void DetectFromDirectory_DaggerfallWithoutMaps_IsNobodys(params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var tree = MakeInstall("df-no-maps-" + files.Length, files);
+        Assert.Null(ClassicGameLocator.DetectFromDirectory(tree));
+    }
+
+    /// <summary>
+    ///     Each original Fallout CD stores its own executable uninstalled under PROGRAM (Fallout's Windows and DOS
+    ///     ones, Fallout 2's Windows one), beside the configuration shell both CDs carry. Near misses: without the CD
+    ///     alternatives every row is nobody's; a Fallout 2 marker keyed on any PROGRAM\WIN\*.___ would claim the first
+    ///     row, Fallout 2 being probed first.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout1, "MASTER.DAT", "CRITTER.DAT", @"PROGRAM\WIN\FALLOUTW.___",
+        @"PROGRAM\WIN\CFGWIN.___")]
+    [InlineData(BethesdaGame.Fallout1, "MASTER.DAT", "CRITTER.DAT", @"PROGRAM\DOS\FALLOUT.___")]
+    [InlineData(BethesdaGame.Fallout2, "MASTER.DAT", "CRITTER.DAT", @"PROGRAM\WIN\FALLOUT2.___",
+        @"PROGRAM\WIN\CFGWIN.___")]
+    public void DetectFromDirectory_FalloutCds_ResolveToTheirOwnGame(BethesdaGame expected, params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var cd = MakeInstall("fallout-cd-" + expected + "-" + files.Length, files);
+        Assert.Equal(expected, ClassicGameLocator.DetectFromDirectory(cd)?.Game);
+    }
+
+    /// <summary>
+    ///     A tree carrying both games' CD executables resolves to Fallout 2, the probe order's answer, as FALLOUT2.EXE
+    ///     beside FALLOUTW.EXE does.
+    /// </summary>
+    [Fact]
+    public void DetectFromDirectory_FalloutCdWithBothExecutables_IsFallout2()
+    {
+        var both = MakeInstall("fallout-cd-both", "MASTER.DAT", "CRITTER.DAT", @"PROGRAM\WIN\FALLOUTW.___",
+            @"PROGRAM\WIN\FALLOUT2.___");
+        Assert.Equal(BethesdaGame.Fallout2, ClassicGameLocator.DetectFromDirectory(both)?.Game);
+    }
+
+    /// <summary>
+    ///     The configuration shell both CDs carry names neither game: the DAT pair stays ambiguous. Near miss: a
+    ///     Fallout 1 marker keyed on PROGRAM\WIN\CFGWIN.___ would claim it (and every Fallout 2 CD copied without its
+    ///     FALLOUT2.___).
+    /// </summary>
+    [Fact]
+    public void DetectFromDirectory_FalloutCdConfigShellOnly_IsNobodys()
+    {
+        var shell = MakeInstall("fallout-cd-shell", "MASTER.DAT", "CRITTER.DAT", @"PROGRAM\WIN\CFGWIN.___");
+        Assert.Null(ClassicGameLocator.DetectFromDirectory(shell));
+    }
+
     [Fact]
     public void DetectFromDirectory_MissingDirectory_ReturnsNull()
     {

@@ -208,9 +208,8 @@ public sealed class DaggerfallQuestViewRetailTests
         var files = new DirectoryInfo(arena2).EnumerateFiles().Select(file => file.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var questIds = views.Select(view => DaggerfallRecordSource.QuestFormId(view.Quest.Name)).ToHashSet();
-        var sounds = files.Contains(DaggerfallSoundFile.FileName)
-            ? DaggerfallSoundFile.Open(Path.Combine(arena2, DaggerfallSoundFile.FileName)).Count
-            : 0;
+        // The route the index takes: the loose DAGGER.SND, else the 1.0 CD's, read out of PACKED.DAT.
+        var sounds = DaggerfallSoundFile.OpenInDirectory(arena2)?.Count ?? 0;
 
         var pages = views.Select(view => DaggerfallQuestDocument.Build(view, arena2, 0,
             pairing.GetValueOrDefault(view.Quest.Name), startedBy.GetValueOrDefault(view.Quest.Name))).ToList();

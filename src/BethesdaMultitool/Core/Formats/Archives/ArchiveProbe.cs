@@ -214,9 +214,14 @@ internal static class ArchiveProbe
     /// <summary>
     ///     The in-memory counterpart of <see cref="Open" /> for a container held in memory, an archive read out of
     ///     another one (the GLOBAL.BSA at the root of the Arena CD's image): the families that parse from memory, each by
-    ///     the same exact gate as its step of the path chain. Today that is the Arena BSA alone
-    ///     (<see cref="ArenaBsaParser.TryParse" />, step 5). Null for any other content, which the caller reports; a family
-    ///     is never guessed, and there is no fallback.
+    ///     the same exact gate as its step of the path chain. Today that is the XnGine BSA
+    ///     (<see cref="XnGineBsaParser.TryParse" />, step 4, the Daggerfall 1.0 CD's packed ARCH3D.BSA and
+    ///     DAGGER.SND) and the Arena BSA (<see cref="ArenaBsaParser.TryParse" />, step 5), in the path chain's order,
+    ///     so the in-memory order now equals the on-disk order. The name-record gates cannot both hold (payloads from 4
+    ///     versus 2); a number-record XnGine claim can tile a constructed Arena archive (count 2, a first payload of
+    ///     22,556 bytes starting 00 02, a second name such as ABCDEF.X whose bytes 6 to 9 read as that record's size),
+    ///     never a retail one read so far, and it is tried first here as on disk. Null for any other content, which
+    ///     the caller reports; a family is never guessed, and there is no fallback.
     /// </summary>
     /// <param name="bytes">The whole container.</param>
     /// <param name="name">What the container is called in messages.</param>
@@ -225,6 +230,11 @@ internal static class ArchiveProbe
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(name);
+        if (XnGineBsaParser.TryParse(bytes, name) is { } xngine)
+        {
+            return new XnGineBsaBackend(xngine, bytes);
+        }
+
         return ArenaBsaParser.TryParse(bytes, name) is { } arena ? new ArenaBsaBackend(arena) : null;
     }
 

@@ -276,7 +276,7 @@ public class DaggerfallPackedArchiveTests
     ///     counts them in its declared compressed size, so the container still tiles exactly while
     ///     the payload no longer accounts for every byte the header claims.
     /// </summary>
-    private static byte[] BuildContainer(
+    internal static byte[] BuildContainer(
         string targetDirectory, (string Name, byte[] Payload)[] files, int blockPadding = 0)
     {
         var body = new List<byte>();

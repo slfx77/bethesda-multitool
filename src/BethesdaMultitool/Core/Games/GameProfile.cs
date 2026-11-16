@@ -100,10 +100,19 @@ public sealed record GameProfile
     public IReadOnlyList<string> ClassicExtraLooseDirectories { get; init; } = [];
 
     /// <summary>
+    ///     Files this game's install may hold only inside another container (<see cref="ClassicPackedFile" />): the
+    ///     Daggerfall 1.0 CD's ARCH3D.BSA and DAGGER.SND inside ARENA2\PACKED.DAT. Served, decoded in memory, where the
+    ///     loose file would be, by <c>ClassicPackedArchive</c>; never extracted to disk. Empty for every other game.
+    /// </summary>
+    public IReadOnlyList<ClassicPackedFile> ClassicPackedFiles { get; init; } = [];
+
+    /// <summary>
     ///     Root-relative marker files whose JOINT presence identifies this game's install root
     ///     (consumed by <see cref="ClassicGameLocator" />). Every entry must be satisfied; within one
     ///     entry, <c>|</c> separates alternatives of which any one suffices (e.g. Fallout 1's
     ///     <c>"FALLOUTW.EXE|FALLOUT.EXE|fallout.cfg"</c> beside the DAT pair that Fallout 2 also has).
+    ///     Daggerfall's first entry accepts the 1.0 CD's <c>ARENA2\PACKED.DAT</c> in place of a loose ARCH3D.BSA, and
+    ///     Fallout's the executables the CDs store under <c>PROGRAM</c>.
     ///     Empty for plugin-era games, which are detected from plugin bytes instead.
     /// </summary>
     public IReadOnlyList<string> InstallMarkers { get; init; } = [];

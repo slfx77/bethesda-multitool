@@ -326,15 +326,16 @@ public sealed class DaggerfallQuestReferenceRetailTests
     }
 
     [Fact]
-    public void Cd_References_NameWhatTheInstallHolds_AndNoSoundWithoutALooseDaggerSnd()
+    public void Cd_References_NameWhatTheInstallHolds_SoundsReadOutOfPackedDat()
     {
         var arena2 = RequireCd();
         var index = DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2);
 
-        // The CD keeps DAGGER.SND only inside PACKED.DAT (the verifier: no loose DAGGER.SND in the CD's ARENA2).
-        Assert.Equal(["DAGGER.SND only inside PACKED.DAT (the 1.0 CD; not read here)"], index.Notes);
-        var references = Resolve(Programs(LoadAll(arena2, DaggerfallQbnBuild.Release10)), index)
-            .Select(r => r.Reference).ToList();
+        // The CD keeps DAGGER.SND only inside PACKED.DAT (the verifier: no loose DAGGER.SND in the CD's ARENA2); it is
+        // read out of the container in memory, so nothing is noted.
+        Assert.Empty(index.Notes);
+        var resolved = Resolve(Programs(LoadAll(arena2, DaggerfallQbnBuild.Release10)), index);
+        var references = resolved.Select(r => r.Reference).ToList();
 
         string Census(DaggerfallQuestReferenceKind kind)
         {
@@ -343,8 +344,19 @@ public sealed class DaggerfallQuestReferenceRetailTests
 
         Assert.Equal("96 named, 0 ambiguous, 0 missing, 0 unavailable", Census(DaggerfallQuestReferenceKind.Faction));
         Assert.Equal("49 named, 0 ambiguous, 0 missing, 0 unavailable", Census(DaggerfallQuestReferenceKind.Individual));
-        Assert.Equal("0 named, 0 ambiguous, 0 missing, 2 unavailable", Census(DaggerfallQuestReferenceKind.Sound));
+        Assert.Equal("2 named, 0 ambiguous, 0 missing, 0 unavailable", Census(DaggerfallQuestReferenceKind.Sound));
         Assert.Equal("29 named, 0 ambiguous, 0 missing, 0 unavailable", Census(DaggerfallQuestReferenceKind.Place));
+
+        // The texts Steam's loose DAGGER.SND gives (Steam_DaggerSnd_IsLookedUpById_TheFirstEntryWins): the four QBNs
+        // involved are byte-identical across the builds and the CD's packed DAGGER.SND is md5-identical to Steam's
+        // loose one (DaggerfallPackedRetailTests), so the expected strings are Steam's measured ones (Inferred).
+        Assert.Equal(
+            [
+                "B0B71Y03 #61 sound 19 = DAGGER.SND entry 17, 6.89 s",
+                "S0000977 #7 sound 386 = DAGGER.SND entry 455, 2.99 s"
+            ],
+            resolved.Where(r => r.Reference.Kind == DaggerfallQuestReferenceKind.Sound)
+                .Select(r => r.Quest + " " + r.Reference.Summary));
 
         var media = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {

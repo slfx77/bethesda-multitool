@@ -94,6 +94,42 @@ public sealed class ClassicSourceProbeTests : IDisposable
         Assert.Equal(dagger, hit?.Root);
     }
 
+    /// <summary>
+    ///     The 1997 re-press's shape (loose ARCH3D.BSA and MAPS.BSA beside PACKED.DAT): the folder is Daggerfall, and
+    ///     PACKED.DAT opened by itself stays Unknown, as before the 1.0 CD became an install, so Explore opens it as
+    ///     the archive it is. MAPS.BSA, a declared artifact, is the control. Near miss: PACKED.DAT counted as a
+    ///     declared artifact because it is a marker alternative (it would classify as ClassicGameData and open the
+    ///     install).
+    /// </summary>
+    [Fact]
+    public void Detect_PackedContainerOfARePress_StaysUnknown()
+    {
+        var repress = MakeInstall("df-repress", @"ARENA2\ARCH3D.BSA", @"ARENA2\MAPS.BSA", @"ARENA2\PACKED.DAT",
+            "FALL.EXE");
+
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectFromDirectory(repress)?.Game);
+        Assert.Null(ClassicSourceProbe.TryDetect(Path.Combine(repress, "ARENA2", "PACKED.DAT")));
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(Path.Combine(repress, "ARENA2", "PACKED.DAT")));
+        Assert.Equal(AnalysisFileType.ClassicGameData,
+            FileTypeDetector.Detect(Path.Combine(repress, "ARENA2", "MAPS.BSA")));
+    }
+
+    /// <summary>
+    ///     The 1.0 CD's shape (PACKED.DAT and MAPS.BSA, no loose ARCH3D.BSA): PACKED.DAT is what detects the folder,
+    ///     yet opened by itself it stays Unknown, as at HEAD, where the folder was no install. Near miss: the same as
+    ///     above.
+    /// </summary>
+    [Fact]
+    public void Detect_PackedContainerOfThe10Cd_StaysUnknown()
+    {
+        var cd = MakeInstall("df-cd", @"ARENA2\PACKED.DAT", @"ARENA2\MAPS.BSA", "FALL.EXE");
+
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectFromDirectory(cd)?.Game);
+        Assert.Null(ClassicSourceProbe.TryDetect(Path.Combine(cd, "ARENA2", "PACKED.DAT")));
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(Path.Combine(cd, "ARENA2", "PACKED.DAT")));
+        Assert.Equal(AnalysisFileType.ClassicGameData, FileTypeDetector.Detect(Path.Combine(cd, "ARENA2", "MAPS.BSA")));
+    }
+
     [Fact]
     public void Detect_MagicBearingFileInsideInstall_KeepsItsMagicType()
     {
