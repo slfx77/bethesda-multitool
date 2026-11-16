@@ -55,8 +55,8 @@ public sealed class SpritePlaybackTextTests
     [Fact]
     public void AStoredPeriodIsNamedWithItsBasis()
     {
-        Assert.Equal("71 ms a frame, the image's stored frame period (BHDR +0x10; read from the game for the sky " +
-                     "and water, inferred for other images)",
+        Assert.Equal("71 ms a frame, the image's stored frame period (BHDR +0x10; that the game times frames " +
+                     "by this field is inferred from its water animation)",
             SpritePlaybackText.RateWords(English, SpriteAnimation.BattlespireRate(71)));
         Assert.Equal("10 frames per second, our rate: the record stores a frame period of 142, which the game " +
                      "divides its timer by; the timer's unit is not read, so the period is not applied",
