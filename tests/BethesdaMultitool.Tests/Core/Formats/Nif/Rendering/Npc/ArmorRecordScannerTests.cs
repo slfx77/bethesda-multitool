@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
@@ -7,6 +10,136 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 public sealed class ArmorRecordScannerTests
 {
+    /// <summary>The MODS list planted in the Fallout fixture: the male biped model's (MODL) list.</summary>
+    private static readonly AlternateTextureEntry[] ExpectedMaleBipedList =
+    [
+        new("UpperBody", 0x00000101u, 5)
+    ];
+
+    /// <summary>The MO3S list planted in the Fallout fixture: the female biped model's (MOD3) list.</summary>
+    private static readonly AlternateTextureEntry[] ExpectedFemaleBipedList =
+    [
+        new("Arms", 0x00000103u, 1),
+        new("UpperBody", 0x00000103u, 4)
+    ];
+
+    /// <summary>
+    ///     Fallout 3 and New Vegas read MODS with MODL and MO3S with MOD3, never the world model's MO2S or MO4S, and
+    ///     an Xbox 360 record reads its count big-endian with every entry field little-endian.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true)]
+    internal void Process_FalloutArmor_ReadsTheBipedListsOfBothSexesAndNoWorldList(BethesdaGame game, bool bigEndian)
+    {
+        var bmdt = new byte[8];
+        if (bigEndian)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(bmdt, 4);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bmdt, 4);
+        }
+
+        var (recordBytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(
+            0x100,
+            "ARMO",
+            bigEndian,
+            ("BMDT", bmdt),
+            ("MODL", EsmTestRecordBuilder.NullTermString("m.nif")),
+            ("MODS", Alternates(bigEndian, ("UpperBody", 0x00000101u, 5))),
+            ("MOD2", EsmTestRecordBuilder.NullTermString("mw.nif")),
+            ("MO2S", Alternates(bigEndian, ("World", 0x00000102u, 0))),
+            ("MOD3", EsmTestRecordBuilder.NullTermString("f.nif")),
+            ("MO3S", Alternates(bigEndian, ("Arms", 0x00000103u, 1), ("UpperBody", 0x00000103u, 4))),
+            ("MOD4", EsmTestRecordBuilder.NullTermString("fw.nif")),
+            ("MO4S", Alternates(bigEndian, ("World4", 0x00000104u, 0))));
+
+        var scanEntry = ArmorRecordScanner.Process(recordBytes, bigEndian, record, game);
+
+        Assert.NotNull(scanEntry);
+        Assert.Equal(ExpectedMaleBipedList, scanEntry.MaleBipedAlternateTextures);
+        Assert.Equal(ExpectedFemaleBipedList, scanEntry.FemaleBipedAlternateTextures);
+        Assert.Empty(scanEntry.MaleBipedAlternateTextureIssues);
+        Assert.Empty(scanEntry.FemaleBipedAlternateTextureIssues);
+        Assert.Equal("m.nif", scanEntry.MaleBipedModelPath);
+        Assert.Equal("f.nif", scanEntry.FemaleBipedModelPath);
+    }
+
+    /// <summary>
+    ///     Oblivion and Skyrim read no Fallout biped list even when a valid MODS payload is planted: the rule is
+    ///     Fallout 3 and New Vegas only, never a family-wide read.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Skyrim)]
+    internal void Process_NonFalloutArmorWithModsBytes_ReadsNoFalloutList(BethesdaGame game)
+    {
+        var mods = Alternates(false, ("UpperBody", 0x00000101u, 0));
+        var (recordBytes, record) = game == BethesdaGame.Oblivion
+            ? EsmTestRecordBuilder.BuildAnalyzerRecord(
+                0x100,
+                "ARMO",
+                false,
+                ("BMDT", new byte[] { 0x04, 0x00, 0x00, 0x00 }),
+                ("MODL", EsmTestRecordBuilder.NullTermString("m.nif")),
+                ("MODS", mods))
+            : EsmTestRecordBuilder.BuildAnalyzerRecord(
+                0x100,
+                "ARMO",
+                false,
+                ("BOD2", new byte[] { 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }),
+                ("MODL", BitConverter.GetBytes(0x00000500u)),
+                ("MODS", mods));
+
+        var scanEntry = ArmorRecordScanner.Process(recordBytes, false, record, game);
+
+        Assert.NotNull(scanEntry);
+        Assert.Empty(scanEntry.MaleBipedAlternateTextures);
+        Assert.Empty(scanEntry.FemaleBipedAlternateTextures);
+        Assert.Empty(scanEntry.MaleBipedAlternateTextureIssues);
+        Assert.Empty(scanEntry.FemaleBipedAlternateTextureIssues);
+    }
+
+    /// <summary>A duplicate or truncated list is an issue and an empty list; the other sex's list survives.</summary>
+    [Theory]
+    [InlineData("MODS", "duplicate")]
+    [InlineData("MODS", "truncated")]
+    [InlineData("MO3S", "duplicate")]
+    [InlineData("MO3S", "truncated")]
+    public void Process_FalloutArmor_DuplicateOrTruncatedListIsAnIssueAndKeepsTheOtherSex(
+        string signature,
+        string failure)
+    {
+        var valid = Alternates(false, ("First", 0x100u, 0), ("Second", 0x200u, 1));
+        var fields = new List<(string, byte[])>
+        {
+            ("BMDT", new byte[] { 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }),
+            ("MODL", EsmTestRecordBuilder.NullTermString("m.nif")),
+            ("MOD3", EsmTestRecordBuilder.NullTermString("f.nif")),
+            (signature == "MODS" ? "MO3S" : "MODS", valid),
+            (signature, failure == "truncated" ? valid[..^1] : valid)
+        };
+        if (failure == "duplicate")
+        {
+            fields.Add((signature, valid));
+        }
+
+        var (recordBytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(0x100, "ARMO", false, fields.ToArray());
+
+        var scanEntry = ArmorRecordScanner.Process(recordBytes, false, record, BethesdaGame.FalloutNewVegas);
+
+        Assert.NotNull(scanEntry);
+        var male = signature == "MODS";
+        Assert.Empty(male ? scanEntry.MaleBipedAlternateTextures : scanEntry.FemaleBipedAlternateTextures);
+        Assert.Contains(signature, Assert.Single(
+            male ? scanEntry.MaleBipedAlternateTextureIssues : scanEntry.FemaleBipedAlternateTextureIssues));
+        Assert.Equal(2, (male ? scanEntry.FemaleBipedAlternateTextures : scanEntry.MaleBipedAlternateTextures).Count);
+        Assert.Empty(male ? scanEntry.FemaleBipedAlternateTextureIssues : scanEntry.MaleBipedAlternateTextureIssues);
+    }
+
     [Fact]
     public void Process_OblivionBmdt_SeparatesUInt16SlotsFromGeneralFlags()
     {
@@ -136,5 +269,34 @@ public sealed class ArmorRecordScannerTests
         Assert.NotNull(scanEntry);
         Assert.Equal(0x04u, scanEntry.BipedFlags);
         Assert.Equal((ushort)1125, scanEntry.BaseArmorRating);
+    }
+
+    /// <summary>Builds count-in-record-order payloads with literal little-endian entry fields.</summary>
+    private static byte[] Alternates(bool bigEndian, params (string Name, uint Texture, int Index)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
+        Span<byte> count = stackalloc byte[4];
+        if (bigEndian)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(count, (uint)entries.Length);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(count, (uint)entries.Length);
+        }
+
+        writer.Write(count);
+        foreach (var entry in entries)
+        {
+            var name = Encoding.ASCII.GetBytes(entry.Name);
+            writer.Write(name.Length);
+            writer.Write(name);
+            writer.Write(entry.Texture);
+            writer.Write(entry.Index);
+        }
+
+        writer.Flush();
+        return stream.ToArray();
     }
 }

@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 /// <summary>
@@ -18,6 +20,14 @@ internal sealed class ArmoScanEntry
     public uint? TemplateArmorFormId { get; init; }
     /// <summary>Original Skyrim ETYP proof; null means this source was not qualified.</summary>
     public OriginalSkyrimEquipmentType? EquipmentType { get; init; }
+    /// <summary>Fallout 3 / New Vegas: the male biped model's (MODL) complete MODS list, stored order.</summary>
+    public IReadOnlyList<AlternateTextureEntry> MaleBipedAlternateTextures { get; init; } = [];
+    /// <summary>Fallout 3 / New Vegas: the female biped model's (MOD3) complete MO3S list in stored order.</summary>
+    public IReadOnlyList<AlternateTextureEntry> FemaleBipedAlternateTextures { get; init; } = [];
+    /// <summary>Duplicate or malformed MODS declarations; the list is then empty, never a decoded prefix.</summary>
+    public IReadOnlyList<string> MaleBipedAlternateTextureIssues { get; init; } = [];
+    /// <summary>Duplicate or malformed MO3S declarations.</summary>
+    public IReadOnlyList<string> FemaleBipedAlternateTextureIssues { get; init; } = [];
 
     public bool IsPowerArmor => (GeneralFlags & 0x20) != 0;
 }

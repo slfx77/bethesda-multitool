@@ -126,6 +126,37 @@ public sealed class ArmorAddonRecordScannerTests
         Assert.NotEmpty(addon.FemaleAlternateTextureIssues);
     }
 
+    /// <summary>
+    ///     Fallout 3 and New Vegas: the female biped model is MOD3 with its MO3S list, the male one MODL with its MODS
+    ///     list; MOD2 is the male world model (the "GO" ground object) and is never read as the female model. Fails
+    ///     at HEAD by design: today's MOD2 read makes FemaleModelPath "maleGO.nif" and reads no Fallout list.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    internal void Process_FalloutAddon_FemaleModelIsMod3WithItsMo3sList(BethesdaGame game)
+    {
+        var bmdt = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(bmdt, 0x10);
+        var (bytes, record) = EsmTestRecordBuilder.BuildAnalyzerRecord(0x200, "ARMA", false,
+            ("BMDT", bmdt),
+            ("MODL", EsmTestRecordBuilder.NullTermString("male.nif")),
+            ("MODS", Alternates(false, ("PARightHand", 0x200u, 0))),
+            ("MOD2", EsmTestRecordBuilder.NullTermString("maleGO.nif")),
+            ("MOD3", EsmTestRecordBuilder.NullTermString("female.nif")),
+            ("MO3S", Alternates(false, ("rightglove", 0x201u, 0))));
+
+        var addon = ArmorAddonRecordScanner.Process(bytes, false, record, game);
+
+        Assert.NotNull(addon);
+        Assert.Equal("male.nif", addon.MaleModelPath);
+        Assert.Equal("female.nif", addon.FemaleModelPath);
+        Assert.Equal(new AlternateTextureEntry("PARightHand", 0x200u, 0), Assert.Single(addon.MaleAlternateTextures));
+        Assert.Equal(new AlternateTextureEntry("rightglove", 0x201u, 0), Assert.Single(addon.FemaleAlternateTextures));
+        Assert.Empty(addon.MaleAlternateTextureIssues);
+        Assert.Empty(addon.FemaleAlternateTextureIssues);
+    }
+
     /// <summary>Builds count-in-record-order payloads with literal little-endian entry fields.</summary>
     private static byte[] Alternates(bool bigEndian, params (string Name, uint Texture, int Index)[] entries)
     {

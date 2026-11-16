@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 
@@ -12,19 +13,22 @@ internal sealed class NpcEquipmentResolver
     private readonly IReadOnlyDictionary<uint, List<uint>> _formLists;
     private readonly BethesdaGame _game;
     private readonly IReadOnlyDictionary<uint, List<uint>> _leveledItems;
+    private readonly IReadOnlyDictionary<uint, TextureSetRecord> _textureSets;
 
     internal NpcEquipmentResolver(
         IReadOnlyDictionary<uint, ArmoScanEntry> armors,
         IReadOnlyDictionary<uint, ArmaAddonScanEntry> armorAddons,
         IReadOnlyDictionary<uint, List<uint>> formLists,
         IReadOnlyDictionary<uint, List<uint>> leveledItems,
-        BethesdaGame game = BethesdaGame.Unknown)
+        BethesdaGame game = BethesdaGame.Unknown,
+        IReadOnlyDictionary<uint, TextureSetRecord>? textureSets = null)
     {
         _armors = armors;
         _armorAddons = armorAddons;
         _formLists = formLists;
         _leveledItems = leveledItems;
         _game = game;
+        _textureSets = textureSets ?? new Dictionary<uint, TextureSetRecord>();
     }
 
     /// <summary>Selects renderable armor while optionally forbidding recursive expansion of generated inventory references.</summary>
@@ -243,7 +247,8 @@ internal sealed class NpcEquipmentResolver
             new EquipmentAssetOwner(armorChoice.SourceFormId, null,
                 isFemale && armor.FemaleBipedModelPath is not null ? "FemaleBipedModelPath" : "MaleBipedModelPath", armorChoice.FormId),
             seenMeshes,
-            equippedItems);
+            equippedItems,
+            SelectArmorAlternateTextures(armor, isFemale));
 
         if (!armor.BipedModelListFormId.HasValue ||
             !_formLists.TryGetValue(armor.BipedModelListFormId.Value, out var addonFormIds))
@@ -273,7 +278,8 @@ internal sealed class NpcEquipmentResolver
                 new EquipmentAssetOwner(armorChoice.SourceFormId, addonFormId,
                     isFemale && addon.FemaleModelPath is not null ? "FemaleModelPath" : "MaleModelPath", armorChoice.FormId, armor.BipedModelListFormId),
                 seenMeshes,
-                equippedItems);
+                equippedItems,
+                SelectAddonAlternateTextures(addon, isFemale));
         }
     }
 
@@ -302,7 +308,8 @@ internal sealed class NpcEquipmentResolver
         bool isPowerArmor,
         EquipmentAssetOwner owner,
         HashSet<string> seenMeshes,
-        List<EquippedItem> equippedItems)
+        List<EquippedItem> equippedItems,
+        (IReadOnlyList<AlternateTextureEntry> Entries, string? Field) alternateTextures)
     {
         if (meshPath == null)
         {
@@ -328,7 +335,13 @@ internal sealed class NpcEquipmentResolver
             BipedFlags = bipedFlags,
             IsPowerArmor = isPowerArmor,
             AttachmentMode = ResolveAttachmentMode(bipedFlags, _game),
-            MeshPath = normalizedPath
+            MeshPath = normalizedPath,
+            FalloutAlternateTextures = alternateTextures.Entries
+                .Select(entry => new KeyValuePair<AlternateTextureEntry, TextureSetRecord?>(entry,
+                    entry.TextureSetFormId != 0 && _textureSets.TryGetValue(entry.TextureSetFormId, out var set)
+                        ? set : null))
+                .ToArray(),
+            FalloutAlternateTextureField = alternateTextures.Entries.Count > 0 ? alternateTextures.Field : null
         };
         item.AssetOwners.Add(owner);
         equippedItems.Add(item);
@@ -416,6 +429,39 @@ internal sealed class NpcEquipmentResolver
         }
 
         return addon.FemaleModelPath ?? addon.MaleModelPath;
+    }
+
+    /// <summary>
+    ///     Fallout 3 / New Vegas: the list of the model <see cref="SelectMeshPath" /> picks (the female model's MO3S,
+    ///     else the male model's MODS); world-model lists are never read. Empty for every other game.
+    /// </summary>
+    private (IReadOnlyList<AlternateTextureEntry> Entries, string? Field) SelectArmorAlternateTextures(
+        ArmoScanEntry armor, bool isFemale)
+    {
+        if (_game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        {
+            return ([], null);
+        }
+
+        return isFemale && armor.FemaleBipedModelPath is not null
+            ? (armor.FemaleBipedAlternateTextures, "MO3S")
+            : (armor.MaleBipedAlternateTextures, "MODS");
+    }
+
+    /// <summary>
+    ///     The list that belongs to the model <see cref="SelectAddonMeshPath" /> picks (Fallout 3 / New Vegas).
+    /// </summary>
+    private (IReadOnlyList<AlternateTextureEntry> Entries, string? Field) SelectAddonAlternateTextures(
+        ArmaAddonScanEntry addon, bool isFemale)
+    {
+        if (_game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        {
+            return ([], null);
+        }
+
+        return isFemale && addon.FemaleModelPath is not null
+            ? (addon.FemaleAlternateTextures, "MO3S")
+            : (addon.MaleAlternateTextures, "MODS");
     }
 
     /// <summary>

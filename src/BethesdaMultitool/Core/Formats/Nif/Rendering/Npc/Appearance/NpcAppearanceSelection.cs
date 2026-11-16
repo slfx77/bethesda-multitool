@@ -294,6 +294,31 @@ internal static class NpcAppearanceSelection
                 Issues = isReferenceAvailable is not null && type.FormId is > 0 && !isReferenceAvailable(type.FormId.Value)
                     ? type.Issues.Add("ARMO ETYP reference is clamped or its owner is unavailable.") : type.Issues
             } : null,
+            // Fallout 3 / New Vegas biped lists: zero is kept (the policy skips it); every other TXST is plugin-owned.
+            MaleBipedAlternateTextures = value.MaleBipedAlternateTextures
+                .Select(entry => entry with
+                {
+                    TextureSetFormId = entry.TextureSetFormId == 0 ? 0 : map(entry.TextureSetFormId)
+                })
+                .ToArray(),
+            FemaleBipedAlternateTextures = value.FemaleBipedAlternateTextures
+                .Select(entry => entry with
+                {
+                    TextureSetFormId = entry.TextureSetFormId == 0 ? 0 : map(entry.TextureSetFormId)
+                })
+                .ToArray(),
+            MaleBipedAlternateTextureIssues = value.MaleBipedAlternateTextureIssues
+                .Concat(value.MaleBipedAlternateTextures
+                    .Where(entry => entry.TextureSetFormId != 0 && isReferenceAvailable is not null &&
+                        !isReferenceAvailable(entry.TextureSetFormId))
+                    .Select(_ => "Male biped alternate texture reference is clamped or its owner is unavailable."))
+                .ToArray(),
+            FemaleBipedAlternateTextureIssues = value.FemaleBipedAlternateTextureIssues
+                .Concat(value.FemaleBipedAlternateTextures
+                    .Where(entry => entry.TextureSetFormId != 0 && isReferenceAvailable is not null &&
+                        !isReferenceAvailable(entry.TextureSetFormId))
+                    .Select(_ => "Female biped alternate texture reference is clamped or its owner is unavailable."))
+                .ToArray(),
     };
 
     private static ArmaAddonScanEntry Rebase(ArmaAddonScanEntry value, Func<uint, uint> map,

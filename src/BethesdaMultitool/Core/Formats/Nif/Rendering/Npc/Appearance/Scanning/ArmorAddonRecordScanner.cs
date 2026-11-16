@@ -43,8 +43,22 @@ internal static class ArmorAddonRecordScanner
         uint? maleTextureSet = null;
         uint? femaleTextureSet = null;
         var completeFraming = game != BethesdaGame.Skyrim || HasCompleteSubrecordData(recordData, subrecords, bigEndian);
-        var maleAlternateTextures = game == BethesdaGame.Skyrim ? ReadAlternateTextures(subrecords, "MO2S", bigEndian, completeFraming) : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
-        var femaleAlternateTextures = game == BethesdaGame.Skyrim ? ReadAlternateTextures(subrecords, "MO3S", bigEndian, completeFraming) : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
+        // Skyrim: MO2S (male) / MO3S (female). Fallout 3 and New Vegas: MODS on MODL (male) / MO3S on MOD3
+        // (female); their world-model lists (MO2S, MO4S) never reach a worn model. Every other game reads no list.
+        var maleAlternateTextures = game switch
+        {
+            BethesdaGame.Skyrim => ReadAlternateTextures(subrecords, "MO2S", bigEndian, completeFraming),
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
+                FalloutBipedAlternateTextureReader.Read(subrecords, "MODS", bigEndian),
+            _ => (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[])
+        };
+        var femaleAlternateTextures = game switch
+        {
+            BethesdaGame.Skyrim => ReadAlternateTextures(subrecords, "MO3S", bigEndian, completeFraming),
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
+                FalloutBipedAlternateTextureReader.Read(subrecords, "MO3S", bigEndian),
+            _ => (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[])
+        };
 
         foreach (var subrecord in subrecords)
         {
@@ -85,7 +99,13 @@ internal static class ArmorAddonRecordScanner
                 case "MOD3" when game == BethesdaGame.Skyrim:
                     femaleModel = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "MOD2" when game != BethesdaGame.Skyrim:
+                // Fallout 3 / New Vegas: MOD3 is the female biped model; MOD2 is the male world model (the "GO"
+                // ground object) and is never worn. Every other non-Skyrim game keeps the old MOD2 read.
+                case "MOD2" when game is not (BethesdaGame.Skyrim or BethesdaGame.Fallout3 or
+                    BethesdaGame.FalloutNewVegas):
+                    femaleModel = EsmRecordParser.GetSubrecordString(subrecord);
+                    break;
+                case "MOD3" when game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas:
                     femaleModel = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
                 case "BMDT" when subrecord.Data.Length >= 8:

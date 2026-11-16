@@ -25,12 +25,23 @@ internal sealed class ArmaAddonScanEntry
     public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
     public uint? MaleTextureSetFormId { get; init; }
     public uint? FemaleTextureSetFormId { get; init; }
-    /// <summary>Complete male MO2S declarations in authored order; indices identify native geometry traversal positions.</summary>
+    /// <summary>
+    ///     Complete male declarations in authored order. Skyrim: MO2S, whose indices identify native geometry
+    ///     traversal positions. Fallout 3 and New Vegas: MODS on MODL.
+    /// </summary>
     public IReadOnlyList<AlternateTextureEntry> MaleAlternateTextures { get; init; } = [];
-    /// <summary>Complete female MO3S declarations in authored order.</summary>
+    /// <summary>
+    ///     Complete female declarations in authored order. Skyrim: MO3S; Fallout 3 and New Vegas: MO3S on MOD3.
+    /// </summary>
     public IReadOnlyList<AlternateTextureEntry> FemaleAlternateTextures { get; init; } = [];
-    /// <summary>Malformed or ambiguous male declarations, retained instead of accepting a partial texture list.</summary>
+    /// <summary>
+    ///     Malformed or ambiguous male declarations (Skyrim MO2S; Fallout 3 and New Vegas MODS on MODL), retained
+    ///     instead of accepting a partial texture list.
+    /// </summary>
     public IReadOnlyList<string> MaleAlternateTextureIssues { get; init; } = [];
-    /// <summary>Malformed or ambiguous female declarations, retained for the effective model selection.</summary>
+    /// <summary>
+    ///     Malformed or ambiguous female declarations (Skyrim MO3S; Fallout 3 and New Vegas MO3S on MOD3), retained
+    ///     for the effective model selection.
+    /// </summary>
     public IReadOnlyList<string> FemaleAlternateTextureIssues { get; init; } = [];
 }

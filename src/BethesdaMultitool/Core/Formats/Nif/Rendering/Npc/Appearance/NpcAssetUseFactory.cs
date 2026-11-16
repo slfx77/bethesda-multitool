@@ -171,6 +171,29 @@ internal static class NpcAssetUseFactory
             }
             else graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-mesh", source.Field, item.MeshPath, "record-field", [armor]);
         }
+        // Fallout 3 / New Vegas: the TXSTs that re-texture a worn model (MODS / MO3S), so a tile depends on them.
+        foreach (var item in npc.EquippedItems ?? [])
+        {
+            if (item.FalloutAlternateTextures.Count == 0 || item.AssetOwners.Count == 0) continue;
+            var source = item.AssetOwners[0];
+            var swapOwner = source.AddonFormId is { } addonId
+                ? Owner(addonId, "ARMA")
+                : Owner(source.ArmorFormId, "ARMO");
+            var swap = graph.Add(swapOwner, "equipment-texture-swap", item.FalloutAlternateTextureField!, null,
+                "record-field", [actor]);
+            foreach (var (entry, textures) in item.FalloutAlternateTextures)
+            {
+                if (entry.TextureSetFormId == 0) continue;
+                var textureOwner = Owner(entry.TextureSetFormId, "TXST");
+                var textureSet = graph.Add(textureOwner, "equipment-texture-set",
+                    item.FalloutAlternateTextureField + "/TXST", null, "record-reference", [swap]);
+                if (textures is null) continue;
+                Add(textureOwner, "equipment-texture", "TX00",
+                    NpcAppearancePathDeriver.AsTexturePath(textures.DiffuseTexture), "record-field", textureSet);
+                Add(textureOwner, "equipment-texture", "TX01",
+                    NpcAppearancePathDeriver.AsTexturePath(textures.NormalTexture), "record-field", textureSet);
+            }
+        }
         foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
         {
             if (item.SkyrimArmature is not { } armature) continue;

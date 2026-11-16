@@ -691,7 +691,8 @@ internal static class NpcExportHeadAssembler
                 raw.Value.Info.Blocks.Any(block => block.TypeName is "NiSkinInstance" or "BSDismemberSkinInstance");
             if (hasSkinning && nodeIndicesByBoneName != null)
             {
-                NpcExportSceneBuilder.AddSkinnedNif(scene, item.MeshPath, meshArchives, nodeIndicesByBoneName);
+                NpcExportSceneBuilder.AddSkinnedNif(scene, item.MeshPath, meshArchives, nodeIndicesByBoneName,
+                    alternateTextureSource: item);
                 continue;
             }
 
@@ -699,6 +700,13 @@ internal static class NpcExportHeadAssembler
             if (model == null)
             {
                 continue;
+            }
+
+            // Fallout 3 / New Vegas armor alternate textures (empty list, no swap, for every other game).
+            var swap = FalloutArmorAlternateTexturePolicy.Resolve(raw.Value.Data, raw.Value.Info, item);
+            foreach (var sub in model.Submeshes)
+            {
+                FalloutArmorAlternateTexturePolicy.Apply(sub, swap);
             }
 
             if (usedBaseRaceMesh &&

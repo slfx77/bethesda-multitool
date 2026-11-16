@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -398,6 +399,9 @@ internal static class NpcHeadPartAttacher
                 continue;
             }
 
+            // Fallout 3 / New Vegas armor alternate textures (empty list, no swap, for every other game).
+            var swap = FalloutArmorAlternateTexturePolicy.Resolve(equipRaw.Value.Data, equipRaw.Value.Info, item);
+
             var hasSkinning =
                 equipRaw.Value.Info.Blocks.Any(block =>
                     block.TypeName is "NiSkinInstance" or "BSDismemberSkinInstance");
@@ -438,6 +442,7 @@ internal static class NpcHeadPartAttacher
 
             foreach (var sub in equipModel.Submeshes)
             {
+                FalloutArmorAlternateTexturePolicy.Apply(sub, swap);
                 sub.RenderOrder = 3;
                 model.Submeshes.Add(sub);
                 model.ExpandBounds(sub.Positions);

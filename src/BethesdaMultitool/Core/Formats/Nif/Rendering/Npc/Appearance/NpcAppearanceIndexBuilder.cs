@@ -260,7 +260,8 @@ internal static class NpcAppearanceIndexBuilder
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
-            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST");
+            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST") ||
+            (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas && signature == "TXST");
     }
 
     private static void ProcessRecord(
@@ -303,7 +304,7 @@ internal static class NpcAppearanceIndexBuilder
                 AddIfPresent(index.ArmorAddons, record.FormId,
                     ArmorAddonRecordScanner.Process(esmData, bigEndian, record, index.Game));
                 break;
-            case "TXST" when index.Game == BethesdaGame.Skyrim:
+            case "TXST" when index.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas:
                 AddIfPresent(index.TextureSets, record.FormId,
                     TextureSetRecordScanner.Process(esmData, bigEndian, record));
                 break;

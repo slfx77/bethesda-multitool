@@ -34,7 +34,8 @@ internal sealed class NpcAppearanceFactory
             index.ArmorAddons,
             index.FormLists,
             index.LeveledItems,
-            index.Game);
+            index.Game,
+            index.TextureSets);
         _weaponResolver = new NpcWeaponResolver(
             index.Packages,
             index.Weapons,
