@@ -533,10 +533,17 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   0 to 4: 4,096, 2,112, 356, 0 and 0 (written 6,564, truncated 0), far plane 478,321, reach 421,401, eye (-63488,
   -268288, 48728). In its words: "Terrain coverage is present with visible large material-color boundaries", and the
   picture "does not qualify live motion/pressure recovery, shadows, mirror, atmosphere, water, objects or engine
-  texture blending/tint". Seen in that picture at full size and not explained: thin dotted dark lines that run
-  straight across the upper left and meet at a corner, and material areas that meet in square steps (the seams'
-  agreement and filter are open: fallout4-fallout76.md). Not measured: memory, and any wider Ground detail (whether
-  90 seconds fill one is open: about 289 frames at 32 cells and 1,171 at 64 through the ring, Arithmetic).
+  texture blending/tint". Seen in that picture at full size: thin dotted dark lines that run straight across the upper
+  left and meet at a corner. They were the grids' level edges (level 0's west, north and east edges and level 1's north
+  edge), where 1 or 2 of a pixel's 4 samples kept the clear color (measured on the picture twice, by the package's
+  report and by its independent verification, FO76-GROUND-SEAMS): every coarser level discarded each pixel whose center
+  lay inside the finer level's window, and under 4x multisampling that also dropped its samples outside the window.
+  Since `f9d2e0f35` no level clips where its ring hole is whole patches, as at the game's width with every level drawn,
+  and elsewhere the clip is per sample (fallout4-fallout76.md). No capture of `f9d2e0f35` has been made (the package's
+  acceptance script, seams_accept.py, has run only on this picture), so this file does not say the dots are gone: the
+  WARP cases show the pixel program's rule, not this picture. Material areas that meet in square steps remain (the
+  seams' agreement and filter are open: fallout4-fallout76.md). Not measured: memory, and any wider Ground detail
+  (whether 90 seconds fill one is open: about 289 frames at 32 cells and 1,171 at 64 through the ring, Arithmetic).
 - Measured (the integrator's; Appalachia (-16, -64), one cell, 1920 x 1920; the records of `67538b2d6` and `973031435`
   give `render world SeventySix.esm --worldspace 0x0025DA15 --x -16 --y -64 --cells 1 --size 1920 --detail faithful
   --imagespace none`, the `7849eb4ff` record no command line; hardware adapter recorded at `7849eb4ff` and `973031435`):

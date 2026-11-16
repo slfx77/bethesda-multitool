@@ -515,6 +515,22 @@ another reference file (the table in CLAUDE.md lists them).
   cell's two midlines and its north and east edges (Fallout76ClipmapMixTests; in the 3D view the near ground also
   sums the neighbor cells on its west and south edges, Inferred); no BTD color tint; past the map BMT's untextured
   terrain color; lighting and fog are the near ground's.
+  Where a level's ring hole is not whole patches of that level, the cut's kept patches overlap the finer window: the
+  drawn pairs (0, 3), (0, 4) and (1, 4), so at 16 to 64 cells of Ground detail, or while hidden levels leave level 0
+  next to level 3 or 4, or level 1 next to level 4 (at the game's width two or more consecutive hidden levels; at 8
+  cells level 2 alone) (Arithmetic; every other pair, the game's width with every level drawn included, is whole for any
+  camera and refill). There the coarser level's pixel program drops each of its samples inside the finer window, tested
+  at that sample, and writes the rest as its coverage (Ours, `f9d2e0f35`; TerrainClipmapFrame.FinerClipLevel,
+  fo76_clipmap.frag.hlsl); elsewhere no level clips. Before `f9d2e0f35` every level after the first drawn one discarded
+  whole pixels by their centers, which under 4x multisampling left 1 or 2 of 4 samples at the clear color along every
+  level edge. That an output coverage mask is ANDed with the rasterizer's coverage and also gates depth writes is read
+  from the D3D11.3 functional specification (sections 16.9.4 and 16.12), not measured for depth. Tests:
+  TerrainClipmapFinerClipTests (default suite), and on WARP TerrainClipmapCoverageGpuTests with the shader compile
+  gate's TerrainClipmapShaderCompileTests, 20 of 20. The commit was built and tested by the Bethesda session in its own
+  build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages applied together; build.ps1 -Full
+  -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316 tests, 32,588 passed, 0 failed, 9,728
+  skipped), not by the integrator; the Full analyzer profile was not run. No picture of the corrected ground has been
+  captured or looked at, and the per-sample path's frame time is not measured.
   Ground detail (Settings > Performance > Detail; Fallout 76's perspective view only; key Viewer.Detail.GroundDetail,
   game or 8, 16, 32 or 64, stored only where it differs from the preset; receipt field detail.groundDetail, last): As
   the game is the game's 1,024-texel level 0, about 4 cells of full detail (Read); 8 to 64 cells widen level 0 to cells
