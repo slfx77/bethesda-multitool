@@ -156,6 +156,72 @@ these games overwrites).
   2026-11-15), so the app's own picture equals the running games at those 41 positions, outside the overlays
   (Measured). Not compared: other maps, Dawnstar's side gates, anything the picture leaves out.
 
+## Stormhold and Dawnstar: the 3D view
+
+Explore > Maps and `render classic-world <JAR|its folder> -e travels/dungeon/<n> -o <new.png>` show every map, the
+town or camp included, in 3D (`513b9fd84`), each map its own scene, built from the map's cells and the install's own
+pictures. No file of either game holds 3D data: the mesh is not evidence that the game's art was polygonal.
+
+- Frame: +X east, +Y up, +Z south; cell (x, y) spans X 144 x to 144 (x + 1) and Z 144 y to 144 (y + 1). ⚠ No column
+  flip (Arena's column 0 is its east edge; these games' x 0 is the west). The layout map and every scene share one
+  world mapping (144 units a cell), so a focus carries between the 2D and the 3D view; a map's model stands at its
+  layout offset.
+- DERIVED: 144 units a cell (the face two cells ahead spans eight 18-pixel columns); the wall height is the opaque
+  rows of that face's tile on the install's own sheet (Dawnstar 138, Stormhold 140); the eye where the faces two and
+  three cells ahead would meet (Dawnstar 107.3, Stormhold 112). ASSUMED: 2 m a cell.
+- Walls: Dawnstar `wallsi.png` x 0-35 (the town `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 or 8
+  times across a face (approximate: the game repeats its front tiles differently at each distance); unlit,
+  point-sampled, transparent pixels kept. A person's cell (32) and the special cell (8) are floor; people block the
+  walk.
+- ⚠ Past a map edge: rock beyond (or no neighbor) is a wall; an open cell beyond is a CLOSING FACE showing the
+  background rows behind a face two cells ahead, not the next map; Dawnstar's gate stands ON the map edge, one cell
+  nearer than the game draws it.
+- Floor and ceiling: DERIVED flat colors (recipe bmt.travels.background-beside-reference-face/1: the mean of the floor
+  picture's rows above and below the face two cells ahead, down to row 155), in `scene.terrain` and `scene.ceilings`,
+  both drawn, each with a switch.
+- Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
+  games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
+  one. The camera walks freely (the game steps a cell and turns a quarter); rock, people and the map edge block.
+- Not in the model: objects, monsters, people as figures, the neighbor maps. An install whose view pictures do not
+  read offers 2D only, and each map's detail says why (`no 3D: ...`).
+- Looked at: two windowless captures of `render classic-world` (2026-11-15, at 4a4c1df3a): Stormhold's camp from
+  its new-game cell and Dawnstar's map 2 from its return doorway, both facing north. They show the game's wall
+  picture on the walls, the derived flat floor and ceiling and, in the camp, the closing face at the end of the
+  north passage. Nothing in them was compared with the game, which draws no 3D, and the view has not been run in
+  the window. The pictures, sheet columns and cells the model takes are those the view comparison of the previous
+  section checked at its 41 positions (the town or camp and map 2, along the cells those views read).
+
+## Stormhold and Dawnstar: model export
+
+`scene info <JAR|its folder> -e travels/dungeon/<n>` and `scene convert <JAR|its folder> (-e travels/dungeon/<n> |
+--all) <dir> [--format glb|blend]` export the 3D view's model of a map unchanged (`513b9fd84`), through the shared scene
+workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.travels.cells/1`).
+
+- ⚠ Entries are the world catalog's ids, travels/dungeon/1 (the hub) to travels/dungeon/37; `dungeon/<n>` is refused
+  (exit 2) with the right name. Output: `<dir>/<JAR or folder stem>/travels/dungeon/<n>.glb`; an output named `out.glb`
+  is a directory.
+- ⚠ By the scene layer convention the default export's scene does not draw the derived floor (`scene.terrain`,
+  default off) and does draw the derived ceiling (`scene.ceilings`, default on), though the 3D view draws both:
+  `--include terrain` adds the floor, `--layers scene.markers` (an empty set) draws the walls alone. The closing faces
+  are in the walls mesh. The floor stays in the file as a node without a mesh, referenced by no scene. A `.blend`
+  holds the floor object in the collection `mt_layer:scene.terrain`, hidden by default.
+- ⚠ `--layers all` is not supported for these maps in a GLB: Shared's GLB writer cannot give one root different
+  children per layer scene, so each item ends Unsupported (exit 1 with `-e`, run on Dawnstar's map 2; 0 with `--all`,
+  not run). The Blender package has no such rule and presumably takes it (not run).
+- The three diagnostics print as `source warning` lines of `scene convert`; neither they nor the native row (seed,
+  digests, cuts) are in the GLB. Shared replaces a scene's initial extras with its typed carriers, so the GLB's
+  `extras` hold `multitoolSource` (`relativePath` `generated/travels-<game>-map-<nn>` and `sha256`, the grid's) and
+  `multitoolFidelity` (source provenance `ReaderSupplied`; each derived image a row `image.produced-payload` with
+  the outcome Degraded and its recipe), and the file holds the two layer labels. The format id
+  `bmt.travels.generated` and the document's identity are in the source document (`scene info` prints the format),
+  not in the GLB.
+- A map is read only through its install. An install whose view pictures do not read lists its maps and refuses each
+  read, quoting the map's catalog detail.
+- Run on the real games (2026-11-15, Stormhold's map 1 and Dawnstar's map 2): `scene info`, the GLB (Khronos
+  validator: no error, no warning) and the Blender package, which Blender 5.3 reopens with the floor hidden by
+  default and shown with `--include terrain`. No exported model has been compared with a game: the model is this
+  app's presentation of the generated cells.
+
 ## Oblivion mobile: classic map info and classic map export
 
 - **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the
