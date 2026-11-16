@@ -16,8 +16,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 ///     The two programs of the Fallout 76 terrain grids (<c>fo76_clipmap.vert.hlsl</c>, <c>fo76_clipmap.frag.hlsl</c>;
 ///     FO76-CLIPMAP-DRAW K2). Default suite: every constant the programs share with C# is the C# one, the two programs
 ///     declare one identical per-draw block, the block writer puts every term at its offset, the bytecode pack lists
-///     both programs, and the near terrain's program holds no fold. <c>RUN_SHADER_COMPILE_TESTS=1</c>: both compile,
-///     the compiled block has the C# layout in both stages, and the vertex program reads no input element.
+///     both programs, the near terrain's program holds no fold, and the pixel program clips the finer window per
+///     sample (FO76-GROUND-SEAMS). <c>RUN_SHADER_COMPILE_TESTS=1</c>: both compile, the compiled block has the C#
+///     layout in both stages, the vertex program reads no input element, and the pixel program writes coverage and
+///     takes no sample index.
 /// </summary>
 public sealed class TerrainClipmapShaderCompileTests
 {
@@ -138,6 +140,49 @@ public sealed class TerrainClipmapShaderCompileTests
             "word = ((word & 0x7E00u) >> 9) | (word & 0x01C0u) | ((word & 0x003Fu) << 9);",
             "word = ((word & 0x7038u) >> 3) | (word & 0x01C0u) | ((word & 0x0E07u) << 3);");
         Assert.Equal((ushort)0x0249, Fallout76LandTextureWord.Decode(0x1248));
+    }
+
+    /// <summary>
+    ///     FO76-GROUND-SEAMS D2: a linked level tests the finer window at each of the pixel's samples
+    ///     (EvaluateAttributeAtSample of vTexel) and writes the kept samples as its output coverage, discarding only
+    ///     when none is kept; at 1x it keeps the center test. Why a text pin: the defect is a rasterization behavior
+    ///     only a D3D device shows and the device tests are opt-in, so without it the default suite would let each of
+    ///     three plausible programs pass silently. Near misses: a discard by the pixel center (the dotted level edges
+    ///     under 4x), a centroid modifier on vTexel (moves the mip selection at every triangle edge), sample-rate
+    ///     shading (SV_SampleIndex or a sample interpolant: four times the shading of the whole ground).
+    /// </summary>
+    [Fact]
+    public void PixelProgram_ClipsTheFinerWindowPerSample()
+    {
+        var pixel = SourceContract.ReadShaderSource(PixelFile);
+        var mainStart = pixel.IndexOf("PSOutput main(PSInput input)", StringComparison.Ordinal);
+        Assert.True(mainStart >= 0, "the pixel program's main does not return PSOutput");
+        var main = pixel[mainStart..];
+
+        SourceContract.AssertOrder(main,
+            "float2 uvDy = ddy(uv);",
+            "clip(dot(input.vWorldPos, uClipPlane.xyz) + uClipPlane.w);",
+            "uint sampleCount = max(GetRenderTargetSampleCount(), 1u);",
+            "int finer = uLevelLinks[level].x;",
+            "float2 sampleTexel = EvaluateAttributeAtSample(input.vTexel, sampleIndex);",
+            "if (!InsideWindow(sampleTexel * levelScale, low, high))",
+            "kept |= 1u << sampleIndex;",
+            "if (coverage == 0u)",
+            "discard;",
+            "output.coverage = coverage;");
+        Assert.Contains("coverage = InsideWindow(fileSamples, low, high) ? 0u : coverage;", main,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("if (all(fileSamples > low) && all(fileSamples < high))", main,
+            StringComparison.Ordinal);
+
+        Assert.Contains("uint coverage : SV_Coverage;", SourceContract.Extract(pixel, "struct PSOutput", "};"),
+            StringComparison.Ordinal);
+        Assert.Contains("\n    float2 vTexel : TEXCOORD1;\n", SourceContract.Extract(pixel, "struct PSInput", "};"),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("centroid", pixel, StringComparison.Ordinal);
+        Assert.DoesNotContain("SV_SampleIndex", pixel, StringComparison.Ordinal);
+        Assert.DoesNotContain("sample float", pixel, StringComparison.Ordinal);
+        Assert.DoesNotContain("sample float2", pixel, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -321,6 +366,37 @@ public sealed class TerrainClipmapShaderCompileTests
         for (var i = 0u; i < reflection.Description.InputParameters; i++)
         {
             Assert.NotEqual(SystemValueType.Undefined, reflection.GetInputParameterDescription(i).SystemValueType);
+        }
+    }
+
+    /// <summary>
+    ///     FO76-GROUND-SEAMS D2 as compiled: the pixel program writes one coverage output and takes no sample index
+    ///     (sample-frequency execution would show there). Near misses: the coverage output dropped by a refactor; an
+    ///     SV_SampleIndex input that makes the whole ground shade per sample.
+    /// </summary>
+    [Trait("Category", TestCategories.ShaderCompile)]
+    [Fact]
+    public void PixelProgram_WritesCoverage_AndRunsPerPixel()
+    {
+        ShaderCompileTestGuard.SkipUnlessEnabled();
+
+        var bytecode = TerrainPipelineFactory12.CompileClipmapPixelShader();
+        Assert.False(bytecode.IsEmpty);
+        using var reflection = Compiler.Reflect<ID3D12ShaderReflection>(bytecode.Span);
+
+        var coverageOutputs = 0;
+        for (var i = 0u; i < reflection.Description.OutputParameters; i++)
+        {
+            if (reflection.GetOutputParameterDescription(i).SystemValueType == SystemValueType.Coverage)
+            {
+                coverageOutputs++;
+            }
+        }
+
+        Assert.Equal(1, coverageOutputs);
+        for (var i = 0u; i < reflection.Description.InputParameters; i++)
+        {
+            Assert.NotEqual(SystemValueType.SampleIndex, reflection.GetInputParameterDescription(i).SystemValueType);
         }
     }
 

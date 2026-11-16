@@ -267,10 +267,12 @@ public sealed class TerrainClipmapRendererSourceContractTests
     }
 
     /// <summary>
-    ///     Part C R4: a level's seam and its finer level's window come from the next DRAWN coarser and finer levels of
-    ///     the frame being drawn, never "level + 1", and the block is written by the factory in the shaders' layout.
-    ///     Near miss: level + 1 while a level is hidden or absent at a wider level 0 (a seam sampling a texture that
-    ///     holds nothing of that window).
+    ///     Part C R4 and FO76-GROUND-SEAMS D1: a level's seam comes from the next DRAWN coarser level of the frame
+    ///     being drawn, never "level + 1", its finer link from <c>TerrainClipmapFrame.FinerClipLevel</c> (tested for
+    ///     real in <c>TerrainClipmapFinerClipTests</c>), and the block is written by the factory in the shaders'
+    ///     layout. Near misses: level + 1 while a level is hidden or absent at a wider level 0 (a seam sampling a
+    ///     texture that holds nothing of that window); the previous drawn level written as the link for every level
+    ///     (every coarser level clipped the finer window by its pixel centers, the dotted level edges).
     /// </summary>
     [Fact]
     public void TheDrawBlockTakesTheNextDrawnLevels_NeverLevelPlusOne()
@@ -278,7 +280,8 @@ public sealed class TerrainClipmapRendererSourceContractTests
         var block = WriteDrawBlockBody;
         SourceContract.AssertContainsIgnoringWhitespace(
             "TerrainClipmapRings.NextDrawnLevel(frame, level) ?? -1", block);
-        SourceContract.AssertContainsIgnoringWhitespace("frame.PreviousDrawnLevel(level) ?? -1", block);
+        SourceContract.AssertContainsIgnoringWhitespace("frame.FinerClipLevel(level),", block);
+        Assert.DoesNotContain("PreviousDrawnLevel", block, StringComparison.Ordinal);
         Assert.DoesNotContain("level + 1", block, StringComparison.Ordinal);
         Assert.DoesNotContain("level - 1", block, StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(

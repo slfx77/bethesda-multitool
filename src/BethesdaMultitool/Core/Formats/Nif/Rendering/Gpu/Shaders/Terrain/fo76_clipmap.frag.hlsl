@@ -7,8 +7,10 @@
 // the map) draws BMT's untextured terrain color, the near terrain's base with textures off (white; D16). No color
 // tint yet (K3). Lighting, shadows, fog and the mirror clip are the near terrain's (D9).
 //
-// A level drawn under a finer drawn level whose window does not fall on its patch grid (a wider level 0, design 5.6;
-// or a hidden level between them) discards its pixels inside that window: the finer level draws them.
+// A level whose ring hole is not whole patches (a wider level 0, design 5.6, or hidden levels that leave level 0 next
+// to level 3 or 4, or level 1 next to level 4: at the game's width two or more consecutive hidden levels, at 8 cells
+// level 2 alone; TerrainClipmapFrame.FinerClipLevel) drops its samples inside the finer drawn level's window, tested
+// per sample, so the finer level draws them and no sample outside is lost (FO76-GROUND-SEAMS; Ours).
 
 #define CLIPMAP_LEVELS 5
 #define CLIPMAP_PATCH_TEXELS 16
@@ -37,7 +39,7 @@ cbuffer ClipmapDraw : register(b1)
     float4 uLevelOrigin[CLIPMAP_LEVELS];
     // xy = the drawn window's first texel (absolute, from file sample 0); z = patches a side; w = next drawn coarser.
     int4 uLevelWindow[CLIPMAP_LEVELS];
-    // x = the next drawn finer level (-1: none); y = 1 when the level is drawn; z, w = 0.
+    // x = the finer level whose window this level clips (-1: none); y = 1 when the level is drawn; z, w = 0.
     int4 uLevelLinks[CLIPMAP_LEVELS];
     // x = height, y = normal, z = land-texture word bindless indices; w = the wrap mask (W - 1).
     uint4 uLevelTextures[CLIPMAP_LEVELS];
@@ -180,7 +182,19 @@ struct PSInput
     nointerpolation uint vLevel : TEXCOORD3;
 };
 
-float4 main(PSInput input) : SV_Target
+struct PSOutput
+{
+    float4 color : SV_Target;
+    uint coverage : SV_Coverage;
+};
+
+// True when a file-sample position lies strictly inside a window [low, high) (the finer level draws it).
+bool InsideWindow(float2 fileSamples, float2 low, float2 high)
+{
+    return all(fileSamples > low) && all(fileSamples < high);
+}
+
+PSOutput main(PSInput input)
 {
     uint level = input.vLevel;
     float levelScale = (float)(1u << level);
@@ -195,6 +209,11 @@ float4 main(PSInput input) : SV_Target
     // Mirror-pass clip plane (b3 uClipPlane, origin-relative space; neutral (0,0,0,1) = no-op).
     clip(dot(input.vWorldPos, uClipPlane.xyz) + uClipPlane.w);
 
+    // Ours (FO76-GROUND-SEAMS): only a level whose ring hole is off its patch grid has a finer link
+    // (TerrainClipmapFrame.FinerClipLevel). It drops each of its samples that lies inside the finer window, tested at
+    // that sample; the other samples keep it. A center test alone dropped the samples outside the window too.
+    uint sampleCount = max(GetRenderTargetSampleCount(), 1u);
+    uint coverage = sampleCount >= 32u ? 0xFFFFFFFFu : (1u << sampleCount) - 1u;
     int finer = uLevelLinks[level].x;
     if (finer >= 0)
     {
@@ -202,7 +221,26 @@ float4 main(PSInput input) : SV_Target
         float finerScale = (float)(1u << (uint)finer);
         float2 low = float2(finerWindow.xy) * finerScale;
         float2 high = low + (float)(finerWindow.z * CLIPMAP_PATCH_TEXELS) * finerScale;
-        if (all(fileSamples > low) && all(fileSamples < high))
+        if (sampleCount == 1u)
+        {
+            coverage = InsideWindow(fileSamples, low, high) ? 0u : coverage;
+        }
+        else
+        {
+            uint kept = 0u;
+            [loop] for (uint sampleIndex = 0u; sampleIndex < sampleCount; sampleIndex++)
+            {
+                float2 sampleTexel = EvaluateAttributeAtSample(input.vTexel, sampleIndex);
+                if (!InsideWindow(sampleTexel * levelScale, low, high))
+                {
+                    kept |= 1u << sampleIndex;
+                }
+            }
+
+            coverage = kept;
+        }
+
+        if (coverage == 0u)
         {
             discard;
         }
@@ -227,5 +265,8 @@ float4 main(PSInput input) : SV_Target
     float3 normal = normalize(input.vWorldNormal);
     float sunShadow = uSunColorLighting.w >= 0.5 ? ShadowFactor(input.vWorldPos) : 1.0;
     float3 shade = AtmosphereLight(normal, input.vWorldPos, input.Position.xy, sunShadow);
-    return float4(ApplyFog(color * shade, input.vWorldPos), 1.0);
+    PSOutput output;
+    output.color = float4(ApplyFog(color * shade, input.vWorldPos), 1.0);
+    output.coverage = coverage;
+    return output;
 }

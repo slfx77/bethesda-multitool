@@ -1204,7 +1204,8 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
     /// <summary>
     ///     The grids' per-draw block for a pass (K2-2's layout): per DRAWN level of the frame its window origin in
     ///     world units less the render origin (in double), its spacing, first texel, patches a side, the next drawn
-    ///     coarser and finer levels (never "level + 1": part C R4) and its three planes; the world's terms; the slots'
+    ///     coarser level and the finer level whose window it clips per sample (FinerClipLevel: only where its ring hole
+    ///     is off its patch grid; never "level + 1": part C R4) and its three planes; the world's terms; the slots'
     ///     diffuse indices.
     /// </summary>
     private void WriteDrawBlock(Span<byte> destination, SetState state, TerrainClipmapFrame frame,
@@ -1235,7 +1236,7 @@ internal sealed class TerrainClipmapRenderer12 : IDisposable
                 texelY,
                 frame.PatchesPerSide(level),
                 TerrainClipmapRings.NextDrawnLevel(frame, level) ?? -1,
-                frame.PreviousDrawnLevel(level) ?? -1,
+                frame.FinerClipLevel(level),
                 true,
                 state.Set.BindlessIndex(level, GpuTerrainClipmapPlane.Height),
                 state.Set.BindlessIndex(level, GpuTerrainClipmapPlane.Normal),

@@ -37,7 +37,7 @@ cbuffer ClipmapDraw : register(b1)
     float4 uLevelOrigin[CLIPMAP_LEVELS];
     // xy = the drawn window's first texel (absolute, from file sample 0); z = patches a side; w = next drawn coarser.
     int4 uLevelWindow[CLIPMAP_LEVELS];
-    // x = the next drawn finer level (-1: none); y = 1 when the level is drawn; z, w = 0.
+    // x = the finer level whose window this level clips (-1: none); y = 1 when the level is drawn; z, w = 0.
     int4 uLevelLinks[CLIPMAP_LEVELS];
     // x = height, y = normal, z = land-texture word bindless indices; w = the wrap mask (W - 1).
     uint4 uLevelTextures[CLIPMAP_LEVELS];
