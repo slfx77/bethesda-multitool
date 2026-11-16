@@ -98,6 +98,14 @@ pixels. Reduced-raster filtering, glyph rasterization and antialiasing can diffe
 outputs do not establish pixel-identical native rendering or original-game fidelity. Dynamic tile,
 marker, shape and view-raster sources are refused rather than silently omitted.
 
+Since `67e3bc522` a marker's label, here and in Oblivion mobile's export, is placed by its text's measured extents (the
+installed font's metrics, MobileMapLabelPainter.MarkerOrigin): right of its marker, or left of it when the right side
+would pass the image's right edge, then clamped so that the text stays 5 pixels inside the left and right edges and 3
+inside the top and bottom; the marker, the text, the font size and the framing do not move, and a name wider than the
+image stays clipped (MobileMapPngExportTests). Built and tested by the foundation alone: a Full production compilation
+at `c2e917c98` with the Shared pin `0a7c7b7d` and these changes ("succeeded"), then a test-only Full build with 0
+errors, and "the 79 selected cases all pass", 0 skipped.
+
 ## Stormhold and Dawnstar: generated interiors
 
 - The cells of maps 2 to 37 are generated, never stored. `TravelsWallGenerator` ports the one wall generator of
