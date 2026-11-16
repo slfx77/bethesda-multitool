@@ -44,7 +44,7 @@ public sealed class TravelsViewRetailTests
 
     // The rectangles (x, y, width, height) of the view area that the running game draws its overlays into: the small
     // in-game map, the facing letter, the status bars and a message box. See RetailViews_EqualTheCapturedFrames.
-    private static readonly (int X, int Y, int Width, int Height)[] OverlayRectangles =
+    internal static readonly (int X, int Y, int Width, int Height)[] OverlayRectangles =
     [
         (10, 20, 23, 23),
         (14, 8, 14, 12),
@@ -53,7 +53,7 @@ public sealed class TravelsViewRetailTests
     ];
 
     // Dawnstar: map, x, y, facing, then the two digests of RetailViews_EqualTheCapturedFrames (20 positions).
-    private static readonly CapturedView[] DawnstarViews =
+    internal static readonly CapturedView[] DawnstarViews =
     [
         new(1, 9, 0, 1, "6160564ab83db3e44b780e6abaf213fc598cf98d30e972483d299ac26c08b24a",
             "0c3d7eeb210dde898003083b449f1191a332d3658d0f7c752a1c0059fd707c8d"),
@@ -98,7 +98,7 @@ public sealed class TravelsViewRetailTests
     ];
 
     // Stormhold: the same columns (21 positions).
-    private static readonly CapturedView[] StormholdViews =
+    internal static readonly CapturedView[] StormholdViews =
     [
         new(1, 9, 0, 1, "2a23a46b9219049938fa0ab04c31258259879f2a79c6ec0b13dd051171a42963",
             "df53f7c561ceae3b0330d1a6e6fe33cf1898aaaeb85ed7bc37940562157eb654"),
@@ -405,7 +405,7 @@ public sealed class TravelsViewRetailTests
     /// <param name="Facing">The facing, 1 north to 4 west.</param>
     /// <param name="Masked">The captured frame's view area, overlay rectangles black.</param>
     /// <param name="Full">The written rules' whole view area.</param>
-    private readonly record struct CapturedView(int Map, int X, int Y, int Facing, string Masked, string Full);
+    internal readonly record struct CapturedView(int Map, int X, int Y, int Facing, string Masked, string Full);
 
     /// <summary>The retail JAR of a game, or null.</summary>
     private static string? Jar(bool dawnstar)

@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///         (0), <c>rock</c> (1), <c>special</c> (8) and <c>person</c> (32), the only values the record admits. Every
 ///         element is Typed: the line decides the game, the map and the size, and every cell is in the document, as rock
 ///         or as floor. The special cell and a person's cell carry a reason, since the document draws them as floor and
-///         models nothing of what stands there; they are not Dropped, which would mean "left out of the document".
+///         the cell models nothing of what stands there (a person's card, where one stands, is a node of its own);
+///         they are not Dropped, which would mean "left out of the document".
 ///     </para>
 ///     <para>
 ///         A dungeon gives 1,226 elements and the hub 362, far below <see cref="ModelSourceCoverage.MaximumElements" />.
@@ -33,7 +34,8 @@ internal static class TravelsDungeonSceneCoverage
         "warp to the town) is not modeled";
 
     private const string PersonReason =
-        "drawn as floor, as every cell without the rock bit; the person who stands there is not modeled";
+        "drawn as floor, as every cell without the rock bit; the person who stands there is not part of the cell " +
+        "(a card shows the person where the install holds a card picture for them)";
 
     /// <summary>The census and its classification (see the type remarks).</summary>
     /// <param name="source">The map's reference.</param>

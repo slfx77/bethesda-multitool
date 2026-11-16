@@ -57,17 +57,23 @@ internal static class TravelsScreenCommand
             Description = CliText.Get("Cli_TravelsScreenCommand_CreateExportCommand_outputOption_Help"),
             DefaultValueFactory = _ => TravelsScreenExport.DefaultOutput
         };
+        var noObjectsOption = new Option<bool>("--no-objects")
+        {
+            Description = CliText.Get("Cli_TravelsScreenCommand_CreateExportCommand_noObjectsOption_Help")
+        };
         command.Arguments.Add(inputArg);
         command.Options.Add(worldEntryOption);
         command.Options.Add(cellOption);
         command.Options.Add(facingOption);
         command.Options.Add(outputOption);
+        command.Options.Add(noObjectsOption);
         command.SetAction((parseResult, cancellationToken) => Guarded(() => Print(TravelsScreenExport.Export(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(worldEntryOption)!,
             parseResult.GetValue(cellOption)!,
             parseResult.GetValue(facingOption)!,
             parseResult.GetValue(outputOption)!,
+            !parseResult.GetValue(noObjectsOption),
             cancellationToken))));
         return command;
     }

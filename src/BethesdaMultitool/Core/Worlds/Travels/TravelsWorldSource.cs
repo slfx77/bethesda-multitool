@@ -21,10 +21,13 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         <b>What the games are.</b> Stormhold and Dawnstar draw a first-person view that steps cell by cell and turns
 ///         by a quarter (the sprites ship in near, mid and far sizes; the compass letter is drawn from the player's
 ///         facing), over maps that hold no 3D geometry. The maps' cells, which that view draws, are not in any data
-///         file: the games generate them, and <see cref="TravelsWorldInteriors" /> rebuilds their walls by the same
-///         rules (not their monsters or items). Every entry opens the 2D layout with each map's floor plan
+///         file: the games generate them, <see cref="TravelsWorldInteriors" /> rebuilds their walls by the same
+///         rules, and <see cref="TravelsWorldObjects" /> the monsters and chests the games' object step places and
+///         the people the hub's code and Dawnstar's champion rule place (where the game puts them at the start).
+///         Every entry opens the 2D layout with each map's floor plan and its objects as markers
 ///         (<see cref="TravelsWorldMapBuilder" />); a map's entry also offers a 3D scene when the install's view
-///         pictures read (<see cref="TravelsPictureStore" />): a model of the cells, not the game's drawing.
+///         pictures read (<see cref="TravelsPictureStore" />): a model of the walls' cells with the objects as upright
+///         cards where the install holds their pictures (<see cref="TravelsSceneCards" />), not the game's drawing.
 ///     </para>
 ///     <para>
 ///         <b>One decode path.</b> The tables are read by <see cref="TravelsWorldInstall" /> through the method the
@@ -34,9 +37,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the path's existence;
 ///         <see cref="LoadCatalogAsync" /> reads the tables and the view pictures once and builds the catalog
-///         once; the first map, scene or model load generates every map's interior (one set per source); the layout
-///         document, each map's cut art and each map's model are built once and kept. Loads run one at a time on the
-///         thread pool and observe cancellation. The
+///         once; the first map, scene or model load generates every map's interior (one set per source), and the first
+///         map or model load places every map's objects (one set, which the layout's markers and the models' cards
+///         share); the layout document, each map's cut art and each map's model are built once and kept. Loads run one
+///         at a time on the thread pool and observe cancellation. The
 ///         source holds no open file. It is immutable for its <see cref="CurrentGeneration" />; a host that reloads
 ///         the install opens a new source with a new generation.
 ///     </para>
@@ -52,6 +56,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private bool _disposed;
     private TravelsWorldInteriors? _interiors;
     private TravelsWorldMapResult? _map;
+    private TravelsWorldObjects? _objects;
     private TravelsViewPictures? _pictures;
     private TravelsCellSampler? _sampler;
 
@@ -175,7 +180,8 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             var built = await Task.Run(() =>
             {
                 var interiors = InteriorsOf(layout, cancellationToken);
-                return TravelsWorldMapBuilder.Build(catalog.Data, layout, catalog.Labels, interiors, this,
+                var objects = ObjectsOf(catalog, layout, interiors, cancellationToken);
+                return TravelsWorldMapBuilder.Build(catalog.Data, layout, catalog.Labels, interiors, objects, this,
                     CurrentGeneration);
             }, cancellationToken).ConfigureAwait(false);
             _map = built;
@@ -264,9 +270,14 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 var interiors = InteriorsOf(layout, cancellationToken);
                 var grid = GridOf(interiors, mapId);
                 var sampler = SamplerOf(layout, interiors);
+                var objects = ObjectsOf(catalog, layout, interiors, cancellationToken);
+                var cards = CardsOf(pictures.Game, objects.Map(mapId), catalog.Data.ObjectTables is { IsRead: true });
                 var inputs = new TravelsSceneInputs(pictures.Game, mapId, label, grid,
                     interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1],
-                    (x, y) => sampler.Sample(mapId, x, y), ArtOf(pictures, mapId));
+                    (x, y) => sampler.Sample(mapId, x, y), ArtOf(pictures, mapId))
+                {
+                    Cards = cards
+                };
                 return TravelsSceneDocuments.Build(inputs, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
             _models[mapId] = built;
@@ -287,6 +298,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             _disposed = true;
             _map = null;
             _interiors = null;
+            _objects = null;
             _sampler = null;
             _pictures = null;
             _art.Clear();
@@ -320,6 +332,36 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private TravelsWorldInteriors InteriorsOf(TravelsDungeonLayout layout, CancellationToken cancellationToken)
     {
         return _interiors ??= TravelsWorldInteriors.Build(Game, layout.Graph, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Every map's objects, placed once per source from the install's object tables: the layout's markers and the
+    ///     models' cards read the same set.
+    /// </summary>
+    private TravelsWorldObjects ObjectsOf(TravelsWorldCatalogResult catalog, TravelsDungeonLayout layout,
+        TravelsWorldInteriors interiors, CancellationToken cancellationToken)
+    {
+        return _objects ??= TravelsWorldObjects.Build(Game, layout.Graph, interiors, catalog.Data.ObjectTables,
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     A map's objects as cards (<see cref="TravelsSceneCards" />), each card picture read from the install on its
+    ///     own; null when no card stands and the install's object tables did not read, so that such a map's model is
+    ///     the map alone.
+    /// </summary>
+    private TravelsSceneCardSet? CardsOf(TravelsViewGame game, TravelsMapObjects objects, bool tablesRead)
+    {
+        var art = TravelsObjectArt.For(game.Game);
+        var (pictures, unread) = TravelsSceneCards.ReadPictures(game, Root,
+            TravelsSceneCards.CardPictureNames(objects, art));
+        var cards = TravelsSceneCards.For(objects, art, pictures, unread);
+        if (cards.Cards.Length == 0 && !tablesRead)
+        {
+            return null;
+        }
+
+        return cards;
     }
 
     /// <summary>The engine's cell sampler over every map, built once; refused when any map has no interior.</summary>

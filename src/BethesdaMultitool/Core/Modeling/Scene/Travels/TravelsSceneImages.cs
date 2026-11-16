@@ -31,16 +31,30 @@ internal static class TravelsSceneImages
     public const string ColorSpaceEvidence =
         "the games' PNG palettes as decoded; a phone screen's response is not known";
 
-    /// <summary>A derived image of a cut (see the type remarks).</summary>
+    /// <summary>
+    ///     A derived image of a cut (see the type remarks), its color space with <see cref="ColorSpaceEvidence" />.
+    /// </summary>
     /// <param name="name">The image's name.</param>
     /// <param name="cut">The cut.</param>
     /// <param name="reason">Why the cut is taken, a phrase.</param>
     /// <returns>The image.</returns>
     public static SceneImage Cut(string name, TravelsSceneCut cut, string reason)
     {
+        return Cut(name, cut, reason, ColorSpaceEvidence);
+    }
+
+    /// <summary>A derived image of a cut (see the type remarks) whose color space has its own evidence.</summary>
+    /// <param name="name">The image's name.</param>
+    /// <param name="cut">The cut.</param>
+    /// <param name="reason">Why the cut is taken, a phrase.</param>
+    /// <param name="colorSpaceEvidence">Why the color space is sRGB (Assumed).</param>
+    /// <returns>The image.</returns>
+    public static SceneImage Cut(string name, TravelsSceneCut cut, string reason, string colorSpaceEvidence)
+    {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(cut);
-        var descriptor = Descriptor(cut.Width, cut.Height, cut.HasTransparency);
+        ArgumentNullException.ThrowIfNull(colorSpaceEvidence);
+        var descriptor = Descriptor(cut.Width, cut.Height, cut.HasTransparency, colorSpaceEvidence);
         var png = TruecolorPngEncoder.Encode(cut.Width, cut.Height, cut.Rgba, alpha: true);
         var details = new JsonObject
         {
@@ -88,12 +102,26 @@ internal static class TravelsSceneImages
         return new SceneImage(name, source);
     }
 
-    /// <summary>The descriptor of a produced RGBA image.</summary>
+    /// <summary>
+    ///     The descriptor of a produced RGBA image, its color space with <see cref="ColorSpaceEvidence" />.
+    /// </summary>
     /// <param name="width">The width.</param>
     /// <param name="height">The height.</param>
     /// <param name="transparent">Whether a pixel has alpha 0 (straight alpha); else the alpha is opaque.</param>
     /// <returns>The descriptor.</returns>
     public static SceneTextureDescriptor Descriptor(int width, int height, bool transparent)
+    {
+        return Descriptor(width, height, transparent, ColorSpaceEvidence);
+    }
+
+    /// <summary>The descriptor of a produced RGBA image whose color space has its own evidence.</summary>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="transparent">Whether a pixel has alpha 0 (straight alpha); else the alpha is opaque.</param>
+    /// <param name="colorSpaceEvidence">Why the color space is sRGB (Assumed).</param>
+    /// <returns>The descriptor.</returns>
+    public static SceneTextureDescriptor Descriptor(int width, int height, bool transparent,
+        string colorSpaceEvidence)
     {
         var alpha = SceneAlphaMeaning.Opaque;
         if (transparent)
@@ -103,6 +131,6 @@ internal static class TravelsSceneImages
 
         return new SceneTextureDescriptor(width, height, bitsPerPixel: 32, channels: SceneTextureChannels.Rgba,
             colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: ColorSpaceEvidence, alphaMeaning: alpha, layout: "row-major");
+            colorSpaceEvidence: colorSpaceEvidence, alphaMeaning: alpha, layout: "row-major");
     }
 }

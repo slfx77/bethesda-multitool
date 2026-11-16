@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
@@ -18,14 +19,20 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         A <b>map</b> marker gives the category, the map's id and its <c>geomin.dat</c> row, its name and where it
 ///         comes from, its size, its slot and cells on the layout, each edge's link with how it is crossed, its onward
 ///         and return doorways (codes, edges, where they lead), the passages from the hub, how its interior was
-///         generated (the seed, the attempts and draws, the special cell, the grid's digest) and what is not
-///         generated, or why the generator refused it, its dungeon record (<c>SGEO</c> or <c>DGEO</c>, the record
-///         Explore's records list shows) and the element identity.
+///         generated (the seed, the attempts and draws, the special cell, the grid's digest) or why the generator
+///         refused it, its objects (the Objects, Monsters, Chests and People rows, or why no monster or chest was
+///         placed), its dungeon record (<c>SGEO</c> or <c>DGEO</c>, the record Explore's records list shows) and the
+///         element identity.
 ///     </para>
 ///     <para>
 ///         A <b>doorway</b> marker gives the category, its map, its edge, the code that opens it, where it leads and
 ///         whether the map beyond opens the shared edge too, the cells its passage covers in its map's own grid, and
 ///         the element identity. Property names are English, as the World tab's are.
+///     </para>
+///     <para>
+///         An <b>object</b> marker (a monster, a chest or a person) gives its map, its cell, what its record holds
+///         (type and table byte, lock byte and contents, the serial or why it depends on play), where it was placed
+///         and the element identity (<see cref="TravelsWorldLegend.ObjectElement" />).
 ///     </para>
 ///     <para>
 ///         A map's <b>3D model</b> gives the category, the map's id, its size and units, the wall and eye heights and
@@ -149,6 +156,11 @@ internal static class TravelsWorldInspection
             {
                 AddDoorway(properties, map, doorway);
             }
+            else if (family == TravelsWorldLegend.ObjectFamily &&
+                     TravelsWorldLegend.TryDecodeObject(id, out var mapId, out var kind, out var index))
+            {
+                AddObject(properties, map, mapId, kind, index);
+            }
         }
 
         properties.Add(Property("Element ID", "0x" + marker.Id.ToString("X16", CultureInfo.InvariantCulture)));
@@ -248,13 +260,12 @@ internal static class TravelsWorldInspection
             var open = cells - grid.Count(TravelsCellBits.Rock);
             properties.Add(Property("Interior", string.Create(culture,
                 $"fixed pattern; {open}/{cells} open cells; {grid.Count(TravelsCellBits.Person)} person cells " +
-                $"(occupants not identified)")));
+                $"(occupants in the People row)")));
         }
         else
         {
             properties.Add(Property("Interior", string.Create(culture,
-                $"generated walls; seed {placed.Id} x {map.Data.Game.SeedPerMapId:N0}; " +
-                $"no monsters, chests, items or gates")));
+                $"generated walls; seed {placed.Id} x {map.Data.Game.SeedPerMapId:N0}")));
             var special = interior.Special is { } cell
                 ? string.Create(culture, $"special cell at ({cell.X}, {cell.Y}), value {(int)grid[cell.X, cell.Y]}")
                 : "no special cell";
@@ -265,6 +276,40 @@ internal static class TravelsWorldInspection
 
         properties.Add(Property("Interior grid", string.Create(culture,
             $"SHA-256 {grid.Sha256}; {cells:N0} bytes; x-major")));
+        AddObjects(properties, map, placed);
+    }
+
+    /// <summary>
+    ///     A map's object rows: a dungeon's monsters and chests with the state they are shown in, or why none were
+    ///     placed, and the people of any map.
+    /// </summary>
+    private static void AddObjects(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsPlacedMap placed)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var objects = map.Objects.Map(placed.Id);
+        if (!placed.IsHub)
+        {
+            if (objects.IsPlaced)
+            {
+                properties.Add(Property("Objects", string.Create(culture,
+                    $"{objects.Monsters.Length} monsters and {objects.Chests.Length} chests, {PlacedText(objects)}")));
+                properties.Add(Property("Monsters", string.Join("; ", objects.Monsters.Select(monster => string.Create(
+                    culture, $"type {monster.Type} {monster.TypeName} at ({monster.X}, {monster.Y})")))));
+                properties.Add(Property("Chests", string.Join("; ", objects.Chests.Select(chest => string.Create(
+                    culture, $"({chest.X}, {chest.Y}) item {chest.ContentsByte} {chest.ContentsName}")))));
+            }
+            else
+            {
+                properties.Add(Property("Objects", "none placed: " + objects.Provenance.Refusal));
+            }
+        }
+
+        if (objects.People.Length > 0)
+        {
+            properties.Add(Property("People", string.Join("; ", objects.People.Select(person => string.Create(
+                culture, $"{person.Name} at ({person.X}, {person.Y})")))));
+        }
     }
 
     /// <summary>The properties of a doorway marker (see the type remarks).</summary>
@@ -290,6 +335,148 @@ internal static class TravelsWorldInspection
         properties.Add(Property("Passage", string.Create(culture,
             $"cells x {cells.X} to {cells.X + cells.Width - 1}, y {cells.Y} to {cells.Y + cells.Height - 1} of the " +
             $"map ({cells.Width} x {cells.Height}, from the middle of the edge)")));
+    }
+
+    /// <summary>
+    ///     The properties of an object marker (see the type remarks): the record is found by the identity's index, a
+    ///     monster by its room, a chest by its position, a person by its people-table row; no match adds no row.
+    /// </summary>
+    private static void AddObject(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map, int mapId,
+        int kind, int index)
+    {
+        if (mapId > map.Objects.Maps.Count)
+        {
+            return;
+        }
+
+        var objects = map.Objects.Map(mapId);
+        if (kind == TravelsWorldLegend.MonsterKind &&
+            objects.Monsters.FirstOrDefault(candidate => candidate.Room == index) is { } monster)
+        {
+            AddMonster(properties, map, objects, monster);
+        }
+        else if (kind == TravelsWorldLegend.ChestKind &&
+                 objects.Chests.FirstOrDefault(candidate => candidate.Position == index) is { } chest)
+        {
+            AddChest(properties, map, objects, chest);
+        }
+        else if (kind == TravelsWorldLegend.PersonKind &&
+                 objects.People.FirstOrDefault(candidate => candidate.Row == index) is { } person)
+        {
+            AddPerson(properties, map, person);
+        }
+    }
+
+    /// <summary>
+    ///     A monster's rows: its record as the object step creates it (S3-objects-dawnstar 4.4; S3-objects-stormhold
+    ///     4.4).
+    /// </summary>
+    private static void AddMonster(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsMapObjects objects, TravelsMonsterRecord monster)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var table = TravelsRecordSynthesizer.MonsterFile;
+        properties.Add(Property("Map", MapText(map.Labels, monster.MapId)));
+        properties.Add(Property("Cell", string.Create(culture, $"({monster.X}, {monster.Y})")));
+        properties.Add(Property("Type", string.Create(culture,
+            $"{monster.Type} ({monster.TypeName}, {table} row {monster.Type - 1})")));
+        properties.Add(Property("Room", string.Create(culture,
+            $"room {monster.Room} of {TravelsWallGenerator.RoomCount} in the game's order; a monster stands on its " +
+            $"room's point")));
+
+        // The record's byte 3 is byte 14 of the type's row, as stored (S3-objects-dawnstar 4.4).
+        properties.Add(Property("Byte 3", string.Create(culture,
+            $"{monster.TableByte} ({table} byte 14 of that row)")));
+        properties.Add(Property("Serial", SerialText(map, monster.Serial)));
+        properties.Add(Property("Placed", PlacedText(objects)));
+        properties.Add(Property("Record", monster.Bytes() is { } bytes
+            ? string.Create(culture, $"{TravelsMonsterRecord.RecordLength} bytes: {Hex(bytes)}")
+            : string.Create(culture,
+                $"{TravelsMonsterRecord.RecordLength} bytes; bytes 0 and 1 (the serial) depend on play")));
+    }
+
+    /// <summary>
+    ///     A chest's rows: its record as the object step creates it (S3-objects-dawnstar 5.2; S3-objects-stormhold
+    ///     5.4).
+    /// </summary>
+    private static void AddChest(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsMapObjects objects, TravelsChestRecord chest)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        properties.Add(Property("Map", MapText(map.Labels, chest.MapId)));
+        properties.Add(Property("Cell", string.Create(culture, $"({chest.X}, {chest.Y})")));
+        properties.Add(Property("Room", string.Create(culture,
+            $"room {chest.Room}; chest {chest.Position + 1} of {TravelsObjectGenerator.ChestCount} in the game's " +
+            $"order")));
+        properties.Add(Property("Lock byte", string.Create(culture,
+            $"0x{chest.LockByte:x2}: tier {chest.LockTier}, level {chest.Level}")));
+        var second = chest.SecondByte == 0
+            ? string.Empty
+            : string.Create(culture, $", second byte {chest.SecondByte}");
+        properties.Add(Property("Contents", string.Create(culture,
+            $"item {chest.ContentsByte} ({chest.ContentsName})") + second));
+        properties.Add(Property("Serial", SerialText(map, chest.Serial)));
+        properties.Add(Property("Placed", PlacedText(objects)));
+        properties.Add(Property("Record", chest.Bytes() is { } bytes
+            ? string.Create(culture, $"{TravelsChestRecord.RecordLength} bytes: {Hex(bytes)}")
+            : string.Create(culture,
+                $"{TravelsChestRecord.RecordLength} bytes; bytes 5 and 6 (the serial) depend on play")));
+    }
+
+    /// <summary>A person's rows: the people-table row and where the game puts the person.</summary>
+    private static void AddPerson(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsPersonRecord person)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        properties.Add(Property("Map", MapText(map.Labels, person.MapId)));
+        properties.Add(Property("Cell", string.Create(culture, $"({person.X}, {person.Y})")));
+        properties.Add(Property("Person", string.Create(culture, $"{person.Name} (people table row {person.Row})")));
+        properties.Add(Property("Placed", PersonPlaced(map, person)));
+    }
+
+    /// <summary>
+    ///     Where a person stands: a hub person as a new game places them; a Dawnstar champion on its map's special
+    ///     cell, or at (1, 1) when the map has none (S3-objects-dawnstar 6.1).
+    /// </summary>
+    private static string PersonPlaced(TravelsWorldMapResult map, TravelsPersonRecord person)
+    {
+        if (person.MapId == TravelsDungeonLayout.HubId)
+        {
+            return TravelsObjectStates.NewGameLabel;
+        }
+
+        return map.Interiors.Map(person.MapId).Special is not null
+            ? "on this map's special cell, where the walls put the champion"
+            : "at (1, 1): the map has no special cell, and the game puts the champion there";
+    }
+
+    /// <summary>The state a map's objects are shown in, and what play changes.</summary>
+    private static string PlacedText(TravelsMapObjects objects)
+    {
+        return TravelsObjectStates.Label(objects.State) + "; " + TravelsObjectStates.AtStartSentence;
+    }
+
+    /// <summary>
+    ///     A serial, or why it is not shown: Dawnstar numbers every dungeon at load; Stormhold numbers its first group
+    ///     at a new game (S3-objects-stormhold 3.8, not compared with the game) and the later groups in play.
+    /// </summary>
+    private static string SerialText(TravelsWorldMapResult map, short? serial)
+    {
+        if (serial is not { } value)
+        {
+            return "depends on play: the game numbers it when it opens this dungeon";
+        }
+
+        var number = value.ToString(CultureInfo.InvariantCulture);
+        return map.Data.Game.Game == BethesdaGame.Dawnstar
+            ? number
+            : number + " (as a new game numbers them; not compared with a running game)";
+    }
+
+    /// <summary>Bytes as lower-case hex pairs separated by spaces.</summary>
+    private static string Hex(IEnumerable<byte> bytes)
+    {
+        return string.Join(" ", bytes.Select(static value => value.ToString("x2", CultureInfo.InvariantCulture)));
     }
 
     /// <summary>What lies beyond one edge of a map, and how the edge is crossed.</summary>

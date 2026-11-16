@@ -6,11 +6,12 @@ namespace BethesdaMultitool.Core.Formats.Travels.Generation;
 /// <remarks>
 ///     <para>
 ///         <b>After the walls</b> every cell holds exactly 0, 1, 8 or 32: the wall generator fills with 1, carves 0 and
-///         writes at most one special cell (8, or 32 in four Dawnstar maps), and the hub pattern writes 1, 0 and 32. This
-///         port writes those four values only. Bits 2, 4 and 16 are written by the engine's object step or while it runs,
-///         which this port does not reproduce, and 64 is never stored. Only bit 1 is geometry: a cell is solid exactly when
-///         its bit 1 is set. Read from the games' classes with <c>javap</c> as a behavior oracle (clean room: nothing is
-///         transliterated).
+///         writes at most one special cell (8, or 32 in four Dawnstar maps), and the hub pattern writes 1, 0 and 32. The
+///         wall port writes those four values only. Bits 2 and 16 are written by the engine's object step, which
+///         <see cref="TravelsObjectGenerator" /> reproduces on a copy of the grid (S3-objects); bit 4 is written while
+///         the game runs, which no port reproduces; 64 is never stored. Only bit 1 is geometry: a cell is solid exactly
+///         when its bit 1 is set. Read from the games' classes with <c>javap</c> as a behavior oracle (clean room:
+///         nothing is transliterated).
 ///     </para>
 /// </remarks>
 [Flags]
@@ -22,7 +23,7 @@ internal enum TravelsCellBits : byte
     /// <summary>Value 1: rock, a solid wall; the fill writes it.</summary>
     Rock = 1,
 
-    /// <summary>Bit 2: a monster stands here; the engine's object step writes it, not this port.</summary>
+    /// <summary>Bit 2: a monster stands here; the engine's object step writes it (TravelsObjectGenerator).</summary>
     Monster = 2,
 
     /// <summary>Bit 4: a dropped bag; written while the game runs, not by this port.</summary>
@@ -33,7 +34,7 @@ internal enum TravelsCellBits : byte
     /// </summary>
     Warp = 8,
 
-    /// <summary>Bit 16: a closed chest; the engine's object step writes it, not this port.</summary>
+    /// <summary>Bit 16: a closed chest; the engine's object step writes it (TravelsObjectGenerator).</summary>
     Chest = 16,
 
     /// <summary>

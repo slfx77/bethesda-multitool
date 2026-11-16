@@ -7,8 +7,8 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <summary>
 ///     Resolves a Stormhold or Dawnstar scene's content keys for the shared default renderer: a model key is a map
 ///     entry's identity (<see cref="TravelsWorldIds" />) and resolves to that map's model
-///     (<see cref="TravelsWorldSource.LoadModelAsync" />). The scenes place no billboard yet (objects, monsters and
-///     people are not drawn), so no sprite key resolves.
+///     (<see cref="TravelsWorldSource.LoadModelAsync" />). The scenes place no billboard of their own (the
+///     objects stand as billboard cards inside each map's model, <c>TravelsSceneCards</c>), so no sprite key resolves.
 /// </summary>
 /// <param name="source">The world source that owns the install, its view pictures and its interiors.</param>
 internal sealed class TravelsWorldSceneContent(TravelsWorldSource source) : IWorldSceneContentProvider

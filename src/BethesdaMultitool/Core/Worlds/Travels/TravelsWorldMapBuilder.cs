@@ -14,12 +14,14 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <param name="Layout">The placed layout.</param>
 /// <param name="Labels">Every map's display label, by id.</param>
 /// <param name="Interiors">Every map's generated interior, by id (the inspection reads it back).</param>
+/// <param name="Objects">Every map's objects, by id (the inspection reads them back).</param>
 internal sealed record TravelsWorldMapResult(
     MapDocument Document,
     TravelsWorldData Data,
     TravelsDungeonLayout Layout,
     IReadOnlyDictionary<int, string> Labels,
-    TravelsWorldInteriors Interiors);
+    TravelsWorldInteriors Interiors,
+    TravelsWorldObjects Objects);
 
 /// <summary>
 ///     Builds the one map document of a Stormhold or Dawnstar install: every map of <c>geomin.dat</c> where the
@@ -35,8 +37,10 @@ internal sealed record TravelsWorldMapResult(
 ///         up and east right, as <see cref="TravelsWorldFrame" /> states); the links whose shared edge no doorway pair
 ///         opens (the maps touch, and the graph links them, but the engine carves a doorway on neither side or on one
 ///         only); the passages (links both maps open, drawn center to center, which runs exactly along both doorway
-///         passages); the doorways as markers, each with its passage as its footprint; the maps as markers, labeled
-///         with their names.
+///         passages); the doorways as markers, each with its passage as its footprint; the monsters and chests the
+///         game's object step places and the people the hub's code and Dawnstar's champion rule place, as markers on
+///         the middles of their cells (<see cref="TravelsWorldObjects" />); the maps as markers, labeled with their
+///         names.
 ///     </para>
 ///     <para>
 ///         <b>Floor plans.</b> No data file holds a cell: a dungeon's rooms and corridors are generated at run time
@@ -47,8 +51,9 @@ internal sealed record TravelsWorldMapResult(
 ///         layer's label counts it and its inspection says why.
 ///     </para>
 ///     <para>
-///         <b>Not drawn</b>: monsters, chests, dropped items and gates, which the engine adds after the walls or at
-///         run time, and the people as markers (a person's cell is colored; who stands there is not said).
+///         <b>Not drawn</b>: dropped items and gates, which the engine makes at run time or in its view. The floor
+///         plan pictures stay the grid right after the walls (<see cref="InteriorColor" /> draws no object bit); the
+///         objects are where the game puts them at the start, not where they are in play.
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the layout's
@@ -76,6 +81,9 @@ internal static class TravelsWorldMapBuilder
     /// <summary>The map markers.</summary>
     public const string MapsLayerId = "travels.maps";
 
+    /// <summary>The object markers: monsters, chests and people.</summary>
+    public const string ObjectsLayerId = "travels.objects";
+
     /// <summary>The inspection granularity: one target per marker.</summary>
     public const string MarkerGranularity = "travels.marker";
 
@@ -93,6 +101,12 @@ internal static class TravelsWorldMapBuilder
 
     /// <summary>The map layer's label.</summary>
     public const string MapsLabel = "Map names";
+
+    /// <summary>The object layer's label.</summary>
+    public const string ObjectsLabel = "Monsters, chests and people (where the game puts them at the start)";
+
+    /// <summary>A chest marker's label.</summary>
+    public const string ChestLabel = "chest";
 
     /// <summary>The floor-plan layer's label when every map has a picture.</summary>
     public const string InteriorLabel = "Floor plans";
@@ -136,6 +150,19 @@ internal static class TravelsWorldMapBuilder
         HitPriority = 2
     };
 
+    /// <summary>
+    ///     Objects: 3-DIP dots on the middle of their cell, drawn at every scale (the default export draws 4 pixels a
+    ///     cell), labeled above 16 DIPs a cell; hit before the doorways.
+    /// </summary>
+    public static MapMarkerStyle ObjectStyle { get; } = new()
+    {
+        Diameter = 3,
+        HitRadius = 5,
+        MinimumHitRadius = 3,
+        LabelMinimumScale = 16,
+        HitPriority = 3
+    };
+
     /// <summary>A dungeon's fill.</summary>
     public static Vector4 DungeonFill { get; } = new(0.20f, 0.24f, 0.30f, 1f);
 
@@ -162,18 +189,20 @@ internal static class TravelsWorldMapBuilder
     /// <param name="layout">The layout, which places every map.</param>
     /// <param name="labels">Every map's display label, by id.</param>
     /// <param name="interiors">Every map's generated interior.</param>
+    /// <param name="objects">Every map's objects (<see cref="TravelsWorldObjects" />).</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
     /// <returns>The map.</returns>
     /// <exception cref="ArgumentException">The layout does not place every map.</exception>
     public static TravelsWorldMapResult Build(TravelsWorldData data, TravelsDungeonLayout layout,
-        IReadOnlyDictionary<int, string> labels, TravelsWorldInteriors interiors, object sourceIdentity,
-        long generation)
+        IReadOnlyDictionary<int, string> labels, TravelsWorldInteriors interiors, TravelsWorldObjects objects,
+        object sourceIdentity, long generation)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(labels);
         ArgumentNullException.ThrowIfNull(interiors);
+        ArgumentNullException.ThrowIfNull(objects);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         if (!layout.IsPlaced)
         {
@@ -214,20 +243,31 @@ internal static class TravelsWorldMapBuilder
         var doorways = layout.Doorways.Select(doorway => DoorwayMarker(layout.Map(doorway.MapId)!, doorway)).ToList();
         var maps = layout.Maps.Select(map => new MapMarker(TravelsWorldLegend.MapElement(map.Id),
             TravelsWorldFrame.Center(map), labels[map.Id], TravelsWorldLegend.Map)).ToList();
-        var layers = new List<MapLayer>(6)
+        var objectMarkers = new List<MapMarker>(objects.MarkerCount);
+        foreach (var map in layout.Maps)
+        {
+            AddObjectMarkers(objectMarkers, map, objects.Map(map.Id));
+        }
+
+        var layers = new List<MapLayer>(7)
         {
             new(FootprintsLayerId, FootprintsLabel, [], footprints),
             new(InteriorLayerId, InteriorLayerLabel(plans.Count, layout.Maps.Count), plans, []),
             new(UnopenedLinksLayerId, UnopenedLinksLabel, [], unopened),
             new(PassagesLayerId, PassagesLabel, [], passages),
             new(DoorwaysLayerId, DoorwaysLabel, [], []) { Markers = doorways, MarkerStyle = DoorwayStyle },
+            new(ObjectsLayerId, ObjectsLabel, [], [])
+            {
+                Markers = objectMarkers,
+                MarkerStyle = ObjectStyle
+            },
             new(MapsLayerId, MapsLabel, [], []) { Markers = maps, MarkerStyle = MapStyle }
         };
         var domain = new InspectionDomain(sourceIdentity, generation, TravelsWorldIds.Layout,
             typeof(TravelsWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, TravelsWorldFrame.Coordinates, TravelsWorldFrame.Bounds(layout), layers,
             TravelsWorldLegend.Legend, TravelsWorldFrame.SlotGrid);
-        return new TravelsWorldMapResult(document, data, layout, labels, interiors);
+        return new TravelsWorldMapResult(document, data, layout, labels, interiors, objects);
     }
 
     /// <summary>A doorway marker's label: what opens it and its edge.</summary>
@@ -331,5 +371,39 @@ internal static class TravelsWorldMapBuilder
             passage.Right - position.X, passage.Bottom - position.Y);
         return new MapMarker(TravelsWorldLegend.DoorwayElement(doorway), position, DoorwayLabel(doorway),
             TravelsWorldLegend.Category(doorway.Kind), footprint: footprint);
+    }
+
+    /// <summary>
+    ///     A map's object markers: its monsters (labeled with their type's name), its chests and its people (labeled
+    ///     with their names), each on the middle of its cell.
+    /// </summary>
+    private static void AddObjectMarkers(List<MapMarker> markers, TravelsPlacedMap map, TravelsMapObjects objects)
+    {
+        foreach (var monster in objects.Monsters)
+        {
+            markers.Add(new MapMarker(
+                TravelsWorldLegend.ObjectElement(map.Id, TravelsWorldLegend.MonsterKind, monster.Room),
+                CellMiddle(map, monster.X, monster.Y), monster.TypeName, TravelsWorldLegend.Monster));
+        }
+
+        foreach (var chest in objects.Chests)
+        {
+            markers.Add(new MapMarker(
+                TravelsWorldLegend.ObjectElement(map.Id, TravelsWorldLegend.ChestKind, chest.Position),
+                CellMiddle(map, chest.X, chest.Y), ChestLabel, TravelsWorldLegend.Chest));
+        }
+
+        foreach (var person in objects.People)
+        {
+            markers.Add(new MapMarker(
+                TravelsWorldLegend.ObjectElement(map.Id, TravelsWorldLegend.PersonKind, person.Row),
+                CellMiddle(map, person.X, person.Y), person.Name, TravelsWorldLegend.Person));
+        }
+    }
+
+    /// <summary>The middle of a map's cell (x, y) in layout cells: the map's origin plus the cell plus a half.</summary>
+    private static MapPoint CellMiddle(TravelsPlacedMap map, int x, int y)
+    {
+        return new MapPoint(map.OriginX + x + 0.5, map.OriginY + y + 0.5);
     }
 }

@@ -107,7 +107,7 @@ internal static class TravelsPictureStore
     /// <param name="root">The JAR's path, or the path of the directory it was unpacked into.</param>
     /// <returns>The mount, which the caller disposes.</returns>
     /// <exception cref="FileNotFoundException">Neither a file nor a directory exists at the path.</exception>
-    private static IGameFileSystem Mount(TravelsViewGame game, string root)
+    internal static IGameFileSystem Mount(TravelsViewGame game, string root)
     {
         if (File.Exists(root))
         {
