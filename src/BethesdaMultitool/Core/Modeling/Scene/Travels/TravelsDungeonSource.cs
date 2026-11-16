@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Games;
@@ -45,6 +46,8 @@ internal sealed class TravelsDungeonSource : IAssetSource
 
     // Never disposed: a waiter racing disposal must see ObjectDisposedException from the flag, as the world source
     // does.
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "The managed-only gate remains available to disposal-racing waiters; AvailableWaitHandle is never requested.")]
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly TravelsWorldSource _world;
     private Dictionary<string, MapEntry>? _byPath;
@@ -79,6 +82,8 @@ internal sealed class TravelsDungeonSource : IAssetSource
     /// </summary>
     /// <param name="path">A MIDlet JAR or the folder it was unpacked into.</param>
     /// <returns>The source the caller owns and disposes, or null.</returns>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The returned container owns the unloaded world source and disposes it from DisposeAsync.")]
     public static TravelsDungeonSource? TryOpen(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

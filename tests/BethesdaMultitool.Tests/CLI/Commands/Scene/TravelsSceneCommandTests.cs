@@ -88,8 +88,8 @@ public sealed class TravelsSceneCommandTests : IDisposable
     public async Task Convert_PrintsTheDiagnosticsAsSourceWarnings()
     {
         using var install = TravelsSceneTestInstalls.StormholdJar();
-        var text = new StringWriter();
-        var error = new StringWriter();
+        using var text = new StringWriter();
+        using var error = new StringWriter();
 
         var request = new SceneConvertRequest(install.Root, Path.Combine(_directory, "out"), "glb")
         {
@@ -117,17 +117,21 @@ public sealed class TravelsSceneCommandTests : IDisposable
 
     private static async Task<List<string>> InfoLinesAsync(string root, bool verbose)
     {
-        var text = new StringWriter();
-        await SceneCommand.ExecuteInfoAsync(root, "travels/dungeon/2", null, false, verbose, text, new MemoryStream(),
-            new StringWriter(), Token, TravelsDungeonSceneModelReaderTests.AmpleMemory());
+        using var text = new StringWriter();
+        using var error = new StringWriter();
+        using var binary = new MemoryStream();
+        await SceneCommand.ExecuteInfoAsync(root, "travels/dungeon/2", null, false, verbose, text, binary,
+            error, Token, TravelsDungeonSceneModelReaderTests.AmpleMemory());
         return Lines(text.ToString());
     }
 
     private static async Task<(int Exit, string Error)> InfoErrorAsync(string root, string entry)
     {
-        var error = new StringWriter();
-        var exit = await SceneCommand.ExecuteInfoAsync(root, entry, null, false, false, new StringWriter(),
-            new MemoryStream(), error, Token, TravelsDungeonSceneModelReaderTests.AmpleMemory());
+        using var error = new StringWriter();
+        using var text = new StringWriter();
+        using var binary = new MemoryStream();
+        var exit = await SceneCommand.ExecuteInfoAsync(root, entry, null, false, false, text,
+            binary, error, Token, TravelsDungeonSceneModelReaderTests.AmpleMemory());
         return (exit, error.ToString());
     }
 

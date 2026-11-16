@@ -65,8 +65,8 @@ public sealed class TravelsDungeonSceneModelProbeTests
         var cells = record[35..];
 
         Assert.Equal(ModelProbeKind.Supported, TravelsDungeonSceneModelProbe.Probe(Candidate(record)).Kind);
-        var broken = new List<byte[]>
-        {
+        List<byte[]> broken =
+        [
             Record("bmt.travels.cells/2 stormhold 2 35\n", cells),
             Record("bmt.travels.cells/1 morrowind 2 35\n", cells),
             Record("bmt.travels.cells/1 stormhold 0 35\n", cells),
@@ -78,7 +78,7 @@ public sealed class TravelsDungeonSceneModelProbeTests
             [.. record, 0],
             Record("bmt.travels.cells/1  stormhold 2 35\n", cells),
             Record("bmt.travels.cells/1 stormhold 2 35\r\n", cells)
-        };
+        ];
         var two = record.ToArray();
         two[35] = 2;
         broken.Add(two);
