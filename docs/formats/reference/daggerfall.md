@@ -36,6 +36,22 @@ another reference file (the table in CLAUDE.md lists them).
 #   ⚠ All 134 retail blocks open 00 06 (RAW literals), so the DCL decoder's 256-symbol CODED-literal
 #   table is exercised by no shipped byte — it is pinned instead by a hand-packed vector that codes
 #   all 256 symbols and must decode to the bytes 0..255.
+#   ⚑ Since `4571c74d0` the 1.0 CD (and Steam's DF\DFCD\DAGGER, the same press) is an install: the Daggerfall marker
+#   accepts ARENA2\PACKED.DAT in place of a loose ARCH3D.BSA (MAPS.BSA stays required), and ARCH3D.BSA and DAGGER.SND
+#   are served out of it in memory (ClassicPackedArchive; GameProfile.ClassicPackedFiles) wherever the loose file is
+#   absent: the classic mount (Explore's Assets), the scene companions (Maps, render classic-world, classic map export),
+#   the records (29,188 on the CD), the quest reference index, classic mesh and classic block export. A loose file
+#   always wins (the 1997 re-press ships both). Nothing is written to disk. ⚠ PACKED.DAT opened by itself stays the
+#   archive it is (a packed container is no declared artifact). A PACKED.DAT that serves nothing leaves the install
+#   detected; the records log one warning per cause, "<container> does not read: no archive reader opens it" or "... it
+#   holds no ARCH3D.BSA" (or DAGGER.SND). Each Explore block preview and each block or dungeon export decodes ARCH3D.BSA
+#   out of it again (Read; time and memory not measured). Opt-in DaggerfallCdInstallRetailTests pins the CD's 29,188
+#   records (DMSH 10,251, DSND 459, DQST 233), Privateer's Hold's 365 placements and record 451 through Explore's mount
+#   and the scene companions; with the other detection classes 26 of 26 passed. The commit was built and tested by the
+#   Bethesda session in its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages
+#   applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316
+#   tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the Full analyzer profile was not run. Nobody
+#   has opened the CD in the app.
 ```
 
 ## Notes that followed `sprite info` in the command list
@@ -64,9 +80,10 @@ another reference file (the table in CLAUDE.md lists them).
 #   300 and 376), anim%04d.vid movies and s%07d.qbn quests. Ops 60 "play sound" (BMT's name) and 63 "add foe face"
 #   read 2026-10-14; op 84's chance is slot 3's +7 (op 9 alone keeps the +5 word). Steam names 10 of 10 op 50 movies
 #   and 30 of 30 op 8 quests (the 1.0 CD 9 and 30); of its 2,478 states 76 take a symbol-table name, 185 a QRC macro
-#   and 2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name. Not named yet: classes,
-#   creatures, items, people groups, faction types (FALL.EXE reads), nor the 1.0 CD's sounds (DAGGER.SND only inside
-#   PACKED.DAT). ⚠⚠ The operand count is COUNT.DAT's (the loader overwrites the file's), and the QRC pairs by the
+#   and 2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name. Not named: classes, creatures,
+#   items, people groups, faction types (FALL.EXE reads). Since `4571c74d0` the 1.0 CD's sounds are named from the
+#   DAGGER.SND served out of PACKED.DAT (DaggerfallQuestReferenceRetailTests). ⚠⚠ The operand count is COUNT.DAT's (the
+#   loader overwrites the file's), and the QRC pairs by the
 #   quest's OWN name only (P0B1XL08 has no text in game).
 ```
 

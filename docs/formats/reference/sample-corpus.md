@@ -192,4 +192,5 @@ container is solved — split 96-byte directory + one LZHUF block stream — and
 second exe build with identical string pools at shifted offsets) and
 `The Elder Scrolls II - Daggerfall (1996-9-6, PC - Final)` (the 1.0 press,
 Build #165: `ARCH3D.BSA` + `DAGGER.SND` exist only imploded inside `PACKED.DAT`, and `DF\DFCD` is
-this disc minus two files).
+this disc minus two files; since `4571c74d0` both trees are installs,
+the two files served from `PACKED.DAT` in memory).
