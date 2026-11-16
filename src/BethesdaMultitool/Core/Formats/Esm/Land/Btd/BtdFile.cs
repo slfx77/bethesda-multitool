@@ -1336,7 +1336,8 @@ public sealed class BtdFile : IDisposable
             using var ms = new MemoryStream(packed, 0, compressedSize);
             try
             {
-                using var zlib = new ZLibStream(ms, CompressionMode.Decompress);
+                // The raw-deflate fallback reuses the packed bytes after this decoder is disposed.
+                using var zlib = new ZLibStream(ms, CompressionMode.Decompress, leaveOpen: true);
                 zlib.ReadExactly(dst, 0, expectedSize);
             }
             catch (InvalidDataException)

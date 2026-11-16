@@ -117,6 +117,8 @@ public sealed class WorldLodCommandTerrainTests
         "Data -w W --x --terrain --y 0",
         "Data -w W --x 0 --y --terrain",
         "Data -w --terrain --x 0 --y 0",
+        "Data -w W --x 0 --y 0 --output --terrain",
+        "Data --terrain -w W --x --y 0",
         "Data -w W --x 0 --y 0 --terrain -o"
     ];
 
@@ -148,7 +150,7 @@ public sealed class WorldLodCommandTerrainTests
         Assert.False(lod.Parse("Data -w W --x 0 --y 0").GetValue(terrain));
         foreach (var line in BareValueOptions)
         {
-            Assert.NotEmpty(lod.Parse(line).Errors);
+            Assert.True(lod.Parse(line).Errors.Count > 0, $"Missing option value parsed successfully: {line}");
         }
 
         var radius = lod.Parse("Data -w W --x 0 --y 0 --terrain --radius-cells 8").Errors;

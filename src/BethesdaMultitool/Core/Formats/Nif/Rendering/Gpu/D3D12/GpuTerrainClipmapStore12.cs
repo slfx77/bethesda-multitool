@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Diagnostics;
@@ -160,15 +161,23 @@ internal sealed unsafe class GpuTerrainClipmapStore12 : IDisposable
     private bool _indicesStaged;
     private bool _liveEnabled;
     private bool _liveGrowthBlocked;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this field into _retiredResources, which retains and retries failed releases.")]
     private ChargedResource? _patchIndices;
     private int _pendingCopies;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this field into _retiredResources, which retains and retries failed releases.")]
     private ChargedResource? _quadrantMap;
     private float[] _quadrantTexels = [];
     private int _quadrantRowsStaged;
     private bool _releaseWarningLogged;
     private RetiredResourceDisposal? _retiredResources;
     private int _retiringCount;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this field into _retiredResources, which retains and retries failed releases.")]
     private GpuTerrainStagingRing12? _ring;
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Dispose transfers this field into _retiredResources, which retains and retries failed releases.")]
     private ChargedResource? _setTable;
     private int _tableRows;
     private int _tableRowsStaged;
@@ -409,7 +418,8 @@ internal sealed unsafe class GpuTerrainClipmapStore12 : IDisposable
     ///     <see cref="TerrainClipmapMemoryPlan.RingPlanningRequestBytes" />, released at once), the game-width set,
     ///     the patch index buffer, the quadrant map and the table; then restores the last published live policy.
     ///     Their contents are copied by <see cref="StageWorldUploads" /> (the patch indices and the tables) and by
-    ///     <see cref="TryStageBand" /> (the levels). Takes ownership of both arrays.
+    ///     <see cref="TryStageBand(ID3D12GraphicsCommandList, ClipmapSet, in TerrainClipmapBand, TerrainClipmapBandData)" />
+    ///     (the levels). Takes ownership of both arrays.
     /// </summary>
     /// <param name="quadrantsX">The quadrant map's texels on X (<c>TerrainClipmapTextureSets.QuadrantsX</c>).</param>
     /// <param name="quadrantsY">The quadrant map's texels on Y.</param>
@@ -1076,9 +1086,23 @@ internal sealed unsafe class GpuTerrainClipmapStore12 : IDisposable
         // the ring's FIFO order whatever fails later. After the deletion queue is disposed (shutdown only) the queue
         // completes the ticket at once, before Own: the region it takes over is then never released until the ring
         // itself is disposed (review C-6, kept as it is).
-        var ticket = new CopyTicket(this);
-        _pendingCopies = checked(_pendingCopies + 1);
-        _deletionQueue.EnqueueDispose(ticket);
+        var nextPendingCopies = checked(_pendingCopies + 1);
+        CopyTicket? unqueued = null;
+        CopyTicket ticket;
+        try
+        {
+            unqueued = new CopyTicket(this);
+            _pendingCopies = nextPendingCopies;
+            ticket = unqueued;
+            _deletionQueue.EnqueueDispose(ticket);
+            unqueued = null;
+        }
+        finally
+        {
+            // Rejected admission leaves this ticket caller-owned, before any ring region was reserved.
+            unqueued?.Dispose();
+        }
+
         if (!ring.TryReserve(bytes, out region))
         {
             return false;
@@ -1137,7 +1161,7 @@ internal sealed unsafe class GpuTerrainClipmapStore12 : IDisposable
         return true;
     }
 
-    private void ValidateBand(ClipmapSet set, in TerrainClipmapBand band)
+    private static void ValidateBand(ClipmapSet set, in TerrainClipmapBand band)
     {
         if (!set.Holds(band.Level))
         {
@@ -1234,7 +1258,7 @@ internal sealed unsafe class GpuTerrainClipmapStore12 : IDisposable
         }
     }
 
-    private ChargedResource RequireLoaded(ChargedResource? resource)
+    private static ChargedResource RequireLoaded(ChargedResource? resource)
     {
         return resource ?? throw new InvalidOperationException("No terrain grid world is loaded.");
     }
