@@ -270,8 +270,8 @@ internal sealed class BethesdaViewerStaticRenderer12
 
     internal string? AlphaToCoverageFallbackReason => _alphaToCoverageFallbackReason;
 
-    /// <summary>Reason this draw set cannot produce associated scene color for straight-alpha capture.</summary>
-    internal string? StraightAlphaCaptureUnsupportedReason
+    /// <summary>Reason this draw set cannot be captured even over the stated model-tile backdrop.</summary>
+    internal string? StatedBackdropCaptureUnsupportedReason
     {
         get
         {
@@ -293,6 +293,22 @@ internal sealed class BethesdaViewerStaticRenderer12
                 {
                     return "The active ADT material writes unassociated alpha outside the transparent actor capture contract.";
                 }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>Reason this draw set cannot produce associated scene color for straight-alpha capture.</summary>
+    internal string? StraightAlphaCaptureUnsupportedReason =>
+        StatedBackdropCaptureUnsupportedReason ?? UnsupportedCaptureBlendReason;
+
+    /// <summary>The first draw whose factors are not SRC_ALPHA/INV_SRC_ALPHA, or null.</summary>
+    private string? UnsupportedCaptureBlendReason
+    {
+        get
+        {
+            foreach (var entry in _depthOrdered)
+            {
                 if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsNormalOverBlend(entry.Draw.Submesh))
                 {
                     return DescribeUnsupportedCaptureBlend(entry.Draw.Submesh);

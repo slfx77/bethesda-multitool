@@ -10,7 +10,10 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 
 namespace BethesdaMultitool.CLI.Commands.Render;
 
-/// <summary>Exposes the Assets gallery's native NIF preparation and transparent prop capture to the CLI.</summary>
+/// <summary>
+///     Exposes the Assets gallery's native NIF preparation and prop capture to the CLI: transparent, or opaque over
+///     the stated gray backdrop when the model adds to or multiplies what lies behind it.
+/// </summary>
 internal static class NativeModelCaptureCommand
 {
     /// <summary>Creates identical syntax on all platforms; portable execution refuses before file access.</summary>
@@ -222,12 +225,14 @@ internal static class NativeModelCaptureCommand
         ValidateMaterialClockForScene(scene, time, token);
         // This synchronous call owns initialization, texture settlement, readback and fenced retirement.
         // No asynchronous continuation may move that lifetime to another thread.
-        var image = NpcNativeCapture12.CapturePreparedModel(scene, size, token,
+        var capture = NpcNativeCapture12.CapturePreparedModel(scene, size, token,
             animation is null ? null : time, materialTime: time);
+        var image = capture.Sprite;
         token.ThrowIfCancellationRequested();
         await WorldPreviewCommand.SaveRgbaAsync(image.Pixels, image.Width, image.Height, output, token);
         Console.WriteLine(CliText.Format(animation is null && time == 0 ? "Cli_ModelNative_Complete" : "Cli_ModelNative_AnimatedComplete",
             Path.GetFullPath(output), image.Width, image.Height));
+        if (capture.StatedBackdrop) Console.WriteLine(CliText.Get("Cli_ModelNative_StatedBackdrop"));
         Console.WriteLine(CliText.Format("Cli_ModelNative_MaterialCapture", time));
         Console.WriteLine(CliText.Format("Cli_ModelNative_Provenance", winningSource, node.VirtualPath, primaryHash, scene.MeshParts.Count));
         return 0;

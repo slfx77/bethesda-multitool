@@ -14,7 +14,8 @@ namespace BethesdaMultitool;
 /// shows its tile without opening the movie. A movie above the poster ceiling or with no decoder (Bink 2) is declined,
 /// not failed: its tile keeps the movie glyph and shows the reason; so is a texture this build has no exact reader for,
 /// under the declined picture glyph. NIF model tiles use the same source adapter as the selected preview and
-/// persist self-contained static geometry with verified texture dependencies; other NIFs retain session artwork.</remarks>
+/// persist self-contained geometry, its first embedded clip at display time zero included, with verified texture
+/// dependencies; other NIFs retain session artwork.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     private readonly ThumbnailLoader<AssetNode> _loader;
