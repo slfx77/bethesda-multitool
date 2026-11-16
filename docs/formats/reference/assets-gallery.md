@@ -46,9 +46,24 @@ another reference file (the table in CLAUDE.md lists them).
 #   (AssetModelThumbnailProducer, one capture thread from the first model request): the same preparation captured
 #   windowless at 96 px in straight alpha, the initial pose at time zero, equal-axis orthographic from above the
 #   north-west (+Y, the model's front, toward the lower left; CreateModelThumbnailFrame). ⚠ REFUSED, the reason on the
-#   tile, never drawn over a false backdrop: sky, water, an additive eye overlay, an alpha-to-coverage fallback, an
-#   active ADT material and any blend but SRC_ALPHA/INV_SRC_ALPHA, additive or multiplying (some Fallout 3 refuse piles
-#   and eggs multiply, ZERO/SRC_COLOR). PERSISTENCE (AssetModelThumbnailPersistence, in the application's one pixel
+#   tile: sky, water, an additive eye overlay, an alpha-to-coverage fallback and an active ADT material. Since
+#   `067a93b88` a model whose only obstacle is a part that blends other than by SRC_ALPHA/INV_SRC_ALPHA (adding,
+#   multiplying or any other factor pair; some Fallout 3 refuse piles and eggs multiply, ZERO/SRC_COLOR) is drawn opaque
+#   over the STATED BACKDROP, a neutral gray of scene value 0.425 that GammaAces shows as 128 of 255 (Arithmetic,
+#   StatedBackdropTests), with the live blend pipelines (never as alpha); the tile's tooltip says so, and the backdrop
+#   is ours, not a game's. It is used only under the default display transform every model capture starts with
+#   (GpuTonemapSettings.GammaAcesDefaults with the HDR tonemap pass on:
+#   BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop); under a FALLOUT_VIEWER_* tonemap, exposure or bloom
+#   override, or FALLOUT_VIEWER_HDR=0 (no tonemap pass: the gray would show as 108), the model keeps its refusal. Limit,
+#   ours: over the backdrop the destination alpha is the clear's 1, so a DEST_ALPHA or INV_DEST_ALPHA factor (8/9) reads
+#   that value of ours; no count was taken of shipped models that use them. The preview pane and Model Tools keep their
+#   own backdrop. PREVIEW LIGHT (ours, not a game's: a standalone model has no cell or weather; `067a93b88`): every raw
+#   NIF, in the preview, Model Tools, the tiles and render model, takes one rig for every game, key toward
+#   normalize(-0.35, 0.6, 1) at 0.6 with ambient 0.7 (BethesdaViewerPreviewLightPolicy), so that a mid-gray texel shows
+#   at or above its own value on every face the default views see (Arithmetic, BethesdaViewerPreviewLightPolicyTests:
+#   top 180, north 153, west 132 of 255; the earlier key from the north-east left west faces at 42). Actors keep their
+#   studio rig; creatures, world references and classic meshes the earlier key. PERSISTENCE
+#   (AssetModelThumbnailPersistence, in the application's one pixel
 #   store and its dependency manifests; the store's limit is Settings > Thumbnail cache below): preparation runs afresh
 #   on every lookup and digests every byte it
 #   consumed (NifBrowserPreparationInputs: primary, skeleton, rigid sibling or its absence, external geometry, material
@@ -57,13 +72,25 @@ another reference file (the table in CLAUDE.md lists them).
 #   pixels are served only after every recorded texture read or miss matches by content (no size or date shortcut: a
 #   same-size rewrite misses, a touched file hits). Stored only from a complete preparation (every external blob found),
 #   complete texture reads and the canonical profile (NativeActorTilePersistencePolicy: 4 samples, HDR, the default
-#   gamma-ACES transform, a session with no animation clip, speech, diagnostic or fallback), so a model with an embedded
-#   clip keeps session artwork; any FALLOUT_VIEWER_* variable turns reads and writes off. `render model` (below)
+#   gamma-ACES transform) and, since `067a93b88`, a session whose selected clip, if any, is the scene's first embedded
+#   clip, paused at display time zero, with no neutral or Havok pose, no pose failure or upload fallback, and no speech
+#   or diagnostic: such a tile of an animated model is saved like any other (tile rule v5, which also names the new
+#   preview light, so every earlier model tile redraws once; the old entries stay until Settings > Thumbnail cache >
+#   Clear). A backdrop tile is stored under its own identity (marker stated-backdrop/v1) and comes back with its label.
+#   Any FALLOUT_VIEWER_* variable turns reads and writes off. `render model` (below)
 #   captures the same frame from the command line. Accepted 2026-10-27: Fallout 3 barrel piles and Vertibird (preview,
 #   tiles, reload, shutdown, disk hits after a restart) and Oblivion's bear and black bear (skeleton and head
 #   companions, fresh-process disk hits; idle.kf chosen, played, paused, sought to 0.5 s, replaced). Every other game is
-#   read from the code. Open: the refused blends, posters of animated models, other families, the default prop lighting
-#   (it draws dark). Receipts: Multitool.Shared TestOutput/deadline-platform-20261024/bmt-assets-nif-20261027
+#   read from the code. The backdrop tiles, the saved tiles of animated models and the preview light (`067a93b88`) are
+#   in code and tests (StatedBackdropTests, BethesdaViewerPreviewLightPolicyTests, AssetModelTileDiagnosticTests,
+#   AssetModelThumbnailPersistenceTests; the Windows-only capture and session code by
+#   ModelTileCaptureSourceContractTests; opt-in ModelPreviewFixtureRetailTests: antrefusepile05 multiplies
+#   ZERO/SRC_COLOR and the storm atronach's first clip is its Embedded Idle; in all, 2 of 2). The commit was built and
+#   tested by the Bethesda session in its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight
+#   packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors; the default suite
+#   42,316 tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the Full analyzer profile was not run.
+#   Nobody has looked at them in the app and no `render model` capture of them was made. Open: other families, and that
+#   look. Receipts: Multitool.Shared TestOutput/deadline-platform-20261024/bmt-assets-nif-20261027
 #   (the preview) and bmt-model-tiles-20261027.
 #   ⚑ MAP FILES outside an installed game in Explore > Assets (2026-11-11, `d7d77feea`; owner rules 2026-10-27 and
 #   2026-10-28): a map file the 2D pane opens shows only the Open in Map Viewer card (provisional until the 2D load
