@@ -374,9 +374,24 @@ another reference file (the table in CLAUDE.md lists them).
   Starfield take 16 cells (Ours), as LOD distance "game" does in every game. Fallout 76's ground follows none of them,
   and Cell LODs applies to no game (no game's far models are drawn). Every detail receipt prints the three rows as
   detail.drawDistance, detail.lodDistance and detail.cellLods (PERF-P3b, `d0a159719`); render world and render
-  world-terrain resolve them for an orthographic capture, where they never apply, and the 3D view still leaves
-  them not applying, so nothing drawn changes. The owner took the preset table and both recommendations on
-  November 13; not yet checked in the GUI.
+  world-terrain resolve them for an orthographic capture, where they never apply. The 3D view resolves them for a
+  perspective view (`8e76923ef`): full detail R = min(L, D) in cells of the open world, 16 cells under Faithful and
+  Performance in every game, set when a world loads (a new world, or a new cell size) and when the rows change,
+  never on a worldspace switch or an asset refresh inside the same world. The view's 800,000-unit limit and the
+  memory policy's temporary limit still decide what is drawn, and nothing saves that limit; the log prints
+  "[Performance] {game}: full detail {R} cells ({R} units); draw distance {D} cells ({D} units)", ending in "; the
+  view stops at {drawn} units" when the view draws less than R. The owner took the preset table and both
+  recommendations on November 13. The card (`8e76923ef`): Preset (Faithful, Performance, Quality, and Use preset
+  values under a line that counts the rows changed); View (Draw distance: Game best, Game low or Custom; LOD
+  distance: Game, Custom or Never; no Cell LODs row), with the open world's cells and a word per row; Detail
+  (Merged models). The card shows the saved settings, never a distance a memory limit draws. Page Up and Page Down
+  in the 3D view step the requested distance by 1.25 (never the drawn one) and save it as a row change: LOD
+  distance = c inside the draw distance; a step that reaches the draw distance from below stops there first (LOD
+  distance Never, Draw distance kept, so a preset's Draw distance row stays); only a press from the draw distance
+  saves LOD distance Never and Draw distance = c. It is logged as "[Performance] Page Up: full detail {c} cells;
+  saved LodDistance = {c}"; without loaded settings, in a game the rows do not apply to, or before a new world's
+  rows apply, a press is unsaved as before. The 3D settings panel shows full detail as a read-only line. Not yet
+  checked in the GUI.
   Second read (2026-11-11; Fallout4.exe 1.10.155 and 1.11.240, verified independently, settled in part; section 11 of
   the format document holds the addresses, tables and open items). ⚠ A BSMeshLODTriShape's three sizes are CUMULATIVE:
   level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])), so level 3 is everything and the NEAREST; L = dist >
