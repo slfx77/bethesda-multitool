@@ -184,12 +184,16 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   one. The camera walks freely (the game steps a cell and turns a quarter); rock, people and the map edge block.
 - Not in the model: objects, monsters, people as figures, the neighbor maps. An install whose view pictures do not
   read offers 2D only, and each map's detail says why (`no 3D: ...`).
-- Looked at: two windowless captures of `render classic-world` (2026-11-15, at 4a4c1df3a): Stormhold's camp from
-  its new-game cell and Dawnstar's map 2 from its return doorway, both facing north. They show the game's wall
-  picture on the walls, the derived flat floor and ceiling and, in the camp, the closing face at the end of the
-  north passage. Nothing in them was compared with the game, which draws no 3D, and the view has not been run in
-  the window. The pictures, sheet columns and cells the model takes are those the view comparison of the previous
-  section checked at its 41 positions (the town or camp and map 2, along the cells those views read).
+- Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
+  Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
+  integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
+  colors, NOT original-game pixel acceptance"; its captures of the same poses at `056ee2b80` are "pixel-identical to
+  their 4a4 predecessors". The Mobile session read in the camp's capture the closing face at the end of the north
+  passage. Nothing in them was compared with the game, which draws no 3D, and the view has not been run in the window
+  (the integrator: "No visible GUI run"). The model takes the pictures, sheet columns and cells that the view
+  comparison of section "Stormhold and Dawnstar: the game's screen" checked at its 41 positions (the town or camp and
+  map 2, along the cells those views read); that the model's walls agree with the game there is Inferred, not
+  compared.
 
 ## Stormhold and Dawnstar: model export
 
@@ -205,12 +209,14 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   `--include terrain` adds the floor, `--layers scene.markers` (an empty set) draws the walls alone. The closing faces
   are in the walls mesh. The floor stays in the file as a node without a mesh, referenced by no scene. A `.blend`
   holds the floor object in the collection `mt_layer:scene.terrain`, hidden by default.
-- ⚠ `--layers all` is not supported for these maps in a GLB: Shared's GLB writer cannot give one root different
-  children per layer scene, so each item ends Unsupported (exit 1 with `-e`, run on Dawnstar's map 2; 0 with `--all`,
-  not run). The Blender package has no such rule and presumably takes it (not run).
+- ⚠ `--layers all` with a GLB: before `8491d3575` (the Shared pin with all-layer export) Shared's GLB writer could not
+  give one root different children per layer scene, and each item ended Unsupported (exit 1). Since then the
+  integrator ran it on both JARs, in its words: "Original Dawnstar map2 and Stormhold camp JAR all-layer GLBs now
+  PASS: seven scenes each and Khronos 0 errors/0 warnings". `--layers all` with the Blender package was not run.
 - The three diagnostics print as `source warning` lines of `scene convert`; neither they nor the native row (seed,
-  digests, cuts) are in the GLB. Shared replaces a scene's initial extras with its typed carriers, so the GLB's
-  `extras` hold `multitoolSource` (`relativePath` `generated/travels-<game>-map-<nn>` and `sha256`, the grid's) and
+  digests, cuts) are in the GLB. Shared replaces a scene's initial extras with its typed carriers (the contract the
+  test corrected in `fe2d1a60e` pins), so the GLB's `extras` hold `multitoolSource` (`relativePath`
+  `generated/travels-<game>-map-<nn>` and `sha256`, the grid's) and
   `multitoolFidelity` (source provenance `ReaderSupplied`; each derived image a row `image.produced-payload` with
   the outcome Degraded and its recipe), and the file holds the two layer labels. The format id
   `bmt.travels.generated` and the document's identity are in the source document (`scene info` prints the format),
