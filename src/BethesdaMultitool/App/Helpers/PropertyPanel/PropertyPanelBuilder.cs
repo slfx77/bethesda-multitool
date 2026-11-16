@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.UI.Text;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
 
@@ -69,16 +70,21 @@ internal static class PropertyPanelBuilder
     {
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         AddAlternatingRowBackground(mainGrid, currentRow, 5, propertyRowIndex, altRowBrush);
+        var headerRow = currentRow;
+        var expansion = new PropertyRowExpansion(prop.IsExpandedByDefault);
 
+        // The three texts take no pointer: the PropertyRowExpander behind them (added below) receives every
+        // click on the row, the keyboard focus and the UI Automation expand and collapse.
         var expandIcon = new TextBlock
         {
-            Text = prop.IsExpandedByDefault ? "\u25BC" : "\u25B6",
+            Text = expansion.Glyph,
             FontSize = 10,
             Width = 18,
             Padding = new Thickness(4, 3, 0, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
         };
         Grid.SetRow(expandIcon, currentRow);
         Grid.SetColumn(expandIcon, 0);
@@ -90,7 +96,7 @@ internal static class PropertyPanelBuilder
             FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Padding = new Thickness(0, 3, 16, 2),
-            IsTextSelectionEnabled = true
+            IsHitTestVisible = false
         };
         Grid.SetRow(nameText, currentRow);
         Grid.SetColumn(nameText, 1);
@@ -103,7 +109,8 @@ internal static class PropertyPanelBuilder
             Padding = new Thickness(0, 3, 4, 2),
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
             Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
         };
         Grid.SetRow(countText, currentRow);
         Grid.SetColumn(countText, 2);
@@ -131,14 +138,25 @@ internal static class PropertyPanelBuilder
         mainGrid.Children.Add(subItemsContainer);
         currentRow++;
 
-        // Click handlers for expand/collapse — sub-items are built on first expand.
-        var capturedIcon = expandIcon;
-        var capturedContainer = subItemsContainer;
-        var capturedProp = prop;
-        void Toggle() => ToggleExpandSection(capturedIcon, capturedContainer, capturedProp, callbacks);
-        expandIcon.PointerPressed += (_, _) => Toggle();
-        nameText.PointerPressed += (_, _) => Toggle();
-        countText.PointerPressed += (_, _) => Toggle();
+        // One expander per row, behind its texts and above its alternating background: the Button's Click (a
+        // mouse click anywhere on the row, Enter or Space) and the peer's Expand and Collapse all come here.
+        // Sub-items are built on the first expansion of a row that started collapsed.
+        var expander = new PropertyRowExpander(expansion,
+            PropertyRowExpansion.AccessibleName(prop.Name, prop.Value),
+            (expanded, buildContent) =>
+            {
+                if (buildContent)
+                {
+                    subItemsContainer.Child = BuildSubItemsGrid(prop, callbacks);
+                }
+
+                subItemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                expandIcon.Text = expansion.Glyph;
+            });
+        Grid.SetRow(expander, headerRow);
+        Grid.SetColumn(expander, 0);
+        Grid.SetColumnSpan(expander, 5);
+        mainGrid.Children.Insert(mainGrid.Children.IndexOf(expandIcon), expander);
 
         propertyRowIndex++;
     }
@@ -617,22 +635,6 @@ internal static class PropertyPanelBuilder
             Grid.SetColumnSpan(bgBorder, columnSpan);
             grid.Children.Add(bgBorder);
         }
-    }
-
-    private static void ToggleExpandSection(
-        TextBlock expandIcon, Border subItemsContainer, EsmPropertyEntry prop, Callbacks callbacks)
-    {
-        // Lazy materialization: build the sub-item rows the first time the section is expanded, so a
-        // record with a very long list (thousands of placements) selects instantly and only pays the
-        // row-building cost when the user actually opens it.
-        if (subItemsContainer.Child is null)
-        {
-            subItemsContainer.Child = BuildSubItemsGrid(prop, callbacks);
-        }
-
-        var isCollapsed = subItemsContainer.Visibility == Visibility.Collapsed;
-        subItemsContainer.Visibility = isCollapsed ? Visibility.Visible : Visibility.Collapsed;
-        expandIcon.Text = isCollapsed ? "\u25BC" : "\u25B6";
     }
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush CreateAlternatingRowBrush()
