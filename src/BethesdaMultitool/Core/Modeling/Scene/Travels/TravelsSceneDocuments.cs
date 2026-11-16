@@ -334,7 +334,7 @@ internal static class TravelsSceneDocuments
     /// <param name="kind">The layer kind.</param>
     /// <param name="cards">The card nodes, none without a card.</param>
     /// <returns>The node indices.</returns>
-    private static IEnumerable<int> LayerMembers(string kind, int[] cards)
+    private static int[] LayerMembers(string kind, int[] cards)
     {
         if (cards.Length > 0 && string.Equals(kind, SceneLayerKinds.Markers, StringComparison.Ordinal))
         {

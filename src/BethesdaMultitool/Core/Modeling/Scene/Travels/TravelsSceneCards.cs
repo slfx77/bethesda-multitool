@@ -88,7 +88,8 @@ internal sealed record TravelsSceneCardSet(
 ///         app's presentation and were not compared with the running games.
 ///     </para>
 ///     <para>
-///         <b>Material.</b> The whole picture as a derived cut image (<see cref="TravelsSceneImages.Cut" />), unlit,
+///         <b>Material.</b> The whole picture as a derived cut image
+///         (<see cref="TravelsSceneImages.Cut(string, TravelsSceneCut, string, string)" />), unlit,
 ///         double-sided, masked at 0.5 when a pixel is transparent, else opaque, through the cards' sampler (nearest,
 ///         clamped to the edge), which the document holds as sampler <see cref="SamplerIndex" />.
 ///     </para>
@@ -104,8 +105,7 @@ internal static class TravelsSceneCards
     public const string Diagnostic = "bmt.travels.object-cards";
 
     /// <summary>The label of the <c>scene.markers</c> layer set when it holds cards.</summary>
-    public const string MarkersLayerLabel =
-        "markers: monsters, chests and people as cards, where the game puts them at the start";
+    public const string MarkersLayerLabel = "Object cards";
 
     /// <summary>The evidence of the cards' facing.</summary>
     public const string FacingRule =

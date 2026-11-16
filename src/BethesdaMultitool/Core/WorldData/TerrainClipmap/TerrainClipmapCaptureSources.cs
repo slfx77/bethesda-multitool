@@ -64,24 +64,33 @@ internal sealed class TerrainClipmapCaptureSources : IDisposable
         }
 
         var archives = BsaDiscovery.DiscoverInDirectory(directory).MeshesBsaPaths;
-        var index = ObjectLodArchiveIndex.Open(archives, worldEditorId, out var absence, token);
-        if (index is null)
+        ObjectLodArchiveIndex? index = null;
+        try
         {
-            return Absent(absence ?? "the object LOD index did not open");
-        }
+            index = ObjectLodArchiveIndex.Open(archives, worldEditorId, out var absence, token);
+            if (index is null)
+            {
+                return Absent(absence ?? "the object LOD index did not open");
+            }
 
-        // As world lod --terrain: the Data folder is the one the .lod's archive came from, and on a case-sensitive
-        // host the file is matched ignoring case.
-        var dataDirectory = Path.GetDirectoryName(index.SettingsArchivePath) ?? directory;
-        var loosePath = BtdTerrainInjector.LooseBtdPath(dataDirectory, worldEditorId);
-        var btdPath = HostPath.TryResolveExisting(dataDirectory, Path.GetRelativePath(dataDirectory, loosePath));
-        if (btdPath is null || !File.Exists(btdPath))
+            // As world lod --terrain: the Data folder is the one the .lod's archive came from, and on a case-sensitive
+            // host the file is matched ignoring case.
+            var dataDirectory = Path.GetDirectoryName(index.SettingsArchivePath) ?? directory;
+            var loosePath = BtdTerrainInjector.LooseBtdPath(dataDirectory, worldEditorId);
+            var btdPath = HostPath.TryResolveExisting(dataDirectory, Path.GetRelativePath(dataDirectory, loosePath));
+            if (btdPath is null || !File.Exists(btdPath))
+            {
+                return Absent("no terrain file " + loosePath);
+            }
+
+            var result = new TerrainClipmapCaptureSources(index, btdPath, null);
+            index = null;
+            return result;
+        }
+        finally
         {
-            index.Dispose();
-            return Absent("no terrain file " + loosePath);
+            index?.Dispose();
         }
-
-        return new TerrainClipmapCaptureSources(index, btdPath, null);
     }
 
     /// <summary>Closes the index's archive readers.</summary>
