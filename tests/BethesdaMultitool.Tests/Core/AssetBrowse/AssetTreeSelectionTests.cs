@@ -10,6 +10,124 @@ public sealed class AssetTreeSelectionTests
     /// <summary>The immutable expected preorder for the first-hit path identity fixture.</summary>
     private static readonly string[] FirstHitPaths = [@"other\First.DDS", @"Textures\First.DDS", "nested.bsa", "unknown.raw"];
 
+    /// <summary>Hidden attachment leaves check state untouched; first demand prepares once and later shows keep checks.</summary>
+    [Fact]
+    public async Task DeferredPreparation_WaitsForDemandAndPreservesLaterChecks()
+    {
+        await using var browser = new BrowserSession();
+        await using var fixture = new SelectionSourceFixture(null, ("one.bin", 7), ("two.bin", 3));
+        var source = fixture.Source;
+        await fixture.PublishAsync(browser);
+        var snapshot = browser.Current!;
+        var node = source.Session.Root.Children[0];
+        node.SetCheckState(true);
+        var changes = 0;
+        node.PropertyChanged += (_, _) => changes++;
+
+        var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+        Assert.Same(snapshot, selection.Snapshot);
+        Assert.Same(source.Session, selection.Session);
+        Assert.False(selection.IsPrepared);
+        Assert.True(node.IsChecked);
+        Assert.Equal(0, changes);
+
+        selection.Prepare();
+        Assert.True(selection.IsPrepared);
+        Assert.False(node.IsChecked);
+        Assert.Equal(1, changes);
+        Assert.Equal(2, selection.FileCount);
+        var checks = selection.Checks;
+        selection.SetChecked(snapshot, node, true);
+        var captured = selection.CaptureSelected(snapshot);
+        selection.Prepare();
+
+        Assert.Same(checks, selection.Checks);
+        Assert.True(node.IsChecked);
+        Assert.Equal(2, changes);
+        Assert.Same(node, Assert.Single(selection.CaptureSelected(snapshot)));
+        selection.Checks.Clear(snapshot);
+        Assert.Same(node, Assert.Single(captured));
+        Assert.Empty(selection.CaptureSelected(snapshot));
+    }
+
+    /// <summary>A hidden owner adds no lease; replacement retires its source before any node indexing can occur.</summary>
+    [Fact]
+    public async Task DeferredPreparation_RetiredOpeningDoesNotTouchEitherTree()
+    {
+        await using var browser = new BrowserSession();
+        await using var fixture = new SelectionSourceFixture(null, ("same.bin", 7));
+        var source = fixture.Source;
+        await fixture.PublishAsync(browser);
+        var snapshot = browser.Current!;
+        var node = source.Session.Root.Children[0];
+        node.SetCheckState(true);
+        var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+
+        await using var replacement = new SelectionSourceFixture(null, ("same.bin", 9));
+        var replacementNode = replacement.Source.Session.Root.Children[0];
+        replacementNode.SetCheckState(true);
+        await replacement.PublishAsync(browser);
+
+        Assert.Equal(1, fixture.FileSystem.DisposeCount);
+        Assert.False(selection.ContainsCurrentNode(browser.Current!, node));
+        Assert.False(selection.ContainsCurrentNode(snapshot, node));
+        Assert.False(selection.IsPrepared);
+        Assert.Throws<InvalidOperationException>(selection.Prepare);
+        Assert.False(selection.IsPrepared);
+        Assert.True(node.IsChecked);
+        Assert.True(replacementNode.IsChecked);
+    }
+
+    /// <summary>Equal generation numbers in another browser cannot initialize or reset the attached tree.</summary>
+    [Fact]
+    public async Task DeferredPreparation_ForeignSnapshotDoesNotPrepareChecks()
+    {
+        await using var browser = new BrowserSession();
+        await using var otherBrowser = new BrowserSession();
+        await using var fixture = new SelectionSourceFixture(null, ("same.bin", 7));
+        await using var otherFixture = new SelectionSourceFixture(null, ("same.bin", 9));
+        var source = fixture.Source;
+        await fixture.PublishAsync(browser);
+        await otherFixture.PublishAsync(otherBrowser);
+        var snapshot = browser.Current!;
+        var foreign = otherBrowser.Current!;
+        Assert.Equal(snapshot.Generation, foreign.Generation);
+        var node = source.Session.Root.Children[0];
+        node.SetCheckState(true);
+        var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+
+        Assert.False(selection.ContainsCurrentNode(foreign, node));
+        Assert.Throws<InvalidOperationException>(() => selection.SetChecked(foreign, node, false));
+        Assert.Throws<InvalidOperationException>(() => selection.CaptureSelected(foreign));
+        Assert.False(selection.IsPrepared);
+        Assert.True(node.IsChecked);
+    }
+
+    /// <summary>Invalid deferred topology fails on demand, changes no checks, and never retries a partial preparation.</summary>
+    [Fact]
+    public async Task DeferredPreparation_ConflictingIdentityKeepsTheFirstFailure()
+    {
+        var root = new AssetNode("root", "", AssetNodeKind.Folder, 0);
+        var first = new AssetNode("one.dds", "one.dds", AssetNodeKind.Texture, 1);
+        var second = new AssetNode("ONE.DDS", "ONE.DDS", AssetNodeKind.Texture, 2);
+        root.AddChild(first);
+        root.AddChild(second);
+        first.SetCheckState(true);
+        second.SetCheckState(true);
+        await using var browser = new BrowserSession();
+        await using var fixture = new SelectionSourceFixture(root);
+        await fixture.PublishAsync(browser);
+        var selection = new AssetTreeSelection(browser.Current!, deferPreparation: true);
+
+        Assert.False(selection.IsPrepared);
+        var failure = Assert.Throws<ArgumentException>(selection.Prepare);
+        Assert.Same(failure, Assert.Throws<ArgumentException>(selection.Prepare));
+        Assert.Same(failure, Assert.Throws<ArgumentException>(() => selection.FileCount));
+        Assert.False(selection.IsPrepared);
+        Assert.True(first.IsChecked);
+        Assert.True(second.IsChecked);
+    }
+
     /// <summary>The completed builder tree preserves first-hit path spelling, distinct folders and opaque archive leaves.</summary>
     [Fact]
     public async Task BuilderIdentity_PreservesFirstCaseInsensitivePathAndOpaqueArchives()
@@ -129,8 +247,10 @@ public sealed class AssetTreeSelectionTests
     }
 
     /// <summary>A captured export keeps the original filesystem leased across replacement and uses original bytes and paths.</summary>
-    [Fact]
-    public async Task CapturedExport_RetainsOldSourceAndIgnoresLaterChecks()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CapturedExport_RetainsOldSourceAndIgnoresLaterChecks(bool deferPreparation)
     {
         var output = Path.Combine(Path.GetTempPath(), "bmt-selection-" + Guid.NewGuid().ToString("N"));
         await using var browser = new BrowserSession();
@@ -138,7 +258,7 @@ public sealed class AssetTreeSelectionTests
         var source = CreateSource(filesystem);
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
-        var selection = new AssetTreeSelection(snapshot);
+        var selection = new AssetTreeSelection(snapshot, deferPreparation);
         await using var lease = snapshot.AcquireLease();
         selection.SetChecked(snapshot, source.Session.Root.Children[0], true);
         var captured = selection.CaptureSelected(snapshot);
@@ -203,6 +323,68 @@ public sealed class AssetTreeSelectionTests
         Assert.Equal(path, Assert.Single(selection.CaptureSelected(snapshot)).VirtualPath);
         Assert.Equal(1, selection.Checks.SelectedCount);
         Assert.True(source.Session.Root.IsChecked);
+    }
+
+    /// <summary>Owns test setup until publication, including rejected and canceled browser openings.</summary>
+    private sealed class SelectionSourceFixture : IAsyncDisposable
+    {
+        private bool _published;
+
+        /// <summary>Builds one ownership chain; a failed constructor releases the last owner it created.</summary>
+        /// <param name="root">A supplied topology, or null to use the production builder.</param>
+        /// <param name="files">The in-memory entries.</param>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+            Justification = "Source owns the session and filesystem. Constructor failure disposes the last owner; " +
+                "the scoped fixture disposes Source unless BrowserSession published it.")]
+        internal SelectionSourceFixture(AssetNode? root, params (string Path, long Size)[] files)
+        {
+            FileSystem = new FakeGameFileSystem(files);
+            AssetBrowseSession session;
+            try
+            {
+                session = new AssetBrowseSession(FileSystem, "test", "test",
+                    root ?? AssetTreeBuilder.Build(FileSystem, "test"));
+            }
+            catch
+            {
+                FileSystem.Dispose();
+                throw;
+            }
+            try
+            {
+                Source = new BethesdaBrowseSource(session);
+            }
+            catch
+            {
+                session.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>The original filesystem, exposed only for retirement assertions.</summary>
+        internal FakeGameFileSystem FileSystem { get; }
+
+        /// <summary>The source whose ownership transfers on publication.</summary>
+        internal BethesdaBrowseSource Source { get; }
+
+        /// <summary>Tracks actual publication even when retiring the previous opening throws afterward.</summary>
+        /// <param name="browser">The receiving owner.</param>
+        /// <returns>Completion of publication and prior-source retirement.</returns>
+        internal async Task PublishAsync(BrowserSession browser)
+        {
+            try
+            {
+                await browser.ReplaceAsync(Source, TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                _published |= ReferenceEquals(browser.Current?.Source, Source);
+            }
+        }
+
+        /// <summary>Releases unpublished setup only; the browser and its leases own every published source.</summary>
+        /// <returns>Completion of any required cleanup.</returns>
+        public ValueTask DisposeAsync() => _published ? ValueTask.CompletedTask : Source.DisposeAsync();
     }
 
     /// <summary>Wraps the actual eager builder and owned Bethesda source around the maintained in-memory filesystem.</summary>
