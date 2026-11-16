@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Tests.Core.Formats.Travels.JavaClass;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 
@@ -29,6 +30,11 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 ///         <c>dungnamesin.dat</c>, all loose. Dawnstar: <c>ESGame.class</c>, <c>datfiles.lmp</c> holding
 ///         <c>geomin.dat</c> and a placeholder <c>charin.dat</c>, and <c>imgfiles.lmp</c> holding one placeholder
 ///         member (both real lumps, so an unpacked install mounts them).
+///     </para>
+///     <para>
+///         <b>Class files.</b> Dawnstar's <c>ESGame.class</c> is the 2-byte placeholder, which the search for the map
+///         names lists as not read, so a Dawnstar install keeps numbered maps; a named install adds <c>zz.class</c>
+///         (<see cref="NameClass" />: class <c>zz</c>, field <c>q</c>, the names of <see cref="LiteralName" />).
 ///     </para>
 /// </remarks>
 internal static class TravelsWorldTestData
@@ -103,6 +109,45 @@ internal static class TravelsWorldTestData
         return [.. bytes];
     }
 
+    /// <summary>
+    ///     Dawnstar-shaped names for a class literal: the hub "Frost Town", map k "Ice Cave k", but map 36 empty (its
+    ///     label falls back to its number) and map 37 "Last Hall" (two words).
+    /// </summary>
+    /// <param name="id">The map id.</param>
+    /// <returns>The name.</returns>
+    public static string LiteralName(int id)
+    {
+        return id switch
+        {
+            1 => "Frost Town",
+            36 => string.Empty,
+            37 => "Last Hall",
+            _ => "Ice Cave " + id.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    /// <summary>
+    ///     A class file whose class initializer stores the 37 <see cref="LiteralName" /> names in a static String[] field
+    ///     of its own class, the shape of Dawnstar's <c>i.class</c>; its names default to <c>zz</c> and <c>q</c>, not the
+    ///     retail <c>i</c> and <c>n</c>, so a search keyed on names would find nothing.
+    /// </summary>
+    /// <param name="className">The class's name.</param>
+    /// <param name="fieldName">The field's name.</param>
+    /// <returns>The class file.</returns>
+    public static byte[] NameClass(string className = "zz", string fieldName = "q")
+    {
+        return JavaClassBytes.StringArrayClass(className, fieldName,
+            Enumerable.Range(1, MapCount).Select(LiteralName).ToList());
+    }
+
+    /// <summary>A class file of the shape of <see cref="NameClass" /> (class <c>zz</c>, field <c>q</c>) storing the given names.</summary>
+    /// <param name="names">The names in map order.</param>
+    /// <returns>The class file.</returns>
+    public static byte[] NameClassOf(List<string> names)
+    {
+        return JavaClassBytes.StringArrayClass("zz", "q", names);
+    }
+
     /// <summary>Every file of a Stormhold install by relative path.</summary>
     /// <param name="geomin">The graph, or null to leave <c>geomin.dat</c> out.</param>
     /// <param name="names">Whether to ship <c>dungnamesin.dat</c>.</param>
@@ -130,15 +175,26 @@ internal static class TravelsWorldTestData
 
     /// <summary>Every file of a Dawnstar install by relative path.</summary>
     /// <param name="geomin">The graph to put in <c>datfiles.lmp</c>.</param>
+    /// <param name="extra">More files by relative path (a class file that names the maps), or null.</param>
     /// <returns>The files.</returns>
-    public static Dictionary<string, byte[]> DawnstarFiles(byte[] geomin)
+    public static Dictionary<string, byte[]> DawnstarFiles(byte[] geomin,
+        IReadOnlyDictionary<string, byte[]>? extra = null)
     {
-        return new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             ["ESGame.class"] = Placeholder,
             ["datfiles.lmp"] = Lump([("charin.dat", Placeholder), ("geomin.dat", geomin)]),
             ["imgfiles.lmp"] = Lump([("icon.png", Placeholder)])
         };
+        if (extra is not null)
+        {
+            foreach (var (path, bytes) in extra)
+            {
+                files[path] = bytes;
+            }
+        }
+
+        return files;
     }
 
     /// <summary>Writes a Stormhold install as a JAR.</summary>
@@ -159,17 +215,19 @@ internal static class TravelsWorldTestData
     }
 
     /// <summary>Writes a Dawnstar install as a JAR.</summary>
+    /// <param name="extra">More files by relative path (a class file that names the maps), or null.</param>
     /// <returns>The install, which the caller disposes.</returns>
-    public static Install DawnstarJar()
+    public static Install DawnstarJar(IReadOnlyDictionary<string, byte[]>? extra = null)
     {
-        return WriteJar(DawnstarFiles(Geomin(TwoArmRows())));
+        return WriteJar(DawnstarFiles(Geomin(TwoArmRows()), extra));
     }
 
     /// <summary>Writes a Dawnstar install as the directory the JAR was unpacked into.</summary>
+    /// <param name="extra">More files by relative path (a class file that names the maps), or null.</param>
     /// <returns>The install, which the caller disposes.</returns>
-    public static Install DawnstarDirectory()
+    public static Install DawnstarDirectory(IReadOnlyDictionary<string, byte[]>? extra = null)
     {
-        return WriteDirectory(DawnstarFiles(Geomin(TwoArmRows())));
+        return WriteDirectory(DawnstarFiles(Geomin(TwoArmRows()), extra));
     }
 
     /// <summary>Writes files as a directory.</summary>

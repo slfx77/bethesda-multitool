@@ -33,7 +33,8 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         14 skills, 109 items, 25 spells, 41 monsters, 5 sprite families, 43 loot rows,
 ///         37 dungeons and 153 NPC strings = 440 records. Dawnstar: the same character tables,
 ///         101 items, 25 spells, 42 monsters, 5 sprite families, 43 loot rows, 37 dungeons
-///         (unnamed — it ships no <c>dungnamesin.dat</c>), 35 help lines and 167 NPC strings = 482.
+///         (named from the 37-entry string list its <c>i.class</c> stores, since it ships no
+///         <c>dungnamesin.dat</c>), 35 help lines and 167 NPC strings = 482.
 ///     </para>
 ///     <para>
 ///         <b>Trap (measured, not assumed).</b> Mounting the Dawnstar JAR does NOT surface the
@@ -143,13 +144,18 @@ internal static class TravelsRecordSynthesizer
     ///     The <c>.lmp</c> holding the tables when the game packs them (Dawnstar's
     ///     <c>datfiles.lmp</c>), or null when they are all loose (Stormhold).
     /// </param>
-    /// <param name="cancellationToken">Cancellation for the per-row loops.</param>
+    /// <param name="mapNameSource">
+    ///     Where the game keeps its dungeon names when it ships no <c>dungnamesin.dat</c>
+    ///     (<see cref="TravelsMapNameSource" />).
+    /// </param>
+    /// <param name="cancellationToken">Cancellation for the per-row loops and the class search.</param>
     public static void Populate(
         IGameFileSystem install,
         RecordCollection records,
         string signaturePrefix,
         byte firstDomain,
         string? lumpName,
+        TravelsMapNameSource mapNameSource,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(install);
@@ -190,7 +196,7 @@ internal static class TravelsRecordSynthesizer
             AddDropRecords(context, TravelsDropTable.Parse(dropsin.Span, DropFile), items, cancellationToken);
         }
 
-        AddDungeonRecords(context, install, lump, cancellationToken);
+        AddDungeonRecords(context, install, lump, mapNameSource, cancellationToken);
 
         if (ReadTable(install, lump, HelpFile) is { } helptext)
         {
@@ -565,16 +571,17 @@ internal static class TravelsRecordSynthesizer
     }
 
     /// <summary>
-    ///     Reads the dungeon graph and, when the game ships one, the name pairs — two separate
-    ///     files joined on the 1-based dungeon id.
+    ///     Reads the dungeon graph and, when the game ships them, the names: two separate sources
+    ///     joined on the 1-based dungeon id.
     /// </summary>
     private static void AddDungeonRecords(
         TravelsRecordContext context,
         IGameFileSystem install,
         DawnstarLumpArchive? lump,
+        TravelsMapNameSource mapNameSource,
         CancellationToken cancellationToken)
     {
-        var (geometry, names) = ReadDungeonTables(install, lump);
+        var (geometry, names, _) = ReadDungeonTables(install, lump, mapNameSource, cancellationToken);
         if (geometry is null)
         {
             return;
@@ -584,50 +591,69 @@ internal static class TravelsRecordSynthesizer
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = names?.Names.FirstOrDefault(n => n.Id == dungeon.Id);
-            context.Add(BuildDungeonRecord(context, dungeon, name));
+            context.Add(BuildDungeonRecord(context, dungeon, name, names?.ClassPath));
         }
     }
 
     /// <summary>
-    ///     Reads a mounted install's dungeon graph and, when the game ships one, its name pairs:
-    ///     the one path both these records and the Explore &gt; Maps world adapter
-    ///     (<c>TravelsWorldInstall</c>) read the dungeons through, so the two always agree. The
-    ///     mounted copy is read first and the lump member second, exactly as for every table here.
+    ///     Reads a mounted install's dungeon graph and its names: the one path both these records and
+    ///     the Explore &gt; Maps world adapter (<c>TravelsWorldInstall</c>) read the dungeons through,
+    ///     so the two always agree. The mounted copy of a table is read first and the lump member
+    ///     second, exactly as for every table here. The names come from <c>dungnamesin.dat</c>; when
+    ///     the install ships none and <paramref name="mapNameSource" /> is
+    ///     <see cref="TravelsMapNameSource.ClassLiteral" />, from the one 37-entry string list its
+    ///     classes store (<see cref="TravelsMapNameLiteral" />, BIG-endian class files read as data).
     /// </summary>
     /// <param name="install">The mounted install: the JAR, or the directory it was unpacked into.</param>
     /// <param name="lumpName">
     ///     The lump holding the tables (Dawnstar's <c>datfiles.lmp</c>), or null when they are loose
     ///     (Stormhold).
     /// </param>
+    /// <param name="mapNameSource">Where the names are when no <c>dungnamesin.dat</c> is shipped.</param>
+    /// <param name="cancellationToken">Cancels the class search.</param>
     /// <returns>
-    ///     The graph, or null when the install ships no <c>geomin.dat</c>; the names, or null when it
-    ///     ships no <c>dungnamesin.dat</c> (or no graph).
+    ///     The graph, or null when the install ships no <c>geomin.dat</c>; the names, or null; and, when
+    ///     the class search ran and took no names, why (null otherwise).
     /// </returns>
-    /// <exception cref="InvalidDataException">The lump or a table does not read.</exception>
-    internal static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names) ReadDungeonTables(
-        IGameFileSystem install, string? lumpName)
+    /// <exception cref="InvalidDataException">The lump or a table does not read (a class file never throws).</exception>
+    /// <exception cref="OperationCanceledException">Canceled during the class search.</exception>
+    internal static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names, string? NamesRefusal)
+        ReadDungeonTables(IGameFileSystem install, string? lumpName, TravelsMapNameSource mapNameSource,
+            CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(install);
-        return ReadDungeonTables(install, OpenLump(install, lumpName));
+        return ReadDungeonTables(install, OpenLump(install, lumpName), mapNameSource, cancellationToken);
     }
 
     /// <summary>
-    ///     The graph and names of <see cref="ReadDungeonTables(IGameFileSystem, string)" />, over a
-    ///     lump already opened.
+    ///     The graph and names of
+    ///     <see cref="ReadDungeonTables(IGameFileSystem, string, TravelsMapNameSource, CancellationToken)" />,
+    ///     over a lump already opened.
     /// </summary>
-    private static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names) ReadDungeonTables(
-        IGameFileSystem install, DawnstarLumpArchive? lump)
+    private static (TravelsGeometryTable? Graph, TravelsDungeonNameTable? Names, string? NamesRefusal)
+        ReadDungeonTables(IGameFileSystem install, DawnstarLumpArchive? lump, TravelsMapNameSource mapNameSource,
+            CancellationToken cancellationToken)
     {
         if (ReadTable(install, lump, DungeonFile) is not { } geomin)
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         var geometry = TravelsGeometryTable.Parse(geomin.Span, DungeonFile);
-        var names = ReadTable(install, lump, DungeonNameFile) is { } dungnames
-            ? TravelsDungeonNameTable.Parse(dungnames.Span, DungeonNameFile)
-            : null;
-        return (geometry, names);
+        if (ReadTable(install, lump, DungeonNameFile) is { } dungnames)
+        {
+            return (geometry, TravelsDungeonNameTable.Parse(dungnames.Span, DungeonNameFile), null);
+        }
+
+        if (mapNameSource != TravelsMapNameSource.ClassLiteral)
+        {
+            return (geometry, null, null);
+        }
+
+        var literal = TravelsMapNameLiteral.Find(install, TravelsGeometryTable.RowCount, cancellationToken);
+        return literal.ClassPath is { } classPath
+            ? (geometry, TravelsDungeonNameTable.FromClassLiteral(literal.Names, classPath), null)
+            : (geometry, null, literal.Refusal);
     }
 
     /// <summary>
@@ -647,11 +673,12 @@ internal static class TravelsRecordSynthesizer
 
     /// <summary>
     ///     One dungeon: its four neighbour links and its two doorway direction codes, joined with
-    ///     the two display lines <c>dungnamesin.dat</c> gives it. Dawnstar ships no such file, so
-    ///     its dungeons are genuinely nameless here — those names are believed to live in code.
+    ///     its name: the two display lines <c>dungnamesin.dat</c> gives it (<c>NameLine1</c>,
+    ///     <c>NameLine2</c>, Stormhold), or the one string a class file's list gives it (<c>Name</c>
+    ///     and <c>NameSource</c>, the class file; Dawnstar's <c>i.class</c>).
     /// </summary>
     private static GenericEsmRecord BuildDungeonRecord(
-        TravelsRecordContext context, TravelsDungeonLink dungeon, TravelsDungeonName? name)
+        TravelsRecordContext context, TravelsDungeonLink dungeon, TravelsDungeonName? name, string? nameClassPath)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -670,8 +697,17 @@ internal static class TravelsRecordSynthesizer
         string? fullName = null;
         if (name is not null)
         {
-            fields["NameLine1"] = name.FirstLine;
-            fields["NameLine2"] = name.SecondLine;
+            if (nameClassPath is null)
+            {
+                fields["NameLine1"] = name.FirstLine;
+                fields["NameLine2"] = name.SecondLine;
+            }
+            else
+            {
+                fields["Name"] = name.FirstLine;
+                fields["NameSource"] = nameClassPath;
+            }
+
             fullName = Join(name.FirstLine, name.SecondLine);
         }
 

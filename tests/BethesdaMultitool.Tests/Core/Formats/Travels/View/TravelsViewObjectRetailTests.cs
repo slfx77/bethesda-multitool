@@ -158,7 +158,7 @@ public sealed class TravelsViewObjectRetailTests
         var jar = RealAssetPaths.Travels.DawnstarJar();
         Assert.SkipWhen(jar is null, RealAssetPaths.SkipMessage(What(true)));
         var world = TravelsWorldGame.Dawnstar;
-        var data = TravelsWorldInstall.Read(world, jar);
+        var data = TravelsWorldInstall.Read(world, jar, TestContext.Current.CancellationToken);
         Assert.NotNull(data.Graph);
         var interiors = TravelsWorldInteriors.Build(world, data.Graph, TestContext.Current.CancellationToken);
         var objects = TravelsWorldObjects.Build(world, data.Graph, interiors, data.ObjectTables,

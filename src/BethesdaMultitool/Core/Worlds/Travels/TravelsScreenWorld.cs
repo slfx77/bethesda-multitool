@@ -102,7 +102,7 @@ internal sealed class TravelsScreenWorld
 
         cancellationToken.ThrowIfCancellationRequested();
         var world = TravelsWorldGame.For(game);
-        var data = TravelsWorldInstall.Read(world, root);
+        var data = TravelsWorldInstall.Read(world, root, cancellationToken);
         if (data.Refusal is { } refusal)
         {
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,

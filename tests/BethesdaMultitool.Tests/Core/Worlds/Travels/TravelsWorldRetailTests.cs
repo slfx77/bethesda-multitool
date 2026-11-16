@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Travels;
+using BethesdaMultitool.Tests.Core.Formats.Travels;
 using BethesdaMultitool.Tests.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Maps;
@@ -29,7 +30,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 ///         slot neighbors unlinked; four arms of nine run from the hub; 36 pairs are passages and four (2 west 30, 3
 ///         south 11, 12 west 20, 21 north 29) open no doorway; 72 doorways (32 onward, 36 return, 4 hub openings); the
 ///         layout spans cells (-175, -175) to (210, 210); maps 10, 19, 28 and 37 lie 9 passages from the hub.
-///         Stormhold's <c>dungnamesin.dat</c> names all 37 (ASCII apostrophes only); Dawnstar names none in its data.
+///         Stormhold's <c>dungnamesin.dat</c> names all 37 (ASCII apostrophes only); Dawnstar's 37 names are the string
+///         list its i.class stores (TestOutput DAWN-NAMES probe, joined SHA-256 8c90fb5a..., <see cref="DawnstarRetailNames" />).
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -116,10 +118,10 @@ public sealed class TravelsWorldRetailTests
 
     /// <summary>
     ///     Dawnstar, from its JAR (the graph read out of <c>datfiles.lmp</c>) and the unpacked tree: the same layout,
-    ///     its maps numbered because its data names none, its FormIDs DGEO's.
+    ///     its maps named from the list its i.class stores (<see cref="DawnstarRetailNames" />), its FormIDs DGEO's.
     /// </summary>
     [Fact]
-    public async Task Dawnstar_ListsTheSameLayout_Numbered()
+    public async Task Dawnstar_ListsTheSameLayout_Named()
     {
         foreach (var root in DawnstarRoots())
         {
@@ -130,14 +132,11 @@ public sealed class TravelsWorldRetailTests
             Assert.Equal(WorldCapabilities.Map2D, Entry(catalog, Layout).Capabilities);
             Assert.All(catalog.GetChildren(Layout), static entry =>
                 Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, entry.Capabilities));
+            Assert.Equal<string>(DawnstarRetailNames.Names, catalog.GetChildren(Layout).Select(static entry => entry.Label));
             Assert.Equal(
-                ["Dungeon 1 (hub)", .. Enumerable.Range(2, 36)
-                    .Select(static id => "Dungeon " + id.ToString(CultureInfo.InvariantCulture))],
-                catalog.GetChildren(Layout).Select(static entry => entry.Label));
-            Assert.Equal(
-                "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, no names in " +
-                "the data (the game's names are compiled into the MIDlet), floor plans, monsters, chests and people " +
-                "generated from the game's rules", Entry(catalog, Layout).Detail);
+                "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, names from " +
+                "i.class (compiled into the MIDlet), floor plans, monsters, chests and people generated from the game's " +
+                "rules", Entry(catalog, Layout).Detail);
             foreach (var (id, detail) in StormholdDetails)
             {
                 Assert.Equal(detail.Replace("SGEO 0x40", "DGEO 0x44", StringComparison.Ordinal),
@@ -276,6 +275,40 @@ public sealed class TravelsWorldRetailTests
     }
 
     /// <summary>
+    ///     The labels and FormIDs are the records': Dawnstar's record source over the same JAR builds 37 DGEO records
+    ///     whose full names are the measured names (<see cref="DawnstarRetailNames" />) and the labels, and whose
+    ///     FormIDs the details carry.
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_AgreesWithItsRecords()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var jar = RealAssetPaths.Travels.DawnstarJar();
+        Assert.SkipWhen(jar is null, RealAssetPaths.SkipMessage("TES Travels: Dawnstar"));
+        var records = new RecordCollection();
+        using (var files = GameFileSystem.OpenArchive(jar))
+        {
+            DawnstarRecordSource.Populate(files, records, TestContext.Current.CancellationToken);
+        }
+
+        await using var source = TravelsWorldDocumentSource.OpenDawnstar(jar, 0);
+        var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
+        var dungeons = records.GenericRecords.Where(static candidate =>
+            candidate.RecordType == DawnstarRecordSource.DungeonRecordType).ToList();
+        Assert.Equal(37, dungeons.Count);
+        for (var id = 1; id <= 37; id++)
+        {
+            var formId = TravelsWorldGame.Dawnstar.DungeonFormId(id);
+            var dungeon = Assert.Single(dungeons, candidate => candidate.FormId == formId);
+            var entry = Entry(catalog, MapId(id));
+            Assert.Equal(DawnstarRetailNames.Names[id - 1], dungeon.FullName);
+            Assert.Equal(dungeon.FullName, entry.Label);
+            Assert.EndsWith(string.Create(CultureInfo.InvariantCulture, $", DGEO 0x{formId:X8}"), entry.Detail,
+                StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     The inspection of map 2, North Slope, from the census: its name lines, its slot, its sealed west edge (map
     ///     30, Charnel House, which no doorway opens) and its record.
     /// </summary>
@@ -303,6 +336,36 @@ public sealed class TravelsWorldRetailTests
             details.Properties);
         Assert.Contains(Property("Onward doorway", "east edge (code 2), to 3 (The Digs)"), details.Properties);
         Assert.Contains(Property("Record", "SGEO 0x40080001"), details.Properties);
+    }
+
+    /// <summary>
+    ///     The inspection of Dawnstar's map 2, North Creek: its name and the class it comes from, its sealed west edge (map
+    ///     30, Glacier Run 2: geomin.dat is Stormhold's, whose test pins the same edge), its onward doorway to map 3 by
+    ///     name, and its record.
+    /// </summary>
+    [Fact]
+    public async Task Inspection_DescribesNorthCreek()
+    {
+        await using var source = OpenDawnstarJar();
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(MapId(2), out var entry));
+        var map = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(map);
+        Assert.NotNull(map.Describe);
+        var elements = map.ResolveElements();
+        Assert.NotNull(elements);
+        Assert.True(elements.TryGetTarget((1UL << 56) | 2, out var target));
+
+        var details = map.Describe(target);
+
+        Assert.Equal("North Creek", details.DisplayName);
+        Assert.Contains(Property("Name", "North Creek (i.class: name 2 of the 37 compiled into the MIDlet)"),
+            details.Properties);
+        Assert.Contains(Property("Beyond the west edge", "30 (Glacier Run 2), neither map opens the shared edge"),
+            details.Properties);
+        Assert.Contains(Property("Onward doorway", "east edge (code 2), to 3 (North Creek 2)"), details.Properties);
+        Assert.Contains(Property("Record", "DGEO 0x44080001"), details.Properties);
     }
 
     /// <summary>
@@ -381,6 +444,14 @@ public sealed class TravelsWorldRetailTests
         var jar = RealAssetPaths.Travels.StormholdJar();
         Assert.SkipWhen(jar is null, RealAssetPaths.SkipMessage("TES Travels: Stormhold"));
         return TravelsWorldDocumentSource.OpenStormhold(jar, 0);
+    }
+
+    private static TravelsWorldDocumentSource OpenDawnstarJar()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var jar = RealAssetPaths.Travels.DawnstarJar();
+        Assert.SkipWhen(jar is null, RealAssetPaths.SkipMessage("TES Travels: Dawnstar"));
+        return TravelsWorldDocumentSource.OpenDawnstar(jar, 0);
     }
 
     private static string MapId(int id)

@@ -141,7 +141,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
             var (built, pictures) = await Task.Run(() =>
             {
-                var data = TravelsWorldInstall.Read(Game, Root);
+                var data = TravelsWorldInstall.Read(Game, Root, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 TravelsViewPictures? read = null;
                 string? refusal = null;

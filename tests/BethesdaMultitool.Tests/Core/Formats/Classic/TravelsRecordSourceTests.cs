@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Core.Formats.Travels.JavaClass;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Classic;
@@ -39,6 +40,10 @@ public sealed class TravelsRecordSourceTests : IDisposable
         "Axe", "Alteration", "Blunt Weapon", "Conjuration", "Destruction", "Heavy Armor", "Illusion",
         "Light Armor", "Long Blade", "Perception", "Restoration", "Security", "Short Blade", "Speechcraft"
     ];
+
+    /// <summary>The 37 names of the synthetic class literal: "Hub Hall", then "Room 2" to "Room 37".</summary>
+    private static readonly string[] Names37 =
+        ["Hub Hall", .. Enumerable.Range(2, 36).Select(static id => "Room " + id.ToString(CultureInfo.InvariantCulture))];
 
     private readonly string _root = Path.Combine(
         Path.GetTempPath(), "travels-records-" + Guid.NewGuid().ToString("N"));
@@ -194,6 +199,33 @@ public sealed class TravelsRecordSourceTests : IDisposable
         Assert.Equal(37, records.Count(r => r.RecordType == DawnstarRecordSource.DungeonRecordType));
 
         Assert.Equal(0x4500_0000u, Single(records, DawnstarRecordSource.StringRecordType, "NPCSTR_G0_L00").FormId);
+    }
+
+    [Fact]
+    public void ADawnstarInstallNamesItsDungeonsFromItsClassLiteral()
+    {
+        var install = Path.Combine(_root, "named");
+        Directory.CreateDirectory(install);
+
+        var members = SharedTables().ToList();
+        members.Add(("helptext.dat", HelpText()));
+        File.WriteAllBytes(Path.Combine(install, "datfiles.lmp"), Lump(members));
+        File.WriteAllBytes(Path.Combine(install, "npcstrings.dat"), NpcStrings());
+
+        // The one class whose initializer stores a 37-entry list in its own String[] field (class zz, field q).
+        File.WriteAllBytes(Path.Combine(install, "zz.class"), JavaClassBytes.StringArrayClass("zz", "q", Names37));
+
+        var records = Populate(install, DawnstarRecordSource.Populate);
+
+        // The class adds names, not records: the census is the lump's.
+        Assert.Equal(75, records.Count);
+        var hub = Single(records, DawnstarRecordSource.DungeonRecordType, "DUNGEON01_Hub_Hall");
+        Assert.Equal(0x4408_0000u, hub.FormId);
+        Assert.Equal("Hub Hall", hub.FullName);
+        Assert.Equal("Hub Hall", hub.Fields["Name"]);
+        Assert.Equal("zz.class", hub.Fields["NameSource"]);
+        Assert.DoesNotContain("NameLine1", hub.Fields.Keys, StringComparer.Ordinal);
+        Assert.Equal(0x4408_0024u, Single(records, DawnstarRecordSource.DungeonRecordType, "DUNGEON37_Room_37").FormId);
     }
 
     [Fact]

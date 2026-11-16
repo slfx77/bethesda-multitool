@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Games;
 
@@ -12,12 +13,13 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// </summary>
 internal sealed class TravelsWorldGame
 {
-    private TravelsWorldGame(BethesdaGame game, string title, string? lumpName, byte firstDomain,
-        string dungeonRecordType, TravelsGeneratorProfile generator)
+    private TravelsWorldGame(BethesdaGame game, string title, string? lumpName, TravelsMapNameSource mapNameSource,
+        byte firstDomain, string dungeonRecordType, TravelsGeneratorProfile generator)
     {
         Game = game;
         Title = title;
         LumpName = lumpName;
+        MapNameSource = mapNameSource;
         FirstDomain = firstDomain;
         DungeonRecordType = dungeonRecordType;
         Generator = generator;
@@ -29,16 +31,17 @@ internal sealed class TravelsWorldGame
     ///     <c>javap</c>).
     /// </summary>
     public static TravelsWorldGame Stormhold { get; } = new(BethesdaGame.Stormhold, "Stormhold", null,
-        StormholdRecordSource.FirstDomain, StormholdRecordSource.DungeonRecordType, TravelsGeneratorProfile.Stormhold);
+        StormholdRecordSource.MapNameSource, StormholdRecordSource.FirstDomain, StormholdRecordSource.DungeonRecordType,
+        TravelsGeneratorProfile.Stormhold);
 
     /// <summary>
-    ///     Dawnstar (2004): the tables in <c>datfiles.lmp</c>, no map names in any data file (the game's names are
-    ///     string literals in <c>i.class</c>), <c>DGEO</c> records, a dungeon generated from java.util.Random seeded
-    ///     with its id times 8,000 (<c>c.class</c>).
+    ///     Dawnstar (2004): the tables in <c>datfiles.lmp</c>, no map names in any data file (the game's 37 names are
+    ///     the string list a class initializer stores, <c>i.class</c>, read from the class file as data), <c>DGEO</c>
+    ///     records, a dungeon generated from java.util.Random seeded with its id times 8,000 (<c>c.class</c>).
     /// </summary>
     public static TravelsWorldGame Dawnstar { get; } = new(BethesdaGame.Dawnstar, "Dawnstar",
-        DawnstarRecordSource.TableLumpName, DawnstarRecordSource.FirstDomain, DawnstarRecordSource.DungeonRecordType,
-        TravelsGeneratorProfile.Dawnstar);
+        DawnstarRecordSource.TableLumpName, DawnstarRecordSource.MapNameSource, DawnstarRecordSource.FirstDomain,
+        DawnstarRecordSource.DungeonRecordType, TravelsGeneratorProfile.Dawnstar);
 
     /// <summary>The game.</summary>
     public BethesdaGame Game { get; }
@@ -48,6 +51,9 @@ internal sealed class TravelsWorldGame
 
     /// <summary>The lump holding the tables (<c>datfiles.lmp</c>), or null when they are loose.</summary>
     public string? LumpName { get; }
+
+    /// <summary>Where the game's map names are when it ships no <c>dungnamesin.dat</c>.</summary>
+    public TravelsMapNameSource MapNameSource { get; }
 
     /// <summary>The game's first record domain, which holds its dungeon records.</summary>
     public byte FirstDomain { get; }

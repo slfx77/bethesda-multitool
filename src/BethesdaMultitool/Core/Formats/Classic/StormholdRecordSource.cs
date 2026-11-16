@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
@@ -33,6 +34,9 @@ internal static class StormholdRecordSource
 
     /// <summary>Letter every Stormhold record signature starts with.</summary>
     public const string SignaturePrefix = "S";
+
+    /// <summary>Stormhold names its maps in <c>dungnamesin.dat</c> only.</summary>
+    public const TravelsMapNameSource MapNameSource = TravelsMapNameSource.NameTable;
 
     /// <summary>Signature for a <c>charin.dat</c> class row.</summary>
     public const string ClassRecordType = SignaturePrefix + TravelsRecordSynthesizer.ClassCode;
@@ -73,6 +77,7 @@ internal static class StormholdRecordSource
         cancellationToken.ThrowIfCancellationRequested();
 
         // No lump: every table is a loose JAR entry.
-        TravelsRecordSynthesizer.Populate(install, records, SignaturePrefix, FirstDomain, null, cancellationToken);
+        TravelsRecordSynthesizer.Populate(install, records, SignaturePrefix, FirstDomain, null, MapNameSource,
+            cancellationToken);
     }
 }

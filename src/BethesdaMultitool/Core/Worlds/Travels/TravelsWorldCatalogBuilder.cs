@@ -32,10 +32,11 @@ internal sealed record TravelsWorldCatalogResult(
 ///     </para>
 ///     <para>
 ///         <b>Labels.</b> Stormhold's are the game's own, the two display lines of <c>dungnamesin.dat</c> joined with a
-///         space as the <c>SGEO</c> records join them ("Dungeon Camp", "North Slope", "Varus' Victory"). Dawnstar ships
-///         no name table, so its maps are "Dungeon 1 (hub)" and "Dungeon 2" to "Dungeon 37", the numbering of its
-///         <c>DGEO</c> records; the names it shows in play are string literals compiled into the MIDlet and are not
-///         read.
+///         space as the <c>SGEO</c> records join them ("Dungeon Camp", "North Slope", "Varus' Victory"). Dawnstar's are
+///         the game's own too, the one string per map of the list its <c>i.class</c> stores, shown as stored ("Dawnstar",
+///         "North Creek", "North Creek 2"), as its <c>DGEO</c> records name them. A map with no name is "Dungeon N", the
+///         hub "Dungeon 1 (hub)": an empty pair or entry, or a Dawnstar install whose classes hold no single list of 37
+///         names (the layout's detail says why).
 ///     </para>
 ///     <para>
 ///         <b>Entries.</b> The layout: kind Other, its detail counting the maps, links, passages and slots, saying
@@ -108,8 +109,8 @@ internal static class TravelsWorldCatalogBuilder
     }
 
     /// <summary>
-    ///     A map's display label: its <c>dungnamesin.dat</c> lines joined with a space when the install names it, else
-    ///     <c>Dungeon N</c> (the hub <c>Dungeon 1 (hub)</c>).
+    ///     A map's display label: its name (the <c>dungnamesin.dat</c> lines joined with a space, or Dawnstar's one
+    ///     string) when the install names it, else <c>Dungeon N</c> (the hub <c>Dungeon 1 (hub)</c>).
     /// </summary>
     /// <param name="data">The install's map tables.</param>
     /// <param name="mapId">The 1-based map id.</param>
@@ -127,7 +128,7 @@ internal static class TravelsWorldCatalogBuilder
     }
 
     /// <summary>
-    ///     A map's name from <c>dungnamesin.dat</c>, its two lines joined with a space, or null when there is none.
+    ///     A map's name, its non-empty lines joined with a space, or null when there is none.
     /// </summary>
     /// <param name="data">The install's map tables.</param>
     /// <param name="mapId">The 1-based map id.</param>
@@ -201,7 +202,8 @@ internal static class TravelsWorldCatalogBuilder
     /// <summary>
     ///     The layout's detail: <c>geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11
     ///     slots, names from dungnamesin.dat, floor plans, monsters, chests and people generated from the game's
-    ///     rules</c> on retail Stormhold. A layout that does not place opens no map and says nothing of floor plans.
+    ///     rules</c> on retail Stormhold, the same with <c>names from i.class (compiled into the MIDlet)</c> on
+    ///     retail Dawnstar. A layout that does not place opens no map and says nothing of floor plans.
     /// </summary>
     private static string LayoutDetail(TravelsWorldData data, TravelsDungeonLayout layout)
     {
@@ -221,15 +223,31 @@ internal static class TravelsWorldCatalogBuilder
             parts.Add(string.Create(culture, $"{columns} x {rows} slots"));
         }
 
-        parts.Add(data.Names is null
-            ? "no names in the data (the game's names are compiled into the MIDlet)"
-            : "names from " + TravelsRecordSynthesizer.DungeonNameFile);
+        parts.Add(NamesPart(data));
         if (layout.IsPlaced)
         {
             parts.Add(data.ObjectTables is { IsRead: true } ? ObjectsDetail : FloorPlansDetail);
         }
 
         return string.Join(", ", parts);
+    }
+
+    /// <summary>Where the layout's names come from, or why there are none.</summary>
+    private static string NamesPart(TravelsWorldData data)
+    {
+        if (data.Names is { ClassPath: { } classPath })
+        {
+            return "names from " + classPath + " (compiled into the MIDlet)";
+        }
+
+        if (data.Names is not null)
+        {
+            return "names from " + TravelsRecordSynthesizer.DungeonNameFile;
+        }
+
+        return data.NamesRefusal is { } refusal
+            ? "no map names read (" + refusal + ")"
+            : "no names in the data (the game's names are compiled into the MIDlet)";
     }
 
     /// <summary>

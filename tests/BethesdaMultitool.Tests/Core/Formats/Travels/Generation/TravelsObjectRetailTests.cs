@@ -325,7 +325,8 @@ public sealed class TravelsObjectRetailTests
         var jar = dawnstar ? RealAssetPaths.Travels.DawnstarJar() : RealAssetPaths.Travels.StormholdJar();
         Assert.SkipWhen(jar is null,
             RealAssetPaths.SkipMessage(dawnstar ? "TES Travels: Dawnstar" : "TES Travels: Stormhold"));
-        var data = TravelsWorldInstall.Read(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, jar);
+        var data = TravelsWorldInstall.Read(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, jar,
+            TestContext.Current.CancellationToken);
         Assert.Null(data.Refusal);
         Assert.NotNull(data.ObjectTables);
         Assert.True(data.ObjectTables.IsRead, data.ObjectTables.Refusal);

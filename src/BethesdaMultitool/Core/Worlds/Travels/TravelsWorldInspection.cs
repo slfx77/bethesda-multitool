@@ -577,18 +577,29 @@ internal static class TravelsWorldInspection
         return link?.Kind ?? TravelsLinkKind.NoDoorway;
     }
 
-    /// <summary>A map's name, or why it has none.</summary>
+    /// <summary>A map's name and where it comes from, or why it has none.</summary>
     private static string NameText(TravelsWorldData data, int mapId)
     {
-        if (TravelsWorldCatalogBuilder.Name(data, mapId) is { } name &&
-            data.Names?.Names.FirstOrDefault(candidate => candidate.Id == mapId) is { } lines)
+        var table = data.Names;
+        if (table is null)
         {
-            return name + " (" + TravelsRecordSynthesizer.DungeonNameFile + " lines \"" + lines.FirstLine +
-                   "\" and \"" + lines.SecondLine + "\")";
+            return data.NamesRefusal is { } refusal
+                ? "none read, the map keeps its number: " + refusal
+                : "none in the data: " + data.Game.Title + "'s map names are compiled into the MIDlet and are not read";
         }
 
-        return data.Names is null
-            ? "none in the data: " + data.Game.Title + "'s map names are compiled into the MIDlet and are not read"
+        if (TravelsWorldCatalogBuilder.Name(data, mapId) is { } name &&
+            table.Names.FirstOrDefault(candidate => candidate.Id == mapId) is { } lines)
+        {
+            return table.ClassPath is { } classPath
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"{name} ({classPath}: name {mapId} of the {table.Names.Length} compiled into the MIDlet)")
+                : name + " (" + TravelsRecordSynthesizer.DungeonNameFile + " lines \"" + lines.FirstLine +
+                  "\" and \"" + lines.SecondLine + "\")";
+        }
+
+        return table.ClassPath is { } emptyFrom
+            ? "none: " + emptyFrom + "'s name for it is empty"
             : "none: " + TravelsRecordSynthesizer.DungeonNameFile + "'s lines for it are empty";
     }
 

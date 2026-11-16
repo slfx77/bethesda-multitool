@@ -227,7 +227,7 @@ public sealed class TravelsViewRetailTests
         var view = View(dawnstar);
         var pictures = TravelsPictureStore.Read(view, jar);
         var world = World(dawnstar);
-        var data = TravelsWorldInstall.Read(world, jar);
+        var data = TravelsWorldInstall.Read(world, jar, TestContext.Current.CancellationToken);
         Assert.NotNull(data.Graph);
         var interiors = TravelsWorldInteriors.Build(world, data.Graph, TestContext.Current.CancellationToken);
         Assert.Equal(37, interiors.GeneratedCount);
@@ -455,7 +455,7 @@ public sealed class TravelsViewRetailTests
     private static TravelsCellSampler Sampler(bool dawnstar, string jar)
     {
         var world = World(dawnstar);
-        var data = TravelsWorldInstall.Read(world, jar);
+        var data = TravelsWorldInstall.Read(world, jar, TestContext.Current.CancellationToken);
         Assert.NotNull(data.Graph);
         var interiors = TravelsWorldInteriors.Build(world, data.Graph, TestContext.Current.CancellationToken);
         Assert.Equal(37, interiors.GeneratedCount);
