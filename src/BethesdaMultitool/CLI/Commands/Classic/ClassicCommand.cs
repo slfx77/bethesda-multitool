@@ -20,6 +20,7 @@ using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
 
@@ -968,11 +969,7 @@ public static class ClassicCommand
         // BLOCKS.BSA in ARENA2, so one library serves every placement in the block — opened ONCE,
         // since a block repeats the same corridor piece dozens of times.
         var dataRoot = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        DaggerfallMeshLibrary? meshes = null;
-        if (File.Exists(Path.Combine(dataRoot, DaggerfallArch3DFile.FileName)))
-        {
-            meshes = DaggerfallMeshLibrary.Open(dataRoot);
-        }
+        var meshes = DaggerfallMeshLibrary.TryOpen(dataRoot);
 
         switch (blocks.TypeAt(index))
         {
@@ -1213,8 +1210,21 @@ public static class ClassicCommand
             }
         }
 
+        // The Daggerfall 1.0 CD keeps ARCH3D.BSA only inside ARENA2\PACKED.DAT: the path where the loose file would
+        // sit, which DaggerfallArch3DFile.OpenAt serves out of the container in memory.
+        foreach (var directory in new[] { input, Path.Combine(input, "ARENA2") })
+        {
+            if (Directory.Exists(directory)
+                && ClassicPackedArchive.Find(directory, DaggerfallArch3DFile.FileName) is not null)
+            {
+                return Path.Combine(directory, DaggerfallArch3DFile.FileName);
+            }
+        }
+
         throw new FileNotFoundException(
-            $"No mesh archive under '{input}': looked for {DaggerfallArch3DFile.FileName} and {string.Join("/", BattlespireMeshArchives)} (also under ARENA2 and GAMEDATA).",
+            $"No mesh archive under '{input}': looked for {DaggerfallArch3DFile.FileName} and " +
+            $"{string.Join("/", BattlespireMeshArchives)} (also under ARENA2 and GAMEDATA), or a PACKED.DAT holding " +
+            "ARCH3D.BSA.",
             input);
     }
 
@@ -1801,7 +1811,7 @@ public static class ClassicCommand
                     $"'{entry}' is not an object id; {DaggerfallArch3DFile.FileName} records are numbered.");
         }
 
-        var archive = DaggerfallArch3DFile.Open(path);
+        var archive = DaggerfallArch3DFile.OpenAt(path);
         AnsiConsole.MarkupLine("[bold cyan]{0}[/] — [grey]{1} records, {2} distinct ids[/]",
             Markup.Escape(Path.GetFileName(path)), archive.Count, archive.DistinctIdCount);
 
@@ -2182,7 +2192,7 @@ public static class ClassicCommand
                 $"Pass --entry <object id>; {DaggerfallArch3DFile.FileName} records are numbered.");
         }
 
-        var archive = DaggerfallArch3DFile.Open(path);
+        var archive = DaggerfallArch3DFile.OpenAt(path);
         var index = archive.IndexOf(objectId);
         if (index < 0)
         {

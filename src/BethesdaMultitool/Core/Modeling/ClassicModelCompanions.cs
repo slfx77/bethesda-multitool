@@ -58,7 +58,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             <c>R/ARCH3D.BSA</c>, then of <c>R/ARENA2/ARCH3D.BSA</c>, then a loose record in R (BMT's <c>archive extract</c>
 ///             writes ARCH3D records named by id). The archive lists its first record of an id under the bare id, the
 ///             record the game's lookup takes, and a later repeat as <c>id~k</c>. No reader asked for a digits-only name
-///             before.</item>
+///             before. An object id also resolves in the ARCH3D.BSA a directory's PACKED.DAT holds when no loose one
+///             exists (the 1.0 CD, <see cref="ClassicPackedArchive" />), opened in memory once.</item>
 ///         <item><c>*.RDB</c> (slice S3) and <c>*.RMB</c> (slice S4, the RMB exterior scene's location composition): an
 ///             entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose file in R. Before S4 an
 ///             <c>*.RMB</c> name took the last rule (R alone), which no reader asked for.</item>
@@ -95,8 +96,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         it is mounted when the source opens (a file no archive reader opens is refused there), each loose location is
 ///         the image's folder of that name (the root itself, <c>ARENA2</c>, <c>3dart</c>, <c>maps</c> or <c>fxart</c>; an
 ///         image has no parent folder, so the two parent locations hold nothing), and each archive location is the archive
-///         of that name in its folder, read out of the image whole and opened in memory. Only the Arena BSA's family opens
-///         that way today (GLOBAL.BSA, within <see cref="ImageDataRoot.ArchiveAllowanceBytes" />), so an image that holds
+///         of that name in its folder, read out of the image whole and opened in memory. Only the Arena GLOBAL.BSA is
+///         admitted that way today (within <see cref="ImageDataRoot.ArchiveAllowanceBytes" />; the XnGine family opens
+///         from memory too, but these companions do not admit it inside an image), so an image that holds
 ///         an archive at any other archive location (BSI.BSA, 3D.BSA, 3D.BS6, ARCH3D.BSA or BLOCKS.BSA, at the root or in
 ///         <c>GAMEDATA</c> or <c>ARENA2</c>), or a GLOBAL.BSA above that bound, is refused with
 ///         <see cref="NotSupportedException" /> when the source opens: the directory it unpacks to would serve that
@@ -111,7 +113,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <see cref="MaximumCompanionBytes" /> (the model workflow's 64 MiB companion allowance by default; the largest
 ///         measured companion is a 1,097,216-byte Redguard TEXTURE file, and the most one retail mesh loads is 2,502,121
 ///         bytes, slice-7 receipt <c>measure_slice7_textures.json</c>). <c>BSI.BSA</c>, <c>3D.BSA</c> and <c>3D.BS6</c> are
-///         each opened once, on first use, and released with this source; so are ARCH3D.BSA and BLOCKS.BSA.
+///         each opened once, on first use, and released with this source; so are ARCH3D.BSA and BLOCKS.BSA, and the
+///         ARCH3D.BSA a directory's PACKED.DAT holds when no loose one exists (the 1.0 CD), opened in memory once.
 ///     </para>
 ///     <para>
 ///         Container facts (<see cref="IClassicContainerFactsSource" />, since slice S3): an ARCH3D.BSA entry answers its
@@ -200,9 +203,9 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
     /// <summary>
     ///     Each archive location of an image root (see the type remarks): its folder in the image (the empty string is the
-    ///     image's root), the archive's name, and whether the archive's family opens from memory, which only the Arena
-    ///     BSA's does today. An image that holds an archive at a location whose family does not is refused when the source
-    ///     opens.
+    ///     image's root), the archive's name, and whether the companions open the archive from memory (only the Arena
+    ///     GLOBAL.BSA today; the XnGine family opens from memory but is not admitted here). An image that holds an
+    ///     archive at a location not admitted is refused when the source opens.
     /// </summary>
     private static readonly (string Location, string Folder, string Archive, bool OpensInMemory)[] ImageArchiveLocations =
     [
@@ -221,6 +224,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
     private readonly ConcurrentDictionary<string, Lazy<ArchiveIndex>> _archives = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<ArchiveFileSystem?>> _factSystems = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _packedContainers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _issued = new(StringComparer.Ordinal);
     private readonly bool[] _imageRoots;
@@ -323,7 +327,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
     /// <summary>
     ///     Refuses an image root that holds an archive at an archive location which an image cannot serve (see the type
-    ///     remarks): one whose family does not open from memory, or a GLOBAL.BSA above
+    ///     remarks): one these companions do not open from inside an image, or a GLOBAL.BSA above
     ///     <see cref="ImageDataRoot.ArchiveAllowanceBytes" />. The directory the image unpacks to would serve either, so
     ///     the image is refused where it is named instead of holding nothing there.
     /// </summary>
@@ -344,9 +348,10 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
             var path = VfsPath.Normalize(stored.FullPath);
             if (!opensInMemory)
             {
-                throw new NotSupportedException("The data root " + image + " holds " + path + ", an archive whose " +
-                                                "family does not open from inside an image (only an Arena GLOBAL.BSA " +
-                                                "does); pass the directory the image unpacks to as the data root.");
+                throw new NotSupportedException("The data root " + image + " holds " + path + ", an archive these " +
+                                                "companions do not open from inside an image (only an Arena " +
+                                                "GLOBAL.BSA is); pass the directory the image unpacks to as the data " +
+                                                "root.");
             }
 
             if (stored.Size > ImageDataRoot.ArchiveAllowanceBytes)
@@ -529,8 +534,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
         if (_imageRoots[root])
         {
-            // An image root holds no ARCH3D.BSA: its family does not open from memory, so an image holding one was
-            // refused when the source opened (see the type remarks).
+            // An image root holds no ARCH3D.BSA: an image root does not serve that archive (ImageArchiveLocations), so
+            // an image holding one was refused when the source opened (see the type remarks).
             return null;
         }
 
@@ -541,8 +546,9 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
             return null;
         }
 
-        var system = _factSystems.GetOrAdd(found[0].Container, static path => new Lazy<ArchiveFileSystem?>(
-            () => OpenFactSystem(path), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        var system = _factSystems.GetOrAdd(found[0].Container, path => new Lazy<ArchiveFileSystem?>(
+            () => _packedContainers.ContainsKey(path) ? BorrowFactSystem(path) : OpenFactSystem(path),
+            LazyThreadSafetyMode.ExecutionAndPublication)).Value;
         return system is null ? null : ClassicContainerFacts.TryDescribe(system, entry.FullPath);
     }
 
@@ -651,6 +657,14 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         {
             return null;
         }
+    }
+
+    /// <summary>A file system over a packed archive this source already holds in memory (no second decode).</summary>
+    private ArchiveFileSystem? BorrowFactSystem(string container)
+    {
+        return _archives.TryGetValue(container, out var held) && held.Value.Reader is { } reader
+            ? ArchiveFileSystem.Borrow(reader, container)
+            : null;
     }
 
     /// <summary>Whether an upper-case name is <paramref name="prefix" /> followed by three digits.</summary>
@@ -853,7 +867,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                 : null;
         if (direct is null)
         {
-            return [];
+            return PackedArchiveEntries(directory, archiveName, matches);
         }
 
         var index = _archives.GetOrAdd(direct, static path => new Lazy<ArchiveIndex>(() => ArchiveIndex.Open(path),
@@ -861,6 +875,28 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         return index.Entries.Where(entry => matches is null || matches(entry.Name))
             .Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
             direct + "|" + entry.Name, direct, entry));
+    }
+
+    /// <summary>
+    ///     The entries of an archive the directory's install ships only packed (<see cref="ClassicPackedArchive" />:
+    ///     the 1.0 CD's ARCH3D.BSA inside PACKED.DAT), opened in memory once, on first use, and released with this
+    ///     source; none when no profile packs the name, a loose copy exists, or the container holds none.
+    /// </summary>
+    private IEnumerable<Companion> PackedArchiveEntries(string directory, string archiveName,
+        Func<string, bool>? matches)
+    {
+        if (ClassicPackedArchive.Find(directory, archiveName) is not { } source)
+        {
+            return [];
+        }
+
+        var container = source.Label;
+        _packedContainers.TryAdd(container, 0);
+        var index = _archives.GetOrAdd(container, _ => new Lazy<ArchiveIndex>(() => ArchiveIndex.OpenPacked(source),
+            LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        return index.Entries.Where(entry => matches is null || matches(entry.Name))
+            .Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
+            container + "|" + entry.Name, container, entry));
     }
 
     /// <summary>Filters live directory names before constructing full paths, keeping the filesystem's enumeration order.</summary>
@@ -945,6 +981,38 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         }
 
         /// <summary>
+        ///     The index of an archive a directory's install ships only packed (<see cref="ClassicPackedArchive" />),
+        ///     opened in memory; one whose container no reader opens, holds no such entry, or does not decode holds
+        ///     none, as an unreadable archive on disk holds none.
+        /// </summary>
+        public static ArchiveIndex OpenPacked(ClassicPackedSource source)
+        {
+            // The index takes the reader over once it is built; until then this method owns it, and the finally
+            // disposes it on every other path (an expected failure gives an empty index, any other is rethrown).
+            ArchiveHandle? reader = null;
+            try
+            {
+                reader = ClassicPackedArchive.TryOpen(source);
+                if (reader is null)
+                {
+                    return new ArchiveIndex(null, []);
+                }
+
+                var index = new ArchiveIndex(reader, reader.ListFiles());
+                reader = null;
+                return index;
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException)
+            {
+                return new ArchiveIndex(null, []);
+            }
+            finally
+            {
+                reader?.Dispose();
+            }
+        }
+
+        /// <summary>
         ///     Mounts a data root that is a file, a disc image (see the type remarks), by whichever archive reader opens it.
         ///     Unlike an archive a location names, an image root that does not open is refused, since the caller named it
         ///     as the data root.
@@ -978,9 +1046,9 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         /// <summary>
         ///     The index of an archive this image holds, read out of it whole and opened in memory
         ///     (<see cref="ImageDataRoot.OpenArchive" />); one whose bytes no family claims holds none, as an unreadable
-        ///     archive on disk holds none. An archive the image cannot serve (a family that does not open from memory, or
-        ///     one above the bound) never reaches here: <see cref="RefuseUnopenableImageArchives" /> refused its image
-        ///     when the source opened.
+        ///     archive on disk holds none. An archive the image cannot serve (one these companions do not open from
+        ///     inside an image, or one above the bound) never reaches here:
+        ///     <see cref="RefuseUnopenableImageArchives" /> refused its image when the source opened.
         /// </summary>
         public ArchiveIndex OpenNested(ArchiveEntry entry)
         {

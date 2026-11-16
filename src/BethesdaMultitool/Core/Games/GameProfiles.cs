@@ -416,13 +416,19 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
-                // Root = DF\DAGGER (holds FALL.EXE + ARENA2). The DFCD tree is a duplicate CD mirror a
-                // scanner should treat as the same content, not new data. DAGGER.SND is a number-record
-                // XnGine BSA despite its extension; TEXTURE.nnn / SKYnn.DAT are files with internal
-                // structure, not archives.
-                InstallMarkers = [@"ARENA2\ARCH3D.BSA", @"ARENA2\MAPS.BSA"],
+                // Root = DF\DAGGER (holds FALL.EXE + ARENA2), or the 1.0 CD's DAGGER, whose ARENA2 holds ARCH3D.BSA and
+                // DAGGER.SND only imploded inside PACKED.DAT (Steam's DF\DFCD\DAGGER is that disc and is an install
+                // too). DAGGER.SND is a number-record XnGine BSA despite its extension; TEXTURE.nnn / SKYnn.DAT are
+                // files with internal structure, not archives. A loose ARCH3D.BSA or DAGGER.SND always wins over
+                // PACKED.DAT (the 1997 re-press ships both).
+                InstallMarkers = [@"ARENA2\ARCH3D.BSA|ARENA2\PACKED.DAT", @"ARENA2\MAPS.BSA"],
                 ClassicLooseRoot = "ARENA2",
                 ClassicArchiveGlobs = [@"ARENA2\*.BSA", @"ARENA2\DAGGER.SND"],
+                ClassicPackedFiles =
+                [
+                    new ClassicPackedFile(@"ARENA2\PACKED.DAT", "ARENA2/ARCH3D.BSA"),
+                    new ClassicPackedFile(@"ARENA2\PACKED.DAT", "ARENA2/DAGGER.SND")
+                ],
                 Units = ClassicViewerUnits(
                     "Native unit: about 0.025 m per world unit, ARCH3D points at 1/256 world unit " +
                     "(design section 4.1 row, cut 1c; RE-2).")
@@ -469,11 +475,17 @@ public static class GameProfiles
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
                 WorldDimensions = WorldDimensions.TwoDimensional,
-                // MASTER.DAT + CRITTER.DAT also exist in Fallout 2, so the third marker entry pins the
-                // FO1 executable/config (Steam ships FALLOUTW.EXE; classic CDs used FALLOUT.EXE).
-                // ClassicGameLocator probes Fallout 2 first, so its FALLOUT2.EXE install can never
-                // fall through to this profile.
-                InstallMarkers = ["MASTER.DAT", "CRITTER.DAT", "FALLOUTW.EXE|FALLOUT.EXE|fallout.cfg"],
+                // MASTER.DAT + CRITTER.DAT also exist in Fallout 2, so the third marker entry pins a Fallout 1
+                // executable or config: Steam ships FALLOUTW.EXE and fallout.cfg; the original CD stores the
+                // executables uninstalled, renamed PROGRAM\WIN\FALLOUTW.___ and PROGRAM\DOS\FALLOUT.___ (plain PE
+                // and MZ images; nothing reads them). ClassicGameLocator probes Fallout 2 first, so a Fallout 2
+                // install can never fall through to this profile.
+                InstallMarkers =
+                [
+                    "MASTER.DAT",
+                    "CRITTER.DAT",
+                    @"FALLOUTW.EXE|FALLOUT.EXE|fallout.cfg|PROGRAM\WIN\FALLOUTW.___|PROGRAM\DOS\FALLOUT.___"
+                ],
                 // Loose DATA\ overrides the DATs (official 1.x patches + Hi-Res patch ship loose).
                 ClassicLooseRoot = "DATA",
                 ClassicArchiveGlobs = ["CRITTER.DAT", "MASTER.DAT"],
@@ -488,7 +500,8 @@ public static class GameProfiles
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
                 WorldDimensions = WorldDimensions.TwoDimensional,
-                InstallMarkers = ["master.dat", "critter.dat", "FALLOUT2.EXE|fallout2.cfg"],
+                // The 1998 CD stores its executable uninstalled as PROGRAM\WIN\FALLOUT2.___.
+                InstallMarkers = ["master.dat", "critter.dat", @"FALLOUT2.EXE|fallout2.cfg|PROGRAM\WIN\FALLOUT2.___"],
                 // fallout2.cfg precedence: loose data\ (master_patches/critter_patches) shadows the
                 // archives; among archives the Hi-Res f2_res.dat overlays patch*.dat overlays
                 // critter.dat overlays master.dat.

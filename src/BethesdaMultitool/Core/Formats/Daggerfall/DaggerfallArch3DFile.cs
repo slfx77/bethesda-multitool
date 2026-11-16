@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
@@ -70,6 +71,96 @@ internal sealed class DaggerfallArch3DFile
         }
 
         return new DaggerfallArch3DFile(File.ReadAllBytes(path), archive.Entries);
+    }
+
+    /// <summary>
+    ///     The ARCH3D.BSA of a data directory: the loose file, else the one its PACKED.DAT holds (the 1.0 CD,
+    ///     <see cref="ClassicPackedArchive" />), decoded in memory; null when the directory holds neither.
+    /// </summary>
+    /// <param name="directory">The data directory (ARENA2).</param>
+    /// <returns>The archive, or null.</returns>
+    public static DaggerfallArch3DFile? OpenInDirectory(string directory)
+    {
+        return OpenInDirectory(directory, out _);
+    }
+
+    /// <summary>
+    ///     <see cref="OpenInDirectory(string)" />, with what went wrong when the directory's PACKED.DAT was tried and
+    ///     served no ARCH3D.BSA (<see cref="ClassicPackedArchive.Describe" />); null when the loose file or the packed
+    ///     one was read, or neither exists.
+    /// </summary>
+    /// <param name="directory">The data directory (ARENA2).</param>
+    /// <param name="packedFailure">The container and the cause, or null.</param>
+    /// <returns>The archive, or null.</returns>
+    internal static DaggerfallArch3DFile? OpenInDirectory(string directory, out string? packedFailure)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        packedFailure = null;
+        var path = Path.Combine(directory, FileName);
+        if (File.Exists(path))
+        {
+            return Open(path);
+        }
+
+        return ClassicPackedArchive.Find(directory, FileName) is { } source
+            ? OpenPacked(source, out packedFailure)
+            : null;
+    }
+
+    /// <summary>Opens <paramref name="path" />, or, with no file there, its directory's packed ARCH3D.BSA.</summary>
+    /// <param name="path">An ARCH3D.BSA path, loose or where a PACKED.DAT beside it would serve it.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="FileNotFoundException">Neither exists.</exception>
+    public static DaggerfallArch3DFile OpenAt(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (File.Exists(path))
+        {
+            return Open(path);
+        }
+
+        var full = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(full);
+        return string.Equals(Path.GetFileName(full), FileName, StringComparison.OrdinalIgnoreCase)
+               && directory is not null
+               && OpenInDirectory(directory) is { } packed
+            ? packed
+            : throw new FileNotFoundException($"No {FileName} at '{path}', loose or in a PACKED.DAT beside it.", path);
+    }
+
+    /// <summary>
+    ///     The packed ARCH3D.BSA <paramref name="source" /> names, or null when its container holds none.
+    /// </summary>
+    /// <param name="source">The packed source (<see cref="ClassicPackedArchive.Find" />).</param>
+    /// <param name="failure">When null is returned, the container and the cause; else null.</param>
+    /// <returns>The archive, or null.</returns>
+    internal static DaggerfallArch3DFile? OpenPacked(ClassicPackedSource source, out string? failure)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (ClassicPackedArchive.TryRead(source, out var reason) is not { } bytes)
+        {
+            failure = ClassicPackedArchive.Describe(source, reason ?? ClassicPackedArchive.ContainerUnreadReason);
+            return null;
+        }
+
+        failure = null;
+        return FromBytes(bytes, source.Label);
+    }
+
+    /// <summary>An ARCH3D.BSA held in memory: the retail XnGine number-record form only.</summary>
+    /// <param name="bytes">The whole archive.</param>
+    /// <param name="name">What the archive is called in messages.</param>
+    /// <returns>The archive.</returns>
+    /// <exception cref="InvalidDataException">The bytes are not a number-record XnGine BSA.</exception>
+    internal static DaggerfallArch3DFile FromBytes(byte[] bytes, string name)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(name);
+        var archive = XnGineBsaParser.TryParse(bytes, name) ?? throw new InvalidDataException(
+            $"'{name}' is not an XnGine BSA: the trailing directory does not tile it.");
+        return archive.IsNumbered
+            ? new DaggerfallArch3DFile(bytes, archive.Entries)
+            : throw new InvalidDataException($"'{name}' is a name-record BSA; ARCH3D.BSA is number-record.");
     }
 
     /// <summary>The object id at an index.</summary>

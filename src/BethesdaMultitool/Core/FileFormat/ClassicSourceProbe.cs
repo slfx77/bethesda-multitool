@@ -174,6 +174,13 @@ internal static class ClassicSourceProbe
         }
     }
 
+    /// <summary>
+    ///     Whether a root-relative path is one of the game's declared artifacts: a match of an archive glob, or a
+    ///     marker alternative that is no packed container. A container the profile declares in
+    ///     <see cref="GameProfile.ClassicPackedFiles" /> (the Daggerfall 1.0 CD's ARENA2\PACKED.DAT, a marker
+    ///     alternative since the 1.0 CD became an install) is not one: opened by itself it stays the archive it is,
+    ///     as before.
+    /// </summary>
     private static bool IsDeclaredArtifact(GameProfile profile, string relativePath)
     {
         var normalized = relativePath.Replace('/', '\\');
@@ -190,10 +197,25 @@ internal static class ClassicSourceProbe
         {
             foreach (var alternative in marker.Split('|'))
             {
-                if (string.Equals(alternative, normalized, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(alternative, normalized, StringComparison.OrdinalIgnoreCase)
+                    && !IsPackedContainer(profile, alternative))
                 {
                     return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a root-relative path names a container of the profile's packed files.</summary>
+    private static bool IsPackedContainer(GameProfile profile, string relativePath)
+    {
+        foreach (var packed in profile.ClassicPackedFiles)
+        {
+            if (string.Equals(packed.Container, relativePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
             }
         }
 

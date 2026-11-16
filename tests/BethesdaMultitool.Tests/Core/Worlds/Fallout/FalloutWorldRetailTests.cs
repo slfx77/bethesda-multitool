@@ -1,4 +1,6 @@
+using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Fallout;
@@ -212,6 +214,49 @@ public sealed class FalloutWorldRetailTests
         });
         Assert.InRange(rasters.Sum(static raster => (long)raster.Image.Pixels.Length), 1, MapLimits.MaximumRasterBytes);
         Assert.NotNull(map.ResolveInspection());
+    }
+
+    /// <summary>
+    ///     Each original CD is a detected install: Explore's own path opens it as its game (the executable the CD
+    ///     stores uninstalled under PROGRAM is the marker), the world adapter it reaches lists the census the CD tests
+    ///     above pin through <see cref="FalloutWorldSource.Open" />, and the records load as the game's, prototypes
+    ///     included. The CDs' prototype counts are not independently known, so only their presence is pinned. Near
+    ///     miss: today's detection, which opens no session for either CD.
+    /// </summary>
+    /// <param name="game">Fallout 1 or Fallout 2.</param>
+    /// <param name="build">The CD's build folder under Sample.</param>
+    /// <param name="maps">The census's maps (root entries).</param>
+    /// <param name="entries">The census's entries, elevation children included.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout1, Fallout1Cd, 72, 148)]
+    [InlineData(BethesdaGame.Fallout2, Fallout2Cd, 155, 267)]
+    public async Task Cd_ThroughExplore_IsDetectedAndListsTheCensus(BethesdaGame game, string build, int maps,
+        int entries)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.SampleDirectory(build);
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(build));
+        var token = TestContext.Current.CancellationToken;
+        using var session = AssetBrowseSession.TryOpenGameRoot(root);
+        Assert.NotNull(session);
+        Assert.Equal(game, session.Profile?.Game);
+
+        await using (var source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, 1))
+        {
+            Assert.NotNull(source);
+            var catalog = await source.LoadCatalogAsync(token);
+            Assert.Equal(entries, catalog.Entries.Count);
+            Assert.Equal(maps, catalog.Entries.Count(static entry => entry.ParentId is null));
+        }
+
+        var result = await ClassicGameAnalyzer.LoadAsync(root, token);
+        var records = result.Records.GenericRecords;
+        Assert.Equal(game, result.Records.Game);
+        Assert.Contains(records, static record => record.RecordType == FalloutRecordSource.PrototypeRecordType);
+        Assert.Equal(records.Count, records.Select(static record => record.FormId).Distinct().Count());
+        var prototypes = records.Count(static record => record.RecordType == FalloutRecordSource.PrototypeRecordType);
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"measured: {prototypes} FPRO"));
     }
 
     private static void AssertCensus(FalloutWorldMapResult map, int[] categories, int cells)

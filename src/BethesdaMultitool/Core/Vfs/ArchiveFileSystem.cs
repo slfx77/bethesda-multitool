@@ -15,11 +15,15 @@ namespace BethesdaMultitool.Core.Vfs;
 ///         lease, not the shared reader), and lazy (<see cref="CreateLazy" /> — the open is
 ///         deferred to first access so mounting a Data folder stays cheap; a layer whose deferred
 ///         open fails logs once and behaves as empty, mirroring the mount-time corrupt-skip).
+///         Two more serve a reader that is not a file of its own: lazy over a factory (<see cref="CreateLazyFrom" />,
+///         an archive opened in memory, which the layer then owns) and borrowed (<see cref="Borrow" />, a reader
+///         another owner keeps open, which Dispose leaves open).
 ///     </para>
 /// </summary>
 public sealed class ArchiveFileSystem : IGameFileSystem
 {
     private readonly string _archivePath;
+    private readonly Func<ArchiveHandle?>? _open;
     private readonly object _openLock = new();
     private readonly ArchiveHandleRegistry? _registry;
     private volatile bool _disposed;
@@ -57,6 +61,23 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         _registry = registry;
         Label = archivePath;
         // _openAttempted stays false: the open happens on first member access.
+    }
+
+    private ArchiveFileSystem(string label, Func<ArchiveHandle?> open)
+    {
+        _archivePath = label;
+        Label = label;
+        _open = open;
+        // _openAttempted stays false: open runs on first member access.
+    }
+
+    private ArchiveFileSystem(ArchiveHandle reader, string label)
+    {
+        _archivePath = label;
+        Label = label;
+        _reader = reader;
+        // _handle stays null: the reader is borrowed, and Dispose leaves it open.
+        _openAttempted = true;
     }
 
     /// <summary>
@@ -227,6 +248,30 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         return new ArchiveFileSystem(archivePath, registry);
     }
 
+    /// <summary>
+    ///     A lazy layer whose reader <paramref name="open" /> makes on first access (an archive opened in memory, such
+    ///     as a packed file, <c>ClassicPackedArchive</c>); a null reader, or a failure the lazy open tolerates, logs
+    ///     once and the layer is empty. Disposing the layer disposes the reader.
+    /// </summary>
+    /// <param name="label">The layer's label, which every entry it lists carries as its source.</param>
+    /// <param name="open">Makes the reader, which the layer then owns; null for none.</param>
+    public static ArchiveFileSystem CreateLazyFrom(string label, Func<ArchiveHandle?> open)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(open);
+        return new ArchiveFileSystem(label, open);
+    }
+
+    /// <summary>A layer over a reader another owner keeps open; disposing the layer leaves the reader open.</summary>
+    /// <param name="reader">The borrowed reader.</param>
+    /// <param name="label">The layer's label, which every entry it lists carries as its source.</param>
+    internal static ArchiveFileSystem Borrow(ArchiveHandle reader, string label)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(label);
+        return new ArchiveFileSystem(reader, label);
+    }
+
     private ArchiveHandle? TryGetReader()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -245,7 +290,16 @@ public sealed class ArchiveFileSystem : IGameFileSystem
 
             try
             {
-                if (_registry is not null)
+                if (_open is not null)
+                {
+                    _reader = _open();
+                    _handle = _reader;
+                    if (_reader is null)
+                    {
+                        Logger.Instance.Info("Vfs: archive holds nothing, treating as empty: {0}", Label);
+                    }
+                }
+                else if (_registry is not null)
                 {
                     var lease = _registry.Acquire(_archivePath);
                     _reader = lease.Reader;

@@ -38,14 +38,25 @@ internal sealed class DaggerfallMeshLibrary
     public IReadOnlyDictionary<uint, string> Failures => _failures;
 
     /// <summary>
-    ///     Opens <c>ARCH3D.BSA</c> from a data root, or from the directory holding <c>BLOCKS.BSA</c>.
+    ///     Opens <c>ARCH3D.BSA</c> (loose, else in the 1.0 CD's PACKED.DAT) from a data root, or from the directory
+    ///     holding <c>BLOCKS.BSA</c>.
     /// </summary>
+    /// <exception cref="FileNotFoundException">The directory holds neither.</exception>
     public static DaggerfallMeshLibrary Open(string directory)
     {
         ArgumentNullException.ThrowIfNull(directory);
+        return TryOpen(directory) ?? throw new FileNotFoundException(
+            $"No {DaggerfallArch3DFile.FileName} in '{directory}', loose or in its PACKED.DAT.",
+            Path.Combine(directory, DaggerfallArch3DFile.FileName));
+    }
 
-        return new DaggerfallMeshLibrary(
-            DaggerfallArch3DFile.Open(Path.Combine(directory, DaggerfallArch3DFile.FileName)));
+    /// <summary>The library over a directory's ARCH3D.BSA (loose, else in its PACKED.DAT), or null.</summary>
+    public static DaggerfallMeshLibrary? TryOpen(string directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        return DaggerfallArch3DFile.OpenInDirectory(directory) is { } archive
+            ? new DaggerfallMeshLibrary(archive)
+            : null;
     }
 
     /// <summary>Whether the archive holds a mesh for an id, without parsing it.</summary>

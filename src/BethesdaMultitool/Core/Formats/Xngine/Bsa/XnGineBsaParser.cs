@@ -63,7 +63,7 @@ internal static class XnGineBsaParser
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return TryReadDirectory(stream) is not null;
+            return TryReadDirectory(stream, stream.Name) is not null;
         }
         catch (IOException)
         {
@@ -79,12 +79,30 @@ internal static class XnGineBsaParser
     public static XnGineBsaArchive Parse(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return TryReadDirectory(stream) ??
+        return TryReadDirectory(stream, stream.Name) ??
                throw new InvalidDataException(
                    $"'{Path.GetFileName(path)}' is not an XnGine BSA: the trailing directory does not tile the file.");
     }
 
-    private static XnGineBsaArchive? TryReadDirectory(FileStream stream)
+    /// <summary>
+    ///     The in-memory counterpart of <see cref="Parse" /> for an archive read out of another container (the
+    ///     Daggerfall 1.0 CD's ARCH3D.BSA and DAGGER.SND, decoded from PACKED.DAT): the same exact-tiling gate, or
+    ///     null.
+    /// </summary>
+    /// <param name="bytes">The whole archive.</param>
+    /// <param name="name">
+    ///     What the archive is called (its <see cref="XnGineBsaArchive.FilePath" /> and messages).
+    /// </param>
+    /// <returns>The archive, or null when the bytes are not one.</returns>
+    public static XnGineBsaArchive? TryParse(byte[] bytes, string name)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(name);
+        using var stream = new MemoryStream(bytes, writable: false);
+        return TryReadDirectory(stream, name);
+    }
+
+    private static XnGineBsaArchive? TryReadDirectory(Stream stream, string filePath)
     {
         var fileLength = stream.Length;
         if (fileLength < HeaderLength + NumberRecordLength)
@@ -176,7 +194,7 @@ internal static class XnGineBsaParser
 
         // The exact-tiling gate: payloads must end precisely where the directory starts.
         return runningOffset == directoryOffset
-            ? new XnGineBsaArchive(stream.Name, recordType, entries)
+            ? new XnGineBsaArchive(filePath, recordType, entries)
             : null;
     }
 

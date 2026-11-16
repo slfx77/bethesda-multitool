@@ -1,3 +1,4 @@
+using System.IO.Enumeration;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Games;
@@ -125,6 +126,11 @@ public static class GameFileSystem
     ///         alphabetical, because for these games it IS the override rule (Fallout 2 resolves
     ///         <c>f2_res</c> over <c>patch*</c> over <c>critter</c> over <c>master</c>).
     ///     </para>
+    ///     <para>
+    ///         A file the profile declares packed (<see cref="GameProfile.ClassicPackedFiles" />: the Daggerfall 1.0
+    ///         CD's ARCH3D.BSA and DAGGER.SND inside PACKED.DAT) joins the glob it matches when no loose copy exists,
+    ///         at the place its loose copy would take, decoded in memory on first touch.
+    ///     </para>
     /// </summary>
     /// <param name="profile">The game's profile; supplies the loose root and the archive globs.</param>
     /// <param name="installRoot">The directory <c>ClassicGameLocator</c> identified.</param>
@@ -175,10 +181,50 @@ public static class GameFileSystem
             var directory = relativeDirectory.Length == 0
                 ? installRoot
                 : HostPath.ResolveDirectory(installRoot, relativeDirectory);
-            AddArchives(layers, directory, pattern, registry);
+            AddClassicArchives(layers, profile, directory, relativeDirectory, pattern, registry);
         }
 
         return new LayeredGameFileSystem(layers);
+    }
+
+    /// <summary>
+    ///     One classic glob's layers: the files it matches in <paramref name="directory" /> and the packed files of the
+    ///     profile it matches whose container lies in the glob's directory and whose loose file is absent
+    ///     (<see cref="ClassicPackedArchive" />), ordered TOGETHER by file name, so a packed ARCH3D.BSA takes the place
+    ///     a loose one would (the 1.0 CD's tree merges as Steam's does). Each layer opens lazily.
+    /// </summary>
+    private static void AddClassicArchives(List<IGameFileSystem> layers, GameProfile profile, string directory,
+        string relativeDirectory, string pattern, ArchiveHandleRegistry? registry)
+    {
+        var candidates = new List<(string Name, IGameFileSystem Layer)>();
+        if (Directory.Exists(directory))
+        {
+            foreach (var path in HostPath.EnumerateFiles(directory, pattern))
+            {
+                candidates.Add((Path.GetFileName(path), ArchiveFileSystem.CreateLazy(path, registry)));
+            }
+        }
+
+        foreach (var packed in profile.ClassicPackedFiles)
+        {
+            var name = EnginePath.FileName(packed.EntryPath);
+            if (!string.Equals(EnginePath.DirectoryName(packed.Container), relativeDirectory,
+                    StringComparison.OrdinalIgnoreCase)
+                || !FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: true)
+                || candidates.Exists(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+                || ClassicPackedArchive.Find(directory, name) is not { } source)
+            {
+                continue;
+            }
+
+            candidates.Add((name,
+                ArchiveFileSystem.CreateLazyFrom(source.Label, () => ClassicPackedArchive.TryOpen(source))));
+        }
+
+        foreach (var candidate in candidates.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            layers.Add(candidate.Layer);
+        }
     }
 
     private static void AddArchives(

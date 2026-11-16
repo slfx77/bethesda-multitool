@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using System.Globalization;
 using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
@@ -22,7 +23,8 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///     <para>
 ///         Slot 1 of op 60 (play sound) and op 84 (play sound every) against the DAGGER.SND directory BY ID, the first
 ///         entry carrying it, as the engine's <c>bsa_find</c> does (retail id 220 is stored twice, at entries 300 and
-///         376, and the engine plays 300). The 1.0 CD keeps DAGGER.SND only inside PACKED.DAT, which is not read here.
+///         376, and the engine plays 300). The 1.0 CD keeps DAGGER.SND only inside PACKED.DAT, which is read out of it
+///         in memory (<see cref="ClassicPackedArchive" />).
 ///     </para>
 ///     <para>
 ///         Op 50's movie and op 8's quests by the file names their handlers format (<c>anim%04d.vid</c>,
@@ -42,7 +44,6 @@ internal sealed class DaggerfallQuestReferenceIndex
     /// <summary>The faction table's file name in ARENA2.</summary>
     public const string FactionFileName = "FACTION.TXT";
 
-    private const string PackedFileName = "PACKED.DAT";
     private const string ThisInstall = "this install";
     private const int RangeNamesShown = 8;
 
@@ -161,11 +162,16 @@ internal sealed class DaggerfallQuestReferenceIndex
         {
             sounds = TryRead<IReadOnlyList<(uint Id, int Bytes)>>(soundPath, ReadSoundDirectory, notes);
         }
+        else if (ClassicPackedArchive.Find(dataRoot, DaggerfallSoundFile.FileName) is { } packed)
+        {
+            // The 1.0 CD: DAGGER.SND only inside PACKED.DAT, read out of it in memory. A container no reader opens
+            // and one that holds no DAGGER.SND are two causes, noted in two texts (ClassicPackedArchive.TryRead).
+            sounds = TryRead<IReadOnlyList<(uint Id, int Bytes)>>(packed.ContainerPath, _ => ReadPackedSounds(packed),
+                notes);
+        }
         else
         {
-            notes.Add(Existing(dataRoot, PackedFileName) is null
-                ? "no " + DaggerfallSoundFile.FileName
-                : "DAGGER.SND only inside PACKED.DAT (the 1.0 CD; not read here)");
+            notes.Add("no " + DaggerfallSoundFile.FileName);
         }
 
         var files = new DirectoryInfo(dataRoot).EnumerateFiles().Select(file => file.Name).ToList();
@@ -393,7 +399,7 @@ internal sealed class DaggerfallQuestReferenceIndex
             Value = value,
             Status = DaggerfallQuestReferenceStatus.Unavailable,
             Provenance = DaggerfallQuestNameProvenance.GameData,
-            Text = "no loose " + DaggerfallSoundFile.FileName
+            Text = "no " + DaggerfallSoundFile.FileName
         };
         if (_sounds is null)
         {
@@ -610,7 +616,25 @@ internal sealed class DaggerfallQuestReferenceIndex
 
     private static IReadOnlyList<(uint Id, int Bytes)> ReadSoundDirectory(string path)
     {
-        var sounds = DaggerfallSoundFile.Open(path);
+        return SoundDirectory(DaggerfallSoundFile.Open(path));
+    }
+
+    /// <summary>
+    ///     The DAGGER.SND directory a PACKED.DAT serves; when it serves none, the cause as the message of an
+    ///     <see cref="InvalidDataException" />: "no archive reader opens it" or "it holds no DAGGER.SND".
+    /// </summary>
+    private static (uint Id, int Bytes)[] ReadPackedSounds(ClassicPackedSource packed)
+    {
+        if (ClassicPackedArchive.TryRead(packed, out var failure) is not { } bytes)
+        {
+            throw new InvalidDataException(failure ?? ClassicPackedArchive.ContainerUnreadReason);
+        }
+
+        return SoundDirectory(DaggerfallSoundFile.FromBytes(bytes, packed.Label));
+    }
+
+    private static (uint Id, int Bytes)[] SoundDirectory(DaggerfallSoundFile sounds)
+    {
         var directory = new (uint Id, int Bytes)[sounds.Count];
         for (var i = 0; i < sounds.Count; i++)
         {
