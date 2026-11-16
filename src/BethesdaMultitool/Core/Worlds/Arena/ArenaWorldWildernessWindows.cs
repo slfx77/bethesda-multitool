@@ -28,9 +28,9 @@ internal sealed record ArenaWorldWindowEntry(WorldEntry Entry, ArenaWorldDocumen
 /// <remarks>
 ///     <para>
 ///         <b>Entries.</b> Each listed window is a child of the city's wilderness entry, <c>arena/location/p:l/wilderness/window/x,y</c>,
-///         labeled with what it holds: <c>Wilderness (31, 29): Queen's Dagger, Brotherhood of Mercy, 2 dungeon doors</c>
-///         (the distinct tavern and temple names in plane order, each named as the game names it by its window cell, then
-///         the dungeon doors). It opens the window's document, keyed by the city and the corner
+///         labeled by city and coordinates, such as <c>Thorkan Park wilderness (31, 29)</c>. Its detail retains the
+///         distinct tavern and temple names in plane order, each named as the game names it by its window cell, followed
+///         by the dungeon doors and generation information. It opens the window's document, keyed by the city and corner
 ///         (<see cref="ArenaWorldDocument.ForWildernessWindow" />), registered once, so every entry that reaches one window
 ///         of one city opens one document. A window the game reads outside its grid
 ///         (<see cref="ArenaWildernessWindow.UndefinedReason" />) is listed with no view and the reason; an edge window that
@@ -69,14 +69,17 @@ internal static class ArenaWorldWildernessWindows
         foreach (var window in windows)
         {
             var id = ArenaWorldIds.LocationWildernessWindow(city.Province, city.Local, window.X, window.Y);
-            var label = Label(window, pools);
-            var detail = Detail(window, pools);
+            var label = string.Create(CultureInfo.InvariantCulture,
+                $"{city.Name} wilderness ({window.X}, {window.Y})");
+            var detail = Label(window, pools) + "; " + Detail(window, pools);
             if (window.UndefinedReason is { } reason)
             {
                 entries.Add(new ArenaWorldWindowEntry(new WorldEntry(id, label, WorldEntryKind.Wilderness, city.GroupId,
                     WorldCapabilities.None, city.Generation)
                 {
-                    ParentId = city.ParentId, Detail = detail, UnavailableReason = reason
+                    ParentId = city.ParentId,
+                    Detail = detail,
+                    UnavailableReason = reason
                 }, null));
                 continue;
             }
@@ -96,8 +99,8 @@ internal static class ArenaWorldWildernessWindows
     }
 
     /// <summary>
-    ///     A window's label: <c>Wilderness (x, y): </c>, then the distinct tavern and temple names it shows in plane order,
-    ///     then <c>dungeon door</c> or <c>N dungeon doors</c>.
+    ///     A window's full label retained in entry details: <c>Wilderness (x, y): </c>, then its distinct tavern and temple
+    ///     names in plane order, then <c>dungeon door</c> or <c>N dungeon doors</c>.
     /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="pools">The executable's name pools.</param>
