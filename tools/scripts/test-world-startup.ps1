@@ -1,0 +1,378 @@
+#requires -Version 7.0
+<#
+.SYNOPSIS Checks one owned GUI process's requested world startup and normal shutdown through UI Automation.
+.DESCRIPTION Uses startup flags, UIA maximize/collapse/close patterns and the application's existing per-PID log.
+Requires English inspector and navigation control names. No keys, mouse, screenshots, JSON receipts or other windows are used.
+TimeoutSeconds bounds startup plus review;
+normal shutdown has an additional 30-second grace. A forced cleanup is always a failed check.
+World readiness and post-Present logging do not establish visual fidelity, settled coverage or motion performance.
+ClassicArena checks the generated town catalog, 2D/3D routing and the retained inspector expand/collapse path.
+It requires the Shared f81675fc inspector controls and leaves the inspector collapsed for review.
+.EXAMPLE
+./tools/scripts/test-world-startup.ps1 -InputFile 'D:/SteamLibrary/steamapps/common/Fallout76/Data/SeventySix.esm'
+.EXAMPLE
+./tools/scripts/test-world-startup.ps1 -ClassicArena -InputFile 'E:/SteamLibrary/steamapps/common/The Elder Scrolls Arena' -ArenaSettlement 'Old Gate'
+#>
+[CmdletBinding()]
+param(
+    [string]$Executable = (Join-Path $PSScriptRoot '../../src/BethesdaMultitool/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe'),
+    [Parameter(Mandatory)][string]$InputFile,
+    [ValidateNotNullOrEmpty()][string]$Worldspace = 'Appalachia',
+    [switch]$ClassicArena,
+    [ValidateNotNullOrEmpty()][string]$ArenaSettlement = 'Old Gate',
+    [ValidateRange(1, 420)][int]$TimeoutSeconds = 420,
+    [ValidateRange(0, 60)][int]$ReviewSeconds = 0
+)
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'This check requires Windows UI Automation.' }
+$exePath = (Resolve-Path -LiteralPath $Executable).Path
+$inputPath = (Resolve-Path -LiteralPath $InputFile).Path
+if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw 'Executable must be an existing file.' }
+if ($ClassicArena) {
+    if (-not (Test-Path -LiteralPath $inputPath -PathType Container)) { throw 'ClassicArena requires an existing install directory.' }
+    $arenaRoot = $inputPath
+    if (-not (Test-Path -LiteralPath (Join-Path $arenaRoot 'GLOBAL.BSA') -PathType Leaf)) { $arenaRoot = Join-Path $inputPath 'ARENA' }
+    if (-not (Test-Path -LiteralPath (Join-Path $arenaRoot 'GLOBAL.BSA') -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $arenaRoot 'CITYDATA.65') -PathType Leaf)) {
+        throw 'ClassicArena requires GLOBAL.BSA and CITYDATA.65 in the directory or its ARENA child.'
+    }
+}
+elseif (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) { throw 'InputFile must be an existing plugin file.' }
+elseif ($PSBoundParameters.ContainsKey('ArenaSettlement')) { throw 'ArenaSettlement requires ClassicArena.' }
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+
+$process = $null
+$window = $null
+$logReader = $null
+$failure = $null
+$observed = @{}
+$timer = [Diagnostics.Stopwatch]::StartNew()
+
+function Read-AppLog {
+    if ($null -eq $script:logReader -and (Test-Path -LiteralPath $logPath -PathType Leaf)) {
+        # A reused PID can leave an old file before the new process opens its diagnostic sink.
+        if ((Get-Item -LiteralPath $logPath).LastWriteTimeUtc -lt $process.StartTime.ToUniversalTime()) { return }
+        $stream = [IO.File]::Open($logPath, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+            [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        try { $script:logReader = [IO.StreamReader]::new($stream) }
+        catch { $stream.Dispose(); throw }
+    }
+    if ($null -eq $script:logReader) { return }
+    while ($null -ne ($line = $script:logReader.ReadLine())) {
+        $stage = switch -Regex ($line) {
+            '\[Explore\] Source mount and asset enumeration completed' { 'Mounted'; break }
+            '\[Explore\] Asset source attachment completed' { 'Attached'; break }
+            '\[AutoOpen\] worldmap populated=True' { 'WorldReady'; break }
+            '\[AutoOpen\] done: worldspace=' {
+                if ($line.IndexOf($Worldspace, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                    throw "The auto-open selected a different worldspace: $line"
+                }
+                'WorldSelected'; break
+            }
+            '3D profile [0-9]+f/' { if ($observed.ContainsKey('WorldSelected')) { 'Presented' }; break }
+            '\[MainWindow\] Close requested;' { 'Closing'; break }
+            '\[MainWindow\] Window owners retired;' { 'Retired'; break }
+            '\[MainWindow\] Closed raised\.' { 'Closed'; break }
+        }
+        if ($stage -and -not $observed.ContainsKey($stage)) {
+            $observed[$stage] = $true
+            # The render aggregate is long; retain the existing log and print only its leading summary.
+            Write-Host ('[{0:F1}s] {1}: {2}' -f $timer.Elapsed.TotalSeconds, $stage, $line.Substring(0, [Math]::Min(220, $line.Length)))
+        }
+        if ($line -match '\[AutoOpen\] worldmap populated=False|render frame failed|\[MainWindow\] (Close blocked|Teardown failed|Final close failed)') {
+            throw "The application reported a failed startup/render/shutdown: $line"
+        }
+    }
+}
+
+function Wait-OwnedState([string]$Stage, [scriptblock]$Probe) {
+    Write-Host "Stage: $Stage"
+    while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        $process.Refresh()
+        if ($process.HasExited) { throw "Owned process exited before $Stage (exit $($process.ExitCode))." }
+        Read-AppLog
+        try {
+            $value = & $Probe
+            if ($value) { return $value }
+        }
+        catch [System.Windows.Automation.ElementNotAvailableException] { }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "Timed out waiting for $Stage."
+}
+
+function Find-OwnedControl([System.Windows.Automation.AutomationProperty]$Property, [string]$Value, [switch]$IncludePopups) {
+    $condition = [System.Windows.Automation.AndCondition]::new(
+        [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id),
+        [System.Windows.Automation.PropertyCondition]::new($Property, $Value))
+    if (-not $IncludePopups) { return $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition) }
+    $owned = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    $roots = @($window)
+    $roots += @([System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+        [System.Windows.Automation.TreeScope]::Children, $owned))
+    foreach ($root in $roots) {
+        if ($root.Current.ProcessId -ne $process.Id) { continue }
+        foreach ($element in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)) {
+            if ($element.Current.ProcessId -eq $process.Id -and -not $element.Current.IsOffscreen) { return $element }
+        }
+    }
+}
+
+
+function Get-OwnedPattern($Element, $Pattern) {
+    if ($null -eq $Element -or $Element.Current.ProcessId -ne $process.Id) { throw 'UIA action requires a control owned by the launched process.' }
+    $supported = $null
+    if (-not $Element.TryGetCurrentPattern($Pattern, [ref]$supported)) {
+        throw "UIA pattern $($Pattern.ProgrammaticName) is unavailable on $($Element.Current.AutomationId) / $($Element.Current.Name)."
+    }
+    return $supported
+}
+
+function Wait-OwnedId([string]$Id, [switch]$IncludePopups) {
+    return Wait-OwnedState $Id {
+        $element = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) $Id -IncludePopups:$IncludePopups
+        if ($null -ne $element -and -not $element.Current.IsOffscreen -and $element.Current.IsEnabled) { return $element }
+    }
+}
+
+function Set-ArenaView([string]$Mode) {
+    $combo = Wait-OwnedId 'World.ViewMode'
+    $expand = Get-OwnedPattern $combo ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
+    $item = Wait-OwnedId "World.ViewMode.$Mode" -IncludePopups
+    # The managed framework peer used by WorldViewerProbeWindow lacks SelectionItem;
+    # external UIA may expose the native data peer. Use only patterns it actually advertises.
+    if ($item.Current.ProcessId -ne $process.Id) { throw 'The view option is not owned by the launched process.' }
+    $selectionItem = $null
+    $invoke = $null
+    if ($item.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selectionItem)) {
+        $selectionItem.Select()
+    }
+    elseif ($item.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+        $invoke.Invoke()
+    }
+    else { throw "World.ViewMode.$Mode exposes neither SelectionItem nor Invoke; no input fallback is permitted." }
+    $expand.Collapse()
+    $null = Wait-OwnedState "Arena $Mode selected and loaded" {
+        $current = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.ViewMode'
+        if ($null -eq $current) { return $false }
+        $selection = (Get-OwnedPattern $current ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()
+        if ($selection.Count -ne 1 -or $selection[0].Current.AutomationId -ne "World.ViewMode.$Mode") { return $false }
+        $loading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Loading'
+        if ($null -ne $loading -and -not $loading.Current.IsOffscreen) { return $false }
+        $status = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Status'
+        if ($null -ne $status -and -not [string]::IsNullOrWhiteSpace($status.Current.Name)) {
+            throw "Arena view has a load error or unqualified warning: $($status.Current.Name)"
+        }
+        $viewId = if ($Mode -eq 'Scene3D') { 'WorldScene.Viewport' } else { 'World.Map' }
+        $view = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) $viewId
+        if ($null -eq $view -or $view.Current.IsOffscreen) { return $false }
+        if ($Mode -eq 'Scene3D') {
+            $nativeLoading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Loading'
+            if ($null -ne $nativeLoading -and -not $nativeLoading.Current.IsOffscreen) { return $false }
+            $message = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Message'
+            if ($null -ne $message -and -not $message.Current.IsOffscreen -and -not [string]::IsNullOrWhiteSpace($message.Current.Name)) {
+                throw "Arena native presenter reports: $($message.Current.Name)"
+            }
+        }
+        return $true
+    }
+}
+
+function Wait-ArenaInspector([bool]$Collapsed) {
+    $state = if ($Collapsed) { 'collapsed' } else { 'expanded' }
+    $null = Wait-OwnedState "Arena inspector $state" {
+        $expand = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.InspectorPanel.Expand'
+        $collapse = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.InspectorPanel.Collapse'
+        $content = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Panel.Content'
+        if ($Collapsed) {
+            return $null -ne $expand -and -not $expand.Current.IsOffscreen -and $expand.Current.IsEnabled -and
+                ($null -eq $collapse -or $collapse.Current.IsOffscreen) -and ($null -eq $content -or $content.Current.IsOffscreen)
+        }
+        return $null -ne $collapse -and -not $collapse.Current.IsOffscreen -and $collapse.Current.IsEnabled -and
+            ($null -eq $expand -or $expand.Current.IsOffscreen) -and $null -ne $content -and -not $content.Current.IsOffscreen
+    }
+}
+
+function Test-ArenaSelectedRow($Row, [string]$Label, [string]$Identity) {
+    if ($Row.Current.ProcessId -ne $process.Id) { throw 'The catalog entry is not owned by the launched process.' }
+    if ($Row.Current.ControlType -ne [System.Windows.Automation.ControlType]::TreeItem -or
+        $Row.Current.Name -ne $Label -or ($Row.GetRuntimeId() -join ',') -ne $Identity) {
+        throw 'The selected catalog entry identity changed.'
+    }
+    # The tree exposes no SelectionPattern; require the exact invoked item's selection state.
+    return (Get-OwnedPattern $Row ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Current.IsSelected
+}
+
+function Open-ArenaSettlement {
+    $null = Wait-OwnedState 'Arena source mounted and attached' { $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') }
+    $explore = Wait-OwnedId 'Navigation.Explore'
+    $expand = Get-OwnedPattern $explore ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
+    $maps = Wait-OwnedId 'Explore.maps'
+    (Get-OwnedPattern $maps ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+    $search = Wait-OwnedId 'World.Catalog.Search'
+    Wait-ArenaInspector $true
+    (Get-OwnedPattern $search ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($ArenaSettlement)
+    # Retained original catalog: arena/location/0:8, Old Gate, Town, 2D+3D
+    # (TestOutput/cli-compatibility-batch-20261113/retail-cli/data-catalog.stdout.txt:1028).
+    # WorldCatalogFilter formats the generated town as "Name (Town)"; search expands its group path.
+    $label = "$ArenaSettlement (Town)"
+    $row = Wait-OwnedState "generated town $label" {
+        $tree = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Catalog.Tree'
+        if ($null -eq $tree) { return $null }
+        $condition = [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $label),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem))
+        $matches = $tree.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($matches.Count -gt 1) { throw "The generated town label is ambiguous: $label" }
+        if ($matches.Count -eq 1 -and -not $matches[0].Current.IsOffscreen) { return $matches[0] }
+    }
+    $rowIdentity = $row.GetRuntimeId() -join ','
+    # WorldCatalogPane loads entries from Tree.ItemInvoked, not from selection changes alone.
+    (Get-OwnedPattern $row ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+    $null = Wait-OwnedState "generated town $label selected" {
+        Test-ArenaSelectedRow $row $label $rowIdentity
+    }
+    Set-ArenaView 'Map2D'
+    Set-ArenaView 'Scene3D'
+    Set-ArenaView 'Map2D'
+    Set-ArenaView 'Scene3D'
+    Wait-ArenaInspector $true
+    $viewport = Wait-OwnedId 'WorldScene.Viewport'
+    $viewportIdentity = $viewport.GetRuntimeId() -join ','
+    if (-not (Test-ArenaSelectedRow $row $label $rowIdentity)) {
+        throw 'The generated town is no longer selected before the inspector check.'
+    }
+    $collapsedViewportWidth = $viewport.Current.BoundingRectangle.Width
+    foreach ($command in @('Expand', 'Collapse')) {
+        $button = Wait-OwnedId "World.InspectorPanel.$command"
+        (Get-OwnedPattern $button ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+        Wait-ArenaInspector ($command -eq 'Collapse')
+        $null = Wait-OwnedState "Arena inspector $command retains the selected entry and native viewport" {
+            if (-not (Test-ArenaSelectedRow $row $label $rowIdentity)) {
+                throw 'Inspector toggle changed the selected catalog entry.'
+            }
+            $currentView = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Viewport'
+            if ($null -eq $currentView -or $currentView.Current.IsOffscreen) { return $false }
+            if (($currentView.GetRuntimeId() -join ',') -ne $viewportIdentity) { throw 'Inspector toggle replaced the native viewport control.' }
+            $currentCombo = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.ViewMode'
+            $mode = (Get-OwnedPattern $currentCombo ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()
+            if ($mode.Count -ne 1 -or $mode[0].Current.AutomationId -ne 'World.ViewMode.Scene3D') { throw 'Inspector toggle changed the selected view mode.' }
+            $loading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Loading'
+            if ($null -ne $loading -and -not $loading.Current.IsOffscreen) { return $false }
+            $message = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Message'
+            if ($null -ne $message -and -not $message.Current.IsOffscreen -and -not [string]::IsNullOrWhiteSpace($message.Current.Name)) {
+                throw "Arena native presenter reports after inspector toggle: $($message.Current.Name)"
+            }
+            $currentWidth = $currentView.Current.BoundingRectangle.Width
+            if ($command -eq 'Expand') { return $currentWidth -lt $collapsedViewportWidth - 1 }
+            return $currentWidth -ge $collapsedViewportWidth - 1
+        }
+    }
+    Write-Host "Arena functional route reached: $label; 2D -> 3D -> 2D -> 3D; inspector roundtrip retained entry/viewport UIA identities and released its width. No rendered-image fidelity claim."
+}
+
+try {
+    $start = [Diagnostics.ProcessStartInfo]::new($exePath)
+    $start.UseShellExecute = $false
+    # The requested GUI check needs a visible owned window; its shell harness stays hidden.
+    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
+    $start.WorkingDirectory = Split-Path -Parent $exePath
+    $launchArguments = if ($ClassicArena) { @('--file', $inputPath) } else { @('--file', $inputPath, '--view', '3d', '--worldspace', $Worldspace) }
+    foreach ($argument in $launchArguments) { $start.ArgumentList.Add($argument) }
+    $start.Environment['FALLOUT_VIEWER_PROFILE_LOG'] = '1'
+    # Use the existing per-PID sink; inherited explicit sinks must not redirect this check into another run.
+    $null = $start.Environment.Remove('FALLOUT_GUI_LOG')
+    $null = $start.Environment.Remove('FALLOUT_VIEWER_PROFILE_JSONL')
+    $process = [Diagnostics.Process]::Start($start)
+    $logPath = Join-Path ([IO.Path]::GetTempPath()) "BethesdaMultitool-gui-$($process.Id).log"
+    Write-Host "Owned PID=$($process.Id); app log=$logPath"
+    $window = Wait-OwnedState 'owned main window' {
+        if ($process.MainWindowHandle -eq [IntPtr]::Zero) { return $null }
+        $candidate = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+        if ($candidate.Current.ProcessId -eq $process.Id) { return $candidate }
+    }
+    $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState(
+        [System.Windows.Automation.WindowVisualState]::Maximized)
+    $null = Wait-OwnedState 'window at least 2048x1200' {
+        $bounds = $window.Current.BoundingRectangle
+        $bounds.Width -ge 2048 -and $bounds.Height -ge 1200
+    }
+    if ($ClassicArena) { Open-ArenaSettlement }
+    else {
+        $null = Wait-OwnedState 'requested world and post-Present aggregate' {
+            $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') -and
+            $observed.ContainsKey('WorldReady') -and $observed.ContainsKey('WorldSelected') -and $observed.ContainsKey('Presented')
+        }
+        $collapse = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::NameProperty) 'Collapse world settings panel'
+        if ($null -ne $collapse -and -not $collapse.Current.IsOffscreen) {
+            $collapse.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        }
+        $null = Wait-OwnedState 'world inspector collapsed' {
+            $panel = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Maps.DetailsPanel'
+            $expand = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::NameProperty) 'Expand world settings panel'
+            ($null -eq $panel -or $panel.Current.IsOffscreen) -and $null -ne $expand -and -not $expand.Current.IsOffscreen
+        }
+    }
+    $navigation = Wait-OwnedId 'TogglePaneButton'
+    if ($navigation.Current.Name -eq 'Close Navigation') {
+        (Get-OwnedPattern $navigation ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+    }
+    elseif ($navigation.Current.Name -ne 'Open Navigation') { throw 'The navigation toggle has an unexpected state.' }
+    $null = Wait-OwnedState 'navigation collapsed' {
+        $toggle = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'TogglePaneButton'
+        $null -ne $toggle -and -not $toggle.Current.IsOffscreen -and $toggle.Current.IsEnabled -and
+            $toggle.Current.Name -eq 'Open Navigation'
+    }
+    Write-Host ('Review ready: PID={0}; HWND=0x{1:X}; navigation and inspector collapsed; review={2}s.' -f $process.Id, $process.MainWindowHandle.ToInt64(), $ReviewSeconds)
+    $reviewEnd = $timer.Elapsed.TotalSeconds + $ReviewSeconds
+    if ($reviewEnd -gt $TimeoutSeconds) { throw 'Insufficient remaining timeout for the requested review interval.' }
+    while ($timer.Elapsed.TotalSeconds -lt $reviewEnd) {
+        $process.Refresh()
+        if ($process.HasExited) { throw 'Owned process exited during review.' }
+        Read-AppLog
+        Start-Sleep -Milliseconds 200
+    }
+}
+catch { $failure = $_; Write-Host $_.ScriptStackTrace }
+finally {
+    $shutdownFailure = $null
+    try {
+        if ($null -ne $process) {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+                if ($null -eq $window -or $window.Current.ProcessId -ne $process.Id) { throw 'No owned UIA window is available for normal shutdown.' }
+                Write-Host 'Stage: normal UIA shutdown'
+                $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+                if (-not $process.WaitForExit(30000)) { throw 'Normal UIA shutdown exceeded 30 seconds.' }
+            }
+            Read-AppLog
+            if ($process.ExitCode -ne 0) { throw "Owned application exited with code $($process.ExitCode)." }
+            if (-not $observed.ContainsKey('Retired') -or -not $observed.ContainsKey('Closed')) { throw 'Normal window retirement/closed markers were not observed.' }
+        }
+    }
+    catch {
+        $shutdownFailure = $_
+        if ($null -ne $process) {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+                $process.Kill()
+                Write-Warning 'Forced cleanup of the owned process was required; this check has failed.'
+            }
+        }
+    }
+    finally {
+        if ($null -ne $logReader) { $logReader.Dispose() }
+        if ($null -ne $process) { $process.Dispose() }
+    }
+    if ($null -ne $shutdownFailure) {
+        if ($null -ne $failure) { throw [AggregateException]::new('Startup and normal shutdown failed.', [Exception[]]@($failure.Exception, $shutdownFailure.Exception)) }
+        throw $shutdownFailure
+    }
+}
+if ($null -ne $failure) { throw $failure }
+if ($ClassicArena) { Write-Host 'Arena generated-town navigation, 2D/3D routing, retained inspector roundtrip and normal shutdown passed; exit code 0.' }
+else { Write-Host 'World startup and normal shutdown passed; exit code 0.' }
