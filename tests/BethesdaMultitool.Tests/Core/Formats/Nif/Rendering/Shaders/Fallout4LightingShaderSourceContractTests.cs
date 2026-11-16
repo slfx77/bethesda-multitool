@@ -29,7 +29,7 @@ public sealed class Fallout4LightingShaderSourceContractTests
             "bool fallout4Lighting = IsFallout4Lighting(input.vTextureState.z);",
             "if (flipTangentBasis && !fallout4Lighting)",
             "mapN = Fo4DecodeNormal(fallout4Rg, !flipTangentBasis);",
-            "if (!originalSkyrimSkin && !fallout4Lighting)",
+            "if (!originalSkyrimSkin && !modelSpaceNormal && !fallout4Lighting)",
             "if (flipTangentBasis && !fallout4Lighting)",
             "fallout4SmoothSpec = SampleMaterialTexture(",
             "bool fallout4Lit = fallout4Lighting && !fullBright && uSunColorLighting.w >= 0.5;",

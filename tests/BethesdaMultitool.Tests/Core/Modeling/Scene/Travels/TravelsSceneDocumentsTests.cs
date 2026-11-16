@@ -14,8 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 
 /// <summary>
 ///     The model document of fixture G (<see cref="TravelsSceneGeometryTests" />) as Dawnstar map 2 over the synthetic
-///     pictures (<see cref="TravelsSceneTestPictures" />): wall height 131, every tile 36 texels wide (repeat 4), the
-///     gate from Y 3 to 131.
+///     pictures (<see cref="TravelsSceneTestPictures" />): wall height 131, every cut 36 texels wide (the
+///     wall's repeat 4 by the rule), the floor and ceiling tiles 36 x 108, the gate from Y 3 to 131.
 /// </summary>
 public sealed class TravelsSceneDocumentsTests
 {
@@ -26,7 +26,7 @@ public sealed class TravelsSceneDocumentsTests
     private static readonly int[] WallIndicesStart = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
 
     private static readonly string[] NodeNames =
-        ["Dungeon 2", "Dungeon 2 walls", "Dungeon 2 floor (derived color)", "Dungeon 2 ceiling (derived color)"];
+        ["Dungeon 2", "Dungeon 2 walls", "Dungeon 2 floor (derived tile)", "Dungeon 2 ceiling (derived tile)"];
 
     private static readonly string[] LayerIds =
         ["scene.lights", "scene.markers", "scene.collision", "scene.editor", "scene.terrain", "scene.ceilings"];
@@ -37,8 +37,8 @@ public sealed class TravelsSceneDocumentsTests
         "markers",
         "collision",
         "editor",
-        "terrain: the floor, a derived color",
-        "ceilings: a derived color"
+        "terrain: the floor, a derived tile",
+        "ceilings: a derived tile"
     ];
 
     private static readonly bool[] LayerDefaults = [false, false, false, false, false, true];
@@ -51,8 +51,8 @@ public sealed class TravelsSceneDocumentsTests
     [
         "wall tile (wallsi.png x 0-35, y 10-140)",
         "closing face (floorIce.png x 0-35, y 10-140)",
-        "floor (derived color)",
-        "ceiling (derived color)",
+        "floor tile (floorIce.png y 108-140, unprojected)",
+        "ceiling tile (floorIce.png y 10-20, unprojected)",
         "gate (gate.png x 0-35, y 2-129)"
     ];
 
@@ -60,8 +60,8 @@ public sealed class TravelsSceneDocumentsTests
     [
         "bmt.travels.picture-cut/1",
         "bmt.travels.picture-cut/1",
-        "bmt.travels.background-beside-reference-face/1",
-        "bmt.travels.background-beside-reference-face/1",
+        "bmt.travels.background-unprojected/1",
+        "bmt.travels.background-unprojected/1",
         "bmt.travels.picture-cut/1"
     ];
 
@@ -75,13 +75,7 @@ public sealed class TravelsSceneDocumentsTests
     ];
 
     private static readonly string[] DiagnosticCodes =
-        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-colors"];
-
-    private static readonly int[] CeilingRows = [0, 9];
-
-    private static readonly int[] FloorRows = [141, 155];
-
-    private static readonly int[] CeilingRgb = [18, 40, 2];
+        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-floor-ceiling"];
 
     private static readonly string[] RockOnlyPrimitives = ["walls"];
 
@@ -92,7 +86,9 @@ public sealed class TravelsSceneDocumentsTests
     ///     mesh 1 "floor" (material 2, 16 and 24), mesh 2 "ceiling" (material 3, 16 and 24); the walls' indices begin
     ///     0 1 2 0 2 3 4 5 6 4 6 7; the walls' first quad is W1 at height 131 with uv (0, 1) (4, 1) (4, 0) (0, 0); the gate
     ///     is (144, 3, 0), (288, 3, 0), (288, 131, 0), (144, 131, 0); every primitive has flat normals; Shared's structural
-    ///     validation accepts the document. A changed corner order, height or repeat fails the vertex checks.
+    ///     validation accepts the document. A changed corner order, height or repeat fails the vertex checks. The
+    ///     floor's first quad has uv (0, 1) and (3, 1) first: the tile's columns three times across a cell, the far
+    ///     row on the cell's north edge (the committed u of 1 fails).
     /// </summary>
     [Fact]
     public void Document_HasItsFormatNodesMeshesAndIndices()
@@ -132,6 +128,9 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Equal(new Vector2(4, 1), walls[1].TexCoord);
         Assert.Equal(new Vector2(4, 0), walls[2].TexCoord);
         Assert.Equal(new Vector2(0, 0), walls[3].TexCoord);
+        var floorVertices = Assert.Single(document.Meshes[1].Primitives).Vertices;
+        Assert.Equal(new Vector2(0, 1), floorVertices[0].TexCoord);
+        Assert.Equal(new Vector2(3, 1), floorVertices[1].TexCoord);
         Assert.All(walls.Take(4), static vertex => Assert.Equal(Vector3.UnitZ, vertex.Normal));
         var gate = wallsMesh[2].Vertices;
         Assert.Equal(new Vector3(144, 3, 0), gate[0].Position);
@@ -147,7 +146,7 @@ public sealed class TravelsSceneDocumentsTests
     /// <summary>
     ///     Units, basis, layer sets and sampler: 2 / 144 m a unit, Assumed; up (0, 1, 0), forward (0, 0, 1), right
     ///     (1, 0, 0), right-handed; the six conventional layer sets in order with members [] [] [] [] [2] [3], every one
-    ///     default-off but the ceilings, labels "lights" to "editor" and the two derived-color labels, source kind
+    ///     default-off but the ceilings, labels "lights" to "editor" and the two derived-tile labels, source kind
     ///     <c>bmt.scene.include</c>; one sampler (Repeat, ClampToEdge, Nearest, Nearest); the source provenance
     ///     "generated/travels-dawnstar-map-02" with the grid's digest.
     /// </summary>
@@ -186,9 +185,10 @@ public sealed class TravelsSceneDocumentsTests
     }
 
     /// <summary>
-    ///     Five derived images named after their cuts, each with the cut or color recipe and a PNG payload; the wall
+    ///     Five derived images named after their cuts, each with the cut or tile recipe and a PNG payload; the wall
     ///     payload, decoded by the app's PNG decoder (not this package's code), is 36 x 131 with alpha 0 only at
-    ///     (5, 40) and every opaque pixel (u, v + 10, 4); the floor image's one pixel is (18, 200, 2, 255); every
+    ///     (5, 40) and every opaque pixel (u, v + 10, 4); the floor tile is 36 x 108 with the band's edge row 140 in
+    ///     its last two rows, the ceiling tile with row 10 in its last seven, every pixel (u, green, 2, 255); every
     ///     material is unlit and double-sided, the wall masked and the others opaque. A cut taken from other rows, a
     ///     recolored or rescaled payload, or a material that ignores the transparency fails it.
     /// </summary>
@@ -234,11 +234,12 @@ public sealed class TravelsSceneDocumentsTests
             }
         }
 
+        // The floor tile takes floorIce.png rows 108 to 140, row 140 (the band's edge, green 250) only at tile rows
+        // 106 and 107; the ceiling tile takes rows 20 to 10, row 10 at tile rows 101 to 107 (TRAVELS-3D D7 2.1.7).
         var floor = PngImageDecoder.Decode(Payload(document, 2));
-        Assert.Equal(1, floor.Width);
-        Assert.Equal(1, floor.Height);
-        Assert.Equal(((byte)18, (byte)200, (byte)2, (byte)255),
-            (floor.Pixels[0], floor.Pixels[1], floor.Pixels[2], floor.Pixels[3]));
+        AssertTilePixels("floor", floor.Width, floor.Height, floor.Pixels, 106);
+        var ceiling = PngImageDecoder.Decode(Payload(document, 3));
+        AssertTilePixels("ceiling", ceiling.Width, ceiling.Height, ceiling.Pixels, 101);
 
         Assert.Equal(AlphaModes, document.Materials.Select(static material => material.AlphaMode));
         Assert.All(document.Materials, static material =>
@@ -251,9 +252,11 @@ public sealed class TravelsSceneDocumentsTests
     /// <summary>
     ///     The native row and the three diagnostics: one row of kind <c>bmt.travels.generated.map</c>, version 1, giving
     ///     map 2, size 3, seed 16000, wall height 131, eye height 98.25, faces 8 walls, 1 gate, 1 closing, 4 floors and 4
-    ///     ceilings, the ceiling rows [0, 9] and color [18, 40, 2], the floor rows [141, 155]; the diagnostics' codes in
-    ///     the order generated, geometry, colors; the generated text names the seed; the geometry text starts with the
-    ///     disclaimer and counts 1 closing face and 1 gate; the colors text gives (18, 40, 2) and (18, 200, 2). Control:
+    ///     ceilings, the horizon 42.75, the wall repeat 4, the ceiling tile's rows 20 to 10 and the floor tile's 108 to
+    ///     140, 36 x 108, three copies; the diagnostics' codes in the order generated, geometry, floor and ceiling; the
+    ///     generated text names the seed; the geometry text starts with the disclaimer, states the repeat 4 and counts
+    ///     1 closing face and 1 gate; the floor-and-ceiling text gives the horizon and both row ranges and is 1,019
+    ///     characters (990 of its literals, counted by hand, and 29 of these numbers and the picture name). Control:
     ///     an outside that answers rock everywhere gives no gates primitive (only "walls"), four images, a row whose gate
     ///     is null and a geometry text without the gate.
     /// </summary>
@@ -279,9 +282,18 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Equal(1, faces["closings"]!.GetValue<int>());
         Assert.Equal(4, faces["floors"]!.GetValue<int>());
         Assert.Equal(4, faces["ceilings"]!.GetValue<int>());
-        Assert.Equal(CeilingRows, Ints(payload["ceiling"]!["rows"]));
-        Assert.Equal(FloorRows, Ints(payload["floor"]!["rows"]));
-        Assert.Equal(CeilingRgb, Ints(payload["ceiling"]!["rgb"]));
+        var floorNode = payload["floor"]!;
+        var ceilingNode = payload["ceiling"]!;
+        Assert.Equal(20, ceilingNode["farRow"]!.GetValue<int>());
+        Assert.Equal(10, ceilingNode["nearRow"]!.GetValue<int>());
+        Assert.Equal(108, floorNode["farRow"]!.GetValue<int>());
+        Assert.Equal(140, floorNode["nearRow"]!.GetValue<int>());
+        Assert.Equal(36, floorNode["width"]!.GetValue<int>());
+        Assert.Equal(108, floorNode["height"]!.GetValue<int>());
+        Assert.Equal(3, floorNode["copies"]!.GetValue<int>());
+        Assert.Equal("bmt.travels.background-unprojected/1", floorNode["recipe"]!.GetValue<string>());
+        Assert.Equal(42.75, payload["horizon"]!["value"]!.GetValue<double>());
+        Assert.Equal(4, payload["wallRepeat"]!["value"]!.GetValue<int>());
         Assert.NotNull(payload["gate"]);
 
         Assert.Equal(DiagnosticCodes, document.Diagnostics.Select(static diagnostic => diagnostic.Code));
@@ -293,9 +305,13 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Contains("1 closing faces", geometry, StringComparison.Ordinal);
         Assert.Contains("1 gates stand at the map edge", geometry, StringComparison.Ordinal);
         Assert.Contains("gate.png", geometry, StringComparison.Ordinal);
-        var colors = Text(document, 2);
-        Assert.Contains("(18, 40, 2)", colors, StringComparison.Ordinal);
-        Assert.Contains("(18, 200, 2)", colors, StringComparison.Ordinal);
+        Assert.Contains("the wall tile repeats 4 times across a cell face", geometry, StringComparison.Ordinal);
+        var tiles = Text(document, 2);
+        Assert.Contains("the horizon is row 42.75 of floorIce.png", tiles, StringComparison.Ordinal);
+        Assert.Contains("the floor from rows 108 to 140, the ceiling from rows 20 to 10", tiles,
+            StringComparison.Ordinal);
+        Assert.Contains("spans only 11 picture rows", tiles, StringComparison.Ordinal);
+        Assert.Equal(1019, tiles.Length);
 
         var rockOnly = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.RockEverywhere),
             TestContext.Current.CancellationToken);
@@ -340,9 +356,31 @@ public sealed class TravelsSceneDocumentsTests
         return document.Diagnostics[diagnostic].Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
     }
 
-    private static int[] Ints(JsonNode? node)
+    /// <summary>
+    ///     A decoded tile of the named <c>floorIce.png</c>: 36 x 108, pixel (u, j) = (u, green, 2, 255), the green 250
+    ///     from tile row <paramref name="edgeFrom" /> on (the band's edge row) and 120 above it.
+    /// </summary>
+    private static void AssertTilePixels(string what, int width, int height, byte[] pixels, int edgeFrom)
     {
-        Assert.NotNull(node);
-        return node.AsArray().Select(static item => item!.GetValue<int>()).ToArray();
+        Assert.Equal(36, width);
+        Assert.Equal(108, height);
+        for (var row = 0; row < height; row++)
+        {
+            byte green = 120;
+            if (row >= edgeFrom)
+            {
+                green = 250;
+            }
+
+            for (var u = 0; u < width; u++)
+            {
+                var at = 4 * (row * width + u);
+                var actual = (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
+                if (actual != ((byte)u, green, (byte)2, (byte)255))
+                {
+                    Assert.Fail($"The {what} tile's pixel ({u}, {row}) is {actual}.");
+                }
+            }
+        }
     }
 }

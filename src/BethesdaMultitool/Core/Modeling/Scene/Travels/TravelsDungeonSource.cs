@@ -30,8 +30,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///     </para>
 ///     <para>
 ///         <b>One document.</b> <see cref="BuildModelAsync" /> returns the world source's
-///         <see cref="TravelsWorldSource.LoadModelAsync" />: the document Explore > Maps draws for the map, built once and
-///         cached per source. No second way to build it exists.
+///         <see cref="TravelsWorldSource.LoadModelAsync" /> for the map's plain key: the map's own document,
+///         which Explore > Maps draws as it stands where no neighbor is shown and, beside its neighbors, with
+///         its open-edge faces left out (a variant under <see cref="TravelsWorldIds.OpenMap" />, which no export
+///         reads); built once and cached per source. No second way to build it exists.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime.</b> The catalog and the cells are built on first use under one gate, and a canceled build can be

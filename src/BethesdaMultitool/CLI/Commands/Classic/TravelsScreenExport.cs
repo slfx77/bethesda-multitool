@@ -31,7 +31,8 @@ internal sealed record TravelsScreenExportResult(string PicturePath, string Repo
 ///         objects of every map are placed by the game's object step (<see cref="TravelsWorldObjects" />) and drawn
 ///         over the walls by <see cref="TravelsViewObjectPass" /> unless --no-objects is given. The player's cell is
 ///         always read from the object grid; the cells the view reads carry the object bits unless --no-objects is
-///         given.
+///         given. That computation is <see cref="TravelsScreenWorld" />, which Explore &gt; Maps' game screen panel
+///         uses too; this command parses its options, names and writes the outputs.
 ///     </para>
 ///     <para>
 ///         <b>Refusals first.</b> The entry, the cell and the facing are parsed, the install detected, every map
@@ -93,71 +94,10 @@ internal static class TravelsScreenExport
                 $"neither."));
         }
 
-        var world = TravelsWorldGame.For(profile.Game);
-        var data = TravelsWorldInstall.Read(world, full);
-        if (data.Refusal is { } refusal)
-        {
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"The {world.Title} install offers no maps: {refusal.TrimEnd('.')}."));
-        }
-
-        var graph = data.Graph!;
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var interiors = TravelsWorldInteriors.Build(world, graph, cancellationToken);
-        foreach (var map in interiors.Maps)
-        {
-            if (!map.IsGenerated)
-            {
-                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                    $"Map {map.MapId}'s interior was refused by the generator ({map.Provenance.Refusal}); the game's " +
-                    $"own load stops at such a map, so it never shows a screen."));
-            }
-        }
-
-        var objects = TravelsWorldObjects.Build(world, graph, interiors, data.ObjectTables, cancellationToken);
-        List<TravelsInteriorGrid> grids = [.. interiors.Maps.Select(static map => map.Grid!)];
-        if (drawObjects)
-        {
-            grids = [.. interiors.Maps.Select(map => objects.Map(map.MapId).Grid ?? map.Grid!)];
-        }
-
-        var grid = objects.Map(mapId).Grid ?? interiors.Map(mapId).Grid!;
-        if (x >= grid.Size || y >= grid.Size)
-        {
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"Cell ({x}, {y}) is outside map {mapId}, which is {grid.Size} x {grid.Size} cells (x and y from 0 to " +
-                $"{grid.Size - 1})."));
-        }
-
-        if (Blocking(grid[x, y]) is { } what)
-        {
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                $"The player cannot stand on cell ({x}, {y}) of map {mapId}: it holds {what}, and the game refuses a " +
-                $"step onto rock, a monster or a person."));
-        }
-
-        var view = TravelsViewGame.For(profile.Game);
-        var pictures = TravelsPictureStore.Read(view, full);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var sampler = new TravelsCellSampler(profile.Game, graph, grids);
-        Func<int, int, TravelsCellBits> sample = (cellX, cellY) => sampler.Sample(mapId, cellX, cellY);
-        var frame = TravelsViewCompositor.Compose(pictures, sample, mapId, x, y, facingNumber);
-        var rgba = frame.Rgba;
-        ImmutableArray<string> report;
-        if (drawObjects)
-        {
-            var plan = TravelsViewObjectPass.Plan(view, objects.Map(mapId), sample, mapId, x, y, facingNumber);
-            var objectPictures = TravelsObjectPictures.Read(view, full, plan.PictureNames);
-            cancellationToken.ThrowIfCancellationRequested();
-            rgba = TravelsViewObjectPass.Draw(frame, plan, objectPictures).Rgba;
-            report = TravelsViewReport.Lines(frame, plan);
-        }
-        else
-        {
-            report = TravelsViewReport.LinesWithoutObjects(frame);
-        }
+        var screen = TravelsScreenWorld.Open(profile.Game, full, cancellationToken);
+        var composed = screen.Compose(mapId, x, y, facingNumber, drawObjects, cancellationToken);
+        var rgba = composed.Rgba;
+        var report = composed.Report;
 
         var safe = string.Concat(entryId.Select(static c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'
             ? c
@@ -273,32 +213,6 @@ internal static class TravelsScreenExport
             4 => "w",
             _ => throw new ArgumentOutOfRangeException(nameof(facing), facing, "A facing is 1 to 4.")
         };
-    }
-
-    /// <summary>
-    ///     What the player's cell holds that the game refuses a step onto, in the order rock, a person, a monster, or
-    ///     null when a step may end there.
-    /// </summary>
-    /// <param name="value">The cell's value.</param>
-    /// <returns>The words for the refusal, or null.</returns>
-    private static string? Blocking(TravelsCellBits value)
-    {
-        if ((value & TravelsCellBits.Rock) != 0)
-        {
-            return "rock";
-        }
-
-        if ((value & TravelsCellBits.Person) != 0)
-        {
-            return "a person";
-        }
-
-        if ((value & TravelsCellBits.Monster) != 0)
-        {
-            return "a monster";
-        }
-
-        return null;
     }
 
     /// <summary>Publishes one complete file, never over an existing one.</summary>

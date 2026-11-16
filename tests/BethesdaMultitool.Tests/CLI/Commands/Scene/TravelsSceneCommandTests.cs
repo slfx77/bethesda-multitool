@@ -53,9 +53,9 @@ public sealed class TravelsSceneCommandTests : IDisposable
         var verbose = await InfoLinesAsync(install.Root, true);
         Assert.Contains("nativeStates: 1", verbose);
         Assert.Contains("sourceCoverage: total 1226, typed 1226, native 0, dropped 0", verbose);
-        Assert.Contains("layer: scene.terrain | terrain: the floor, a derived color | default off | 1 members | " +
+        Assert.Contains("layer: scene.terrain | terrain: the floor, a derived tile | default off | 1 members | " +
                         "bmt.scene.include | exclusive ?", verbose);
-        Assert.Contains("layer: scene.ceilings | ceilings: a derived color | default on | 1 members | " +
+        Assert.Contains("layer: scene.ceilings | ceilings: a derived tile | default on | 1 members | " +
                         "bmt.scene.include | exclusive ?", verbose);
     }
 
@@ -81,7 +81,7 @@ public sealed class TravelsSceneCommandTests : IDisposable
 
     /// <summary>
     ///     <c>scene convert &lt;JAR&gt; -e travels/dungeon/2 &lt;dir&gt;</c> exits 0 and prints the document's three
-    ///     diagnostics as source warnings, in the order generated, geometry, colors (the geometry warning opening with
+    ///     diagnostics as source warnings, in the order generated, geometry, tiles (the geometry warning opening with
     ///     the model's disclaimer), none omitted by Shared's bound, and the exit line last.
     /// </summary>
     [Fact]
@@ -104,10 +104,12 @@ public sealed class TravelsSceneCommandTests : IDisposable
             line.StartsWith("source warning [bmt.travels.generated-map]: ", StringComparison.Ordinal));
         var geometry = lines.FindIndex(static line =>
             line.StartsWith("source warning [bmt.travels.geometry-assumed]: ", StringComparison.Ordinal));
-        var colors = lines.FindIndex(static line =>
-            line.StartsWith("source warning [bmt.travels.derived-colors]: ", StringComparison.Ordinal));
-        Assert.True(generated >= 0 && generated < geometry && geometry < colors,
-            $"warnings at {generated}, {geometry}, {colors}");
+        var floorCeiling = lines.FindIndex(static line =>
+            line.StartsWith("source warning [bmt.travels.derived-floor-ceiling]: ", StringComparison.Ordinal));
+        Assert.True(generated >= 0 && generated < geometry && geometry < floorCeiling,
+            $"warnings at {generated}, {geometry}, {floorCeiling}");
+        Assert.Contains("Floor and ceiling are DERIVED tiles, not the game's art", lines[floorCeiling],
+            StringComparison.Ordinal);
         Assert.Contains("This mesh is not evidence that the game's art was polygonal", lines[geometry],
             StringComparison.Ordinal);
         Assert.DoesNotContain(lines,

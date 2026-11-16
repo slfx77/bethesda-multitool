@@ -49,8 +49,8 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
         "markers",
         "collision",
         "editor",
-        "terrain: the floor, a derived color",
-        "ceilings: a derived color"
+        "terrain: the floor, a derived tile",
+        "ceilings: a derived tile"
     ];
 
     private static readonly bool[] LayerDefaults = [false, false, false, false, false, true];
@@ -61,21 +61,22 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
     [
         "wall tile (newwallsnok.png x 18-35, y 9-147)",
         "closing face (floor3.png x 0-35, y 9-147)",
-        "floor (derived color)",
-        "ceiling (derived color)"
+        "floor tile (floor3.png y 110-147, unprojected)",
+        "ceiling tile (floor3.png y 9-17, unprojected)"
     ];
 
-    private static readonly (int Width, int Height)[] StormholdTextureSizes = [(18, 139), (36, 139), (1, 1), (1, 1)];
+    private static readonly (int Width, int Height)[] StormholdTextureSizes =
+        [(18, 139), (36, 139), (36, 108), (36, 108)];
 
     private static readonly string[] DiagnosticCodes =
-        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-colors"];
+        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-floor-ceiling"];
 
     private static readonly string[] Terrain = ["terrain"];
 
-    private static readonly string[] DefaultChildren = ["Hall 2 walls", "Hall 2 ceiling (derived color)"];
+    private static readonly string[] DefaultChildren = ["Hall 2 walls", "Hall 2 ceiling (derived tile)"];
 
     private static readonly string[] TerrainChildren =
-        ["Hall 2 walls", "Hall 2 floor (derived color)", "Hall 2 ceiling (derived color)"];
+        ["Hall 2 walls", "Hall 2 floor (derived tile)", "Hall 2 ceiling (derived tile)"];
 
     private static readonly string[] WallsOnly = ["Hall 2 walls"];
 
@@ -178,7 +179,7 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
     ///     The documents carry the generator's seed and rule and the three diagnostics: Stormhold map 2 seed 10000 and
     ///     rule <c>stormhold.walls.1</c>, Dawnstar map 2 seed 16000 and <c>dawnstar.walls.1</c> (a pass-through of D1's
     ///     constants, 5,000 and 8,000 times the id), the hub's seed null, the document name <c>travels/dungeon/2</c>; the
-    ///     diagnostics in the order generated, geometry, colors. For every map of both installs every diagnostic is
+    ///     diagnostics in the order generated, geometry, tiles. For every map of both installs every diagnostic is
     ///     within the bounds Shared's convert summary keeps (at most 2,048 characters and 64 text nodes, a code of at most
     ///     256 characters), so none is omitted.
     /// </summary>
@@ -246,7 +247,7 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
         Assert.Equal("Hall 2", map.Name);
         Assert.Equal(DefaultChildren, map.VisualChildren.Select(static node => node.Name));
         var floor = Assert.Single(map.LogicalParent.LogicalNodes,
-            static node => node.Name == "Hall 2 floor (derived color)");
+            static node => node.Name == "Hall 2 floor (derived tile)");
         Assert.Null(floor.Mesh);
         Assert.Null(floor.VisualParent);
         var walls = map.VisualChildren.First();

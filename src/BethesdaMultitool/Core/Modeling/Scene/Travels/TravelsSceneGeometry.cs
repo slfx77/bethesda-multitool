@@ -56,7 +56,10 @@ internal readonly record struct TravelsSceneQuad(
     Vector2 UvC,
     Vector2 UvD);
 
-/// <summary>Every quad of a map model, by kind, in the order of <see cref="TravelsSceneGeometry.Build" />.</summary>
+/// <summary>
+///     Every quad of a map model, by kind, in the order <see cref="TravelsSceneGeometry" /> builds them (the same
+///     with or without openings).
+/// </summary>
 /// <param name="Walls">The walls.</param>
 /// <param name="Closings">The closing faces.</param>
 /// <param name="Gates">The gates.</param>
@@ -91,12 +94,17 @@ internal sealed record TravelsSceneFaces(
 ///         neighbor cell). Anything else gives a closing face, where the game shows the neighbor map. The cells past the
 ///         edge are read only through the caller's delegate, only for border sides, in the order above; no second cell
 ///         is read past rock. A gate seen from the side, which the game does not draw, is not modeled apart: the gate is
-///         one quad.
+///         one quad. With openings (<see cref="TravelsSceneOpenings" />, the 3D view's neighbors) the closing faces of
+///         the opened edges, and the gates of the edges whose gates are opened, are left out; the reads stay the same.
 ///     </para>
 ///     <para>
 ///         <b>Faces.</b> The corners run counter-clockwise seen from the open cell, bottom edge first, so u reads left to
-///         right; v is 0 at the picture's top row; a vertical face repeats its tile 144 / width times across a cell. Every
-///         quad fronts its open cell. Written from the clean-room specifications of the games' wall generator and view
+///         right; v is 0 at the picture's top row. A wall repeats its tile
+///         <see cref="TravelsSceneLook.WallTileRepeat" /> times across a cell, whatever the tile's width; a
+///         closing face or a gate 144 / width times. A floor or a ceiling takes its tile once from the cell's north
+///         edge (v 0, the tile's far row) to its south edge, the tile's columns
+///         <see cref="TravelsSceneLook.TileCopies" /> times from west to east. Every quad fronts its open cell.
+///         Written from the clean-room specifications of the games' wall generator and view
 ///         (TRAVELS-3D S2, S5, S6), themselves read from the games' classes with <c>javap</c> as a behavior oracle;
 ///         nothing is transliterated.
 ///     </para>
@@ -123,11 +131,29 @@ internal static class TravelsSceneGeometry
     public static TravelsSceneFaces Build(TravelsInteriorGrid grid, Func<int, int, TravelsCellBits> outside,
         TravelsSceneMetrics metrics)
     {
+        return Build(grid, outside, metrics, null);
+    }
+
+    /// <summary>
+    ///     Builds every quad of a map (see the type remarks), leaving out the closing faces and gates of the edges the
+    ///     openings name: there the 3D view shows the map beyond.
+    /// </summary>
+    /// <param name="grid">The map's cells.</param>
+    /// <param name="outside">The cell the game reads past the map's edge, in the map's own coordinates.</param>
+    /// <param name="metrics">The numbers taken from the map's art.</param>
+    /// <param name="openings">The opened edges, or null for none.</param>
+    /// <returns>The quads.</returns>
+    /// <exception cref="ArgumentNullException">The grid, the outside or the metrics is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A metric is out of range.</exception>
+    /// <exception cref="InvalidDataException">No open cell, or a gate where the game has none.</exception>
+    public static TravelsSceneFaces Build(TravelsInteriorGrid grid, Func<int, int, TravelsCellBits> outside,
+        TravelsSceneMetrics metrics, TravelsSceneOpenings? openings)
+    {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(outside);
         ArgumentNullException.ThrowIfNull(metrics);
         CheckMetrics(metrics);
-        var wallRepeat = (float)TravelsSceneUnits.CellUnits / metrics.WallTileWidth;
+        var wallRepeat = (float)TravelsSceneLook.WallTileRepeat; // a count, not a width (TravelsSceneLook)
         var closingRepeat = (float)TravelsSceneUnits.CellUnits / metrics.ClosingTileWidth;
         var gateRepeat = 0f;
         if (metrics.HasGate)
@@ -184,13 +210,22 @@ internal static class TravelsSceneGeometry
                                 $"game shows a gate, but this game has no gate picture."));
                         }
 
-                        gates.Add(Side(TravelsSceneFaceKind.Gate, x, y, side, metrics.GateBottom, metrics.GateTop,
-                            gateRepeat));
+                        // D6: a neighbor's side facing the map shown carries no gate.
+                        if (openings is null || !openings.OpensGate(side))
+                        {
+                            gates.Add(Side(TravelsSceneFaceKind.Gate, x, y, side, metrics.GateBottom,
+                                metrics.GateTop, gateRepeat));
+                        }
+
                         continue;
                     }
 
-                    closings.Add(Side(TravelsSceneFaceKind.Closing, x, y, side, 0f, metrics.WallHeight,
-                        closingRepeat));
+                    // D6: where the 3D view shows the map beyond, no closing face stands.
+                    if (openings is null || !openings.OpensClosing(side))
+                    {
+                        closings.Add(Side(TravelsSceneFaceKind.Closing, x, y, side, 0f, metrics.WallHeight,
+                            closingRepeat));
+                    }
                 }
             }
         }
@@ -204,7 +239,10 @@ internal static class TravelsSceneGeometry
             floors.AsReadOnly(), ceilings.AsReadOnly());
     }
 
-    /// <summary>The floor of a cell, at Y 0, facing up.</summary>
+    /// <summary>
+    ///     The floor of a cell, at Y 0, facing up; u runs 0 to <see cref="TravelsSceneLook.TileCopies" /> west to east,
+    ///     v 0 at the north edge.
+    /// </summary>
     /// <param name="x">The column.</param>
     /// <param name="y">The row.</param>
     /// <returns>The quad.</returns>
@@ -213,10 +251,14 @@ internal static class TravelsSceneGeometry
         var (x0, x1, z0, z1) = Bounds(x, y);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Floor, x, y, null, new Vector3(x0, 0f, z1),
             new Vector3(x1, 0f, z1), new Vector3(x1, 0f, z0), new Vector3(x0, 0f, z0), Vector3.UnitY,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f), new Vector2(0f, 0f));
+            new Vector2(0f, 1f), new Vector2(TravelsSceneLook.TileCopies, 1f),
+            new Vector2(TravelsSceneLook.TileCopies, 0f), new Vector2(0f, 0f));
     }
 
-    /// <summary>The ceiling of a cell, at the wall height, facing down.</summary>
+    /// <summary>
+    ///     The ceiling of a cell, at the wall height, facing down; u runs 0 to
+    ///     <see cref="TravelsSceneLook.TileCopies" /> west to east, v 0 at the north edge.
+    /// </summary>
     /// <param name="x">The column.</param>
     /// <param name="y">The row.</param>
     /// <param name="height">The wall height.</param>
@@ -226,7 +268,8 @@ internal static class TravelsSceneGeometry
         var (x0, x1, z0, z1) = Bounds(x, y);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Ceiling, x, y, null, new Vector3(x0, height, z0),
             new Vector3(x1, height, z0), new Vector3(x1, height, z1), new Vector3(x0, height, z1), -Vector3.UnitY,
-            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f));
+            new Vector2(0f, 0f), new Vector2(TravelsSceneLook.TileCopies, 0f),
+            new Vector2(TravelsSceneLook.TileCopies, 1f), new Vector2(0f, 1f));
     }
 
     /// <summary>A vertical quad on one side of a cell, fronting the cell.</summary>

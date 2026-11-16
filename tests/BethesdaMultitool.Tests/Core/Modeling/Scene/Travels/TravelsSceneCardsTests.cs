@@ -85,12 +85,12 @@ public sealed class TravelsSceneCardsTests
 
     private static readonly string[] CardDiagnosticCodes =
     [
-        "bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-colors",
+        "bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-floor-ceiling",
         "bmt.travels.object-cards"
     ];
 
     private static readonly string[] MapDiagnosticCodes =
-        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-colors"];
+        ["bmt.travels.generated-map", "bmt.travels.geometry-assumed", "bmt.travels.derived-floor-ceiling"];
 
     private static readonly string[] PlacedNotGenerated = ["bags and items", "neighbor maps past an edge"];
 

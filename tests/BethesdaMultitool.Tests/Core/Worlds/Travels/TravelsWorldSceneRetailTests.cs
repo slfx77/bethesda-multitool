@@ -34,6 +34,11 @@ public sealed class TravelsWorldSceneRetailTests
 {
     private const string Layout = "travels/dungeons";
 
+    // (78 - horizon) / 288 of the measured art: Stormhold 42 / 288, Dawnstar (78 - 38.667) / 288 (TRAVELS-3D D7).
+    private const double StormholdSlope = 0.1458333;
+
+    private const double DawnstarSlope = 0.1365741;
+
     private static readonly int[] CheckedMaps = [1, 2, 10, 19, 28, 37];
 
     // The sides by the normal of the quad that closes them: a north side faces +Z into its cell, and so on.
@@ -47,11 +52,13 @@ public sealed class TravelsWorldSceneRetailTests
 
     /// <summary>
     ///     Every map entry of every staged root offers its scene; the hub starts at the new game's cell and map 2 at its
-    ///     return doorway, both facing north. Stormhold (eye 112, Measured: rows 8 to 147 and 15 to 119 give
-    ///     140 x 28 / 35): the camp (9, 10) at (1152 + 144 x 9 + 72, 112, 1152 + 144 x 10 + 72) = (2520, 112, 2664), map 2
-    ///     (17, 34) at (0 + 144 x 17 + 72, 112, -5040 + 144 x 34 + 72) = (2520, 112, -72). Dawnstar (eye 107.333,
-    ///     Measured: rows 8 to 145 and 16 to 117 give 138 x 28 / 36): the town (9, 9) at (2520, 107.333, 2520), map 2 at
-    ///     (2520, 107.333, -72).
+    ///     return doorway, both facing north, the eye 25 units inside the cell's south edge (47 back from its middle),
+    ///     looking down by (78 - horizon) / 288. Stormhold (eye 112, Measured: rows 8 to 147 and 15 to 119 give
+    ///     140 x 28 / 35; horizon 36, slope 0.1458333): the camp (9, 10) at (1152 + 144 x 9 + 72, 112,
+    ///     1152 + 144 x 10 + 72 + 47) = (2520, 112, 2711), map 2 (17, 34) at (0 + 144 x 17 + 72, 112,
+    ///     -5040 + 144 x 34 + 72 + 47) = (2520, 112, -25). Dawnstar (eye 107.333, Measured: rows 8 to 145 and 16 to 117
+    ///     give 138 x 28 / 36; horizon 38.667, slope 0.1365741): the town (9, 9) at (2520, 107.333, 2567), map 2 at
+    ///     (2520, 107.333, -25). The town's art cuts as the dungeon's (Measured on the retail install).
     /// </summary>
     /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
     [Theory]
@@ -61,7 +68,8 @@ public sealed class TravelsWorldSceneRetailTests
     {
         var token = TestContext.Current.CancellationToken;
         var eye = dawnstar ? 107.333 : 112.0;
-        var hubZ = dawnstar ? 2520f : 2664f;
+        var hubZ = dawnstar ? 2567f : 2711f;
+        var slope = dawnstar ? DawnstarSlope : StormholdSlope;
         foreach (var root in Roots(dawnstar))
         {
             await using var source = Open(dawnstar, root);
@@ -71,10 +79,10 @@ public sealed class TravelsWorldSceneRetailTests
 
             var hub = await source.LoadSceneAsync(Entry(catalog, MapId(1)), token);
             Assert.NotNull(hub);
-            AssertPose(hub.Document, 2520, eye, hubZ);
+            AssertPose(hub.Document, 2520, eye, hubZ, slope);
             var second = await source.LoadSceneAsync(Entry(catalog, MapId(2)), token);
             Assert.NotNull(second);
-            AssertPose(second.Document, 2520, eye, -72);
+            AssertPose(second.Document, 2520, eye, -25, slope);
         }
     }
 
@@ -223,15 +231,22 @@ public sealed class TravelsWorldSceneRetailTests
         return entry;
     }
 
-    /// <summary>The start pose's position (the eye within 1e-3) and its forward direction (north).</summary>
-    private static void AssertPose(WorldSceneDocument document, float x, double eye, float z)
+    /// <summary>
+    ///     The start pose's position (the eye within 1e-3) and its forward direction: north, sloping down by the given
+    ///     slope (1e-6).
+    /// </summary>
+    private static void AssertPose(WorldSceneDocument document, float x, double eye, float z, double slope)
     {
         var pose = document.StartPose;
         Assert.NotNull(pose);
         Assert.Equal(x, pose.Position.X);
         Assert.Equal(eye, pose.Position.Y, 1e-3);
         Assert.Equal(z, pose.Position.Z);
-        Assert.Equal(-Vector3.UnitZ, pose.Forward);
+        var forward = pose.Forward;
+        var flat = MathF.Sqrt(forward.X * forward.X + forward.Z * forward.Z);
+        Assert.Equal(0.0, forward.X / flat, 1e-6);
+        Assert.Equal(-1.0, forward.Z / flat, 1e-6);
+        Assert.Equal(slope, -forward.Y / flat, 1e-6);
     }
 
     /// <summary>A primitive's quads: four vertices each, in a, b, c, d order, with the first vertex's normal.</summary>

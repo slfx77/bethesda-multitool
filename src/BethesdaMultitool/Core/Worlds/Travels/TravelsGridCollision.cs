@@ -24,8 +24,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     <para>
 ///         <b>Not the game's walk.</b> The game steps one whole cell per key and turns by a quarter (S5 2.3 item 1);
 ///         here the camera walks freely with a body of <see cref="BodyRadius" /> units and slides along walls (Arena's
-///         axis-separated slide). The game's step across a map edge enters the neighbor map (S5 2.1); here the edge
-///         blocks, as each scene is its own map. Written from the clean-room specification of the games' movement
+///         axis-separated slide). The game's step across a map edge enters the neighbor map (S5 2.1); this grid's edge
+///         blocks, and a dungeon's scene joins the grids of the maps beyond its passages
+///         (<see cref="TravelsJoinedCollision" />), so its walk crosses where the step does. Written from the
+///         clean-room specification of the games' movement
 ///         (TRAVELS-3D S5), itself read from the games' classes with <c>javap</c> as a behavior oracle; nothing is
 ///         transliterated.
 ///     </para>

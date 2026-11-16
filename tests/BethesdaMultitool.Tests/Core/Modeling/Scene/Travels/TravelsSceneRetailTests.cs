@@ -24,9 +24,25 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 [Trait("Category", TestCategories.BucketB)]
 public sealed class TravelsSceneRetailTests
 {
+    // The tile rows checked and the picture rows they take, worked by hand from the measured art (TRAVELS-3D D7
+    // 2.1.7): Stormhold top 8, wall 140, a 7, b 28; Dawnstar (town and dungeon) top 8, wall 138, a 8, b 28.
+    private static readonly int[] SampledRows = [0, 27, 54, 81, 107];
+
+    private static readonly int[] StormholdFloorRows = [110, 117, 125, 135, 147];
+
+    private static readonly int[] StormholdCeilingRows = [17, 15, 13, 11, 8];
+
+    private static readonly int[] DawnstarFloorRows = [110, 116, 124, 134, 145];
+
+    private static readonly int[] DawnstarCeilingRows = [18, 16, 14, 11, 8];
+
     /// <summary>
     ///     The measured cuts: Dawnstar's town (map 1) and a dungeon (map 2), Stormhold's map 2; for each the wall tile
-    ///     (picture, columns, rows, transparency), the far rows, the eye, the gate, the closing face and the two colors.
+    ///     (picture, columns, rows, transparency), the far rows, the eye, the gate, the closing face and the two colors;
+    ///     the horizon (Stormhold 8 + 140 x 7 / 35 = 36, Dawnstar 8 + 138 x 8 / 36 = 38.667) and the two tiles,
+    ///     36 x 108, each sampled row equal to its picture row's columns 0 to 35 (Stormhold floor 110 to 147, ceiling
+    ///     17 to 8;
+    ///     Dawnstar floor 110 to 145, ceiling 18 to 8, the town's from floor3.png, the dungeon's from floorIce.png).
     ///     A wrong piece, width, row rule or picture choice fails it.
     /// </summary>
     /// <param name="dawnstar">The game.</param>
@@ -40,14 +56,15 @@ public sealed class TravelsSceneRetailTests
             if (dawnstar)
             {
                 var pictures = TravelsPictureStore.Read(TravelsViewGame.Dawnstar, root);
-                AssertDawnstar(TravelsSceneArt.Cut(pictures, 1), "wallsr.png", "floor3.png",
+                AssertDawnstar(TravelsSceneArt.Cut(pictures, 1), pictures, "wallsr.png", "floor3.png",
                     new TravelsSceneColor(106, 106, 106), new TravelsSceneColor(97, 97, 97), root);
-                AssertDawnstar(TravelsSceneArt.Cut(pictures, 2), "wallsi.png", "floorIce.png",
+                AssertDawnstar(TravelsSceneArt.Cut(pictures, 2), pictures, "wallsi.png", "floorIce.png",
                     new TravelsSceneColor(142, 195, 255), new TravelsSceneColor(116, 182, 255), root);
                 continue;
             }
 
-            var art = TravelsSceneArt.Cut(TravelsPictureStore.Read(TravelsViewGame.Stormhold, root), 2);
+            var stormhold = TravelsPictureStore.Read(TravelsViewGame.Stormhold, root);
+            var art = TravelsSceneArt.Cut(stormhold, 2);
 
             // Measured (strip_rows-result.txt lines 666-668): newwallsnok.png x 18-19 rows 8..146, x 20-34 rows
             // 8..147, x 35 rows 8..146, so the cut is x 18-35, y 8-147 and holds transparent texels.
@@ -67,6 +84,11 @@ public sealed class TravelsSceneRetailTests
             AssertNear(new TravelsSceneColor(98, 98, 98), art.Floor, root);
             Assert.Equal(148, art.FloorFirstRow);
             Assert.Equal(155, art.FloorLastRow);
+
+            // Worked by hand (TRAVELS-3D D7 2.1.7): horizon 36; floor rows 110 to 147, ceiling 17 to 8.
+            Assert.Equal(36.0, art.Horizon, 1e-9);
+            AssertTile(art.FloorTile, stormhold["floor3.png"], 110, 147, StormholdFloorRows, root);
+            AssertTile(art.CeilingTile, stormhold["floor3.png"], 17, 8, StormholdCeilingRows, root);
         }
     }
 
@@ -101,8 +123,8 @@ public sealed class TravelsSceneRetailTests
         }
     }
 
-    private static void AssertDawnstar(TravelsSceneArt art, string wall, string floor, TravelsSceneColor ceiling,
-        TravelsSceneColor floorColor, string root)
+    private static void AssertDawnstar(TravelsSceneArt art, TravelsViewPictures pictures, string wall, string floor,
+        TravelsSceneColor ceiling, TravelsSceneColor floorColor, string root)
     {
         // Measured (strip_rows-result.txt line 6 for wallsi.png, line 122 for wallsr.png): x 0-35 rows 8..145,
         // 138 drawn rows, equal to the span: Measured, no transparent texel in the cut (strip_rows.py line 109
@@ -129,6 +151,28 @@ public sealed class TravelsSceneRetailTests
         AssertNear(floorColor, art.Floor, root);
         Assert.Equal(146, art.FloorFirstRow);
         Assert.Equal(155, art.FloorLastRow);
+
+        // Worked by hand (TRAVELS-3D D7 2.1.7): horizon 38.667; floor rows 110 to 145, ceiling 18 to 8.
+        Assert.Equal(38.666666666666664, art.Horizon, 1e-9);
+        AssertTile(art.FloorTile, pictures[floor], 110, 145, DawnstarFloorRows, root);
+        AssertTile(art.CeilingTile, pictures[floor], 18, 8, DawnstarCeilingRows, root);
+    }
+
+    private static void AssertTile(TravelsSceneTile tile, TravelsPicture picture, int far, int near, int[] rows,
+        string root)
+    {
+        var where = root + ": " + picture.Name;
+        Assert.True(string.Equals(picture.Name, tile.Picture, StringComparison.Ordinal),
+            where + " is " + tile.Picture);
+        Assert.True((36, 108, far, near) == (tile.Width, tile.Height, tile.FarRow, tile.NearRow),
+            $"{where}: a {tile.Width} x {tile.Height} tile of rows {tile.FarRow} to {tile.NearRow}.");
+        for (var index = 0; index < SampledRows.Length; index++)
+        {
+            var row = SampledRows[index];
+            var expected = picture.Rgba.Slice(4 * rows[index] * picture.Width, 4 * 36);
+            Assert.True(tile.Rgba.AsSpan(4 * 36 * row, 4 * 36).SequenceEqual(expected),
+                $"{where}: tile row {row} is not picture row {rows[index]}.");
+        }
     }
 
     private static void AssertCut(TravelsSceneCut? cut, string picture, int x, int y, int width, int height,
@@ -168,6 +212,18 @@ public sealed class TravelsSceneRetailTests
         Assert.Equal(expected.FloorLastRow, actual.FloorLastRow);
         Assert.Equal(expected.Ceiling, actual.Ceiling);
         Assert.Equal(expected.Floor, actual.Floor);
+        Assert.Equal(expected.Horizon, actual.Horizon);
+        AssertSameTile(expected.FloorTile, actual.FloorTile, where);
+        AssertSameTile(expected.CeilingTile, actual.CeilingTile, where);
+    }
+
+    // Field by field, as a cut: a tile is a record holding a byte array.
+    private static void AssertSameTile(TravelsSceneTile expected, TravelsSceneTile actual, string where)
+    {
+        Assert.Equal(expected.Picture, actual.Picture);
+        Assert.Equal((expected.FarRow, expected.NearRow), (actual.FarRow, actual.NearRow));
+        Assert.Equal(expected.PictureSha256, actual.PictureSha256);
+        Assert.True(expected.Rgba.SequenceEqual(actual.Rgba), where + ": the " + expected.Picture + " tiles differ.");
     }
 
     // Field by field: a cut is a record holding a byte array, and record equality compares the array by reference.

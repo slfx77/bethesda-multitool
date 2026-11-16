@@ -1399,6 +1399,16 @@ Creature type: {3}</value></data>
   <data name="ClassicMapHeightColors_Blue" xml:space="preserve"><value>Blue</value></data>
   <data name="ClassicMapHeightColors_Red" xml:space="preserve"><value>Red</value></data>
   <data name="ClassicMapHeightColors_Colorful" xml:space="preserve"><value>Colorful</value></data>
+  <!-- ===== Explore > Maps, Stormhold and Dawnstar game screen (ClassicGameScreenPanel; TravelsScreenFollower) ===== -->
+  <data name="ClassicMapGameScreen_Header" xml:space="preserve"><value>Game screen</value></data>
+  <data name="ClassicMapGameScreen_HelpText" xml:space="preserve"><value>The game's screen as this app rebuilds it from the game's rules, for the cell the 3D eye stands in, facing the nearest of north, east, south and west</value></data>
+  <data name="ClassicMapGameScreen_Reading" xml:space="preserve"><value>Reading the game's maps and pictures</value></data>
+  <data name="ClassicMapGameScreen_NoCell" xml:space="preserve"><value>The eye stands in no map's cell.</value></data>
+  <data name="ClassicMapGameScreen_Line" xml:space="preserve"><value>Map {0}, cell ({1}, {2}), facing {3}</value></data>
+  <data name="ClassicMapGameScreen_North" xml:space="preserve"><value>north</value></data>
+  <data name="ClassicMapGameScreen_East" xml:space="preserve"><value>east</value></data>
+  <data name="ClassicMapGameScreen_South" xml:space="preserve"><value>south</value></data>
+  <data name="ClassicMapGameScreen_West" xml:space="preserve"><value>west</value></data>
   <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
   <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
   <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>

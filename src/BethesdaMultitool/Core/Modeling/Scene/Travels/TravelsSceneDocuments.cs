@@ -33,28 +33,36 @@ internal sealed record TravelsSceneInputs(
     ///     is the map alone, element for element.
     /// </summary>
     public TravelsSceneCardSet? Cards { get; init; }
+
+    /// <summary>
+    ///     The edges whose closing faces or gates the model leaves out because the 3D view shows the map beyond there
+    ///     (<see cref="TravelsSceneOpenings" />), or null: without them the document is the map alone, as a model
+    ///     export holds it.
+    /// </summary>
+    public TravelsSceneOpenings? Openings { get; init; }
 }
 
 /// <summary>
 ///     Builds the model of one Stormhold or Dawnstar map as a Shared <see cref="ModelDocument" />: the walls with the
-///     game's own tile, the gates and the closing faces at the map's edges, and the floor and ceiling in derived colors.
+///     game's own tile, the gates and the closing faces at the map's edges, and the floor and ceiling as derived tiles.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Not the game's geometry.</b> Both games draw their view from pre-drawn wall pictures in ten 18-pixel
 ///         screen columns and hold no 3D data (S6 5.1); the mesh is a presentation of the cells, stated so in the
 ///         document's geometry diagnostic. Decoded: the cells and, cut from the install's own pictures, the wall tile
-///         and the gate. Derived: the cell size, the wall and eye heights, the floor and ceiling colors. Approximate: the
-///         tile repeat across a face, the closing faces, the gate's place on the edge.
+///         and the gate. Derived: the cell size, the wall and eye heights, the horizon, the floor and ceiling tiles.
+///         Approximate: the wall tile's repeat across a face (<see cref="TravelsSceneLook.WallTileRepeat" />, the
+///         game's count four cells ahead), the closing faces, the gate's place on the edge.
 ///     </para>
 ///     <para>
 ///         <b>Shape.</b> Node 0 is the map (children 1 to 3, no mesh); node 1 holds the walls mesh (its primitives, each
 ///         only when it holds a quad: the walls, the closing faces, the gates), node 2 the floor and node 3 the ceiling.
-///         Images and materials 0 to 3 are fixed (wall tile, closing face, floor color, ceiling color); the gate is
+///         Images and materials 0 to 3 are fixed (wall tile, closing face, floor tile, ceiling tile); the gate is
 ///         image and material 4, present only when a gate quad is. Every material is unlit, double-sided and
 ///         point-sampled (the games copy their pictures unscaled and unblended); a cut with a transparent pixel is
 ///         masked. The six conventional layer sets are declared with the floor in <c>scene.terrain</c> and the
-///         ceiling in <c>scene.ceilings</c>, both relabeled to say the color is derived.
+///         ceiling in <c>scene.ceilings</c>, both relabeled to say the tile is derived.
 ///     </para>
 ///     <para>
 ///         <b>The cells.</b> The dungeons' cells come from the port of the games' wall generator, the hub's from its
@@ -71,6 +79,15 @@ internal sealed record TravelsSceneInputs(
 ///         stand as cards ("no object" without a card); the hub's text and the geometry text change only with a card.
 ///         Without a set none of these is added.
 ///     </para>
+///     <para>
+///         <b>Openings.</b> With openings (<see cref="TravelsSceneInputs.Openings" />, the 3D view's model of a map
+///         beside its neighbors) the geometry leaves out the opened edges' closing faces or gates, the payload gains
+///         <c>openings</c>, the openings diagnostic (<see cref="TravelsSceneOpenings.Diagnostic" />) is added last,
+///         and the geometry text no longer lists the neighbor maps as not modeled; without openings, or with
+///         openings that open nothing, none of these changes, so a model export is the map alone. The sentence
+///         is a diagnostic of its own because, joined to the geometry text, it passed the 2,048 characters above
+///         which Shared's export omits a diagnostic (measured: 2,150 with the carded phrase).
+///     </para>
 /// </remarks>
 internal static class TravelsSceneDocuments
 {
@@ -86,14 +103,14 @@ internal static class TravelsSceneDocuments
     /// <summary>The code of the diagnostic that says what the geometry is and is not.</summary>
     public const string GeometryDiagnostic = "bmt.travels.geometry-assumed";
 
-    /// <summary>The code of the diagnostic that says the floor and ceiling colors are derived.</summary>
-    public const string ColorsDiagnostic = "bmt.travels.derived-colors";
+    /// <summary>The code of the diagnostic that says the floor and ceiling tiles are derived.</summary>
+    public const string FloorCeilingDiagnostic = "bmt.travels.derived-floor-ceiling";
 
     /// <summary>The label of the terrain layer set, which holds the floor.</summary>
-    public const string FloorLayerLabel = "terrain: the floor, a derived color";
+    public const string FloorLayerLabel = "terrain: the floor, a derived tile";
 
     /// <summary>The label of the ceilings layer set.</summary>
-    public const string CeilingLayerLabel = "ceilings: a derived color";
+    public const string CeilingLayerLabel = "ceilings: a derived tile";
 
     /// <summary>The name of the closing faces' primitive.</summary>
     public const string ClosingPrimitiveName = "closing faces (not the game's)";
@@ -116,10 +133,10 @@ internal static class TravelsSceneDocuments
     /// <summary>The closing face's image and material.</summary>
     public const int ClosingImage = 1;
 
-    /// <summary>The floor color's image and material.</summary>
+    /// <summary>The floor tile's image and material.</summary>
     public const int FloorImage = 2;
 
-    /// <summary>The ceiling color's image and material.</summary>
+    /// <summary>The ceiling tile's image and material.</summary>
     public const int CeilingImage = 3;
 
     /// <summary>The gate's image and material, present only with a gate quad.</summary>
@@ -168,7 +185,7 @@ internal static class TravelsSceneDocuments
         ArgumentOutOfRangeException.ThrowIfLessThan(inputs.MapId, 1);
         cancellationToken.ThrowIfCancellationRequested();
         var art = inputs.Art;
-        var faces = TravelsSceneGeometry.Build(inputs.Grid, inputs.Outside, art.Metrics);
+        var faces = TravelsSceneGeometry.Build(inputs.Grid, inputs.Outside, art.Metrics, inputs.Openings);
         cancellationToken.ThrowIfCancellationRequested();
         TravelsSceneCut? gate = null;
         if (faces.Gates.Count > 0)
@@ -182,10 +199,10 @@ internal static class TravelsSceneDocuments
                 "the game draws these columns of the sheet as the front face two cells ahead"),
             TravelsSceneImages.Cut(CutName("closing face", art.Closing), art.Closing,
                 "the game's background in the rows the face two cells ahead covers"),
-            TravelsSceneImages.Color("floor (derived color)", art.Floor, art.FloorPicture, art.FloorFirstRow,
-                art.FloorLastRow, MeanReason(art.FloorPicture, art.FloorFirstRow, art.FloorLastRow)),
-            TravelsSceneImages.Color("ceiling (derived color)", art.Ceiling, art.FloorPicture, 0, art.Wall.Y - 1,
-                MeanReason(art.FloorPicture, 0, art.Wall.Y - 1))
+            TravelsSceneImages.Tile(TileName("floor", art.FloorTile), art.FloorTile,
+                "the background picture's rows two to three cells ahead below the horizon, unprojected"),
+            TravelsSceneImages.Tile(TileName("ceiling", art.CeilingTile), art.CeilingTile,
+                "the background picture's rows two to three cells ahead above the horizon, unprojected")
         };
         if (gate is not null)
         {
@@ -197,8 +214,8 @@ internal static class TravelsSceneDocuments
         {
             Material(images[WallImage].Name, WallImage, art.Wall.HasTransparency),
             Material(images[ClosingImage].Name, ClosingImage, art.Closing.HasTransparency),
-            Material(images[FloorImage].Name, FloorImage, false),
-            Material(images[CeilingImage].Name, CeilingImage, false)
+            Material(images[FloorImage].Name, FloorImage, art.FloorTile.HasTransparency),
+            Material(images[CeilingImage].Name, CeilingImage, art.CeilingTile.HasTransparency)
         };
         if (gate is not null)
         {
@@ -257,11 +274,11 @@ internal static class TravelsSceneDocuments
         {
             new(label, Matrix4x4.Identity, children) { Role = SceneNodeRole.Transform },
             new(label + " walls", Matrix4x4.Identity, meshIndex: WallsMesh) { Role = SceneNodeRole.Transform },
-            new(label + " floor (derived color)", Matrix4x4.Identity, meshIndex: FloorMesh)
+            new(label + " floor (derived tile)", Matrix4x4.Identity, meshIndex: FloorMesh)
             {
                 Role = SceneNodeRole.Transform
             },
-            new(label + " ceiling (derived color)", Matrix4x4.Identity, meshIndex: CeilingMesh)
+            new(label + " ceiling (derived tile)", Matrix4x4.Identity, meshIndex: CeilingMesh)
             {
                 Role = SceneNodeRole.Transform
             }
@@ -290,12 +307,20 @@ internal static class TravelsSceneDocuments
         {
             new(GeneratedDiagnostic, DocumentText.Raw(GeneratedText(inputs, cards))),
             new(GeometryDiagnostic, DocumentText.Raw(GeometryText(inputs, faces, gate, carded))),
-            new(ColorsDiagnostic, DocumentText.Raw(ColorsText(art)))
+            new(FloorCeilingDiagnostic, DocumentText.Raw(TilesText(art)))
         };
         if (cards is not null)
         {
             diagnostics.Add(new SceneDiagnostic(TravelsSceneCards.Diagnostic,
                 DocumentText.Raw(TravelsSceneCards.DiagnosticText(cards))));
+        }
+
+        // D6: a diagnostic of its own, the last. Joined to the geometry text it passed the 2,048 characters above
+        // which Shared's export omits a diagnostic.
+        if (inputs.Openings is { IsNone: false } opened)
+        {
+            diagnostics.Add(new SceneDiagnostic(TravelsSceneOpenings.Diagnostic,
+                DocumentText.Raw(TravelsSceneOpenings.Sentence(opened, inputs.Game.Game, faces.Gates.Count))));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -394,14 +419,16 @@ internal static class TravelsSceneDocuments
             $"{what} ({cut.Picture} x {cut.X}-{cut.LastColumn}, y {cut.Y}-{cut.LastRow})");
     }
 
-    /// <summary>The reason of a derived color.</summary>
-    /// <param name="picture">The picture.</param>
-    /// <param name="first">The first row.</param>
-    /// <param name="last">The last row.</param>
-    /// <returns>The reason.</returns>
-    private static string MeanReason(string picture, int first, int last)
+    /// <summary>The name of a tile image and its material, its smaller picture row first.</summary>
+    /// <param name="what">"floor" or "ceiling".</param>
+    /// <param name="tile">The tile.</param>
+    /// <returns>The name, such as <c>floor tile (floorIce.png y 110-145, unprojected)</c>.</returns>
+    private static string TileName(string what, TravelsSceneTile tile)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"the mean color of {picture} rows {first} to {last}");
+        var first = Math.Min(tile.FarRow, tile.NearRow);
+        var last = Math.Max(tile.FarRow, tile.NearRow);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{what} tile ({tile.Picture} y {first}-{last}, unprojected)");
     }
 
     /// <summary>An unlit, double-sided material bound to one image and the one sampler.</summary>
@@ -513,8 +540,20 @@ internal static class TravelsSceneDocuments
             ["wall"] = CutNode(art.Wall),
             ["closing"] = CutNode(art.Closing),
             ["gate"] = gateNode,
-            ["ceiling"] = ColorNode(art.FloorPicture, 0, art.Wall.Y - 1, art.Ceiling),
-            ["floor"] = ColorNode(art.FloorPicture, art.FloorFirstRow, art.FloorLastRow, art.Floor),
+            ["horizon"] = new JsonObject
+            {
+                ["value"] = art.Horizon,
+                ["provenance"] = "derived",
+                ["rule"] = TravelsSceneLook.TileRecipe
+            },
+            ["wallRepeat"] = new JsonObject
+            {
+                ["value"] = TravelsSceneLook.WallTileRepeat,
+                ["provenance"] = "derived",
+                ["rule"] = TravelsSceneLook.WallRepeatRule
+            },
+            ["ceiling"] = TileNode(art.CeilingTile),
+            ["floor"] = TileNode(art.FloorTile),
             ["faces"] = new JsonObject
             {
                 ["walls"] = faces.Walls.Count,
@@ -530,6 +569,11 @@ internal static class TravelsSceneDocuments
             payload["notGenerated"] = new JsonArray(TravelsSceneCards.NotGenerated(cards)
                 .Select(static item => (JsonNode?)item).ToArray());
             payload["objects"] = TravelsSceneCards.PayloadNode(cards);
+        }
+
+        if (inputs.Openings is { IsNone: false } openings)
+        {
+            payload["openings"] = TravelsSceneOpenings.PayloadNode(openings);
         }
 
         return payload;
@@ -552,20 +596,21 @@ internal static class TravelsSceneDocuments
         };
     }
 
-    /// <summary>A derived color as a payload object.</summary>
-    /// <param name="picture">The picture the color is the mean of.</param>
-    /// <param name="first">The first row.</param>
-    /// <param name="last">The last row.</param>
-    /// <param name="color">The color.</param>
+    /// <summary>A floor or ceiling tile as a payload object.</summary>
+    /// <param name="tile">The tile.</param>
     /// <returns>The object.</returns>
-    private static JsonObject ColorNode(string picture, int first, int last, TravelsSceneColor color)
+    private static JsonObject TileNode(TravelsSceneTile tile)
     {
         return new JsonObject
         {
-            ["recipe"] = TravelsSceneArt.ColorRecipe,
-            ["picture"] = picture,
-            ["rows"] = new JsonArray(first, last),
-            ["rgb"] = new JsonArray(color.R, color.G, color.B)
+            ["recipe"] = TravelsSceneLook.TileRecipe,
+            ["picture"] = tile.Picture,
+            ["farRow"] = tile.FarRow,
+            ["nearRow"] = tile.NearRow,
+            ["width"] = tile.Width,
+            ["height"] = tile.Height,
+            ["copies"] = TravelsSceneLook.TileCopies,
+            ["pictureRgbaSha256"] = tile.PictureSha256
         };
     }
 
@@ -620,7 +665,6 @@ internal static class TravelsSceneDocuments
         var art = inputs.Art;
         var wall = art.Wall;
         var title = inputs.Game.Title;
-        var repeat = (float)TravelsSceneUnits.CellUnits / wall.Width;
 
         // S6 5.1: the view is ten 18-pixel columns of pre-drawn pictures.
         var text = string.Create(CultureInfo.InvariantCulture,
@@ -645,15 +689,16 @@ internal static class TravelsSceneDocuments
             $"18-pixel columns); the wall {art.WallHeight} units high (that tile's opaque rows); the eye " +
             $"{art.EyeHeight:0.###} units above the floor (where the top and bottom edges of the faces two and " +
             $"three cells ahead, rows {wall.Y} to {wall.LastRow} and {art.FarFirstRow} to {art.FarLastRow}, would " +
-            $"meet); the floor and ceiling colors ({TravelsSceneArt.ColorRecipe}). ");
+            $"meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe}). ");
         text += "Assumed: 2 m a cell. ";
 
-        // S5 1.4; S6 5.2, 5.5, 8 items 4 and 5: the repeats and the gate's place are approximations.
+        // S5 1.4; S6 5.2, 5.5, 6.2, 6.3, 8 items 4 and 5: the repeat and the gate's place are approximations.
         text += string.Create(CultureInfo.InvariantCulture,
-            $"Approximate: the tile repeats {repeat:0.##} times across a cell face, but the game repeats its " +
-            $"front tiles a different number of times at each distance; {faces.Closings.Count} closing faces " +
-            $"stand where a passage leaves the map and show the background picture's rows {wall.Y} to " +
-            $"{wall.LastRow} ({art.FloorPicture}), not the next map");
+            $"Approximate: the wall tile repeats {TravelsSceneLook.WallTileRepeat} times across a cell face " +
+            $"(DERIVED, {TravelsSceneLook.WallRepeatRule}), the number of 18-pixel columns the game's front face " +
+            $"fills four cells ahead (one to four cells ahead it fills 10, 8, 6 and 4); " +
+            $"{faces.Closings.Count} closing faces stand where a passage leaves the map and show the background " +
+            $"picture's rows {wall.Y} to {wall.LastRow} ({art.FloorPicture}), not the next map");
         if (faces.Gates.Count > 0)
         {
             text += string.Create(CultureInfo.InvariantCulture,
@@ -673,29 +718,44 @@ internal static class TravelsSceneDocuments
             notModeled = TravelsSceneCards.NotModeled;
         }
 
+        var beyond = ", the neighbor maps past an edge";
+        if (inputs.Openings is { IsNone: false })
+        {
+            beyond = string.Empty;
+        }
+
         text += string.Create(CultureInfo.InvariantCulture,
-            $"Not modeled: {notModeled}, the neighbor maps past an edge, and the player states " +
+            $"Not modeled: {notModeled}{beyond}, and the player states " +
             $"that change the background (Blind, {inputs.Game.StatusFourName}). Declared unlit and point-sampled, " +
             $"as the game copies its pictures unscaled and unblended.");
         return text;
     }
 
-    /// <summary>The text of the diagnostic that says the floor and ceiling colors are derived.</summary>
+    /// <summary>The text of the diagnostic that says the floor and ceiling tiles are derived.</summary>
     /// <param name="art">The art.</param>
-    /// <returns>The text.</returns>
-    private static string ColorsText(TravelsSceneArt art)
+    /// <returns>The text: 990 characters and the art's numbers and picture name, at most 1,024.</returns>
+    private static string TilesText(TravelsSceneArt art)
     {
-        var ceiling = art.Ceiling;
-        var floor = art.Floor;
+        var floor = art.FloorTile;
+        var ceiling = art.CeilingTile;
+        var ceilingRows = Math.Abs(ceiling.FarRow - ceiling.NearRow) + 1;
+        var faceWidth = TravelsSceneLook.FocalPixels / TravelsSceneLook.ReferenceDepth;
 
-        // S6 3 item 3 (the background is five copies of the floor picture); S6 1.2 (view rows 0 to 155).
+        // S6 3 (one background picture, the same in every frame); S6 5.5 (the face two cells ahead, 144 pixels).
         return string.Create(CultureInfo.InvariantCulture,
-            $"Floor and ceiling are DERIVED flat colors, not the game's art: the game has no floor or ceiling " +
-            $"picture and draws one background picture behind its walls. Recipe {TravelsSceneArt.ColorRecipe}: the " +
-            $"ceiling is the mean color of {art.FloorPicture} rows 0 to {art.Wall.Y - 1}, the rows above the front " +
-            $"face two cells ahead, ({ceiling.R}, {ceiling.G}, {ceiling.B}); the floor is the mean of rows " +
-            $"{art.FloorFirstRow} to {art.FloorLastRow}, the rows below that face down to the view's last row, " +
-            $"({floor.R}, {floor.G}, {floor.B}); each channel is the mean over every pixel of those rows, rounded " +
-            $"half up. A presentation choice.");
+            $"Floor and ceiling are DERIVED tiles, not the game's art: the game has no floor or ceiling picture and " +
+            $"draws one background picture behind its walls, the same in every step and turn. Recipe " +
+            $"{TravelsSceneLook.TileRecipe}: the horizon is row {art.Horizon:0.###} of {floor.Picture} " +
+            $"(the wall tile's first row plus the wall height less the eye height); with a lens of " +
+            $"{TravelsSceneLook.FocalPixels} pixels a cell from the back edge of the player's cell (the face two " +
+            $"cells ahead {faceWidth} pixels wide), each of the tile's {TravelsSceneLook.TileRows} rows takes the " +
+            $"picture row that lies {TravelsSceneLook.TileNearDepth} to {TravelsSceneLook.TileFarDepth} cells ahead " +
+            $"at its depth, row 0 the far edge, and the picture's {TravelsSceneLook.TileWidth} columns repeat " +
+            $"{TravelsSceneLook.TileCopies} times across a cell: the floor from rows {floor.FarRow} to " +
+            $"{floor.NearRow}, the ceiling from rows {ceiling.FarRow} to {ceiling.NearRow}. Row 0 lies on a cell's " +
+            $"north edge, as for a viewer facing north; a viewer facing another way sees the tiles turned. " +
+            $"The tiles are not evened out: whatever shading the picture's rows carry for its fixed view repeats " +
+            $"cell by cell, and the ceiling tile spans only {ceilingRows} picture rows. A presentation choice, " +
+            $"not compared with the game.");
     }
 }

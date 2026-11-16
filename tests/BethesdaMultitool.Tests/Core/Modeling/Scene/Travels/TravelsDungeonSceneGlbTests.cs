@@ -59,10 +59,10 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
 
     private static readonly (int X, int Y)[] OpenCells = [(0, 1), (1, 0), (1, 1), (1, 2)];
 
-    private static readonly string[] WallsAndCeiling = ["Dungeon 2 walls", "Dungeon 2 ceiling (derived color)"];
+    private static readonly string[] WallsAndCeiling = ["Dungeon 2 walls", "Dungeon 2 ceiling (derived tile)"];
 
     private static readonly string[] WallsFloorAndCeiling =
-        ["Dungeon 2 walls", "Dungeon 2 floor (derived color)", "Dungeon 2 ceiling (derived color)"];
+        ["Dungeon 2 walls", "Dungeon 2 floor (derived tile)", "Dungeon 2 ceiling (derived tile)"];
 
     private static readonly string[] WallsAlone = ["Dungeon 2 walls"];
 
@@ -79,11 +79,11 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
 
     private static readonly string[] CarriedTexts =
     [
-        "terrain: the floor, a derived color",
-        "ceilings: a derived color",
+        "terrain: the floor, a derived tile",
+        "ceilings: a derived tile",
         "image.produced-payload",
         "Recipe: bmt.travels.picture-cut/1",
-        "Recipe: bmt.travels.background-beside-reference-face/1"
+        "Recipe: bmt.travels.background-unprojected/1"
     ];
 
     private readonly string _directory = Directory.CreateTempSubdirectory("bmt-travels-glb-").FullName;

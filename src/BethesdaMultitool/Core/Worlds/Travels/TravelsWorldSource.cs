@@ -30,6 +30,13 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         cards where the install holds their pictures (<see cref="TravelsSceneCards" />), not the game's drawing.
 ///     </para>
 ///     <para>
+///         <b>Neighbors.</b> A map's scene also places the maps beyond its passages
+///         (<see cref="TravelsSceneNeighbors" />), each where the game's step across that edge enters it, and loads
+///         them and the map under keys with an open-edge suffix (<see cref="TravelsWorldIds.OpenMap" />),
+///         whose models leave out the faces where the maps meet; each such model is built once per key and kept
+///         apart from the map's own model, which the model export reads.
+///     </para>
+///     <para>
 ///         <b>One decode path.</b> The tables are read by <see cref="TravelsWorldInstall" /> through the method the
 ///         games' records are built from, and placed by <see cref="Formats.Travels.TravelsDungeonLayout" />; no new
 ///         parser. Every multi-byte field is BIG-endian (Java <c>DataInputStream</c>).
@@ -52,6 +59,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<int, TravelsSceneArt> _art = new();
     private readonly Dictionary<int, ModelDocument> _models = new();
+    private readonly Dictionary<string, ModelDocument> _openModels = new(StringComparer.Ordinal);
     private volatile TravelsWorldCatalogResult? _catalog;
     private bool _disposed;
     private TravelsWorldInteriors? _interiors;
@@ -201,7 +209,10 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     /// </returns>
     /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
     /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
-    /// <exception cref="InvalidDataException">The map has no interior, or its pictures do not cut.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     A map has no interior (the scene reads every map's cells past the map's edges), or the pictures of the map
+    ///     or of a map beyond its passages do not cut.
+    /// </exception>
     internal async ValueTask<TravelsWorldSceneResult?> LoadSceneResultAsync(WorldEntry entry,
         CancellationToken cancellationToken)
     {
@@ -223,9 +234,19 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
             return await Task.Run(() =>
             {
-                var grid = GridOf(InteriorsOf(layout, cancellationToken), mapId);
+                var interiors = InteriorsOf(layout, cancellationToken);
+                var grid = GridOf(interiors, mapId);
                 var art = ArtOf(pictures, mapId);
-                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content);
+                var sampler = SamplerOf(layout, interiors);
+                var parts = new List<TravelsScenePart>();
+                foreach (var neighbor in TravelsSceneNeighbors.Find(placed, grid, layout,
+                             (x, y) => sampler.Sample(mapId, x, y)))
+                {
+                    parts.Add(new TravelsScenePart(neighbor, GridOf(interiors, neighbor.MapId),
+                        ArtOf(pictures, neighbor.MapId).WallHeight));
+                }
+
+                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts);
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -234,18 +255,36 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
     }
 
-    /// <summary>Builds, once, the model a scene's model key names (a map entry's identity).</summary>
+    /// <summary>
+    ///     Builds, once, the model a scene's model key names: a map entry's identity, or that identity with open
+    ///     edges (<see cref="TravelsWorldIds.OpenMap" />), whose model leaves out the faces where the 3D view shows a
+    ///     neighbor.
+    /// </summary>
     /// <param name="modelKey">The key.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
-    /// <returns>The model, or null for a key the loaded catalog does not hold as a 3D map.</returns>
+    /// <returns>
+    ///     The model, or null for a key the loaded catalog does not hold as a 3D map, and for an open-edge key not
+    ///     written exactly as <see cref="TravelsWorldIds.OpenMap" /> writes it.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
     /// <exception cref="InvalidDataException">A map has no interior, or the pictures do not cut.</exception>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
+
+        // D6: a key with an open-edge suffix names the map with the faces left out where the 3D view shows a
+        // neighbor.
+        TravelsSceneOpenings? openings = null;
+        var entryKey = modelKey;
+        if (TravelsWorldIds.TryParseOpenMap(modelKey, out var openMapId, out var parsed))
+        {
+            entryKey = TravelsWorldIds.Map(openMapId);
+            openings = parsed;
+        }
+
         if (_catalog is not { Layout: { IsPlaced: true } layout } catalog ||
-            !catalog.Catalog.TryGetEntry(modelKey, out var entry) || !entry.HasScene3D ||
-            !TryParseMap(modelKey, out var mapId) || layout.Map(mapId) is null)
+            !catalog.Catalog.TryGetEntry(entryKey, out var entry) || !entry.HasScene3D ||
+            !TryParseMap(entryKey, out var mapId) || layout.Map(mapId) is null)
         {
             return null;
         }
@@ -254,9 +293,14 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_models.TryGetValue(mapId, out var cached))
+            if (openings is null && _models.TryGetValue(mapId, out var cached))
             {
                 return cached;
+            }
+
+            if (openings is not null && _openModels.TryGetValue(modelKey, out var opened))
+            {
+                return opened;
             }
 
             if (_pictures is not { } pictures)
@@ -276,11 +320,20 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                     interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1],
                     (x, y) => sampler.Sample(mapId, x, y), ArtOf(pictures, mapId))
                 {
-                    Cards = cards
+                    Cards = cards,
+                    Openings = openings
                 };
                 return TravelsSceneDocuments.Build(inputs, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
-            _models[mapId] = built;
+            if (openings is null)
+            {
+                _models[mapId] = built;
+            }
+            else
+            {
+                _openModels[modelKey] = built;
+            }
+
             return built;
         }
         finally
@@ -303,6 +356,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             _pictures = null;
             _art.Clear();
             _models.Clear();
+            _openModels.Clear();
         }
         finally
         {
