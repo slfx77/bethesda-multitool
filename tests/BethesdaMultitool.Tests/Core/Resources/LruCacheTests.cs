@@ -320,6 +320,33 @@ public sealed class LruCacheTests
     }
 
     [Fact]
+    public void FindLeastRecent_returns_the_tail_most_eligible_key_without_touching_recency_or_counters()
+    {
+        var evicted = new List<string>();
+        using var cache = CreateCache(4, onEvicted: (key, _) => evicted.Add(key));
+        cache.Set("a", "1");
+        cache.Set("b", "2");
+        cache.Set("c", "3");
+        cache.Set("d", "4");
+        Assert.True(cache.TryGet("a", out _)); // recency, least first: b, c, d, a
+        var before = cache.GetStats();
+
+        // A head-first search would answer "a" (the most recent).
+        Assert.Equal("b", cache.FindLeastRecent(static (_, _) => true));
+        Assert.Equal("c", cache.FindLeastRecent(static (key, _) => key != "b"));
+        Assert.Equal("d", cache.FindLeastRecent(static (_, value) => value == "4"));
+        Assert.Null(cache.FindLeastRecent(static (_, _) => false));
+
+        var after = cache.GetStats();
+        Assert.Equal(before.Hits, after.Hits);
+        Assert.Equal(before.Misses, after.Misses);
+        Assert.Equal(before.Evictions, after.Evictions);
+        Assert.Equal(4, cache.Count);
+        cache.Set("e", "5"); // "b" is still the least recent: the searches moved nothing.
+        Assert.Equal("b", Assert.Single(evicted));
+    }
+
+    [Fact]
     public void WithSegment_is_reported_in_stats()
     {
         // A GpuResident row whose bytes are UPLOAD-heap must say so, or a VRAM total silently

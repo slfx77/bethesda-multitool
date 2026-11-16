@@ -457,6 +457,52 @@ public sealed class RendererProfilerTraceTests
     [InlineData("refGpuUploadMs")]
     [InlineData("refBlendedRefreshMs")]
     [InlineData("cellsEvictedForBudget")]
+    [InlineData("refMemoryCensusMs")]
+    [InlineData("refMemoryCensusCollectMs")]
+    [InlineData("refMemoryCensusStepMs")]
+    [InlineData("refMemoryCensusPublishMs")]
+    [InlineData("refBroadphaseResolvedChecks")]
+    [InlineData("refBroadphaseResolvedAdmissions")]
+    [InlineData("refMemoryCensusBoundsGrowthUnits")]
+    [InlineData("refMemoryProtectionOverflow")]
+    [InlineData("refMemoryOverflowKind")]
+    [InlineData("refMemoryChangedIdentities")]
+    [InlineData("refMemoryCensusBudgetMs")]
+    [InlineData("refMemoryCensusPhase")]
+    [InlineData("refMemoryCensusCoverage")]
+    [InlineData("refMemoryCensusCancelReason")]
+    [InlineData("refMemoryCensusEscapeStreak")]
+    [InlineData("refMemoryCensusOverflows")]
+    [InlineData("refMemoryCensusCellsVisited")]
+    [InlineData("refMemoryCensusCellBakes")]
+    [InlineData("refMemoryCensusMaxCellMs")]
+    [InlineData("refMemoryCensusCellsDone")]
+    [InlineData("refMemoryCensusCellsTotal")]
+    [InlineData("refMemoryCensusPlacementsWalked")]
+    [InlineData("refMemoryCensusSourceKeyCalls")]
+    [InlineData("refMemoryCensusPlacements")]
+    [InlineData("refMemoryCensusDistinctPaths")]
+    [InlineData("refMemoryCensusDistinctIdentities")]
+    [InlineData("refMemoryCensusGatherFrames")]
+    [InlineData("refMemoryCensusThreadAllocatedBytes")]
+    [InlineData("refMemoryCensusGcGen0")]
+    [InlineData("refMemoryCensusGcGen1")]
+    [InlineData("refMemoryCensusGcGen2")]
+    [InlineData("refMemoryCensusOffsetUnits")]
+    [InlineData("refMemoryCensusSlackUnits")]
+    [InlineData("refMemoryCensusGeneration")]
+    [InlineData("refMemoryStandInFrames")]
+    [InlineData("refMemoryStandInMs")]
+    [InlineData("refMemoryStandInLruRefusals")]
+    [InlineData("refMemoryStandInBudgetRefusals")]
+    [InlineData("refMemoryStandInEvictions")]
+    [InlineData("refMemoryStandInRequestedKeys")]
+    [InlineData("refMemoryStandInRequestedOverflow")]
+    [InlineData("refMeshPinRetainMs")]
+    [InlineData("refParticleFramesMs")]
+    [InlineData("refSkinningTickMs")]
+    [InlineData("refMemoryDemandPublishMs")]
+    [InlineData("refUnattributedMs")]
     public void StatsFields_EmitsTheDiagnosticsThatOnlyATraceCanAnswer(string field)
     {
         var fields = RendererProfilerTrace.StatsFields("refs.", new WorldRenderStats());
@@ -482,5 +528,32 @@ public sealed class RendererProfilerTraceTests
         Assert.Equal(17, Assert.IsType<int>(fields["refs.refShadowMeshMissing"]));
         Assert.Equal(23.5, Assert.IsType<double>(fields["refs.refBatchBuildMs"]));
         Assert.Equal(23.5, Assert.IsType<double>(fields["refs.refMeshUploadMs"]));
+    }
+
+    /// <summary>
+    ///     The census fields reach the trace through <c>Snapshot()</c>, as every profiler consumer reads them. The
+    ///     refused path is emitted only when a refusal stored one, so a default frame carries no null string.
+    /// </summary>
+    [Fact]
+    public void StatsFields_CarriesMemoryCensusValuesThroughTheSnapshot()
+    {
+        var stats = new WorldRenderStats
+        {
+            ReferenceMemoryCensusMilliseconds = 1.75,
+            ReferenceMemoryCensusCoverage = 3,
+            ReferenceMemoryStandInLastRefusedPath = @"meshes\clutter\barrel01.nif",
+            ReferenceUnattributedMilliseconds = 0.5
+        };
+
+        var fields = RendererProfilerTrace.StatsFields("refs.", stats.Snapshot());
+
+        Assert.Equal(1.75, Assert.IsType<double>(fields["refs.refMemoryCensusMs"]));
+        Assert.Equal(3, Assert.IsType<int>(fields["refs.refMemoryCensusCoverage"]));
+        Assert.Equal(@"meshes\clutter\barrel01.nif",
+            Assert.IsType<string>(fields["refs.refMemoryStandInLastRefusedPath"]));
+        Assert.Equal(0.5, Assert.IsType<double>(fields["refs.refUnattributedMs"]));
+        Assert.Equal(-1f, Assert.IsType<float>(fields["refs.refMemoryCensusOffsetUnits"]));
+        Assert.False(RendererProfilerTrace.StatsFields("refs.", new WorldRenderStats())
+            .ContainsKey("refs.refMemoryStandInLastRefusedPath"));
     }
 }

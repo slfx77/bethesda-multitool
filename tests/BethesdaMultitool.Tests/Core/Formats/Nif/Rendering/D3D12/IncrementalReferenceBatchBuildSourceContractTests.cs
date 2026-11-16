@@ -75,17 +75,15 @@ public sealed class IncrementalReferenceBatchBuildSourceContractTests
         Assert.Contains("&& BatchBuildMatchesCurrent(", declaration, StringComparison.Ordinal);
         Assert.Contains("|| stagedBuildPinsCullSnapshot", source, StringComparison.Ordinal);
         // The pin is one input to meshBoundsCurrent, while every structural cull key remains an
-        // independent requirement, as does a required live memory-census refresh. The pin must
-        // never turn a camera/filter/ring or memory-demand invalidation into a hit.
-        Assert.Contains("var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid && !refreshMemoryDemand;", source,
+        // independent requirement. It must never turn a camera/filter/ring invalidation into a hit.
+        Assert.Contains("var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid;", source,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             source,
             "var stagedBuildPinsCullSnapshot",
             "var meshBoundsCurrent",
             "var cullCacheStructureValid",
-            "var refreshMemoryDemand = _liveMemoryPolicy && !memoryCensusValid;",
-            "var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid && !refreshMemoryDemand;");
+            "var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid;");
     }
 
     [Fact]

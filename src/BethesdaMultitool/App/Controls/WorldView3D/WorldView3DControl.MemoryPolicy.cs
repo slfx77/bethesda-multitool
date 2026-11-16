@@ -11,10 +11,11 @@ public sealed partial class WorldView3DControl
     private bool _memoryDemandComplete;
     private bool _memoryBudgetUnreachable;
     private bool _memoryReferencesObserved;
-    private bool _memoryTrimRequested;
-    private bool _memoryWasShedding;
+    // When the inactive trim is requested, passed on, and requested again after a cancellation (FB-2).
+    private readonly InactiveTrimRequestPolicy _memoryTrimRequest = new();
     private bool _memoryAdmissionHeld;
-    private bool _memoryWasHeld;
+    // A reference census or protection overflow reported at the radius this frame drew (FO76-REFS-MOTION C.8).
+    private bool _memoryOverflowReported;
 
     // The Fallout 76 ground's full detail (addendum B10, part B C5): level 0's width in cells of 256 texels, from the
     // game's 4 (1,024 texels) to 64, halving under memory pressure. Its own revision, census and reset: it shares none
@@ -48,9 +49,9 @@ public sealed partial class WorldView3DControl
             _textureResolver12?.LiveUploadProgressPending == true;
         if (_fullDetailMemoryPolicy.Observe(_gpu12.VideoMemory.Local.Zone, _gpu12.VideoMemory.NonLocal.Zone,
                 _memoryObservedRevision, _memoryDemandComplete, _memoryBudgetUnreachable, retirementPending,
-                _memoryAdmissionHeld))
+                _memoryAdmissionHeld, censusOverflowed: _memoryOverflowReported))
         {
-            _memoryTrimRequested = true;
+            _memoryTrimRequest.Request();
             ApplyEffectiveRenderDistance();
         }
 
@@ -99,11 +100,15 @@ public sealed partial class WorldView3DControl
         {
             _memoryDemandComplete = false;
             _memoryAdmissionHeld = false;
+            _memoryOverflowReported = false;
             RecordGroundMemoryDemand(clipmapDrawn: false);
             return;
         }
         var nearTerrain = showTerrain && !clipmapDrawn;
         var reference = _references?.ReferenceMemoryDemand;
+        // A separate reason for one reduction; it never sets _memoryDemandComplete, so it authorizes no trim (C.8).
+        _memoryOverflowReported = showReferences && reference is { CensusOverflowed: true } overflowed &&
+            overflowed.OverflowRadius.Equals(radius);
         var referencesComplete = !showReferences || reference is { IsComplete: true } demand &&
             demand.Radius.Equals(radius);
         var terrainComplete = !nearTerrain || _terrain is { MemoryDemandComplete: true } terrain &&
@@ -120,13 +125,10 @@ public sealed partial class WorldView3DControl
         var shedding = _gpu12 is { } gpu &&
             (gpu.VideoMemory.Local.Zone >= VramPressureZone.Shed ||
              gpu.VideoMemory.NonLocal.Zone >= VramPressureZone.Shed);
-        _memoryTrimRequested |= shedding && !_memoryWasShedding;
-        // Give existing inactive residents a chance to retire before sustained Watch can
-        // reduce coverage. Held queued payloads are not themselves a pending retirement.
-        _memoryTrimRequested |= _memoryAdmissionHeld && !_memoryWasHeld;
-        _memoryWasShedding = shedding;
-        _memoryWasHeld = _memoryAdmissionHeld;
-        if (_memoryDemandComplete && _memoryTrimRequested)
+        // The edges, the pass-on and the request after a cancelled trim are the pure policy's decision (FB-2).
+        var overflowLatched = showReferences && reference is { CensusOverflowed: true };
+        if (_memoryTrimRequest.Observe(shedding, _memoryAdmissionHeld, _memoryDemandComplete, overflowLatched,
+                showReferences ? reference?.TrimCancellations : null))
         {
             if (showReferences)
             {
@@ -136,7 +138,6 @@ public sealed partial class WorldView3DControl
             {
                 _terrain?.RetireInactiveMemoryDemand();
             }
-            _memoryTrimRequested = false;
         }
     }
 
@@ -175,10 +176,9 @@ public sealed partial class WorldView3DControl
         _memoryObservedRevision = -1;
         _memoryDemandComplete = false;
         _memoryBudgetUnreachable = false;
-        _memoryTrimRequested = false;
-        _memoryWasShedding = false;
+        _memoryTrimRequest.Reset();
         _memoryAdmissionHeld = false;
-        _memoryWasHeld = false;
+        _memoryOverflowReported = false;
         _groundDetailMemoryPolicy.ResetForWorld();
         _groundObservedRevision = -1;
         _groundClipmapRevision = -1;

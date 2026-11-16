@@ -245,4 +245,40 @@ public sealed class FullDetailMemoryPolicyTests
         Assert.Equal(5f, policy.RequestedCells);
         Assert.True(policy.IsLimited);
     }
+
+    /// <summary>
+    ///     A census overflow (FO76-REFS-MOTION C.8) steps once with demandComplete false, never while retirement is
+    ///     pending, never on a stale observation, and not at the floor. Treated like an incomplete census (the
+    ///     rule before the overflow reason), it would never step.
+    /// </summary>
+    [Fact]
+    public void CensusOverflowStepsOnceAfterRetirementClears()
+    {
+        var policy = new FullDetailMemoryPolicy(16f, 4f, 1.25f);
+        var observed = policy.DemandRevision;
+        Assert.False(policy.Observe(VramPressureZone.Inert, VramPressureZone.Inert,
+            observed, false, false, true, censusOverflowed: true));
+        Assert.Equal(16f, policy.EffectiveCells);
+        Assert.True(policy.Observe(VramPressureZone.Inert, VramPressureZone.Inert,
+            observed, false, false, false, censusOverflowed: true));
+        Assert.Equal(12.8f, policy.EffectiveCells);
+        Assert.False(policy.Observe(VramPressureZone.Inert, VramPressureZone.Inert,
+            observed, false, false, false, censusOverflowed: true));
+        Assert.Equal(12.8f, policy.EffectiveCells);
+
+        var floor = new FullDetailMemoryPolicy(4f, 4f, 1.25f);
+        Assert.False(floor.Observe(VramPressureZone.Inert, VramPressureZone.Inert,
+            floor.DemandRevision, false, false, false, censusOverflowed: true));
+        Assert.Equal(4f, floor.EffectiveCells);
+    }
+
+    /// <summary>Without the overflow reason an incomplete census still never steps.</summary>
+    [Fact]
+    public void WithoutOverflowAnIncompleteCensusStillNeverSteps()
+    {
+        var policy = new FullDetailMemoryPolicy(16f, 4f, 1.25f);
+        Assert.False(policy.Observe(VramPressureZone.Emergency, VramPressureZone.Emergency,
+            policy.DemandRevision, false, true, false));
+        Assert.Equal(16f, policy.EffectiveCells);
+    }
 }

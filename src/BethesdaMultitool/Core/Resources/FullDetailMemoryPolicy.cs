@@ -89,9 +89,12 @@ internal sealed class FullDetailMemoryPolicy
     /// <param name="budgetUnreachable">Whether known admission limits cannot fit the active demand.</param>
     /// <param name="retirementPending">Whether native uploads or prior victims can still complete and release charges.</param>
     /// <param name="admissionHeld">Current demanded, prepared work is stopped by the live growth hold.</param>
+    /// <param name="censusOverflowed">A reference census or protection set overflowed at the observed radius: a
+    /// separate reason worth one reduction once retirement is not pending, never a complete census.</param>
     /// <returns>True only when the effective radius changed.</returns>
     internal bool Observe(VramPressureZone local, VramPressureZone nonLocal, long observedRevision,
-        bool demandComplete, bool budgetUnreachable, bool retirementPending, bool admissionHeld = false)
+        bool demandComplete, bool budgetUnreachable, bool retirementPending, bool admissionHeld = false,
+        bool censusOverflowed = false)
     {
         _pressure = local > nonLocal ? local : nonLocal;
         if (_pressure != VramPressureZone.Inert &&
@@ -99,7 +102,18 @@ internal sealed class FullDetailMemoryPolicy
         {
             _samplesSinceReduction++;
         }
-        if (observedRevision != DemandRevision || !demandComplete || retirementPending)
+        if (observedRevision != DemandRevision || retirementPending)
+        {
+            _heldSamples = 0;
+            return false;
+        }
+        if (censusOverflowed)
+        {
+            // The step increments DemandRevision, so one observation authorizes at most one reduction.
+            _heldSamples = 0;
+            return TryStepDown();
+        }
+        if (!demandComplete)
         {
             _heldSamples = 0;
             return false;
@@ -116,6 +130,13 @@ internal sealed class FullDetailMemoryPolicy
         {
             return false;
         }
+        return TryStepDown();
+    }
+
+    /// <summary>Steps the effective radius down by one step, never below the floor.</summary>
+    /// <returns>True only when the effective radius changed; false at the floor.</returns>
+    private bool TryStepDown()
+    {
         var next = MathF.Max(_minimumCells, EffectiveCells / _step);
         if (next >= EffectiveCells)
         {
