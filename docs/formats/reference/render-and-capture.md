@@ -551,3 +551,103 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   look (material parity open); the ground contact plausible on inspection only (the earlier numeric alignment
   kept, not remeasured); not the GUI, not exports. Open: actors, water, atmosphere, distant terrain and object
   LOD.
+
+## The live memory census of the 3D view's placed references (`7228aff50`)
+
+Read from `ReferenceRenderer12.AdvanceLiveMemoryCensus`, `ReferenceMemoryCensusGatherer12`,
+`ReferenceMemoryCensusPolicy12`, `ReferencePlacementReach12`, `ReferencePlacementSpatialIndex`, `ReferenceMeshDemand12`,
+`ReferenceGeometryPressurePolicy12` and `FullDetailMemoryPolicy` (`7228aff50`; the reference renderer's, so every game
+whose placed objects it draws). It replaces the census of `cc687c4e0`, which was rebuilt in one frame inside the drawn
+cull whenever the camera moved 512 units per axis: measured on that code in Fallout 76 at a 61-cell view distance, it
+forced a frustum-off cull of about 15.7 k cells and 2.6 M candidates, and frames of 2.2 to 5.0 s while the camera moved.
+
+- What it is for. With the live memory policy on (the viewer's default, the profiler's `--adaptive-render-distance`),
+  the census is the set of complete mesh admission keys (source, appearance, flames, combined origin) the drawn radius
+  can need, with every instance position. It protects those meshes from eviction, ranks inactive ones by their nearest
+  instance, records hard-budget refusals and is the witness the radius governor (FullDetailMemoryPolicy) needs before it
+  steps the radius down or trims.
+- The drawn cull. Frustum broadphase in every frame, its own cache and 512-unit pose window, no census term. A bucket is
+  tested against its stored bounds (OBND spheres, or the 4,096 fallback); one the frustum and ring reject is still
+  admitted when the test passes with the margin grown by the largest enlargement any of its placements' known resolved
+  spheres has over the stored one (per mesh: local radius x largest scale + largest offset of the origin from the stored
+  center less the stored radius). So it draws what a frustum-off establishment drew; unresolved meshes are judged by
+  stored bounds in both, and a radius that is not finite is ignored for the enlargement (its mesh keeps the
+  stored-bounds verdict). A resolved radius that is added or raised re-culls the cached survivor set (after the
+  streaming debounce), whether or not the count of known radii changed. Exact passes get the same admission, so a
+  capture can gain placements at the frustum edge: the placed-object counts this file records from before `7228aff50`
+  were not captured again. The non-frustum rule (square reach, grass hard end, small-prop distance LOD) is one function,
+  ReferencePlacementReach12, run by the drawn cull and the census.
+- Envelope. Slack S = a quarter of the drawn radius R, clamped to 1 to 4 cells. The census admits at its origin o with S
+  on the per-axis terms (square reach R + 1 cell + r + 512 + S; cell query R + 1 cell + S; bucket reach (R + 1
+  cell) x 1.41422 + S x 1.41422) and 1.41422 x S on the straight-line terms (grass hard end; small-prop cutoff 0.6 R +
+  1.41422 x S). It has no frustum and no shadow ring.
+- Coverage. A census at (o, Ro, S) covers a camera at (c, Rc) iff Rc <= Ro, the Chebyshev distance |c - o| <=
+  C = S - 1,024, and the largest resolved-bounds enlargement G of a mesh resolved or grown since the census began
+  satisfies |c - o| + G <= C (any growth fails with distance LOD on). For radii as known when each placement was tested
+  (and growth inside that margin) every drawn establishment inside the coverage is a subset of the census
+  (ReferencePlacementReachTests). Otherwise the readers are on the stand-in (coverage 7, BoundsGrew, for growth).
+- Gathering. A census starts when none is usable, the radius changes, a changed identity queued a refresh, or the camera
+  is half the coverage reach from the published origin; it is centered on the camera. It runs in slices on the render
+  thread after the drawn cull: the batch build's budget (2 ms by default) while covered, 4 times that on a stand-in,
+  back to the base after three consecutive escaped censuses without a publication; at least one cell a frame, so a slice
+  may exceed its budget by one cell or bake (not a frame-time guarantee). It stages 8 bytes a placement in a builder
+  that reuses its lists, and publishes in one call, copying the positions, only when every cell is gathered. An
+  in-flight census is cancelled when the world, visibility key or radius changes or the camera leaves the coverage it
+  can give, and restarted at once.
+- Changed identities. The source-key memo lives one frame, but a key staged in an early slice is published unchanged.
+  Every live lookup of a key that is not a member is compared with the members by stem (the key without its 64-hex asset
+  digest); a key whose stem matches a member under another digest is a changed identity: protected, not covered for
+  decode priority or refusal, and a new census is queued. A publication keeps a changed identity it does not hold while
+  its stem still matches a member under another key (the census began before the change), with the refresh still queued;
+  a census gathered after the change holds the new key and clears it.
+- Stand-in. Without a usable census the readers protect the last census's members, every key a live request noted since
+  coverage was lost (render, generated-mesh and collision requests) and every changed identity; other residents and
+  nodes go one at a time by recency through the existing exact-victim retirement; decode order is the caller's; the
+  governor gets no trim and no radius step except the one reduction an overflow gives (below), and a pending inactive
+  trim is cancelled when coverage is lost. The memory policy (InactiveTrimRequestPolicy) requests a cancelled trim again
+  at the first frame whose census is complete, with no overflow latched, while Shed or the hold that asked for it still
+  holds; if neither holds then, the trim is forgotten. Still declined: an insertion when every LRU entry is protected,
+  every request while the previous victim's retirement is pending, and every attempt for a mesh larger than the whole
+  budget (declines that existed before), and an insertion while a protection set is full (new with the protection
+  overflow). Each is counted once and the last refused insertion's path is logged.
+- Bounds and protection overflow. At most 2^25 placements and 2^18 keys (and paths) per census, 2^18 each for the
+  request set and the changed set (the byte figures, about 256 MiB of positions, 150 MiB of key tables and 85 MiB per
+  protection set, are estimates from field layouts, not a bound). A census past a cap is never published. A full
+  protection set is never dropped to recency: it stops every live eviction until it recovers.
+- Overflow reason. A storage or protection overflow sets the snapshot's CensusOverflowed and OverflowRadius, never
+  IsComplete or BudgetUnreachable. The radius policy steps the radius down once for it, only when retirement is not
+  pending, the observed revision is current and the overflow radius is the drawn one; the renderer clears its latch on a
+  world, visibility or radius change, and a protection latch also when the set recovers before its reduction landed (no
+  reduction then; the same reason again is a new overflow). At the 4-cell floor nothing steps and the latch stays. An
+  overflow authorizes no trim and no census-based eviction. The Fallout 76 ground's own FullDetailMemoryPolicy keeps its
+  step rule (fallout4-fallout76.md): the overflow reason is the radius policy's only.
+- Exact passes (captures, exports, the 2D overlay) suspend the census; nothing is reset when the live view returns.
+- Frame log (WorldRenderStats, the jsonl `refs.` fields, profile.log): refMemoryCensusMs (the slice alone), CollectMs,
+  PublishMs, StepMs (the whole step), BudgetMs, Phase (0 idle, 1 gathering, 2 published this frame, 3 overflowed),
+  Coverage (0 off, 1 covered, 2 no census, 3 escaped, 4 superseded, 5 radius grew, 6 overflowed, 7 bounds grew),
+  CancelReason (0 none, 1 escaped, 2 visibility, 3 radius, 4 world, 5 overflow), EscapeStreak, Overflows, CellsVisited,
+  CellBakes, MaxCellMs, CellsDone, CellsTotal, PlacementsWalked, SourceKeyCalls, Placements, DistinctPaths,
+  DistinctIdentities, GatherFrames, ThreadAllocatedBytes, GcGen0 to 2, OffsetUnits (-1 without a census), SlackUnits,
+  BoundsGrowthUnits, Generation; refMemoryStandInFrames, Ms, LruRefusals (collision refusals included, in the next live
+  frame's log; an exact pass leaves them), BudgetRefusals, LastRefusedPath (only when one was refused), Evictions,
+  RequestedKeys, RequestedOverflow; refMemoryProtectionOverflow, refMemoryOverflowKind (0 none, 1 storage, 2
+  protection), refMemoryChangedIdentities; refBroadphaseResolvedChecks and refBroadphaseResolvedAdmissions (0 on a
+  cull-cache hit); refMeshPinRetainMs, refParticleFramesMs, refSkinningTickMs, refMemoryDemandPublishMs and
+  refUnattributedMs (refs cpuMs less every named timer of the stage). profile.log adds the refsMemoryCensus* and
+  refsMemoryStandIn* aggregates and "census=" and "unattributed=" in its refs line. The timers read 0 unless the view's
+  detailed profiling is on.
+- Not measured: the profiler's moving and still runs that the package names as its acceptance have not been run on this
+  code, so nothing here says the stalls in motion are gone. Unknown until such a run: the census's own CPU cost against
+  the frame rate in motion, how much of the old unnamed time was garbage collection, the resolved-bounds stage's cost
+  per establishment, and how often bounds growth or changed identities put the readers on the stand-in.
+- The rules above are the contract as the integrator ruled it (its rulings C.1 to C.10 of November 16, quoted in
+  TestOutput/re-wave-20261029-newgen/FO76-REFS-MOTION/package/PACKAGE.md). Tests (default suite):
+  ReferenceMemoryCensusPolicyTests, ReferencePlacementReachTests, ReferenceMeshDemandCensusBuilderTests,
+  ReferenceMeshDemandStandInTests, ReferenceMemoryCensusOverflowGovernorTests, ReferenceMemoryCensusGathererTests,
+  AdmissionKeyStemComparerTests, ReferencePlacementResolvedBoundsTests and InactiveTrimRequestPolicyTests; the renderer,
+  the mesh cache and the frame-profile accumulator (Windows build only) are pinned by source contracts
+  (ReferenceMemoryCensusSourceContractTests, FrameProfileAccumulatorSourceContractTests), and the view's memory policy
+  wiring by none. The commit was built and tested by the Bethesda session in its own build clone (at `15f240509` with
+  the Shared pin `883b8248` and its eight packages applied together; build.ps1 -Full -AnalyzerProfile Development, both
+  targets, 0 errors; the default suite 42,316 tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the
+  Full analyzer profile was not run. Nobody has looked at the 3D view on this code.
