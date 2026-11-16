@@ -414,8 +414,15 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   draws no references and prints the receipt of what it resolved. The 3D
                                             #   view's window capture writes the same ten fields, its draw distance and
                                             #   memory budgets included, while a reference pipeline exists (else every
-                                            #   field null); it resolves without a view, so its View fields do not
-                                            #   apply.
+                                            #   field null). Since PERF-P3b (`8e76923ef`) the window resolves the View
+                                            #   rows for a perspective view, so its detail.drawDistance and
+                                            #   detail.lodDistance apply in Morrowind to Starfield (detail.cellLods in
+                                            #   no game), and detail.renderDistanceUnits is the distance the view draws:
+                                            #   it is set from the rows when a world loads and when they change, and
+                                            #   Page Up and Page Down save their step of the requested distance as a
+                                            #   row change; the profilers' poses and a FALLOUT_VIEWER_STRESS_SCENE
+                                            #   bookmark can change it afterwards, unsaved; the view's 800,000-unit
+                                            #   limit or a temporary memory limit can hold it shorter.
                                             #   ⚠ faithful draws what the command drew before P2 (Merged models on);
                                             #   --detail quality draws Fallout 4's listed references one by one, so
                                             #   compare receipts before comparing captures. GameRead never changes with
