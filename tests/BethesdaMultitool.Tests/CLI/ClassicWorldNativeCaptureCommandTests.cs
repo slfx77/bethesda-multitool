@@ -894,16 +894,21 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         Assert.Equal(z, pose.Forward.Z, 1e-5);
     }
 
-    [Fact]
-    public void ExplicitPoseGoesThroughTheSharedStartCameraPlan()
+    /// <summary>The explicit pose retains both an optional custom lens and the unchanged null-default lens.</summary>
+    /// <param name="verticalFieldOfViewRadians">The document's optional vertical field of view.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.5289f)]
+    public void ExplicitPoseGoesThroughTheSharedStartCameraPlan(float? verticalFieldOfViewRadians)
     {
-        var document = Document();
+        var document = Document(verticalFieldOfViewRadians);
         var up = Vector3.UnitY;
         var pose = ClassicWorldNativeCaptureSelection.CreatePose(document, up,
             new ClassicWorldCapturePose(10, 20, 30, 90, 0));
         var framed = ClassicWorldNativeCaptureSelection.WithStartPose(document, pose);
         Assert.Same(pose, framed.StartPose);
         Assert.NotSame(pose, document.StartPose);
+        Assert.Equal(verticalFieldOfViewRadians, framed.VerticalFieldOfViewRadians);
         Assert.Same(document.Coordinates, framed.Coordinates);
         Assert.Same(document.Units, framed.Units);
         Assert.Same(document.Bounds, framed.Bounds);
@@ -916,8 +921,13 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         Assert.Equal(1, camera.Pose.Forward.X, 1e-5);
         Assert.Equal(0, camera.Pose.Forward.Y, 1e-5);
         Assert.Equal(0, camera.Pose.Forward.Z, 1e-5);
+        var expectedFieldOfView = verticalFieldOfViewRadians ?? WorldSceneCameraPlan.FieldOfViewRadians;
+        Assert.Equal(expectedFieldOfView, camera.Lens.VerticalExtent);
+        Assert.True(camera.Lens.IsPerspective);
+        Assert.False(camera.Lens.IsAuthored);
         var start = WorldSceneCameraPlan.CreateStartCamera(document, up, motion, 16f / 9);
         Assert.Equal(Vector3.Zero, start.Pose.Position);
+        Assert.Equal(expectedFieldOfView, start.Lens.VerticalExtent);
     }
 
     /// <summary>
@@ -1013,7 +1023,9 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>A Y-up document whose map's vertical axis is +Z, so the plan's front is -Z and right is +X.</summary>
-    private static WorldSceneDocument Document()
+    /// <param name="verticalFieldOfViewRadians">The optional vertical field of view; null retains the default.</param>
+    /// <returns>The synthetic world document.</returns>
+    private static WorldSceneDocument Document(float? verticalFieldOfViewRadians = null)
     {
         var coordinates = new MapCoordinateSpace("test/world", null, "unit", Vector3.Zero, Vector3.UnitX,
             Vector3.UnitZ);
@@ -1022,7 +1034,8 @@ public sealed class ClassicWorldNativeCaptureCommandTests
             new Bounds3(new Vector3(-100), new Vector3(100)))
         {
             Instances = [new WorldSceneInstance(7, "model/a", Matrix4x4.Identity)],
-            StartPose = new CameraPose(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY)
+            StartPose = new CameraPose(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY),
+            VerticalFieldOfViewRadians = verticalFieldOfViewRadians
         };
     }
 }
