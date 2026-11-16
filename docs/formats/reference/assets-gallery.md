@@ -92,6 +92,50 @@ another reference file (the table in CLAUDE.md lists them).
 #   Nobody has looked at them in the app and no `render model` capture of them was made. Open: other families, and that
 #   look. Receipts: Multitool.Shared TestOutput/deadline-platform-20261024/bmt-assets-nif-20261027
 #   (the preview) and bmt-model-tiles-20261027.
+#   ⚑ CLASSIC MESH TILES in Explore > Assets (2026-11-16, `c99c29569`): a Model node named .3D or .3DC, or an ARCH3D
+#   record named by its object id (44005, 44005~1), asks for a gallery tile instead of keeping the cube glyph
+#   (ClassicMeshThumbnailSource.IsCandidate: by name, nothing is read). The tile is the preview pane's own scene: one
+#   bounded read of the listed occurrence (4 MiB, 16 MiB for a .3DC), the pane's admission (an XnGine v2.5 to v2.7 tag;
+#   a .3DC is routed by its extension and admitted only if its frame stack tiles, and is drawn at frame 0), then
+#   ClassicMeshPreviewSource.LoadFromBytes, the body the pane's TryLoad runs too. A read that falls through to another
+#   layer's copy than the listed one is not prepared (the comparison AssetTreeBuilder.HeadReader makes). The tile is
+#   captured by the NIF tiles' producer and worker (AssetModelThumbnailProducer.RenderClassic, NpcNativeCapture12, the
+#   same frame) and lit by the earlier neutral key the pane gives a classic mesh (BethesdaViewerPreviewLightPolicy:
+#   normalize(0.5, 0.5, 1) at 0.6, ambient 0.4), not the raw-NIF rig above: OURS, not any game's light. PERSISTENCE: in
+#   the application store under PersistentThumbnailKey (the source, the path, the winning layer, a SHA-256 of the mesh
+#   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v1, the light, the code identity and a SHA-256
+#   of the drawn scene (parts with their node transforms, positions, normals, UVs, triangles, texture paths and emissive
+#   flags; generated textures with size and pixels; notes), so a palette, companion, light or reader change misses.
+#   Preparation runs on every lookup (a hit skips only the capture). Stored only from the admitted capture profile, not
+#   over the stated backdrop, with texture reads complete and EMPTY: a classic scene is handed an empty texture plan,
+#   and the looks below logged "Classic mesh tile stored" for the meshes they opened, so the capture reported an empty
+#   read list there. A tile drawn over the stated backdrop shows its label and is never stored (the NIF tiles store
+#   theirs since `067a93b88`). Any FALLOUT_VIEWER_* variable turns classic tile reads and writes off. DECLINED, the cube
+#   kept with the reason (AssetGallery_ClassicMesh3dfxDeclined, _ClassicMeshNotRead, _ClassicMeshTooLarge): a Redguard
+#   3dfx mesh (tag v4.0 or v5.0), an entry that is not a mesh this build reads, an entry over the read budget (both
+#   sizes named); an unreadable entry shows the ordinary no-preview tile, and a reader failure or a scene with no part
+#   the model failure marker. `render classic-model` (render-and-capture.md) draws the same preparation and frame from
+#   the command line. Tests: default ClassicMeshThumbnailSourceTests and ClassicModelCaptureCommandTests; opt-in
+#   ClassicMeshThumbnailRetailTests (4 of 4: ARCH3D 21818, Battlespire 7ARCH.3D, ISLAND.ROB's GSWORD3A.3D and
+#   BWAGA001.3DC prepare the scene the pane's TryLoad gives, with the same generated textures, parts and notes, one
+#   identity for two preparations of a record and another for another record; a Redguard CD fxart mesh is declined).
+#   They passed, with the opt-in classes that reach the classic mesh preview and the model tiles (32 of 32) and
+#   ThumbnailCoverageRetailTests (24 of 24), in the Bethesda session's own build clone (at `f127b86fb` with the Shared
+#   pin `7728388c`, this package and `9efa57534` applied together; build.ps1 -Full -AnalyzerProfile Development, both
+#   targets, 0 errors); the Full analyzer profile was not run. No test runs the capture or the store. SEEN in the app on
+#   November 16 by a UI Automation look of the Bethesda session on its own process (pictures by PrintWindow), with the
+#   Windows exe of that clone's build 7, the code committed as `c99c29569`
+#   (TestOutput/evidence-20261116/looks/out/07-classic-mesh-tiles-df-t8, -bs-t8, -rg-t8, -rg-rob-t8): Daggerfall record
+#   21818 (ARENA2\ARCH3D.BSA, opened as the install: "DAGGER - 13,842 file(s)"), Battlespire 7ARCH.3D (GAMEDATA\3D.BSA,
+#   opened as the install: 6,030 files), Redguard BWAGA001.3DC (the 3dart folder) and GSWORD3A.3D (ISLAND.ROB): for each
+#   the tile drawn in the gallery, the log line "[AssetBrowser] Classic mesh tile stored: <name>." and the preview pane
+#   drawing the same mesh ("<name> · 2 nodes"), one picture showing both. The same logs hold
+#   "Verified classic mesh tile disk hit" lines for other records whose tiles an earlier opening stored (90 Daggerfall,
+#   3 Battlespire), and the log of an earlier look at the Daggerfall 1.0 CD opened at its install root
+#   (03-disc-detection-df-dfcd-t3, whose picture shows its gallery with drawn mesh tiles) holds 20 stored and 47
+#   disk-hit lines; none of these was a step the looks checked. Not seen: the 3dfx tooltip on the Redguard demo's or the
+#   CD fxart's meshes. Not measured: the time a tile takes (a disk hit still reads and decodes the mesh and its
+#   companions). Not compared: a tile with its preview, beyond that one picture each.
 #   ⚑ MAP FILES outside an installed game in Explore > Assets (2026-11-11, `d7d77feea`; owner rules 2026-10-27 and
 #   2026-10-28): a map file the 2D pane opens shows only the Open in Map Viewer card (provisional until the 2D load
 #   finishes; a file it cannot open keeps its own preview). Exception: an Arena .MIF level or compressed .RMD

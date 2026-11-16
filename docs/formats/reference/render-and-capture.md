@@ -174,6 +174,44 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
                                             #   exists at the exact path: missing.nif", no stdout, no PNG.
 ```
 
+## `render classic-model` (`c99c29569`)
+
+Read 2026-11-16 from `CLI/Commands/Render/ClassicModelCaptureCommand.cs` and
+`Core/AssetBrowse/ClassicMeshThumbnailSource.cs`:
+
+- `render classic-model <source> --asset <id-or-name> -o <new.png> [--size N]` draws a Daggerfall, Battlespire or
+  Redguard mesh as its Explore > Assets tile draws it (assets-gallery.md, CLASSIC MESH TILES): the tile's preparation
+  (ClassicMeshThumbnailSource.Prepare) and the native capture's model frame (NpcNativeCapture12.CapturePreparedModel),
+  one N x N PNG (64 to 4096, default 512); nothing is stored.
+- ⚠ Windows build only: the portable build registers the same syntax and exits 2 after checking its options, before
+  opening a file. The Windows exe is GUI-subsystem: run it with `Start-Process -Wait -RedirectStandardOutput`.
+- The source is a mesh archive (ARCH3D.BSA, 3D.BSA, 3D.BS6 or a .ROB), opened with the content sniff because ARCH3D's
+  nameless records are Model only by their head (one bounded read of each record when the archive opens, by the
+  package's review), or a folder, opened as a plain folder: records inside PACKED.DAT (the Daggerfall 1.0 CD) and an
+  install root's mounted archives are out of its reach (the gallery reaches the CD's records when the CD is opened at
+  its install root). The install around the source supplies textures and palettes, as in the pane.
+- --asset is the mesh's relative path in that tree (an ARCH3D object id, 44005 or 44005~1, or a .3D or .3DC name),
+  either separator, case ignored. A drive, an empty, . or .. part refuses before any file access; an absent or ambiguous
+  path, or a node that is not a classic mesh, refuses after the source opens.
+- After the renderer's own [INF] and [WRN] lines, prints "Wrote <path> (W x H).", the stated backdrop line when it
+  applies (Cli_ModelNative_StatedBackdrop), one "Note: ..." line per scene note and
+  "Mesh <path>: <n> parts, <m> generated textures; mesh bytes SHA-256 <hex>.".
+- Exit code: 0 written; 2 a mesh that is declined (3dfx, not a mesh, over the budget, unreadable) and the portable
+  build; 1 a mesh whose reader fails or that yields no drawable geometry (an InvalidDataException, as `render model`), a
+  bad selector, size or output, an absent or ambiguous asset, or an existing output (never overwritten); 130 canceled.
+- Tests: `ClassicModelCaptureCommandTests` (default suite: required options, selectors, the registration, the portable
+  exit 2 without file access, classic meshes only).
+- Run on November 16 with the Windows exe of the Bethesda session's build 7 (a kept copy of its output folder, the same
+  SHA-256 as the exe of the Explore > Assets looks; TestOutput/evidence-20261116/10-classic-mesh-tiles,
+  out-head1/results.tsv): 21818 and 44005 from ARENA2\ARCH3D.BSA, 7ARCH.3D from GAMEDATA\3D.BSA, GSWORD3A.3D from
+  3dart\ISLAND.ROB and BWAGA001.3DC from the 3dart folder, each at --size 512, exit 0, each with a new 512 x 512 PNG and
+  its "Mesh ..." line: 1, 5, 6, 5 and 10 parts with as many generated textures. GSWORD3A.3D prints one Note
+  ("Note: palette island.COL · WORLD.INI world 1 (ISLAND)"), BWAGA001.3DC two (its palette, REDGUARD.COL, and
+  "frame 0 of 7; ..."), the two Daggerfall records none. CRAK0000.3D from the Redguard Disc 1 fxart folder exits 2 with
+  "render classic-model failed: No reader for Redguard's 3dfx meshes yet (tag v4.0)."; the 21818 command again on its
+  own output exits 1 with "render classic-model failed: Output already exists: <path>". Each process took 0.3 to 2.4 s
+  from start to exit. No comparison of the pictures with the game or with the gallery's tiles is recorded.
+
 ## Notes that followed `render classic-world` in the command list
 
 ```text

@@ -19,10 +19,10 @@ another reference file (the table in CLAUDE.md lists them).
 #     milliseconds a frame. GAME.EXE's clock [0x421FBC] is milliseconds and sub_8a090 picks frame (clock / period) mod
 #     frames (docs/formats/battlespire-game-exe-sky-water-20261027.md: read, and emulated on WATER2 with period 142);
 #     that the divided period is BHDR +0x10 is Inferred there from the matching values (71 on the skies, 142 on WATER2),
-#     and that the same field times every other animated image is Inferred too. The status line says "read from the game
-#     for the sky and water, inferred for other images". A period of 0 plays our 10 frames per second. All 283
-#     multi-frame images of BSI.BSA store a period, 42 to 257 (measured by the package's review); FIRE10.BSI (12 frames,
-#     71 ms) is pinned (SpriteAnimationRetailTests).
+#     and that the same field times every other animated image is Inferred too. The status line says (since `9efa57534`)
+#     "BHDR +0x10; that the game times frames by this field is inferred from its water animation". A period of 0 plays
+#     our 10 frames per second. All 283 multi-frame images of BSI.BSA store a period, 42 to 257 (measured by the
+#     package's review); FIRE10.BSI (12 frames, 71 ms) is pinned (SpriteAnimationRetailTests).
 #     ⚑⚑ EVERY TEXEL IS EVEN (0 odd values in 130,605,835 pixels, all 2,621 images): texel t reads
 #     HICL word t/2, so HICL's 128 even slots cover every texel. ⛔ "HICL cannot render indices above
 #     127" was wrong: slot k IS texel 2k.
