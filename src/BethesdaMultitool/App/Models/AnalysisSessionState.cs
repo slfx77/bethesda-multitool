@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Coverage;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
@@ -60,6 +61,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     public DialogueTreeResult? DialogueTree { get; set; }
     public Dictionary<uint, List<TopicDialogueNode>>? TopicsBySpeaker { get; set; }
     public Dictionary<uint, TopicDialogueNode>? DialogueFormIdIndex { get; set; }
+    internal DialogueQuestTopicIndex? DialogueQuestTopics { get; set; }
     public bool DialogueViewerPopulated { get; set; }
 
     /// <summary>
@@ -248,6 +250,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         DialogueTree = null;
         TopicsBySpeaker = null;
         DialogueFormIdIndex = null;
+        DialogueQuestTopics = null;
         DialogueViewerPopulated = false;
 
         // World Map

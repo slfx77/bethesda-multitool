@@ -2045,12 +2045,12 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_11" xml:space="preserve"><value>Morph naming policy: fallout3-newvegas-ee (default, the documented Ee repair) or exact-source</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_12" xml:space="preserve"><value>Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_13" xml:space="preserve"><value>The square PNG edge in pixels, 32 to 4096 (default 512)</value></data>
-  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics and what the GUI's Quest picker reaches (quests, shared topics and lines under a quest node)</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345)</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>

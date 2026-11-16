@@ -248,6 +248,7 @@ public sealed partial class SingleFileTab
         _session.DialogueTree = null;
         _session.TopicsBySpeaker = null;
         _session.DialogueFormIdIndex = null;
+        _session.DialogueQuestTopics = null;
 
         // Reset reports so they regenerate with new resolver
         _reportEntries.Clear();

@@ -74,9 +74,11 @@ internal static class DialogueViewerHelper
         TopicDialogueNode currentTopic,
         uint? questFilter,
         uint? speakerFilter,
-        BethesdaGame? game = null)
+        BethesdaGame? game = null,
+        IReadOnlyDictionary<uint, IReadOnlyList<TopicDialogueNode>>? topicsByQuest = null)
     {
-        var candidateTopics = ResolveLoopbackScope(tree, topicsBySpeaker, currentTopic, questFilter, speakerFilter);
+        var candidateTopics = ResolveLoopbackScope(tree, topicsBySpeaker, currentTopic, questFilter, speakerFilter,
+            topicsByQuest);
         return candidateTopics
             .Where(t => t.TopicFormId != currentTopic.TopicFormId)
             .Select(t => new
@@ -99,12 +101,18 @@ internal static class DialogueViewerHelper
         Dictionary<uint, List<TopicDialogueNode>>? topicsBySpeaker,
         TopicDialogueNode currentTopic,
         uint? questFilter,
-        uint? speakerFilter)
+        uint? speakerFilter,
+        IReadOnlyDictionary<uint, IReadOnlyList<TopicDialogueNode>>? topicsByQuest = null)
     {
         if (speakerFilter is > 0 &&
             topicsBySpeaker?.TryGetValue(speakerFilter.Value, out var speakerTopics) == true)
         {
             return speakerTopics;
+        }
+
+        if (questFilter is > 0 && topicsByQuest?.TryGetValue(questFilter.Value, out var listedTopics) == true)
+        {
+            return listedTopics;
         }
 
         if (questFilter is > 0 &&
@@ -163,12 +171,13 @@ internal static class DialogueViewerHelper
         bool strictQuestFilter = false) =>
         FilterInfoChainCore(chain, questFilter, speakerFilter, strictQuestFilter, null);
 
-    /// <summary>Uses the selected Skyrim DIAL's QNAM for structurally attached INFOs without their own quest.
-    /// Explicit INFO ownership wins; the source records and other games' attribution remain unchanged.</summary>
+    /// <summary>Uses the topic's DIAL QNAM for structurally attached INFOs without their own quest in the
+    /// games DialogueQuestOwnership.InfoTakesTopicQuest names (Skyrim, Fallout 4, Fallout 76). Explicit INFO
+    /// ownership wins; the source records and other games' attribution remain unchanged.</summary>
     public static List<InfoDialogueNode> FilterInfoChain(TopicDialogueNode topic, uint? questFilter,
         uint? speakerFilter, BethesdaGame game, bool strictQuestFilter = false) =>
         FilterInfoChainCore(topic.InfoChain, questFilter, speakerFilter, strictQuestFilter,
-            game == BethesdaGame.Skyrim && topic.TopicFormId != 0 && topic.Topic?.FormId == topic.TopicFormId ? topic : null);
+            DialogueQuestOwnership.InheritanceParent(topic, game));
 
     private static List<InfoDialogueNode> FilterInfoChainCore(List<InfoDialogueNode> chain, uint? questFilter,
         uint? speakerFilter, bool strictQuestFilter, TopicDialogueNode? parentTopic)
@@ -178,9 +187,7 @@ internal static class DialogueViewerHelper
         if (questFilter != null)
         {
             var questFiltered = result
-                .Where(i => (i.Info.QuestFormId is > 0 ? i.Info.QuestFormId
-                    : parentTopic is not null && i.Info.TopicFormId == parentTopic.TopicFormId
-                        ? parentTopic.Topic?.QuestFormId : i.Info.QuestFormId) == questFilter.Value)
+                .Where(i => DialogueQuestOwnership.EffectiveQuest(i, parentTopic) == questFilter.Value)
                 .ToList();
             // When strict, always apply the filter even if it produces no results.
             // This prevents shared topics (GREETING, Hello) from showing thousands of
@@ -399,12 +406,25 @@ internal static class DialogueViewerHelper
     ///     quest if a filter is active, or across all quests otherwise.
     /// </summary>
     public static TopicDialogueNode? FindParentTopic(
-        TopicDialogueNode currentTopic, DialogueTreeResult dialogueTree, uint? questFilter)
+        TopicDialogueNode currentTopic, DialogueTreeResult dialogueTree, uint? questFilter,
+        IReadOnlyDictionary<uint, IReadOnlyList<TopicDialogueNode>>? topicsByQuest = null)
     {
-        if (questFilter.HasValue &&
-            dialogueTree.QuestTrees.TryGetValue(questFilter.Value, out var filteredQuest))
+        IEnumerable<TopicDialogueNode>? scope = null;
+        if (questFilter.HasValue)
         {
-            var result = FindParentTopicIn(currentTopic, filteredQuest.Topics);
+            if (topicsByQuest?.TryGetValue(questFilter.Value, out var listed) == true)
+            {
+                scope = listed;
+            }
+            else if (dialogueTree.QuestTrees.TryGetValue(questFilter.Value, out var filteredQuest))
+            {
+                scope = filteredQuest.Topics;
+            }
+        }
+
+        if (scope is not null)
+        {
+            var result = FindParentTopicIn(currentTopic, scope);
             if (result != null)
             {
                 return result;

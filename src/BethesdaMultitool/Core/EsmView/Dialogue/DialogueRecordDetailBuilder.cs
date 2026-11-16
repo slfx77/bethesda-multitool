@@ -19,6 +19,12 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 internal static class DialogueRecordDetailBuilder
 {
     /// <summary>
+    ///     Follows the quest name on the INFO panel's Quest row when the INFO takes its topic's quest (Skyrim,
+    ///     Fallout 4, Fallout 76): our rule, not read in an executable, so the row says where the quest came from.
+    /// </summary>
+    internal const string TopicQuestSuffix = " (from its topic, DIAL QNAM)";
+
+    /// <summary>
     ///     Builds the detail rows for a dialogue INFO record, including identity, subtitle enrichment,
     ///     relationships, flags, linking, response detail, and location.
     /// </summary>
@@ -26,6 +32,10 @@ internal static class DialogueRecordDetailBuilder
     /// <param name="csvSubtitle">Optional subtitle CSV entry for enrichment.</param>
     /// <param name="resolveFormName">Delegate to resolve a FormID to a display name.</param>
     /// <param name="resolveSpeakerName">Delegate to resolve a speaker FormID to a display name.</param>
+    /// <param name="topicQuestFormId">
+    ///     The quest the INFO takes from its topic (DialogueQuestOwnership.TopicQuestFor), shown with its source when
+    ///     the INFO has no quest of its own.
+    /// </param>
     public static List<DetailRow> BuildRecordDetailRows(
         DialogueRecord info,
         SubtitleEntry? csvSubtitle,
@@ -34,7 +44,8 @@ internal static class DialogueRecordDetailBuilder
         string? topicEditorId = null,
         Func<uint, string>? resolveEditorId = null,
         Func<uint, uint, string?>? resolveQuestVariable = null,
-        BethesdaGame game = GameProfiles.DefaultGame)
+        BethesdaGame game = GameProfiles.DefaultGame,
+        uint? topicQuestFormId = null)
     {
         var rows = new List<DetailRow>();
 
@@ -65,6 +76,12 @@ internal static class DialogueRecordDetailBuilder
         {
             var questName = resolveFormName(info.QuestFormId.Value);
             rows.Add(new DetailRow("Quest", questName, info.QuestFormId.Value));
+        }
+        else if (topicQuestFormId is > 0)
+        {
+            // Ours, not read in an executable: the INFO has no quest field; its topic's DIAL QNAM is shown.
+            var questName = resolveFormName(topicQuestFormId.Value);
+            rows.Add(new DetailRow("Quest", $"{questName}{TopicQuestSuffix}", topicQuestFormId.Value));
         }
 
         if (info.SpeakerFormId is > 0)

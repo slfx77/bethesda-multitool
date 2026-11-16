@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 
 namespace BethesdaMultitool.CLI.Show;
@@ -31,6 +32,7 @@ internal sealed class ProfileShowRenderer : IRecordDisplayRenderer
 
         var model = profile.Build(
             record.FormId, record.EditorId, record.FullName, record.DecodedTree, records.Game, resolver, records);
+        model = QuestStageEntrySection.AppendFor(model, record, records.Game, resolver);
         SharedRecordDetailShowRenderer.Render(context.Console, model, context.FullText);
         return true;
     }

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -178,6 +179,32 @@ internal static class DialogueStatsCommand
             treeTable.AddRow("Orphan topics (no quest)", $"{tree.OrphanTopics.Count:N0}");
 
             AnsiConsole.Write(treeTable);
+            AnsiConsole.WriteLine();
+
+            // What the GUI's Quest picker reaches: a topic under every quest that owns one of its lines.
+            var coverage = DialogueQuestTopicIndex.Build(tree, result.Game).MeasureCoverage(tree);
+            var pickerTable = new Table().Border(TableBorder.Rounded);
+            pickerTable.AddColumn("Quest picker (GUI)");
+            pickerTable.AddColumn(new TableColumn("Count").RightAligned());
+            pickerTable.AddColumn(new TableColumn("Percentage").RightAligned());
+            pickerTable.AddRow("Quests listed", $"{coverage.QuestsListed:N0}", "");
+            pickerTable.AddRow("Quests listed only through their lines", $"{coverage.QuestsWithoutTreeNode:N0}", "");
+            pickerTable.AddRow("Topics listed under two or more quests", $"{coverage.SharedTopics:N0}", "");
+            pickerTable.AddRow("Lines (INFO) in the tree", $"{coverage.Lines:N0}", "");
+            pickerTable.AddRow("Lines under a quest node", $"{coverage.LinesUnderQuests:N0}",
+                DialogueCommand.FormatPct(coverage.LinesUnderQuests, coverage.Lines));
+            pickerTable.AddRow("Lines only under Unassigned Topics", $"{coverage.LinesUnassignedOnly:N0}",
+                DialogueCommand.FormatPct(coverage.LinesUnassignedOnly, coverage.Lines));
+            pickerTable.AddRow("Lines in no picker node", $"{coverage.LinesInNoNode:N0}",
+                DialogueCommand.FormatPct(coverage.LinesInNoNode, coverage.Lines));
+            AnsiConsole.Write(pickerTable);
+            if (coverage.QuestsWithoutTreeNodeSample.Count > 0)
+            {
+                AnsiConsole.MarkupLine("[dim]Quests listed only through their lines, first "
+                    + $"{coverage.QuestsWithoutTreeNodeSample.Count}: "
+                    + $"{string.Join(", ", coverage.QuestsWithoutTreeNodeSample.Select(id => $"0x{id:X8}"))}[/]");
+            }
+
             AnsiConsole.WriteLine();
         }
 

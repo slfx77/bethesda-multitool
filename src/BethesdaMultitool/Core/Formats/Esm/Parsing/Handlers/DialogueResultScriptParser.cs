@@ -30,14 +30,36 @@ internal static class DialogueResultScriptParser
         Func<uint, string?> resolveFormName,
         bool isDmpDerived = false,
         ExternalScriptVariableResolver? externalVariables = null,
-        BethesdaGame game = BethesdaGame.FalloutNewVegas)
+        BethesdaGame game = BethesdaGame.FalloutNewVegas) =>
+        BuildResultScriptsWithTable(blocks, editorId, infoFormId, resolveFormName, isDmpDerived, externalVariables,
+            InlineScriptGame(game));
+
+    /// <summary>
+    ///     Builds result scripts decoded with <paramref name="scriptGame" />'s own command table, with no inline
+    ///     routing. A quest stage's embedded script (<see cref="QuestStageEntryReader" />) decodes Oblivion bytecode
+    ///     with Oblivion's table this way; <see cref="BuildResultScripts" /> keeps the INFO/PACK routing.
+    /// </summary>
+    /// <param name="blocks">The record's result-script blocks, in record order.</param>
+    /// <param name="editorId">The owning record's editor ID, for the scripts' names.</param>
+    /// <param name="infoFormId">The owning record's FormID, for the scripts' names when it has no editor ID.</param>
+    /// <param name="resolveFormName">Names referenced forms in the decompiled text.</param>
+    /// <param name="isDmpDerived">Whether the blocks came from a memory dump.</param>
+    /// <param name="externalVariables">Resolves other scripts' variables, when the caller has them.</param>
+    /// <param name="scriptGame">The game whose command table decodes the bytecode, used as given.</param>
+    internal static List<DialogueResultScript> BuildResultScriptsWithTable(
+        List<DialogueResultScriptBuilder> blocks,
+        string? editorId,
+        uint infoFormId,
+        Func<uint, string?> resolveFormName,
+        bool isDmpDerived,
+        ExternalScriptVariableResolver? externalVariables,
+        BethesdaGame scriptGame)
     {
         if (blocks.Count == 0)
         {
             return [];
         }
 
-        var scriptGame = InlineScriptGame(game);
         var functions = ScriptFunctionTables.For(scriptGame);
         var resultScripts = new List<DialogueResultScript>(blocks.Count);
         for (var i = 0; i < blocks.Count; i++)

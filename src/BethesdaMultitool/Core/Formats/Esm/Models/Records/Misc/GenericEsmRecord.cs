@@ -84,6 +84,9 @@ public record GenericEsmRecord : IReflectedEsmModel
     /// </summary>
     internal DetectedMainRecord? Descriptor { get; init; }
 
+    /// <summary>The record's stored subrecords, re-read through <see cref="TreeSource" />; null without one.</summary>
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() => TreeSource?.ReadSubrecords(Descriptor);
+
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }
 

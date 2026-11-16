@@ -95,7 +95,67 @@ internal sealed class DecodedTreeSource
         }
     }
 
+    /// <summary>
+    ///     Whether the records this source re-reads come from a memory dump, so a reader of their script text labels
+    ///     it as dump text rather than as a plugin's own source.
+    /// </summary>
+    internal bool IsMemoryDumpSource => _context.MinidumpInfo is not null;
+
+    /// <summary>
+    ///     The record's stored subrecords, re-read from its descriptor under the same gate as a decode and not
+    ///     cached. Null when the record has no descriptor or cannot be re-read, the null a missing tree gives.
+    /// </summary>
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords(DetectedMainRecord? descriptor)
+    {
+        if (descriptor is null)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            try
+            {
+                return ReadRawUnchecked(descriptor);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
+                                           or ObjectDisposedException)
+            {
+                return null;
+            }
+        }
+    }
+
     private IReadOnlyList<DecodedNode>? Decode(DetectedMainRecord descriptor, RecordDef def)
+    {
+        try
+        {
+            var subrecords = ReadRawUnchecked(descriptor);
+            if (subrecords is null)
+            {
+                return null;
+            }
+
+            return SchemaRecordDecoder.Decode(
+                def, subrecords, descriptor.IsBigEndian,
+                game: _context.Game, formVersion: descriptor.FormVersion,
+                localizedStrings: _context.LocalizedStrings);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
+                                       or ObjectDisposedException)
+        {
+            // The file can be closed under a still-live record (session teardown racing a GUI
+            // binding). Degrade to "no tree" rather than throwing across a data binding.
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Re-reads the record's subrecords from its descriptor (the read <see cref="Decode" /> and
+    ///     <see cref="ReadSubrecords" /> share). Null when the record data cannot be read. Callers hold the gate
+    ///     and catch the I/O exceptions.
+    /// </summary>
+    private List<RawSubrecord>? ReadRawUnchecked(DetectedMainRecord descriptor)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
@@ -113,17 +173,7 @@ internal sealed class DecodedTreeSource
                 subrecords.Add(new RawSubrecord(sub.Signature, data.AsSpan(sub.DataOffset, sub.DataLength).ToArray()));
             }
 
-            return SchemaRecordDecoder.Decode(
-                def, subrecords, descriptor.IsBigEndian,
-                game: _context.Game, formVersion: descriptor.FormVersion,
-                localizedStrings: _context.LocalizedStrings);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
-                                       or ObjectDisposedException)
-        {
-            // The file can be closed under a still-live record (session teardown racing a GUI
-            // binding). Degrade to "no tree" rather than throwing across a data binding.
-            return null;
+            return subrecords;
         }
         finally
         {

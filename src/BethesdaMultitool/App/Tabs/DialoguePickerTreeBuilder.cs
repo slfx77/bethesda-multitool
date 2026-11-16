@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -12,30 +13,30 @@ namespace BethesdaMultitool;
 internal static class DialoguePickerTreeBuilder
 {
     /// <summary>
-    ///     Builds quest-grouped root nodes for the dialogue picker tree.
+    ///     Builds quest-grouped root nodes for the dialogue picker tree: every quest of
+    ///     <paramref name="questTopics" />, each topic with only that quest's lines (a shared topic sits under each
+    ///     quest that owns one of its lines), sorted by the name each node shows.
     /// </summary>
     public static List<TreeViewNode> BuildQuestPickerNodes(
-        DialogueTreeResult tree, string? searchQuery,
+        DialogueTreeResult tree, DialogueQuestTopicIndex questTopics, string? searchQuery,
         Func<uint, string>? resolveFormName = null)
     {
         var nodes = new List<TreeViewNode>();
 
-        var quests = tree.QuestTrees.Values
-            .Where(q => q.Topics.Count > 0)
-            .OrderBy(q => q.QuestName ?? "", StringComparer.OrdinalIgnoreCase)
+        var quests = questTopics.Groups
+            .Select(group => (Group: group,
+                Name: resolveFormName?.Invoke(group.QuestFormId) ?? group.QuestName ?? $"0x{group.QuestFormId:X8}"))
+            .OrderBy(quest => quest.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        foreach (var quest in quests)
+        foreach (var (group, questName) in quests)
         {
-            var matchingTopics = DialogueMetadataBuilder.FilterTopics(quest.Topics, searchQuery);
+            var matchingTopics = DialogueQuestTopicIndex.FilterTopics(group.Topics, searchQuery);
             if (matchingTopics.Count == 0)
             {
                 continue;
             }
 
-            var questName = resolveFormName != null
-                ? resolveFormName(quest.QuestFormId)
-                : quest.QuestName ?? $"0x{quest.QuestFormId:X8}";
             var questNode = new EsmBrowserNode
             {
                 DisplayName = questName,
@@ -43,7 +44,7 @@ internal static class DialoguePickerTreeBuilder
                 NodeType = "Category",
                 IconGlyph = "\uE8BD",
                 HasUnrealizedChildren = true,
-                DataObject = new QuestPickerData(quest.QuestFormId, matchingTopics)
+                DataObject = new QuestPickerData(group.QuestFormId, matchingTopics)
             };
 
             nodes.Add(new TreeViewNode { Content = questNode, HasUnrealizedChildren = true });
@@ -130,29 +131,28 @@ internal static class DialoguePickerTreeBuilder
         // NPC mode: category sub-node → individual topics
         if (node.DataObject is SpeakerCategoryPickerData categoryData)
         {
-            ExpandTopicList(args.Node, categoryData.Topics,
+            ExpandTopicRows(args.Node, categoryData.Topics.Select(topic => (topic, topic.InfoChain.Count)),
                 categoryData.SpeakerFormId, null, showEditorIds);
             args.Node.HasUnrealizedChildren = false;
             return;
         }
 
-        List<TopicDialogueNode> topics;
-        uint? questFormId = null;
         if (node.DataObject is QuestPickerData questData)
         {
-            topics = questData.Topics;
-            questFormId = questData.QuestFormId;
+            // Each topic counts only the lines this quest shows, so a shared topic's line is counted once.
+            ExpandTopicRows(args.Node, questData.Topics.Select(topic => (topic.Topic, topic.Lines.Count)),
+                null, questData.QuestFormId, showEditorIds);
         }
         else if (node.DataObject is List<TopicDialogueNode> orphanTopics)
         {
-            topics = orphanTopics;
+            ExpandTopicRows(args.Node, orphanTopics.Select(topic => (topic, topic.InfoChain.Count)),
+                null, null, showEditorIds);
         }
         else
         {
             return;
         }
 
-        ExpandTopicList(args.Node, topics, null, questFormId, showEditorIds);
         args.Node.HasUnrealizedChildren = false;
     }
 
@@ -201,23 +201,21 @@ internal static class DialoguePickerTreeBuilder
     }
 
     /// <summary>
-    ///     Expands a node by adding individual topic children.
+    ///     Expands a node by adding individual topic children, each with the number of lines it shows there.
     /// </summary>
-    private static void ExpandTopicList(
+    private static void ExpandTopicRows(
         TreeViewNode parentNode,
-        List<TopicDialogueNode> topics,
+        IEnumerable<(TopicDialogueNode Topic, int LineCount)> rows,
         uint? speakerFormId,
         uint? questFormId,
         bool showEditorIds = false)
     {
-        foreach (var topic in topics
-                     .OrderByDescending(t => t.Topic?.Priority ?? 0f)
-                     .ThenBy(t => t.TopicName ?? "", StringComparer.OrdinalIgnoreCase))
+        foreach (var (topic, lineCount) in DialogueQuestTopicIndex.InPickerOrder(rows, row => row.Topic))
         {
             var displayName = showEditorIds
                 ? DialogueViewerHelper.ResolveEditorIdDisplay(topic)
                 : ResolveTopicDisplayName(topic);
-            var detail = BuildTopicDetail(topic);
+            var detail = BuildTopicDetail(topic, lineCount);
             var topicDataObject = WrapTopicData(topic, speakerFormId, questFormId);
 
             var topicNode = new EsmBrowserNode
@@ -264,7 +262,7 @@ internal static class DialoguePickerTreeBuilder
     {
         return categoryNode.DataObject switch
         {
-            QuestPickerData qd => qd.Topics.Any(t => t.TopicFormId == topicFormId),
+            QuestPickerData qd => qd.Topics.Any(t => t.Topic.TopicFormId == topicFormId),
             SpeakerPickerData sd => sd.Topics.Any(t => t.TopicFormId == topicFormId),
             SpeakerCategoryPickerData sc => sc.Topics.Any(t => t.TopicFormId == topicFormId),
             List<TopicDialogueNode> list => list.Any(t => t.TopicFormId == topicFormId),
@@ -303,11 +301,10 @@ internal static class DialoguePickerTreeBuilder
         return fullName ?? editorId ?? $"0x{topic.TopicFormId:X8}";
     }
 
-    private static string BuildTopicDetail(TopicDialogueNode topic)
+    private static string BuildTopicDetail(TopicDialogueNode topic, int lineCount)
     {
-        var infoCount = topic.InfoChain.Count;
         var topicType = topic.Topic?.TopicTypeName;
-        return topicType != null ? $"{topicType} ({infoCount})" : $"({infoCount})";
+        return topicType != null ? $"{topicType} ({lineCount})" : $"({lineCount})";
     }
 
     private static object WrapTopicData(TopicDialogueNode topic, uint? speakerFormId, uint? questFormId)
@@ -326,7 +323,7 @@ internal static class DialoguePickerTreeBuilder
     }
 
     // Typed wrappers for TreeView DataObject to disambiguate quest vs NPC picker context
-    internal sealed record QuestPickerData(uint QuestFormId, List<TopicDialogueNode> Topics);
+    internal sealed record QuestPickerData(uint QuestFormId, IReadOnlyList<DialogueQuestTopic> Topics);
 
     internal sealed record SpeakerPickerData(uint SpeakerFormId, List<TopicDialogueNode> Topics);
 

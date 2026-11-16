@@ -32,6 +32,12 @@ public record QuestRecord : IReflectedEsmModel
     /// <summary>Quest stages (INDX + log entries).</summary>
     public List<QuestStage> Stages { get; init; } = [];
 
+    /// <summary>
+    ///     Every stage's log entries with their log text and result scripts, in stored order (Oblivion, Fallout 3 and
+    ///     New Vegas plugins; empty for runtime-only quests and for games whose stage scripts are Papyrus fragments).
+    /// </summary>
+    public List<QuestStageEntry> StageEntries { get; init; } = [];
+
     /// <summary>Quest objectives (QOBJ + display text).</summary>
     public List<QuestObjective> Objectives { get; init; } = [];
 

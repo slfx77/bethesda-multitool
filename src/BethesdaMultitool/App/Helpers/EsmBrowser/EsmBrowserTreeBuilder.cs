@@ -738,6 +738,8 @@ internal static class EsmBrowserTreeBuilder
         {
             var model = profile.Build(profiled.FormId, profiled.EditorId, profiled.FullName, profiledTree,
                 allRecords?.Game ?? BethesdaGame.Unknown, resolver, allRecords);
+            model = QuestStageEntrySection.AppendFor(model, profiled, allRecords?.Game ?? BethesdaGame.Unknown,
+                resolver);
             return RecordDetailPropertyAdapter.Convert(model);
         }
 
