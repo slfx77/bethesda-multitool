@@ -48,7 +48,8 @@ leaves them untouched there.
   overwritten; a stored CHD is materialised into the research cache
   (`%LOCALAPPDATA%\Temp\CorpusTool\BethesdaMultitool`) only when its build is (re)populated.
 - Format-specific extraction is delegated through `extractors`: `sevenZip` (builtin) and `repoCli` =
-  this repo's own `BethesdaMultitool.exe archive extract` (raw 2352 CDs, InstallShield CAB, the Steam
+  this repo's own `BethesdaMultitool.exe archive extract` (raw 2352 CDs, InstallShield 5 CAB and, since
+  `071c1038c`, the InstallShield 6 and 9 sets (archives-and-disc-images.md), the Steam
   `.sim` — depot keys reach it through `BETHESDA_STEAM_DEPOT_KEYS` = `Sample/Catalog/steam_depot_keys.txt`,
   never checked in). ⚠ XDVDFS never goes through 7z (wrong partition, exit 0): the validator refuses it.
 - `copyRules` COPY symbols/executables to `Sample/DebugSymbols/<build>/` (the three X360 prototypes

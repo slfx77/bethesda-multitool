@@ -50,6 +50,37 @@ another reference file (the table in CLAUDE.md lists them).
 #     New Vegas retail DVD: 431/431 files exact.
 #   InstallShield 5 .CAB ("ISc(") — Redguard Disc 1's DATA1.CAB is the whole install (1,664 files,
 #   481 MB) including the fxart/TEXBSI 3dfx art the Steam release omits.
+#   InstallShield 6 and 9 SETS (since `071c1038c`; InstallShieldSet, InstallShieldSetBackend): a data1.hdr header plus
+#     data1.cab..dataN.cab volumes, opened from the header or any volume as one archive ("InstallShield 6 CAB" or
+#     "InstallShield 9 CAB"). The "ISc(" probe step sends a major 6 or 9 version dword to this reader; every other
+#     version keeps the InstallShield 5 reader, whose decline now names the sets (majors 7, 8 and 10+ were never read).
+#     Major 6: the Morrowind, Tribunal, Bloodmoon and both Construction Set CDs; major 9: the Oblivion, Game of the Year
+#     (each disc its own set), Shivering Isles and Fallout 3 DVDs: the corpus's 13 sets. Fallout Tactics Disc 1's header
+#     set is InstallShield 5 (0x01005201) and keeps that reader. One layout for both majors (measured identical in every
+#     field read): 0x57-byte file descriptors (from the cabinet descriptor's +0x2C) with u64 expanded size, compressed
+#     size and data offset and the stored MD5 of the expanded file (Fallout 3's data2.cab is 5,631,728,176 B and stores
+#     files past 2^32); a 64-byte volume header at 0x14 whose first- and last-file slices carry a split file across
+#     volumes, the "last" slice tried first (Oblivion's data4.cab holds only the middle of the textures BSA); every
+#     chunk but the last inflates to 32,768 bytes, and a chunk can straddle a volume end. Paths are INSTALL paths: the
+#     file group's target (+0x3A of the group descriptor, read from the cabinets; the design reports that unshield does
+#     not read it) with <TARGETDIR> removed, then the cabinet directory, so `archive extract` writes the tree laid out
+#     as the Steam install; files of any other target list under _InstallShield\<TOKEN>. A shared install path extracts
+#     the entry LAST in descriptor order (our rule; the installer's own rule is not read): the earlier entry stays
+#     listed, and `archive extract` counts it neither extracted nor failed, with no message. Extract and extraction to
+#     disk check each file against its MD5; a seekable read (OpenRead) checks each chunk's size only. Stated declines,
+#     each with its value: a missing volume (as a set spanning discs would meet), an obfuscated or stored split entry,
+#     unknown flag bits, a disagreeing link, a file in two groups. Opt-in InstallShieldSetRetailTests, 19 of 19: all 13
+#     sets list their install trees; Morrowind 2002's header and master sizes are pinned, and its Bonelord splash and
+#     Oblivion 2006's split CreditsMenu.bik match the Steam copies' hashes; a seek across three of Oblivion's eight
+#     volumes; Fallout 3's shaderpackage002.sdp, stored at 4,525,258,815, equals its copy under the build's Game folder.
+#     Nothing is extracted to disk there. The commit was built and tested by the Bethesda session in its own build clone
+#     (at `95be4c767` with the Shared pin `b9bdb6c4` and the InstallShield reader and sprite playback applied together;
+#     build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors, 0 warnings on changed lines; the default
+#     suite 42,377 tests, 32,643 passed, 0 failed, 9,734 skipped), not by the integrator; the Full analyzer profile was
+#     not run. No `archive` command has been run on a set with the committed build (extraction to disk and the
+#     shared-path rule on a real set: Read; not run), extraction time and memory are not measured, and no set has been
+#     opened in Explore. The Knights of the Nine disc holds eight self-extracting installers, each embedding "ISc(" at
+#     0x1C229, and the v1.1 patch (measured by the package's review); none of them is read.
 #   CD images too: .iso (ISO9660), .cue + .bin (redump raw 2352). Data files list under their
 #   ISO9660 paths; Redbook tracks list as audio/trackNN.wav and extract as 44.1 kHz stereo WAV.
 #   ⚠ ISO 9660 extents are checked against the image (the sector source's SectorCount; an extent ending ON the last
