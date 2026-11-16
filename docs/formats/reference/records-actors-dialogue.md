@@ -209,8 +209,25 @@ QuestPickerCoverageRetailTests (the same and Fallout 4), 7 of 7. The commit was 
 in its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages applied together; build.ps1
 -Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316 tests, 32,588 passed, 0 failed,
 9,728 skipped), not by the integrator; the Full analyzer profile was not run. The App side (the Records tree, the
-picker, the INFO panel) is compiled by no test. Nobody has looked at the Stages section, the Quest picker or the INFO
-panel's Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
+picker, the INFO panel) is compiled by no test.
+On November 16 the Stages section was read in the app's window for the first time, for New Vegas only and one stage of
+one quest: Hard Luck Blues, stage [10], opened through UI Automation on the build below, showed
+"Log Entry: Player has quest to check out the East Pump Station." and
+"Result Script: Source (SCTX), 1 line: SetObjectiveDisplayed VES34Vault 10 1" (look 02-quest-stages-rows-t11; no key was
+sent and no mouse click tried). Nobody has looked at another stage, quest or game, the Quest picker or the INFO panel's
+Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
+
+Every expandable row of the record panel is a PropertyRowExpander since `6d7958b39` (PropertyRowExpansion,
+Core/Ui): a chrome-less Button across the row's header line, a tab stop that Enter and Space click, named for UI
+Automation by the row's visible text, with ClassName PropertyRowExpander and the ExpandCollapse pattern and its
+state-change event; a row's content is built on its first expansion, once, and a row that starts expanded (a quest with
+eight stage entries or fewer) is built with the panel. A mouse click anywhere on the header line toggles it, on release,
+and the name of an expandable row can no longer be selected or copied with the mouse. Read back on the same build and
+quest: twelve PropertyRowExpander buttons; [10] reported Collapsed, Expand opened it, a second Expand changed nothing,
+Collapse folded it, SetFocus gave it keyboard focus. Tests: PropertyRowExpansionTests and
+PropertyPanelExpanderSourceContractTests (default suite). Built and tested by the Bethesda session in its own build
+clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six packages applied together; build.ps1 -Full -AnalyzerProfile
+Development, both targets, 0 errors); the Full analyzer profile was not run.
 
 ## Accessible names of list and tree rows
 
