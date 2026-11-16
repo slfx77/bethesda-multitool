@@ -230,6 +230,22 @@ names as intended is not checked. Built and tested by the Bethesda session in it
 the Shared pin `0a7c7b7d` and six packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets,
 0 errors); the Full analyzer profile was not run.
 
+## Reference fields in the Records view
+
+Records view, a typed record shown by reflection (`cfd05cad9`; PROJ, EXPL, MGEF, WTHR and every other type no
+presenter, profile or decoded tree covers): a `uint` or `uint?` field is a reference when its name ends in `FormId`, is
+one of the panel's 13 legacy names, or is in EsmFormIdPropertyRegistry (the FormID rebaser's list), never the record's
+own FormId and never `HairColor`, `FormIdOrType` or `Reference` (ReflectedReferenceFieldRule). It is shown as a name and
+a link in References, as every other reference is, and a zero reference is omitted. Before, such a field printed as a
+decimal number (Frag Mine: "Countdown Sound 265551"). Sixteen fields of PROJ, EXPL, MGEF and WTHR and a terminal menu
+item's SubTerminal change; `show` is untouched. Read back in the app on November 16 on the Fallout 3 Xbox 360 master:
+Frag Mine shows Explosion (MineFragExplosion), Countdown Sound (WPNMineTick), Deactivate Sound (WPNMineDisarm) and
+Default Weapon Source (WeapMineFrag) as links under References, no row for a zero reference; no other record type was
+opened. Tests: ReflectedReferenceFieldRuleTests and PropertyPanelReferenceFieldSourceContractTests (default suite).
+Built and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
+packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
+profile was not run.
+
 ## Fallout 3 and New Vegas armor alternate textures on actors
 
 A worn armor model takes the alternate-texture list authored with it (`cb7c95e9c`): `MODS` with the male biped model
