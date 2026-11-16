@@ -448,7 +448,10 @@ public sealed partial class WorldView3DControl
     ///     (<see cref="SetRenderDistance" />) and records the resolve as applied (design PERF-P3B 4.6). A game the rows
     ///     do not apply to keeps the 16-cell default. Never saves and adds no limit of its own: the funnel's clamp and
     ///     step P4's memory policy decide the distance the view draws, which <see cref="LogAppliedView" /> reports
-    ///     once the caller's path has run.
+    ///     once the caller's path has run. Fallout 76's Ground detail (FO76-CLIPMAP-DRAW addendum B10, part B C5): the
+    ///     row's level-0 width, in cells of 256 texels, is the ground policy's request, and the policy's effective
+    ///     cells go to the ground grids through <c>TerrainClipmapMemoryPlan.Level0WidthFromCells</c> (review C-5);
+    ///     every other game asks for the game's width (4 cells). Unsaved.
     /// </summary>
     /// <param name="resolved">
     ///     A resolve for a perspective view (<see cref="ResolveViewerDetailWithoutWaiting" /> or
@@ -460,6 +463,13 @@ public sealed partial class WorldView3DControl
         // card says "Nothing changes in this world." there); the view's clamp, never a memory limit.
         MainWindow.Instance?.ReportLiveWorld(this, new DetailWorld(resolved.Game, _cellSize, MaxRenderDistance));
         _appliedView = resolved;
+        // The ground's full detail is its level-0 width (addendum B10): requested from the ground policy, never from
+        // the radius funnel; the policy's effective cells (its memory step may hold them narrower) reach the grids.
+        _groundDetailMemoryPolicy.Request(GroundDetail.Level0Width(resolved) / (float)GroundDetail.TexelsPerCell,
+            blockGrowth: _memoryDistanceAdaptationEnabled && LiveMemoryGrowthBlocked);
+        _terrainClipmap?.SetLevel0Width(
+            Core.WorldData.TerrainClipmap.TerrainClipmapMemoryPlan.Level0WidthFromCells(
+                _groundDetailMemoryPolicy.EffectiveCells));
         if (DetailDistances.For(resolved, _cellSize) is not { } distances)
         {
             SetRenderDistance(DefaultRenderDistanceCells * _cellSize);

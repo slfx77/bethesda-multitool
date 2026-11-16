@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.WorldData.TerrainLod;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -66,6 +65,15 @@ public sealed partial class WorldView3DControl
                 (_renderDistance / _cellSize).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture));
         }
 
+        // The Fallout 76 ground's memory step (addendum B10): under the same conditions, while the grids draw.
+        if (_memoryDistanceAdaptationEnabled && !ProjectionActive && _terrainClipmapLiveFrameDrawn &&
+            _groundDetailMemoryPolicy.IsLimited)
+        {
+            var groundCells = _groundDetailMemoryPolicy.EffectiveCells;
+            text += "\n" + Localization.Strings.GetFormat("WorldView_GroundMemoryLimit",
+                groundCells.ToString("0", System.Globalization.CultureInfo.CurrentCulture));
+        }
+
         // Draw-cap signal: when a dense frame can't fit every per-draw CB in the shared ring slot,
         // the renderer skips the overflow (instead of throwing + blanking the scene). Surface it so
         // the soft cap is visible — raise FALLOUT_VIEWER_RING_BUFFER_MB if this is persistently > 0.
@@ -92,25 +100,29 @@ public sealed partial class WorldView3DControl
 
         if (_showFrameStats && _showTerrain && _terrain is not null)
         {
-            var stats = _terrain.LastStats;
-            text +=
-                $"\nstats cand:{stats.VisibleCandidates} draw:{stats.TerrainDraws} " +
-                $"up:{stats.NewUploads} texMiss:{stats.TextureCacheMisses} " +
-                $"water:{visibleWater} cpu:{stats.CpuFrameMilliseconds:0.0}ms";
+            // In a frame that drew the ground grids the near renderer did not run: its counters are retained, not
+            // current, so they are not shown (review K25-4). The grids' own line follows.
+            if (!_terrainClipmapLiveFrameDrawn)
+            {
+                var stats = _terrain.LastStats;
+                text +=
+                    $"\nstats cand:{stats.VisibleCandidates} draw:{stats.TerrainDraws} " +
+                    $"up:{stats.NewUploads} texMiss:{stats.TextureCacheMisses} " +
+                    $"water:{visibleWater} cpu:{stats.CpuFrameMilliseconds:0.0}ms";
+            }
         }
 
-        // The Fallout 76 distant terrain (FO76-TERRLOD 4.13): only while the last live frame drew it (null lane for every
-        // other game; a projection frame or hidden terrain leaves its counters retained, not current). Patches by node
-        // size under the level map package A stages (H2, provisional, owner call 8.4); reach in world units.
-        if (_terrainLodLiveFrameDrawn && _terrainLod is { IsLoaded: true } terrainLod)
+        // The Fallout 76 ground grids (FO76-CLIPMAP-DRAW design 6.2): only while the last live frame drew them (null
+        // field for every other game; a projection frame or hidden terrain leaves their counters retained, not
+        // current). "Ground: 5 grids" at the game's width, "Ground: full to N cells" above it, then the levels
+        // pending, the patches the live color pass drew and the far value its cut took ("BMT's far plane", 5.7).
+        if (_terrainClipmapLiveFrameDrawn && _terrainClipmap is { IsLoaded: true } terrainClipmap)
         {
-            text += $"\nDistant terrain: {terrainLod.DrawnPatchCount} patches (" +
-                    $"L4 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(4))} / " +
-                    $"L8 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(8))} / " +
-                    $"L16 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(16))} / " +
-                    $"L32 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(32))}), " +
-                    $"{terrainLod.LastStats.TerrainLodPatchesPending} pending, " +
-                    $"{terrainLod.ResidentBytes / (1024.0 * 1024.0):0.0} MiB, reach {terrainLod.Reach:N0}";
+            var ground = terrainClipmap.Level0Width > Core.WorldData.Detail.GroundDetail.GameLevel0Width
+                ? $"full to {terrainClipmap.Level0Width / Core.WorldData.Detail.GroundDetail.TexelsPerCell} cells"
+                : $"{terrainClipmap.DrawnLevelCount} grids";
+            text += $"\nGround: {ground}, {terrainClipmap.LastStats.TerrainClipmapLevelsPending} pending, " +
+                    $"{terrainClipmap.LastStats.TerrainDraws} patches, far {terrainClipmap.LastFarPlane:N0}";
         }
 
         // Reference stats are independent of Terrain; hiding LAND must not hide a current Meshes

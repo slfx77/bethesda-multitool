@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.TerrainClipmap;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.WorldData;
@@ -113,49 +114,123 @@ public sealed class StreamingQuiescenceTests
     }
 
     [Fact]
-    public void TerrainLodPendingPatches_BreakBothModes_DisabledLaneImposesNothing()
+    public void TerrainClipmapPendingLevels_BreakBothModes_DisabledGridsImposeNothing()
     {
-        // The Fallout 76 distant terrain lane: a planned patch not yet resident keeps a capture
+        // The Fallout 76 ground grids: a level not yet switched to the camera's targets keeps a capture
         // waiting, exactly as a near terrain upload does, in loose and strict mode alike.
-        var lod = Quiet();
-        lod.TerrainLodPatchesPending = 1;
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
-        Assert.False(StreamingQuiescence.IsQuiesced(null, null, true, terrainLod: lod));
+        var grids = Quiet();
+        grids.TerrainClipmapLevelsPending = 1;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(null, null, true, terrainClipmap: grids));
 
-        // Near miss: null = the lane did not draw this frame (every other game, a projection mode,
-        // terrain hidden); its retained stats are stale and impose nothing, as before.
+        // Near miss: null = the grids did not draw this frame (every other game, a projection mode,
+        // terrain hidden); their retained stats are stale and impose nothing, as before.
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, null));
-        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, terrainLod: null));
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, terrainClipmap: null));
 
-        // A distant-lane pending count is not near-terrain demand.
-        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), lod, true));
+        // A pending grid level is not near-terrain demand.
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), grids, true));
     }
 
     [Fact]
-    public void TerrainLodUploads_BreakBothModes_QuietLaneQuiesces()
+    public void TerrainClipmapUploads_BreakBothModes_QuietGridsQuiesce()
     {
-        var lod = Quiet();
-        lod.NewUploads = 2;
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
+        var grids = Quiet();
+        grids.NewUploads = 2;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, grids));
 
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, Quiet()));
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, Quiet()));
     }
 
     [Fact]
-    public void TerrainLodTruncatedDraws_BreakBothModes_NearSlotKeepsItsRule()
+    public void TerrainClipmapTruncatedDraws_BreakBothModes_NearSlotKeepsItsRule()
     {
-        // A lane frame that skipped patches for lack of ring space is missing ground on screen: the
-        // gate must not settle on it (near miss: the lane's truncation ignored).
-        var lod = Quiet();
-        lod.TerrainDrawsTruncated = 1;
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
-        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
+        // A grids frame that skipped patches (a full instance list) is missing ground on screen: the
+        // gate must not settle on it (near miss: the grids' truncation ignored).
+        var grids = Quiet();
+        grids.TerrainDrawsTruncated = 1;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, grids));
 
         // The near terrain slot keeps today's rule (its truncation is a census term, not a gate term).
-        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), lod, true));
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), grids, true));
+    }
+
+    /// <summary>
+    ///     Addendum A1: a frame that draws the grids never runs the near renderer, whose stats keep
+    ///     TerrainDemandIncomplete from the world load and its last pending cells. Through NearGateStats
+    ///     they are null and the clean grids settle the gate. Near miss: the near stats passed through
+    ///     (every Fallout 76 capture held for ever).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaleNearStats_WithTheGridsDrawn_DoNotHoldTheGate(bool strict)
+    {
+        var stale = Quiet();
+        stale.TerrainDemandIncomplete = true;
+        stale.TerrainCellsPending = 3;
+        var near = TerrainClipmapViewPolicy.NearGateStats(true, true, stale);
+        var grids = TerrainClipmapViewPolicy.GateStats(true, true, Quiet());
+
+        Assert.Null(near);
+        Assert.NotNull(grids);
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), near, strict, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), stale, strict, grids));
+    }
+
+    /// <summary>
+    ///     Addendum B9.3: with the near stats null, each pending term of the grids holds the gate in
+    ///     both modes. Near miss: the lane's three terms only (uploads, pending, truncated), which lets
+    ///     a capture settle on a world still loading or on grids whose land textures are still uploading.
+    /// </summary>
+    [Theory]
+    [InlineData("levels")]
+    [InlineData("demand")]
+    [InlineData("activeResolves")]
+    [InlineData("pendingResolves")]
+    [InlineData("pendingUploads")]
+    public void AnyPendingGridWork_HoldsTheGate_WithTheNearStatsNull(string term)
+    {
+        var grids = Quiet();
+        switch (term)
+        {
+            case "levels": grids.TerrainClipmapLevelsPending = 1; break;
+            case "demand": grids.TerrainDemandIncomplete = true; break;
+            case "activeResolves": grids.TextureActiveResolves = 1; break;
+            case "pendingResolves": grids.TexturePendingResolves = 1; break;
+            case "pendingUploads": grids.TexturePendingUploads = 1; break;
+        }
+
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), null, false, grids));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), null, true, grids));
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), null, true, Quiet()));
+    }
+
+    /// <summary>
+    ///     With the grids not loaded (a failed bootstrap, a world without the file, every other game) the
+    ///     live frame does not draw them: the near stats reach the gate as today and hold it until their
+    ///     cells are in, and the grids' retained stats impose nothing. Near miss: the near stats dropped
+    ///     whenever the grids exist.
+    /// </summary>
+    [Fact]
+    public void GridsNotDrawn_TheNearStatsHoldTheGateAsToday()
+    {
+        var pending = Quiet();
+        pending.TerrainCellsPending = 3;
+        var retained = Quiet();
+        retained.TerrainClipmapLevelsPending = 5;
+        var near = TerrainClipmapViewPolicy.NearGateStats(true, false, pending);
+        var grids = TerrainClipmapViewPolicy.GateStats(true, false, retained);
+
+        Assert.Same(pending, near);
+        Assert.Null(grids);
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), near, true, grids));
+        pending.TerrainCellsPending = 0;
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), near, true, grids));
     }
 
     [Fact]

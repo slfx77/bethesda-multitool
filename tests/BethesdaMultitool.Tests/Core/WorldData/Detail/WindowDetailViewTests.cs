@@ -285,6 +285,37 @@ public sealed class WindowDetailViewTests : IDisposable
     }
 
     /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW addendum C2) is compared too: on Fallout 76, Faithful against Faithful with
+    ///     64 cells saved differs both ways, and Quality (64 cells from the preset) with LOD distance saved at the
+    ///     game's value, so that Ground detail is its only View row unlike Faithful's (Draw distance Best in both, Cell
+    ///     LODs applying in neither), differs from Faithful; on Fallout 4 the same saved 64 cells does not apply, so
+    ///     nothing differs. Catches a comparison without Ground detail (a row change would not reach the view until the
+    ///     next world load) and one that ignores Applies (every Fallout 4 save of the row would re-apply and log).
+    /// </summary>
+    [Fact]
+    public void ViewRowsDiffer_TrueForAChangedGroundDetailWhereItApplies()
+    {
+        var sixtyFour = ViewerDetailPresets.Settings(DetailPreset.Faithful) with { GroundDetail = DetailValue.Of(64f) };
+        var fallout76 = Saved(DetailPreset.Faithful, BethesdaGame.Fallout76);
+        var fallout76SixtyFour = Resolve(sixtyFour, BethesdaGame.Fallout76);
+        var qualityAtTheGamesLod = Resolve(
+            ViewerDetailPresets.Settings(DetailPreset.Quality) with { LodDistance = DetailValue.Game },
+            BethesdaGame.Fallout76);
+
+        Assert.True(WindowDetailView.ViewRowsDiffer(fallout76, fallout76SixtyFour));
+        Assert.True(WindowDetailView.ViewRowsDiffer(fallout76SixtyFour, fallout76));
+        Assert.Equal((fallout76.DrawDistance.Applies, fallout76.DrawDistance.Value),
+            (qualityAtTheGamesLod.DrawDistance.Applies, qualityAtTheGamesLod.DrawDistance.Value));
+        Assert.Equal((fallout76.LodDistance.Applies, fallout76.LodDistance.Value),
+            (qualityAtTheGamesLod.LodDistance.Applies, qualityAtTheGamesLod.LodDistance.Value));
+        Assert.Equal((fallout76.CellLods.Applies, fallout76.CellLods.Value),
+            (qualityAtTheGamesLod.CellLods.Applies, qualityAtTheGamesLod.CellLods.Value));
+        Assert.True(WindowDetailView.ViewRowsDiffer(fallout76, qualityAtTheGamesLod));
+        Assert.False(WindowDetailView.ViewRowsDiffer(
+            Saved(DetailPreset.Faithful, BethesdaGame.Fallout4), Resolve(sixtyFour, BethesdaGame.Fallout4)));
+    }
+
+    /// <summary>
     ///     T39: Merged models alone is not a View row change. Fallout 4 under Faithful with Merged models saved off
     ///     resolves Merged models off, the View rows unchanged. Catches a whole-record comparison, which would move R
     ///     (and undo a temporary memory limit) when only Merged models changed.

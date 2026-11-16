@@ -56,18 +56,18 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             compact,
             StringComparison.Ordinal);
 
-        // FO76-TERRLOD 4.13: the near terrain's exit-margin predicate and the distant terrain lane ride inside the same
-        // parent decision; the lane's own gate (TerrainLodViewPolicy.CaptureDrawsLane, tested headless) needs the
-        // Terrain parent too.
-        Assert.Contains(
-            "if(captureTerrainEnabled){_terrain!.Render(viewProj,cylinder,captureRenderOrigin," +
-            "captureTerrainLodDrawn?_terrainLod!.DrawsCell:null);" +
-            "if(captureTerrainLodDrawn){_terrainLod!.Render(viewProj,captureRenderOrigin,_terrain!.IsCellResident);}}",
+        // FO76-CLIPMAP-DRAW design 4.1 (R2-30): the Fallout 76 ground grids ride inside the same parent decision and
+        // stand in for the near terrain when the capture draws them, cut with the capture's own camera, aspect and far
+        // plane; their own gate (TerrainClipmapViewPolicy.CaptureDrawsClipmap, tested headless) needs the Terrain
+        // parent too.
+        SourceContract.AssertOrder(
             compact,
-            StringComparison.Ordinal);
+            "if(captureTerrainEnabled){if(captureClipmapDrawn){" +
+            "_terrainClipmap!.RenderCapture(viewProj,captureRenderOrigin,_camera,aspect,_camera.FarPlane",
+            "}else{_terrain!.Render(viewProj,cylinder,captureRenderOrigin);}}");
         Assert.Contains(
-            "varcaptureTerrainLodDrawn=Core.WorldData.TerrainLod.TerrainLodViewPolicy.CaptureDrawsLane(" +
-            "captureInputs.ShowTerrain,_terrainisnotnull,_terrainLod?.IsLoaded==true,_terrainLodLiveFrameDrawn);",
+            "varcaptureClipmapDrawn=Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.CaptureDrawsClipmap(" +
+            "captureInputs.ShowTerrain,_terrainClipmap?.IsLoaded==true,_terrainClipmapLiveFrameDrawn);",
             compact,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -111,22 +111,27 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             "internal void Profiler_SetGameDay");
         var hooksCompact = Compact(hooks);
 
-        // FO76-TERRLOD 4.13: the distant terrain lane's stats join under TerrainLodViewPolicy.GateStats (tested
-        // headless: null unless terrain is shown and the last live frame drew the lane).
+        // FO76-CLIPMAP-DRAW addendum B9.1, B9.2: in both gates the near terrain's stats go through NearGateStats (null
+        // once the last live frame drew the Fallout 76 ground grids, whose frames never run the near renderer) and the
+        // grids' stats through GateStats, taken for the capture's camera (both tested headless).
         Assert.Contains(
             "StreamingQuiescence.IsQuiesced(" +
             "_showReferences?_references?.LastStats:null," +
-            "terrain:_showTerrain?_terrain?.LastStats:null,strict:true," +
-            "terrainLod:Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(" +
-            "_showTerrain,_terrainLodLiveFrameDrawn,_terrainLod?.LastStats));",
+            "terrain:Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.NearGateStats(" +
+            "_showTerrain,_terrainClipmapLiveFrameDrawn,_terrain?.LastStats),strict:true," +
+            "terrainClipmap:Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.GateStats(" +
+            "_showTerrain,_terrainClipmapLiveFrameDrawn," +
+            "_terrainClipmap?.StatsFor(newVector2(_camera.Position.X,_camera.Position.Y))));",
             hooksCompact,
             StringComparison.Ordinal);
         Assert.Contains(
             "CaptureSceneCensus.From(" +
             "_showReferences?_references?.LastStats:null," +
-            "_showTerrain?_terrain?.LastStats:null," +
-            "Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(" +
-            "_showTerrain,_terrainLodLiveFrameDrawn,_terrainLod?.LastStats));",
+            "Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.NearGateStats(" +
+            "_showTerrain,_terrainClipmapLiveFrameDrawn,_terrain?.LastStats)," +
+            "Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.GateStats(" +
+            "_showTerrain,_terrainClipmapLiveFrameDrawn," +
+            "_terrainClipmap?.StatsFor(newVector2(_camera.Position.X,_camera.Position.Y))));",
             hooksCompact,
             StringComparison.Ordinal);
 
@@ -143,10 +148,13 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             "varcaptureWaterStats=captureWaterEnabled?_water!.LastStats:null;",
             coreCompact,
             StringComparison.Ordinal);
-        Assert.Contains(
-            "varcaptureTerrainStats=captureTerrainEnabled?_terrain!.LastStats:null;",
+        // Review K25-5: a capture that draws the grids reports the grids' stats, never the near terrain's. Near miss:
+        // the near stats reported in a grids capture (draws the capture never made).
+        SourceContract.AssertOrder(
             coreCompact,
-            StringComparison.Ordinal);
+            "varcaptureGroundStats=captureClipmapDrawn?_terrainClipmap!.LastStats:_terrain?.LastStats;",
+            "varcaptureTerrainStats=captureTerrainEnabled?captureGroundStats:null;");
+        Assert.DoesNotContain("captureTerrainEnabled?_terrain!.LastStats", coreCompact, StringComparison.Ordinal);
 
         var telemetry = SourceContract.Extract(
             source,
@@ -195,10 +203,10 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             "if(_showFrameStats&&_showReferences&&_referencesisnotnull)",
             compact,
             StringComparison.Ordinal);
-        // FO76-TERRLOD 4.13: the distant terrain line shows the lane's counters only while the last live frame drew it
-        // (a projection frame or hidden terrain leaves them retained, not current).
+        // FO76-CLIPMAP-DRAW design 6.2: the ground grids' line shows their counters only while the last live frame drew
+        // them (a projection frame or hidden terrain leaves them retained, not current).
         Assert.Contains(
-            "if(_terrainLodLiveFrameDrawn&&_terrainLodis{IsLoaded:true}terrainLod)",
+            "if(_terrainClipmapLiveFrameDrawn&&_terrainClipmapis{IsLoaded:true}terrainClipmap)",
             compact,
             StringComparison.Ordinal);
 
@@ -211,16 +219,22 @@ public sealed class WorldViewVisibilityParitySourceContractTests
     }
 
     /// <summary>
-    ///     FO76-TERRLOD 4.13: the distant terrain lane's construction guard, live frame order, capture far plane, cell-grid
-    ///     hooks and teardown order. D3D12 ordering and lifetime wiring in the Windows-only partials, which no headless test
-    ///     can run (the lane's own gates are TerrainLodViewPolicy's, tested headless). Near misses: the lane built for
-    ///     every game; Update after the far plane or the projection (a stale reach), or after the near render (the exit
-    ///     margin asks last frame's drawn set); the lane drawn outside the terrain timestamp region; the capture far plane
-    ///     not overridden (the distant ground clipped); the lane loaded before the near terrain's grid, or left loaded in
-    ///     an interior; the lane disposed after the near terrain whose texture resolver it borrows.
+    ///     FO76-CLIPMAP-DRAW design 4.1 and 9.2 (addendum B6, B10; part C R2): the Fallout 76 ground grids'
+    ///     construction guard and width, debug toggles, cell-grid hooks, teardown order, applied Ground detail, live
+    ///     frame order and capture far plane. D3D12 ordering and lifetime wiring in the Windows-only partials, which no
+    ///     headless test can run (the grids' gates are TerrainClipmapViewPolicy's, tested headless, and their passes
+    ///     TerrainClipmapRenderer12's, pinned by its own contract test). Near misses: the grids built for every game,
+    ///     or at the game's width after a rebuild while the ground policy holds a wider one; a debug toggle that leaves
+    ///     the grids behind; the grids loaded before the near terrain's grid, or left loaded in an interior; the grids
+    ///     disposed after the near terrain whose texture resolver they borrow; the row's width sent to the grids past
+    ///     the ground policy (its memory step bypassed), or only for a game the View rows apply to; Update after the
+    ///     far plane or the projection (a stale reach), or the live pass cut before the far plane it cuts with; the
+    ///     near terrain drawn in a frame that draws the grids; the grids drawn outside the terrain timestamp region;
+    ///     the capture far plane not overridden (the far ground clipped) or taken from the live camera's reach; a
+    ///     capture that refills the grids or recuts the live pass's list.
     /// </summary>
     [Fact]
-    public void DistantTerrainLaneIsBuiltForFallout76AloneAndWiredInFrameAndTeardownOrder()
+    public void Fallout76GroundGridsAreBuiltForFallout76AloneAndWiredInFrameAndTeardownOrder()
     {
         var assets = SourceContract.ReadAppSource("WorldView3DControl.Assets.cs");
         SourceContract.AssertOrderIgnoringWhitespace(
@@ -228,25 +242,32 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             "_terrain = terrain12;",
             "if (_data.Game == BethesdaMultitool.Core.Games.BethesdaGame.Fallout76 &&" +
             " _terrain is not null && _textureResolver12 is not null)",
-            "var terrainLod12 = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainLodRenderer12(",
-            "_terrainLod = terrainLod12;");
-        Assert.Equal(1, SourceContract.CountOccurrences(assets, "D3D12.TerrainLodRenderer12("));
+            "var terrainClipmap12 = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainClipmapRenderer12(",
+            "level0Width: Core.WorldData.TerrainClipmap.TerrainClipmapMemoryPlan.Level0WidthFromCells(" +
+            "_groundDetailMemoryPolicy.EffectiveCells));",
+            "terrainClipmap12.SetDebugModes(_showTerrainTextures, _showVertexColors);",
+            "_terrainClipmap = terrainClipmap12;");
+        Assert.Equal(1, SourceContract.CountOccurrences(assets, "D3D12.TerrainClipmapRenderer12("));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(assets, "private void RetireAssetPipelines()", "private void RebuildAssetPipelines()"),
             "_commandRecorder12?.WaitForGpuIdle();",
-            "_terrainLod?.Dispose();",
-            "_terrainLod = null;",
-            "_terrainLodLiveFrameDrawn = false;",
+            "_terrainClipmap?.Dispose();",
+            "_terrainClipmap = null;",
+            "_terrainClipmapLiveFrameDrawn = false;",
             "_terrain?.Dispose();",
             "_textureResolver12?.Dispose();");
+
+        var toolbar = SourceContract.ReadAppSource("WorldView3DControl.Toolbar.cs");
+        Assert.Equal(2, SourceContract.CountOccurrences(toolbar,
+            "_terrainClipmap?.SetDebugModes(_showTerrainTextures, _showVertexColors);"));
 
         var lifecycle = SourceContract.ReadAppSource("WorldView3DControl.Lifecycle.cs");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(lifecycle, "private void DisposeRenderResources()", "DisposeD3D12Backend();"),
             "_commandRecorder12?.WaitForGpuIdle();",
-            "_terrainLod?.Dispose();",
-            "_terrainLod = null;",
-            "_terrainLodLiveFrameDrawn = false;",
+            "_terrainClipmap?.Dispose();",
+            "_terrainClipmap = null;",
+            "_terrainClipmapLiveFrameDrawn = false;",
             "_terrain?.Dispose();",
             "_textureResolver12?.Dispose();");
 
@@ -261,28 +282,55 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             SourceContract.Extract(cells, "private void BuildInteriorCellGrid(CellRecord interior)", "_water?.SetGame("),
             "_terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);",
             "UnloadDistantTerrain();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(cells, "private void LoadDistantTerrain(", "private void UnloadDistantTerrain()"),
+            "if (_terrainClipmap is not { } terrainClipmap)",
+            "terrainClipmap.LoadWorld(btdPath, index.Settings);",
+            "return;",
+            "terrainClipmap.Unload();");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_terrainClipmap?.Unload();",
+            SourceContract.Extract(cells, "private void UnloadDistantTerrain()", "_objectLodIndex = null;"));
+
+        var pipeline = SourceContract.ReadAppSource("WorldView3DControl.Pipeline.cs");
+        var apply = SourceContract.Extract(pipeline, "private void ApplyResolvedView(", "private void LogAppliedView(");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            apply,
+            "_appliedView = resolved;",
+            "_groundDetailMemoryPolicy.Request(GroundDetail.Level0Width(resolved) / (float)GroundDetail.TexelsPerCell,",
+            "_terrainClipmap?.SetLevel0Width(Core.WorldData.TerrainClipmap.TerrainClipmapMemoryPlan" +
+            ".Level0WidthFromCells(_groundDetailMemoryPolicy.EffectiveCells));",
+            "if (DetailDistances.For(resolved, _cellSize) is not { } distances)");
+        Assert.DoesNotContain("RequestedCells", apply, StringComparison.Ordinal);
+        // Review C-5: never the cells times 256 cast (exact only at 4 to 64 cells; SetLevel0Width throws otherwise).
+        Assert.DoesNotContain("EffectiveCells *", apply + assets, StringComparison.Ordinal);
 
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(
                 frame,
-                "var terrainLodDrawn = Core.WorldData.TerrainLod.TerrainLodViewPolicy.LiveFrameDrawsLane(",
+                "var clipmapDrawn = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.LiveFrameDrawsClipmap(",
                 "GpuTimestampRegion.TerrainEnd"),
-            "_terrainLodLiveFrameDrawn = terrainLodDrawn;",
+            "_terrainClipmapLiveFrameDrawn = clipmapDrawn;",
             "_camera.FarPlane = OrthoSkyFarPlane;",
             "_camera.FarPlane = inputs.RenderDistance * 2f + MathF.Abs(inputs.CameraPosition.Z)" +
             " + 2f * inputs.CellSize;",
-            "if (terrainLodDrawn)",
-            "_terrainLod!.Update(new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y), inputs.RenderDistance," +
-            " _terrain!.IsCellResident);",
-            "_camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(" +
-            "inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainLod!.Reach);",
+            "if (clipmapDrawn)",
+            "_terrainClipmap!.Update(new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y)," +
+            " liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive," +
+            " liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked);",
+            "_camera.FarPlane = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.PerspectiveFarPlane(" +
+            "inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainClipmap!.Reach);",
             "var proj = _camera.GetProjectionMatrix(aspect);",
+            "if (clipmapDrawn)",
+            "_terrainClipmap!.PrepareLivePass(_camera, aspect, _camera.FarPlane);",
             "GpuTimestampRegion.TerrainStart",
-            "_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin, terrainLodDrawn ? _terrainLod!.DrawsCell : null)",
-            "if (terrainLodDrawn)",
-            "_terrainLod!.Render(viewProjScene, sceneRenderOrigin, _terrain!.IsCellResident);");
-        Assert.Equal(1, SourceContract.CountOccurrences(frame, "_terrainLod!.Update("));
+            "var visibleTerrain = inputs.ShowTerrain && !clipmapDrawn",
+            "? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,",
+            "if (clipmapDrawn)",
+            "visibleTerrain = _terrainClipmap!.Render(viewProjScene, sceneRenderOrigin);");
+        Assert.Equal(1, SourceContract.CountOccurrences(frame, "_terrainClipmap!.Update("));
+        Assert.Equal(1, SourceContract.CountOccurrences(frame, "_terrainClipmap!.PrepareLivePass("));
 
         var capture = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
         SourceContract.AssertOrderIgnoringWhitespace(
@@ -292,13 +340,19 @@ public sealed class WorldViewVisibilityParitySourceContractTests
                 "private RendererProfilerScenarioSnapshot BuildProfilerScenarioSnapshot"),
             "_camera.FarPlane = captureInputs.RenderDistance * 2f + MathF.Abs(captureInputs.CameraPosition.Z)" +
             " + 2f * captureInputs.CellSize;",
-            "if (captureTerrainLodDrawn)",
-            "_camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(" +
-            "captureInputs.RenderDistance, captureInputs.CameraPosition.Z, captureInputs.CellSize, _terrainLod!.Reach);",
-            "var proj = _camera.GetProjectionMatrix(aspect);");
-        // The capture draws the last live frame's drawn set; it never plans or uploads the lane itself.
-        Assert.DoesNotContain("_terrainLod!.Update(", capture, StringComparison.Ordinal);
-        Assert.DoesNotContain("_terrainLod?.Update(", capture, StringComparison.Ordinal);
+            "var captureClipmapDrawn = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.CaptureDrawsClipmap(",
+            "if (captureClipmapDrawn)",
+            "_camera.FarPlane = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.PerspectiveFarPlane(" +
+            "captureInputs.RenderDistance, captureInputs.CameraPosition.Z, captureInputs.CellSize," +
+            " _terrainClipmap!.ReachFor(new Vector2(captureInputs.CameraPosition.X, captureInputs.CameraPosition.Y)));",
+            "var proj = _camera.GetProjectionMatrix(aspect);",
+            "_terrainClipmap!.RenderCapture(viewProj, captureRenderOrigin, _camera, aspect, _camera.FarPlane");
+        // The capture draws the set and textures the last live frame left, cut into its own list with its own camera:
+        // it never refills the grids, never recuts the live pass's list and never takes the live camera's reach.
+        Assert.DoesNotContain("_terrainClipmap!.Update(", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("_terrainClipmap?.Update(", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("PrepareLivePass(", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("_terrainClipmap!.Reach)", capture, StringComparison.Ordinal);
     }
 
     private static string Compact(string source)

@@ -72,8 +72,8 @@ internal static class TerrainMeshBuilder
     ///     New Vegas FO3NV-A4, Skyrim SK-A4-colors, Oblivion OB-A3; read and emulated, independently verified). A VCLR
     ///     colour packs alpha 255, as the loaders store (r, g, b) / 255 with alpha 1.0, so the alpha tells the two apart.
     ///     What the engine's land shader does with that alpha is unread; BMT's terrain shaders read RGB only, so no pixel
-    ///     changes. Other games' value is unread too and takes the same form. Internal so the Fallout 76 terrain LOD
-    ///     patches (<c>TerrainLodPatchBuilder</c>, which carries no vertex colors) write the same value.
+    ///     changes. Other games' value is unread too and takes the same form. Internal so another terrain mesh
+    ///     without vertex colors can write the same value.
     /// </summary>
     internal const uint UntintedWithoutVclr = 0x00FFFFFF;
 
@@ -299,8 +299,9 @@ internal static class TerrainMeshBuilder
 
     /// <summary>
     ///     The normal of grid vertex (<paramref name="i" />, <paramref name="j" />) of <paramref name="heights" />
-    ///     (indexed <c>[j, i]</c>, row 0 south): central differences inside, one-sided at the grid's edges. Internal for
-    ///     <c>TerrainLodPatchBuilder</c>, which calls it on the interior vertices of a terrain LOD patch only.
+    ///     (indexed <c>[j, i]</c>, row 0 south): central differences inside, one-sided at the grid's edges. Internal so
+    ///     another terrain mesh can take the same normal (the Fallout 76 clipmap's level normals follow its form:
+    ///     <c>TerrainClipmapLevelData</c>).
     /// </summary>
     internal static Vector3 ComputeNormal(float[,] heights, int i, int j, float spacing, int n)
     {

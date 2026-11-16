@@ -121,7 +121,13 @@ public sealed partial class WorldView3DControl
     /// </summary>
     internal float Profiler_CellWorldSize => _cellSize;
 
-    internal WorldRenderStats? Profiler_TerrainStats => _terrain?.LastStats.Snapshot();
+    /// <summary>
+    ///     The terrain stats the profiler reads: the Fallout 76 ground grids' when the last live frame drew them (the
+    ///     near terrain did not run in that frame, addendum B9.6), else the near terrain's.
+    /// </summary>
+    internal WorldRenderStats? Profiler_TerrainStats => _terrainClipmapLiveFrameDrawn
+        ? _terrainClipmap?.LastStats.Snapshot()
+        : _terrain?.LastStats.Snapshot();
     internal WorldRenderStats? Profiler_ReferenceStats => _references?.LastStats.Snapshot();
 
     /// <summary>

@@ -25,7 +25,8 @@ public sealed class ViewerDetailResolverTests
 
     /// <summary>
     ///     The receipt line for Fallout 4, saved Faithful, nothing changed, no host value (T31): P2's fields, then the
-    ///     three View fields at Faithful's production value (best, game, on), not applying (design PERF-P3B 7.2, T34).
+    ///     three View fields at Faithful's production value (best, game, on), not applying (design PERF-P3B 7.2, T34),
+    ///     and Ground detail at Faithful's game, not applying (FO76-CLIPMAP-DRAW r2 7.2).
     /// </summary>
     private const string Fallout4FaithfulReceipt =
         "detail.mode=saved; detail.preset=faithful; detail.changedRows=[]; " +
@@ -33,9 +34,34 @@ public sealed class ViewerDetailResolverTests
         "detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null; " +
         "detail.drawDistance={value=best, source=preset, applies=false, gameRead=false}; " +
         "detail.lodDistance={value=game, source=preset, applies=false, gameRead=false}; " +
-        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}";
+        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}; " +
+        "detail.groundDetail={value=game, source=preset, applies=false, gameRead=false}";
 
     private static readonly string[] _viewChangedRows = ["DrawDistance", "LodDistance", "CellLods"];
+    private static readonly string[] _groundDetailChangedRows = ["GroundDetail"];
+
+    /// <summary>Ground detail values its row refuses: 12 and 4 cells, Never, Low and Unset.</summary>
+    private static readonly DetailValue[] _groundDetailValuesTheRowDoesNotTake =
+    [
+        DetailValue.Of(12f),
+        DetailValue.Of(4f),
+        DetailValue.Never,
+        DetailValue.Low,
+        default
+    ];
+
+    // Unknown and every plugin-era game but Fallout 76 (no classic game: the name says what it holds).
+    private static readonly BethesdaGame[] _unknownAndOtherPluginEraGames =
+    [
+        BethesdaGame.Unknown,
+        BethesdaGame.Morrowind,
+        BethesdaGame.Oblivion,
+        BethesdaGame.Fallout3,
+        BethesdaGame.FalloutNewVegas,
+        BethesdaGame.Skyrim,
+        BethesdaGame.Fallout4,
+        BethesdaGame.Starfield
+    ];
     private static readonly string[] _viewDistanceChangedRows = ["DrawDistance", "LodDistance"];
     private static readonly string[] _drawDistanceChangedRows = ["DrawDistance"];
 
@@ -342,7 +368,8 @@ public sealed class ViewerDetailResolverTests
             MergedModelsGameRead = false,
             DrawDistance = (Faithful: DetailValue.Low, Performance: DetailValue.Best, Quality: DetailValue.Low),
             LodDistance = (Faithful: DetailValue.Never, Performance: DetailValue.Of(8f), Quality: DetailValue.Game),
-            CellLods = (Faithful: false, Performance: false, Quality: true)
+            CellLods = (Faithful: false, Performance: false, Quality: true),
+            GroundDetail = (Faithful: DetailValue.Of(16f), Performance: DetailValue.Of(32f), Quality: DetailValue.Game)
         };
         var performanceOff = new ViewerDetailSettings { Preset = DetailPreset.Performance, MergedModels = false };
 
@@ -528,6 +555,117 @@ public sealed class ViewerDetailResolverTests
         var nearBest = settings with { DrawDistance = DetailValue.Of(61.03516f) };
         Assert.Equal(61.04f, nearBest.DrawDistance.Number);
         Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(nearBest));
+    }
+
+    /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2, addendum C1), production table, nothing saved: on Fallout 76 under a
+    ///     perspective view it applies with its game value read, the game's width under Defaults and Performance and 64
+    ///     cells under Quality, from the preset. With 64 cells saved under Faithful, every other game under a
+    ///     perspective view, and Fallout 76 under an orthographic or an unnamed view, keep Faithful's game width with
+    ///     Applies and GameRead false. Near misses: the row applied by the View rows' rule (every game Morrowind to
+    ///     Starfield), applied to an orthographic capture (the command line's ground would change), GameRead false
+    ///     (the game's 1,024 texels are Read), and the saved or preset value given to a frame the row does not apply
+    ///     to.
+    /// </summary>
+    [Fact]
+    public void GroundDetail_AppliesToFallout76PerspectiveOnly()
+    {
+        var game = new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Default, true, true);
+        Assert.Equal(game, Fallout76Perspective(new ViewerDetailSettings(), DetailMode.Defaults).GroundDetail);
+        Assert.Equal(game, Fallout76Perspective(new ViewerDetailSettings(), DetailMode.Performance).GroundDetail);
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Of(64f), DetailSource.Default, true, true),
+            Fallout76Perspective(new ViewerDetailSettings(), DetailMode.Quality).GroundDetail);
+
+        var saved = new ViewerDetailSettings { GroundDetail = DetailValue.Of(64f) };
+        var notApplying = new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Default, false, false);
+        foreach (var other in _unknownAndOtherPluginEraGames)
+        {
+            Assert.False(ViewerDetailResolver.GroundDetailApplies(other, DetailView.Perspective));
+            Assert.Equal(notApplying, ViewerDetailResolver.Resolve(
+                saved, DetailMode.Saved, other, NoEnvironment, DetailView.Perspective).GroundDetail);
+        }
+
+        Assert.True(ViewerDetailResolver.GroundDetailApplies(BethesdaGame.Fallout76, DetailView.Perspective));
+        Assert.False(ViewerDetailResolver.GroundDetailApplies(BethesdaGame.Fallout76, DetailView.Orthographic));
+        Assert.False(ViewerDetailResolver.GroundDetailApplies(BethesdaGame.Fallout76, DetailView.Unset));
+        Assert.Equal(notApplying, ViewerDetailResolver.Resolve(
+            saved, DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment, DetailView.Orthographic).GroundDetail);
+        Assert.Equal(notApplying, ViewerDetailResolver.Resolve(
+            saved, DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment).GroundDetail);
+    }
+
+    /// <summary>
+    ///     Ground detail saved at 16 cells under Faithful on Fallout 76, perspective, production table: (16 cells,
+    ///     Saved, applying, read), the one changed row, unlike the game, and never "not read". Quality with its own 64
+    ///     cells: from the preset, no changed row, still unlike the game. Through the table overload with
+    ///     <see cref="TestTable" /> (8, 16, 32 cells), Performance's 16 cells is its preset's value and the game's
+    ///     width a changed row. Near misses: a changed-row layer compared with Faithful's value under every preset
+    ///     (Quality's 64 cells would be Saved), an unlike list keyed to the source (Quality would list nothing), and
+    ///     Ground detail in the not-read list.
+    /// </summary>
+    [Fact]
+    public void GroundDetail_SavedValueIsAChangedRowUnlikeTheGame()
+    {
+        var sixteen = Fallout76Perspective(
+            new ViewerDetailSettings { GroundDetail = DetailValue.Of(16f) }, DetailMode.Saved);
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Of(16f), DetailSource.Saved, true, true),
+            sixteen.GroundDetail);
+        Assert.Equal(_groundDetailChangedRows, ViewerDetailPresets.ChangedRows(sixteen));
+        Assert.Equal(_groundDetailChangedRows, ViewerDetailPresets.UnlikeTheGame(sixteen));
+        Assert.DoesNotContain("GroundDetail", ViewerDetailPresets.NotReadFromTheGame(sixteen));
+
+        var quality = Fallout76Perspective(ViewerDetailPresets.Settings(DetailPreset.Quality), DetailMode.Saved);
+        Assert.Equal(DetailSource.Default, quality.GroundDetail.Source);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(quality));
+        Assert.Equal(_groundDetailChangedRows, ViewerDetailPresets.UnlikeTheGame(quality));
+
+        var testPerformance = ViewerDetailResolver.Resolve(
+            Preset(DetailPreset.Performance), DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment,
+            DetailView.Perspective, TestTable);
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Of(16f), DetailSource.Default, true, true),
+            testPerformance.GroundDetail);
+        var testGame = ViewerDetailResolver.Resolve(
+            Preset(DetailPreset.Performance) with { GroundDetail = DetailValue.Game }, DetailMode.Saved,
+            BethesdaGame.Fallout76, NoEnvironment, DetailView.Perspective, TestTable);
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Saved, true, true),
+            testGame.GroundDetail);
+    }
+
+    /// <summary>
+    ///     Ground detail values its row does not take are refused with an ArgumentException naming the settings, for
+    ///     every game and view (a programming error, not a file's): 12 cells (inside 8 to 64 but not one of the
+    ///     four), 4 cells (a distance row's smallest), Never, Low and Unset. A record with an unknown preset as well
+    ///     gives the preset's ArgumentOutOfRangeException. Near misses: an Accepts by the range alone (12 cells would
+    ///     resolve), the distance rows' range (4 cells would resolve), and a check made only where the row applies
+    ///     (Skyrim would resolve the bad value).
+    /// </summary>
+    [Fact]
+    public void GroundDetailValuesTheRowDoesNotTake_AreRefused()
+    {
+        foreach (var bad in _groundDetailValuesTheRowDoesNotTake)
+        {
+            var settings = new ViewerDetailSettings { GroundDetail = bad };
+            var perspective = Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+                settings, DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment, DetailView.Perspective));
+            Assert.Equal("settings", perspective.ParamName);
+            Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+                settings, DetailMode.Saved, BethesdaGame.Skyrim, NoEnvironment));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { Preset = (DetailPreset)99, GroundDetail = DetailValue.Of(12f) },
+            DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment, DetailView.Perspective));
+    }
+
+    /// <summary>The settings resolved with the production table for a Fallout 76 perspective frame.</summary>
+    private static ResolvedViewerDetail Fallout76Perspective(ViewerDetailSettings settings, DetailMode mode)
+    {
+        return ViewerDetailResolver.Resolve(
+            settings, mode, BethesdaGame.Fallout76, NoEnvironment, DetailView.Perspective);
     }
 
     /// <summary>A preset's settings with no row changed, from the mechanism tests' table.</summary>

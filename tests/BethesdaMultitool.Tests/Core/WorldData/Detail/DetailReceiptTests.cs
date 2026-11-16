@@ -15,7 +15,10 @@ public sealed class DetailReceiptTests
 {
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
 
-    /// <summary>The receipt's ten field names in order (design PERF-SECTION 6, PERF-P3B 4.2).</summary>
+    /// <summary>
+    ///     The receipt's eleven field names in order (design PERF-SECTION 6, PERF-P3B 4.2; FO76-CLIPMAP-DRAW addendum
+    ///     C1: detail.groundDetail last).
+    /// </summary>
     private static readonly string[] _fieldNames =
     [
         "detail.mode",
@@ -27,8 +30,15 @@ public sealed class DetailReceiptTests
         "memory.uploadRingBytes",
         "detail.drawDistance",
         "detail.lodDistance",
-        "detail.cellLods"
+        "detail.cellLods",
+        "detail.groundDetail"
     ];
+
+    private static readonly string[] _groundDetailChangedRows = ["GroundDetail"];
+
+    /// <summary>Ground detail in a production-table receipt where it does not apply (every game but Fallout 76).</summary>
+    private const string GroundDetailNotApplying =
+        "; detail.groundDetail={value=game, source=preset, applies=false, gameRead=false}";
 
     /// <summary>A row's keys in order.</summary>
     private static readonly string[] _rowKeys =
@@ -48,12 +58,13 @@ public sealed class DetailReceiptTests
     /// <summary>
     ///     The three View fields under <see cref="DetailView.Unset" /> (design PERF-P3B 7.2): no View row applies, so
     ///     each keeps Faithful's value of <see cref="ViewerDetailPresetsTests.TestTable" /> (30 cells, 8 cells, off)
-    ///     from the preset, with applies and gameRead false.
+    ///     from the preset, with applies and gameRead false; so does Ground detail (8 cells in that table).
     /// </summary>
     private const string UnsetViewRows =
         "; detail.drawDistance={value=30, source=preset, applies=false, gameRead=false}; " +
         "detail.lodDistance={value=8, source=preset, applies=false, gameRead=false}; " +
-        "detail.cellLods={value=false, source=preset, applies=false, gameRead=false}";
+        "detail.cellLods={value=false, source=preset, applies=false, gameRead=false}; " +
+        "detail.groundDetail={value=8, source=preset, applies=false, gameRead=false}";
 
     /// <summary>
     ///     The fields are detail.mode, detail.preset, detail.changedRows, detail.mergedModels, then the host's
@@ -250,7 +261,7 @@ public sealed class DetailReceiptTests
             "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues +
             "; detail.drawDistance={value=best, source=preset, applies=true, gameRead=true}; " +
             "detail.lodDistance={value=game, source=preset, applies=true, gameRead=false}; " +
-            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}",
+            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}" + GroundDetailNotApplying,
             ReceiptLine(resolved));
     }
 
@@ -280,8 +291,42 @@ public sealed class DetailReceiptTests
             "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues +
             "; detail.drawDistance={value=best, source=preset, applies=true, gameRead=true}; " +
             "detail.lodDistance={value=24, source=changed, applies=true, gameRead=false}; " +
-            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}",
+            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}" + GroundDetailNotApplying,
             ReceiptLine(resolved));
+    }
+
+    /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2, addendum C1): Fallout 76 under Quality, perspective, production
+    ///     table: the last field, detail.groundDetail, is (64, preset, applies, read), its value the string "64" (the
+    ///     cells, never the 16,384 texels); saved at 16 cells under Faithful it is (16, changed) and the one changed
+    ///     row. Near misses: the field before detail.cellLods, a DetailValue as the field value, texels in place of
+    ///     cells, gameRead false, and the changed row not listed.
+    /// </summary>
+    [Fact]
+    public void GroundDetailField_Fallout76PerspectiveIsLastAndInCells()
+    {
+        var quality = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings(), DetailMode.Quality, BethesdaGame.Fallout76, NoEnvironment,
+            DetailView.Perspective);
+        var fields = ReceiptFields(quality);
+        Assert.Equal("detail.groundDetail", fields[10].Key);
+        var ground = Assert.IsType<Dictionary<string, object?>>(fields[10].Value);
+        Assert.Equal(_rowKeys, ground.Keys.ToArray());
+        Assert.Equal("64", Assert.IsType<string>(ground["value"]));
+        Assert.Equal("preset", Assert.IsType<string>(ground["source"]));
+        Assert.True(Assert.IsType<bool>(ground["applies"]));
+        Assert.True(Assert.IsType<bool>(ground["gameRead"]));
+        Assert.EndsWith(
+            "; detail.groundDetail={value=64, source=preset, applies=true, gameRead=true}", ReceiptLine(quality),
+            StringComparison.Ordinal);
+
+        var sixteen = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { GroundDetail = DetailValue.Of(16f) }, DetailMode.Saved, BethesdaGame.Fallout76,
+            NoEnvironment, DetailView.Perspective);
+        Assert.Equal(_groundDetailChangedRows, Assert.IsType<string[]>(ReceiptFields(sixteen)[2].Value));
+        Assert.EndsWith(
+            "; detail.groundDetail={value=16, source=changed, applies=true, gameRead=true}", ReceiptLine(sixteen),
+            StringComparison.Ordinal);
     }
 
     /// <summary>Resolves against the mechanism tests' table, so the owner's values never move the receipt's literals.</summary>

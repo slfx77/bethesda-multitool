@@ -168,6 +168,52 @@ public sealed class SunShadowMathTests
         Assert.NotEqual(key, SunShadowMath.BuildKey(NoonishSun, center, 8192f, 8));
     }
 
+    /// <summary>Preserves every counter bit and reserves a distinct domain for each terrain renderer.</summary>
+    /// <param name="version">The signed content counter, including both wrap boundaries.</param>
+    /// <param name="nearStamp">The literal expected near-terrain identity.</param>
+    /// <param name="clipmapStamp">The literal expected clipmap identity.</param>
+    [Theory]
+    [InlineData(0, 0L, 0x1_0000_0000L)]
+    [InlineData(int.MaxValue, 0x7FFF_FFFFL, 0x1_7FFF_FFFFL)]
+    [InlineData(int.MinValue, 0x8000_0000L, 0x1_8000_0000L)]
+    [InlineData(-1, 0xFFFF_FFFFL, 0x1_FFFF_FFFFL)]
+    public void TerrainContentStampPreservesCounterBitsAndSeparatesDomains(
+        int version, long nearStamp, long clipmapStamp)
+    {
+        Assert.Equal(nearStamp, SunShadowMath.TerrainContentStamp(version, clipmap: false));
+        Assert.Equal(clipmapStamp, SunShadowMath.TerrainContentStamp(version, clipmap: true));
+    }
+
+    /// <summary>Both signed overflow and the final unsigned wrap invalidate each renderer's previous stamp.</summary>
+    /// <param name="clipmap">The terrain renderer whose counter wraps.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TerrainContentStampChangesAcrossCounterWraps(bool clipmap)
+    {
+        var version = int.MaxValue;
+        var before = SunShadowMath.TerrainContentStamp(version, clipmap);
+        version = unchecked(version + 1);
+        Assert.Equal(int.MinValue, version);
+        Assert.NotEqual(before, SunShadowMath.TerrainContentStamp(version, clipmap));
+
+        version = -1;
+        before = SunShadowMath.TerrainContentStamp(version, clipmap);
+        version = unchecked(version + 1);
+        Assert.Equal(0, version);
+        Assert.NotEqual(before, SunShadowMath.TerrainContentStamp(version, clipmap));
+    }
+
+    /// <summary>Rejects the cross-renderer alias produced by complementing a wrapped clipmap counter.</summary>
+    [Fact]
+    public void TerrainContentStampDoesNotAliasComplementedVersions()
+    {
+        Assert.Equal(int.MaxValue, ~int.MinValue);
+        Assert.NotEqual(
+            SunShadowMath.TerrainContentStamp(int.MaxValue, clipmap: false),
+            SunShadowMath.TerrainContentStamp(int.MinValue, clipmap: true));
+    }
+
     [Fact]
     public void FrameContract_ProtectsLateShadowAllocations_AndDisablesEmptyCascades()
     {

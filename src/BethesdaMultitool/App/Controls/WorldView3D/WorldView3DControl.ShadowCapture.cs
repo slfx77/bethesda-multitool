@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 
@@ -7,7 +8,8 @@ namespace BethesdaMultitool;
 public sealed partial class WorldView3DControl
 {
     private ShadowContentKey CaptureShadowContentKey() => new(
-        _references!.BatchContentVersion, _terrain?.ContentVersion ?? 0,
+        _references!.BatchContentVersion,
+        SunShadowMath.TerrainContentStamp(_terrain?.ContentVersion ?? 0, clipmap: false),
         _references.VisibilityKey, _showTerrain && _terrain is not null);
 
     private void ArmCaptureSunShadows()

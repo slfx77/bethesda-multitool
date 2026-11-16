@@ -45,18 +45,23 @@ internal static class StreamingQuiescence
     /// <param name="references">The reference renderer's stats, or null when that layer did not render.</param>
     /// <param name="terrain">The near terrain renderer's stats, or null when that layer did not render.</param>
     /// <param name="strict">Also wait out the texture-withheld window (one-shot captures and exports).</param>
-    /// <param name="terrainLod">
-    ///     The Fallout 76 distant terrain lane's stats, or null when that lane did not draw this frame
-    ///     (every other game, the projection modes, terrain hidden). When given, it gates both modes on
+    /// <param name="terrainClipmap">
+    ///     The Fallout 76 ground grids' stats, or null when the grids did not draw this frame (every
+    ///     other game, the projection modes, terrain hidden). When given, it gates both modes on
     ///     <see cref="WorldRenderStats.NewUploads" />,
-    ///     <see cref="WorldRenderStats.TerrainLodPatchesPending" /> and
-    ///     <see cref="WorldRenderStats.TerrainDrawsTruncated" /> being zero, so a capture waits for
-    ///     the ring's patches as it waits for near cells, and never settles on a frame whose lane
-    ///     skipped patches for lack of ring space.
+    ///     <see cref="WorldRenderStats.TerrainClipmapLevelsPending" />,
+    ///     <see cref="WorldRenderStats.TerrainDemandIncomplete" />, the texture terms
+    ///     <see cref="WorldRenderStats.TextureActiveResolves" />,
+    ///     <see cref="WorldRenderStats.TexturePendingResolves" /> and
+    ///     <see cref="WorldRenderStats.TexturePendingUploads" />, and
+    ///     <see cref="WorldRenderStats.TerrainDrawsTruncated" /> being zero or false, so a capture waits
+    ///     for the grids' levels at its camera as it waits for near cells, and never settles on a frame
+    ///     that skipped patches. A frame that drew the grids never ran the near renderer: the caller
+    ///     then passes null for <paramref name="terrain" />, whose retained stats would hold it for ever.
     /// </param>
     public static bool IsQuiesced(
         WorldRenderStats? references, WorldRenderStats? terrain, bool strict,
-        WorldRenderStats? terrainLod = null)
+        WorldRenderStats? terrainClipmap = null)
     {
         if (references is not null)
         {
@@ -76,9 +81,12 @@ internal static class StreamingQuiescence
             if (strict && references.ReferenceTexturePending != 0) return false;
         }
 
-        if (terrainLod is not null
-            && (terrainLod.NewUploads != 0 || terrainLod.TerrainLodPatchesPending != 0
-                || terrainLod.TerrainDrawsTruncated != 0))
+        if (terrainClipmap is not null
+            && (terrainClipmap.NewUploads != 0 || terrainClipmap.TerrainClipmapLevelsPending != 0
+                || terrainClipmap.TerrainDemandIncomplete
+                || terrainClipmap.TextureActiveResolves != 0 || terrainClipmap.TexturePendingResolves != 0
+                || terrainClipmap.TexturePendingUploads != 0
+                || terrainClipmap.TerrainDrawsTruncated != 0))
         {
             return false;
         }

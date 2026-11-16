@@ -21,11 +21,12 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     private const string DrawDistanceKey = "Viewer.Detail.DrawDistance";
     private const string LodDistanceKey = "Viewer.Detail.LodDistance";
     private const string CellLodsKey = "Viewer.Detail.CellLods";
+    private const string GroundDetailKey = "Viewer.Detail.GroundDetail";
     private const string ForeignKey = "Browser.Assets.Images.ViewMode";
 
     /// <summary>
-    ///     A later build's table (T7): Performance turns Merged models off. Its View columns are the production table's
-    ///     (design PERF-P3A 7.2): it models a later build that changes Merged models only.
+    ///     A later build's table (T7): Performance turns Merged models off. Its View and Ground detail columns are the
+    ///     production table's (design PERF-P3A 7.2): it models a later build that changes Merged models only.
     /// </summary>
     private static readonly ViewerDetailPresetTable LaterTable = new()
     {
@@ -33,7 +34,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         MergedModelsGameRead = true,
         DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
         LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
-        CellLods = (Faithful: true, Performance: true, Quality: false)
+        CellLods = (Faithful: true, Performance: true, Quality: false),
+        GroundDetail = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Of(64f))
     };
 
     /// <summary>The mechanism tests' table (<see cref="ViewerDetailPresetsTests.TestTable" />): never the owner's values.</summary>
@@ -47,6 +49,30 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     [
         "[Performance] Viewer.Detail.DrawDistance = '1000' is outside 4 to 200 cells; 200 applies",
         "[Performance] Viewer.Detail.LodDistance = '2' is outside 4 to 200 cells; 4 applies"
+    ];
+
+    /// <summary>The warnings of <see cref="GroundDetailNumbers_AreOnlyTheFourCellCounts" />, in order.</summary>
+    private static readonly string[] _groundDetailWarnings =
+    [
+        "[Performance] Viewer.Detail.GroundDetail = '12' is not 'game' or 8, 16, 32 or 64 cells; the default 'game' " +
+        "applies",
+        "[Performance] Viewer.Detail.GroundDetail = '12' is not 'game' or 8, 16, 32 or 64 cells; the default '64' " +
+        "applies",
+        "[Performance] Viewer.Detail.GroundDetail = 'never' is not 'game' or 8, 16, 32 or 64 cells; the default " +
+        "'game' applies",
+        "[Performance] Viewer.Detail.GroundDetail = '1000' is outside 8 to 64 cells; 64 applies",
+        "[Performance] Viewer.Detail.GroundDetail = '4' is outside 8 to 64 cells; 8 applies"
+    ];
+
+    /// <summary>Faithful with Ground detail at 64 cells, encoded: every key but the last null.</summary>
+    private static readonly KeyValuePair<string, string?>[] _groundDetailSixtyFourEncoding =
+    [
+        Entry(PresetKey, null),
+        Entry(MergedModelsKey, null),
+        Entry(DrawDistanceKey, null),
+        Entry(LodDistanceKey, null),
+        Entry(CellLodsKey, null),
+        Entry(GroundDetailKey, "64")
     ];
 
     private readonly string _directory =
@@ -359,7 +385,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
             new[]
             {
                 Entry(PresetKey, "performance"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(withStaleRow, LaterTable));
         Assert.Empty(_warnings);
@@ -378,28 +405,32 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
             new[]
             {
                 Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Quality), TestTable));
         Assert.Equal(
             new[]
             {
                 Entry(PresetKey, "quality"), Entry(MergedModelsKey, "on"), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Quality) with { MergedModels = true }, TestTable));
         Assert.Equal(
             new[]
             {
                 Entry(PresetKey, null), Entry(MergedModelsKey, "off"), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Faithful) with { MergedModels = false }, TestTable));
         Assert.Equal(
             new[]
             {
                 Entry(PresetKey, "performance"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Performance), TestTable));
     }
@@ -597,7 +628,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.True(await store.SaveAsync(
             ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = true }));
         Assert.Equal("quality", RawValues()[PresetKey]);
-        Assert.DoesNotContain(RawValues().Keys, static key => key is DrawDistanceKey or LodDistanceKey or CellLodsKey);
+        Assert.DoesNotContain(RawValues().Keys,
+            static key => key is DrawDistanceKey or LodDistanceKey or CellLodsKey or GroundDetailKey);
         Assert.Equal(
             ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = true },
             await CreateStore().LoadAsync());
@@ -622,7 +654,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
             DrawDistance =
                 (Faithful: DetailValue.Of(30f), Performance: DetailValue.Of(10f), Quality: DetailValue.Of(50f)),
             LodDistance = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Never, Quality: DetailValue.Of(12f)),
-            CellLods = (Faithful: false, Performance: true, Quality: false)
+            CellLods = (Faithful: false, Performance: true, Quality: false),
+            GroundDetail = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Of(16f), Quality: DetailValue.Of(32f))
         };
         var parsed = ViewerDetailSettingsStore.Parse(
             new Dictionary<string, string>(StringComparer.Ordinal)
@@ -849,7 +882,8 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
             new[]
             {
                 Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(never));
 
@@ -942,14 +976,16 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
             new[]
             {
                 Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(ViewerDetailPresets.Settings(DetailPreset.Quality)));
         Assert.Equal(
             new[]
             {
                 Entry(PresetKey, null), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
-                Entry(LodDistanceKey, "24"), Entry(CellLodsKey, null)
+                Entry(LodDistanceKey, "24"), Entry(CellLodsKey, null),
+                Entry(GroundDetailKey, null)
             },
             ViewerDetailSettingsStore.Encode(
                 ViewerDetailPresets.Settings(DetailPreset.Faithful) with { LodDistance = DetailValue.Of(24f) }));
@@ -1093,6 +1129,107 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.False(File.Exists(StoragePath));
         Assert.Throws<ArgumentException>(() =>
             ViewerDetailSettingsStore.Encode(new ViewerDetailSettings { DrawDistance = default }));
+    }
+
+    /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2, addendum F1): 64 cells saved under Faithful writes exactly
+    ///     "Viewer.Detail.GroundDetail" = "64", the only key of ours, and a new store reads 64 cells back silently;
+    ///     Encode puts the key last and writes null at the preset's value (the game's width under Faithful, 64 cells
+    ///     under Quality). Then the game's width saved under Quality writes "quality" and "game" and reads back as
+    ///     saved. Near misses: the key renamed, written before the View keys, written as texels ("16384") or with
+    ///     decimals ("64.00"), and a key written for the preset's own value.
+    /// </summary>
+    [Fact]
+    public async Task GroundDetail_RoundTripsAsAWordOrCells()
+    {
+        var sixtyFour = ViewerDetailPresets.Settings(DetailPreset.Faithful) with { GroundDetail = DetailValue.Of(64f) };
+        Assert.Equal(_groundDetailSixtyFourEncoding, ViewerDetailSettingsStore.Encode(sixtyFour));
+        Assert.Null(ViewerDetailSettingsStore.Encode(ViewerDetailPresets.Settings(DetailPreset.Faithful))[5].Value);
+        Assert.Null(ViewerDetailSettingsStore.Encode(ViewerDetailPresets.Settings(DetailPreset.Quality))[5].Value);
+
+        var store = CreateStore();
+        Assert.True(await store.SaveAsync(sixtyFour));
+        var (key, value) = Assert.Single(RawValues());
+        Assert.Equal(GroundDetailKey, key);
+        Assert.Equal("64", value);
+        Assert.Equal(DetailValue.Of(64f), (await CreateStore().LoadAsync()).GroundDetail);
+
+        var qualityGame = ViewerDetailPresets.Settings(DetailPreset.Quality) with { GroundDetail = DetailValue.Game };
+        Assert.True(await store.SaveAsync(qualityGame));
+        var values = RawValues();
+        Assert.Equal(2, values.Count);
+        Assert.Equal("quality", values[PresetKey]);
+        Assert.Equal("game", values[GroundDetailKey]);
+        Assert.Equal(qualityGame, await CreateStore().LoadAsync());
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     A file written before the Ground detail row (no key) reads as the active preset's value, silently: the
+    ///     game's width with no preset key, 64 cells under "quality", and no changed row either way. Near misses: an
+    ///     absent key read as Unset (the resolver would throw on every old file) or as Faithful's value under Quality.
+    /// </summary>
+    [Fact]
+    public void FilesWrittenBeforeTheGroundDetailRow_ReadThePresetsValue()
+    {
+        var faithful = ParseStored((MergedModelsKey, "off"));
+        Assert.Equal(DetailValue.Game, faithful.GroundDetail);
+        Assert.Equal(_mergedModelsChangedRows, ViewerDetailPresets.ChangedRows(faithful));
+
+        var quality = ParseStored((PresetKey, "quality"), (DrawDistanceKey, "best"));
+        Assert.Equal(DetailValue.Of(64f), quality.GroundDetail);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(quality));
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     A Ground detail number is read only as 8, 16, 32 or 64 cells: "16.00" and "64.004" (rounded to two
+    ///     decimals) read silently; "12" (inside 8 to 64, not one of the four) and the word "never" read as the
+    ///     preset's value with one warning naming the four numbers (under Quality the default is 64); "1000" and "4"
+    ///     are put to the nearer end with the distance rows' warning. Near misses: a number taken by the range alone
+    ///     (12 cells would reach the resolver, which refuses it: every build of the view would fail), and a warning
+    ///     that names a number of cells from 8 to 64 (12 is one).
+    /// </summary>
+    [Fact]
+    public void GroundDetailNumbers_AreOnlyTheFourCellCounts()
+    {
+        Assert.Equal(DetailValue.Of(16f), ParseStored((GroundDetailKey, "16.00")).GroundDetail);
+        Assert.Equal(DetailValue.Of(64f), ParseStored((GroundDetailKey, "64.004")).GroundDetail);
+        Assert.Empty(_warnings);
+
+        Assert.Equal(DetailValue.Game, ParseStored((GroundDetailKey, "12")).GroundDetail);
+        Assert.Equal(DetailValue.Of(64f), ParseStored((PresetKey, "quality"), (GroundDetailKey, "12")).GroundDetail);
+        Assert.Equal(DetailValue.Game, ParseStored((GroundDetailKey, "never")).GroundDetail);
+        Assert.Equal(DetailValue.Of(64f), ParseStored((GroundDetailKey, "1000")).GroundDetail);
+        Assert.Equal(DetailValue.Of(8f), ParseStored((GroundDetailKey, "4")).GroundDetail);
+        Assert.Equal(_groundDetailWarnings, _warnings);
+    }
+
+    /// <summary>
+    ///     A save of a Ground detail value its row does not take (12 cells, Never) throws an ArgumentException naming
+    ///     the settings before anything is queued: no file, Current unchanged; Encode refuses 12 cells too. Near
+    ///     misses: the check left out of SaveAsync (the chain would write "12" and every later load would warn), and
+    ///     an Encode that writes any number.
+    /// </summary>
+    [Fact]
+    public async Task GroundDetailValuesTheRowDoesNotTake_AreRefusedBeforeAnyWrite()
+    {
+        var store = CreateStore();
+        await store.LoadAsync();
+
+        var twelve = Assert.Throws<ArgumentException>(() =>
+        {
+            _ = store.SaveAsync(new ViewerDetailSettings { GroundDetail = DetailValue.Of(12f) });
+        });
+        Assert.Equal("settings", twelve.ParamName);
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = store.SaveAsync(new ViewerDetailSettings { GroundDetail = DetailValue.Never });
+        });
+        Assert.Equal(new ViewerDetailSettings(), store.Current);
+        Assert.False(File.Exists(StoragePath));
+        Assert.Throws<ArgumentException>(() =>
+            ViewerDetailSettingsStore.Encode(new ViewerDetailSettings { GroundDetail = DetailValue.Of(12f) }));
     }
 
     private static KeyValuePair<string, string?> Entry(string key, string? value)

@@ -841,10 +841,14 @@ public sealed partial class WorldView3DControl
     private void RecordSunShadowPass(
         Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, Vector3 renderOrigin, Vector3 sceneCenter,
         bool forceCurrentLadder = false, Vector3? captureArmedSunDirection = null,
-        bool diagnosticDefer = false)
+        bool diagnosticDefer = false, bool? clipmapDrawn = null)
     {
         ResetShadowPassTelemetry();
 
+        // Whether this pass's color pass drew the Fallout 76 ground grids: a capture passes its own decision, the live
+        // frame's call takes the one this frame recorded (I2). The grids then cast the terrain's shadow and their
+        // content version keys it (design D10, 11).
+        var drawsClipmap = clipmapDrawn ?? _terrainClipmapLiveFrameDrawn;
         var terrainCasts = _showTerrain && _terrain is not null;
         if (_shadowMap is null || _references is null)
         {
@@ -853,9 +857,12 @@ public sealed partial class WorldView3DControl
 
         var cascadeCount = Core.Formats.Nif.Rendering.D3D12.ShadowMapRenderer12.CascadeCount;
         var referenceVisibility = _references.VisibilityKey;
+        // Keep all counter bits plus a separate terrain-path tag: either signed counter can wrap, but a switch
+        // between near terrain and the grids must still invalidate the cached terrain content.
         var contentKey = new ShadowContentKey(
             _references.BatchContentVersion,
-            _terrain?.ContentVersion ?? 0,
+            SunShadowMath.TerrainContentStamp(
+                drawsClipmap ? _terrainClipmap!.ContentVersion : _terrain?.ContentVersion ?? 0, drawsClipmap),
             referenceVisibility,
             terrainCasts);
         var hasCapturedCasters = _references.HasShadowDraws || terrainCasts;
@@ -1103,9 +1110,18 @@ public sealed partial class WorldView3DControl
                 // strip of terrain depth un-redrawn).
                 var terrainCenter = refit ? sceneCenter : _shadowPublishedCylinderCenters[i];
                 var terrainRadius = MathF.Min(MathF.Min(_shadowCascadeRadiiScaled[i], lastRadius), _renderDistance);
-                terrainCellDraws = _terrain!.RenderShadowDepth(
-                    frustums[i].ViewProj, new VisibilityCylinder(terrainCenter, terrainRadius));
-                terrainReplayCompleted = _terrain!.LastShadowReplayCompleted;
+                if (drawsClipmap)
+                {
+                    // The set the color pass chose, from the one shadow list of this recording (design D10).
+                    terrainCellDraws = _terrainClipmap!.RenderShadowDepth(frustums[i].ViewProj, renderOrigin);
+                    terrainReplayCompleted = _terrainClipmap!.LastShadowReplayCompleted;
+                }
+                else
+                {
+                    terrainCellDraws = _terrain!.RenderShadowDepth(
+                        frustums[i].ViewProj, new VisibilityCylinder(terrainCenter, terrainRadius));
+                    terrainReplayCompleted = _terrain!.LastShadowReplayCompleted;
+                }
                 _lastShadowTerrainCellDrawsByCascade[i] = terrainCellDraws;
                 _lastShadowTerrainCellDraws += terrainCellDraws;
                 drewCascade |= terrainCellDraws > 0;
@@ -1202,7 +1218,7 @@ public sealed partial class WorldView3DControl
         // Hidden or unloaded renderers still own backing until their last ranges and copies retire.
         _referenceMeshCache12?.ReleaseRetiredGeometry();
         _terrain?.ReleaseRetiredGeometry();
-        _terrainLod?.ReleaseRetiredGeometry();
+        _terrainClipmap?.ReleaseRetiredGeometry();
         // After physical retirement, so the usage read is not inflated by resources the
         // fence has already proven dead. Publish the current pressure to texture admission before
         // any shadow, reflection or main pass can dispatch uploads; this does not evict resources.
@@ -1250,13 +1266,13 @@ public sealed partial class WorldView3DControl
         // Camera and visibility cylinder share the same projection inputs so their visible-cell sets agree.
         var aspect = surface.Width / (float)surface.Height;
         var projectionActive = inputs.ProjectionActive;
-        // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13, T9) updates and draws only in a perspective frame with
-        // terrain shown and both terrain renderers present. Its field is null for every other game (Assets.cs), so this
-        // is false there and the frame takes today's path: no lane update, today's far plane, a null exit-margin
-        // predicate for the near terrain and no lane draw. The HUD, the capture and the capture gate read the result.
-        var terrainLodDrawn = Core.WorldData.TerrainLod.TerrainLodViewPolicy.LiveFrameDrawsLane(
-            projectionActive, inputs.ShowTerrain, _terrain is not null, _terrainLod?.IsLoaded == true);
-        _terrainLodLiveFrameDrawn = terrainLodDrawn;
+        // The Fallout 76 ground grids (FO76-CLIPMAP-DRAW design 4.1) update and draw only in a perspective frame with
+        // terrain shown and the grids loaded; in such a frame they ARE the ground and the near terrain renderer is not
+        // called. Their field is null for every other game (Assets.cs), so this is false there and the frame takes
+        // today's path. The HUD, the capture, the capture gate and the memory policy read the result.
+        var clipmapDrawn = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.LiveFrameDrawsClipmap(
+            projectionActive, inputs.ShowTerrain, _terrainClipmap?.IsLoaded == true);
+        _terrainClipmapLiveFrameDrawn = clipmapDrawn;
         Matrix4x4 viewProjAbsolute, viewProjScene;
         // Translation-free view-projection for the sky dome (camera at the origin). The dome is centered
         // on the camera and rendered with domeCenter = 0, so the large camera world coordinates never
@@ -1305,23 +1321,24 @@ public sealed partial class WorldView3DControl
             // camera, so cover that plus a couple cells of slack. Reversed-Z keeps precision at range.
             _camera.FarPlane = inputs.RenderDistance * 2f + MathF.Abs(inputs.CameraPosition.Z)
                                                     + 2f * inputs.CellSize;
-            if (terrainLodDrawn)
+            if (clipmapDrawn)
             {
-                // FO76-TERRLOD 4.11 and T7: plan, upload (recorded on this frame's open command list) and set the drawn
-                // set BEFORE the far plane takes its reach and before the near terrain renders, whose exit margin asks
-                // the drawn set below. The far plane then covers the farthest drawn patch corner:
-                // max(2R, reach) + |z| + 2 cells. The near terrain's residency (last frame's, before its uploads below)
-                // keeps a patch drawn while the near terrain has not built the covered cells it hands back.
-                _terrainLod!.Update(
-                    new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y), inputs.RenderDistance,
-                    _terrain!.IsCellResident,
+                // Plan, refill (recorded on this frame's open command list) and choose the drawn set BEFORE the far
+                // plane takes its reach (design 4.1, 5.7; part C R2, R3). The far plane then covers the farthest drawn
+                // patch corner: max(2R, reach) + |z| + 2 cells.
+                _terrainClipmap!.Update(new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y),
                     liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
                     liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked);
-                _camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(
-                    inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainLod!.Reach);
+                _camera.FarPlane = Core.WorldData.TerrainClipmap.TerrainClipmapViewPolicy.PerspectiveFarPlane(
+                    inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainClipmap!.Reach);
             }
 
             var proj = _camera.GetProjectionMatrix(aspect);
+            if (clipmapDrawn)
+            {
+                // The live color pass's own view cut, from this frame's camera, aspect and far plane (R2-30).
+                _terrainClipmap!.PrepareLivePass(_camera, aspect, _camera.FarPlane);
+            }
             // Camera-relative rendering (default on; FALLOUT_VIEWER_CAMERA_RELATIVE=0 disables). The
             // ABSOLUTE viewProj drives sky + debug overlays (their geometry stays in world space and they
             // read no CameraOrigin); the SCENE viewProj is translation-free, and terrain/reference/water VS
@@ -1569,19 +1586,16 @@ public sealed partial class WorldView3DControl
         // the post-tonemap diagnostics are recorded later in their separate LDR block.
         segmentStarted = StartProfileTimestamp();
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainStart);
-        // FO76-TERRLOD 4.13 (R2-M2): the near terrain skips an exit-margin cell only where the distant terrain draws it
-        // this frame, and only in a frame that draws the lane; every other frame, game and pass passes null (today).
-        var visibleTerrain = inputs.ShowTerrain
+        // In a frame that draws the Fallout 76 ground grids they are the ground (design 4.1): the near terrain is not
+        // called, so its stats and demand stay those of its last frame. Both draw inside the terrain timestamp region.
+        var visibleTerrain = inputs.ShowTerrain && !clipmapDrawn
             ? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,
-                terrainLodDrawn ? _terrainLod!.DrawsCell : null,
                 liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
                 liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0
             : 0;
-        if (terrainLodDrawn)
+        if (clipmapDrawn)
         {
-            // After the near color render, which uploaded this frame's cells: a cell folds exactly when the near
-            // terrain holds its mesh (T3, M4). Inside the terrain timestamp region.
-            _terrainLod!.Render(viewProjScene, sceneRenderOrigin, _terrain!.IsCellResident);
+            visibleTerrain = _terrainClipmap!.Render(viewProjScene, sceneRenderOrigin);
         }
 
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainEnd);
@@ -1734,7 +1748,12 @@ public sealed partial class WorldView3DControl
                 // by the translation difference. Cloud scroll must not advance twice per frame.
                 RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
                     skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
-                if (inputs.ShowTerrain)
+                if (clipmapDrawn)
+                {
+                    _terrainClipmap!.RenderMirror(mirrorViewProjScene, sceneRenderOrigin, _camera, mirrorPlaneHeight,
+                        sceneMirrorTarget.Width / (float)sceneMirrorTarget.Height, _camera.FarPlane);
+                }
+                else if (inputs.ShowTerrain)
                 {
                     _terrain?.RenderMirror(mirrorViewProjScene, cylinder);
                 }
@@ -2260,9 +2279,12 @@ public sealed partial class WorldView3DControl
         // In interior mode the single loaded cell has no LAND, so the terrain and (off-by-default)
         // wireframe passes both report 0 drawn — even though the camera sits inside that exact cell.
         // Count the loaded cell(s) as visible so the HUD reads "1 / 1" instead of a misleading "0 / 1".
+        // In a frame that drew the ground grids visibleTerrain counts their patches, not cells: the HUD's cell count
+        // then takes the wireframe's alone (review K25-3; the patches are on the HUD's Ground line).
+        var visibleCells = clipmapDrawn ? visibleWireframe : Math.Max(visibleTerrain, visibleWireframe);
         var visible = inputs.IsInterior
             ? totalCells
-            : Math.Max(visibleTerrain, visibleWireframe);
+            : visibleCells;
         // The HUD is XAML: its counts are handed back and OnRendering writes them after the body (R1 C1).
         result = result with
         {
@@ -2308,7 +2330,8 @@ public sealed partial class WorldView3DControl
         segmentStarted = StartProfileTimestamp();
         surface.Present();
         var presentMs = ElapsedMilliseconds(segmentStarted);
-        RecordLiveMemoryDemand(inputs.RenderDistance, inputs.ShowReferences, inputs.ShowTerrain, projectionActive);
+        RecordLiveMemoryDemand(inputs.RenderDistance, inputs.ShowReferences, inputs.ShowTerrain, projectionActive,
+            clipmapDrawn);
 
         var renderBodyMs = ElapsedMilliseconds(frameStarted);
         // WaitForFrameSlot runs before RenderFrameD3D12 (and therefore before frameStarted), so
@@ -2342,7 +2365,8 @@ public sealed partial class WorldView3DControl
         var allocatedBytes = Math.Max(0L, totalAllocatedBytes - _lastTotalAllocatedBytes);
         _lastTotalAllocatedBytes = totalAllocatedBytes;
 
-        var terrainStats = inputs.ShowTerrain ? _terrain?.LastStats.Snapshot() : null;
+        var groundStats = clipmapDrawn ? _terrainClipmap!.LastStats : _terrain?.LastStats;
+        var terrainStats = inputs.ShowTerrain ? groundStats?.Snapshot() : null;
         var waterStats = inputs.ShowWater ? _water?.LastStats.Snapshot() : null;
         var wireframeStats = inputs.ShowWireframe ? _cellGrid?.LastStats.Snapshot() : null;
         var referenceStats = inputs.ShowReferences ? _references?.LastStats.Snapshot() : null;
@@ -2410,7 +2434,7 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private readonly record struct ShadowContentKey(
         int ReferenceBatchContentVersion,
-        int TerrainContentVersion,
+        long TerrainContentVersion,
         ReferenceVisibilityKey ReferenceVisibility,
         bool TerrainVisible);
 

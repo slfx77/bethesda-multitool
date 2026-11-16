@@ -286,6 +286,15 @@ internal static class SunShadowMath
         return referenceReplayCompleted && (!terrainCasts || terrainReplayCompleted);
     }
 
+    /// <summary>Tags a terrain content version without losing its bits when the signed counter wraps.</summary>
+    /// <param name="version">The selected terrain renderer's unchecked 32-bit content counter.</param>
+    /// <param name="clipmap">True for clipmap terrain; false for near cell terrain.</param>
+    /// <returns>The unsigned counter in bits 0 to 31 and the terrain-path tag in bit 32.</returns>
+    public static long TerrainContentStamp(int version, bool clipmap)
+    {
+        return (long)unchecked((uint)version) | (clipmap ? 1L << 32 : 0);
+    }
+
     /// <summary>
     ///     Builds the cascade re-render pose key: quantized sun direction, snapped coverage
     ///     center, radius, and content version — the map re-renders only when the key changes.

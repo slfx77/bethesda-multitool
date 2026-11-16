@@ -10,6 +10,10 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 /// </summary>
 public sealed class DetailValueTests
 {
+    private static readonly DetailValueKind[] _groundDetailKinds = [DetailValueKind.Game, DetailValueKind.Number];
+
+    private static readonly float[] _groundDetailNumbers = [8f, 16f, 32f, 64f];
+
     /// <summary>
     ///     T30a: <c>default(DetailValue)</c> is Unset with no number, and each named value carries its own kind and the
     ///     number 0. Catches a kind list that puts GameLow at zero (a missed initializer would then silently become
@@ -122,5 +126,40 @@ public sealed class DetailValueTests
         Assert.False(spec.Accepts(default));
         Assert.False(spec.Accepts(DetailValue.Of(3.99f)));
         Assert.False(spec.Accepts(DetailValue.Of(200.01f)));
+    }
+
+    /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2, addendum C1) takes the game's width or exactly 8, 16, 32 or 64
+    ///     cells, its kinds listed Game then Number; it refuses 12 cells (inside 8 to 64), 4 and 128 cells, 7.99, Never,
+    ///     Low, Best and Unset. The distance rows have no exact numbers. Near misses: an Accepts by the range alone (12
+    ///     cells accepted, addendum F1), the distance rows' range 4 to 200 (4 and 128 accepted), and an exact set given
+    ///     to the distance rows (40 cells refused there).
+    /// </summary>
+    [Fact]
+    public void GroundDetailSpec_TakesTheGameOrEightSixteenThirtyTwoOrSixtyFourCells()
+    {
+        var spec = DetailRowSpec.GroundDetail;
+        Assert.Equal(_groundDetailKinds, spec.Kinds.ToArray());
+        Assert.Equal(8f, spec.MinCells);
+        Assert.Equal(64f, spec.MaxCells);
+        Assert.Equal(_groundDetailNumbers, spec.Numbers!.ToArray());
+        Assert.Null(DetailRowSpec.DrawDistance.Numbers);
+        Assert.Null(DetailRowSpec.LodDistance.Numbers);
+        Assert.True(DetailRowSpec.DrawDistance.Accepts(DetailValue.Of(40f)));
+
+        Assert.True(spec.Accepts(DetailValue.Game));
+        foreach (var cells in _groundDetailNumbers)
+        {
+            Assert.True(spec.Accepts(DetailValue.Of(cells)));
+        }
+
+        Assert.False(spec.Accepts(DetailValue.Of(12f)));
+        Assert.False(spec.Accepts(DetailValue.Of(4f)));
+        Assert.False(spec.Accepts(DetailValue.Of(128f)));
+        Assert.False(spec.Accepts(DetailValue.Of(7.99f)));
+        Assert.False(spec.Accepts(DetailValue.Never));
+        Assert.False(spec.Accepts(DetailValue.Low));
+        Assert.False(spec.Accepts(DetailValue.Best));
+        Assert.False(spec.Accepts(default));
     }
 }

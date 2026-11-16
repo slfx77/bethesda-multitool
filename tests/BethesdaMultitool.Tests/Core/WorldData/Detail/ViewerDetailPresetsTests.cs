@@ -25,8 +25,9 @@ public sealed class ViewerDetailPresetsTests
     ///     The owner's preset table as shown on the review page on November 12 (design PERF-PRESETS 3), written by hand:
     ///     Merged models On under Faithful and Performance, Off under Quality, its game value read. The View rows are
     ///     the owner's answer of November 13 (design PERF-P3A 5.1): Draw distance Best, Low, Best; LOD distance Game,
-    ///     Game, Never; Cell LODs On, On, Off. Change it here and in <c>ViewerDetailPresetTable.Current</c>, nowhere
-    ///     else.
+    ///     Game, Never; Cell LODs On, On, Off. Ground detail (FO76-CLIPMAP-DRAW r2 7.2, the owner's card answer of
+    ///     November 13): As the game, As the game, 64 cells. Change it here and in <c>ViewerDetailPresetTable.Current</c>,
+    ///     nowhere else.
     /// </summary>
     internal static readonly ViewerDetailPresetTable OwnerTable = new()
     {
@@ -34,14 +35,16 @@ public sealed class ViewerDetailPresetsTests
         MergedModelsGameRead = true,
         DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
         LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
-        CellLods = (Faithful: true, Performance: true, Quality: false)
+        CellLods = (Faithful: true, Performance: true, Quality: false),
+        GroundDetail = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Of(64f))
     };
 
     /// <summary>
     ///     The mechanism tests' own table. Its values never follow the owner's: Faithful on (P1's value), Performance
     ///     on, Quality off, game value read, so Quality differs from Faithful and Performance does not. Its View
     ///     columns differ from the owner's; its Merged models column equals it (design PERF-P3A 7.2): Draw distance 30,
-    ///     10 and 50 cells, LOD distance 8 cells, Never and 12 cells, Cell LODs off, on, off.
+    ///     10 and 50 cells, LOD distance 8 cells, Never and 12 cells, Cell LODs off, on, off. Ground detail differs from
+    ///     the owner's in every column: 8, 16 and 32 cells.
     /// </summary>
     internal static readonly ViewerDetailPresetTable TestTable = new()
     {
@@ -49,11 +52,14 @@ public sealed class ViewerDetailPresetsTests
         MergedModelsGameRead = true,
         DrawDistance = (Faithful: DetailValue.Of(30f), Performance: DetailValue.Of(10f), Quality: DetailValue.Of(50f)),
         LodDistance = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Never, Quality: DetailValue.Of(12f)),
-        CellLods = (Faithful: false, Performance: true, Quality: false)
+        CellLods = (Faithful: false, Performance: true, Quality: false),
+        GroundDetail = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Of(16f), Quality: DetailValue.Of(32f))
     };
 
-    private static readonly string[] _allChangedRows = ["MergedModels", "DrawDistance", "LodDistance", "CellLods"];
+    private static readonly string[] _allChangedRows =
+        ["MergedModels", "DrawDistance", "LodDistance", "CellLods", "GroundDetail"];
     private static readonly string[] _lodDistanceChangedRows = ["LodDistance"];
+    private static readonly string[] _groundDetailChangedRows = ["GroundDetail"];
 
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
 
@@ -101,6 +107,18 @@ public sealed class ViewerDetailPresetsTests
         Assert.Equal(OwnerTable.CellLods.Performance, performance.CellLods);
         Assert.Equal(OwnerTable.CellLods.Quality, quality.CellLods);
 
+        // Ground detail (FO76-CLIPMAP-DRAW r2 7.2): the owner's As the game, As the game, 64 cells, written here as
+        // literals once more so a swap of the two tables' columns cannot pass.
+        Assert.Equal(OwnerTable.GroundDetail, table.GroundDetail);
+        Assert.Equal(DetailValue.Game, faithful.GroundDetail);
+        Assert.Equal(DetailValue.Game, performance.GroundDetail);
+        Assert.Equal(DetailValue.Of(64f), quality.GroundDetail);
+        var (groundFaithful, groundPerformance, groundQuality) = table.GroundDetail;
+        foreach (var value in new[] { groundFaithful, groundPerformance, groundQuality })
+        {
+            Assert.True(DetailRowSpec.GroundDetail.Accepts(value), value.ToString());
+        }
+
         var (drawFaithful, drawPerformance, drawQuality) = table.DrawDistance;
         foreach (var value in new[] { drawFaithful, drawPerformance, drawQuality })
         {
@@ -119,6 +137,9 @@ public sealed class ViewerDetailPresetsTests
         Assert.Equal(DetailValue.Of(50f), ViewerDetailPresets.Settings(DetailPreset.Quality, TestTable).DrawDistance);
         Assert.Equal(DetailValue.Never, testPerformance.LodDistance);
         Assert.True(testPerformance.CellLods);
+        Assert.Equal(DetailValue.Of(8f), ViewerDetailPresets.Settings(DetailPreset.Faithful, TestTable).GroundDetail);
+        Assert.Equal(DetailValue.Of(16f), testPerformance.GroundDetail);
+        Assert.Equal(DetailValue.Of(32f), ViewerDetailPresets.Settings(DetailPreset.Quality, TestTable).GroundDetail);
     }
 
     /// <summary>
@@ -126,7 +147,9 @@ public sealed class ViewerDetailPresetsTests
     ///     DrawDistance, LodDistance, CellLods, each compared with the active preset's value (kind and number), and a
     ///     View row equal to its preset's value is not listed. Catches a View row appended before MergedModels (P2's
     ///     lists would move), a View row compared with Faithful's value under another preset, and a comparison of the
-    ///     number alone (Never and a word both hold 0).
+    ///     number alone (Never and a word both hold 0). Ground detail (FO76-CLIPMAP-DRAW r2 7.2) is listed last; near
+    ///     misses: the row never listed (ChangedRows not extended), listed before CellLods, and compared with
+    ///     Faithful's value whatever the preset (Quality's own 32 cells would then be a change against Faithful's 8).
     /// </summary>
     [Fact]
     public void ChangedRows_ListTheViewRowsInRowOrder()
@@ -139,7 +162,8 @@ public sealed class ViewerDetailPresetsTests
                     MergedModels = false,
                     DrawDistance = DetailValue.Of(40f),
                     LodDistance = DetailValue.Never,
-                    CellLods = true
+                    CellLods = true,
+                    GroundDetail = DetailValue.Of(64f)
                 },
                 TestTable));
         Assert.Empty(ViewerDetailPresets.ChangedRows(
@@ -148,6 +172,14 @@ public sealed class ViewerDetailPresetsTests
             _lodDistanceChangedRows,
             ViewerDetailPresets.ChangedRows(
                 Preset(DetailPreset.Performance) with { LodDistance = DetailValue.Game }, TestTable));
+        // Ground detail (FO76-CLIPMAP-DRAW r2 7.2) comes last; the game's width against Performance's 16 cells is a
+        // change, and Quality's own 32 cells is none.
+        Assert.Equal(
+            _groundDetailChangedRows,
+            ViewerDetailPresets.ChangedRows(
+                Preset(DetailPreset.Performance) with { GroundDetail = DetailValue.Game }, TestTable));
+        Assert.Empty(ViewerDetailPresets.ChangedRows(
+            Preset(DetailPreset.Quality) with { GroundDetail = DetailValue.Of(32f) }, TestTable));
     }
 
     /// <summary>

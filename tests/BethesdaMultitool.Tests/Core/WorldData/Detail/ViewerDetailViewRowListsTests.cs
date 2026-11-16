@@ -28,12 +28,16 @@ public sealed class ViewerDetailViewRowListsTests
         "LodDistance"
     ];
 
+    /// <summary>The View rows and Ground detail: none applies under an orthographic view.</summary>
     private static readonly string[] _viewRows =
     [
         "DrawDistance",
         "LodDistance",
-        "CellLods"
+        "CellLods",
+        "GroundDetail"
     ];
+
+    private static readonly string[] _groundDetailRows = ["GroundDetail"];
 
     private static readonly BethesdaGame[] _games =
     [
@@ -234,9 +238,45 @@ public sealed class ViewerDetailViewRowListsTests
                     Assert.DoesNotContain("CellLods", ViewerDetailPresets.NotReadFromTheGame(perspective));
                     Assert.DoesNotContain("CellLods", ViewerDetailPresets.FirstResolveLine(perspective),
                         StringComparison.Ordinal);
+
+                    // Ground detail: unlike the game only for Fallout 76 under Quality (64 cells against the game's
+                    // width), never not read, never changed (these settings keep the preset's value).
+                    var groundUnlike = game == BethesdaGame.Fallout76 && preset == DetailPreset.Quality;
+                    Assert.Equal(groundUnlike, ViewerDetailPresets.UnlikeTheGame(perspective).Contains("GroundDetail"));
+                    Assert.DoesNotContain("GroundDetail", ViewerDetailPresets.NotReadFromTheGame(perspective));
+                    Assert.DoesNotContain("GroundDetail", ViewerDetailPresets.ChangedRows(perspective));
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     Fallout 76 under Quality (FO76-CLIPMAP-DRAW addendum C1): Ground detail's 64 cells are unlike the game's
+    ///     width, whose value is read, so the first-resolve line names GroundDetail under "unlike the game" and not
+    ///     under "not read"; Draw distance (its Fallout 76 value Inferred) and LOD distance stay not read. Under
+    ///     Faithful the line names no ground row. Near misses: Ground detail with GameRead false (it would move to
+    ///     "not read"), compared with the active preset's value (Quality's own 64 cells would not be listed), and
+    ///     listed before the View rows.
+    /// </summary>
+    [Fact]
+    public void Fallout76Quality_ListsGroundDetailUnlikeTheGame()
+    {
+        var quality = Perspective(ViewerDetailPresets.Settings(DetailPreset.Quality), BethesdaGame.Fallout76);
+
+        Assert.Empty(ViewerDetailPresets.ChangedRows(quality));
+        Assert.Equal(_groundDetailRows, ViewerDetailPresets.UnlikeTheGame(quality));
+        Assert.Equal(_drawAndLodDistanceRows, ViewerDetailPresets.NotReadFromTheGame(quality));
+        Assert.Equal(
+            "[Performance] Fallout76: preset Quality; rows changed: none; unlike the game: GroundDetail; " +
+            "not read from the game yet: DrawDistance (game value), LodDistance (our choice); " +
+            "not traced: NiLODNode children, Oblivion's grass fade",
+            ViewerDetailPresets.FirstResolveLine(quality));
+
+        var faithful = Perspective(ViewerDetailPresets.Settings(DetailPreset.Faithful), BethesdaGame.Fallout76);
+        Assert.Equal(
+            "[Performance] Fallout76: preset Faithful; rows changed: none; unlike the game: none; " +
+            "not read from the game yet: DrawDistance (game value), LodDistance (our choice)",
+            ViewerDetailPresets.FirstResolveLine(faithful));
     }
 
     /// <summary>The saved settings resolved with the production table for a perspective view.</summary>

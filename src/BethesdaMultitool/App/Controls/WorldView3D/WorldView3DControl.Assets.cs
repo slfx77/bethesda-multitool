@@ -8,20 +8,20 @@ public sealed partial class WorldView3DControl
     private WorldAssetBinding? _assetBinding;
     private long _boundAssetRevision = -1;
 
-    // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.11, 4.13): created in RebuildAssetPipelines only when the
-    // loaded game is Fallout 76, so it is null for every other game and every hook that reads it takes today's path.
-    // Loaded per exterior world in TryBuildCellGrid (WorldView3DControl.Cells.cs) from the loose BTD and the world's
-    // .lod, unloaded for interiors.
-    private BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainLodRenderer12? _terrainLod;
+    // The Fallout 76 ground (FO76-CLIPMAP-DRAW design 4.1, 9.2): five nested grids drawn from the terrain file by one
+    // fixed patch. Created in RebuildAssetPipelines only when the loaded game is Fallout 76, so it is null for every
+    // other game and every hook that reads it takes today's path. Loaded per exterior world in TryBuildCellGrid
+    // (WorldView3DControl.Cells.cs) from the loose BTD and the world's .lod grid, unloaded for interiors.
+    private BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainClipmapRenderer12? _terrainClipmap;
 
-    // The world's object LOD index (its .lod grid), opened beside the lane for Fallout 76 exterior worlds only and
-    // disposed on every rebuild; FO76-OBJLOD package C is to reuse it instead of opening its own (9.1).
+    // The world's object LOD index (its .lod grid), opened beside the ground grids for Fallout 76 exterior worlds only
+    // and disposed on every rebuild; FO76-OBJLOD package C is to reuse it instead of opening its own (9.1).
     private BethesdaMultitool.Core.WorldData.ObjectLod.ObjectLodArchiveIndex? _objectLodIndex;
 
-    // True when the last live frame updated and drew the lane (a perspective frame with terrain shown and the lane
-    // loaded). Projection frames leave the lane's LastStats and drawn set as the last perspective frame left them, so
-    // the capture, the capture gate, the census and the HUD read the lane only while this holds.
-    private bool _terrainLodLiveFrameDrawn;
+    // True when the last live frame updated and drew the ground grids (a perspective frame with terrain shown and the
+    // grids loaded). Projection frames leave the grids' LastStats and drawn set as the last perspective frame left
+    // them, so the capture, the capture gate, the census and the HUD read the grids only while this holds.
+    private bool _terrainClipmapLiveFrameDrawn;
 
     // The Performance card's store (MainWindow.ViewerDetail) while data is bound, and the dispatcher its Changed event
     // is marshalled through (design PERF-SECTION 3.2). Null while unbound, and in a host without BMT's main window (the
@@ -181,10 +181,10 @@ public sealed partial class WorldView3DControl
         }
         _commandRecorder12?.WaitForGpuIdle();
         DisposeReferencePipeline();
-        // The distant terrain borrows the near terrain's texture resolver: it goes first.
-        _terrainLod?.Dispose();
-        _terrainLod = null;
-        _terrainLodLiveFrameDrawn = false;
+        // The Fallout 76 ground grids borrow the near terrain's texture resolver: they go first.
+        _terrainClipmap?.Dispose();
+        _terrainClipmap = null;
+        _terrainClipmapLiveFrameDrawn = false;
         _objectLodIndex?.Dispose();
         _objectLodIndex = null;
         _terrain?.Dispose();
@@ -248,26 +248,30 @@ public sealed partial class WorldView3DControl
                 _textureResolver12 = null;
             }
 
-            // Fallout 76 alone gets the distant terrain lane (FO76-TERRLOD T9), right after the near terrain and with
-            // the same seven borrowed objects, its texture resolver included. Its own try: a failure leaves the near
-            // terrain drawing as today.
+            // Fallout 76 alone gets the ground grids (FO76-CLIPMAP-DRAW design 4.1, 9.2), right after the near terrain
+            // and with the same seven borrowed objects, its texture resolver included, at the level-0 width the ground
+            // policy holds now (addendum B10: a rebuild in the same world, which applies no view, keeps the width).
+            // Its own try: a failure leaves the near terrain drawing as today.
             if (_data.Game == BethesdaMultitool.Core.Games.BethesdaGame.Fallout76 &&
                 _terrain is not null && _textureResolver12 is not null)
             {
                 try
                 {
-                    var terrainLod12 = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainLodRenderer12(
-                        _gpu12, _commandRecorder12!, _ringBuffer12!, _rootSignature12!,
-                        _cbvSrvUavHeap12!, _deletionQueue12!,
-                        _textureResolver12);
-                    terrainLod12.SetDebugModes(_showTerrainTextures, _showVertexColors);
-                    terrainLod12.DetailedProfilingEnabled = _profileLogging;
-                    _terrainLod = terrainLod12;
+                    var terrainClipmap12 =
+                        new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainClipmapRenderer12(
+                            _gpu12, _commandRecorder12!, _ringBuffer12!, _rootSignature12!,
+                            _cbvSrvUavHeap12!, _deletionQueue12!,
+                            _textureResolver12,
+                            level0Width: Core.WorldData.TerrainClipmap.TerrainClipmapMemoryPlan.Level0WidthFromCells(
+                                _groundDetailMemoryPolicy.EffectiveCells));
+                    terrainClipmap12.SetDebugModes(_showTerrainTextures, _showVertexColors);
+                    terrainClipmap12.DetailedProfilingEnabled = _profileLogging;
+                    _terrainClipmap = terrainClipmap12;
                 }
                 catch (Exception ex)
                 {
-                    Log.Warn("WorldView3DControl: distant terrain pipeline init failed: {0}", ex.Message);
-                    _terrainLod = null;
+                    Log.Warn("WorldView3DControl: Fallout 76 ground pipeline init failed: {0}", ex.Message);
+                    _terrainClipmap = null;
                 }
             }
 

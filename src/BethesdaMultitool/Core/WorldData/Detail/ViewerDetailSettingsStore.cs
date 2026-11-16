@@ -21,7 +21,8 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///     <para>
 ///         Keys, in the order they are written (only appended): <see cref="PresetKey" />,
 ///         <see cref="MergedModelsKey" />, then the View rows of design PERF-P3A 6.1, <see cref="DrawDistanceKey" />,
-///         <see cref="LodDistanceKey" /> and <see cref="CellLodsKey" />. Words are compared exactly
+///         <see cref="LodDistanceKey" /> and <see cref="CellLodsKey" />, then
+///         <see cref="GroundDetailKey" /> (FO76-CLIPMAP-DRAW r2 7.2). Words are compared exactly
 ///         (<see cref="StringComparison.Ordinal" />, no trimming); a number of cells is read with
 ///         <see cref="NumberStyles.AllowDecimalPoint" /> in the invariant culture and written with up to two decimals.
 ///     </para>
@@ -68,6 +69,14 @@ internal sealed class ViewerDetailSettingsStore
     ///     absent means the preset's value.
     /// </summary>
     internal const string CellLodsKey = "Viewer.Detail.CellLods";
+
+    /// <summary>
+    ///     The Ground detail key (Fallout 76; FO76-CLIPMAP-DRAW r2 7.2). Stored value: <c>game</c>, or <c>8</c>,
+    ///     <c>16</c>, <c>32</c> or <c>64</c> cells, where it differs from the active preset's value; absent means the
+    ///     preset's value. A number in 8 to 64 that is not one of the four reads as the preset's value with one log
+    ///     line; a number outside 8 to 64 is put to the nearer end, as a distance row's is.
+    /// </summary>
+    internal const string GroundDetailKey = "Viewer.Detail.GroundDetail";
 
     /// <summary>The file name beside the application's <c>preferences.json</c>, as Explore > Assets builds it.</summary>
     internal const string WorkflowFileName = "workflows.json";
@@ -217,8 +226,8 @@ internal sealed class ViewerDetailSettingsStore
     ///     The settings' <see cref="ViewerDetailSettings.Preset" /> is not a member of <see cref="DetailPreset" />.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     The settings' Draw distance or LOD distance is not a value its row takes (<see cref="DetailRowSpec" />,
-    ///     Unset included); checked here, so a bad save never enters the write chain.
+    ///     The settings' Draw distance, LOD distance or Ground detail is not a value its row takes
+    ///     (<see cref="DetailRowSpec" />, Unset included); checked here, so a bad save never enters the write chain.
     /// </exception>
     internal Task<bool> SaveAsync(ViewerDetailSettings settings)
     {
@@ -236,6 +245,11 @@ internal sealed class ViewerDetailSettingsStore
         if (!DetailRowSpec.LodDistance.Accepts(settings.LodDistance))
         {
             throw new ArgumentException(NotAcceptedMessage(settings.LodDistance), nameof(settings));
+        }
+
+        if (!DetailRowSpec.GroundDetail.Accepts(settings.GroundDetail))
+        {
+            throw new ArgumentException(NotAcceptedMessage(settings.GroundDetail), nameof(settings));
         }
 
         return Enqueue(settings, writeEveryKey: false);
@@ -294,7 +308,9 @@ internal sealed class ViewerDetailSettingsStore
                 EncodeValue(settings.DrawDistance, preset.DrawDistance, DetailRowSpec.DrawDistance)),
             new KeyValuePair<string, string?>(LodDistanceKey,
                 EncodeValue(settings.LodDistance, preset.LodDistance, DetailRowSpec.LodDistance)),
-            new KeyValuePair<string, string?>(CellLodsKey, EncodeToggle(settings.CellLods, preset.CellLods))
+            new KeyValuePair<string, string?>(CellLodsKey, EncodeToggle(settings.CellLods, preset.CellLods)),
+            new KeyValuePair<string, string?>(GroundDetailKey,
+                EncodeValue(settings.GroundDetail, preset.GroundDetail, DetailRowSpec.GroundDetail))
         ];
     }
 
@@ -330,7 +346,8 @@ internal sealed class ViewerDetailSettingsStore
             MergedModels = ParseToggle(values, MergedModelsKey, preset.MergedModels, warn),
             DrawDistance = ParseValue(values, DrawDistanceKey, preset.DrawDistance, DetailRowSpec.DrawDistance, warn),
             LodDistance = ParseValue(values, LodDistanceKey, preset.LodDistance, DetailRowSpec.LodDistance, warn),
-            CellLods = ParseToggle(values, CellLodsKey, preset.CellLods, warn)
+            CellLods = ParseToggle(values, CellLodsKey, preset.CellLods, warn),
+            GroundDetail = ParseValue(values, GroundDetailKey, preset.GroundDetail, DetailRowSpec.GroundDetail, warn)
         };
     }
 
@@ -445,8 +462,9 @@ internal sealed class ViewerDetailSettingsStore
     ///     the row takes is read exactly (<see cref="StringComparison.Ordinal" />, no trimming) whichever is the
     ///     default; a number is read with <see cref="NumberStyles.AllowDecimalPoint" /> in the invariant culture,
     ///     rounded to two decimals and then, outside the row's range, put to its nearer end with one log line; anything
-    ///     else (a word the row does not take, another case, a space, a sign, an exponent, NaN, an infinity) gives the
-    ///     default and logs.
+    ///     else (a word the row does not take, another case, a space, a sign, an exponent, NaN, an infinity, and for a
+    ///     row with exact numbers (<see cref="DetailRowSpec.Numbers" />) a number in its range that is not one of them)
+    ///     gives the default and logs.
     /// </summary>
     private static DetailValue ParseValue(
         IReadOnlyDictionary<string, string> values, string key, DetailValue defaultValue, DetailRowSpec spec,
@@ -470,19 +488,44 @@ internal sealed class ViewerDetailSettingsStore
             var value = DetailValue.Of(number);
             if (value.Number >= spec.MinCells && value.Number <= spec.MaxCells)
             {
-                return value;
+                // A row with exact numbers (Ground detail) takes only those; any other number in its range is
+                // unknown text, below. The range's ends are among them, so a clamped number always is.
+                if (spec.Accepts(value))
+                {
+                    return value;
+                }
             }
-
-            var clamped = DetailValue.Of(Math.Clamp(value.Number, spec.MinCells, spec.MaxCells));
-            warn($"[Performance] {key} = '{Shown(stored)}' is outside {DetailValueWords.Cells(spec.MinCells)} to " +
-                 $"{DetailValueWords.Cells(spec.MaxCells)} cells; {DetailValueWords.Cells(clamped.Number)} applies");
-            return clamped;
+            else
+            {
+                var clamped = DetailValue.Of(Math.Clamp(value.Number, spec.MinCells, spec.MaxCells));
+                warn($"[Performance] {key} = '{Shown(stored)}' is outside {DetailValueWords.Cells(spec.MinCells)} " +
+                     $"to {DetailValueWords.Cells(spec.MaxCells)} cells; {DetailValueWords.Cells(clamped.Number)} " +
+                     "applies");
+                return clamped;
+            }
         }
 
-        warn($"[Performance] {key} = '{Shown(stored)}' is not {Words(spec)} or a number of cells from " +
-             $"{DetailValueWords.Cells(spec.MinCells)} to {DetailValueWords.Cells(spec.MaxCells)}; " +
+        warn($"[Performance] {key} = '{Shown(stored)}' is not {Words(spec)} or {CellsPhrase(spec)}; " +
              $"the default '{DetailValueWords.Text(defaultValue)}' applies");
         return defaultValue;
+    }
+
+    /// <summary>
+    ///     The numbers a row takes, as a warning names them: <c>a number of cells from 4 to 200</c>, or for a row with
+    ///     exact numbers <c>8, 16, 32 or 64 cells</c>.
+    /// </summary>
+    private static string CellsPhrase(DetailRowSpec spec)
+    {
+        if (spec.Numbers is not { Count: > 0 } numbers)
+        {
+            return $"a number of cells from {DetailValueWords.Cells(spec.MinCells)} to " +
+                   DetailValueWords.Cells(spec.MaxCells);
+        }
+
+        var words = numbers.Select(static number => DetailValueWords.Cells(number)).ToList();
+        return words.Count == 1
+            ? words[0] + " cells"
+            : string.Join(", ", words.Take(words.Count - 1)) + " or " + words[^1] + " cells";
     }
 
     /// <summary>

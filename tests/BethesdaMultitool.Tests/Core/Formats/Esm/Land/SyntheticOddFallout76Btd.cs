@@ -8,8 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Land;
 ///     cell c starts at file sample res/2 + 128c on each axis (Fallout76.exe 0x073A245, 0x0735C2D, 0x074F350;
 ///     FO76-CLIPMAP VERDICT row 4), so the gap D = res/2 + 128 x CellMin is 576 - 512 = 64, as on Appalachia (201
 ///     cells). The other Fallout 76 fixtures that read samples (SyntheticFallout76Btd, BtdFileTests' 2 x 2 header) have
-///     D = 0 and cannot tell the two origins apart; the header-only TerrainLodRingPlanTests.HeaderOnlyBtd (D = 192) and
-///     TerrainLodSelectionTests.HeaderOnlyBtd (D = 0 on x, 128 on y) read no samples. FO76-BTD-ORIGIN design 6.1.
+///     D = 0 and cannot tell the two origins apart; header-only fixtures (no sample blocks; D = 192, or D = 0 on x and
+///     128 on y) read no samples. FO76-BTD-ORIGIN design 6.1.
 ///     <list type="bullet">
 ///         <item>
 ///             9 x 9 cells, (-4, -4) to (4, 4), res 1,152 on both axes. File samples 0..63 on each axis lie under no

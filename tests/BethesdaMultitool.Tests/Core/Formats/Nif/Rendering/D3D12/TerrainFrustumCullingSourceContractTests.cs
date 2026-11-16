@@ -63,22 +63,24 @@ public sealed class TerrainFrustumCullingSourceContractTests
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         var capture = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
 
-        // FO76-TERRLOD 4.13 (R2-M2): both perspective color renders also hand the near terrain the distant terrain's
-        // exit-margin predicate, null unless that frame draws the lane; then the lane draws with the same render origin.
+        // FO76-CLIPMAP-DRAW design 4.1 (addendum I4, I14): a perspective frame or capture that draws the Fallout 76
+        // ground grids draws them in place of the near terrain, with the same render origin; the near terrain's calls
+        // hand it no exit-margin predicate any more.
         Assert.Contains("_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,", frame,
             StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(
-            "_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin, terrainLodDrawn ? _terrainLod!.DrawsCell : null)",
+            "_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin," +
+            " liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive," +
+            " liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked)",
             frame);
         SourceContract.AssertContainsIgnoringWhitespace(
-            "_terrainLod!.Render(viewProjScene, sceneRenderOrigin, _terrain!.IsCellResident);", frame);
-        Assert.Contains("_terrain!.Render(viewProj, cylinder, captureRenderOrigin,", capture,
+            "visibleTerrain = _terrainClipmap!.Render(viewProjScene, sceneRenderOrigin);", frame);
+        Assert.Contains("_terrain!.Render(viewProj, cylinder, captureRenderOrigin);", capture,
             StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(
-            "_terrain!.Render(viewProj, cylinder, captureRenderOrigin, captureTerrainLodDrawn ? _terrainLod!.DrawsCell : null)",
-            capture);
-        SourceContract.AssertContainsIgnoringWhitespace(
-            "_terrainLod!.Render(viewProj, captureRenderOrigin, _terrain!.IsCellResident);", capture);
+            "_terrainClipmap!.RenderCapture(viewProj, captureRenderOrigin, _camera, aspect, _camera.FarPlane", capture);
+        Assert.DoesNotContain("DrawsCell", frame, StringComparison.Ordinal);
+        Assert.DoesNotContain("DrawsCell", capture, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -542,11 +542,11 @@ public sealed partial class WorldView3DControl
         _skyGeometry = null;
         _skyBillboards?.Dispose();
         _skyBillboards = null;
-        // The Fallout 76 distant terrain borrows the near terrain's texture resolver: it goes first (null for every
-        // other game).
-        _terrainLod?.Dispose();
-        _terrainLod = null;
-        _terrainLodLiveFrameDrawn = false;
+        // The Fallout 76 ground grids borrow the near terrain's texture resolver: they go first (null for every other
+        // game).
+        _terrainClipmap?.Dispose();
+        _terrainClipmap = null;
+        _terrainClipmapLiveFrameDrawn = false;
         _objectLodIndex?.Dispose();
         _objectLodIndex = null;
         _terrain?.Dispose();

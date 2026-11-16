@@ -78,11 +78,12 @@ internal readonly record struct DetailValue
 /// </summary>
 internal sealed class DetailRowSpec
 {
-    private DetailRowSpec(DetailValueKind[] kinds, float minCells, float maxCells)
+    private DetailRowSpec(DetailValueKind[] kinds, float minCells, float maxCells, float[]? numbers = null)
     {
         Kinds = Array.AsReadOnly(kinds);
         MinCells = minCells;
         MaxCells = maxCells;
+        Numbers = numbers is null ? null : Array.AsReadOnly(numbers);
     }
 
     /// <summary>Draw distance: the game's Low or Best file value, or 4 to 200 cells.</summary>
@@ -97,18 +98,39 @@ internal sealed class DetailRowSpec
         new([DetailValueKind.Game, DetailValueKind.Number, DetailValueKind.Never],
             RenderDistanceScale.MinCells, RenderDistanceScale.MaxCells);
 
+    /// <summary>
+    ///     Ground detail (Fallout 76; FO76-CLIPMAP-DRAW r2 5.6, 7.2): the game's width (about 4 cells of full detail,
+    ///     Read), or 8, 16, 32 or 64 cells of full detail (level 0 of 2,048 to 16,384 texels, our choice beyond the
+    ///     game's value). Only those four numbers: a level 0 is a power of two texels wide.
+    /// </summary>
+    internal static DetailRowSpec GroundDetail { get; } =
+        new([DetailValueKind.Game, DetailValueKind.Number], 8f, 64f, [8f, 16f, 32f, 64f]);
+
     /// <summary>The kinds the row takes, in the order the store's warning lists their words.</summary>
     internal IReadOnlyList<DetailValueKind> Kinds { get; }
 
-    /// <summary>The smallest number of cells the row takes (<see cref="RenderDistanceScale.MinCells" />).</summary>
+    /// <summary>
+    ///     The smallest number of cells the row takes (<see cref="RenderDistanceScale.MinCells" /> for the distance
+    ///     rows; 8 for Ground detail).
+    /// </summary>
     internal float MinCells { get; }
 
-    /// <summary>The largest number of cells the row takes (<see cref="RenderDistanceScale.MaxCells" />).</summary>
+    /// <summary>
+    ///     The largest number of cells the row takes (<see cref="RenderDistanceScale.MaxCells" /> for the distance
+    ///     rows; 64 for Ground detail).
+    /// </summary>
     internal float MaxCells { get; }
 
     /// <summary>
+    ///     The exact numbers of cells the row takes, in ascending order, all inside [<see cref="MinCells" />,
+    ///     <see cref="MaxCells" />]; null when every number in that range is taken (the distance rows).
+    /// </summary>
+    internal IReadOnlyList<float>? Numbers { get; }
+
+    /// <summary>
     ///     True when the value's kind is one of <see cref="Kinds" /> and, for a Number, the number lies in
-    ///     [<see cref="MinCells" />, <see cref="MaxCells" />]. <c>default(DetailValue)</c> (Unset) is never accepted.
+    ///     [<see cref="MinCells" />, <see cref="MaxCells" />] and, where the row has <see cref="Numbers" />, is one of
+    ///     them. <c>default(DetailValue)</c> (Unset) is never accepted.
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>Whether the row takes the value.</returns>
@@ -119,6 +141,12 @@ internal sealed class DetailRowSpec
             return false;
         }
 
-        return value.Kind != DetailValueKind.Number || (value.Number >= MinCells && value.Number <= MaxCells);
+        if (value.Kind != DetailValueKind.Number)
+        {
+            return true;
+        }
+
+        return value.Number >= MinCells && value.Number <= MaxCells &&
+               (Numbers is null || Numbers.Contains(value.Number));
     }
 }

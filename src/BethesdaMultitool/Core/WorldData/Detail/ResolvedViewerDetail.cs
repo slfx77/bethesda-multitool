@@ -70,4 +70,11 @@ internal sealed record ResolvedViewerDetail
     ///     perspective view.
     /// </summary>
     public required ResolvedDetailValue<bool> CellLods { get; init; }
+
+    /// <summary>
+    ///     Ground detail (FO76-CLIPMAP-DRAW r2 7.2): applies to Fallout 76 alone under a perspective view
+    ///     (<see cref="ViewerDetailResolver.GroundDetailApplies" />). Its Faithful value is the game's level-0 width of
+    ///     1,024 texels (Read), so its GameRead is true wherever it applies.
+    /// </summary>
+    public required ResolvedDetailValue<DetailValue> GroundDetail { get; init; }
 }

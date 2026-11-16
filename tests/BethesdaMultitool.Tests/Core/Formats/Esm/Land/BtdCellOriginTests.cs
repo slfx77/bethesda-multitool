@@ -10,9 +10,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Land;
 ///     each axis (the game's rule: Fallout76.exe 0x073A245, 0x0735C2D, 0x074F350; FO76-CLIPMAP VERDICT row 4), not at
 ///     128 (c - CellMin). On <see cref="SyntheticOddFallout76Btd" /> (9 x 9 cells, res 1,152) the two differ by D = 64
 ///     samples on both axes, as on Appalachia. The other Fallout 76 fixtures that read samples or the header maps
-///     (SyntheticFallout76Btd, BtdFileTests' 2 x 2 header) have D = 0 and stay the even-grid pins; the header-only
-///     TerrainLodRingPlanTests.HeaderOnlyBtd (res 128, cell (1, 1): D = 192) and TerrainLodSelectionTests.HeaderOnlyBtd
-///     (res 512 x 1,024, cells (-2, -3) to (1, 4): D = 0 on x, 128 on y) read no samples.
+///     (SyntheticFallout76Btd, BtdFileTests' 2 x 2 header) have D = 0 and stay the even-grid pins; header-only
+///     fixtures (a header with no sample blocks, such as res 128 with cell (1, 1): D = 192, or res 512 x 1,024 with
+///     cells (-2, -3) to (1, 4): D = 0 on x, 128 on y) read no samples.
 ///     Every literal is derived from the fixture's layout rule (raw H = 23 x + 31 y + 1 at FILE sample (x, y), height =
 ///     -700 + raw / 2), in the comment beside it and in FO76-BTD-ORIGIN package/notes/s2_literals.py, never from the
 ///     reader. FO76-BTD-ORIGIN design 6.2; each test names the wrong implementation it catches.
@@ -515,7 +515,7 @@ public class BtdCellOriginTests
     /// <summary>
     ///     A Fallout 76 header (non-zero cell bounds -4..4) with a resolution of 1,100 on x (1,100 &amp; 127 = 76) and
     ///     1,152 on y is refused: res/2 is then not a multiple of 64, so the cells cannot be placed exactly (BMT's
-    ///     refusal, not a game rule). Laid out as TerrainLodSelectionTests.HeaderOnlyBtd. Near miss: a reader without
+    ///     refusal, not a game rule). Laid out as a header-only fixture (no sample blocks). Near miss: a reader without
     ///     the check opens it.
     /// </summary>
     [Fact]

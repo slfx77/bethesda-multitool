@@ -64,13 +64,14 @@ internal sealed class WorldRenderStats
     internal bool TerrainDemandIncomplete { get; set; }
 
     /// <summary>
-    ///     Fallout 76 distant terrain (the terrain LOD lane): patches of this frame's ring plan that are
-    ///     not yet resident on the GPU after this frame's uploads, so the lane still draws last frame's
-    ///     patches (or nothing) over their area. Zero once every planned patch has uploaded. Only the
-    ///     terrain LOD renderer's stats set it; the capture gate waits on it like near-terrain uploads
+    ///     Fallout 76 ground grids (the clipmap, FO76-CLIPMAP-DRAW design 4.1): levels of the set asked for whose
+    ///     drawn center differs from the target center for the camera, plus every level of it whose textures do
+    ///     not exist yet (all five before the first plan), so the grids still draw another window (or nothing)
+    ///     there. Zero once every level has switched to the camera's targets. Only the clipmap renderer's stats
+    ///     set it; the capture gate waits on it like near-terrain uploads
     ///     (<see cref="StreamingQuiescence.IsQuiesced" />, <see cref="CaptureSceneCensus.From" />).
     /// </summary>
-    internal int TerrainLodPatchesPending { get; set; }
+    internal int TerrainClipmapLevelsPending { get; set; }
 
     internal int NewPreUploads { get; set; }
     internal int TextureCacheMisses { get; set; }
@@ -395,7 +396,7 @@ internal sealed class WorldRenderStats
         NewUploads = 0;
         TerrainCellsPending = 0;
         TerrainDemandIncomplete = false;
-        TerrainLodPatchesPending = 0;
+        TerrainClipmapLevelsPending = 0;
         NewPreUploads = 0;
         TextureCacheMisses = 0;
         TextureCompressedUploads = 0;
@@ -630,7 +631,7 @@ internal sealed class WorldRenderStats
             NewUploads = NewUploads,
             TerrainCellsPending = TerrainCellsPending,
             TerrainDemandIncomplete = TerrainDemandIncomplete,
-            TerrainLodPatchesPending = TerrainLodPatchesPending,
+            TerrainClipmapLevelsPending = TerrainClipmapLevelsPending,
             NewPreUploads = NewPreUploads,
             TextureCacheMisses = TextureCacheMisses,
             TextureCompressedUploads = TextureCompressedUploads,

@@ -14,8 +14,10 @@ namespace BethesdaMultitool;
 ///     The Performance card on the Settings page (design PERF-SECTION 1 and 2, step P1; PERF-P3B 4.7 and 4.8, step
 ///     P3b): the preset group (Faithful, Performance, Quality) with its changed line and Use preset values, the View
 ///     rows (Draw distance, LOD distance: a choice, its cells and a word, for the world a 3D view has open), and the
-///     Merged models switch (Fallout 4), over the window's <see cref="ViewerDetailSettingsStore" />, after Appearance,
-///     Language and the thumbnail cache. Each pick, row change, button press and toggle saves at once; an open 3D view
+///     Merged models switch (Fallout 4) and the Ground detail list (Fallout 76: the game's width, or 8, 16, 32 or 64
+///     cells of full ground; FO76-CLIPMAP-DRAW addendum C2), over the window's
+///     <see cref="ViewerDetailSettingsStore" />, after Appearance, Language and the thumbnail cache. Each pick, row
+///     change, button press and toggle saves at once; an open 3D view
 ///     follows it live (<c>WorldView3DControl.ApplyViewerDetail</c>), any other load reads it when it builds its
 ///     pipelines, and the status line says which: for a preset pick and a row change through
 ///     <see cref="DetailCard.StatusKey" /> (the distances the settings request, never the distance a memory limit
@@ -114,7 +116,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Enables or disables every control that saves: the three radios, the button, the two View rows' lists and
-    ///     number boxes (a number box only while its row shows Custom) and the switch.
+    ///     number boxes (a number box only while its row shows Custom), the switch and the Ground detail list.
     /// </summary>
     /// <param name="enabled">Whether they take changes.</param>
     private void SetControlsEnabled(bool enabled)
@@ -128,11 +130,12 @@ public sealed partial class PerformanceSettingsCard : UserControl
         LodDistanceChoice.IsEnabled = enabled;
         LodDistanceCells.IsEnabled = enabled && _lodDistanceRow?.Choice == DetailChoice.Custom;
         MergedModelsToggle.IsEnabled = enabled;
+        GroundDetailChoice.IsEnabled = enabled;
     }
 
     /// <summary>
     ///     Sets the controls from stored values without saving them again: checks the radio of the settings' preset,
-    ///     sets the switch, shows or hides the changed line, and shows the View rows.
+    ///     sets the switch, shows or hides the changed line, shows the View rows and the Ground detail row.
     /// </summary>
     /// <param name="settings">The values to show.</param>
     private void Show(ViewerDetailSettings settings)
@@ -146,6 +149,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
             MergedModelsToggle.IsOn = settings.MergedModels;
             ShowChangedLine(settings);
             ShowRows(settings);
+            ShowGroundDetail(settings);
         }
         finally
         {
@@ -239,6 +243,28 @@ public sealed partial class PerformanceSettingsCard : UserControl
     private static string FormatCells(float cells)
     {
         return cells.ToString("0.##", CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>
+    ///     Shows the Ground detail row (Fallout 76; FO76-CLIPMAP-DRAW addendum C2): the list's item of the saved value
+    ///     (the items stand in <see cref="GroundDetail.Choices" /> order) and its word for the world a 3D view last
+    ///     reported (<see cref="DetailCard.GroundDetailWord" />). The row shows the saved request; the width the view's
+    ///     ground memory step lets it draw is never read (the 3D view says that itself).
+    /// </summary>
+    /// <param name="settings">The values to show.</param>
+    private void ShowGroundDetail(ViewerDetailSettings settings)
+    {
+        GroundDetailChoice.SelectedIndex = GroundDetail.ChoiceIndex(settings.GroundDetail);
+        var word = DetailCard.GroundDetailWord(settings, MainWindow.Instance?.LiveWorld);
+        if (DetailCard.WordKey(word) is { } wordKey)
+        {
+            RuntimeLocalization.SetText(GroundDetailWord, wordKey);
+            GroundDetailWord.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            GroundDetailWord.Visibility = Visibility.Collapsed;
+        }
     }
 
     /// <summary>
@@ -363,6 +389,39 @@ public sealed partial class PerformanceSettingsCard : UserControl
         }
 
         return ReferenceEquals(sender, PresetQualityRadio) ? DetailPreset.Quality : null;
+    }
+
+    /// <summary>
+    ///     The Ground detail row's choice (FO76-CLIPMAP-DRAW addendum C2): saves the row's new value through the
+    ///     store's row change and says whether the open 3D view changes (<see cref="DetailCard.StatusKey" />), as a
+    ///     preset selection is shown. Nothing while the card shows stored values, after retirement, or when the choice
+    ///     is the saved one.
+    /// </summary>
+    /// <param name="sender">The row's list.</param>
+    /// <param name="e">Unused.</param>
+    private void GroundDetailChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_showing || _retired || _store is not { } store)
+        {
+            return;
+        }
+
+        var index = GroundDetailChoice.SelectedIndex;
+        if (index < 0 || index >= GroundDetail.Choices.Count)
+        {
+            return;
+        }
+
+        var value = GroundDetail.Choices[index];
+        var before = store.Current;
+        if (value == before.GroundDetail)
+        {
+            return;
+        }
+
+        var save = store.SaveAsync(before with { GroundDetail = value });
+        // SaveAsync made the saved settings Current at once.
+        SaveSelection(save, before, store.Current);
     }
 
     /// <summary>
