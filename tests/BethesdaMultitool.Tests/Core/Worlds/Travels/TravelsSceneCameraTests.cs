@@ -125,10 +125,12 @@ public sealed class TravelsSceneCameraTests
 
     /// <summary>
     ///     The builder's document of map 2 of the two-arm graph with the synthetic Stormhold art states the lens
-    ///     (<see cref="TravelsSceneCamera.VerticalFieldOfViewRadians" />, 0.528977 within 1e-6) and starts at the
-    ///     return doorway (17, 34) facing north, at (2520, 111.972, -25), sloping 0.1457369; nothing is asked of
-    ///     the content provider. Control that must fail: a document built without the member states none (Shared
-    ///     then opens at its 60 degrees).
+    ///     (<see cref="TravelsSceneCamera.VerticalFieldOfViewRadians" />, 0.528977 within 1e-6) and the game's view
+    ///     shape (<see cref="TravelsSceneCamera.PreferredAspectRatio" />, 176 / 156 = 44 / 39 = 1.1282051282051282
+    ///     within 1e-15), and starts at the return doorway (17, 34) facing north, at (2520, 111.972, -25), sloping
+    ///     0.1457369; nothing is asked of the content provider. Controls that must fail: a document built without the
+    ///     members states neither (Shared then opens at its 60 degrees and fills the view); the shape with width and
+    ///     height swapped, 156 / 176 = 0.8863636, lies more than 0.2 away.
     /// </summary>
     [Fact]
     public void Builder_StatesTheLensAndTheMatchedStart()
@@ -143,6 +145,9 @@ public sealed class TravelsSceneCameraTests
 
         Assert.Equal<float?>(TravelsSceneCamera.VerticalFieldOfViewRadians, document.VerticalFieldOfViewRadians);
         Assert.Equal(0.528977, document.VerticalFieldOfViewRadians ?? 0f, 1e-6);
+        Assert.Equal<double?>(TravelsSceneCamera.PreferredAspectRatio, document.PreferredAspectRatio);
+        Assert.Equal(1.1282051282051282, document.PreferredAspectRatio ?? 0d, 1e-15);
+        Assert.True(Math.Abs((document.PreferredAspectRatio ?? 0d) - 156d / 176) > 0.2, "width and height swapped");
         var pose = document.StartPose;
         Assert.NotNull(pose);
         Assert.Equal(2520f, pose.Position.X);
@@ -158,6 +163,7 @@ public sealed class TravelsSceneCameraTests
         var plain = new WorldSceneDocument(TravelsWorldFrame.Coordinates, TravelsWorldFrame.WorldUp,
             TravelsSceneUnits.Units, document.Bounds);
         Assert.Null(plain.VerticalFieldOfViewRadians);
+        Assert.Null(plain.PreferredAspectRatio);
     }
 
     /// <summary>A square grid of rock with the given cells open, in the engine's order (byte size x + y).</summary>

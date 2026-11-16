@@ -166,6 +166,13 @@ internal sealed class ClassicWorldNativeCaptureOptions
     /// </summary>
     internal IReadOnlyList<string> HiddenLayerSets { get; init; } = [];
 
+    /// <summary>
+    ///     Whether a scene that states its game's view shape (Stormhold and Dawnstar, 176 / 156) still fills the whole
+    ///     output (<c>--fill-view</c>); false, the viewer's default, frames it in that shape with black bars, as
+    ///     Explore &gt; Maps shows it.
+    /// </summary>
+    internal bool FillsView { get; init; }
+
     /// <summary>Refuses both existing outputs before expensive preparation; final publication also refuses replacement.</summary>
     /// <exception cref="IOException">Either destination already names a file or directory.</exception>
     internal void EnsureDestinationsAbsent()

@@ -92,6 +92,15 @@ namespace BethesdaMultitool;
 ///         shown. Back in 3D the camera stands in the walk's cell in walk mode, in the walk's own map's entry.
 ///     </para>
 ///     <para>
+///         <b>Game's frame.</b> A Stormhold or Dawnstar scene states the game's view shape, 176 / 156
+///         (<see cref="TravelsSceneCamera.PreferredAspectRatio" />), and the presenter frames the 3D picture in it with
+///         black bars by default (<see cref="FramesByDefault" />); the choice's "Game's frame" switch turns the frame
+///         off and on through the presenter (<see cref="NativeWorldScenePresenter.SetUsePreferredAspectRatio" />) for
+///         the app's run. A scene of any other game states no shape and fills the view. The switch is hidden in
+///         Faithful mode, whose cover lies over the whole view area, bars included. The frame is the game's shape; the
+///         picture inside it is derived.
+///     </para>
+///     <para>
 ///         <b>Catalog for Assets.</b> The Assets pane asks whether a file is a listed entry before Maps has ever shown
 ///         (<see cref="Catalog" />, <see cref="EnsureCatalog" />): the first such question of a source starts ONE catalog
 ///         load on the thread pool, which the source caches, so the host's own load later returns the same catalog.
@@ -141,6 +150,18 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>Whether Faithful is chosen, for the app's run (<see cref="FaithfulFirst" /> at each start).</summary>
     private bool _faithful;
+
+    /// <summary>
+    ///     Whether the 3D picture of a scene that states its game's view shape (Stormhold, Dawnstar) opens framed in it:
+    ///     true, as the owner wrote ("pillar-boxed by default"); a question on the owner's card.
+    /// </summary>
+    private const bool FramesByDefault = true;
+
+    /// <summary>
+    ///     Whether the Game's frame switch is on, for the app's run: the choice a new presenter is created with, then the
+    ///     presenter's own.
+    /// </summary>
+    private bool _framed = FramesByDefault;
 
     /// <summary>The walk's matched pose in the scene shown, or null when the scene does not show its map.</summary>
     private CameraPose? _lastPose;
@@ -420,7 +441,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         var host = EnsureHost();
         // One presenter serves every entry and source: the factory returns the host's current one once it exists.
         host.SetScenePresenterFactory(source.OffersScenes && _graphics is { } graphics
-            ? _ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights))
+            ? _ => host.Scene ??
+                new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights, _framed))
             : null);
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
@@ -435,18 +457,23 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     whose engines sample every surface point-wise with no mip chain (6r51.app: one texel fetched with no blend,
     ///     0x1005116C and 0x10056288, read 2026-10-27), and of Stormhold and Dawnstar, whose view copies its pictures
     ///     pixel for pixel, never scaled or blended (the view rules as <c>TravelsViewCompositor</c> draws them), and
-    ///     draws palette light programs through the pane's registry (see the type remarks).
+    ///     draws palette light programs through the pane's registry (see the type remarks), and frames a scene that
+    ///     states its game's view shape (Stormhold, Dawnstar) in that shape while the Game's frame switch is on
+    ///     (<paramref name="framed" />; <see cref="FramesByDefault" /> at the app's start; a scene that states none
+    ///     fills the view whatever the option).
     /// </summary>
     /// <param name="source">The source the presenter is created for.</param>
     /// <param name="paletteLights">The pane's registry, which every source fills.</param>
+    /// <param name="framed">The Game's frame switch's state when the presenter is created.</param>
     /// <returns>The settings.</returns>
     private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source,
-        ClassicPaletteLightRegistry paletteLights)
+        ClassicPaletteLightRegistry paletteLights, bool framed)
     {
         return new NativeWorldScenePresenterOptions
         {
             HiddenLayerSets = source.HiddenLayerSets,
             FilterDistantTextures = FiltersDistantTextures(source),
+            UsePreferredAspectRatio = framed,
             DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve)
         };
     }
@@ -546,11 +573,18 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     {
         if (_travelsSettings is null)
         {
-            _viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen);
+            _viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);
             _travelsSettings = new StackPanel { Spacing = 12 };
             _travelsSettings.Children.Add(_viewChoice);
         }
 
+        if (_host?.Scene is NativeWorldScenePresenter native)
+        {
+            // The switch shows the presenter's own choice (one retained for the next scene included).
+            _framed = native.UsePreferredAspectRatio;
+        }
+
+        _viewChoice?.SetFramed(_framed);
         UpdateTravelsSettings();
         return _travelsSettings;
     }
@@ -776,6 +810,26 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         {
             ApplyWalkCamera(pose, true);
         }
+    }
+
+    /// <summary>
+    ///     Applies the user's Game's frame switch to the native presenter and shows the presenter's resulting choice
+    ///     (the presenter keeps a choice for the next scene when none is bound, and keeps its old framing when the
+    ///     camera cannot be bound again).
+    /// </summary>
+    /// <param name="framed">Whether the 3D picture is framed in the game's view shape.</param>
+    private void FrameChosen(bool framed)
+    {
+        _framed = framed;
+        if (_host?.Scene is not NativeWorldScenePresenter native)
+        {
+            return;
+        }
+
+        // False means retained for the next scene, or a failed camera rebind that kept the old framing: read it back.
+        _ = native.SetUsePreferredAspectRatio(framed);
+        _framed = native.UsePreferredAspectRatio;
+        _viewChoice?.SetFramed(_framed);
     }
 
     /// <summary>

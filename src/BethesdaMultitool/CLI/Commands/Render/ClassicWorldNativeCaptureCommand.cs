@@ -62,6 +62,10 @@ internal static class ClassicWorldNativeCaptureCommand
             AllowMultipleArgumentsPerToken = true,
             Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_hideLayer_Help")
         };
+        var fillView = new Option<bool>("--fill-view")
+        {
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_fillView_Help")
+        };
         command.Arguments.Add(root);
         command.Options.Add(entry);
         command.Options.Add(output);
@@ -71,6 +75,7 @@ internal static class ClassicWorldNativeCaptureCommand
         command.Options.Add(list);
         command.Options.Add(faithful);
         command.Options.Add(hideLayer);
+        command.Options.Add(fillView);
         command.SetAction((parsed, token) =>
         {
             try
@@ -80,7 +85,8 @@ internal static class ClassicWorldNativeCaptureCommand
                     parsed.GetValue(pose))
                 {
                     PointSampledTextures = parsed.GetValue(faithful),
-                    HiddenLayerSets = ClassicWorldNativeCaptureOptions.ParseLayerSets(parsed.GetValue(hideLayer))
+                    HiddenLayerSets = ClassicWorldNativeCaptureOptions.ParseLayerSets(parsed.GetValue(hideLayer)),
+                    FillsView = parsed.GetValue(fillView)
                 };
 #if WINDOWS_GUI
                 return ExecuteAsync(options, token);

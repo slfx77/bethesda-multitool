@@ -61,7 +61,8 @@ internal sealed record TravelsWorldSceneResult(
 ///         middle cell); else its onward doorway cell the same way; else the walkable cell nearest the map's center,
 ///         facing north (a presentation default). The eye stands at the art's derived eye height above the floor, 25
 ///         units inside the cell's back edge, looking down to the game's horizon row, and the scene states a lens
-///         fitted to the game's screen (<see cref="TravelsSceneCamera" />: DERIVED, not the game's camera).
+///         fitted to the game's screen and the game's view shape, 176 / 156, in which the 3D view frames its picture by
+///         default (<see cref="TravelsSceneCamera" />: the lens DERIVED, not the game's camera; the shape the game's).
 ///     </para>
 ///     <para>
 ///         <b>Neighbors</b> (<see cref="TravelsSceneNeighbors" />): each map beyond a passage stands flush
@@ -226,7 +227,8 @@ internal static class TravelsWorldSceneBuilder
             Collision = walk,
             Content = content,
             MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight),
-            VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians
+            VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians,
+            PreferredAspectRatio = TravelsSceneCamera.PreferredAspectRatio
         };
         return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
         {
