@@ -111,9 +111,16 @@ here, and CLAUDE.md gets only their name.
     bark layers, stand still with no line). Measured 2026-11-15 (render model, 1,024 x 1,024, four trees, before and
     after `12eb562b2`): each tree's log reads "drew 2 layers" for its bark and 2,865 to 9,841 pixels change; a model
     with no plant material does not change. Not drawn or not done (the integrator's check of that day): wind, the
-    second layer's roughness and occlusion, and both layers in exports (they write the base layer). ⚠ On those four
-    trees the leaves' cut-out texture is not found (`sfmat-opacity`, as before the change), so their leaves draw as
-    whole cards: a separate defect, not part of this change.
+    second layer's roughness and occlusion, and both layers in exports (they write the base layer).
+  - **A static cut-out's opacity texture (`d1738b341`; the integrator's correction).** Until then the opacity slot of
+    an admitted static cut-out kept its authored `Data\Textures` prefix while the other slots lost theirs, so every
+    archive lookup of that texture missed (the log's "texture not found" for `<material>|sfmat-opacity`) and leaves
+    drew as whole cards. MaterialTexturePathResolver.ResolveStarfieldOpacitySlot now normalizes the slot like the
+    others; the opacity role's persistent cache key and the Starfield tile rule changed (`starfield-layer-stack/v3`),
+    so only that role's cached misses and Starfield's model tiles are made again. Measured 2026-11-15 by the
+    integrator on the same four trees (render model, 1,024 x 1,024): no opacity miss in any log, cut-out leaf shapes
+    in place of the cards, 69,333 to 106,640 pixels changed against the bark-only renders, a model without a
+    cut-out unchanged.
   - **Single layer (SF-E4: Read; redone, checked).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized
     lines): its own binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
     Category 6's 0x04000806 lies in 0x806 line for line (411 of 411) and shares that layer-0 code with 0x20000807 (381
