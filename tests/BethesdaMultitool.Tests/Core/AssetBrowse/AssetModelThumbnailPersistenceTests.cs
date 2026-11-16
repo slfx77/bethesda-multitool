@@ -138,16 +138,16 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     [Fact]
     public void StarfieldTilesAloneTakeTheLayerStackMarker()
     {
-        // The owner answers were read in Starfield.exe (part-b2), plants drawn standing still (SF-PLANTS-STILL); the
-        // changed answer string alone moves every Starfield identity, so the marker stays v2.
-        // SF-FAMILY-GATE: v2, the viewer routes now draw the stack; v1 tiles were drawn by the generic program.
+        // The owner answers still describe the same layer stack. v3 invalidates opaque pixels from the old
+        // opacity path binding; v2 drew the stack but could retain Data-prefixed missing-texture receipts.
         const string expected =
-            "starfield-layer-stack/v2;8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw";
+            "starfield-layer-stack/v3;8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw";
         var starfield = GameIdentity(BethesdaGame.Starfield);
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
-        Assert.Equal("starfield-layer-stack/v2", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
+        Assert.Equal("starfield-layer-stack/v3", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
         // Near miss: a marker left at v1 would serve the tiles the generic program drew.
         Assert.Equal(-1, starfield.AsSpan().IndexOf("starfield-layer-stack/v1"u8));
+        Assert.Equal(-1, starfield.AsSpan().IndexOf("starfield-layer-stack/v2"u8));
         // Near miss (part-b2): the provisional answers would serve the tiles drawn before the reads.
         Assert.Equal(-1, starfield.AsSpan().IndexOf("8.4=refuse"u8));
         Assert.Equal(-1, starfield.AsSpan().IndexOf("8.9=keep"u8));
@@ -181,6 +181,40 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         // The marker is written once: one length byte (94 < 128) plus its 94 bytes.
         Assert.Equal(fallout3.Length + 1 + expected.Length, starfield.Length);
         Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
+    }
+
+    /// <summary>Rejects old opaque Starfield pixels even while their missing-read receipts still match.</summary>
+    [Fact]
+    public void StarfieldOpacityBindingRevisionRejectsOldPixelsAndRoundTripsCurrentPixels()
+    {
+        var textureDirectory = Directory.CreateDirectory(Path.Combine(Low, "Textures", "plants")).FullName;
+        File.WriteAllBytes(Path.Combine(textureDirectory, "leaves.dds"), new byte[] { 1, 2, 3, 4 });
+        var current = GameIdentity(BethesdaGame.Starfield);
+        var old = current.ToArray();
+        var markerOffset = old.AsSpan().IndexOf("starfield-layer-stack/v3"u8);
+        Assert.True(markerOffset >= 0);
+        // v2 and v3 have the same encoded string length; preserve every other identity byte.
+        "starfield-layer-stack/v2"u8.CopyTo(old.AsSpan(markerOffset));
+        var opaque = new DecodedImage(1, 1, new byte[] { 30, 60, 90, 255 });
+        using (var source = new AssetSelectionSession(Plan, Token))
+        {
+            var oldRead = source.Read(@"Data\Textures\plants\leaves.dds", cancellationToken: Token).Receipt;
+            Assert.Equal(AssetSelectionStatus.Missing, oldRead.Status);
+            Assert.True(Store().TryStore(old, PrimaryHash, [oldRead], true, opaque, Token));
+        }
+
+        Assert.Equal(opaque.Pixels.ToArray(), Store().TryLoad(old, PrimaryHash, Plan, 1, Token)!.Pixels.ToArray());
+        Assert.Null(Store().TryLoad(current, PrimaryHash, Plan, 1, Token));
+        var cutout = new DecodedImage(1, 1, new byte[] { 30, 60, 90, 0 });
+        using (var source = new AssetSelectionSession(Plan, Token))
+        {
+            var currentRead = source.Read(@"Textures\plants\leaves.dds", cancellationToken: Token).Receipt;
+            Assert.Equal(AssetSelectionStatus.Selected, currentRead.Status);
+            Assert.True(Store().TryStore(current, PrimaryHash, [currentRead], true, cutout, Token));
+        }
+
+        Assert.Equal(cutout.Pixels.ToArray(), Store().TryLoad(current, PrimaryHash, Plan, 1, Token)!.Pixels.ToArray());
+        Assert.Equal(opaque.Pixels.ToArray(), Store().TryLoad(old, PrimaryHash, Plan, 1, Token)!.Pixels.ToArray());
     }
 
     /// <summary>

@@ -32,6 +32,10 @@ internal sealed class NifGpuTextureResolver : IDisposable
     // sky, water, and material texture even though their decoded bytes are unchanged.
     private const string XboxNormalSpecularCacheRevision = "|x360-normal-spec-v1";
 
+    // Older opacity-role entries may cache a miss from an unnormalized Data\Textures path.
+    // Invalidate only that role; diffuse, normal and other texture payloads keep their keys.
+    private const string StarfieldOpacityPathCacheRevision = "|sf-opacity-path-v1";
+
     /// <summary>
     ///     RGBA fallback decodes that produce more than this many bytes (mip 0 + chain) are
     ///     logged at warning level. The uncompressed fallback path allocates <c>w*h*4</c> per
@@ -332,6 +336,11 @@ internal sealed class NifGpuTextureResolver : IDisposable
 
     private string BuildPersistentCacheKey(string cachePath, string sourcePath)
     {
+        if (SplitVariantKey(cachePath).StarfieldOpacityMap)
+        {
+            return string.Concat(_sourceSetIdentity, "|", cachePath, StarfieldOpacityPathCacheRevision);
+        }
+
         return CanDecodePairedXboxNormal(sourcePath, ExistsExactlyInAnySource)
             ? string.Concat(_sourceSetIdentity, "|", cachePath, XboxNormalSpecularCacheRevision)
             : string.Concat(_sourceSetIdentity, "|", cachePath);
