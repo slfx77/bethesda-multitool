@@ -1,6 +1,6 @@
 #requires -Version 7.0
 <#
-.SYNOPSIS Checks one owned GUI process's requested world startup and normal shutdown through UI Automation.
+.SYNOPSIS Checks one owned GUI process's requested world or atlas preview and normal shutdown through UI Automation.
 .DESCRIPTION Uses startup flags, UIA maximize/collapse/close patterns and the application's existing per-PID log.
 Requires English inspector and navigation control names. No keys, mouse, screenshots, JSON receipts or other windows are used.
 TimeoutSeconds bounds startup plus review;
@@ -8,10 +8,14 @@ normal shutdown has an additional 30-second grace. A forced cleanup is always a 
 World readiness and post-Present logging do not establish visual fidelity, settled coverage or motion performance.
 ClassicArena checks the generated town catalog, 2D/3D routing and the retained inspector expand/collapse path.
 It requires the Shared f81675fc inspector controls and leaves the inspector collapsed for review.
+OblivionMobileAtlas opens the supplied JAR in Assets and checks oh_empguard.cml's 50 frames and first 42x48 image.
+It leaves navigation and the Assets tree collapsed, with the image visible. This does not establish pixel parity.
 .EXAMPLE
 ./tools/scripts/test-world-startup.ps1 -InputFile 'D:/SteamLibrary/steamapps/common/Fallout76/Data/SeventySix.esm'
 .EXAMPLE
 ./tools/scripts/test-world-startup.ps1 -ClassicArena -InputFile 'E:/SteamLibrary/steamapps/common/The Elder Scrolls Arena' -ArenaSettlement 'Old Gate'
+.EXAMPLE
+./tools/scripts/test-world-startup.ps1 -OblivionMobileAtlas -InputFile 'C:/games/OblivionJ2ME.jar' -ReviewSeconds 30
 #>
 [CmdletBinding()]
 param(
@@ -19,6 +23,7 @@ param(
     [Parameter(Mandatory)][string]$InputFile,
     [ValidateNotNullOrEmpty()][string]$Worldspace = 'Appalachia',
     [switch]$ClassicArena,
+    [switch]$OblivionMobileAtlas,
     [ValidateNotNullOrEmpty()][string]$ArenaSettlement = 'Old Gate',
     [ValidateRange(1, 420)][int]$TimeoutSeconds = 420,
     [ValidateRange(0, 60)][int]$ReviewSeconds = 0
@@ -28,6 +33,8 @@ if (-not $IsWindows) { throw 'This check requires Windows UI Automation.' }
 $exePath = (Resolve-Path -LiteralPath $Executable).Path
 $inputPath = (Resolve-Path -LiteralPath $InputFile).Path
 if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { throw 'Executable must be an existing file.' }
+if ($ClassicArena -and $OblivionMobileAtlas) { throw 'ClassicArena and OblivionMobileAtlas are mutually exclusive.' }
+if ($OblivionMobileAtlas -and $PSBoundParameters.ContainsKey('Worldspace')) { throw 'Worldspace does not apply to OblivionMobileAtlas.' }
 if ($ClassicArena) {
     if (-not (Test-Path -LiteralPath $inputPath -PathType Container)) { throw 'ClassicArena requires an existing install directory.' }
     $arenaRoot = $inputPath
@@ -37,8 +44,9 @@ if ($ClassicArena) {
         throw 'ClassicArena requires GLOBAL.BSA and CITYDATA.65 in the directory or its ARENA child.'
     }
 }
-elseif (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) { throw 'InputFile must be an existing plugin file.' }
+elseif (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) { throw 'InputFile must be an existing file.' }
 elseif ($PSBoundParameters.ContainsKey('ArenaSettlement')) { throw 'ArenaSettlement requires ClassicArena.' }
+if ($OblivionMobileAtlas -and [IO.Path]::GetExtension($inputPath) -ine '.jar') { throw 'OblivionMobileAtlas requires a JAR file.' }
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
@@ -218,8 +226,8 @@ function Open-ArenaSettlement {
     (Get-OwnedPattern $search ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($ArenaSettlement)
     # Retained original catalog: arena/location/0:8, Old Gate, Town, 2D+3D
     # (TestOutput/cli-compatibility-batch-20261113/retail-cli/data-catalog.stdout.txt:1028).
-    # WorldCatalogFilter formats the generated town as "Name (Town)"; search expands its group path.
-    $label = "$ArenaSettlement (Town)"
+    # New concise-caption builds use the authored name. Older outputs still show "Name (Town)" and do not qualify here.
+    $label = $ArenaSettlement
     $row = Wait-OwnedState "generated town $label" {
         $tree = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Catalog.Tree'
         if ($null -eq $tree) { return $null }
@@ -275,15 +283,98 @@ function Open-ArenaSettlement {
     Write-Host "Arena functional route reached: $label; 2D -> 3D -> 2D -> 3D; inspector roundtrip retained entry/viewport UIA identities and released its width. No rendered-image fidelity claim."
 }
 
+function Find-AtlasItem($Container, [string]$Name, $Type) {
+    if ($null -eq $Container -or $Container.Current.ProcessId -ne $process.Id) { throw 'Atlas lookup requires an owned container.' }
+    $owned = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    $typed = [System.Windows.Automation.AndCondition]::new($owned,
+        [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
+    $named = [System.Windows.Automation.AndCondition]::new($owned,
+        [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name))
+    # Tree/gallery templates may put the filename on a child. Select the owning item, never its export checkbox.
+    $items = @($Container.FindAll([System.Windows.Automation.TreeScope]::Descendants, $typed) | Where-Object {
+        $_.Current.Name -ceq $Name -or $null -ne $_.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+    })
+    if ($items.Count -gt 1) { throw "Atlas item is ambiguous within its owned container: $Name" }
+    if ($items.Count -eq 1 -and -not $items[0].Current.IsOffscreen -and $items[0].Current.IsEnabled) { return $items[0] }
+}
+
+function Test-AtlasPreview {
+    $gallery = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Assets.Images.Gallery'
+    if ($null -eq $gallery) { return $false }
+    $row = Find-AtlasItem $gallery 'oh_empguard.cml' ([System.Windows.Automation.ControlType]::ListItem)
+    if ($null -eq $row -or -not (Get-OwnedPattern $row ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Current.IsSelected) { return $false }
+    $preview = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Assets.Image.Preview'
+    $frame = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Assets.Image.Frame'
+    if ($null -eq $preview -or $preview.Current.IsOffscreen -or $null -eq $frame -or $frame.Current.IsOffscreen) { return $false }
+    $range = (Get-OwnedPattern $frame ([System.Windows.Automation.RangeValuePattern]::Pattern)).Current
+    if ($range.Minimum -ne 0 -or $range.Maximum -ne 49 -or $range.Value -ne 0) { return $false }
+    $sheet = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Assets.Image.SpriteSheet'
+    if ($null -eq $sheet -or (Get-OwnedPattern $sheet ([System.Windows.Automation.TogglePattern]::Pattern)).Current.ToggleState -ne
+        [System.Windows.Automation.ToggleState]::Off) { return $false }
+    # ImagePreviewControl sets this text from the displayed bitmap's PixelWidth/PixelHeight, not catalog metadata.
+    $dimensions = $preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.AndCondition]::new(
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, '42 × 48')))
+    $viewport = $preview.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'Image.Viewport'))
+    return $null -ne $dimensions -and -not $dimensions.Current.IsOffscreen -and $null -ne $viewport -and
+        $viewport.Current.ProcessId -eq $process.Id -and -not $viewport.Current.IsOffscreen -and
+        $viewport.Current.BoundingRectangle.Width -gt 0 -and $viewport.Current.BoundingRectangle.Height -gt 0
+}
+
+function Open-OblivionMobileAtlas {
+    $null = Wait-OwnedState 'atlas source mounted and attached' { $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') }
+    $explore = Wait-OwnedId 'Navigation.Explore'
+    $expand = Get-OwnedPattern $explore ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
+    (Get-OwnedPattern (Wait-OwnedId 'Explore.assets') ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+    foreach ($panel in @('Assets.TreePanel', 'Assets.PreviewPanel')) {
+        $button = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) "$panel.Expand"
+        if ($null -ne $button -and -not $button.Current.IsOffscreen) {
+            (Get-OwnedPattern $button ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+        }
+        $null = Wait-OwnedId "$panel.Collapse"
+    }
+    $tree = Wait-OwnedId 'AssetTreeView'
+    $root = Wait-OwnedState 'supplied archive root' {
+        Find-AtlasItem $tree ([IO.Path]::GetFileName($inputPath)) ([System.Windows.Automation.ControlType]::TreeItem)
+    }
+    (Get-OwnedPattern $root ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+    # FilterBarControl exposes the editable child directly in the UIA tree.
+    $search = Wait-OwnedId 'Browser.Search'
+    (Get-OwnedPattern $search ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue('oh_empguard.cml')
+    $gallery = Wait-OwnedId 'Assets.Images.Gallery'
+    $row = Wait-OwnedState 'exact oh_empguard.cml gallery item' {
+        Find-AtlasItem $gallery 'oh_empguard.cml' ([System.Windows.Automation.ControlType]::ListItem)
+    }
+    (Get-OwnedPattern $row ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+    $frame = Wait-OwnedId 'Assets.Image.Frame'
+    $range = Get-OwnedPattern $frame ([System.Windows.Automation.RangeValuePattern]::Pattern)
+    if ($range.Current.Minimum -ne 0 -or $range.Current.Maximum -ne 49) { throw 'The selected atlas did not expose exactly 50 frames.' }
+    $sheet = Get-OwnedPattern (Wait-OwnedId 'Assets.Image.SpriteSheet') ([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($sheet.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { $sheet.Toggle() }
+    if ($range.Current.Value -ne 0) { $range.SetValue(0) }
+    $null = Wait-OwnedState 'atlas first frame is 42x48 with 50 frames' { Test-AtlasPreview }
+    (Get-OwnedPattern (Wait-OwnedId 'Assets.TreePanel.Collapse') ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+    $null = Wait-OwnedId 'Assets.TreePanel.Expand'
+    $null = Wait-OwnedState 'atlas image retained after tree collapse' { Test-AtlasPreview }
+    Write-Host 'Atlas presentation reached: oh_empguard.cml; 50 frames; frame 0 bitmap 42x48. No rendered-image parity claim.'
+}
+
 try {
     $start = [Diagnostics.ProcessStartInfo]::new($exePath)
     $start.UseShellExecute = $false
     # The requested GUI check needs a visible owned window; its shell harness stays hidden.
     $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Normal
     $start.WorkingDirectory = Split-Path -Parent $exePath
-    $launchArguments = if ($ClassicArena) { @('--file', $inputPath) } else { @('--file', $inputPath, '--view', '3d', '--worldspace', $Worldspace) }
+    $launchArguments = if ($OblivionMobileAtlas) { @('--asset-source', $inputPath) }
+        elseif ($ClassicArena) { @('--file', $inputPath) }
+        else { @('--file', $inputPath, '--view', '3d', '--worldspace', $Worldspace) }
     foreach ($argument in $launchArguments) { $start.ArgumentList.Add($argument) }
-    $start.Environment['FALLOUT_VIEWER_PROFILE_LOG'] = '1'
+    if ($OblivionMobileAtlas) { $null = $start.Environment.Remove('FALLOUT_VIEWER_PROFILE_LOG') }
+    else { $start.Environment['FALLOUT_VIEWER_PROFILE_LOG'] = '1' }
     # Use the existing per-PID sink; inherited explicit sinks must not redirect this check into another run.
     $null = $start.Environment.Remove('FALLOUT_GUI_LOG')
     $null = $start.Environment.Remove('FALLOUT_VIEWER_PROFILE_JSONL')
@@ -301,7 +392,8 @@ try {
         $bounds = $window.Current.BoundingRectangle
         $bounds.Width -ge 2048 -and $bounds.Height -ge 1200
     }
-    if ($ClassicArena) { Open-ArenaSettlement }
+    if ($OblivionMobileAtlas) { Open-OblivionMobileAtlas }
+    elseif ($ClassicArena) { Open-ArenaSettlement }
     else {
         $null = Wait-OwnedState 'requested world and post-Present aggregate' {
             $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') -and
@@ -327,7 +419,11 @@ try {
         $null -ne $toggle -and -not $toggle.Current.IsOffscreen -and $toggle.Current.IsEnabled -and
             $toggle.Current.Name -eq 'Open Navigation'
     }
-    Write-Host ('Review ready: PID={0}; HWND=0x{1:X}; navigation and inspector collapsed; review={2}s.' -f $process.Id, $process.MainWindowHandle.ToInt64(), $ReviewSeconds)
+    if ($OblivionMobileAtlas) {
+        $null = Wait-OwnedState 'atlas image retained after navigation collapse' { Test-AtlasPreview }
+    }
+    $layout = if ($OblivionMobileAtlas) { 'navigation and Assets tree collapsed; image visible' } else { 'navigation and inspector collapsed' }
+    Write-Host ('Review ready: PID={0}; HWND=0x{1:X}; {2}; review={3}s.' -f $process.Id, $process.MainWindowHandle.ToInt64(), $layout, $ReviewSeconds)
     $reviewEnd = $timer.Elapsed.TotalSeconds + $ReviewSeconds
     if ($reviewEnd -gt $TimeoutSeconds) { throw 'Insufficient remaining timeout for the requested review interval.' }
     while ($timer.Elapsed.TotalSeconds -lt $reviewEnd) {
@@ -374,5 +470,6 @@ finally {
     }
 }
 if ($null -ne $failure) { throw $failure }
-if ($ClassicArena) { Write-Host 'Arena generated-town navigation, 2D/3D routing, retained inspector roundtrip and normal shutdown passed; exit code 0.' }
+if ($OblivionMobileAtlas) { Write-Host 'Oblivion mobile atlas Assets selection, 50 frames, first 42x48 image and normal shutdown passed; exit code 0.' }
+elseif ($ClassicArena) { Write-Host 'Arena generated-town navigation, 2D/3D routing, retained inspector roundtrip and normal shutdown passed; exit code 0.' }
 else { Write-Host 'World startup and normal shutdown passed; exit code 0.' }
