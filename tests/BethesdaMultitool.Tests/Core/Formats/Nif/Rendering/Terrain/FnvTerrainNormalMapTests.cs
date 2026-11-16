@@ -405,7 +405,14 @@ public sealed class FnvTerrainNormalMapTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "TerrainDrawBindings12.cs");
         Assert.Equal(2, SourceContract.CountOccurrences(renderer, "TerrainDrawBindings12.ResolveSlotTextureIndices("));
-        Assert.Equal(2, SourceContract.CountOccurrences(renderer, "_textureResolver, "));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "TerrainDrawBindings12.ResolveSlotTextureIndices(" +
+            "_textureResolver, cpu.TextureSet, out var diffuseTextureEntries, out var normalTextureEntries);",
+            renderer);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "TerrainDrawBindings12.ResolveSlotTextureIndices(" +
+            "_textureResolver, textureSet, out var diffuseTextureEntries, out var normalTextureEntries);",
+            renderer);
         var slotRouting = Slice(
             bindings,
             "internal static TerrainTextureIndices ResolveSlotTextureIndices(",

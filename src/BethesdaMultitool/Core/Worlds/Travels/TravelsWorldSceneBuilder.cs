@@ -27,20 +27,28 @@ internal sealed record TravelsWorldSceneResult(
     int MapId,
     int Size,
     TravelsSceneArt Art,
-    TravelsSceneStart Start);
+    TravelsSceneStart Start)
+{
+    /// <summary>
+    ///     The maps the scene places beyond the map's passages (<see cref="TravelsSceneNeighbors" />), in edge order
+    ///     north, east, south, west; empty for a scene of the map alone.
+    /// </summary>
+    public IReadOnlyList<TravelsSceneNeighbor> Neighbors { get; init; } = Array.Empty<TravelsSceneNeighbor>();
+}
 
 /// <summary>
 ///     Builds the scene document of one Stormhold or Dawnstar map: the layout's frame, one instance of the map's model
-///     at its layout offset, the start pose and the walk collision over its cells. The model itself
-///     (<see cref="TravelsSceneDocuments" />) is loaded by the instance's model key, the map entry's identity, when a
-///     view first needs it.
+///     at its layout offset, one of each map beyond its passages where the game's step enters it, the start pose
+///     and the walk collision. The models (<see cref="TravelsSceneDocuments" />) are loaded by the instances' model
+///     keys when a view first needs them.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Frame.</b> <see cref="TravelsWorldFrame.Coordinates" />: map point (u, v) in layout cells is world point
 ///         (144 u, 0, 144 v), +X east, +Y up, +Z south, so the layout map and every scene share one frame. The model is
 ///         local (its cell (0, 0) at the model origin); the instance is translated to the map's layout cell
-///         (<see cref="Origin" />), its bounds the model's own, the document's bounds the world bounds of the map. The
+///         (<see cref="Origin" />), its bounds the model's own, the document's bounds the world bounds of the map and
+///         of the maps beyond its passages (see <b>Neighbors</b>). The
 ///         instance's identity is the map's 2D marker's (<see cref="TravelsWorldLegend.MapElement" />), so a selection
 ///         follows a switch between the views.
 ///     </para>
@@ -51,8 +59,18 @@ internal sealed record TravelsWorldSceneResult(
 ///         inward, where the game's step across that edge puts a player coming from the hub's side (S5 2.1: the crossed
 ///         coordinate becomes 0 or the last, the other is kept, the facing is kept; S2 4.2: the passage at the edge's
 ///         middle cell); else its onward doorway cell the same way; else the walkable cell nearest the map's center,
-///         facing north (a presentation default). The eye stands at the art's derived eye height above the floor, in
-///         the middle of the cell.
+///         facing north (a presentation default). The eye stands at the art's derived eye height above the floor, 25
+///         units inside the cell's back edge, looking down to the game's horizon row, and the scene states a lens
+///         fitted to the game's screen (<see cref="TravelsSceneCamera" />: DERIVED, not the game's camera).
+///     </para>
+///     <para>
+///         <b>Neighbors</b> (<see cref="TravelsSceneNeighbors" />): each map beyond a passage stands flush
+///         against the map's edge, its cross coordinate shifted by 8 between the hub and a dungeon (the game's step,
+///         S5 2.1), so a hub neighbor stands 8 cells nearer than on the layout map; the map's own key then names
+///         its open edges (<see cref="TravelsWorldIds.OpenMap" />) and each neighbor's key its edge facing the map.
+///         A dungeon's walk crosses into a neighbor whose facing edge leads back
+///         (<see cref="TravelsJoinedCollision" />); the hub's walk stops at its edge, as the step puts its neighbors
+///         on two neighboring edges into one 8 x 8 square.
 ///     </para>
 ///     <para>
 ///         <b>No background.</b> The game's background picture holds a horizon drawn for its own fixed view, which a free
@@ -89,7 +107,7 @@ internal static class TravelsWorldSceneBuilder
     // The doorway kinds in the order the start tries them.
     private static readonly TravelsDoorwayKind[] DoorwayOrder = [TravelsDoorwayKind.Return, TravelsDoorwayKind.Onward];
 
-    /// <summary>Builds the scene of a map (see the type remarks).</summary>
+    /// <summary>Builds the scene of a map alone, no map beyond its passages (see the type remarks).</summary>
     /// <param name="game">Stormhold or Dawnstar.</param>
     /// <param name="map">The placed map.</param>
     /// <param name="grid">The map's cells.</param>
@@ -104,11 +122,42 @@ internal static class TravelsWorldSceneBuilder
     public static TravelsWorldSceneResult Build(BethesdaGame game, TravelsPlacedMap map, TravelsInteriorGrid grid,
         TravelsDungeonLayout layout, TravelsSceneArt art, IWorldSceneContentProvider content)
     {
+        return Build(game, map, grid, layout, art, content, Array.Empty<TravelsScenePart>());
+    }
+
+    /// <summary>Builds the scene of a map with the maps beyond its passages (see the type remarks).</summary>
+    /// <param name="game">Stormhold or Dawnstar.</param>
+    /// <param name="map">The placed map.</param>
+    /// <param name="grid">The map's cells.</param>
+    /// <param name="layout">The placed layout (its doorways give the start).</param>
+    /// <param name="art">The map's art (its wall and eye heights).</param>
+    /// <param name="content">The provider that resolves the instances' model keys.</param>
+    /// <param name="neighbors">
+    ///     The maps beyond its passages (<see cref="TravelsSceneNeighbors.Find" />), with their grids and wall
+    ///     heights.
+    /// </param>
+    /// <returns>The scene.</returns>
+    /// <exception cref="ArgumentNullException">An argument, a part, or its neighbor or grid is null.</exception>
+    /// <exception cref="ArgumentException">A grid is not its map's size.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Another game, or a part's wall height is not positive and finite.
+    /// </exception>
+    /// <exception cref="InvalidDataException">No cell of the map is walkable.</exception>
+    public static TravelsWorldSceneResult Build(BethesdaGame game, TravelsPlacedMap map, TravelsInteriorGrid grid,
+        TravelsDungeonLayout layout, TravelsSceneArt art, IWorldSceneContentProvider content,
+        IReadOnlyList<TravelsScenePart> neighbors)
+    {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(art);
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(neighbors);
+        foreach (var part in neighbors)
+        {
+            ArgumentNullException.ThrowIfNull(part, nameof(neighbors));
+        }
+
         if (grid.Size != map.Size)
         {
             throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
@@ -117,28 +166,72 @@ internal static class TravelsWorldSceneBuilder
         }
 
         var origin = Origin(map);
-        var collision = new TravelsGridCollision(grid, origin, art.WallHeight);
+        var own = new TravelsGridCollision(grid, origin, art.WallHeight);
         var size = (float)TravelsSceneUnits.CellUnits * grid.Size;
-        var instance = new WorldSceneInstance(TravelsWorldLegend.MapElement(map.Id), TravelsWorldIds.Map(map.Id),
-            Matrix4x4.CreateTranslation(origin), new Bounds3(Vector3.Zero, new Vector3(size, art.WallHeight, size)));
+        var openings = TravelsSceneNeighbors.ShownOpenings(neighbors.Select(static shown => shown.Neighbor));
+        var key = TravelsWorldIds.Map(map.Id);
+        if (!openings.IsNone)
+        {
+            key = TravelsWorldIds.OpenMap(map.Id, openings);
+        }
+
+        var instances = new List<WorldSceneInstance>
+        {
+            new(TravelsWorldLegend.MapElement(map.Id), key, Matrix4x4.CreateTranslation(origin),
+                new Bounds3(Vector3.Zero, new Vector3(size, art.WallHeight, size)))
+        };
+        var bounds = own.Bounds;
+        var walked = new List<TravelsGridCollision> { own };
+        foreach (var part in neighbors)
+        {
+            var neighbor = part.Neighbor;
+            ArgumentNullException.ThrowIfNull(part.Grid, nameof(neighbors));
+            if (part.Grid.Size != neighbor.Size)
+            {
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"Map {neighbor.MapId} is {neighbor.Size} x {neighbor.Size} cells; the grid given is " +
+                    $"{part.Grid.Size} x {part.Grid.Size}."), nameof(neighbors));
+            }
+
+            var at = new Vector3(TravelsSceneUnits.CellUnits * neighbor.OriginX, 0f,
+                TravelsSceneUnits.CellUnits * neighbor.OriginY);
+            var span = (float)TravelsSceneUnits.CellUnits * neighbor.Size;
+            instances.Add(new WorldSceneInstance(TravelsWorldLegend.MapElement(neighbor.MapId), neighbor.ModelKey,
+                Matrix4x4.CreateTranslation(at),
+                new Bounds3(Vector3.Zero, new Vector3(span, part.WallHeight, span))));
+            var collision = new TravelsGridCollision(part.Grid, at, part.WallHeight);
+            bounds = TravelsJoinedCollision.Union(bounds, collision.Bounds);
+            if (!map.IsHub && neighbor.Reciprocal)
+            {
+                walked.Add(collision);
+            }
+        }
+
+        ICameraCollisionProvider walk = own;
+        if (walked.Count > 1)
+        {
+            walk = new TravelsJoinedCollision(walked);
+        }
 
         // A first document with the same frame gives the unit scale the motion options are built at.
         var probe = new WorldSceneDocument(TravelsWorldFrame.Coordinates, TravelsWorldFrame.WorldUp,
-            TravelsSceneUnits.Units, collision.Bounds);
-        var start = Start(game, map, layout, collision);
-        var eye = new Vector3(origin.X + TravelsSceneUnits.CellUnits * start.X + TravelsSceneUnits.HalfCell,
-            art.EyeHeight, origin.Z + TravelsSceneUnits.CellUnits * start.Y + TravelsSceneUnits.HalfCell);
-        var pose = new CameraPose(eye, Forward(start.Facing), TravelsWorldFrame.WorldUp);
+            TravelsSceneUnits.Units, bounds);
+        var start = Start(game, map, layout, own);
+        var pose = TravelsSceneCamera.StartPose(origin, start, art);
         var document = new WorldSceneDocument(TravelsWorldFrame.Coordinates, TravelsWorldFrame.WorldUp,
-            TravelsSceneUnits.Units, collision.Bounds)
+            TravelsSceneUnits.Units, bounds)
         {
-            Instances = [instance],
+            Instances = instances,
             StartPose = pose,
-            Collision = collision,
+            Collision = walk,
             Content = content,
-            MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight)
+            MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight),
+            VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians
         };
-        return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start);
+        return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
+        {
+            Neighbors = neighbors.Select(static shown => shown.Neighbor).ToArray()
+        };
     }
 
     /// <summary>The start cell and facing of a map (see the type remarks).</summary>

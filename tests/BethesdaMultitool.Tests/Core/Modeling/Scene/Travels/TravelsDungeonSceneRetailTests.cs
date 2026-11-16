@@ -103,7 +103,7 @@ public sealed class TravelsDungeonSceneRetailTests : IDisposable
             var path = Path.Combine(folder, id.ToString(CultureInfo.InvariantCulture) + ".glb");
             var map = await TravelsDungeonSceneGlbTests.MapNodeAsync(path);
             var ceiling = Assert.Single(map.VisualChildren,
-                static node => node.Name?.EndsWith(" ceiling (derived color)", StringComparison.Ordinal) == true);
+                static node => node.Name?.EndsWith(" ceiling (derived tile)", StringComparison.Ordinal) == true);
             Assert.All(TravelsDungeonSceneGlbTests.Positions(ceiling),
                 position => Assert.Equal(wallHeight, position.Y));
             if (dawnstar && id == 2)

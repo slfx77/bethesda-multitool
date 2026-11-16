@@ -36,14 +36,20 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     </para>
 ///     <para>
 ///         A map's <b>3D model</b> gives the category, the map's id, its size and units, the wall and eye heights and
-///         where they come from, the start cell with its rule, the recipe of the floor and ceiling colors, and the
-///         element identity.
+///         where they come from, the start cell with its rule, the camera, the recipe of the floor and ceiling tiles,
+///         the maps beyond its passages and whether the walk crosses into them, and the element identity. A map shown
+///         <b>beyond a passage</b> gives the category, its id, the edge it lies beyond, where it stands against where
+///         the layout map puts it, what its facing edge shows, and the element identity.
 ///     </para>
 /// </remarks>
 internal static class TravelsWorldInspection
 {
     /// <summary>The Inspection category of a map's 3D model.</summary>
     public const string SceneCategory = "Map: a 3D model built from the game's cells and pictures";
+
+    /// <summary>The Inspection category of a map shown beyond a passage of the scene's map.</summary>
+    public const string NeighborCategory =
+        "Map beyond a passage: placed where the game's step across the edge enters it (this app's presentation)";
 
     /// <summary>
     ///     The map presentation of an entry: the layout document, the materialized marker bridge the host would build
@@ -71,7 +77,10 @@ internal static class TravelsWorldInspection
         };
     }
 
-    /// <summary>The scene presentation of a map entry, describing its one model instance.</summary>
+    /// <summary>
+    ///     The scene presentation of a map entry, describing its model instance and those of the maps beyond its
+    ///     passages.
+    /// </summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="TravelsWorldSceneBuilder" />).</param>
     /// <returns>The presentation.</returns>
@@ -97,7 +106,7 @@ internal static class TravelsWorldInspection
         ArgumentNullException.ThrowIfNull(scene);
         if (elementId != TravelsWorldLegend.MapElement(scene.MapId))
         {
-            return null;
+            return DescribeNeighbor(scene, elementId);
         }
 
         var culture = CultureInfo.InvariantCulture;
@@ -119,7 +128,61 @@ internal static class TravelsWorldInspection
             Property("Start", string.Create(culture,
                 $"cell ({start.X}, {start.Y}) facing {TravelsWorldSceneBuilder.FacingName(start.Facing)}: " +
                 $"{start.Rule}")),
-            Property("Floor and ceiling", string.Create(culture, $"derived colors ({TravelsSceneArt.ColorRecipe})")),
+            Property("Camera", TravelsSceneCamera.Describe(art)),
+            Property("Floor and ceiling", string.Create(culture, $"derived tiles ({TravelsSceneLook.TileRecipe})")),
+            Property("Beyond its passages",
+                TravelsSceneNeighbors.Describe(scene.Neighbors, scene.MapId == TravelsDungeonLayout.HubId)),
+            Property("Element ID", "0x" + elementId.ToString("X16", culture))
+        ]);
+    }
+
+    /// <summary>
+    ///     A map shown beyond a passage of the scene's map (see the type remarks), or null for an identity the scene
+    ///     does not place.
+    /// </summary>
+    /// <param name="scene">The scene.</param>
+    /// <param name="elementId">The element identity.</param>
+    /// <returns>The details, or null.</returns>
+    private static MapInspectionDetails? DescribeNeighbor(TravelsWorldSceneResult scene, ulong elementId)
+    {
+        var neighbor = scene.Neighbors.FirstOrDefault(candidate =>
+            TravelsWorldLegend.MapElement(candidate.MapId) == elementId);
+        if (neighbor is null)
+        {
+            return null;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var edge = TravelsDungeonLayout.Name(neighbor.Edge);
+        var facing = TravelsDungeonLayout.Name(TravelsDungeonLayout.Opposite(neighbor.Edge));
+        var offset = TravelsSceneNeighbors.Offset(neighbor);
+        var placed = string.Create(culture,
+            $"its cell (0, 0) at layout cell ({neighbor.OriginX}, {neighbor.OriginY})");
+        if (offset.Length > 0)
+        {
+            placed += string.Create(culture,
+                $", {offset} ({neighbor.LayoutOriginX}, {neighbor.LayoutOriginY}): on the layout map " +
+                $"{TravelsDungeonLayout.HubInset} cells lie between the hub and its neighbor, and the game's step " +
+                $"crosses none");
+        }
+
+        var back = string.Create(culture,
+            $"its {facing} edge does not lead back to map {scene.MapId}, so the faces its own rule gives " +
+            $"stand there");
+        if (neighbor.Reciprocal)
+        {
+            back = string.Create(culture,
+                $"its {facing} edge leads back to map {scene.MapId}: neither a closing face nor a gate " +
+                $"stands there");
+        }
+
+        return new MapInspectionDetails(string.Create(culture, $"Map {neighbor.MapId}"),
+        [
+            Property("Category", NeighborCategory),
+            Property("Map id", neighbor.MapId.ToString(culture)),
+            Property("Beyond", string.Create(culture, $"map {scene.MapId}'s {edge} edge")),
+            Property("Placed", placed),
+            Property("Facing edge", back),
             Property("Element ID", "0x" + elementId.ToString("X16", culture))
         ]);
     }

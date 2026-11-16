@@ -16,8 +16,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 ///         <b>Fixture G</b> (3 x 3, bytes in the engine's order 3 x + y): 1, 0, 1, 0, 32, 8, 1, 1, 1, that is open
 ///         (0, 1), (1, 0), (1, 1) a person's cell and (1, 2) the special cell; every other cell rock. Outside O: (1, -1)
 ///         open, (1, -2) gate, (-1, 1) open, (-2, 1) open, (1, 3) rock; any other cell fails the test. Metrics M: wall
-///         height 100, wall tile 36 (repeat 4), closing tile 18 (repeat 8), gate from Y 10 to 90 with a 72-texel tile
-///         (repeat 2).
+///         height 100, wall tile 36 (repeat 4, a count), closing tile 18 (repeat 8), gate from Y 10 to 90 with a
+///         72-texel tile (repeat 2); floors and ceilings u 0 to 3.
 ///     </para>
 /// </remarks>
 public sealed class TravelsSceneGeometryTests
@@ -128,6 +128,27 @@ public sealed class TravelsSceneGeometryTests
             Metrics);
         Assert.False(mirrored.Walls.SequenceEqual(ExpectedWalls), "The fixture is symmetric in X.");
         Assert.DoesNotContain(W1, mirrored.Walls);
+    }
+
+    /// <summary>
+    ///     The wall repeat is a count (rule bmt.travels.wall-repeat/1, TRAVELS-3D D7): with an 18-texel wall tile,
+    ///     fixture G and outside O give the walls W1 to W8 of the 36-texel tile, u 0 to 4; the closing face K1
+    ///     (u 8, its own 144 / 18) and the gate T1 (u 2, 144 / 72) are unchanged; every floor's second corner has
+    ///     uv (3, 1) and every ceiling's (3, 0). Control that must fail: the committed rule, 144 / width, gives 8
+    ///     for W1's second corner.
+    /// </summary>
+    [Fact]
+    public void Build_RepeatsTheWallTileFourTimes_WhateverItsWidth()
+    {
+        var faces = TravelsSceneGeometry.Build(FixtureGrid(), FixtureOutside().Read,
+            Metrics with { WallTileWidth = 18 });
+
+        Assert.Equal(ExpectedWalls, faces.Walls);
+        Assert.Equal(ExpectedClosings, faces.Closings);
+        Assert.Equal(ExpectedGates, faces.Gates);
+        Assert.All(faces.Floors, static quad => Assert.Equal(new Vector2(3, 1), quad.UvB));
+        Assert.All(faces.Ceilings, static quad => Assert.Equal(new Vector2(3, 0), quad.UvB));
+        Assert.NotEqual(144f / 18, faces.Walls[0].UvB.X);
     }
 
     /// <summary>
@@ -319,7 +340,7 @@ public sealed class TravelsSceneGeometryTests
         float z0 = 144 * y;
         float z1 = 144 * (y + 1);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Floor, x, y, null, P(x0, 0, z1), P(x1, 0, z1), P(x1, 0, z0),
-            P(x0, 0, z0), Vector3.UnitY, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0), new Vector2(0, 0));
+            P(x0, 0, z0), Vector3.UnitY, new Vector2(0, 1), new Vector2(3, 1), new Vector2(3, 0), new Vector2(0, 0));
     }
 
     private static TravelsSceneQuad Ceiling(int x, int y)
@@ -329,7 +350,7 @@ public sealed class TravelsSceneGeometryTests
         float z0 = 144 * y;
         float z1 = 144 * (y + 1);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Ceiling, x, y, null, P(x0, 100, z0), P(x1, 100, z0),
-            P(x1, 100, z1), P(x0, 100, z1), -Vector3.UnitY, new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1),
+            P(x1, 100, z1), P(x0, 100, z1), -Vector3.UnitY, new Vector2(0, 0), new Vector2(3, 0), new Vector2(3, 1),
             new Vector2(0, 1));
     }
 

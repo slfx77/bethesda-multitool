@@ -38,7 +38,7 @@ internal readonly record struct TravelsSceneColor(byte R, byte G, byte B);
 
 /// <summary>The numbers the geometry of a map takes from its art.</summary>
 /// <param name="WallHeight">The wall height in units.</param>
-/// <param name="WallTileWidth">The wall tile's width in texels.</param>
+/// <param name="WallTileWidth">The wall tile's width in texels (a wall's repeat does not depend on it).</param>
 /// <param name="ClosingTileWidth">The closing face picture's width in texels.</param>
 /// <param name="HasGate">Whether the game has a gate picture.</param>
 /// <param name="GateBottom">The gate's lowest Y in units, 0 without a gate.</param>
@@ -55,8 +55,8 @@ internal sealed record TravelsSceneMetrics(
 
 /// <summary>
 ///     The art of one Stormhold or Dawnstar map model, cut from the install's own view pictures, and the numbers derived
-///     from it: the wall tile, the gate, the closing face picture, the wall and eye heights, and the floor and ceiling
-///     colors.
+///     from it: the wall tile, the gate, the closing face picture, the wall and eye heights, the horizon, the
+///     floor and ceiling tiles, and the floor and ceiling colors.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -73,7 +73,8 @@ internal sealed record TravelsSceneMetrics(
 ///         piece's source column, its width 36 texels where the game draws both halves of a front tile (Dawnstar, S6
 ///         6.3) and 18 where it draws one strip (Stormhold, S6 6.2), its rows the first to the last row in which any of
 ///         those columns has an opaque pixel. The cut keeps every pixel as it is, transparent ones included. The wall
-///         height is its row count (DERIVED): one unit a texel, as a cell is 144 units (eight 18-pixel columns).
+///         height is its row count (DERIVED): one unit a screen row of that face, which the game draws unscaled, as a
+///         cell is 144 units (eight 18-pixel columns).
 ///     </para>
 ///     <para>
 ///         <b>The eye.</b> The face three cells ahead (piece 2) is measured by the same rule. Its top edge lies a rows
@@ -92,7 +93,14 @@ internal sealed record TravelsSceneMetrics(
 ///         reference tile's rows. The ceiling color is the mean of every pixel of the background's rows above the
 ///         reference tile, the floor color the mean of its rows below it down to the view's last row, 155 (S6 1.2); each
 ///         channel (sum + count / 2) / count, rounded half up (recipe
-///         <c>bmt.travels.background-beside-reference-face/1</c>, a presentation choice).
+///         <c>bmt.travels.background-beside-reference-face/1</c>, a presentation choice). The model no longer draws
+///         them: they stay as a measurement of the background picture, which the retail tests pin.
+///     </para>
+///     <para>
+///         <b>The horizon and the tiles</b> (<see cref="TravelsSceneLook" />). The horizon row is the wall tile's
+///         first row plus the wall height less the eye height, top + H a / (a + b) exactly. The floor and ceiling
+///         tiles are the background picture's rows unprojected about it (recipe
+///         <c>bmt.travels.background-unprojected/1</c>, DERIVED), cut here with the rest of the art.
 ///     </para>
 ///     <para>
 ///         <b>Refusals.</b> A picture on which a rule finds nothing to measure is refused
@@ -124,7 +132,8 @@ internal sealed class TravelsSceneArt
 
     private TravelsSceneArt(TravelsViewGame game, int viewerMapId, TravelsSceneCut wall, TravelsSceneCut? gate,
         TravelsSceneCut closing, (int First, int Last) far, string floorPicture, (int First, int Last) floorRows,
-        TravelsSceneColor ceiling, TravelsSceneColor floor, float eyeHeight, float gateBottom, float gateTop)
+        TravelsSceneColor ceiling, TravelsSceneColor floor, float eyeHeight, float gateBottom, float gateTop,
+        (TravelsSceneTile Floor, TravelsSceneTile Ceiling) tiles)
     {
         Game = game;
         ViewerMapId = viewerMapId;
@@ -142,6 +151,9 @@ internal sealed class TravelsSceneArt
         EyeHeight = eyeHeight;
         GateBottom = gateBottom;
         GateTop = gateTop;
+        Horizon = tiles.Floor.Horizon;
+        FloorTile = tiles.Floor;
+        CeilingTile = tiles.Ceiling;
         Metrics = new TravelsSceneMetrics(WallHeight, wall.Width, closing.Width, gate is not null, gateBottom, gateTop,
             gate?.Width ?? 0);
     }
@@ -187,6 +199,15 @@ internal sealed class TravelsSceneArt
 
     /// <summary>The eye height in units (see the type remarks).</summary>
     public float EyeHeight { get; }
+
+    /// <summary>The game's horizon row: the wall tile's first row plus the wall height less the eye height.</summary>
+    public double Horizon { get; }
+
+    /// <summary>The floor tile, unprojected from the background picture (<see cref="TravelsSceneLook" />).</summary>
+    public TravelsSceneTile FloorTile { get; }
+
+    /// <summary>The ceiling tile, unprojected from the background picture (<see cref="TravelsSceneLook" />).</summary>
+    public TravelsSceneTile CeilingTile { get; }
 
     /// <summary>The gate's lowest Y in units, 0 without a gate.</summary>
     public float GateBottom { get; }
@@ -277,8 +298,11 @@ internal sealed class TravelsSceneArt
             }
         }
 
+        // TravelsSceneLook: the background's rows unprojected about the horizon row, top + H a / (a + b).
+        var tiles = (TravelsSceneLook.FloorTile(floor, top, wall.Height, a, b),
+            TravelsSceneLook.CeilingTile(floor, top, wall.Height, a, b));
         return new TravelsSceneArt(game, viewerMapId, wall, gate, closing, far, floorName, (floorFirst, floorLast),
-            ceiling, floorColor, eyeHeight, gateBottom, gateTop);
+            ceiling, floorColor, eyeHeight, gateBottom, gateTop, tiles);
     }
 
     /// <summary>The first and the last row in which any pixel of a run of columns is opaque.</summary>

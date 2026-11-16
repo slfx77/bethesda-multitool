@@ -31,6 +31,13 @@ public sealed class TravelsWorldSceneSourceTests
 {
     private const string Layout = "travels/dungeons";
 
+    // The start's slope below level, (78 - 36.028) / 288, of the synthetic Stormhold art (top 9, wall 139, a 7, b 29).
+    private const double StormholdSlope = 0.1457369;
+
+    private const string CameraText =
+        "30.3 degrees from top to bottom; the eye 25 units inside the start cell's back edge, looking 8.3 degrees " +
+        "down, so the horizon falls on row 36.028 of the game's 156 view rows (derived, bmt.travels.matched-camera/1)";
+
     /// <summary>
     ///     A pictured install, for either game as a JAR and as its unpacked directory: the layout entry stays 2D, every
     ///     map entry is 2D and 3D, the details carry no reason against 3D (map 2's is the plain detail, exactly), and the
@@ -63,11 +70,19 @@ public sealed class TravelsWorldSceneSourceTests
     }
 
     /// <summary>
-    ///     Map 2's scene: one instance (map 2's marker identity, key <c>travels/dungeon/2</c>, at (0, 0, -5040)); the
+    ///     Map 2's scene: three instances, map 2 first (its marker identity, key <c>travels/dungeon/2/open/5/0</c>,
+    ///     at (0, 0, -5040)), then the maps beyond its two passages where the game's step enters them, map 3 north
+    ///     (key <c>travels/dungeon/3/open/4/4</c>) at (0, 0, -10080) and the camp south
+    ///     (<c>travels/dungeon/1/open/1/1</c>) at (1152, 0, 0), 8 cells north of the camp's layout place; map 3 is
+    ///     now described, map 4 is not; the
     ///     start at the return doorway's cell (17, 34) facing north, world (0 + 144 x 17 + 72, 111.972,
-    ///     -5040 + 144 x 34 + 72) = (2520, 111.972, -72) looking (0, 0, -1); the Inspection panel names the start's rule.
-    ///     The camp's scene starts at the new game's cell (9, 10), world (1152 + 144 x 9 + 72, 111.972,
-    ///     1152 + 144 x 10 + 72) = (2520, 111.972, 2664). The layout entry has no scene.
+    ///     -5040 + 144 x 34 + 72 + 47) = (2520, 111.972, -25), 25 units inside its south edge, looking north
+    ///     and down by the slope 0.1457369; the Inspection panel names the start's rule, gives the floor and ceiling
+    ///     as derived tiles of bmt.travels.background-unprojected/1 and the camera in words (30.3 degrees, 8.3 degrees
+    ///     down, the horizon on row 36.028 of the synthetic art: top 9, wall 139, a 7, b 29). The camp's scene starts
+    ///     at the new game's cell (9, 10), world (1152 + 144 x 9 + 72, 111.972, 1152 + 144 x 10 + 72 + 47) =
+    ///     (2520, 111.972, 2711). The layout entry has no scene. Controls that must fail: the committed middle-of-cell
+    ///     places (Z -72 and 2664), a level forward and the committed "derived colors" row.
     /// </summary>
     [Fact]
     public async Task Scene_OfMap2_StandsAtItsReturnDoorway()
@@ -79,22 +94,34 @@ public sealed class TravelsWorldSceneSourceTests
 
         var scene = await source.LoadSceneAsync(Entry(catalog, MapId(2)), token);
         Assert.NotNull(scene);
-        var instance = Assert.Single(scene.Document.Instances);
+        Assert.Equal(3, scene.Document.Instances.Count);
+        var instance = scene.Document.Instances[0];
         Assert.Equal((1UL << 56) | 2, instance.Id);
-        Assert.Equal("travels/dungeon/2", instance.ModelKey);
+        Assert.Equal("travels/dungeon/2/open/5/0", instance.ModelKey);
         Assert.Equal(Matrix4x4.CreateTranslation(0, 0, -5040), instance.Transform);
-        AssertPose(scene.Document, 2520, -72);
+        var mapThree = scene.Document.Instances[1];
+        Assert.Equal((1UL << 56) | 3, mapThree.Id);
+        Assert.Equal("travels/dungeon/3/open/4/4", mapThree.ModelKey);
+        Assert.Equal(Matrix4x4.CreateTranslation(0, 0, -10080), mapThree.Transform);
+        var campInstance = scene.Document.Instances[2];
+        Assert.Equal((1UL << 56) | 1, campInstance.Id);
+        Assert.Equal("travels/dungeon/1/open/1/1", campInstance.ModelKey);
+        Assert.Equal(Matrix4x4.CreateTranslation(1152, 0, 0), campInstance.Transform);
+        AssertPose(scene.Document, 2520, -25);
         Assert.NotNull(scene.DescribeElement);
         var details = scene.DescribeElement(instance.Id);
         Assert.NotNull(details);
         Assert.Contains(new KeyValuePair<string, string>("Start",
             "cell (17, 34) facing north: the return doorway's cell on the south edge, facing north: where the game's " +
             "step across that edge puts a player arriving from the hub's side"), details.Properties);
-        Assert.Null(scene.DescribeElement((1UL << 56) | 3));
+        Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
+            "derived tiles (bmt.travels.background-unprojected/1)"), details.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Camera", CameraText), details.Properties);
+        Assert.Null(scene.DescribeElement((1UL << 56) | 4));
 
         var camp = await source.LoadSceneAsync(Entry(catalog, MapId(1)), token);
         Assert.NotNull(camp);
-        AssertPose(camp.Document, 2520, 2664);
+        AssertPose(camp.Document, 2520, 2711);
         Assert.Null(await source.LoadSceneAsync(Entry(catalog, Layout), token));
     }
 
@@ -199,7 +226,10 @@ public sealed class TravelsWorldSceneSourceTests
         return entry;
     }
 
-    /// <summary>The start pose's position (the eye 111.972 within 1e-3) and its forward direction (north).</summary>
+    /// <summary>
+    ///     The start pose's position (the eye 111.972 within 1e-3) and its forward direction: north, sloping down by
+    ///     0.1457369 (1e-6).
+    /// </summary>
     private static void AssertPose(WorldSceneDocument document, float x, float z)
     {
         var pose = document.StartPose;
@@ -207,7 +237,11 @@ public sealed class TravelsWorldSceneSourceTests
         Assert.Equal(x, pose.Position.X);
         Assert.Equal(111.972, pose.Position.Y, 1e-3);
         Assert.Equal(z, pose.Position.Z);
-        Assert.Equal(-Vector3.UnitZ, pose.Forward);
+        var forward = pose.Forward;
+        var flat = MathF.Sqrt(forward.X * forward.X + forward.Z * forward.Z);
+        Assert.Equal(0.0, forward.X / flat, 1e-6);
+        Assert.Equal(-1.0, forward.Z / flat, 1e-6);
+        Assert.Equal(StormholdSlope, -forward.Y / flat, 1e-6);
     }
 
     /// <summary>The walls mesh's primitive of a name.</summary>

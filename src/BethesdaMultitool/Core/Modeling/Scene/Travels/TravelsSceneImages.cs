@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 
 /// <summary>
 ///     The images of a Stormhold or Dawnstar map model: derived images whose payload is a PNG of the cut pixels, or of
-///     one derived color, written unchanged.
+///     a floor or ceiling tile unprojected from a background picture, written unchanged.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -24,8 +24,8 @@ internal static class TravelsSceneImages
     /// <summary>The container identity of a cut image.</summary>
     public const string CutContainer = "bmt.travels.picture-cut";
 
-    /// <summary>The container identity of a derived color.</summary>
-    public const string ColorContainer = "bmt.travels.derived-color";
+    /// <summary>The container identity of a floor or ceiling tile.</summary>
+    public const string TileContainer = "bmt.travels.unprojected-tile";
 
     /// <summary>Why the color space is sRGB (Assumed).</summary>
     public const string ColorSpaceEvidence =
@@ -72,32 +72,30 @@ internal static class TravelsSceneImages
         return new SceneImage(name, source);
     }
 
-    /// <summary>A derived 1 x 1 image of one color.</summary>
+    /// <summary>A derived image of a floor or ceiling tile (<see cref="TravelsSceneLook" />).</summary>
     /// <param name="name">The image's name.</param>
-    /// <param name="color">The color.</param>
-    /// <param name="picture">The picture the color is the mean of.</param>
-    /// <param name="firstRow">The first row of the mean.</param>
-    /// <param name="lastRow">The last row of the mean.</param>
+    /// <param name="tile">The tile.</param>
     /// <param name="reason">Why, a phrase.</param>
     /// <returns>The image.</returns>
-    public static SceneImage Color(string name, TravelsSceneColor color, string picture, int firstRow, int lastRow,
-        string reason)
+    public static SceneImage Tile(string name, TravelsSceneTile tile, string reason)
     {
         ArgumentNullException.ThrowIfNull(name);
-        ArgumentNullException.ThrowIfNull(picture);
-        var descriptor = Descriptor(1, 1, false);
-        byte[] pixel = [color.R, color.G, color.B, 255];
-        var png = TruecolorPngEncoder.Encode(1, 1, pixel, alpha: true);
+        ArgumentNullException.ThrowIfNull(tile);
+        var descriptor = Descriptor(tile.Width, tile.Height, tile.HasTransparency);
+        var png = TruecolorPngEncoder.Encode(tile.Width, tile.Height, tile.Rgba, alpha: true);
         var details = new JsonObject
         {
-            ["picture"] = picture,
-            ["firstRow"] = firstRow,
-            ["lastRow"] = lastRow,
-            ["rgb"] = new JsonArray(color.R, color.G, color.B)
+            ["picture"] = tile.Picture,
+            ["farRow"] = tile.FarRow,
+            ["nearRow"] = tile.NearRow,
+            ["horizon"] = tile.Horizon,
+            ["width"] = tile.Width,
+            ["height"] = tile.Height,
+            ["pictureRgbaSha256"] = tile.PictureSha256
         };
-        var derivation = new SceneImageDerivation(TravelsSceneArt.ColorRecipe, Array.Empty<int>(),
+        var derivation = new SceneImageDerivation(TravelsSceneLook.TileRecipe, Array.Empty<int>(),
             details.ToJsonString(), reason, new SceneImagePayload(PngContainer, png), descriptor);
-        var source = new SceneImageSource(ColorContainer, descriptor, null, derivation: derivation,
+        var source = new SceneImageSource(TileContainer, descriptor, null, derivation: derivation,
             origin: SceneImageOrigin.Derived);
         return new SceneImage(name, source);
     }

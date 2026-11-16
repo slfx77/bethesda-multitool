@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Worlds.Travels;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
@@ -68,6 +69,12 @@ namespace BethesdaMultitool;
 ///         the Height layer (owner call O-2).
 ///     </para>
 ///     <para>
+///         <b>Game screen.</b> For a Stormhold or Dawnstar map in 3D
+///         (<see cref="TravelsScreenFollower.IsOfferedFor" />) the side panel's Settings also shows the game's screen
+///         as classic screen export rebuilds it from the game's rules, for the cell the 3D eye stands in
+///         (<see cref="ClassicGameScreenPanel" />): one panel reused for every entry, cleared when the source closes.
+///     </para>
+///     <para>
 ///         <b>Catalog for Assets.</b> The Assets pane asks whether a file is a listed entry before Maps has ever shown
 ///         (<see cref="Catalog" />, <see cref="EnsureCatalog" />): the first such question of a source starts ONE catalog
 ///         load on the thread pool, which the source caches, so the host's own load later returns the same catalog.
@@ -99,6 +106,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>The Height colors dropdown, created the first time the host asks for it and reused for every entry.</summary>
     private ClassicHeightColorsPanel? _heightColors;
+
+    /// <summary>The game screen panel, created the first time the host asks for it and reused for every entry.</summary>
+    private ClassicGameScreenPanel? _gameScreen;
 
     /// <summary>The chosen height look, for the app's run (owner call O-3).</summary>
     private TopDownHeightLook _heightLook = TopDownHeightLook.Gray;
@@ -301,6 +311,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _opened = false;
         _pending = null;
         _host?.ClearSource();
+        _gameScreen?.Clear();
         CancelCatalogLoad();
         if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
             _sourceClose = CloseSourceCoreAsync();
@@ -423,16 +434,26 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     The Height colors dropdown for a map of a game that offers it (see the type remarks), one instance for every
-    ///     entry; nothing for a scene, the export slot or any other game.
+    ///     The game screen panel for a Stormhold or Dawnstar map in 3D, and the Height colors dropdown for a map of a game
+    ///     that offers it (see the type remarks), each one instance for every entry; nothing for the export slot or any
+    ///     other case.
     /// </summary>
     /// <param name="slot">The side panel slot.</param>
     /// <param name="mode">The view.</param>
     /// <param name="entry">The open entry.</param>
-    /// <returns>The dropdown, or null.</returns>
+    /// <returns>The panel, or null.</returns>
     public Microsoft.UI.Xaml.FrameworkElement? GetPanel(WorldViewerPanelSlot slot, WorldViewerMode mode,
         WorldEntry? entry)
     {
+        if (slot == WorldViewerPanelSlot.Settings && mode == WorldViewerMode.Scene3D && entry is not null &&
+            _source is { } screenSource && TravelsScreenFollower.IsOfferedFor(screenSource.Profile.Game, entry.Id))
+        {
+            _gameScreen ??= new ClassicGameScreenPanel(() => _host?.Scene?.CaptureCamera());
+            _gameScreen.Show(screenSource.Profile.Game, screenSource.InstallRoot, screenSource.CurrentGeneration,
+                entry.Id);
+            return _gameScreen;
+        }
+
         if (slot != WorldViewerPanelSlot.Settings || mode != WorldViewerMode.Map2D || entry is null ||
             _source is not { } source || !TopDownHeightLook.IsOfferedFor(source.Profile.Game))
         {
@@ -669,6 +690,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _closingSource = true;
         _opened = false;
         _pending = null;
+        _gameScreen?.Dispose();
+        _gameScreen = null;
         CancelCatalogLoad();
         if (_sourceClose is { IsCompleted: false } close)
         {
