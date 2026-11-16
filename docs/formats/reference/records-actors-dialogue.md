@@ -212,6 +212,24 @@ in its own build clone (at `15f240509` with the Shared pin `883b8248` and its ei
 picker, the INFO panel) is compiled by no test. Nobody has looked at the Stages section, the Quest picker or the INFO
 panel's Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
 
+## Accessible names of list and tree rows
+
+Explore and the other tabs (`6a0430820`): a ListView, GridView or TreeView row whose item template has a panel
+at its root is named for UI Automation by its data object's ToString. Measured 2026-11-16 (a UI Automation look): every
+record tree row read "BethesdaMultitool.EsmBrowserNode", while a node-mode TreeView row whose template root is a
+CheckBox with bound Content is named by that text ("DAGGER"); that other lists name their rows the same way is Inferred
+from those two. So 21 row types override ToString with RowAccessibleName (Core/Ui), which joins what a sighted user
+reads on the row (display name, then detail, joined by one space; columns in display order joined by ", ", empty ones
+left out; a status shown only as a glyph by the type's existing description text), built from existing strings only, and
+the actor statistics list gets a row record of its own; 22 lists and trees are named this way, 5 already named are
+pinned, and RowAccessibleNameRatchetTests fails for a list added without a named row type. The gallery's tile names come
+from AutomationProperties.Name, which the Shared ThumbnailGallery sets. Read back in the app on November 16 through UI
+Automation on the build below: the first twelve rows of a New Vegas record tree read "Characters (6,285)", "AI (4,247)"
+and so on, none a class name; the other 21 lists and trees were not read back, and whether a screen reader speaks the
+names as intended is not checked. Built and tested by the Bethesda session in its own build clone (at `f6c85d836` with
+the Shared pin `0a7c7b7d` and six packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets,
+0 errors); the Full analyzer profile was not run.
+
 ## Fallout 3 and New Vegas armor alternate textures on actors
 
 A worn armor model takes the alternate-texture list authored with it (`cb7c95e9c`): `MODS` with the male biped model

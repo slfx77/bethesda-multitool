@@ -745,6 +745,8 @@ The test runs in strict mode — there is no baseline of known gaps. Any new con
 
 When adding a new interactive control: either set `AutomationProperties.Name` inline, give the control an `x:Uid`, or link it to a visible label via `LabeledBy`. Icon-only buttons should have both a tooltip (visual) and `AutomationProperties.Name` (screen-reader). Headings (`<TextBlock Style="{StaticResource SubtitleTextBlockStyle}" />`) should also get `AutomationProperties.HeadingLevel="Level1"` (page) / `Level2` / `Level3`.
 
+A list or tree row type overrides ToString through `RowAccessibleName` (Core/Ui) over the texts its template shows, since a panel-rooted item template names a row by its item's ToString; `RowAccessibleNameRatchetTests` fails for a list added without one.
+
 Keyboard shortcuts are declared via XAML `<KeyboardAccelerator>` — WinUI auto-decorates tooltips with the shortcut hint. Add new shortcuts to `KeyboardShortcutRegistry.All` (`src/BethesdaMultitool/Core/Ui/KeyboardShortcutRegistry.cs` — deliberately in Core/ so it is unit-testable; consumed by `App/Dialogs/KeyboardShortcutsDialog`) so the F1 cheat-sheet lists them.
 
 ## Code Style
