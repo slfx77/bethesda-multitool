@@ -103,6 +103,6 @@ internal static class TravelsSceneImages
 
         return new SceneTextureDescriptor(width, height, bitsPerPixel: 32, channels: SceneTextureChannels.Rgba,
             colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
-            colorSpaceEvidence: ColorSpaceEvidence, alphaMeaning: alpha, layout: "row-major, top row first");
+            colorSpaceEvidence: ColorSpaceEvidence, alphaMeaning: alpha, layout: "row-major");
     }
 }
