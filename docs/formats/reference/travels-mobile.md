@@ -457,9 +457,9 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   pair index runs per atlas, not per entry: the game cannot load an atlas with two paired entries (none exists; BMT
   would draw both). BMT applies the pairs per entry wherever it draws tiles (`82b4f73d7`), the 24 on the three level
   atlases: l01_1, l03_1, l04_1, l06_1 and l14_1 draw 997 recolored common_walls.png tiles (their details count them as
-  palette-paired tiles). The 42 on 11 actor atlases reach no view; they recolor 10 actors in the game (oh_emperor's one
-  pair matches no palette entry). 65 (LEVELUP) raises the actor in a slot to a level, adding 1 to its seven attributes
-  per level; 79 (SETWINGS) draws /wings.png on the actor when its value is 1. Bucket B:
+  palette-paired tiles). The 42 on 11 actor atlases recolor 10 actors in the game, as the atlas sprite view below draws
+  them (oh_emperor's one pair matches no palette entry). 65 (LEVELUP) raises the actor in a slot to a level, adding 1
+  to its seven attributes per level; 79 (SETWINGS) draws /wings.png on the actor when its value is 1. Bucket B:
   OblivionMobileChinaRecordSourceRetailTests, OblivionMobileChinaScriptRetailTests, OblivionMobileChinaWorldRetailTests,
   OblivionMobileChinaRecolorRetailTests.
 
@@ -524,3 +524,32 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   its sole script layer", and level l01_1 (1680 x 856), exported twice, "keeps ambiguous layers hidden until explicit
   l01_1.scr selection and then shows the added regions/markers. These are CLI map exports, not GUI screenshots or
   original-game frame parity."
+
+## Oblivion mobile: atlases as sprite sets
+
+- **A .cml shows as the frames the game cuts from it** (`70200ea3c`; loader and draw routine Read in the three javap
+  listings, corpus Measured 2026-11-12 and measured again 2026-11-16 with the same output). `sprite render` and
+  `sprite info` take a loose .cml (its sheets read from its own folder, taken as the JAR root) or a JAR entry with -e
+  (sheets from the same JAR); Explore > Assets lists a .cml as a sprite set (tile: the first frame), reads its sheets
+  from its own folder first and names a missing sheet. Labels: eKK for a whole-image entry, eKK_sSSS_idIII_fFF for a
+  sprite frame (entry, sprite ordinal in its entry, sprite id, frame): three 2007-9-10 atlases repeat an id inside one
+  entry, so an id label collides. ⚠ Every frame is cut through its ENTRY: the entry's palette pairs recolor the sheet
+  first, so l03_l3.cml's two listings of common_walls.png give two pictures and the 2007-9-10 character sets show the
+  game's colors (oh_empguard.cml: 44 of 50 frames differ from the stored colors); a sheet PNG on its own keeps its
+  stored colors. A frame is a box of its stored width and height; pixel (c, r) is sheet pixel (sx + c, sy + r), or
+  (sx + w - 1 - c, sy + r) when mirrored (Read: the placement, the stored dx added unchanged; Inferred from the MIDP
+  Sprite and Nokia DirectGraphics contracts: column sx + k lands at w - 1 - k; not run on a handset); a pixel past the
+  sheet's edge stays transparent (the engine clips to the box). An entry without sprites is one frame, its WHOLE PNG
+  at the PNG's size from (0, 0), unclipped and unmirrored, whatever rectangle its block states (the loader overwrites
+  the stored size); its id is the block's, or the entry's default id when the block's is absent or 0 (no retail block
+  stores 0). ⚠ Level drawing still cuts such an entry by its block's rectangle and draws nothing for one without a
+  size; only 2007-9-10 /b.png (l01_1.cml entry 7, id 99, a 62 x 17 PNG, a block without a size) differs, and no stored
+  cell and no SETTILE places id 99. /4.png (startup.cml entry 3) gives no frame: the loader skips it. A sprite whose
+  id an earlier one has is listed with "never drawn by the game" (lookup takes the first). Offsets are the stored
+  (dx, dy); an actor's body is placed from the bottom of its sprite's FIRST frame, which no view composes. The loop
+  flag is shown as stored, never played: the actor stepper (one step per 125 ms in 2006-7-14 and 2007-9-20, 200 ms in
+  2007-9-10) wraps a sprite whose flag is 1 and holds any other at its last frame; effects never read it (oh_magic.cml
+  kinds 1, 3, 5 and 7 are freed at the last frame, the others wrap). Frames cut: 619, 619, 1,417 from 21, 21, 31
+  atlases (the 1,417 include 4 never drawn). The retail counts and hashes the tests pin come from a Python walker of
+  the same JAR bytes (its own PNG decoder), not from the running game. Not yet looked at in the GUI. Bucket B:
+  OblivionMobileAtlasSpriteRetailTests.
