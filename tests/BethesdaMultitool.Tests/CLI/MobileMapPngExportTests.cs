@@ -141,6 +141,65 @@ public sealed class MobileMapPngExportTests : IMapShapeSource, IMapMarkerSource,
         Assert.All(Region(shown, 140, 64, 110, 16), value => Assert.Equal(Background[0], value));
     }
 
+    /// <summary>Measured pills keep the ordinary right placement and fit at each edge without moving the marker.</summary>
+    /// <param name="x">The projected marker x coordinate.</param>
+    /// <param name="y">The projected marker y coordinate.</param>
+    /// <param name="textWidth">The measured text width.</param>
+    /// <param name="expectedX">The independently specified text origin x.</param>
+    /// <param name="expectedY">The independently specified text origin y.</param>
+    [Theory]
+    [InlineData(64, 48, 90, 77, 42)]
+    [InlineData(252, 48, 90, 149, 42)]
+    [InlineData(0, 48, 90, 13, 42)]
+    [InlineData(64, 0, 90, 77, 3)]
+    [InlineData(64, 96, 90, 77, 81)]
+    [InlineData(128, 48, 240, 5, 42)]
+    public void MarkerLabelPlacementRetainsMeasuredPaddingAtEdges(double x, double y, double textWidth,
+        double expectedX, double expectedY)
+    {
+        var origin = MobileMapLabelPainter.MarkerOrigin(new(x, y), 5, textWidth, 12, 256, 96);
+        Assert.Equal(new MapPoint(expectedX, expectedY), origin);
+        Assert.InRange(origin.X - 4, 1, 255 - textWidth - 8);
+        Assert.InRange(origin.Y - 2, 1, 95 - 12 - 4);
+    }
+
+    /// <summary>The eastmost Dawnstar name's final digit changes actual label pixels inside the exported image.</summary>
+    [Fact]
+    public void EastmostMarkerRetainsTheNameSuffixWithoutMovingTheMarker()
+    {
+        static DecodedImage Label(string text) => MobileMapPngExport.Render(Document([
+            new MapLayer("marker", "", [], []) { Markers = [new(1, new(252, 48), text)] }
+        ]), new(new(128, 48), 1, 256, 96), cancellationToken: TestContext.Current.CancellationToken);
+
+        var original = Label("Ice Tribe Haven 3");
+        var changedSuffix = Label("Ice Tribe Haven 8");
+        // The old right-only placement put the entire name beyond the image; the marker alone cannot pass this.
+        Assert.False(Region(original, 0, 24, 240, 48).SequenceEqual(Region(changedSuffix, 0, 24, 240, 48)));
+        Assert.Equal(Pixel(original, 252, 48), Pixel(changedSuffix, 252, 48));
+        Assert.NotEqual(Background, Pixel(original, 252, 48));
+    }
+
+    /// <summary>Labels larger than the output retain successful clipped drawing instead of adding an export refusal.</summary>
+    /// <param name="edge">A supported output edge shorter than the measured label.</param>
+    /// <param name="expectedX">The bounded horizontal text origin.</param>
+    /// <param name="expectedY">The vertical origin, centered whenever the text height fits.</param>
+    [Theory]
+    [InlineData(1, .5, .5)]
+    [InlineData(2, 1, 1)]
+    [InlineData(8, 4, 3)]
+    [InlineData(32, 5, 10)]
+    public void OversizedMarkerLabelsStillRenderInSmallViewports(int edge, double expectedX, double expectedY)
+    {
+        var origin = MobileMapLabelPainter.MarkerOrigin(new(edge / 2d, edge / 2d), 5, 200, 12, edge, edge);
+        Assert.Equal(new MapPoint(expectedX, expectedY), origin);
+        var image = MobileMapPngExport.Render(Document([
+            new MapLayer("marker", "", [], []) { Markers = [new(1, new(edge / 2d, edge / 2d), "Ice Tribe Haven 3")] }
+        ]), View(edge), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(edge, image.Width);
+        Assert.Equal(edge, image.Height);
+        Assert.Equal(edge * edge * 4, image.Pixels.Length);
+    }
+
     [Fact]
     public void PropertyExpressionInLabelIsLiteralRatherThanImageMetadata()
     {

@@ -11,7 +11,7 @@ internal sealed class MobileMapLabelPainter
     private string? _markerFont;
     private string? _gridFont;
 
-    /// <summary>Draws a ten-pixel label centered in the native marker's padded dark pill.</summary>
+    /// <summary>Draws a ten-pixel label beside its marker, keeping fitting padded pills inside the image.</summary>
     internal void Marker(MagickImage canvas, string text, MapPoint center, double halfWidth, double opacity,
         CancellationToken token)
     {
@@ -19,8 +19,9 @@ internal sealed class MobileMapLabelPainter
         var draw = TextStyle(false);
         var metrics = draw.FontTypeMetrics(text, false)
                       ?? throw new InvalidDataException("The marker font returned no text metrics.");
-        var left = center.X + halfWidth + 8;
-        var top = center.Y - metrics.TextHeight / 2;
+        var origin = MarkerOrigin(center, halfWidth, metrics.TextWidth, metrics.TextHeight, canvas.Width, canvas.Height);
+        var left = origin.X;
+        var top = origin.Y;
         new Drawables()
             .FillColor(MobileMapVectorPainter.Color(new Vector4(0, 0, 0, 200 / 255f), opacity))
             .StrokeColor(MobileMapVectorPainter.Color(new Vector4(1, 1, 1, 90 / 255f), opacity))
@@ -30,6 +31,34 @@ internal sealed class MobileMapLabelPainter
         draw.FillColor(MobileMapVectorPainter.Color(MapViewOptions.WorldMap.MarkerLabelColor, opacity))
             .Text(left, top + metrics.Ascent, text).Draw(canvas);
         token.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Places measured marker text right, then left, then clamps its padded pill to the image.</summary>
+    /// <param name="center">The unchanged projected marker center.</param>
+    /// <param name="halfWidth">The existing marker radius or footprint label offset.</param>
+    /// <param name="textWidth">The installed font's measured text width.</param>
+    /// <param name="textHeight">The installed font's measured text height.</param>
+    /// <param name="width">The output image width in pixels.</param>
+    /// <param name="height">The output image height in pixels.</param>
+    /// <returns>The text's top-left origin; the original baseline calculation remains unchanged.</returns>
+    /// <remarks>O(1) time and space. Padding plus one pixel contains the pill's stroke and edge antialiasing.
+    /// This changes presentation placement only; marker coordinates, text, font size and map framing are retained.
+    /// Oversized labels keep the existing successful clipped rendering at a bounded origin.</remarks>
+    internal static MapPoint MarkerOrigin(MapPoint center, double halfWidth, double textWidth, double textHeight,
+        double width, double height)
+    {
+        var minimumX = Math.Min(5, width / 2);
+        var minimumY = Math.Min(3, height / 2);
+        var maximumX = Math.Max(minimumX, width - 5 - textWidth);
+        var maximumY = Math.Max(minimumY, height - 3 - textHeight);
+
+        var left = center.X + halfWidth + 8;
+        if (left > maximumX)
+        {
+            left = center.X - halfWidth - 8 - textWidth;
+        }
+        return new MapPoint(Math.Clamp(left, minimumX, maximumX),
+            Math.Clamp(center.Y - textHeight / 2, minimumY, maximumY));
     }
 
     /// <summary>Draws a grid label only when its font metrics fit the projected inset.</summary>
