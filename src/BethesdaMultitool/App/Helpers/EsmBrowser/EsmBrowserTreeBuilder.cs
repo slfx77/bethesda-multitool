@@ -730,6 +730,12 @@ internal static class EsmBrowserTreeBuilder
         IReadOnlyDictionary<uint, RaceRecord>? raceLookup = null,
         Dictionary<uint, List<(uint FormId, string? Name)>>? factionMembersIndex = null)
     {
+        // Morrowind records take their own views and editor-id links, never another game's profile.
+        if (record is GenericEsmRecord { Tes3: not null } tes3Record && allRecords != null)
+        {
+            return Tes3RecordPropertyAdapter.Convert(tes3Record, allRecords, resolver);
+        }
+
         // Unified curated display: when a presentation profile exists for this schema-decoded record's
         // type, build the SAME sectioned RecordDetailModel the typed FNV path produces — so every game's
         // records (NPC_ today) render with FNV-quality curation instead of the generic flat field tree.

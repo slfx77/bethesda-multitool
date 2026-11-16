@@ -62,6 +62,9 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         var idToFormId = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
         var idToModel = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var idToType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The same ids by record type, so a dialogue speaker resolves in NPC_ / CREA and never to a topic of the
+        // same name (Tes3DialogueExtractor.ToRecord). idToFormId keeps feeding the cell references unchanged.
+        var idsByType = new Dictionary<string, Dictionary<string, uint>>(StringComparer.Ordinal);
         var maxFormId = 0u;
 
         // Positional DIAL→INFO linkage: an INFO belongs to the most recent DIAL in file order.
@@ -120,6 +123,13 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                     formIdToEditorId[parsed.FormId] = parsed.EditorId;
                     idToFormId[parsed.EditorId] = parsed.FormId;
                     idToType[parsed.EditorId] = parsed.RecordType;
+                    if (!idsByType.TryGetValue(parsed.RecordType, out var byId))
+                    {
+                        byId = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+                        idsByType.Add(parsed.RecordType, byId);
+                    }
+
+                    byId[parsed.EditorId] = parsed.FormId;
                     if (!string.IsNullOrEmpty(parsed.ModelPath))
                     {
                         idToModel[parsed.EditorId] = parsed.ModelPath!;
@@ -154,8 +164,10 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         }
 
         // Resolve INFO speaker editor-id strings to the synthetic FormIDs now that the whole-file id
-        // index is complete, then assemble the topic→response tree the Dialogue tab consumes.
-        var dialogues = _infoDrafts.Select(d => Tes3DialogueExtractor.ToRecord(d, idToFormId)).ToList();
+        // index is complete, then assemble the topic→response tree the reports read, as before. The Dialogue tab
+        // and the CLI twins read Tes3DialogueTreeBuilder's view of the collection instead (topics merged by name,
+        // INFOs in PNAM order, the synthetic Choice steps), so no synthetic id reaches this tree.
+        var dialogues = _infoDrafts.Select(d => Tes3DialogueExtractor.ToRecord(d, idsByType)).ToList();
         var dialogueTree = new DialogueTreeBuilder(_context).BuildDialogueTrees(dialogues, _topics, []);
 
         // Pass 2: build typed cells (with terrain) + a synthetic exterior worldspace. The worldspace
@@ -592,6 +604,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 FormId = record.FormId,
                 RecordType = record.RecordType,
                 EditorId = _context.GetEditorId(record.FormId),
+                Tes3 = Tes3RecordData.Empty,
                 Offset = record.Offset,
                 IsBigEndian = false
             }, []);
@@ -661,6 +674,8 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             ModelPath = modelPath,
             Fields = fields,
             DecodedTree = tree,
+            // Beside the Fields and the tree above, which every existing TES3 consumer keeps reading.
+            Tes3 = Tes3RecordDataReader.Read(type, rawSubs, record.Flags),
             Offset = record.Offset,
             IsBigEndian = false
         }, rawSubs);

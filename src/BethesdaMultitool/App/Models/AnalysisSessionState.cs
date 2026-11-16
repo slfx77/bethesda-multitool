@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Subtitles;
 using BethesdaMultitool.Core.RuntimeBuffer;
@@ -62,6 +63,16 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     public Dictionary<uint, List<TopicDialogueNode>>? TopicsBySpeaker { get; set; }
     public Dictionary<uint, TopicDialogueNode>? DialogueFormIdIndex { get; set; }
     internal DialogueQuestTopicIndex? DialogueQuestTopics { get; set; }
+
+    /// <summary>The Morrowind ids and merged dialogue the Dialogue tab shows; null for every other game.</summary>
+    internal Tes3DialogueContext? DialogueTes3 { get; set; }
+
+    /// <summary>
+    ///     Bumped whenever the load order changes (SingleFileTab.OnLoadOrderChanged) and when the session is disposed:
+    ///     a Morrowind dialogue merge that started under another generation is dropped.
+    /// </summary>
+    internal int DialogueLoadOrderGeneration { get; set; }
+
     public bool DialogueViewerPopulated { get; set; }
 
     /// <summary>
@@ -251,6 +262,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         TopicsBySpeaker = null;
         DialogueFormIdIndex = null;
         DialogueQuestTopics = null;
+        DialogueTes3 = null;
+        DialogueLoadOrderGeneration++;
         DialogueViewerPopulated = false;
 
         // World Map

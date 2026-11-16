@@ -18,7 +18,9 @@ internal sealed class ProfileShowRenderer : IRecordDisplayRenderer
     public bool TryShow(RecordCollection records, FormIdResolver resolver, uint? formId, string? editorId,
         ShowRenderContext context)
     {
+        // A Morrowind record never takes another game's profile (Tes3RecordShowRenderer shows it).
         var record = records.GenericRecords.FirstOrDefault(r =>
+            r.Tes3 is null &&
             r.DecodedTree is { Count: > 0 } &&
             RecordProfiles.Has(r.RecordType) &&
             ((formId.HasValue && r.FormId == formId.Value) ||

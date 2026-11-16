@@ -54,20 +54,71 @@ public sealed class EsmLoadOrderAndRebaseTests : IDisposable
     {
         // Regression: EsmParser.ParseFileHeader is TES4-only, so a Morrowind Data Files directory
         // resolved EMPTY ("No ESM/ESP sources found") — every TES3 header read returned null.
+        // Our TES3 rule: dependency (Morrowind first), then whole-second time: the two expansions are a year apart,
+        // so this pins time between files with no dependency between them (Tribunal, then Bloodmoon).
         var bloodmoon = WriteTes3Esm("Bloodmoon.esm", "Morrowind.esm");
         var morrowind = WriteTes3Esm("Morrowind.esm");
         var tribunal = WriteTes3Esm("Tribunal.esm", "Morrowind.esm");
+        File.SetLastWriteTimeUtc(morrowind, new DateTime(2002, 5, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(tribunal, new DateTime(2002, 11, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(bloodmoon, new DateTime(2003, 6, 1, 0, 0, 0, DateTimeKind.Utc));
 
         var ordered = await EsmLoadOrderResolver.ResolveDirectoryAsync(
             _tempDir,
             TestContext.Current.CancellationToken);
 
         Assert.Equal(
-            [morrowind, bloodmoon, tribunal],
+            [morrowind, tribunal, bloodmoon],
             ordered.Select(file => file.FilePath).ToList());
         var bloodmoonHeader = ordered.Single(f => f.FileName == "Bloodmoon.esm").Header;
         Assert.Equal(["Morrowind.esm"], bloodmoonHeader.Masters);
         Assert.Equal(1.3f, bloodmoonHeader.Version, 2);
+    }
+
+    /// <summary>
+    ///     A TES3 folder through the resolver (our rule, Tes3LoadOrderRule): Morrowind first by dependency although
+    ///     Bloodmoon is older, then Bloodmoon before Alpha by time, then the plugin (.esp) after the masters although
+    ///     it is the oldest. Near misses: time first (Bloodmoon before its master) and the MAST order's name sort
+    ///     (Alpha before Bloodmoon).
+    /// </summary>
+    [Fact]
+    public async Task ResolveDirectoryAsync_orders_a_tes3_folder_by_dependency_then_time()
+    {
+        var morrowind = WriteTes3Esm("Morrowind.esm");
+        var bloodmoon = WriteTes3Esm("Bloodmoon.esm", "Morrowind.esm");
+        var alpha = WriteTes3Esm("Alpha.esm", "Morrowind.esm");
+        var mod = WriteTes3Esm("Mod.esp", "Morrowind.esm");
+        File.SetLastWriteTimeUtc(bloodmoon, new DateTime(2003, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(morrowind, new DateTime(2003, 6, 2, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(alpha, new DateTime(2003, 6, 2, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(mod, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var ordered = await EsmLoadOrderResolver.ResolveDirectoryAsync(
+            _tempDir,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [morrowind, bloodmoon, alpha, mod],
+            ordered.Select(file => file.FilePath).ToList());
+        Assert.Equal([0, 1, 2, 3], ordered.Select(file => file.LoadIndex).ToList());
+    }
+
+    /// <summary>
+    ///     The header check reads no record: TES3 masters only; a TES4 master or no master at all is refused.
+    /// </summary>
+    [Fact]
+    public async Task IsTes3DirectoryAsync_reads_the_masters_headers()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var tes3 = Directory.CreateDirectory(Path.Combine(_tempDir, "tes3")).FullName;
+        var tes4 = Directory.CreateDirectory(Path.Combine(_tempDir, "tes4")).FullName;
+        var empty = Directory.CreateDirectory(Path.Combine(_tempDir, "empty")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(tes3, "Morrowind.esm"), BuildHeaderOnlyTes3Esm(), cancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(tes4, "Fallout3.esm"), BuildHeaderOnlyEsm(), cancellationToken);
+
+        Assert.True(await EsmLoadOrderResolver.IsTes3DirectoryAsync(tes3, cancellationToken));
+        Assert.False(await EsmLoadOrderResolver.IsTes3DirectoryAsync(tes4, cancellationToken));
+        Assert.False(await EsmLoadOrderResolver.IsTes3DirectoryAsync(empty, cancellationToken));
     }
 
     [Fact]

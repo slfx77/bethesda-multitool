@@ -5,6 +5,9 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -35,9 +38,19 @@ public static class DialogueCommand
 
     #region Shared Utilities
 
+    /// <summary>
+    ///     A plugin or dump file. A folder is refused here: only <see cref="LoadFileOrDataFilesAsync" /> reads one.
+    /// </summary>
     internal static async Task<(RecordCollection result, Dictionary<uint, string> formIdMap)?> LoadAndParseAsync(
         string input, CancellationToken cancellationToken)
     {
+        if (Directory.Exists(input))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] Only dialogue topic, tree and npc read a folder: {0}",
+                Markup.Escape(input));
+            return null;
+        }
+
         using var loaded = await CliSemanticLoader.TryLoadAsync(
             input,
             Path.GetExtension(input).Equals(".dmp", StringComparison.OrdinalIgnoreCase)
@@ -48,6 +61,51 @@ public static class DialogueCommand
         return loaded == null
             ? null
             : (loaded.Records, loaded.RawResult.FormIdMap);
+    }
+
+    /// <summary>
+    ///     `dialogue topic`, `tree` and `npc`: a file as <see cref="LoadAndParseAsync" /> reads it, or Morrowind's Data
+    ///     Files folder as one load order (another game's folder is refused from its headers, before any load).
+    /// </summary>
+    internal static async Task<(RecordCollection result, Dictionary<uint, string> formIdMap)?>
+        LoadFileOrDataFilesAsync(string input, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(input))
+        {
+            return await LoadAndParseAsync(input, cancellationToken);
+        }
+
+        // The headers decide before anything is loaded: a folder is Morrowind's Data Files or nothing.
+        if (!await EsmLoadOrderResolver.IsTes3DirectoryAsync(input, cancellationToken))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] A folder is read for Morrowind's Data Files only: {0}",
+                Markup.Escape(input));
+            return null;
+        }
+
+        // Morrowind's Data Files folder: the whole load order, its dialogue merged by topic name. The order is
+        // printed first (our rule, Tes3LoadOrderRule; what the game's loader does is unread, R5).
+        var order = await EsmLoadOrderResolver.ResolveDirectoryAsync(input, cancellationToken);
+        var missing = order
+            .SelectMany(file => file.Header.Masters)
+            .Where(master => !order.Any(file =>
+                string.Equals(file.FileName, master, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        AnsiConsole.MarkupLine("Load order (ours: dependency, then modification time in whole seconds, then release " +
+                               "order of the game's own masters, then name): {0}{1}",
+            Markup.Escape(string.Join(", ", order.Select(file => file.FileName))),
+            missing.Count == 0 ? "" : Markup.Escape("; missing master: " + string.Join(", ", missing)));
+        var merged = await SemanticSourceSetBuilder.LoadMergedBaseDirectoryAsync(input,
+            cancellationToken: cancellationToken);
+        if (merged is not { Records.IsTes3: true })
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] A folder is read for Morrowind's Data Files only: {0}",
+                Markup.Escape(input));
+            return null;
+        }
+
+        return (merged.Records, new Dictionary<uint, string>(merged.Records.FormIdToEditorId));
     }
 
     internal static string FormatPct(int count, int total)
@@ -184,20 +242,40 @@ public static class DialogueCommand
 
     private static async Task RunTopicAsync(string input, string formIdStr, CancellationToken cancellationToken)
     {
-        var formId = CliHelpers.ParseFormId(formIdStr) ?? 0;
-        if (formId == 0)
-        {
-            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", formIdStr);
-            return;
-        }
-
-        var loaded = await LoadAndParseAsync(input, cancellationToken);
+        var loaded = await LoadFileOrDataFilesAsync(input, cancellationToken);
         if (loaded == null)
         {
             return;
         }
 
         var (result, formIdMap) = loaded.Value;
+
+        if (result.IsTes3)
+        {
+            // Morrowind: a topic is named by its text (a FormID still works), and its lines are the merged view's.
+            var context = Tes3DialogueContext.For(result);
+            var node = (CliHelpers.ParseFormId(formIdStr) is { } id and > 0 ? context.Dialogue.FindTopic(id) : null)
+                       ?? context.Dialogue.FindTopic(formIdStr);
+            if (node == null)
+            {
+                AnsiConsole.MarkupLine("[yellow]Topic {0} not found.[/]", Markup.Escape(formIdStr));
+                return;
+            }
+
+            foreach (var line in Tes3DialogueTextWriter.WriteTopic(node, context))
+            {
+                await Console.Out.WriteLineAsync(line);
+            }
+
+            return;
+        }
+
+        var formId = CliHelpers.ParseFormId(formIdStr) ?? 0;
+        if (formId == 0)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", formIdStr);
+            return;
+        }
 
         var topic = result.DialogTopics.FirstOrDefault(t => t.FormId == formId);
         if (topic == null)

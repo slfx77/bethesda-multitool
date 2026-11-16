@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Formats.Subtitles;
 using BethesdaMultitool.Core.Games;
 
@@ -36,6 +38,10 @@ internal static class DialogueRecordDetailBuilder
     ///     The quest the INFO takes from its topic (DialogueQuestOwnership.TopicQuestFor), shown with its source when
     ///     the INFO has no quest of its own.
     /// </param>
+    /// <param name="tes3">
+    ///     The Morrowind context of the displayed records: a TES3 INFO (one with <see cref="DialogueRecord.Tes3" />)
+    ///     then shows its Morrowind view (<see cref="Tes3DialogueRecordViews.BuildInfo" />) instead of these rows.
+    /// </param>
     public static List<DetailRow> BuildRecordDetailRows(
         DialogueRecord info,
         SubtitleEntry? csvSubtitle,
@@ -45,8 +51,14 @@ internal static class DialogueRecordDetailBuilder
         Func<uint, string>? resolveEditorId = null,
         Func<uint, uint, string?>? resolveQuestVariable = null,
         BethesdaGame game = GameProfiles.DefaultGame,
-        uint? topicQuestFormId = null)
+        uint? topicQuestFormId = null,
+        Tes3DialogueContext? tes3 = null)
     {
+        if (info.Tes3 is not null && tes3 is not null)
+        {
+            return Tes3DialogueRecordViews.Flatten(Tes3DialogueRecordViews.BuildInfo(info, tes3));
+        }
+
         var rows = new List<DetailRow>();
 
         // Identity
@@ -273,6 +285,21 @@ internal static class DialogueRecordDetailBuilder
         Func<uint, string>? resolveEditorId = null,
         BethesdaGame game = GameProfiles.DefaultGame)
     {
+        // A Morrowind Choice step is a synthetic topic (ours): no stored topic rows (its FormID, a Fallout type).
+        if (linkedTopic.TopicFormId >= Tes3DialogueTreeBuilder.FirstChoiceStepFormId &&
+            sourceInfo.Info.Tes3 is not null)
+        {
+            return
+            [
+                new DetailRow("Choice Step",
+                    "Synthetic, ours: this topic's responses whose conditions include Choice = n"),
+                new DetailRow("Choice", linkedTopic.Topic?.FullName),
+                new DetailRow("Topic", linkedTopic.TopicName),
+                new DetailRow("Responses", $"{linkedTopic.InfoChain.Count}"),
+                new DetailRow("Source INFO", $"0x{sourceInfo.Info.FormId:X8}", sourceInfo.Info.FormId)
+            ];
+        }
+
         var rows = new List<DetailRow>();
 
         // Topic metadata

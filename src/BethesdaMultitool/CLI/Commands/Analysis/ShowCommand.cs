@@ -20,6 +20,9 @@ public static class ShowCommand
 {
     private static readonly IRecordDisplayRenderer[] Renderers =
     [
+        // Morrowind records first: an id can name an NPC and a topic at once (198 in Morrowind.esm), and the typed
+        // renderers below would take the topic.
+        new Tes3RecordShowRenderer(),
         new SharedRecordDetailShowRenderer(),
         // Actor domain
         new NpcShowRenderer(),

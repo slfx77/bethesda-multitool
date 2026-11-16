@@ -918,6 +918,8 @@
   <data name="DialogueViews_Description" xml:space="preserve"><value>Optional authored diagrams. Record links may be stale or refer to a different plugin load order.</value></data>
   <data name="DialogueViews_Loaded" xml:space="preserve"><value>Loaded {0} diagram(s). Links use the FormIDs authored in the sidecar.</value></data>
   <data name="DialogueViews_Unresolved" xml:space="preserve"><value>Sidecar reference {0} is unresolved in the opened record set.</value></data>
+  <data name="Dialogue_Tes3ChoiceRule" xml:space="preserve"><value>Each choice lists this topic's responses whose conditions include Choice = n (our rule; Morrowind.exe not read).</value></data>
+  <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line (our match):</value></data>
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
   <data name="AssetExport_Ddx.Content" xml:space="preserve"><value>Convert selected DDX</value></data>
   <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
@@ -2074,8 +2076,8 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueAudioCommand_Create_overwrite_Help" xml:space="preserve"><value>Replace existing output files</value></data>
   <data name="Cli_DialogueCommand_Create_command_Help" xml:space="preserve"><value>Dialogue parsing and diagnostics</value></data>
   <data name="Cli_DialogueCommand_CreateTopicCommand_command_Help" xml:space="preserve"><value>Show details for a specific dialogue topic and its INFO lines</value></data>
-  <data name="Cli_DialogueCommand_CreateTopicCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
-  <data name="Cli_DialogueCommand_CreateTopicCommand_formIdArg_Help" xml:space="preserve"><value>Topic FormID (hex, e.g. 0x12345)</value></data>
+  <data name="Cli_DialogueCommand_CreateTopicCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
+  <data name="Cli_DialogueCommand_CreateTopicCommand_formIdArg_Help" xml:space="preserve"><value>Topic FormID (hex, e.g. 0x12345), or a Morrowind topic name</value></data>
   <data name="Cli_DialogueDebugCommand_CreateDebugCommand_command_Help" xml:space="preserve"><value>Show raw dialogue topic-info (TESTopicInfo) bytes from a memory dump (developer offset debugging)</value></data>
   <data name="Cli_DialogueDebugCommand_CreateDebugCommand_inputArg_Help" xml:space="preserve"><value>Path to memory dump (.dmp) file</value></data>
   <data name="Cli_DialogueDebugCommand_CreateDebugCommand_countOpt_Help" xml:space="preserve"><value>Number of records to dump (default 20)</value></data>
@@ -2105,12 +2107,12 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics and what the GUI's Quest picker reaches (quests, shared topics and lines under a quest node)</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_npcArg_Help" xml:space="preserve"><value>NPC FormID (hex) or partial name. Omit for --list.</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_listOpt_Help" xml:space="preserve"><value>List all NPCs with dialogue</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help" xml:space="preserve"><value>Analyze dialogue lines with no speaker attribution</value></data>

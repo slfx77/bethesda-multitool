@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -10,12 +11,15 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     <see cref="EsmPropertyEntry" /> rows the detail panel renders. Member order is preserved (the
 ///     schema's order is the meaningful one), struct/array
 ///     nodes become expandable sub-trees, and FormID nodes resolve to a name at display time via the
-///     <see cref="FormIdResolver" /> so references render as clickable links.
+///     <see cref="FormIdResolver" /> so references render as clickable links. A Morrowind (TES3) tree has no FormID
+///     nodes: with a <see cref="Tes3IdIndex" />, its string leaves that <see cref="Tes3ReferenceFields" /> names as
+///     references resolve as editor ids in their field's record types instead.
 /// </summary>
 internal static class DecodedTreePropertyAdapter
 {
     public static List<EsmPropertyEntry> Convert(
-        GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver)
+        GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver,
+        Tes3IdIndex? tes3Ids = null)
     {
         var entries = new List<EsmPropertyEntry>
         {
@@ -41,14 +45,16 @@ internal static class DecodedTreePropertyAdapter
 
         foreach (var node in tree)
         {
-            entries.Add(ConvertNode(node, resolver));
+            entries.Add(ConvertNode(node, resolver, tes3Ids, record.RecordType, null));
         }
 
         return entries;
     }
 
-    private static EsmPropertyEntry ConvertNode(DecodedNode node, FormIdResolver? resolver)
+    private static EsmPropertyEntry ConvertNode(DecodedNode node, FormIdResolver? resolver, Tes3IdIndex? tes3Ids,
+        string recordType, string? parentSignature)
     {
+        var signature = node.Signature ?? parentSignature;
         if (node.Children.Count > 0)
         {
             return new EsmPropertyEntry
@@ -57,7 +63,20 @@ internal static class DecodedTreePropertyAdapter
                 Value = node.Value ?? "",
                 Category = "Fields",
                 IsExpandable = true,
-                SubItems = node.Children.Select(c => ConvertNode(c, resolver)).ToList()
+                SubItems = node.Children.Select(c => ConvertNode(c, resolver, tes3Ids, recordType, signature)).ToList()
+            };
+        }
+
+        if (tes3Ids != null && node.RawValue is string { Length: > 0 } id &&
+            Tes3ReferenceFields.Targets(recordType, signature, node.Label) is { } types)
+        {
+            var resolution = tes3Ids.Resolve(id, types);
+            return new EsmPropertyEntry
+            {
+                Name = node.Label,
+                Value = tes3Ids.Display(resolution),
+                Category = "Fields",
+                LinkedFormId = resolution.FormId
             };
         }
 

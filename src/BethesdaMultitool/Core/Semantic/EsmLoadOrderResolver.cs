@@ -29,15 +29,26 @@ internal static class EsmLoadOrderResolver
         }
 
         var files = new List<(string Path, string FileName, EsmFileHeader Header)>();
+        var tes3Count = 0;
         foreach (var esmFile in esmFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var header = await ReadHeaderAsync(esmFile, cancellationToken);
+            var (header, isTes3) = await ReadHeaderAsync(esmFile, cancellationToken);
             if (header != null)
             {
                 files.Add((esmFile, Path.GetFileName(esmFile), header));
+                tes3Count += isTes3 ? 1 : 0;
             }
+        }
+
+        // Morrowind (TES3) only, when every master of the folder has a TES3 header: our rule (Tes3LoadOrderRule:
+        // dependency, then modification time in whole seconds, then the release order of the game's own masters,
+        // then name; what Morrowind's loader does is unread, R5). Every other game keeps the MAST order below,
+        // unchanged.
+        if (files.Count > 0 && tes3Count == files.Count)
+        {
+            return await ResolveTes3DirectoryAsync(baseDirPath, files, cancellationToken);
         }
 
         var knownFileNames = files
@@ -78,16 +89,80 @@ internal static class EsmLoadOrderResolver
             .ToList();
     }
 
-    private static async Task<EsmFileHeader?> ReadHeaderAsync(string esmFile, CancellationToken cancellationToken)
+    /// <summary>
+    ///     True when the folder holds at least one .esm and every .esm has a TES3 (Morrowind) header. Reads the headers
+    ///     only, so another game's folder is refused before anything is loaded.
+    /// </summary>
+    internal static async Task<bool> IsTes3DirectoryAsync(string baseDirPath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(baseDirPath))
+        {
+            return false;
+        }
+
+        var found = false;
+        foreach (var esmFile in Directory.GetFiles(baseDirPath, "*.esm"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (_, isTes3) = await ReadHeaderAsync(esmFile, cancellationToken);
+            if (!isTes3)
+            {
+                return false;
+            }
+
+            found = true;
+        }
+
+        return found;
+    }
+
+    private static async Task<IReadOnlyList<EsmLoadOrderFile>> ResolveTes3DirectoryAsync(string baseDirPath,
+        List<(string Path, string FileName, EsmFileHeader Header)> masters, CancellationToken cancellationToken)
+    {
+        var plugins = new List<(string Path, string FileName, EsmFileHeader Header)>();
+        foreach (var espFile in Directory.GetFiles(baseDirPath, "*.esp"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (header, isTes3) = await ReadHeaderAsync(espFile, cancellationToken);
+            if (header != null && isTes3)
+            {
+                plugins.Add((espFile, Path.GetFileName(espFile), header));
+            }
+        }
+
+        var all = masters.Concat(plugins).ToList();
+        var result = Tes3LoadOrderRule.Resolve(all
+            .Select(file => new Tes3LoadOrderCandidate(file.FileName,
+                file.FileName.EndsWith(".esm", StringComparison.OrdinalIgnoreCase), file.Header.Masters,
+                File.GetLastWriteTimeUtc(file.Path)))
+            .ToList());
+        var byName = all.ToDictionary(file => file.FileName, StringComparer.OrdinalIgnoreCase);
+        return result.Order
+            .Select((candidate, index) =>
+            {
+                var file = byName[candidate.FileName];
+                return new EsmLoadOrderFile(file.Path, file.FileName, file.Header, index);
+            })
+            .ToList();
+    }
+
+    private static async Task<(EsmFileHeader? Header, bool IsTes3)> ReadHeaderAsync(string esmFile,
+        CancellationToken cancellationToken)
     {
         var fileInfo = new FileInfo(esmFile);
         var headerBytes = new byte[Math.Min(8192, fileInfo.Length)];
         await using var fs = File.OpenRead(esmFile);
         var bytesRead = await fs.ReadAsync(headerBytes.AsMemory(0, headerBytes.Length), cancellationToken);
-        var span = headerBytes.AsSpan(0, bytesRead);
         // ParseFileHeader is TES4-only; without the TES3 fallback a Morrowind Data Files directory
         // resolved EMPTY ("No ESM/ESP sources found") because every header read returned null.
-        return EsmParser.ParseFileHeader(span) ?? ParseTes3FileHeader(span);
+        if (EsmParser.ParseFileHeader(headerBytes.AsSpan(0, bytesRead)) is { } tes4)
+        {
+            return (tes4, false);
+        }
+
+        var tes3 = ParseTes3FileHeader(headerBytes.AsSpan(0, bytesRead));
+        return (tes3, tes3 is not null);
     }
 
     /// <summary>
