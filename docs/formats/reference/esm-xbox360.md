@@ -23,3 +23,7 @@ and every entry field (name length, TXST FormID, 3D index) stays LITTLE-endian. 
 New Vegas store many lists REVERSED against PC (140 and 300; Skyrim none); `AlternateTextureParser` keeps the stored
 order, the converter swaps only the count. The harvest (records view, world view) went from 0 to 1,651 / 322 / 149
 base records.
+
+The New Vegas PS3 master (big-endian too) follows the same rule for the ARMO and ARMA biped lists: the count big-endian,
+every entry field little-endian, and that reading tiles every list, none malformed (measured 2026-11-16;
+FalloutArmorAlternateTextureRetailTests.ArmorListCensus, `cb7c95e9c`).
