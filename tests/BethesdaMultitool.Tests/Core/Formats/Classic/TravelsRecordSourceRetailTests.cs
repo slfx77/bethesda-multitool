@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Core.Formats.Travels;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -78,7 +79,7 @@ public sealed class TravelsRecordSourceRetailTests
             StormholdRecordSource.FirstDomain,
             StormholdRecordSource.LastDomain));
 
-        // Stormhold ships dungnamesin.dat, so every dungeon is named; Dawnstar's are not.
+        // Stormhold ships dungnamesin.dat, so every dungeon is named; Dawnstar's are named from its i.class.
         Assert.All(
             records.Where(r => r.RecordType == StormholdRecordSource.DungeonRecordType),
             r => Assert.NotNull(r.FullName));
@@ -176,10 +177,19 @@ public sealed class TravelsRecordSourceRetailTests
         var help = Row(records, DawnstarRecordSource.HelpRecordType, 0x4409_0000u);
         Assert.Equal("Goal", help.Fields["Text"]);
 
-        // Dawnstar ships no dungnamesin.dat, so every dungeon here is genuinely nameless.
+        // Dawnstar ships no dungnamesin.dat: its dungeons are named from the 37-entry list its i.class stores.
         var dungeons = records.Where(r => r.RecordType == DawnstarRecordSource.DungeonRecordType).ToList();
-        Assert.All(dungeons, r => Assert.Null(r.FullName));
+        for (var id = 1; id <= 37; id++)
+        {
+            var dungeon = Row(records, DawnstarRecordSource.DungeonRecordType, 0x4408_0000u + (uint)(id - 1));
+            Assert.Equal(DawnstarRetailNames.Names[id - 1], dungeon.FullName);
+            Assert.Equal(DawnstarRetailNames.Names[id - 1], dungeon.Fields["Name"]);
+            Assert.Equal("i.class", dungeon.Fields["NameSource"]);
+        }
+
         Assert.All(dungeons, r => Assert.DoesNotContain("NameLine1", r.Fields.Keys, StringComparer.Ordinal));
+        Assert.Equal("DUNGEON12_Slipneck_Fjord_2",
+            Row(records, DawnstarRecordSource.DungeonRecordType, 0x4408_000Bu).EditorId);
 
         // Sprite families: the .png sets, 26 non-empty parts of the 35 slots.
         var families = records

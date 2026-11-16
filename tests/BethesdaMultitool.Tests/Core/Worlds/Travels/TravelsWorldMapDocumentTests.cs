@@ -325,7 +325,7 @@ public sealed class TravelsWorldMapDocumentTests
     }
 
     /// <summary>
-    ///     Dawnstar's map inspection says its names are not in the data and seeds its dungeons from the id times 8,000,
+    ///     Dawnstar's map inspection says why no names were read and seeds its dungeons from the id times 8,000,
     ///     with a DGEO record; the layout is drawn the same; its town has its own counts (90 cells not rock, 5 people).
     /// </summary>
     [Fact]
@@ -337,7 +337,8 @@ public sealed class TravelsWorldMapDocumentTests
 
         Assert.Equal("Dungeon 2", details.DisplayName);
         Assert.Contains(
-            Property("Name", "none in the data: Dawnstar's map names are compiled into the MIDlet and are not read"),
+            Property("Name", "none read, the map keeps its number: no class file of the MIDlet holds a list of 37 names; " +
+                             "ESGame.class does not read as a class file"),
             details.Properties);
         Assert.Contains(Property("Interior", "generated walls; seed 2 x 8,000"), details.Properties);
         Assert.Contains(
@@ -350,6 +351,30 @@ public sealed class TravelsWorldMapDocumentTests
             Describe(map, (1UL << 56) | 1).Properties);
         Assert.Contains(Property("Record", "DGEO 0x44080001"), details.Properties);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), map.Document.Bounds);
+    }
+
+    /// <summary>
+    ///     A named Dawnstar install (<c>zz.class</c>, <see cref="TravelsWorldTestData.NameClass" />): map 2's inspection
+    ///     gives its name and the class it comes from, map 36's empty entry says so, and a doorway's facts quote its maps
+    ///     by name.
+    /// </summary>
+    [Fact]
+    public async Task Inspection_OfANamedDawnstar_SaysWhereItsNameIs()
+    {
+        var map = await LoadAsync(TravelsWorldGame.Dawnstar,
+            new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["zz.class"] = TravelsWorldTestData.NameClass() });
+
+        var details = Describe(map, Map2Element);
+
+        Assert.Equal("Ice Cave 2", details.DisplayName);
+        Assert.Contains(Property("Name", "Ice Cave 2 (zz.class: name 2 of the 37 compiled into the MIDlet)"),
+            details.Properties);
+        Assert.Contains(Property("Name", "none: zz.class's name for it is empty"),
+            Describe(map, (1UL << 56) | 36).Properties);
+        var doorway = Describe(map, Map20ReturnElement);
+        Assert.Contains(Property("Map", "20 (Ice Cave 20)"), doorway.Properties);
+        Assert.StartsWith("1 (Frost Town)",
+            doorway.Properties.Single(static property => property.Key == "Leads to").Value, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -622,11 +647,12 @@ public sealed class TravelsWorldMapDocumentTests
         return (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
     }
 
-    private static async Task<WorldMapPresentation> LoadAsync(TravelsWorldGame game)
+    private static async Task<WorldMapPresentation> LoadAsync(TravelsWorldGame game,
+        IReadOnlyDictionary<string, byte[]>? extra = null)
     {
         var token = TestContext.Current.CancellationToken;
         using var install = game == TravelsWorldGame.Dawnstar
-            ? TravelsWorldTestData.DawnstarJar()
+            ? TravelsWorldTestData.DawnstarJar(extra)
             : TravelsWorldTestData.StormholdJar();
         await using var source = game == TravelsWorldGame.Dawnstar
             ? TravelsWorldDocumentSource.OpenDawnstar(install.Root, 3)

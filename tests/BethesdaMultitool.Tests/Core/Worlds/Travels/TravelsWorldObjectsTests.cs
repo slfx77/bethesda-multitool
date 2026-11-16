@@ -319,7 +319,7 @@ public sealed class TravelsWorldObjectsTests
         using var install = game == TravelsWorldGame.Dawnstar
             ? TravelsWorldTestData.DawnstarJar()
             : TravelsWorldTestData.StormholdJar();
-        var data = TravelsWorldInstall.Read(game, install.Root);
+        var data = TravelsWorldInstall.Read(game, install.Root, token);
         Assert.NotNull(data.Graph);
         Assert.NotNull(data.ObjectTables);
         Assert.Equal(reason, data.ObjectTables.Refusal);

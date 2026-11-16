@@ -119,7 +119,8 @@ public sealed class TravelsWallGeneratorRetailTests
         var jar = dawnstar ? RealAssetPaths.Travels.DawnstarJar() : RealAssetPaths.Travels.StormholdJar();
         Assert.SkipWhen(jar is null,
             RealAssetPaths.SkipMessage(dawnstar ? "TES Travels: Dawnstar" : "TES Travels: Stormhold"));
-        var data = TravelsWorldInstall.Read(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, jar);
+        var data = TravelsWorldInstall.Read(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, jar,
+            TestContext.Current.CancellationToken);
         Assert.NotNull(data.Graph);
         var profile = dawnstar ? TravelsGeneratorProfile.Dawnstar : TravelsGeneratorProfile.Stormhold;
         var digests = dawnstar ? DawnstarDigests : StormholdDigests;
@@ -158,8 +159,9 @@ public sealed class TravelsWallGeneratorRetailTests
         Assert.SkipWhen(stormholdJar is null, RealAssetPaths.SkipMessage("TES Travels: Stormhold"));
         Assert.SkipWhen(dawnstarJar is null, RealAssetPaths.SkipMessage("TES Travels: Dawnstar"));
 
-        var stormhold = TravelsWorldInstall.Read(TravelsWorldGame.Stormhold, stormholdJar);
-        var dawnstar = TravelsWorldInstall.Read(TravelsWorldGame.Dawnstar, dawnstarJar);
+        var token = TestContext.Current.CancellationToken;
+        var stormhold = TravelsWorldInstall.Read(TravelsWorldGame.Stormhold, stormholdJar, token);
+        var dawnstar = TravelsWorldInstall.Read(TravelsWorldGame.Dawnstar, dawnstarJar, token);
 
         Assert.NotNull(stormhold.Graph);
         Assert.NotNull(dawnstar.Graph);

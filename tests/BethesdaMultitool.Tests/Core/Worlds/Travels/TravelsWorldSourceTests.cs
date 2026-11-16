@@ -26,6 +26,15 @@ public sealed class TravelsWorldSourceTests
     // The store's refusal for an install without Stormhold's pictures, its period trimmed (the catalog's detail form).
     private const string NoPictures = "Stormhold draws its view from floor3.png, which the install does not hold";
 
+    // A map name with a leading, a doubled inner and a trailing space, which BMT shows exactly as stored.
+    private const string SpacedName = " Frost  Town ";
+
+    // A class list of 37 names: SpacedName for the hub, then "Ice Cave 2" to "Ice Cave 37".
+    private static readonly List<string> SpacedNames =
+    [
+        SpacedName, .. Enumerable.Range(2, 36).Select(static id => "Ice Cave " + id.ToString(CultureInfo.InvariantCulture))
+    ];
+
     /// <summary>
     ///     The catalog is the layout and, nested under it, the 37 maps in id order, all 2D (the install holds no view
     ///     pictures, so each map's detail says why it has no 3D view): Stormhold's labeled by
@@ -86,9 +95,10 @@ public sealed class TravelsWorldSourceTests
     }
 
     /// <summary>
-    ///     Dawnstar reads its graph out of <c>datfiles.lmp</c> (its JAR mounts the lump, not its members) and ships no
-    ///     names, so its maps are numbered (the hub "Dungeon 1 (hub)") and the layout says the names are compiled into
-    ///     the MIDlet; the layout itself is the same as Stormhold's over the same graph, and the FormIDs are DGEO's.
+    ///     Dawnstar reads its graph out of <c>datfiles.lmp</c> (its JAR mounts the lump, not its members), and its
+    ///     placeholder class holds no list of names, so its maps are numbered (the hub "Dungeon 1 (hub)") and the
+    ///     layout says why no names were read; the layout itself is the same as Stormhold's over the same graph, and
+    ///     the FormIDs are DGEO's.
     /// </summary>
     [Fact]
     public async Task Dawnstar_ReadsTheLump_AndNumbersItsMaps()
@@ -107,13 +117,228 @@ public sealed class TravelsWorldSourceTests
             Enumerable.Range(2, 36).Select(static id => "Dungeon " + id.ToString(CultureInfo.InvariantCulture)),
             catalog.Entries.Skip(2).Select(static entry => entry.Label));
         Assert.Equal(
-            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no names in the " +
-            "data (the game's names are compiled into the MIDlet), floor plans and people generated from the game's " +
-            "rules (no monsters or chests: an object table is missing or does not read)",
+            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no map names read " +
+            "(no class file of the MIDlet holds a list of 37 names; ESGame.class does not read as a class file), " +
+            "floor plans and people generated from the game's rules (no monsters or chests: an object table is " +
+            "missing or does not read)",
             Entry(catalog, Layout).Detail);
         Assert.EndsWith(", DGEO 0x44080001", Entry(catalog, MapId(2)).Detail, StringComparison.Ordinal);
         Assert.Equal(reference.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)),
             catalog.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)));
+    }
+
+    /// <summary>
+    ///     A Dawnstar install whose classes hold one stored list of 37 names (<c>zz.class</c>, field <c>q</c>: not the
+    ///     retail names, so only the shape finds it) names its maps from it: the hub "Frost Town", map k "Ice Cave k",
+    ///     map 36's empty entry falling back to "Dungeon 36", map 37 "Last Hall"; the layout says where the names come
+    ///     from. Control: the placeholder-only install of <see cref="Dawnstar_ReadsTheLump_AndNumbersItsMaps" />.
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_NamesItsMapsFromTheClassLiteral()
+    {
+        using var install = TravelsWorldTestData.DawnstarJar(NamedClasses());
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+
+        var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("Frost Town", Entry(catalog, MapId(1)).Label);
+        for (var id = 2; id <= 35; id++)
+        {
+            Assert.Equal("Ice Cave " + id.ToString(CultureInfo.InvariantCulture), Entry(catalog, MapId(id)).Label);
+        }
+
+        Assert.Equal("Dungeon 36", Entry(catalog, MapId(36)).Label);
+        Assert.Equal("Last Hall", Entry(catalog, MapId(37)).Label);
+        Assert.Equal(
+            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, names from zz.class " +
+            "(compiled into the MIDlet), floor plans and people generated from the game's rules (no monsters or " +
+            "chests: an object table is missing or does not read)", Entry(catalog, Layout).Detail);
+        Assert.EndsWith(", DGEO 0x44080001", Entry(catalog, MapId(2)).Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>The named JAR and the directory it was unpacked into list the same catalog, and it is named.</summary>
+    [Fact]
+    public async Task Dawnstar_NamedJarAndDirectory_GiveTheSameCatalog()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var jar = TravelsWorldTestData.DawnstarJar(NamedClasses());
+        using var directory = TravelsWorldTestData.DawnstarDirectory(NamedClasses());
+        await using var fromJar = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, jar.Root);
+        await using var fromDirectory = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, directory.Root);
+
+        var catalog = await fromJar.LoadCatalogAsync(token);
+
+        Assert.Equal("Frost Town", Entry(catalog, MapId(1)).Label);
+        Assert.Equal(Summary(catalog), Summary(await fromDirectory.LoadCatalogAsync(token)));
+    }
+
+    /// <summary>
+    ///     Two classes hold a stored list of 37 names (<c>yy.class</c> and <c>zz.class</c>): neither is taken, the maps
+    ///     keep their numbers, and the layout says why.
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_TwoLists_NumberTheMapsAndSayWhy()
+    {
+        var classes = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["yy.class"] = TravelsWorldTestData.NameClass("yy", "p"),
+            ["zz.class"] = TravelsWorldTestData.NameClass()
+        };
+        using var install = TravelsWorldTestData.DawnstarJar(classes);
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+
+        var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("Dungeon 1 (hub)", Entry(catalog, MapId(1)).Label);
+        Assert.Equal(
+            Enumerable.Range(2, 36).Select(static id => "Dungeon " + id.ToString(CultureInfo.InvariantCulture)),
+            catalog.Entries.Skip(2).Select(static entry => entry.Label));
+        Assert.Equal(
+            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no map names read " +
+            "(2 lists of 37 names are held by the MIDlet's classes, in yy.class and zz.class, so none was taken), " +
+            "floor plans and people generated from the game's rules (no monsters or chests: an object table is " +
+            "missing or does not read)", Entry(catalog, Layout).Detail);
+    }
+
+    /// <summary>
+    ///     The named records are the labels: over a directory of <c>geomin.dat</c> and <c>zz.class</c>, Dawnstar's
+    ///     record source names its DGEO records from the class (field <c>Name</c>, <c>NameSource</c> the class file, no
+    ///     <c>NameLine1</c>; map 36's empty entry gives no full name), and every record's full name, or "Dungeon N", is
+    ///     the named JAR's label.
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_NamedRecords_AreTheLabels()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var tables = TravelsWorldTestData.WriteDirectory(new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["geomin.dat"] = TravelsWorldTestData.Geomin(TravelsWorldTestData.TwoArmRows()),
+            ["zz.class"] = TravelsWorldTestData.NameClass()
+        });
+        var records = new RecordCollection();
+        using (var files = new LooseFileSystem(tables.Root))
+        {
+            DawnstarRecordSource.Populate(files, records, token);
+        }
+
+        var dungeons = records.GenericRecords.Where(static candidate =>
+            candidate.RecordType == DawnstarRecordSource.DungeonRecordType).ToList();
+        Assert.Equal(37, dungeons.Count);
+        var second = Assert.Single(dungeons, static candidate => candidate.FormId == 0x4408_0001u);
+        Assert.Equal("DUNGEON02_Ice_Cave_2", second.EditorId);
+        Assert.Equal("Ice Cave 2", second.FullName);
+        Assert.Equal("Ice Cave 2", second.Fields["Name"]);
+        Assert.Equal("zz.class", second.Fields["NameSource"]);
+        Assert.DoesNotContain("NameLine1", second.Fields.Keys, StringComparer.Ordinal);
+        var unnamed = Assert.Single(dungeons, static candidate => candidate.FormId == 0x4408_0023u);
+        Assert.Equal("DUNGEON36", unnamed.EditorId);
+        Assert.Null(unnamed.FullName);
+        Assert.Equal(string.Empty, unnamed.Fields["Name"]);
+
+        using var install = TravelsWorldTestData.DawnstarJar(NamedClasses());
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+        var catalog = await source.LoadCatalogAsync(token);
+        for (var id = 1; id <= 37; id++)
+        {
+            var formId = TravelsWorldGame.Dawnstar.DungeonFormId(id);
+            var dungeon = Assert.Single(dungeons, candidate => candidate.FormId == formId);
+            Assert.Equal(dungeon.FullName ?? "Dungeon " + id.ToString(CultureInfo.InvariantCulture),
+                Entry(catalog, MapId(id)).Label);
+        }
+    }
+
+    /// <summary>
+    ///     A map name is shown exactly as stored (DAWN-NAMES review S3): a class list whose hub entry is " Frost  Town " (a
+    ///     leading, a doubled inner and a trailing space; then "Ice Cave 2" to "Ice Cave 37") gives the hub that label in
+    ///     the catalog and that full name and <c>Name</c> on its DGEO record (FormID 0x44080000, one below map 2's
+    ///     0x44080001). Control: a Trim or a collapse of the inner spaces on either path gives "Frost Town" or
+    ///     "Frost  Town".
+    /// </summary>
+    [Fact]
+    public async Task Dawnstar_ShowsAMapNameExactlyAsStored()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var classes = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["zz.class"] = TravelsWorldTestData.NameClassOf(SpacedNames)
+        };
+        using var install = TravelsWorldTestData.DawnstarJar(classes);
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+
+        var catalog = await source.LoadCatalogAsync(token);
+
+        Assert.Equal(" Frost  Town ", Entry(catalog, MapId(1)).Label);
+        Assert.Equal("Ice Cave 2", Entry(catalog, MapId(2)).Label);
+
+        using var tables = TravelsWorldTestData.WriteDirectory(new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["geomin.dat"] = TravelsWorldTestData.Geomin(TravelsWorldTestData.TwoArmRows()),
+            ["zz.class"] = TravelsWorldTestData.NameClassOf(SpacedNames)
+        });
+        using var files = new LooseFileSystem(tables.Root);
+        var records = new RecordCollection();
+        DawnstarRecordSource.Populate(files, records, token);
+
+        var hub = Assert.Single(records.GenericRecords, static candidate =>
+            candidate.RecordType == DawnstarRecordSource.DungeonRecordType && candidate.FormId == 0x4408_0000u);
+        Assert.Equal(" Frost  Town ", hub.FullName);
+        Assert.Equal(" Frost  Town ", hub.Fields["Name"]);
+    }
+
+    /// <summary>
+    ///     Stormhold never takes names from a class (DAWN-NAMES review S4): an install without <c>dungnamesin.dat</c> but
+    ///     with <c>zz.class</c>, a stored list of 37 names, keeps its maps numbered and the no-names text as the tree
+    ///     writes them (TravelsWorldCatalogBuilder.cs lines 126 and 225; the whole detail is the text the tree's
+    ///     TravelsWorldSourceTests.cs lines 110 to 112 pin for Dawnstar today). Control: a Stormhold that searched the
+    ///     classes would label the hub "Frost Town" and say "names from zz.class (compiled into the MIDlet)".
+    /// </summary>
+    [Fact]
+    public async Task Stormhold_WithoutItsNameFile_TakesNoNamesFromAClass()
+    {
+        var files = TravelsWorldTestData.StormholdFiles(
+            TravelsWorldTestData.Geomin(TravelsWorldTestData.TwoArmRows()), names: false);
+        files["zz.class"] = TravelsWorldTestData.NameClass();
+        using var install = TravelsWorldTestData.WriteJar(files);
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+
+        var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("Dungeon 1 (hub)", Entry(catalog, MapId(1)).Label);
+        Assert.Equal(
+            Enumerable.Range(2, 36).Select(static id => "Dungeon " + id.ToString(CultureInfo.InvariantCulture)),
+            catalog.Entries.Skip(2).Select(static entry => entry.Label));
+        Assert.Equal(
+            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no names in the " +
+            "data (the game's names are compiled into the MIDlet), floor plans and people generated from the game's " +
+            "rules (no monsters or chests: an object table is missing or does not read)",
+            Entry(catalog, Layout).Detail);
+    }
+
+    /// <summary>
+    ///     Stormhold's <c>dungnamesin.dat</c> names its maps with a class list of 37 names beside it (DAWN-NAMES review
+    ///     S4): the labels and the layout's detail are those <see cref="Catalog_ListsTheLayoutAndEveryMap" /> pins (the
+    ///     tree's TravelsWorldSourceTests.cs lines 55 to 57 and 63 to 67). Control: a class search ahead of the name file
+    ///     would label the hub "Frost Town".
+    /// </summary>
+    [Fact]
+    public async Task Stormhold_WithItsNameFile_IgnoresAClassList()
+    {
+        var files = TravelsWorldTestData.StormholdFiles(
+            TravelsWorldTestData.Geomin(TravelsWorldTestData.TwoArmRows()), names: true);
+        files["zz.class"] = TravelsWorldTestData.NameClass();
+        using var install = TravelsWorldTestData.WriteJar(files);
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+
+        var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("Base Camp", Entry(catalog, MapId(1)).Label);
+        Assert.Equal("Hall 2", Entry(catalog, MapId(2)).Label);
+        Assert.Equal("Dungeon 36", Entry(catalog, MapId(36)).Label);
+        Assert.Equal("Last", Entry(catalog, MapId(37)).Label);
+        Assert.Equal(
+            "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, names from " +
+            "dungnamesin.dat, floor plans and people generated from the game's rules (no monsters or chests: an " +
+            "object table is missing or does not read)", Entry(catalog, Layout).Detail);
     }
 
     /// <summary>
@@ -399,6 +624,12 @@ public sealed class TravelsWorldSourceTests
     {
         Assert.True(catalog.TryGetEntry(id, out var entry), "the catalog lists " + id);
         return entry;
+    }
+
+    /// <summary>The extra file of a named Dawnstar install: <c>zz.class</c> with the 37 test names.</summary>
+    private static Dictionary<string, byte[]> NamedClasses()
+    {
+        return new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["zz.class"] = TravelsWorldTestData.NameClass() };
     }
 
     private static List<(string Id, string Label, string? Detail, string? Reason)> Summary(WorldCatalog catalog)

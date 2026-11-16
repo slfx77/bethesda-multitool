@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
@@ -19,9 +20,11 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     <para>
 ///         Retail (<c>test_dawnstar_176x208_eng.jar</c>): 7 <c>DCLS</c>, 6 <c>DRCE</c>,
 ///         14 <c>DSKL</c>, 101 <c>DITM</c>, 25 <c>DSPL</c>, 42 <c>DMON</c>, 5 <c>DSET</c>,
-///         43 <c>DDRP</c>, 37 <c>DGEO</c>, 35 <c>DHLP</c> and 167 <c>DNPC</c>. The 37 dungeons are
-///         nameless: Dawnstar ships no <c>dungnamesin.dat</c> and its dungeon names are believed to
-///         live in code, so <c>DGEO</c> carries the graph alone. Its <c>charin.dat</c> differs from
+///         43 <c>DDRP</c>, 37 <c>DGEO</c>, 35 <c>DHLP</c> and 167 <c>DNPC</c>. Dawnstar ships no
+///         <c>dungnamesin.dat</c>: its 37 dungeon names are the one 37-entry string list a class
+///         initializer stores (<c>i.class</c>), read from the class file as data, so each <c>DGEO</c>
+///         carries its name as <c>Name</c> with <c>NameSource</c> the class file. Its <c>charin.dat</c>
+///         differs from
 ///         Stormhold's in exactly two governing-attribute bytes, and its <c>spellsin.dat</c>,
 ///         <c>droppeditemsin.dat</c> and <c>geomin.dat</c> are byte-identical to Stormhold's — so a
 ///         cross-game diff that reports a difference in those three is a pipeline bug, not content.
@@ -40,6 +43,9 @@ internal static class DawnstarRecordSource
 
     /// <summary>The lump holding every table but <c>npcstrings.dat</c>.</summary>
     public const string TableLumpName = "datfiles.lmp";
+
+    /// <summary>Dawnstar's map names are a class file's string list.</summary>
+    public const TravelsMapNameSource MapNameSource = TravelsMapNameSource.ClassLiteral;
 
     /// <summary>Signature for a <c>charin.dat</c> class row.</summary>
     public const string ClassRecordType = SignaturePrefix + TravelsRecordSynthesizer.ClassCode;
@@ -83,6 +89,6 @@ internal static class DawnstarRecordSource
         cancellationToken.ThrowIfCancellationRequested();
 
         TravelsRecordSynthesizer.Populate(
-            install, records, SignaturePrefix, FirstDomain, TableLumpName, cancellationToken);
+            install, records, SignaturePrefix, FirstDomain, TableLumpName, MapNameSource, cancellationToken);
     }
 }
