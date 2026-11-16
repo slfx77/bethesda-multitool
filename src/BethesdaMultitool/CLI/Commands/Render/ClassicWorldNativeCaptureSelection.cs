@@ -327,6 +327,7 @@ internal static class ClassicWorldNativeCaptureSelection
             WaterPlanes = document.WaterPlanes,
             ChunkSource = document.ChunkSource,
             StartPose = pose,
+            VerticalFieldOfViewRadians = document.VerticalFieldOfViewRadians,
             Collision = document.Collision,
             GroundCollision = document.GroundCollision,
             Content = document.Content,
