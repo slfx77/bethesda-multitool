@@ -27,8 +27,13 @@ another reference file (the table in CLAUDE.md lists them).
 #     80/80 links reciprocal) placed by the engine's edge rule (javap: N = y < 0 = column 0; the 19 x 19 hub centered on
 #     a 35-cell edge, +8; codes 1..4 carve 1 x 5 passages from cell 17). ⚠ Interiors are GENERATED (java.util.Random,
 #     id x 5,000 Stormhold / x 8,000 Dawnstar): no file holds a cell. The layout draws each map's floor plan from a
-#     port of the wall generator (section "Stormhold and Dawnstar: generated interiors"). Dawnstar's names live in
-#     i.class, not data.
+#     port of the wall generator (section "Stormhold and Dawnstar: generated interiors"). Dawnstar's 37 map names
+#     are the one 37-entry String[] list a class initializer stores in a static String[] field of its own class
+#     (i.class on retail), read from the class file as data (TravelsMapNameLiteral, 44190d36f, nothing runs): entry k
+#     names map id k + 1, found by shape, never by class or field name; "exactly one" is counted among the class
+#     files that read (on retail all 13 read); none or several leave the maps numbered and the layout's detail says
+#     why. ⚠ The count before anewarray is the instruction before it in a LINEAR decode: reading the byte before the
+#     opcode misreads bipush 6..8 as iconst_3..5.
 ```
 
 ## Notes that followed `classic map` in the command list
