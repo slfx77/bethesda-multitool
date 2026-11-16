@@ -27,7 +27,7 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <remarks>
 /// The transferred semantic source, CPU builders, textures and graphics remain owned through retirement.
 /// After capture admission, a failed retirement retains the whole graph on its creating thread.
-/// Before admission, the finally block attempts cleanup without retaining a failed source disposal.
+/// Before admission, failed source cleanup remains rooted by its preallocated source lease for a creating-thread retry.
 /// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting, unless --hour
 /// selects the viewer's Fallout 3 / New Vegas / Fallout 4 atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
 /// Water uses the viewer's orthographic export path; contextual weather and perspective refraction remain separate.
@@ -63,7 +63,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private bool _gpuRetired;
 
     /// <summary>Takes source ownership before validation, native allocation or cancellation can fail.</summary>
-    private WorldTerrainNativeCapture12(IDisposable? sourceLifetime) => _sourceLifetime = sourceLifetime;
+    private WorldTerrainNativeCapture12(WorldTerrainCaptureSourceLease? sourceLifetime) => _sourceLifetime = sourceLifetime;
 
     /// <summary>Returns detached pixels only after exact selected coverage, texture residency and native retirement succeed.</summary>
     /// <param name="cells">Selected square plus its one-cell context halo; halo geometry is never admitted.</param>
@@ -76,7 +76,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="y">Requested south grid coordinate.</param>
     /// <param name="cellCount">Requested square side, 1–32 cells.</param>
     /// <param name="imageSpace">Optional display-grade selection; neutral remains the command default.</param>
-    /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission; the caller must not dispose it afterward.</param>
+    /// <param name="sourceLifetime">Preallocated source lease; ownership transfers at entry, including failed admission.</param>
     /// <param name="token">Command cancellation, observed throughout the bounded preparation and streaming loop.</param>
     /// <param name="references">Optional selected placed-object and actor sources; null preserves terrain-only capture.</param>
     /// <param name="water">Optional bounded CELL water; null preserves existing dry captures.</param>
@@ -84,7 +84,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     internal static WorldTerrainCaptureResult Capture(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
         AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
-        IDisposable? sourceLifetime, CancellationToken token, WorldReferenceCaptureContext? references = null,
+        WorldTerrainCaptureSourceLease? sourceLifetime, CancellationToken token, WorldReferenceCaptureContext? references = null,
         WorldWaterCaptureContext? water = null, WorldAtmosphereCaptureContext? atmosphere = null)
     {
         var owner = new WorldTerrainNativeCapture12(sourceLifetime);
@@ -92,6 +92,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         Exception? failure = null;
         try
         {
+            WorldTerrainCaptureSourceLease.RetryPendingOnCurrentThread();
             lock (CaptureGate)
             {
                 token.ThrowIfCancellationRequested();
@@ -363,7 +364,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="y">Requested south grid coordinate.</param>
     /// <param name="cellCount">Requested square side, 1 to 32 cells.</param>
     /// <param name="imageSpace">Display-grade selection, resolved at the camera's target.</param>
-    /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission.</param>
+    /// <param name="sourceLifetime">Preallocated source lease; ownership transfers at entry, including failed admission.</param>
     /// <param name="btdPath">The world's loose terrain file (TerrainClipmapCaptureSources).</param>
     /// <param name="lodSettings">The world's <c>.lod</c> grid.</param>
     /// <param name="level0Width">The level-0 width asked for (GroundDetail.Level0Width of the resolved values).</param>
@@ -371,11 +372,11 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="token">Command cancellation, observed throughout preparation and the frame loop.</param>
     /// <returns>The pixels with the grids' figures (<see cref="WorldTerrainCaptureResult.Grids" />).</returns>
     [SuppressMessage("Reliability", "CA2000",
-        Justification = "The finally block always calls Dispose; after capture admission, _retained keeps failed retirement reachable.")]
+        Justification = "The finally block calls Dispose; the source lease retains failed source cleanup and _retained preserves the admitted native graph.")]
     internal static WorldTerrainCaptureResult CaptureGrids(Dictionary<(int X, int Y), CellRecord> cells,
         BethesdaGame game, IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
         IReadOnlyDictionary<uint, TextureSetRecord> textureSets, AssetSourcePlan texturePlan, int imageSize, int x,
-        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, IDisposable? sourceLifetime,
+        int y, int cellCount, WorldTerrainImageSpaceContext imageSpace, WorldTerrainCaptureSourceLease? sourceLifetime,
         string btdPath, ObjectLodSettings lodSettings, int level0Width, float renderDistanceUnits,
         CancellationToken token)
     {
@@ -384,6 +385,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         Exception? failure = null;
         try
         {
+            WorldTerrainCaptureSourceLease.RetryPendingOnCurrentThread();
             lock (CaptureGate)
             {
                 token.ThrowIfCancellationRequested();

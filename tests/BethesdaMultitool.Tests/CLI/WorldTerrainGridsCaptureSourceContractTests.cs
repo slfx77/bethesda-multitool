@@ -120,6 +120,33 @@ public sealed class WorldTerrainGridsCaptureSourceContractTests
             "captured &= _references is null || readyFrames >= 3;");
     }
 
+    /// <summary>Both Windows-only entry points retain failed source releases before attempting capture admission.</summary>
+    [Fact]
+    public void FailedAdmissionKeepsItsPreallocatedSourceRetryPath()
+    {
+        foreach (var signature in new[]
+                 {
+                     "internal static WorldTerrainCaptureResult Capture(",
+                     "internal static WorldTerrainCaptureResult CaptureGrids("
+                 })
+        {
+            var entry = SourceContract.Extract(Capture, signature, "using var deadline =");
+            SourceContract.AssertOrderIgnoringWhitespace(entry,
+                "var owner = new WorldTerrainNativeCapture12(sourceLifetime);",
+                "try", "WorldTerrainCaptureSourceLease.RetryPendingOnCurrentThread();",
+                "lock (CaptureGate)", "token.ThrowIfCancellationRequested();",
+                "if (_retained is { } previous)", "previous.Dispose();", "_retained = owner;");
+        }
+
+        foreach (var source in new[] { "loaded", "owned" })
+        {
+            SourceContract.AssertOrderIgnoringWhitespace(Command,
+                $"var transferredSource = {source} is null ? null : new WorldTerrainCaptureSourceLease({source});",
+                $"{source} = null;",
+                "var captured = WorldTerrainNativeCapture12.");
+        }
+    }
+
     /// <summary>
     ///     The command branches to the grids before its orthographic resolve, refuses another game there with exit 2,
     ///     resolves once for a perspective view, fails when the grids' inputs are absent, and prints the receipt with
