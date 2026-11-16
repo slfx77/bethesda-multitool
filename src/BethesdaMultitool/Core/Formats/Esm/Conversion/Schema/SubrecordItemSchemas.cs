@@ -446,8 +446,13 @@ internal static class SubrecordItemSchemas
             Description = "Projectile Data"
         };
 
-        // DATA - PROJ (68 bytes, Fallout 3 — lacks SoundCountdown, SoundDisable,
-        // DefaultWeaponSource, BouncyMult fields added in New Vegas)
+        // DATA - PROJ (68 bytes): the 84-byte layout above without Rotation X/Y/Z and Bouncy Mult. Every Fallout 3
+        // projectile stores it, and so do some New Vegas PC records. Measured 2026-11-16 on the build masters: on the
+        // Fallout 3 Xbox 360 master +56, +60 and +64 (Sound - Countdown, Sound - Disable, Default Weapon Source) are
+        // little-endian on 4, 3 and 6 of 4, 3 and 6 nonzero words and big-endian on none, each naming a SOUN, SOUN
+        // or WEAP of the master; each New Vegas PC 68-byte record equals the first 68 bytes of its Xbox 360 84-byte
+        // twin (19 of 19 on the 2010 master, 17 of 17 on the 2022 one). Before then this entry read Rotation X/Y/Z
+        // floats at +56..+67, a layout no master holds.
         schemas[new SubrecordSchemaRegistry.SchemaKey("DATA", "PROJ", 68)] = new SubrecordSchema(
             F.UInt32("FlagsAndType"),
             F.Float("Gravity"),
@@ -463,11 +468,11 @@ internal static class SubrecordItemSchemas
             F.Float("MuzzleFlashDuration"),
             F.Float("FadeDuration"),
             F.Float("ImpactForce"),
-            F.Float("RotationX"),
-            F.Float("RotationY"),
-            F.Float("RotationZ"))
+            F.FormIdLittleEndian("SoundCountdown"),
+            F.FormIdLittleEndian("SoundDisable"),
+            F.FormIdLittleEndian("DefaultWeaponSource"))
         {
-            Description = "Projectile Data (Fallout 3)"
+            Description = "Projectile Data (68 bytes, no rotation)"
         };
 
         // NAM2 - Model Info in PROJ
