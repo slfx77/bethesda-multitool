@@ -317,7 +317,14 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   scene states it (Shared's default is 60). The start eye stands 25 units inside the start cell's back edge (the walk
   body's 24 plus one) and looks down by atan((78 - horizon) / 288) (Stormhold 8.3 degrees, Dawnstar 7.8), so a level
   ray meets the frame on the horizon row (a tilt keystones the frame where a lens shift would not). After the start
-  the camera is free: walking stays level. A wide window shows more to the sides than the game's 176 columns.
+  the camera is free: walking stays level. Each scene also states the game's view shape, 176 / 156 (`079aea7e1`,
+  `TravelsSceneCamera.PreferredAspectRatio`): Explore > Maps frames the 3D picture in it by default, black bars at the
+  sides (above and below in a narrower view), and the switch "Game's frame" under the View choice of the side panel's
+  Settings (shown while 3D is chosen) fills the view instead, for the app's run; `render classic-world` frames the
+  same way unless `--fill-view` (its receipt's `request.aspectRatio` is the framed rectangle's, 1218 / 1080 at the
+  default 1920 x 1080, and `request.preferredAspectRatio` the scene's 176 / 156, or null). A scene of any other game
+  states no shape and fills the view. The frame is the game's shape; the picture inside it is derived. Unframed, a
+  wide window shows more to the sides than the game's 176 columns. Nobody has looked at the frame in the app window.
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
   games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
   one. The camera walks freely (the game steps a cell and turns a quarter); rock and people block. In a dungeon's
