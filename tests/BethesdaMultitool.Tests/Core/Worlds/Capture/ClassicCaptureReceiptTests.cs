@@ -5,7 +5,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 
 /// <summary>
-///     Reads synthetic receipts in the v2 layout (and the v1 layout before palette light programs): the identity a
+///     Reads synthetic receipts in the v3 layout (and the v1/v2 layouts before required framing): the identity a
 ///     comparison needs, the facts that must match (inputs relative to the install root, every budget, the display settings
 ///     as a set, the request, the adapter, the palette light revision and environments), the context that only explains,
 ///     the viewer defaults for receipts written before the display settings existed, and the refusals.
@@ -47,6 +47,9 @@ public sealed class ClassicCaptureReceiptTests
         Assert.Equal(ClassicCaptureReceipt.None, facts[ClassicCaptureReceipt.HiddenLayerSetsPath]);
         Assert.Equal("32", facts["request.width"]);
         Assert.Equal("true", facts["request.ignoreOutputAlpha"]);
+        Assert.Equal(ClassicCaptureReceipt.FillPolicy, facts[ClassicCaptureReceipt.FramingPolicyPath]);
+        Assert.Equal("null", facts[ClassicCaptureReceipt.PreferredAspectRatioPath]);
+        Assert.Equal("2", facts[ClassicCaptureReceipt.AspectRatioPath]);
         Assert.Equal(ClassicCaptureReceipt.None, facts[ClassicCaptureReceipt.ExplicitPosePath]);
         Assert.Equal("Synthetic Adapter", facts[ClassicCaptureReceipt.AdapterPath]);
     }
@@ -129,7 +132,8 @@ public sealed class ClassicCaptureReceiptTests
         string[] excluded =
         [
             "elapsedMilliseconds", "output", "inputs", "request.budgets", "adapter.name", "entry.id", "schema",
-            "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath
+            "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath, ClassicCaptureReceipt.FramingPolicyPath,
+            ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath
         ];
         Assert.DoesNotContain(context.Keys, key => Array.Exists(excluded, prefix =>
             key == prefix || key.StartsWith(prefix + ".", StringComparison.Ordinal) ||
@@ -139,7 +143,8 @@ public sealed class ClassicCaptureReceiptTests
     [Theory]
     [InlineData("[]", "not a JSON object")]
     [InlineData("{", "not JSON")]
-    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v3\"}", "v3")]
+    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v4\"}", "v4")]
+    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v3\"}", "'profile'")]
     [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v2\"}", "'profile'")]
     [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v1\"}", "'profile'")]
     public void MalformedReceiptsAreRefused(string json, string message)
@@ -184,12 +189,15 @@ public sealed class ClassicCaptureReceiptTests
     ///     programmed material count and the camera-member flag are context. ⛔ Near miss: an environment of other content
     ///     (one digest character) is a different fact.
     /// </summary>
-    [Fact]
-    public void ProgrammedReceiptsReadTheRevisionAndEveryEnvironment()
+    [Theory]
+    [InlineData(ClassicCaptureReceipt.SchemaV2)]
+    [InlineData(ClassicCaptureReceipt.Schema)]
+    public void ProgrammedReceiptsReadTheRevisionAndEveryEnvironment(string schema)
     {
         var digest = new string('d', 64);
         var builder = new ClassicCaptureReceiptBuilder
         {
+            Schema = schema,
             ProgrammedMaterials = 2,
             Environments = [("bmt.redguard.scape/0123456789abcdef", digest, "default")]
         };
@@ -214,14 +222,124 @@ public sealed class ClassicCaptureReceiptTests
         Assert.NotEqual(facts[ClassicCaptureReceipt.EnvironmentsPath], other[ClassicCaptureReceipt.EnvironmentsPath]);
     }
 
-    /// <summary>A v2 receipt without its palette light object is malformed and names the member.</summary>
-    [Fact]
-    public void AV2ReceiptWithoutThePaletteLightObjectIsRefused()
+    /// <summary>Every palette-light schema requires its light object independently of the framing version.</summary>
+    [Theory]
+    [InlineData(ClassicCaptureReceipt.SchemaV2)]
+    [InlineData(ClassicCaptureReceipt.Schema)]
+    public void AReceiptWithoutTheRequiredPaletteLightObjectIsRefused(string schema)
     {
-        var bytes = new ClassicCaptureReceiptBuilder { ProgrammedMaterials = null }.Build();
+        var bytes = new ClassicCaptureReceiptBuilder { Schema = schema, ProgrammedMaterials = null }.Build();
 
         var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(bytes));
         Assert.Contains("'paletteLight'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Old omitted or null source aspects mean full-target framing, not the viewer's newer default.</summary>
+    [Theory]
+    [InlineData(ClassicCaptureReceipt.SchemaV1, false)]
+    [InlineData(ClassicCaptureReceipt.SchemaV1, true)]
+    [InlineData(ClassicCaptureReceipt.SchemaV2, false)]
+    [InlineData(ClassicCaptureReceipt.SchemaV2, true)]
+    public void LegacyFullTargetReceiptsKeepTheirRequestFacts(string schema, bool recordNullAspect)
+    {
+        var legacy = Facts(new ClassicCaptureReceiptBuilder
+        {
+            Schema = schema,
+            ProgrammedMaterials = schema == ClassicCaptureReceipt.SchemaV1 ? null : 0,
+            RecordPreferredAspectRatio = recordNullAspect
+        });
+        Assert.Equal(Facts(new ClassicCaptureReceiptBuilder()), legacy);
+    }
+
+    /// <summary>The first FRAME receipts already record the source aspect even though their schema predates the policy.</summary>
+    [Fact]
+    public void TransitionalFramedReceiptKeepsItsRequestFacts()
+    {
+        var legacy = Facts(new ClassicCaptureReceiptBuilder
+        {
+            Schema = ClassicCaptureReceipt.SchemaV2,
+            PreferredAspectRatio = 176d / 156,
+            AspectRatio = 18f / 16
+        });
+        var current = Facts(new ClassicCaptureReceiptBuilder
+        {
+            PreferredAspectRatio = 176d / 156,
+            AspectRatio = 18f / 16
+        });
+        Assert.Equal(current, legacy);
+        Assert.Equal(ClassicCaptureReceipt.SourceAspectPolicy, legacy[ClassicCaptureReceipt.FramingPolicyPath]);
+    }
+
+    /// <summary>Equivalent JSON number spellings retain the actual float/double identities, without text-only refusals.</summary>
+    [Fact]
+    public void FramingFactsNormalizeNumbersAndNeverRemainContext()
+    {
+        var bytes = new ClassicCaptureReceiptBuilder { PreferredAspectRatio = 2 }.Build();
+        var text = Encoding.UTF8.GetString(bytes)
+            .Replace("\"aspectRatio\": 2", "\"aspectRatio\": 2.000", StringComparison.Ordinal)
+            .Replace("\"preferredAspectRatio\": 2", "\"preferredAspectRatio\": 2e0", StringComparison.Ordinal);
+        var original = ClassicCaptureReceipt.Parse(bytes);
+        var equivalent = ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text));
+        Assert.Equal(original.Facts, equivalent.Facts);
+        string[] paths = [ClassicCaptureReceipt.FramingPolicyPath, ClassicCaptureReceipt.PreferredAspectRatioPath,
+            ClassicCaptureReceipt.AspectRatioPath];
+        Assert.All(equivalent.Facts.Where(fact => paths.Contains(fact.Path)),
+            static fact => Assert.Equal(ClassicCaptureFactKind.Request, fact.Kind));
+        Assert.DoesNotContain(equivalent.Context, leaf => paths.Contains(leaf.Key));
+    }
+
+    /// <summary>A valid source aspect written as an integer beyond Int64 keeps the same double identity during replay.</summary>
+    [Fact]
+    public void LargeIntegerSourceAspectKeepsItsNumericIdentity()
+    {
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder { PreferredAspectRatio = 2 }.Build())
+            .Replace("\"preferredAspectRatio\": 2", "\"preferredAspectRatio\": 10000000000000000000", StringComparison.Ordinal);
+        var integer = ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text));
+        var floating = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder { PreferredAspectRatio = 1e19 }.Build());
+        Assert.Equal(floating.Facts, integer.Facts);
+    }
+
+    /// <summary>Neither a missing v3 choice nor a contradictory choice can inherit a later viewer default.</summary>
+    [Theory]
+    [InlineData("\"framingPolicy\": \"fill\",", "", "request.framingPolicy")]
+    [InlineData("\"preferredAspectRatio\": null,", "", "request.preferredAspectRatio")]
+    [InlineData("\"framingPolicy\": \"fill\"", "\"framingPolicy\": \"source-aspect\"", "request.framingPolicy")]
+    [InlineData("\"framingPolicy\": \"fill\"", "\"framingPolicy\": \"future-policy\"", "request.framingPolicy")]
+    [InlineData("\"framingPolicy\": \"fill\"", "\"framingPolicy\": null", "request.framingPolicy")]
+    [InlineData("\"preferredAspectRatio\": null", "\"preferredAspectRatio\": 2", "request.framingPolicy")]
+    public void MissingOrContradictoryFramingIsRefused(string before, string after, string path)
+    {
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder().Build());
+        Assert.Contains(before, text, StringComparison.Ordinal);
+        text = text.Replace(before, after, StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text)));
+        Assert.Contains("'" + path + "'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Strict numeric admission rejects strings, nonnumbers, overflow and values that cannot represent an aspect.</summary>
+    [Theory]
+    [InlineData("preferredAspectRatio", "null", "0")]
+    [InlineData("preferredAspectRatio", "null", "-1")]
+    [InlineData("preferredAspectRatio", "null", "\"1\"")]
+    [InlineData("preferredAspectRatio", "null", "true")]
+    [InlineData("preferredAspectRatio", "null", "[]")]
+    [InlineData("preferredAspectRatio", "null", "1e9999")]
+    [InlineData("preferredAspectRatio", "null", "1e-4000")]
+    [InlineData("aspectRatio", "2", "0")]
+    [InlineData("aspectRatio", "2", "-1")]
+    [InlineData("aspectRatio", "2", "\"1\"")]
+    [InlineData("aspectRatio", "2", "null")]
+    [InlineData("aspectRatio", "2", "[]")]
+    [InlineData("aspectRatio", "2", "1e9999")]
+    [InlineData("aspectRatio", "2", "1e-4000")]
+    public void MalformedAspectsAreRefused(string member, string before, string after)
+    {
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder().Build());
+        var original = "\"" + member + "\": " + before;
+        Assert.Contains(original, text, StringComparison.Ordinal);
+        text = text.Replace(original, "\"" + member + "\": " + after, StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text)));
+        Assert.Contains("'request." + member + "'", error.Message, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, string> Facts(ClassicCaptureReceiptBuilder builder)

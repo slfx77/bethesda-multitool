@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Worlds.Capture;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
+using Slfx77.Multitool.Core.Presentation;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -112,6 +113,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         ExpectInstall(checks, profile, installRoot);
         ExpectCatalog(checks, catalog, entry);
         ExpectDocument(checks, presentation.Document);
+        ExpectRequestFraming(checks, presentation.Document);
         ExpectComposition(checks, composition);
         ExpectComposed(checks, composition.Map.Document);
         ExpectPaletteLight(checks, composition.Map.Document, source.PaletteLights,
@@ -181,6 +183,26 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         checks.ExpectVector("document.bounds.maximum", document.Bounds.Maximum);
         checks.ExpectVector("document.bounds.center", document.Bounds.Center);
         checks.ExpectDouble("document.bounds.radius", document.Bounds.Radius);
+    }
+
+    /// <summary>Checks the actual request against the source document and Shared's integer fitted viewport.</summary>
+    /// <param name="checks">The native writer's receipt assertions.</param>
+    /// <param name="document">The same entry's source-declared default framing.</param>
+    private static void ExpectRequestFraming(ClassicCaptureReceiptChecks checks, WorldSceneDocument document)
+    {
+        var preferred = document.PreferredAspectRatio;
+        var framing = SceneViewportFraming.Resolve(640, 360, preferred);
+        checks.ExpectString(ClassicCaptureReceipt.FramingPolicyPath,
+            preferred.HasValue ? ClassicCaptureReceipt.SourceAspectPolicy : ClassicCaptureReceipt.FillPolicy);
+        if (preferred is { } aspect)
+        {
+            checks.ExpectDouble(ClassicCaptureReceipt.PreferredAspectRatioPath, aspect);
+        }
+        else
+        {
+            checks.ExpectString(ClassicCaptureReceipt.PreferredAspectRatioPath, null);
+        }
+        checks.ExpectSingle(ClassicCaptureReceipt.AspectRatioPath, framing.AspectRatio);
     }
 
     private static void ExpectComposition(ClassicCaptureReceiptChecks checks, ExploreComposition composition)

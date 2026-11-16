@@ -115,6 +115,60 @@ public sealed class ClassicCaptureComparerTests
         Assert.Equal(field, Assert.Single(comparison.Refusals).Field);
     }
 
+    /// <summary>Even a preferred aspect equal to the target retains a different replay policy, despite identical pixels.</summary>
+    [Fact]
+    public void DifferingFramingRefusesEvenIdenticalPixels()
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var comparison = Compare(image, image, candidate => candidate.PreferredAspectRatio = 2);
+        Assert.Equal(ClassicCaptureVerdict.Refused, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        Assert.Equal(new[] { ClassicCaptureReceipt.FramingPolicyPath, ClassicCaptureReceipt.PreferredAspectRatioPath },
+            comparison.Refusals.Select(static refusal => refusal.Field));
+        Assert.All(comparison.Refusals, static refusal => Assert.Equal("request", refusal.Category));
+        Assert.Equal(0, comparison.ContextDifferenceCount);
+    }
+
+    /// <summary>The actual camera aspect and the preferred source aspect are independent strict comparison facts.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DifferingAspectRefusesEvenIdenticalPixels(bool changePreferred)
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height,
+            candidate => candidate.PreferredAspectRatio = 2);
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height, builder =>
+        {
+            builder.PreferredAspectRatio = changePreferred ? 1.5 : 2;
+            builder.AspectRatio = changePreferred ? 2 : 1.5f;
+        });
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+        Assert.Equal(ClassicCaptureVerdict.Refused, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        Assert.Equal(changePreferred ? ClassicCaptureReceipt.PreferredAspectRatioPath : ClassicCaptureReceipt.AspectRatioPath,
+            Assert.Single(comparison.Refusals).Field);
+    }
+
+    /// <summary>A historical full-target baseline still compares with an explicit fill capture without reacceptance.</summary>
+    [Theory]
+    [InlineData(ClassicCaptureReceipt.SchemaV1)]
+    [InlineData(ClassicCaptureReceipt.SchemaV2)]
+    public void LegacyFillBaselineComparesWithCurrentFill(string schema)
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height, builder =>
+        {
+            builder.Schema = schema;
+            builder.ProgrammedMaterials = schema == ClassicCaptureReceipt.SchemaV1 ? null : 0;
+        });
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height);
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+        Assert.Equal(ClassicCaptureVerdict.Pass, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        Assert.Empty(comparison.Refusals);
+    }
+
     /// <summary>An install moved to another directory is the same input set: only the context reports the new root.</summary>
     [Fact]
     public void AMovedInstallStillCompares()
