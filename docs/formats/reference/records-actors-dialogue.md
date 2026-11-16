@@ -248,3 +248,8 @@ selection tests (default suite); opt-in FalloutArmorAlternateTextureRetailTests 
 errors; the default suite 42,316 tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the Full
 analyzer profile was not run. Nobody has looked at a swapped armor in the app, and no `render npc` or `export npc`
 capture of `cb7c95e9c` was made.
+
+Armor choice and list order (`95be4c767`, tests only): the actor preview gives each biped slot to the first listed armor
+(NpcEquipmentResolver; BMT's rule, the game's is not read). Because the consoles store inventories in another order
+(esm-xbox360.md), 28 Fallout 3 and 90 New Vegas NPCs draw other armor there than on PC (PaladinKodiak 0x000156E6: merc
+outfit on Xbox 360, Lyons' Pride power armor on PC; measured 2026-11-16 by the package's scripts, not by a test).

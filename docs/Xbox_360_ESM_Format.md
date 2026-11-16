@@ -389,6 +389,11 @@ PDB struct `BGSProjectileData` (type 0x867895). Confirms `iFlags` at offset 0 is
 
 **Key insight**: Xbox stores this as one big-endian UInt32. A 4-byte swap produces the correct result. Two independent 2-byte swaps would produce wrong results (flags and type would be transposed).
 
+A 68-byte DATA (every Fallout 3 projectile and some New Vegas PC records) is the same structure's first 68 bytes,
+without the rotation and the bounce multiplier: +56, +60 and +64 are Sound - Countdown, Sound - Disable and Default
+Weapon Source, little-endian on the Xbox 360 like the FormIDs before them (since `95be4c767`;
+formats/reference/esm-xbox360.md).
+
 #### Other PDB-Confirmed Schemas (No Corrections Needed)
 
 | Subrecord | PDB Struct            | Size | Status                                            |

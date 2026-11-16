@@ -9,7 +9,8 @@ another reference file (the table in CLAUDE.md lists them).
 
 ⚑ Since 2026-10-22 the decode-time overlay is GAME-SCOPED (`SubrecordSchemaRegistry.GetFixedLeLayout(game, ...)`,
 which the records view's `SchemaRecordDecoder` asks for every big-endian subrecord): Fallout 3 and New Vegas read
-these registrations (measured against both PC twins: no field they mark reads big-endian), Skyrim reads only
+these registrations (measured against both PC twins: no field they mark reads big-endian, though until `95be4c767`
+the registrations missed three: the 68-byte PROJ DATA tail, below), Skyrim reads only
 `SkyrimFixedLeFields` (ADDN DNAM +2 Flags 89/89, BPTD BPND +68/+72 impact data sets 12/12, WEAP DNAM +12 Flags
 1,377/1,377), every other game none; a record with no game (`BethesdaGame.Unknown`) takes New Vegas's overlay
 (Assumed: every production decoder passes the record's game, and a crash dump is pinned to New Vegas). ⛔ On Skyrim
@@ -27,3 +28,26 @@ base records.
 The New Vegas PS3 master (big-endian too) follows the same rule for the ARMO and ARMA biped lists: the count big-endian,
 every entry field little-endian, and that reading tiles every list, none malformed (measured 2026-11-16;
 FalloutArmorAlternateTextureRetailTests.ArmorListCensus, `cb7c95e9c`).
+
+PROJ DATA of 68 bytes (every Fallout 3 projectile; 19 New Vegas 2010 PC and 17 2022 PC records) is the 84-byte layout
+without Rotation X/Y/Z and Bouncy Mult: +56, +60 and +64 are Sound - Countdown, Sound - Disable and Default Weapon
+Source, little-endian on the Fallout 3 Xbox 360 master like the four FormIDs before them (measured 2026-11-16 on every
+nonzero word of the three). Until `95be4c767` the conversion schema read rotation floats there, on every platform; the
+three fields are now registered little-endian (`SubrecordItemSchemas.cs`, DATA/PROJ/68), so the overlay marks +16, +20,
++36, +40, +56, +60 and +64 for Fallout 3 and New Vegas (ProjectileShortDataSchemaTests; opt-in
+ConsoleListOrderRetailTests reads the links on the Fallout 3 Xbox 360 and Steam masters).
+
+List order. The Xbox 360 and PS3 masters of Fallout 3 and New Vegas store most NPC and creature inventories (CNTO with
+its COED), faction lists (SNAM), spell lists (SPLO), head parts (PNAM), container inventories, ALOC, CDCK CARD, HDPT
+HNAM, LSCR LNAM and REGN RDAT lists in the reverse of the PC masters' order, but not all (New Vegas X360 against the
+2010 PC master: NPC inventories 2,170 reversed, 423 identical, 236 different in content; Fallout 3 X360 against Steam:
+897, 151, 19). Packages, leveled entries, form lists, conditions, effects and script references are never reversed. The
+two PC releases of New Vegas differ the same way on 81 NPC inventories, the little-endian 2011-2-15 prototype equals PC
+1.0, and the PS3 master follows the Xbox 360 order (identical on 2,829 of 2,830 NPC inventories). Measured 2026-11-16 by
+the package's read-only scripts; the NPC inventory and faction counts against PC are pinned by the opt-in
+ConsoleListOrderRetailTests. BMT shows and uses every master's stored order; there is no PC order to restore
+(ActorListStoredOrderTests, ConsoleListOrderRetailTests). Only the actor preview's armor choice depends on it
+(records-actors-dialogue.md). The opt-in class passed 6 of 6; the commit was built and tested by the Bethesda session in
+its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages applied together; build.ps1
+-Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316 tests, 32,588 passed, 0 failed,
+9,728 skipped), not by the integrator; the Full analyzer profile was not run.

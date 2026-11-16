@@ -447,7 +447,7 @@ The game-scoped little-endian overlay and the alternate-texture layout, as measu
 
 Many records differ between Xbox and PC due to genuine content differences, not conversion issues:
 
-- **LSCR LNAM order**: the Xbox master lists a load screen's LNAM (location) subrecords in the opposite order to PC (2 retail records affected; every other LSCR byte-identical after conversion) — an unordered list, genuine content, not a converter bug (measured 2026-09-02 three-way)
+- **LSCR LNAM order**: the console masters list a load screen's LNAM (location) subrecords in the reverse of the PC order on every load screen with two or more (New Vegas Xbox 360 and PS3 6 of 6, Fallout 3 Xbox 360 22 of 22; measured 2026-11-16, where 2026-09-02 had counted 2 records): an unordered list, genuine content, not a converter bug. Not every other LSCR converts byte-identical: 3 New Vegas console records convert with Grid Y and Grid X transposed (the grid pair is one big-endian dword there), an open defect
 - **LVLO padding bytes**: Xbox has `FA 06`, PC has `15 06` - both are valid, semantically equivalent
 - **AIDT unused bytes**: Xbox has zeros, PC has non-zero values - likely PC-only data
 - **Various counts**: Xbox has more/fewer records in some categories (REFR +2369, etc.)
