@@ -6,7 +6,7 @@ using BethesdaMultitool.Core.Worlds.Capture;
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 
 /// <summary>
-///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v2</c>
+///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v3</c>
 ///     (the members of <c>ClassicWorldNativeCapture.WriteReceipt</c>, in its order, with a shortened composition), with
 ///     every value a comparison test may vary; <see cref="ProgrammedMaterials" /> null with <see cref="Schema" /> set to
 ///     <see cref="ClassicCaptureReceipt.SchemaV1" /> writes the earlier layout, which has no palette light object.
@@ -72,6 +72,15 @@ internal sealed class ClassicCaptureReceiptBuilder
 
     /// <summary>The requested height.</summary>
     internal int RequestHeight { get; set; } = 16;
+
+    /// <summary>The preferred source aspect; null fills the target.</summary>
+    internal double? PreferredAspectRatio { get; set; }
+
+    /// <summary>Overrides the actual camera aspect; absent uses the target's full aspect.</summary>
+    internal float? AspectRatio { get; set; }
+
+    /// <summary>Overrides whether to record the preferred aspect; normally v3 or a nonnull aspect records it.</summary>
+    internal bool? RecordPreferredAspectRatio { get; set; }
 
     /// <summary>The published width.</summary>
     internal int OutputWidth { get; set; } = 32;
@@ -265,7 +274,23 @@ internal sealed class ClassicCaptureReceiptBuilder
         writer.WriteStartObject("request");
         writer.WriteNumber("width", RequestWidth);
         writer.WriteNumber("height", RequestHeight);
-        writer.WriteNumber("aspectRatio", RequestWidth / (float)RequestHeight);
+        writer.WriteNumber("aspectRatio", AspectRatio ?? RequestWidth / (float)RequestHeight);
+        if (Schema == ClassicCaptureReceipt.Schema)
+        {
+            writer.WriteString("framingPolicy", PreferredAspectRatio.HasValue
+                ? ClassicCaptureReceipt.SourceAspectPolicy : ClassicCaptureReceipt.FillPolicy);
+        }
+        if (RecordPreferredAspectRatio ?? (Schema == ClassicCaptureReceipt.Schema || PreferredAspectRatio.HasValue))
+        {
+            if (PreferredAspectRatio is { } preferred)
+            {
+                writer.WriteNumber("preferredAspectRatio", preferred);
+            }
+            else
+            {
+                writer.WriteNull("preferredAspectRatio");
+            }
+        }
         writer.WriteBoolean("ignoreOutputAlpha", true);
         writer.WriteNumber("backgroundAlpha", 1);
         writer.WriteBoolean("loopClip", false);

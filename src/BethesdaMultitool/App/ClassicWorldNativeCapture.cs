@@ -80,7 +80,8 @@ namespace BethesdaMultitool;
 ///         <c>paletteLight</c>: the route's program revision, the programmed materials, each environment the composed
 ///         document names with its digest, revision and the state the capture's eye selects, and whether Shared exposes the
 ///         uncorrected camera to routes; programmed materials fetch their indices exactly, whatever the faithful and
-///         distant-filtering settings.
+///         distant-filtering settings. Schema v3 additionally records the effective fill/source-aspect policy and both
+///         request aspects as strict comparison facts, so replay never substitutes a later viewer default.
 ///     </para>
 /// </remarks>
 internal static class ClassicWorldNativeCapture
@@ -95,7 +96,7 @@ internal static class ClassicWorldNativeCapture
     internal static readonly NativeSceneLimits Limits = new(ClassicWorldNativeCaptureOptions.LimitGeometryBytes,
         ClassicWorldNativeCaptureOptions.LimitTextureBytes, ClassicWorldNativeCaptureOptions.LimitDepthBytes);
 
-    private const string Schema = "bmt-classic-world-native-capture-v2";
+    private const string Schema = ClassicCaptureReceipt.Schema;
 
     /// <summary>
     ///     Whether Shared's <c>NativeSceneDrawContext</c> hands a route the uncorrected camera (<c>UncorrectedEye</c>,
@@ -956,10 +957,12 @@ internal static class ClassicWorldNativeCapture
         writer.WriteNumber("aspectRatio", request.AspectRatio);
         if (request.Appearance.PreferredAspectRatio is { } preferred)
         {
+            writer.WriteString("framingPolicy", ClassicCaptureReceipt.SourceAspectPolicy);
             writer.WriteNumber("preferredAspectRatio", preferred);
         }
         else
         {
+            writer.WriteString("framingPolicy", ClassicCaptureReceipt.FillPolicy);
             writer.WriteNull("preferredAspectRatio");
         }
         writer.WriteBoolean("ignoreOutputAlpha", request.IgnoreOutputAlpha);

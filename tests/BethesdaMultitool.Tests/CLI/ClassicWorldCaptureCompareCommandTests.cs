@@ -133,6 +133,25 @@ public sealed class ClassicWorldCaptureCompareCommandTests
         Assert.Equal(ClassicWorldCaptureCompareCommand.PassExitCode, await InvokeAsync(accepted, unlit, null));
     }
 
+    /// <summary>A replay policy mismatch refuses before an identical-pixel result can be accepted as parity.</summary>
+    [Fact]
+    public async Task DifferingFramingRefusesWithExitTwoAndNamesTheRequest()
+    {
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.WriteCapture(directory.Path, AcceptedName, image, Width, Height);
+        var candidate = ClassicCaptureTestData.WriteCapture(directory.Path, CandidateName, image, Width, Height,
+            static receipt => receipt.PreferredAspectRatio = 2);
+        var report = Path.Combine(directory.Path, ReportName);
+        Assert.Equal(ClassicWorldCaptureCompareCommand.RefusedExitCode, await InvokeAsync(accepted, candidate, report));
+        using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(report, TestContext.Current.CancellationToken));
+        Assert.True(document.RootElement.GetProperty("exact").GetBoolean());
+        var refusals = document.RootElement.GetProperty("refusals").EnumerateArray().ToArray();
+        Assert.Contains(refusals, static refusal =>
+            refusal.GetProperty("field").GetString() == ClassicCaptureReceipt.FramingPolicyPath &&
+            refusal.GetProperty("category").GetString() == "request");
+    }
+
     [Fact]
     public async Task AMissingReceiptIsAnErrorWithExitOne()
     {

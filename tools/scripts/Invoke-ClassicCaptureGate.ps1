@@ -7,7 +7,7 @@
 .DESCRIPTION
   Comparison run (-AcceptedDirectory given): every accepted capture there (<name>.png beside <name>.png.capture.json) is
   captured again with the request its receipt records: the same data root (or, when that path is gone, the game's
-  install found the way the tests find it), entry, size, faithful filtering, hidden layer sets, explicit pose, and the
+  install found the way the tests find it), entry, size, framing, faithful filtering, hidden layer sets, explicit pose, and the
   named game when the accepted capture did not detect it. The new capture goes to -OutputDirectory under the same name,
   and `render classic-world-compare` scores it against the accepted one: refused when the two are not comparable (entry,
   inputs by SHA-256, budgets, display settings, request, adapter), when a file does not match its receipt, or when the
@@ -53,7 +53,9 @@
   candidate's palette light summary (the route's program revision, the programmed materials and every environment's
   id, digest and drawn state, from the capture receipt's paletteLight object).
 
-  Receipts: a capture writes bmt-classic-world-native-capture-v2 (palette light Stage A). An accepted set may hold v1
+  Receipts: v3 records explicit fill/source-aspect framing; legacy v1/v2 receipts without a preferred aspect replay
+  with --fill-view, while transitional v2 receipts with a positive preferred aspect retain source framing.
+  An accepted set may hold v1
   receipts: the comparer reads a v1 receipt as drawing no palette light program, so an entry whose world now draws
   programs (Redguard's terrain) refuses with category "lighting" until a new baseline is accepted, and every other
   entry stays comparable.
@@ -77,7 +79,8 @@
 .PARAMETER EntriesPath
   Baseline run only: a JSON file listing the entries to capture instead of the gate entries, each
   { "Name", "Game", "Entry", "DataRoot" (optional: the game's install is found as for the gate entries), "Width",
-  "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game) }. The owner
+  "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game),
+  "FillView" (optional boolean, false by default) }. The owner
   review's refresh runner (tools/owner_review/refresh_evidence.py) passes one entry per call.
 
 .PARAMETER Size
@@ -151,7 +154,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $gateSchema = 'bmt-classic-capture-gate-v3'
-$receiptSchemas = @('bmt-classic-world-native-capture-v2', 'bmt-classic-world-native-capture-v1')
+$receiptSchemas = @('bmt-classic-world-native-capture-v3', 'bmt-classic-world-native-capture-v2', 'bmt-classic-world-native-capture-v1')
 $receiptSuffix = '.png.capture.json'
 
 # Starvation accounting (see .DESCRIPTION): the window length, and the CPU share in cores below which a window whose
@@ -225,6 +228,54 @@ function Format-JsonNumber {
 
   if ($Value -is [double] -or $Value -is [single]) { return $Value.ToString('R', $invariant) }
   return $Value.ToString($invariant)
+}
+
+function Get-ReceiptFillView {
+  # Normalize only acknowledged receipt generations. Absence meant full-surface before framing was recorded.
+  param([Parameter(Mandatory = $true)]$Receipt)
+
+  if ($Receipt -isnot [pscustomobject]) { throw 'A capture receipt must be an object.' }
+  $schemaMember = $Receipt.PSObject.Properties['schema']
+  $schema = $null
+  if ($null -ne $schemaMember) { $schema = $schemaMember.Value }
+  if ($schema -isnot [string] -or $schema -cnotin $receiptSchemas) { throw 'Unknown classic capture receipt schema.' }
+  $requestMember = $Receipt.PSObject.Properties['request']
+  if ($null -eq $requestMember -or $requestMember.Value -isnot [pscustomobject]) { throw 'A capture receipt requires a request object.' }
+  $request = $requestMember.Value
+  $preferredMember = $request.PSObject.Properties['preferredAspectRatio']
+  $policyMember = $request.PSObject.Properties['framingPolicy']
+  $preferred = $null
+  $policy = $null
+  if ($null -ne $preferredMember) { $preferred = $preferredMember.Value }
+  if ($null -ne $policyMember) { $policy = $policyMember.Value }
+  $current = $schema -ceq 'bmt-classic-world-native-capture-v3'
+  if ($current -and ($null -eq $request.PSObject.Properties['preferredAspectRatio'] -or
+      $null -eq $request.PSObject.Properties['aspectRatio'] -or $null -eq $policy)) {
+    throw 'A v3 capture requires framingPolicy, preferredAspectRatio and aspectRatio.'
+  }
+  foreach ($name in @('preferredAspectRatio', 'aspectRatio')) {
+    # Read the member directly: function output would unwrap a malformed one-element JSON array into a scalar.
+    $member = $request.PSObject.Properties[$name]
+    $value = $null
+    if ($null -ne $member) { $value = $member.Value }
+    if ($null -eq $value -and $name -eq 'preferredAspectRatio') { continue }
+    if (($value -isnot [int] -and $value -isnot [long] -and $value -isnot [double] -and $value -isnot [decimal] -and
+        $value -isnot [System.Numerics.BigInteger]) -or
+        -not [double]::IsFinite([double]$value) -or [double]$value -le 0) {
+      throw "request.$name must be a finite positive JSON number."
+    }
+    if ($name -eq 'aspectRatio' -and (-not [float]::IsFinite([float]$value) -or [float]$value -le 0)) {
+      throw 'request.aspectRatio must be a finite positive Single.'
+    }
+  }
+  $fill = $null -eq $preferred
+  if ($null -ne $policyMember) {
+    if ($policy -isnot [string] -or ($policy -cne 'fill' -and $policy -cne 'source-aspect')) {
+      throw 'request.framingPolicy must be fill or source-aspect.'
+    }
+    if (($policy -ceq 'fill') -ne $fill) { throw 'The framing policy contradicts request.preferredAspectRatio.' }
+  }
+  return $fill
 }
 
 function ConvertTo-ProcessArgument {
@@ -518,8 +569,8 @@ function Get-PlanFromAcceptedSet {
   if ($receipts.Count -eq 0) { throw "No *$receiptSuffix receipts in the accepted set $acceptedRoot." }
   foreach ($file in $receipts) {
     $entryName = $file.Name.Substring(0, $file.Name.Length - $receiptSuffix.Length)
-    $receipt = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-    if ((Get-OptionalProperty $receipt 'schema') -notin $receiptSchemas) {
+    $receipt = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -NoEnumerate
+    if ((Get-OptionalProperty $receipt 'schema') -cnotin $receiptSchemas) {
       throw "'$($file.FullName)' is not a $($receiptSchemas -join ' or ') receipt."
     }
 
@@ -558,6 +609,7 @@ function Get-PlanFromAcceptedSet {
       NamedProfile = if ((Get-OptionalProperty $receipt 'installDetected') -eq $false) { $game } else { $null }
       Width = [int]$receipt.request.width
       Height = [int]$receipt.request.height
+      FillView = Get-ReceiptFillView $receipt
       Faithful = (Get-OptionalProperty $composition 'pointSampledTextures') -eq $true
       Hidden = @(Get-OptionalProperty $composition 'hiddenLayerSets' | Where-Object { $_ })
       Pose = if ($null -eq $pose) { $null } else {
@@ -573,6 +625,10 @@ function Get-BaselinePlan {
   if (-not [string]::IsNullOrWhiteSpace($EntriesPath)) {
     foreach ($entry in @(Get-Content -LiteralPath $EntriesPath -Raw | ConvertFrom-Json)) {
       $root = [string](Get-OptionalProperty $entry 'DataRoot')
+      $fillViewMember = $entry.PSObject.Properties['FillView']
+      $fillView = $null
+      if ($null -ne $fillViewMember) { $fillView = $fillViewMember.Value }
+      if ($null -ne $fillView -and $fillView -isnot [bool]) { throw 'An entry FillView must be a boolean.' }
       [pscustomobject]@{
         Name = [string]$entry.Name
         Game = [string]$entry.Game
@@ -582,6 +638,7 @@ function Get-BaselinePlan {
         NamedProfile = Get-OptionalProperty $entry 'Profile'
         Width = if (Get-OptionalProperty $entry 'Width') { [int]$entry.Width } else { $width }
         Height = if (Get-OptionalProperty $entry 'Height') { [int]$entry.Height } else { $height }
+        FillView = $fillView -eq $true
         Faithful = (Get-OptionalProperty $entry 'Faithful') -eq $true
         Hidden = @(Get-OptionalProperty $entry 'Hidden' | Where-Object { $_ })
         Pose = Get-OptionalProperty $entry 'Pose'
@@ -600,6 +657,7 @@ function Get-BaselinePlan {
       NamedProfile = $null
       Width = $width
       Height = $height
+      FillView = $false
       Faithful = $false
       Hidden = @()
       Pose = $null
@@ -634,6 +692,7 @@ function Get-CaptureArguments {
   $arguments.AddRange([string[]]@('render', 'classic-world', $Item.DataRoot, '-e', $Item.Entry, '-o', $Png, '--size',
       "$($Item.Width)x$($Item.Height)"))
   if ($Item.NamedProfile) { $arguments.AddRange([string[]]@('--profile', $Item.NamedProfile)) }
+  if ($Item.FillView) { $arguments.Add('--fill-view') }
   if ($Item.Faithful) { $arguments.Add('--faithful') }
   foreach ($layer in $Item.Hidden) { $arguments.AddRange([string[]]@('--hide-layer', [string]$layer)) }
   if ($Item.Pose) { $arguments.AddRange([string[]]@('--pose', $Item.Pose)) }
@@ -701,6 +760,7 @@ foreach ($item in $plan) {
     request = [ordered]@{
       width = $item.Width
       height = $item.Height
+      fillView = $item.FillView
       faithful = $item.Faithful
       hiddenLayerSets = @($item.Hidden)
       pose = $item.Pose

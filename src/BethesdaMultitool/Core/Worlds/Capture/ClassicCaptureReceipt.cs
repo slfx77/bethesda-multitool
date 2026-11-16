@@ -19,7 +19,7 @@ internal enum ClassicCaptureFactKind
     /// <summary>The viewer's display settings: faithful texture filtering and the layer sets turned off.</summary>
     Display,
 
-    /// <summary>The output size, the output alpha and clip policy, and the explicit camera pose.</summary>
+    /// <summary>The output size, framing and aspects, output alpha and clip policy, and explicit camera pose.</summary>
     Request,
 
     /// <summary>The Direct3D 12 adapter that drew the capture.</summary>
@@ -36,7 +36,7 @@ internal enum ClassicCaptureFactKind
 internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Path, string Value);
 
 /// <summary>
-///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, or the earlier <see cref="SchemaV1" />,
+///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, <see cref="SchemaV2" /> or <see cref="SchemaV1" />,
 ///     written by the Windows build's <c>ClassicWorldNativeCapture</c>), read for the classic capture parity gate (plan
 ///     slice B15).
 /// </summary>
@@ -62,11 +62,19 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         is accepted again. The rest of the <c>paletteLight</c> object (programmed materials, the camera members'
 ///         presence, the filtering statement) is context; every member of an environment belongs to the environments fact.
 ///     </para>
+///     <para>
+///         Schema v3 records effective framing as a request fact: fill or source-aspect, the preferred aspect (null for
+///         fill), and the actual camera aspect. Older receipts without a preferred aspect filled the target; a v2 receipt
+///         from the initial source-framing route already records its preferred aspect. Neither inherits a newer default.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
     /// <summary>The receipt schema the capture writes.</summary>
-    internal const string Schema = "bmt-classic-world-native-capture-v2";
+    internal const string Schema = "bmt-classic-world-native-capture-v3";
+
+    /// <summary>The schema with palette lights, before effective framing became a required request fact.</summary>
+    internal const string SchemaV2 = "bmt-classic-world-native-capture-v2";
 
     /// <summary>The schema before palette light programs, which this reader also accepts.</summary>
     internal const string SchemaV1 = "bmt-classic-world-native-capture-v1";
@@ -85,6 +93,21 @@ internal sealed class ClassicCaptureReceipt
 
     /// <summary>The fact recording the layer sets turned off.</summary>
     internal const string HiddenLayerSetsPath = "composition.hiddenLayerSets";
+
+    /// <summary>The fact recording whether the picture fills the target or contains the source aspect.</summary>
+    internal const string FramingPolicyPath = "request.framingPolicy";
+
+    /// <summary>The fact recording the preferred source aspect, or null when the target is filled.</summary>
+    internal const string PreferredAspectRatioPath = "request.preferredAspectRatio";
+
+    /// <summary>The fact recording the actual camera aspect after integer viewport fitting.</summary>
+    internal const string AspectRatioPath = "request.aspectRatio";
+
+    /// <summary>The effective policy for a picture that fills the entire target.</summary>
+    internal const string FillPolicy = "fill";
+
+    /// <summary>The effective policy for a picture contained within its preferred source aspect.</summary>
+    internal const string SourceAspectPolicy = "source-aspect";
 
     /// <summary>The fact recording the explicit camera pose.</summary>
     internal const string ExplicitPosePath = "camera.explicitPose";
@@ -121,7 +144,7 @@ internal sealed class ClassicCaptureReceipt
         "request.backgroundAlpha", "request.loopClip", "request.frameFromRestPose", BudgetsPath, MaximumPlacementsPath,
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
         "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
-        EnvironmentsPath
+        EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
@@ -146,12 +169,13 @@ internal sealed class ClassicCaptureReceipt
         PngSha256 = RequiredString(output, OutputMember, "pngSha256");
         RgbaSha256 = RequiredString(output, OutputMember, "rgbaSha256");
         var facts = ReadFacts(root, request, new ReceiptIdentity(Profile, EntryId, InstallRoot, Adapter));
+        ReadFraming(request, schema, facts);
         ReadPaletteLight(root, schema, facts);
         Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
     }
 
-    /// <summary>The receipt's schema: <see cref="Schema" /> or <see cref="SchemaV1" />.</summary>
+    /// <summary>The receipt's schema: <see cref="Schema" />, <see cref="SchemaV2" /> or <see cref="SchemaV1" />.</summary>
     internal string SchemaVersion { get; }
 
     /// <summary>The game, as the profile names it (Arena, Daggerfall, Battlespire, Redguard, Shadowkey).</summary>
@@ -203,7 +227,7 @@ internal sealed class ClassicCaptureReceipt
     /// <param name="utf8Json">The receipt's UTF-8 JSON.</param>
     /// <returns>The receipt.</returns>
     /// <exception cref="InvalidDataException">
-    ///     The bytes are not JSON, the schema is not <see cref="Schema" />, or a required member is missing or has the wrong
+    ///     The bytes are not JSON, the schema is unsupported, or a required member is missing or has the wrong
     ///     kind.
     /// </exception>
     internal static ClassicCaptureReceipt Parse(ReadOnlyMemory<byte> utf8Json)
@@ -225,9 +249,12 @@ internal sealed class ClassicCaptureReceipt
                 throw new InvalidDataException("The capture receipt is not a JSON object.");
             var schema = RequiredString(root, string.Empty, "schema");
             if (!string.Equals(schema, Schema, StringComparison.Ordinal) &&
+                !string.Equals(schema, SchemaV2, StringComparison.Ordinal) &&
                 !string.Equals(schema, SchemaV1, StringComparison.Ordinal))
+            {
                 throw new InvalidDataException("The capture receipt's schema is '" + schema + "'; this comparer reads " +
-                                               Schema + " and " + SchemaV1 + ".");
+                                               Schema + ", " + SchemaV2 + " and " + SchemaV1 + ".");
+            }
             return new ClassicCaptureReceipt(root, schema);
         }
     }
@@ -268,20 +295,73 @@ internal sealed class ClassicCaptureReceipt
         return facts;
     }
 
+    /// <summary>Normalizes historical full-target captures and current source framing into strict request facts.</summary>
+    /// <param name="request">The request recorded by the native capture.</param>
+    /// <param name="schema">The already admitted receipt schema.</param>
+    /// <param name="facts">The request facts to append.</param>
+    private static void ReadFraming(JsonElement request, string schema, List<ClassicCaptureFact> facts)
+    {
+        var current = string.Equals(schema, Schema, StringComparison.Ordinal);
+        var hasPreferred = request.TryGetProperty("preferredAspectRatio", out var preferred);
+        if (!hasPreferred && current)
+        {
+            throw Malformed(PreferredAspectRatioPath, "a finite positive number or null");
+        }
+        double? preferredAspect = hasPreferred && preferred.ValueKind != JsonValueKind.Null
+            ? PositiveDouble(preferred, PreferredAspectRatioPath) : null;
+        var policy = preferredAspect.HasValue ? SourceAspectPolicy : FillPolicy;
+        if (request.TryGetProperty("framingPolicy", out var recorded))
+        {
+            if (recorded.ValueKind != JsonValueKind.String ||
+                !string.Equals(recorded.GetString(), policy, StringComparison.Ordinal))
+            {
+                throw Malformed(FramingPolicyPath, "'" + policy + "' consistent with the preferred aspect");
+            }
+        }
+        else if (current)
+        {
+            throw Malformed(FramingPolicyPath, "'fill' or 'source-aspect'");
+        }
+        if (!request.TryGetProperty("aspectRatio", out var aspect) || aspect.ValueKind != JsonValueKind.Number ||
+            !aspect.TryGetSingle(out var cameraAspect) || !float.IsFinite(cameraAspect) || cameraAspect <= 0)
+        {
+            throw Malformed(AspectRatioPath, "a finite positive camera aspect");
+        }
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, FramingPolicyPath, policy));
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, PreferredAspectRatioPath,
+            preferredAspect?.ToString("R", CultureInfo.InvariantCulture) ?? "null"));
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, AspectRatioPath,
+            cameraAspect.ToString("R", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Reads a finite positive source aspect without accepting strings or overflowing JSON numbers.</summary>
+    /// <param name="value">The recorded numeric value.</param>
+    /// <param name="path">Its request path for a refusal.</param>
+    /// <returns>The exact admitted double.</returns>
+    private static double PositiveDouble(JsonElement value, string path)
+    {
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDouble(out var number) ||
+            !double.IsFinite(number) || number <= 0)
+        {
+            throw Malformed(path, "a finite positive number");
+        }
+        return number;
+    }
+
     /// <summary>
-    ///     Adds the two palette light facts (see the type remarks): <see cref="None" /> for a v1 receipt and for a v2 receipt
+    ///     Adds the two palette light facts (see the type remarks): <see cref="None" /> for a v1 receipt and for a v2/v3 receipt
     ///     with no programmed material, else the revision and each environment as <c>id=digest@state</c>, joined by
     ///     <c>;</c> in receipt order (the capture writes them ordered by id).
     /// </summary>
     /// <param name="root">The receipt.</param>
     /// <param name="schema">Its schema.</param>
     /// <param name="facts">The facts to add to.</param>
-    /// <exception cref="InvalidDataException">A v2 receipt's palette light object is missing or malformed.</exception>
+    /// <exception cref="InvalidDataException">A v2/v3 receipt's palette light object is missing or malformed.</exception>
     private static void ReadPaletteLight(JsonElement root, string schema, List<ClassicCaptureFact> facts)
     {
         var revision = None;
         var environments = None;
-        if (string.Equals(schema, Schema, StringComparison.Ordinal))
+        if (!string.Equals(schema, SchemaV1, StringComparison.Ordinal))
         {
             var light = Required(root, string.Empty, PaletteLightMember, JsonValueKind.Object);
             var programmed = RequiredInt32(light, PaletteLightMember, "programmedMaterials");

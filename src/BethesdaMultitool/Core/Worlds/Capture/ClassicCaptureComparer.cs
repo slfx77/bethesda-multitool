@@ -286,7 +286,7 @@ internal static class ClassicCaptureComparer
             ClassicCaptureFactKind.Inputs => "The install inputs differ (path, length or SHA-256).",
             ClassicCaptureFactKind.Budgets => "The capture budgets differ.",
             ClassicCaptureFactKind.Display => "The display settings differ (faithful filtering or hidden layer sets).",
-            ClassicCaptureFactKind.Request => "The capture requests differ (size, alpha or clip policy, explicit pose).",
+            ClassicCaptureFactKind.Request => "The capture requests differ (size, framing, alpha, clip policy or explicit pose).",
             ClassicCaptureFactKind.Lighting =>
                 "The palette light programs differ (route revision, environment content or the state drawn); a world " +
                 "whose lighting changed needs its capture accepted again.",
