@@ -34,13 +34,14 @@ here, and CLAUDE.md gets only their name.
     index 0 samples 0 (the mask included; Read (SF-E3), not executed; never bound for an absent slot); the normal
     intensity multiply (runs kept it at 1); the post-loop z rebuild sqrt(1 - sat(x^2 + y^2)) and the back-face handling
     (the rig stops before them); the RGBA8 constant tint and its Lerp branch (runs used white, +28 = 0).
-  - **Upper layers drawn (Part B `fbdc9b496`, part-b2 `69fc14d0c`; the game: the document's section 16).** BMT draws the
-    merge on opaque and cut-out 2/3/4LayerStandard models on the Deferred route at the game's count, in the world view,
-    Model Tools, Assets (previews, tiles) and render model: StarfieldBlenderParameterMap; 5,795 of 8,756 roots (5,545 on
+  - **Upper layers drawn (Part B `fbdc9b496`, part-b2 `69fc14d0c`, SF-PLANTS-STILL `12eb562b2`; the game: the
+    document's section 16).** BMT draws the merge on opaque and cut-out 2/3/4LayerStandard models, and since `12eb562b2`
+    on VegetationStandard2Layer plants standing still, on the Deferred route at the game's count, in the world view,
+    Model Tools, Assets (previews, tiles) and render model: StarfieldBlenderParameterMap; 5,893 of 8,756 roots (5,643 on
     meshes with a second UV set; StarfieldBlenderParameterMapRetailTests). As the game does (Read): white paint on a
     mesh without colors, (0, 1) for UV Two without the set. Today's look stays, its reason logged and counted
-    (Diagnostics `starfield-layer-stacks`): single-layer roots, VegetationStandard2Layer (vertex sway not drawn),
-    BodySkin2Layer (translucency rows), other models, UV Two on a mesh that has the set, scrolling, Mirror,
+    (Diagnostics `starfield-layer-stacks`): single-layer roots, BodySkin2Layer (translucency rows), other models, UV
+    Two on a mesh that has the set, scrolling, Mirror,
     CharacterCombine, the texture budget, exports. A stack naming no color draws black or tinted, never white.
   - ⚠ **Asset routes and the family gate (SF-FAMILY-GATE, `2feedf974`).** Until `2feedf974` Model Tools, Assets and
     render model drew NO stack: their scene build adds the .mat's own slot-1 normal request for the GLB preview
@@ -103,8 +104,16 @@ here, and CLAUDE.md gets only their name.
     TranslucencySettingsComponent (byte 0: 0 off, 1 Thin, else 2): no plant sets it (0 of 98), so none draws 0x22000808.
     ⚠ The per-object switch to technique 13 is found written only for landscape grass, dynamic LOD blocks and the star
     map surface (roles Inferred from names; a write that bypasses the accessor is not excluded): a model drawn on its
-    own keeps technique 6, 7 or 8. At rest a plant is the stored mesh with 0x807's pixel program 8903b289. BMT keeps the
-    base layer for plants and draws no wind.
+    own keeps technique 6, 7 or 8. At rest a plant is the stored mesh with 0x807's pixel program 8903b289. Since
+    `12eb562b2` BMT draws both layers of a plant as the game draws a plant drawn on its own in still air (distant
+    stand-ins, LOD materials and the fade constants r2968.x and .y are not read), and draws no wind: the log line and,
+    in Assets and Model Tools, a short line beside a model with layered bark say so (leaves and grass, which have no
+    bark layers, stand still with no line). Measured 2026-11-15 (render model, 1,024 x 1,024, four trees, before and
+    after `12eb562b2`): each tree's log reads "drew 2 layers" for its bark and 2,865 to 9,841 pixels change; a model
+    with no plant material does not change. Not drawn or not done (the integrator's check of that day): wind, the
+    second layer's roughness and occlusion, and both layers in exports (they write the base layer). ⚠ On those four
+    trees the leaves' cut-out texture is not found (`sfmat-opacity`, as before the change), so their leaves draw as
+    whole cards: a separate defect, not part of this change.
   - **Single layer (SF-E4: Read; redone, checked).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized
     lines): its own binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
     Category 6's 0x04000806 lies in 0x806 line for line (411 of 411) and shares that layer-0 code with 0x20000807 (381

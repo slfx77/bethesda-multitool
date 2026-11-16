@@ -741,8 +741,9 @@ the run. Before `2feedf974` those three drew no stack (the Route bullet below). 
 the light, the samplers and the cases below are BMT's, and the six choices it follows were BMT's own recommendations
 when it was built; the owner asked that each be read from the game. Section 16 reads what the game does for each: 8.1 a
 (choice 1), 8.8 (choice 5) and 8.10 (choice 7) match the game; 8.6 (choice 4) draws the core list, so body skin is not
-drawn, and plants are held back because the game moves their vertices (Read: wind, positions only; section 17) and BMT
-draws them still. Since `69fc14d0c` (SF-LAYERS part-b2) 8.9 (choice 6) and 8.4 (choice 3) follow the game's reads: a
+drawn, and plants draw standing still since `12eb562b2` (the owner's answer of November 13): the game moves their
+positions in the wind (Read; section 17) and BMT draws the stored mesh. Since `69fc14d0c` (SF-LAYERS part-b2) 8.9
+(choice 6) and 8.4 (choice 3) follow the game's reads: a
 mesh without vertex colors draws its stack with white paint, and a layer or mask on channel Two of a mesh without the
 second UV set samples the game's constant (0, 1); a mesh that has the set still keeps the base layer, because BMT does
 not carry the set yet (a stated difference, section 16). In the integrator's five paired windowless render model
@@ -775,7 +776,8 @@ no game capture was compared.
   together, both finite with a squared length above 1e-6, now draws as the world route draws it, with no normal map,
   through the Starfield program); any other normal path stays authored, so an authored `_n.dds` still keeps a draw off
   the Starfield program. Plants and cut-outs on the asset routes moved to the Starfield program with it, with the same
-  coverage rule by reading (not measured; they still draw no layers), and stack-only (no-color) submeshes, which the
+  coverage rule by reading (not measured; plants draw their layers since `12eb562b2`), and stack-only (no-color)
+  submeshes, which the
   viewer skipped while the gate failed, now draw there. The world route's decision did not change, and the exports and
   the CPU sprite routes never ask this policy (its one caller is `ReferenceMeshCache12`).
 - **What a drawn stack does.** n = the game's count (section 13): min(layers with a material, nonempty BlenderID slots
@@ -804,9 +806,9 @@ no game capture was compared.
   issues (Part A still raises `uv-channel:` for every slot; since `69fc14d0c` the check below decides from the drawn
   layers and masks alone); `no-blender:`; `one-layer:` (the game counts one layer with a material and draws its
   single-layer program: 0x10A and 0x6727); `layer-slots:`; `shader-model:` (every model but 2LayerStandard,
-  3LayerStandard and 4LayerStandard on the Deferred route, owner choice 4: VegetationStandard2Layer `is held back: the
-  game moves its vertices (Inferred: wind sway) and BMT draws them still`, though its pixel programs are
-  LayeredMaterial's; every model outside category 6, BodySkin2Layer among them (the game draws body skin with its
+  3LayerStandard and 4LayerStandard on the Deferred route, owner choice 4; since `12eb562b2` VegetationStandard2Layer
+  draws there too, standing still, its draws noted `wind: not drawn, ...`, and like every model it is refused off the
+  Deferred route; every model outside category 6, BodySkin2Layer among them (the game draws body skin with its
   translucency rows), `is not a model BMT draws through the layered merge`; 1LayerStandard, BaseMaterial and
   Terrain1Layer `is category 6 but off the list (a count above 1 is not measured for it)` (12 retail roots); a core
   model off the Deferred route `is on the <route> route; only its Deferred draw is read`; section 16); `uv-animation:`
@@ -866,11 +868,13 @@ no game capture was compared.
   the fixed register c135.z (its contents not read); the mip level the game samples a channel-Two constant coordinate at
   is Inferred (mip 0), and since `69fc14d0c` BMT samples that coordinate through its own anisotropic samplers on a mesh
   without the second UV set (the bullet above).
-- **Retail figures** (the database side; meshes not read): 5,795 of the 8,756 multi-layer roots draw on a mesh without
-  the second UV set and 5,545 on a mesh with it (one program, the part-b2 design's `d_counts.py` over the census reader;
-  BMT's Bucket-B test StarfieldBlenderParameterMapRetailTests is the second count and pins both; the 5,545 equals Part
-  B's checked figure); first refusals `malformed:` 132, B1 b 46, `shader-model:` 2,776 (VegetationStandard2Layer 98 held
-  back and 12 category-6 roots off the core list among them; BodySkin2Layer has 21 multi-layer roots), `uv-animation:`
+- **Retail figures** (the database side; meshes not read): since `12eb562b2` 5,893 of the 8,756 multi-layer roots draw
+  on a mesh without the second UV set and 5,643 on a mesh with it (5,795 and 5,545 before it, the 98
+  VegetationStandard2Layer plants then held back; one program, the part-b2 design's `d_counts.py` over the census
+  reader, its "ALT plants in" rows; BMT's Bucket-B test StarfieldBlenderParameterMapRetailTests is the second count
+  and pins both; the 5,545 equals Part B's checked figure); first refusals `malformed:` 132, B1 b 46, `shader-model:`
+  2,678 (12 category-6 roots off the core list among them; 2,776 before `12eb562b2`; BodySkin2Layer has 21 multi-layer
+  roots), `uv-animation:`
   2, `uv-second-set:` 0 or 250, `uv-channel:` 0, `address-mirror:` 5, `character-combine:` 0. 1,335 drawn stacks
   (1,331 on a mesh with the second set; 4 of the 1,335 also use channel Two) have a mixer that reads the vertex color
   and draw with white paint on a mesh without colors (one program; at Part B the 1,331 kept the base layer there); 250
@@ -890,7 +894,8 @@ no game capture was compared.
   AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker and the read answer string the
   identity carries). Since `69fc14d0c` (part-b2) also: StarfieldLayerMergeRulesTests (white and zero paint, the tint of
   white), new StarfieldBlenderParameterMapTests cases (paint readers without a COLOR stream, channel Two with and
-  without the second set, `LayerCoordinate`, plants held back, the read answer string),
+  without the second set, `LayerCoordinate`, plants held back (drawn standing still since `12eb562b2`), the read
+  answer string),
   StarfieldLayerStackRecordTableTests and StarfieldLayerStackRecordLayoutTests (the two channel-Two bits),
   ReferenceDecodedMeshDiskCache12Tests (the channel-Two bytes, version 108), StarfieldMeshFileTests (the mesh's
   second-set fact), RenderableSubmeshClonerTests and NifNeutralFidelityCensusTests. Opt-in: the shader compile
@@ -1140,7 +1145,7 @@ independently written programs agree, "one program" that one program made the co
     technique 8. Still open (section 17, items 9 to 16): the wind's CPU writers and values, the noise volume, the time
     input, the copy of the four material floats into the GPU record, the instanced programs' pixel equality, id bit 31,
     the GPU's multiply-add fusing and sin, cos, frc and rsqrt precision, and writes that bypass the per-object accessor.
-    BMT keeps the base layer for plants and draws no wind.
+    Since `12eb562b2` BMT draws plants' layers standing still and draws no wind.
   - Body skin, Read, the category-0 route 0x142902340: DecalSettings.IsDecal goes to 0x142901520; otherwise
     HairSettings.Enabled gives type 7 with key flags 3 or 0x43; otherwise TranslucencySettings.Enabled goes to
     0x142901D00, which writes type 7 (0x142901D26); otherwise route byte 3 (the first byte of ShaderRouteComponent, from
@@ -1192,15 +1197,17 @@ vertex count, all entries are version 2 and none fails to parse:
   the count rule; the cause is not traced.
 
 **BMT against the game, at `fbdc9b496` and since `69fc14d0c` (SF-LAYERS part-b2).** The owner answer string was
-`8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw` at `fbdc9b496` and is
-`8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw` since `69fc14d0c`; at `fbdc9b496` no code changed for
+`8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw` at `fbdc9b496`, was
+`8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw` from `69fc14d0c` and is
+`8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw` since `12eb562b2` (plants standing still, the
+owner's answer of November 13); at `fbdc9b496` no code changed for
 these reads, and two code comments name 0x806. Nothing here is parity with the game or an owner's approval:
 
 | Choice (owner call) | BMT at `fbdc9b496` | BMT since `69fc14d0c` | The game | Against the game |
 | --- | --- | --- | --- | --- |
 | 1 (8.1 a) | unset blender fields take the code root's values | unchanged | the same: the database's roots 2..7 are the code roots | matches |
 | 3 (8.4) | a layer or mask on channel Two keeps the base layer (`uv-channel:`) | a drawn layer or mask on channel Two of a mesh without the second UV set samples the constant (0, 1); a mesh with the set keeps the base layer (`uv-second-set:`); channel Zero or Three keeps it (`uv-channel:`, 0 retail roots) | samples the mesh's second UV array (stream type 3, TEXCOORD0.zw), or the constant (0, 1) where the mesh has none | matches on a mesh without the set; a stated difference on a mesh with it, until BMT carries the set |
-| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | the core list; VegetationStandard2Layer is held back because BMT does not draw its vertex displacement; BodySkin2Layer and every other model keep the base layer (`shader-model:`; section 15 lists the texts) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs, and their vertex program adds a wind displacement of the position only (section 17); body skin its translucency rows, cap 6 | the core list draws; plants and body skin are not drawn |
+| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | the core list; VegetationStandard2Layer was held back because BMT does not draw its vertex displacement, and since `12eb562b2` draws standing still (the owner, November 13); BodySkin2Layer and every other model keep the base layer (`shader-model:`; section 15 lists the texts) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs, and their vertex program adds a wind displacement of the position only (section 17); body skin its translucency rows, cap 6 | the core list draws, and plants at rest since `12eb562b2`; plants' wind and body skin are not drawn |
 | 5 (8.8) | an unset replacement component takes the inherited, else the root's value | unchanged | the same: inherited from the nearest ancestor, else the root table | matches |
 | 6 (8.9) | a mixer or tint that reads the vertex color keeps the base layer on a mesh without colors (`no-vertex-colors:`) | the stack draws with white paint (1, 1, 1, 1) from the vertex buffer; the refusal is gone | white paint (1, 1, 1, 1) for every `.mesh` and inline geometry | matches for drawn stacks; single-layer materials and a stack's own fallback still read no tint there (section 15) |
 | 7 (8.10) | drawn as its stack, with the game's constants | unchanged | built and drawn; draw-side culling Open | matches |
@@ -1215,8 +1222,9 @@ these reads, and two code comments name 0x806. Nothing here is parity with the g
   times float32(1/255), so 255 gives exactly 1.0; BMT's own input is UNorm, b / 255, section 18) was read in
   LayeredMaterial's 06abca93 (above) and, on November 13, in StandardMaterial's own 947082cf, which category 6 uses
   (SF-VS-STANDARD, section 18: the same dataflow, no scale, offset or flip on the second set, (0, 1) and white on the
-  default buffers). The second set is not carried to the vertex buffer yet; plants are held back because BMT does not
-  draw their vertex side (section 17); key bit 25 and the per-object switch to technique 13 (MeshInstancePatch) are read
+  default buffers). The second set is not carried to the vertex buffer yet; plants draw at rest since `12eb562b2`,
+  because BMT does not draw their vertex side (section 17); key bit 25 and the per-object switch to technique 13
+  (MeshInstancePatch) are read
   in section 17: no plant sets bit 25 (0 of 98), and the switch is found written only on the landscape grass, dynamic
   LOD block and star map surface paths (a write that bypasses the accessor is not excluded: item 16), which BMT's
   single-model routes do not draw.
@@ -1433,19 +1441,20 @@ quaternion (+16), translation (+32, the object's) and scale (+44); rows are SPer
   Assets, render model) draw none of those three, so the models its layer stack admits (key type 6) are unaffected
   there.
 
-**BMT against the game** (the verifier's table, rows a1 to d). BMT refuses VegetationStandard2Layer at `shader-model:`
-(StarfieldBlenderParameterMap), so plants keep the base layer, and it has no Starfield vertex displacement: its only
+**BMT against the game** (the verifier's table, rows a1 to d). Since `12eb562b2` BMT admits VegetationStandard2Layer at
+rest (StarfieldBlenderParameterMap): plants draw both layers standing still, and it has no Starfield vertex
+displacement: its only
 wind is the Fallout and Oblivion SpeedTree and tall-grass wind of ReferenceRenderer12 (read at `f42ae727f`). Nothing
 here is parity with the game or an owner's approval:
 
 | Question | The game | BMT | Label |
 | --- | --- | --- | --- |
-| A plant at rest (zero summed wind, or past the fade distance), technique 8 | the stored mesh, drawn with pixel program 8903b289, which is LayeredMaterial's 0x807 | the stored mesh and the base layer; BMT's layer stack (the world view since `fbdc9b496`, its use of the layer shader not yet seen in a run; the asset routes since `2feedf974`) evaluates 0x807's merge, the listing this program is, but plants draw no layers at this commit | CONFIRMED (Read, Emulated) |
+| A plant at rest (zero summed wind, or past the fade distance), technique 8 | the stored mesh, drawn with pixel program 8903b289, which is LayeredMaterial's 0x807 | the stored mesh; BMT's layer stack (the world view since `fbdc9b496`, its use of the layer shader not yet seen in a run; the asset routes since `2feedf974`) evaluates 0x807's merge, the listing this program is, and plants draw their layers since `12eb562b2`, as the game draws a plant drawn on its own in still air (distant stand-ins not read) | CONFIRMED (Read, Emulated) |
 | A plant under wind | the positions move: a time-independent lean and the sway; normals, tangents, UVs and color unchanged | the stored mesh: BMT draws no wind | Read with the verifier's corrections; time and the material floats Inferred; the wind writers Open |
 | Shadow, depth and motion-vector passes | the bit-29 programs carry the same displacement | no displacement in any pass | CONFIRMED (Measured, 39 programs) |
-| Key bit 25 | no plant sets it (0 of 98), so 0x22000808 is never drawn for a plant | not read for plants (they are refused) | CONFIRMED (Read, Measured) |
+| Key bit 25 | no plant sets it (0 of 98), so 0x22000808 is never drawn for a plant | not used: no plant sets it, and BMT has no translucency program for plants | CONFIRMED (Read, Measured) |
 | Technique 13 | only on the landscape grass, dynamic LOD block and star map surface paths; key type 6 unaffected elsewhere | the single-model routes draw none of those | writers Read; roles Inferred |
-| Tint and detail mask in the plant pixel program | 8903b289 against 0x806: the merge region is identical; the hunks are lines 236-263, the cap 4 against 5 (306/331, 618/647), the camera-row index (369/394), 1904-1933 and a branch at 1979 taken when a value equals -2.0 | not drawn for plants; on the models BMT's stack draws there is no detail mask (section 15's stated approximations) | Measured |
+| Tint and detail mask in the plant pixel program | 8903b289 against 0x806: the merge region is identical; the hunks are lines 236-263, the cap 4 against 5 (306/331, 618/647), the camera-row index (369/394), 1904-1933 and a branch at 1979 taken when a value equals -2.0 | 0 of 98 plants use a detail mask; elsewhere BMT's stack draws no detail mask (section 15's stated approximations) | Measured |
 | To draw the sway | WindData rows 164-310 and their values, the time, the t28 volume, the CME +76..+88 floats, SBounds, the GeometryBlock transform and the vertex color R, G and B | BMT has none of them for Starfield | the inputs Read; their values Open |
 
 **Open after this read** (the verifier's list, numbered on from section 16's; item 16 from its report):
