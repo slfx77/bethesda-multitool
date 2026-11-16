@@ -285,7 +285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-twogood/unshield - InstallShield 5 cabinet reading
+twogood/unshield - InstallShield 5, 6 and 9 cabinet reading
 ================================================================================
 
 Source: https://github.com/twogood/unshield
@@ -298,6 +298,13 @@ file.c (IS5 file descriptors, volume header, chunked zlib extraction, deobfuscat
 file_group.c, component.c, directory.c and helper.c. Redguard's Disc 1 keeps the
 entire install - including the 3dfx fxart textures the Steam release omits - inside
 one such cabinet.
+
+The InstallShield 6 and 9 set reader (Core/Formats/InstallShield/InstallShieldSet.cs)
+follows unshield's IS6+ structures in cabfile.h and file.c: the 0x57-byte file
+descriptor, the 64-byte volume header with its first- and last-file slices, and the
+file group's first and last file fields; each was confirmed against the Morrowind,
+Oblivion and Fallout 3 discs. The group's install target, the 32,768-byte chunk rule
+and the path layout were read from those cabinets and are not unshield's.
 
 Copyright (c) 2003 David Eriksson <twogood@users.sourceforge.net>
 

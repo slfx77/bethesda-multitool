@@ -33,9 +33,10 @@ namespace BethesdaMultitool.Core.Formats.InstallShield;
 ///     </para>
 ///     <para>
 ///         Scope: the InstallShield 5 layout (major version 0 or 5 by unshield's decoding of the
-///         version dword) in a single volume. IS6+ descriptors are a different shape and multi-volume
-///         spans need the neighbouring <c>DATAn.CAB</c>; both are rejected explicitly rather than
-///         guessed at. unshield's "old" fallback (scanning for end-of-chunk markers) is not ported —
+///         version dword) in a single volume. The InstallShield 6 and 9 sets (a data1.hdr header and
+///         dataN.cab volumes) are InstallShieldSet's; ArchiveProbe sends them there by version.
+///         Multi-volume IS5 spans are rejected explicitly rather than guessed at.
+///         unshield's "old" fallback (scanning for end-of-chunk markers) is not ported:
 ///         no retail cabinet here needs it.
 ///     </para>
 /// </summary>
@@ -190,7 +191,8 @@ internal sealed class InstallShieldCabinet
         if (majorVersion is not (0 or 5))
         {
             throw Invalid(fileName,
-                $"version 0x{version:X8} decodes to InstallShield {majorVersion}; only the InstallShield 5 layout is supported");
+                $"version 0x{version:X8} decodes to InstallShield {majorVersion}; this reader takes the " +
+                "InstallShield 5 layout, and the InstallShield 6 and 9 sets open from their data1.hdr");
         }
 
         if (descriptorSize == 0)
