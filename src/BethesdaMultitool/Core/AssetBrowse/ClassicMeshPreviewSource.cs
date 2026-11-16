@@ -51,14 +51,14 @@ internal static class ClassicMeshPreviewSource
     ///         too large to be one.
     ///     </para>
     /// </summary>
-    private const int MeshProbeBudget = 4 * 1024 * 1024;
+    internal const int MeshProbeBudget = 4 * 1024 * 1024;
 
     /// <summary>
     ///     Largest <c>.3DC</c> this will probe. A frame stack is a whole animation, so it is far bigger than
     ///     a static mesh: the largest of the 147 retail files, <c>GOLMA001.3DC</c>, is 7,081,150 bytes, which the
     ///     static budget would refuse.
     /// </summary>
-    private const int AnimatedMeshProbeBudget = 16 * 1024 * 1024;
+    internal const int AnimatedMeshProbeBudget = 16 * 1024 * 1024;
 
     /// <summary>The extension of Redguard's animated frame stacks; the CLI routes on it too (<c>Is3dcPath</c>).</summary>
     private const string AnimatedMeshExtension = ".3DC";
@@ -112,7 +112,7 @@ internal static class ClassicMeshPreviewSource
     }
 
     /// <summary>Whether the bytes open with an XnGine mesh version tag.</summary>
-    private static bool LooksLikeMesh(byte[] bytes)
+    internal static bool LooksLikeMesh(byte[] bytes)
     {
         if (bytes.Length < 4)
         {
@@ -124,7 +124,7 @@ internal static class ClassicMeshPreviewSource
     }
 
     /// <summary>True for Redguard's animated frame stacks, by the extension the CLI routes on.</summary>
-    private static bool IsAnimatedMeshName(string name)
+    internal static bool IsAnimatedMeshName(string name)
     {
         return Path.GetExtension(name).Equals(AnimatedMeshExtension, StringComparison.OrdinalIgnoreCase);
     }
@@ -169,29 +169,45 @@ internal static class ClassicMeshPreviewSource
         try
         {
             var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
-            if (bytes is null)
-            {
-                return null;
-            }
-
-            if (IsAnimatedMeshName(node.Name))
-            {
-                return LoadAnimatedKeyframe(session, node, bytes, cancellationToken);
-            }
-
-            return ResolveGame(session) switch
-            {
-                BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes),
-                BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
-                BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
-                _ => LoadWithoutInstall(node.Name, bytes)
-            };
+            return bytes is null ? null : LoadFromBytes(session, node, bytes, archiveDirectory, cancellationToken);
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException
                                       or IOException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     Adapts bytes already read for <paramref name="node" />: the one route the preview
+    ///     (<see cref="TryLoad" />) and the gallery tile (<see cref="ClassicMeshThumbnailSource.Prepare" />)
+    ///     both take, so a tile is the preview's own scene. The caller has admitted the bytes
+    ///     (<see cref="CanPreview" />'s rules); exceptions propagate.
+    /// </summary>
+    /// <param name="session">The browse session the node belongs to.</param>
+    /// <param name="node">The mesh the bytes were read for.</param>
+    /// <param name="bytes">The node's whole payload.</param>
+    /// <param name="archiveDirectory">As <see cref="TryLoadFrom" /> takes it: null to resolve it.</param>
+    /// <param name="cancellationToken">Observed by the <c>.3DC</c> UV recovery.</param>
+    /// <returns>The scene, or null when a <c>.3DC</c> does not tile.</returns>
+    internal static BethesdaViewerScene? LoadFromBytes(AssetBrowseSession session, AssetNode node, byte[] bytes,
+        string? archiveDirectory, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (IsAnimatedMeshName(node.Name))
+        {
+            return LoadAnimatedKeyframe(session, node, bytes, cancellationToken);
+        }
+
+        return ResolveGame(session) switch
+        {
+            BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes),
+            BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
+            BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
+            _ => LoadWithoutInstall(node.Name, bytes)
+        };
     }
 
     /// <summary>

@@ -9,13 +9,16 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool;
 
-/// <summary>Captures Assets NIF tiles through the same native adapter and renderer as the selected preview.</summary>
+/// <summary>
+/// Captures Assets NIF and classic mesh tiles through the same native adapter and renderer as the selected preview.
+/// </summary>
 /// <remarks>
 /// Shared's gallery owns admission, bounded resident artwork and stale-publication checks. This producer
 /// borrows that gallery's exact browse lease until its worker and native retirement drain. The capture
 /// thread starts only on the first model request. Complete model preparations reuse the application's
 /// persistent cache after companion/material and native texture content verification.
-/// Unstated or incomplete inputs remain memory-only.
+/// Unstated or incomplete inputs remain memory-only. A Daggerfall, Battlespire or Redguard mesh takes the
+/// preview's own classic scene (ClassicMeshThumbnailSource) and an identity that digests that scene.
 /// </remarks>
 internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 {
@@ -45,6 +48,9 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
     private static AssetThumbnailResult RenderCore(AssetBrowseSession source, AssetNode node, int pixels, double scale,
         CancellationToken token)
     {
+        // CLASSIC-MESH-TILES: a classic mesh takes the preview's own scene and identity, through the same capture.
+        if (ClassicMeshThumbnailSource.IsCandidate(node))
+            return RenderClassic(source, node, pixels, scale, token);
         try
         {
             var prepared = AssetNifPreviewSource.Load(source, node, token, out var primaryHash, out var physicalSource);
@@ -115,6 +121,78 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
         {
             Logger.Instance.Warn("[AssetBrowser] Native model tile failed for {0}: {1}", node.VirtualPath, failure);
             return new(null, null, null, DocumentText.Resource("AssetGallery_ModelRenderFailed", failure.Message), false);
+        }
+    }
+
+    /// <summary>One classic mesh tile: prepared as the preview does, a stored tile served, else captured.</summary>
+    private static AssetThumbnailResult RenderClassic(AssetBrowseSession source, AssetNode node, int pixels,
+        double scale, CancellationToken token)
+    {
+        try
+        {
+            var prepared = ClassicMeshThumbnailSource.Prepare(source, node, token);
+            if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
+                return ClassicMeshThumbnailSource.Unprepared(prepared);
+            var key = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
+                ? ClassicMeshThumbnailSource.Identity(prepared, source.SourcePath, node.VirtualPath, pixels, scale,
+                    ActorTilePersistentKeys.CodeIdentity, ClassicMeshThumbnailSource.PreviewLight)
+                : null;
+            Slfx77.Multitool.Core.Caching.ThumbnailDiskCache? storage = null;
+            if (key is not null)
+            {
+                try
+                {
+                    storage = ApplicationThumbnailStorage.Thumbnails.TryOpen(token);
+                    if (storage?.TryRead(key, token) is { } cached &&
+                        NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+                    {
+                        Logger.Instance.Info("[AssetBrowser] Verified classic mesh tile disk hit: {0}, {1}px.",
+                            node.VirtualPath, pixels);
+                        return new(new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray()), null,
+                            null, null, true);
+                    }
+                }
+                catch (Exception failure) when (IsOptionalCacheFailure(failure))
+                {
+                    Logger.Instance.Warn("[AssetBrowser] Classic mesh tile cache read unavailable: {0}",
+                        failure.Message);
+                    storage = null;
+                }
+            }
+
+            // A classic scene reads no texture plan: an empty plan makes the capture's reads complete and empty.
+            scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
+            var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token);
+            var image = captured.Sprite;
+            token.ThrowIfCancellationRequested();
+            if (storage is not null && key is not null &&
+                ClassicMeshThumbnailSource.MayStore(captured.ProfileAdmitted, captured.StatedBackdrop,
+                    captured.TextureReads?.Count) &&
+                NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+            {
+                try
+                {
+                    if (storage.TryStore(key, new DecodedImage(image.Width, image.Height, image.Pixels), token))
+                        Logger.Instance.Info("[AssetBrowser] Classic mesh tile stored: {0}.", node.VirtualPath);
+                }
+                catch (Exception failure) when (IsOptionalCacheFailure(failure))
+                {
+                    Logger.Instance.Warn("[AssetBrowser] Classic mesh tile cache write unavailable: {0}",
+                        failure.Message);
+                }
+            }
+
+            Logger.Instance.Info("[AssetBrowser] Native classic mesh tile captured: {0}, {1}px; graphics retired.",
+                node.VirtualPath, pixels);
+            return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null,
+                AssetModelTileDiagnostic.For(captured.StatedBackdrop, null), false);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[AssetBrowser] Native classic mesh tile failed for {0}: {1}", node.VirtualPath,
+                failure);
+            return new(null, null, null, DocumentText.Resource("AssetGallery_ModelRenderFailed", failure.Message),
+                false);
         }
     }
 

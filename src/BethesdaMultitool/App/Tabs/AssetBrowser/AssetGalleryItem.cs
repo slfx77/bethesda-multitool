@@ -12,7 +12,8 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
 ///     artwork or source lifetime. Picture kinds request a decoded thumbnail, playable movies a
-///     poster frame, and a movie this build lists but cannot decode (Bink 2) its stated decline; every
+///     poster frame, classic meshes (Daggerfall, Battlespire, Redguard) a native capture, and a movie this
+///     build lists but cannot decode (Bink 2) its stated decline; every
 ///     other kind shows its kind glyph and never asks the worker for artwork.
 ///     <para>
 ///         The Details view's row template binds one cell per <see cref="AssetGalleryColumn" /> to the <c>*Text</c>
@@ -95,12 +96,13 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
     private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
     /// <summary>
-    ///     Pictures, movies and named NIF models ask the worker for artwork, along with actors when the
-    ///     Actors tab's tile route can draw them; every other kind keeps its glyph
-    ///     without a decode attempt.
+    ///     Pictures, movies, named NIF models and classic meshes (Daggerfall, Battlespire, Redguard) ask the worker
+    ///     for artwork, along with actors when the Actors tab's tile route can draw them; every other kind keeps its
+    ///     glyph without a decode attempt.
     /// </summary>
     public override bool CanRequestThumbnail => _actor is not null ? _drawsActor :
-        AssetThumbnailSource.CanRender(Node) || AssetNifPreviewSource.IsCandidate(Node);
+        AssetThumbnailSource.CanRender(Node) || AssetNifPreviewSource.IsCandidate(Node) ||
+        ClassicMeshThumbnailSource.IsCandidate(Node);
     /// <summary>
     ///     A Segoe Fluent Icons glyph naming the kind (<see cref="AssetKindGlyphs" />), shown until (or instead of)
     ///     decoded artwork; a picture kind keeps the Shared tile's default.

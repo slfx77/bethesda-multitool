@@ -1400,6 +1400,9 @@ Creature type: {3}</value></data>
   <data name="AssetGallery_ModelRenderFailed" xml:space="preserve"><value>Model thumbnail unavailable: {0}</value></data>
   <data name="AssetGallery_ModelStatedBackdrop" xml:space="preserve"><value>Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
   <data name="AssetGallery_ModelStatedBackdropWithWarning" xml:space="preserve"><value>{0} Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
+  <data name="AssetGallery_ClassicMesh3dfxDeclined" xml:space="preserve"><value>No reader for Redguard's 3dfx meshes yet (tag {0}).</value></data>
+  <data name="AssetGallery_ClassicMeshNotRead" xml:space="preserve"><value>Not a mesh this build reads: no XnGine v2.5, v2.6 or v2.7 tag, or a .3DC whose frames do not tile.</value></data>
+  <data name="AssetGallery_ClassicMeshTooLarge" xml:space="preserve"><value>{0:N0} bytes: larger than the {1:N0} bytes a classic mesh preview reads.</value></data>
   <data name="AssetPreview_ModelIncomplete" xml:space="preserve"><value>{0} — partial preview. {1}</value></data>
   <!-- ===== Open in Map Viewer (assets preview rework D2/D3): a map file shows this card instead of a render ===== -->
   <data name="AssetMapCard_Opens" xml:space="preserve"><value>{0} opens in the Map Viewer.</value></data>
@@ -2957,6 +2960,22 @@ Creature type: {3}</value></data>
   <data name="Cli_ModelNative_MaterialCapture" xml:space="preserve"><value>Native material-controller time: {0} seconds</value></data>
   <data name="Cli_ModelNative_MaterialTimeOverflow" xml:space="preserve"><value>The requested time overflows this model's native material-controller arithmetic.</value></data>
   <data name="Cli_ModelNative_StatedBackdrop" xml:space="preserve"><value>Drawn opaque over a neutral gray backdrop (scene value 0.425, shown as 128 of 255): parts of this model blend with what is behind them other than by ordinary alpha.</value></data>
+  <data name="Cli_ClassicModel_Help" xml:space="preserve"><value>Capture a Daggerfall, Battlespire or Redguard mesh as its Explore &gt; Assets gallery tile draws it, as a new PNG (Windows GUI build only)</value></data>
+  <data name="Cli_ClassicModel_Source" xml:space="preserve"><value>The mesh archive (ARCH3D.BSA, 3D.BSA, 3D.BS6 or a .ROB) or the folder that holds a loose .3D or .3DC; the install around it supplies textures and palettes</value></data>
+  <data name="Cli_ClassicModel_Asset" xml:space="preserve"><value>The mesh's path in the source: an ARCH3D object id (44005, or 44005~1 for a repeated id) or a .3D or .3DC name</value></data>
+  <data name="Cli_ClassicModel_Output" xml:space="preserve"><value>New PNG file; an existing file is never overwritten</value></data>
+  <data name="Cli_ClassicModel_Size" xml:space="preserve"><value>Square pixel size, 64 to 4096; default 512</value></data>
+  <data name="Cli_ClassicModel_Unavailable" xml:space="preserve"><value>render classic-model needs the Windows GUI build (native Direct3D 12 capture).</value></data>
+  <data name="Cli_ClassicModel_Failure" xml:space="preserve"><value>render classic-model failed: {0}</value></data>
+  <data name="Cli_ClassicModel_InvalidAsset" xml:space="preserve"><value>The asset must be a relative path inside the source, with no root, no '.' or '..' part and no empty part.</value></data>
+  <data name="Cli_ClassicModel_Ambiguous" xml:space="preserve"><value>More than one entry matches {0}.</value></data>
+  <data name="Cli_ClassicModel_NotFound" xml:space="preserve"><value>{0} is not a Daggerfall, Battlespire or Redguard mesh in this source.</value></data>
+  <data name="Cli_ClassicModel_InvalidSize" xml:space="preserve"><value>The size must be from 64 to 4096.</value></data>
+  <data name="Cli_ClassicModel_InvalidOutput" xml:space="preserve"><value>The output must be a new .png file.</value></data>
+  <data name="Cli_ClassicModel_Complete" xml:space="preserve"><value>Wrote {0} ({1} x {2}).</value></data>
+  <data name="Cli_ClassicModel_Note" xml:space="preserve"><value>Note: {0}</value></data>
+  <data name="Cli_ClassicModel_Provenance" xml:space="preserve"><value>Mesh {0}: {1:N0} parts, {2:N0} generated textures; mesh bytes SHA-256 {3}.</value></data>
+  <data name="Cli_ClassicModel_Unreadable" xml:space="preserve"><value>{0} could not be read.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsHelp" xml:space="preserve"><value>Explicit FNV PC INI with all three Audio head-exaggeration settings; requires --gpu and a source-bound FNV actor. Omit to use witnessed 2.0 defaults. No automatic INI precedence.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsUsage" xml:space="preserve"><value>--head-settings requires a nonempty INI path and --gpu with a selected FNV PC LIP/actor; it is not supported for FUZ or the CPU diagnostic probe.</value></data>
   <data name="DialogueSpeech_HeadSettingsPath" xml:space="preserve"><value>Head-motion INI file (New Vegas)</value></data>
