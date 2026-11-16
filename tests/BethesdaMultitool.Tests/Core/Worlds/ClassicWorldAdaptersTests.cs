@@ -346,7 +346,8 @@ public sealed class ClassicWorldAdaptersTests
 
     /// <summary>
     ///     Stormhold's and Dawnstar's sources read nothing when opened either: a missing install (a JAR or the directory it
-    ///     was unpacked into) yields a source without 3D views, both games being two-dimensional here, whose catalog load
+    ///     was unpacked into) yields a source that may offer 3D views (both profiles are three-dimensional), whose
+    ///     catalog load
     ///     reports it; a browsed <c>geomin.dat</c> or <c>dungnamesin.dat</c> opens the layout of every map, whatever its case
     ///     or folder (an unpacked Dawnstar's lump member included), while another table, the lump, a sprite and the manifest
     ///     open nothing.
@@ -364,7 +365,7 @@ public sealed class ClassicWorldAdaptersTests
 
         Assert.NotNull(source);
         Assert.Same(profile, source.Profile);
-        Assert.False(source.OffersScenes);
+        Assert.True(source.OffersScenes);
         Assert.Empty(source.HiddenLayerSets);
         await Assert.ThrowsAsync<FileNotFoundException>(async () =>
             await source.LoadCatalogAsync(TestContext.Current.CancellationToken));

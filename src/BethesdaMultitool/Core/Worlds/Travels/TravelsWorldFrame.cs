@@ -1,4 +1,6 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using Slfx77.Multitool.Core.Maps;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -23,8 +25,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         so the cursor reads the slot under it; its numbers are unlabeled.
 ///     </para>
 ///     <para>
-///         <b>No 3D link.</b> Stormhold and Dawnstar are two-dimensional games here
-///         (<c>GameProfile.WorldDimensions</c>): the frame carries no world mapping, so no scene shares it.
+///         <b>One world.</b> The layout and every map's 3D scene share this frame: map point (u, v) is world point
+///         (144 u, 0, 144 v), +X east, +Y up, +Z south, 144 units a cell
+///         (<see cref="TravelsSceneUnits.CellUnits" />, a derived width), so a focus carries between the 2D and the 3D
+///         view. Each map's model is local and its scene instance stands at its layout offset.
 ///     </para>
 /// </remarks>
 internal static class TravelsWorldFrame
@@ -35,8 +39,12 @@ internal static class TravelsWorldFrame
     /// <summary>The cells added around a map's footprint when its entry opens.</summary>
     public const int MapFramePadding = 4;
 
-    /// <summary>The layout's coordinates: its own identity, cells, no world mapping.</summary>
-    public static MapCoordinateSpace Coordinates { get; } = new(TravelsWorldIds.Layout, null, Units);
+    /// <summary>The layout's and every scene's coordinates: its own identity, cells, 144 world units a cell.</summary>
+    public static MapCoordinateSpace Coordinates { get; } = new(TravelsWorldIds.Layout, null, Units, Vector3.Zero,
+        new Vector3(TravelsSceneUnits.CellUnits, 0f, 0f), new Vector3(0f, 0f, TravelsSceneUnits.CellUnits));
+
+    /// <summary>World up: +Y, which is not in the map plane (X, Z).</summary>
+    public static Vector3 WorldUp => Vector3.UnitY;
 
     /// <summary>The slot lattice: 35-cell squares from the hub's slot corner, unlabeled.</summary>
     public static MapGrid SlotGrid { get; } = new(new MapPoint(0, 0), TravelsDungeonLayout.SlotSize,

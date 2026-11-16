@@ -23,8 +23,12 @@ public sealed class TravelsWorldSourceTests
 {
     private const string Layout = "travels/dungeons";
 
+    // The store's refusal for an install without Stormhold's pictures, its period trimmed (the catalog's detail form).
+    private const string NoPictures = "Stormhold draws its view from floor3.png, which the install does not hold";
+
     /// <summary>
-    ///     The catalog is the layout and, nested under it, the 37 maps in id order, all 2D: Stormhold's labeled by
+    ///     The catalog is the layout and, nested under it, the 37 maps in id order, all 2D (the install holds no view
+    ///     pictures, so each map's detail says why it has no 3D view): Stormhold's labeled by
     ///     <c>dungnamesin.dat</c> (two lines joined; a pair of empty lines falls back to the number, a pair with one
     ///     empty line keeps the other), each detail giving its size, slot, doorways, passages from the hub and SGEO
     ///     FormID; the layout counts 37 maps, 37 links (36 passages) and 2 x 19 slots and frames every footprint.
@@ -65,19 +69,19 @@ public sealed class TravelsWorldSourceTests
         Assert.Equal(WorldEntryKind.Level, hub.Kind);
         Assert.Equal(Layout, hub.ParentId);
         Assert.Equal("map 1, the hub, 19 x 19 cells, slot (0, 0), openings north to 2, east to 20, south to no map, " +
-                     "west to no map, SGEO 0x40080000", hub.Detail);
+                     "west to no map, no 3D: " + NoPictures + ", SGEO 0x40080000", hub.Detail);
         Assert.Equal(new MapRectangle(4, 4, 27, 27), hub.DefaultFrame);
         Assert.Equal(new MapGridCell(0, 0), hub.GridCell);
 
         var second = Entry(catalog, MapId(2));
         Assert.Equal("map 2, 35 x 35 cells, slot (0, -1), onward north to 3, return south to 1, 1 step from the hub, " +
-                     "SGEO 0x40080001", second.Detail);
+                     "no 3D: " + NoPictures + ", SGEO 0x40080001", second.Detail);
         Assert.Equal(new MapRectangle(-4, -39, 43, 43), second.DefaultFrame);
         Assert.Equal(new MapGridCell(0, -1), second.GridCell);
         Assert.Equal("map 19, 35 x 35 cells, slot (0, -18), no onward doorway, return south to 18, 18 steps from the " +
-                     "hub, SGEO 0x40080012", Entry(catalog, MapId(19)).Detail);
+                     "hub, no 3D: " + NoPictures + ", SGEO 0x40080012", Entry(catalog, MapId(19)).Detail);
         Assert.Equal("map 20, 35 x 35 cells, slot (1, 0), onward north to 21, return west to 1, 1 step from the hub, " +
-                     "SGEO 0x40080013", Entry(catalog, MapId(20)).Detail);
+                     "no 3D: " + NoPictures + ", SGEO 0x40080013", Entry(catalog, MapId(20)).Detail);
     }
 
     /// <summary>
@@ -176,7 +180,8 @@ public sealed class TravelsWorldSourceTests
 
     /// <summary>
     ///     Loads follow the capabilities: every entry loads the one layout document (the same instance), no entry loads
-    ///     a scene; an entry of another generation, or one the catalog does not hold, is refused for both views.
+    ///     a scene (the install holds no view pictures); an entry of another generation, or one the catalog does not
+    ///     hold, is refused for both views.
     /// </summary>
     [Fact]
     public async Task Loads_ShareOneDocument_AndRefuseForeignEntries()
@@ -344,12 +349,14 @@ public sealed class TravelsWorldSourceTests
         await Assert.ThrowsAsync<ObjectDisposedException>(async () => await source.LoadCatalogAsync(token));
         await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
             await source.LoadMapAsync(Entry(catalog, Layout), token));
-        Assert.Throws<ObjectDisposedException>(() => source.CheckSceneEntry(Entry(catalog, Layout)));
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await source.LoadSceneResultAsync(Entry(catalog, Layout), token));
     }
 
     /// <summary>
     ///     Explore's own path, for both games: <c>AssetBrowseSession.TryOpenGameArchive</c> names the synthetic JAR
-    ///     from its markers, and the registry's source over the session's path (the JAR) offers no 3D views, lists the
+    ///     from its markers, and the registry's source over the session's path (the JAR) may offer 3D views (its
+    ///     entries offer none: the synthetic JAR holds no view pictures), lists the
     ///     layout and the 37 maps, and loads the layout from a browsed <c>geomin.dat</c>.
     /// </summary>
     /// <param name="game">Stormhold or Dawnstar.</param>
@@ -368,9 +375,10 @@ public sealed class TravelsWorldSourceTests
 
         await using var source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, 1);
         Assert.NotNull(source);
-        Assert.False(source.OffersScenes);
+        Assert.True(source.OffersScenes);
         Assert.Empty(source.HiddenLayerSets);
         var catalog = await source.LoadCatalogAsync(token);
+        Assert.All(catalog.Entries, static entry => Assert.False(entry.HasScene3D));
 
         Assert.Equal(38, catalog.Entries.Count);
         Assert.True(catalog.TryGetEntry(source.EntryForAsset("geomin.dat")!, out var layout));

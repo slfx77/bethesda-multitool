@@ -1,0 +1,222 @@
+using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Imaging;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
+
+/// <summary>
+///     Synthetic view pictures for the map model tests: every picture at its specified size, the wall sheets and the
+///     gate opaque only in known rectangles, the floors opaque everywhere with a green band that marks the rows a cut
+///     reads.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Opaque where (else alpha 0).</b> <c>wallsi.png</c>: x 0-35, y 10-140 except (5, 50), and x 36-71,
+///         y 20-110. <c>wallsr.png</c>: x 0-35, y 10-142, and x 36-71, y 22-111. <c>gate.png</c>: x 0-35, y 2-129.
+///         <c>newwallsnok.png</c>: x 0-17, y 0-175; x 18-35, y 9-147 except (35, 147); x 36-53, y 16-118. The floors:
+///         every pixel.
+///     </para>
+///     <para>
+///         <b>Named pixels</b> (the default): a wall sheet's or the gate's pixel (x, y) is (x, y, id, alpha); a floor's
+///         is (x, Band(y, T, B), id, 255), with (T, B) = (10, 140) for <c>floorIce.png</c>, (10, 142) for Dawnstar's
+///         <c>floor3.png</c> and (9, 147) for Stormhold's. Ids: floor3 1, floorIce 2, wallsr 3, wallsi 4, gate 5,
+///         newwallsnok 6. <b>Plain pixels</b>, which compress small enough for a test lump: walls and gate
+///         (60 + 20 id, 60, 60, alpha), floors (90, Band, 90, 255).
+///     </para>
+///     <para>
+///         <b>Why not the view tests' pictures.</b> Those make a pixel transparent wherever (u + 2v) % 7 is 3, in every
+///         row of every sheet column, so the opaque-row rule would find row 0 on them and refuse. The two helpers serve
+///         different rules.
+///     </para>
+/// </remarks>
+internal static class TravelsSceneTestPictures
+{
+    /// <summary>The id of <c>floor3.png</c> (either game).</summary>
+    public const byte Floor3Id = 1;
+
+    /// <summary>The id of <c>floorIce.png</c>.</summary>
+    public const byte FloorIceId = 2;
+
+    /// <summary>The id of <c>wallsr.png</c>.</summary>
+    public const byte WallsRId = 3;
+
+    /// <summary>The id of <c>wallsi.png</c>.</summary>
+    public const byte WallsIId = 4;
+
+    /// <summary>The id of <c>gate.png</c>.</summary>
+    public const byte GateId = 5;
+
+    /// <summary>The id of <c>newwallsnok.png</c>.</summary>
+    public const byte NewWallsNokId = 6;
+
+    /// <summary>The view area's rows, written here as the test's own number.</summary>
+    private const int ViewRows = 156;
+
+    /// <summary>Dawnstar's five pictures.</summary>
+    /// <param name="named">Named pixels (true) or plain pixels (false).</param>
+    /// <param name="change">When it returns a pixel for (picture, x, y), that pixel replaces the pattern's.</param>
+    /// <returns>The pictures.</returns>
+    public static TravelsViewPictures Dawnstar(bool named = true,
+        Func<string, int, int, (byte, byte, byte, byte)?>? change = null)
+    {
+        return For(TravelsViewGame.Dawnstar, named, change);
+    }
+
+    /// <summary>Stormhold's two pictures.</summary>
+    /// <param name="named">Named pixels (true) or plain pixels (false).</param>
+    /// <param name="change">When it returns a pixel for (picture, x, y), that pixel replaces the pattern's.</param>
+    /// <returns>The pictures.</returns>
+    public static TravelsViewPictures Stormhold(bool named = true,
+        Func<string, int, int, (byte, byte, byte, byte)?>? change = null)
+    {
+        return For(TravelsViewGame.Stormhold, named, change);
+    }
+
+    /// <summary>The green of a floor row: 40 above T, 250 at T, at B and from row 156, 120 between, 200 below B.</summary>
+    /// <param name="y">The row.</param>
+    /// <param name="top">T.</param>
+    /// <param name="bottom">B.</param>
+    /// <returns>The green.</returns>
+    public static byte Band(int y, int top, int bottom)
+    {
+        if (y < top)
+        {
+            return 40;
+        }
+
+        if (y == top || y == bottom || y >= ViewRows)
+        {
+            return 250;
+        }
+
+        if (y < bottom)
+        {
+            return 120;
+        }
+
+        return 200;
+    }
+
+    /// <summary>A picture as an RGBA PNG (color type 6), its pixels unchanged.</summary>
+    /// <param name="picture">The picture.</param>
+    /// <returns>The PNG file.</returns>
+    public static byte[] Png(TravelsPicture picture)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        return TruecolorPngEncoder.Encode(picture.Width, picture.Height, picture.Rgba, alpha: true);
+    }
+
+    /// <summary>Every picture of a game in the pattern (see the type remarks).</summary>
+    private static TravelsViewPictures For(TravelsViewGame game, bool named,
+        Func<string, int, int, (byte, byte, byte, byte)?>? change)
+    {
+        var pictures = new List<TravelsPicture>();
+        foreach (var spec in game.Pictures)
+        {
+            var rgba = new byte[4 * spec.Width * spec.Height];
+            for (var y = 0; y < spec.Height; y++)
+            {
+                for (var x = 0; x < spec.Width; x++)
+                {
+                    var (r, g, b, a) = Pixel(game, spec.Name, x, y, named);
+                    if (change?.Invoke(spec.Name, x, y) is { } replaced)
+                    {
+                        (r, g, b, a) = replaced;
+                    }
+
+                    var at = 4 * (y * spec.Width + x);
+                    rgba[at] = r;
+                    rgba[at + 1] = g;
+                    rgba[at + 2] = b;
+                    rgba[at + 3] = a;
+                }
+            }
+
+            pictures.Add(new TravelsPicture(spec.Name, spec.Width, spec.Height, rgba));
+        }
+
+        return new TravelsViewPictures(game, pictures);
+    }
+
+    /// <summary>One pixel of the pattern.</summary>
+    private static (byte R, byte G, byte B, byte A) Pixel(TravelsViewGame game, string name, int x, int y, bool named)
+    {
+        var id = Id(game, name);
+        if (IsFloor(name))
+        {
+            var (top, bottom) = FloorBand(game, name);
+            var band = Band(y, top, bottom);
+            if (named)
+            {
+                return ((byte)x, band, id, 255);
+            }
+
+            return (90, band, 90, 255);
+        }
+
+        byte alpha = 0;
+        if (IsOpaque(name, x, y))
+        {
+            alpha = 255;
+        }
+
+        if (named)
+        {
+            return ((byte)x, (byte)y, id, alpha);
+        }
+
+        return ((byte)(60 + 20 * id), 60, 60, alpha);
+    }
+
+    /// <summary>Whether a picture is a floor.</summary>
+    private static bool IsFloor(string name)
+    {
+        return name is "floor3.png" or "floorIce.png";
+    }
+
+    /// <summary>The id of a picture (see the type remarks).</summary>
+    private static byte Id(TravelsViewGame game, string name)
+    {
+        return name switch
+        {
+            "floor3.png" => Floor3Id,
+            "floorIce.png" => FloorIceId,
+            "wallsr.png" => WallsRId,
+            "wallsi.png" => WallsIId,
+            "gate.png" => GateId,
+            "newwallsnok.png" => NewWallsNokId,
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a " + game.Title + " view picture.")
+        };
+    }
+
+    /// <summary>The (T, B) of a floor's band.</summary>
+    private static (int Top, int Bottom) FloorBand(TravelsViewGame game, string name)
+    {
+        if (name == "floorIce.png")
+        {
+            return (10, 140);
+        }
+
+        if (ReferenceEquals(game, TravelsViewGame.Dawnstar))
+        {
+            return (10, 142);
+        }
+
+        return (9, 147);
+    }
+
+    /// <summary>Whether a wall sheet's or the gate's pixel is opaque (see the type remarks).</summary>
+    private static bool IsOpaque(string name, int x, int y)
+    {
+        return name switch
+        {
+            "wallsi.png" => (x <= 35 && y is >= 10 and <= 140 && !(x == 5 && y == 50)) ||
+                            (x is >= 36 and <= 71 && y is >= 20 and <= 110),
+            "wallsr.png" => (x <= 35 && y is >= 10 and <= 142) || (x is >= 36 and <= 71 && y is >= 22 and <= 111),
+            "gate.png" => x <= 35 && y is >= 2 and <= 129,
+            "newwallsnok.png" => (x <= 17 && y <= 175) ||
+                                 (x is >= 18 and <= 35 && y is >= 9 and <= 147 && !(x == 35 && y == 147)) ||
+                                 (x is >= 36 and <= 53 && y is >= 16 and <= 118),
+            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a wall sheet or gate.")
+        };
+    }
+}

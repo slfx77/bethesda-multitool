@@ -97,8 +97,8 @@ public sealed class ClassicWorldMapsSourceContractTests
     }
 
     /// <summary>
-    ///     Daggerfall and Shadowkey open unfiltered, including after another source; changing entries retains the user's
-    ///     choice.
+    ///     Daggerfall, Shadowkey, Stormhold and Dawnstar open unfiltered, including after another source; changing
+    ///     entries retains the user's choice.
     /// </summary>
     [Fact]
     public void DaggerfallFilteringDefault_AppliesOncePerSourceBeforeTheFirstEntry()
@@ -110,7 +110,8 @@ public sealed class ClassicWorldMapsSourceContractTests
             "FilterDistantTextures = FiltersDistantTextures(source)", options);
         var filters = SourceContract.Extract(pane, "private static bool FiltersDistantTextures(", "\n    }\n");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey);", filters);
+            "return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey or " +
+            "BethesdaGame.Stormhold or BethesdaGame.Dawnstar);", filters);
         var open = SourceContract.Extract(pane, "private async Task OpenSourceAsync(", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(open,
             "if (host.Scene is NativeWorldScenePresenter presenter)",

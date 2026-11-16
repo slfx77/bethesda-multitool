@@ -71,6 +71,10 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     [InlineData("bos-ps2")]
     [InlineData("bos-xbox")]
     // END bos-map-layers gate entries
+    // BEGIN travels-3d gate entries
+    [InlineData("stormhold")]
+    [InlineData("dawnstar")]
+    // END travels-3d gate entries
     public async Task TheCaptureReceiptRecordsTheExploreRouteComposition(string game)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -342,11 +346,14 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     private sealed record GateEntry(BethesdaGame Game, string Title, string EntryId, Func<string?> DataRoot)
     {
         /// <summary>
-        ///     The eight tree gate entries, one per classic 3D game and Brotherhood of Steel's BAR per console, as the gate's
-        ///     driver captures them (the driver's ninth, Rhalta_2 from the UMD image, is the driver's only: this test detects
-        ///     roots with the tree rule).
+        ///     The ten tree gate entries, one per classic 3D game and Brotherhood of Steel's BAR per console, as the gate's
+        ///     driver captures them (the driver's other entry, Rhalta_2 from the UMD image, is the driver's only:
+        ///     this test detects roots with the tree rule).
         /// </summary>
-        /// <param name="game">arena, daggerfall, battlespire, redguard, shadowkey, oblivion-psp, bos-ps2 or bos-xbox.</param>
+        /// <param name="game">
+        ///     arena, daggerfall, battlespire, redguard, shadowkey, oblivion-psp, bos-ps2, bos-xbox, stormhold or
+        ///     dawnstar.
+        /// </param>
         /// <returns>The entry.</returns>
         internal static GateEntry For(string game)
         {
@@ -375,6 +382,14 @@ public sealed class ClassicCaptureStructuralParityRetailTests
                     "Fallout: Brotherhood of Steel (Xbox)", "bos/level/resx/c1/bar",
                     RealAssetPaths.Consoles.BrotherhoodOfSteelXboxExtracted),
                 // END bos-map-layers gate entry
+                // BEGIN travels-3d gate entry
+                "stormhold" => new GateEntry(BethesdaGame.Stormhold, "The Elder Scrolls Travels: Stormhold",
+                    "travels/dungeon/1", static () => RealAssetPaths.SampleDirectory(Path.Combine("Builds",
+                        "The Elder Scrolls Travels - Stormhold (J2ME - Final)"))),
+                "dawnstar" => new GateEntry(BethesdaGame.Dawnstar, "The Elder Scrolls Travels: Dawnstar",
+                    "travels/dungeon/2", static () => RealAssetPaths.SampleDirectory(Path.Combine("Builds",
+                        "The Elder Scrolls Travels - Dawnstar (J2ME - Final)"))),
+                // END travels-3d gate entry
                 _ => throw new ArgumentOutOfRangeException(nameof(game), game, "Not a gate entry.")
             };
         }

@@ -1,13 +1,20 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
-///     The Stormhold and Dawnstar adapter of the one world viewer (2D only): the catalog of an install's maps (the 37
-///     rows of <c>geomin.dat</c>, in the MIDlet JAR or the directory it was unpacked into) and the one layout map every
-///     entry opens: each map where the engine's edge rule puts it, its floor plan, its links, doorways and name
-///     (<see cref="TravelsWorldMapBuilder" />), in the layout's frame (<see cref="TravelsWorldFrame" />). There is no
-///     scene: both games are two-dimensional here.
+///     The Stormhold and Dawnstar adapter of the one world viewer: the catalog of an install's maps (the 37 rows of
+///     <c>geomin.dat</c>, in the MIDlet JAR or the directory it was unpacked into), the one layout map every entry
+///     opens (each map where the engine's edge rule puts it, its floor plan, its links, doorways and name;
+///     <see cref="TravelsWorldMapBuilder" />), and each map's 3D scene, built from its cells and the install's own
+///     view pictures (<see cref="TravelsWorldSceneBuilder" />, <see cref="TravelsSceneDocuments" />), all in the
+///     layout's frame (<see cref="TravelsWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -15,8 +22,9 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         by a quarter (the sprites ship in near, mid and far sizes; the compass letter is drawn from the player's
 ///         facing), over maps that hold no 3D geometry. The maps' cells, which that view draws, are not in any data
 ///         file: the games generate them, and <see cref="TravelsWorldInteriors" /> rebuilds their walls by the same
-///         rules (not their monsters or items). The adapter offers one view: a 2D layout that draws each map's floor
-///         plan (<see cref="TravelsWorldMapBuilder" />).
+///         rules (not their monsters or items). Every entry opens the 2D layout with each map's floor plan
+///         (<see cref="TravelsWorldMapBuilder" />); a map's entry also offers a 3D scene when the install's view
+///         pictures read (<see cref="TravelsPictureStore" />): a model of the cells, not the game's drawing.
 ///     </para>
 ///     <para>
 ///         <b>One decode path.</b> The tables are read by <see cref="TravelsWorldInstall" /> through the method the
@@ -25,9 +33,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the path's existence;
-///         <see cref="LoadCatalogAsync" /> reads the tables once and builds the catalog once; the first map load
-///         generates every map's interior (kept with the document, one set per source) and builds the layout document,
-///         which every later load returns. Loads run one at a time on the thread pool and observe cancellation. The
+///         <see cref="LoadCatalogAsync" /> reads the tables and the view pictures once and builds the catalog
+///         once; the first map, scene or model load generates every map's interior (one set per source); the layout
+///         document, each map's cut art and each map's model are built once and kept. Loads run one at a time on the
+///         thread pool and observe cancellation. The
 ///         source holds no open file. It is immutable for its <see cref="CurrentGeneration" />; a host that reloads
 ///         the install opens a new source with a new generation.
 ///     </para>
@@ -37,15 +46,21 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     // Never disposed: no wait handle is ever requested, and a waiter racing disposal must see ObjectDisposedException
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<int, TravelsSceneArt> _art = new();
+    private readonly Dictionary<int, ModelDocument> _models = new();
     private volatile TravelsWorldCatalogResult? _catalog;
     private bool _disposed;
+    private TravelsWorldInteriors? _interiors;
     private TravelsWorldMapResult? _map;
+    private TravelsViewPictures? _pictures;
+    private TravelsCellSampler? _sampler;
 
     private TravelsWorldSource(TravelsWorldGame game, string root, long generation)
     {
         Game = game;
         Root = root;
         CurrentGeneration = generation;
+        Content = new TravelsWorldSceneContent(this);
     }
 
     /// <summary>The game.</summary>
@@ -56,6 +71,9 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     /// <inheritdoc />
     public long CurrentGeneration { get; }
+
+    /// <summary>The provider that resolves this source's scene model keys (<see cref="LoadModelAsync" />).</summary>
+    internal TravelsWorldSceneContent Content { get; }
 
     /// <summary>
     ///     The built catalog with what it opens, or null before <see cref="LoadCatalogAsync" /> completes.
@@ -108,12 +126,20 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 return cached;
             }
 
-            var built = await Task.Run(() =>
+            var (built, pictures) = await Task.Run(() =>
             {
                 var data = TravelsWorldInstall.Read(Game, Root);
                 cancellationToken.ThrowIfCancellationRequested();
-                return TravelsWorldCatalogBuilder.Build(data, CurrentGeneration);
+                TravelsViewPictures? read = null;
+                string? refusal = null;
+                if (data.Graph is not null)
+                {
+                    (read, refusal) = ReadPictures(Game, Root);
+                }
+
+                return (TravelsWorldCatalogBuilder.Build(data, CurrentGeneration, refusal), read);
             }, cancellationToken).ConfigureAwait(false);
+            _pictures = pictures;
             _catalog = built;
             return built;
         }
@@ -148,7 +174,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
             var built = await Task.Run(() =>
             {
-                var interiors = TravelsWorldInteriors.Build(Game, layout.Graph, cancellationToken);
+                var interiors = InteriorsOf(layout, cancellationToken);
                 return TravelsWorldMapBuilder.Build(catalog.Data, layout, catalog.Labels, interiors, this,
                     CurrentGeneration);
             }, cancellationToken).ConfigureAwait(false);
@@ -161,16 +187,95 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    ///     Checks an entry as <see cref="LoadMapAsync" /> does, for a scene request: Stormhold and Dawnstar are
-    ///     two-dimensional here, so no entry offers a 3D view and a valid entry simply has none.
-    /// </summary>
+    /// <summary>Loads the 3D scene of a map entry of the loaded catalog (see the type remarks).</summary>
     /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>
+    ///     The scene, or null when the entry offers none (the layout, or every map of an install without view pictures).
+    /// </returns>
     /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
     /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
-    public void CheckSceneEntry(WorldEntry entry)
+    /// <exception cref="InvalidDataException">The map has no interior, or its pictures do not cut.</exception>
+    internal async ValueTask<TravelsWorldSceneResult?> LoadSceneResultAsync(WorldEntry entry,
+        CancellationToken cancellationToken)
     {
-        _ = Resolve(entry);
+        var (catalog, own) = Resolve(entry);
+        if (!own.HasScene3D || catalog.Layout is not { IsPlaced: true } layout ||
+            !TryParseMap(own.Id, out var mapId) || layout.Map(mapId) is not { } placed)
+        {
+            return null;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_pictures is not { } pictures)
+            {
+                return null;
+            }
+
+            return await Task.Run(() =>
+            {
+                var grid = GridOf(InteriorsOf(layout, cancellationToken), mapId);
+                var art = ArtOf(pictures, mapId);
+                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Builds, once, the model a scene's model key names (a map entry's identity).</summary>
+    /// <param name="modelKey">The key.</param>
+    /// <param name="cancellationToken">Cancels the build.</param>
+    /// <returns>The model, or null for a key the loaded catalog does not hold as a 3D map.</returns>
+    /// <exception cref="ObjectDisposedException">The source was disposed.</exception>
+    /// <exception cref="InvalidDataException">A map has no interior, or the pictures do not cut.</exception>
+    internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
+        if (_catalog is not { Layout: { IsPlaced: true } layout } catalog ||
+            !catalog.Catalog.TryGetEntry(modelKey, out var entry) || !entry.HasScene3D ||
+            !TryParseMap(modelKey, out var mapId) || layout.Map(mapId) is null)
+        {
+            return null;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_models.TryGetValue(mapId, out var cached))
+            {
+                return cached;
+            }
+
+            if (_pictures is not { } pictures)
+            {
+                return null;
+            }
+
+            var label = entry.Label;
+            var built = await Task.Run(() =>
+            {
+                var interiors = InteriorsOf(layout, cancellationToken);
+                var grid = GridOf(interiors, mapId);
+                var sampler = SamplerOf(layout, interiors);
+                var inputs = new TravelsSceneInputs(pictures.Game, mapId, label, grid,
+                    interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1],
+                    (x, y) => sampler.Sample(mapId, x, y), ArtOf(pictures, mapId));
+                return TravelsSceneDocuments.Build(inputs, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
+            _models[mapId] = built;
+            return built;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -181,6 +286,11 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         {
             _disposed = true;
             _map = null;
+            _interiors = null;
+            _sampler = null;
+            _pictures = null;
+            _art.Clear();
+            _models.Clear();
         }
         finally
         {
@@ -204,5 +314,84 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return (catalog, own);
+    }
+
+    /// <summary>Every map's interior, generated once per source.</summary>
+    private TravelsWorldInteriors InteriorsOf(TravelsDungeonLayout layout, CancellationToken cancellationToken)
+    {
+        return _interiors ??= TravelsWorldInteriors.Build(Game, layout.Graph, cancellationToken);
+    }
+
+    /// <summary>The engine's cell sampler over every map, built once; refused when any map has no interior.</summary>
+    private TravelsCellSampler SamplerOf(TravelsDungeonLayout layout, TravelsWorldInteriors interiors)
+    {
+        if (_sampler is { } sampler)
+        {
+            return sampler;
+        }
+
+        var grids = new List<TravelsInteriorGrid>(interiors.Maps.Count);
+        foreach (var interior in interiors.Maps)
+        {
+            grids.Add(interior.Grid ?? throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"Map {interior.MapId} has no interior ({interior.Provenance.Refusal}); the game's load stops at a ") +
+                "generator failure, so no map of this install is drawn in 3D."));
+        }
+
+        _sampler = new TravelsCellSampler(Game.Game, layout.Graph, grids);
+        return _sampler;
+    }
+
+    /// <summary>A map's grid, refused when the generator built none.</summary>
+    private static TravelsInteriorGrid GridOf(TravelsWorldInteriors interiors, int mapId)
+    {
+        var interior = interiors.Map(mapId);
+        return interior.Grid ?? throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+            $"Map {mapId} has no interior: {interior.Provenance.Refusal}"));
+    }
+
+    /// <summary>A map's cut art, cut once (Dawnstar's town and dungeons cut different sheets).</summary>
+    private TravelsSceneArt ArtOf(TravelsViewPictures pictures, int mapId)
+    {
+        if (!_art.TryGetValue(mapId, out var art))
+        {
+            art = TravelsSceneArt.Cut(pictures, mapId);
+            _art[mapId] = art;
+        }
+
+        return art;
+    }
+
+    /// <summary>
+    ///     The install's view pictures, or why they do not read: a picture the store refuses, or a file that cannot be
+    ///     read. The pictures are art only the 3D view needs, so neither takes the 2D catalog down.
+    /// </summary>
+    private static (TravelsViewPictures? Pictures, string? Refusal) ReadPictures(TravelsWorldGame game, string root)
+    {
+        try
+        {
+            return (TravelsPictureStore.Read(TravelsViewGame.For(game.Game), root), null);
+        }
+        catch (InvalidDataException exception)
+        {
+            return (null, exception.Message);
+        }
+        catch (IOException exception)
+        {
+            return (null, exception.Message);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return (null, exception.Message);
+        }
+    }
+
+    /// <summary>The map id of a map entry's identity (<c>travels/dungeon/N</c>), or false.</summary>
+    private static bool TryParseMap(string id, out int mapId)
+    {
+        mapId = 0;
+        return id.StartsWith(TravelsWorldIds.MapPrefix, StringComparison.Ordinal) &&
+               int.TryParse(id.AsSpan(TravelsWorldIds.MapPrefix.Length), NumberStyles.None,
+                   CultureInfo.InvariantCulture, out mapId) && mapId >= 1;
     }
 }

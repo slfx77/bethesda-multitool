@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene;
 
 namespace BethesdaMultitool.Core.Worlds.Capture;
@@ -38,6 +39,12 @@ internal sealed record ClassicCaptureMarker(string Path, long Length, string? Sh
 ///         (every marker read as absent under the root).
 ///     </para>
 ///     <para>
+///         <b>A J2ME JAR root</b> (travels-3d: a JAR whose entry names <see cref="ClassicGameLocator.DetectFromArchive" />
+///         matches a game's markers, the JAR being the install): hashed as an image root, its markers being JAR
+///         entries, so a JAR capture's relative input paths and digests are those of the folder it was unpacked into.
+///         Before travels-3d a JAR root hashed no input.
+///     </para>
+///     <para>
 ///         Anything else: every marker is absent under the opened root, as before.
 ///     </para>
 /// </remarks>
@@ -48,7 +55,7 @@ internal static class ClassicCaptureMarkers
 
     /// <summary>Hashes the markers (see the type remarks).</summary>
     /// <param name="installMarkers">The profile's marker entries, alternatives separated by <c>|</c>.</param>
-    /// <param name="installRoot">The opened install root: a directory or a disc image.</param>
+    /// <param name="installRoot">The opened install root: a directory, a disc image or a J2ME JAR.</param>
     /// <param name="opener">Mounts a disc image.</param>
     /// <param name="maximumBytes">The largest marker hashed; a longer one gets a note.</param>
     /// <param name="cancellationToken">Cancels hashing.</param>
@@ -66,7 +73,8 @@ internal static class ClassicCaptureMarkers
                 .ConfigureAwait(false);
         }
 
-        if (File.Exists(installRoot) && SceneDiscImage.IsDiscImage(installRoot))
+        if (File.Exists(installRoot) &&
+            (SceneDiscImage.IsDiscImage(installRoot) || ClassicGameLocator.DetectFromArchive(installRoot) is not null))
         {
             return await HashImageAsync(installMarkers, Path.GetFullPath(installRoot), opener, maximumBytes,
                 cancellationToken).ConfigureAwait(false);

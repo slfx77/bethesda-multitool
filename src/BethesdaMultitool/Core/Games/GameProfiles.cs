@@ -527,13 +527,15 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
-                WorldDimensions = WorldDimensions.TwoDimensional,
                 // Every data file sits loose at the JAR root: 9 big-endian .dat tables, 37 .cus
                 // sprites, 16 PNGs. ESGame.class is the MIDlet both Stormhold and Dawnstar share;
                 // the loose charin.dat + monsterfilenamesin.dat pair is what Dawnstar (which packs
                 // them into datfiles.lmp) never has loose.
                 InstallMarkers = ["ESGame.class", "charin.dat", "monsterfilenamesin.dat"],
-                Units = ClassicViewerUnits("2D J2ME title: sprites and tables, no 3D world unit; no design section 4.1 row.")
+                Units = ClassicViewerUnits(
+                    "Native unit: a wall-tile texel, 144 units a cell (derived: the wall face two cells ahead spans " +
+                    "eight 18-pixel columns), about 2 m a cell (assumed); the wall height is read from the install's " +
+                    "own sheet (TravelsSceneUnits; no design section 4.1 row).")
             },
             [BethesdaGame.Dawnstar] = new()
             {
@@ -542,14 +544,16 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
-                WorldDimensions = WorldDimensions.TwoDimensional,
                 // The tables (except the loose npcstrings.dat) live in datfiles.lmp and the PNGs in
                 // imgfiles.lmp — text-delimited lumps ("-name-" + BE u32 offset + BE u16 length)
                 // that mount as archive layers UNDER the loose files, so a reader asks the mounted
                 // install for "charin.dat" and never cares which side served it.
                 InstallMarkers = ["ESGame.class", "datfiles.lmp", "imgfiles.lmp"],
                 ClassicArchiveGlobs = ["datfiles.lmp", "imgfiles.lmp"],
-                Units = ClassicViewerUnits("2D J2ME title: sprites and tables, no 3D world unit; no design section 4.1 row.")
+                Units = ClassicViewerUnits(
+                    "Native unit: a wall-tile texel, 144 units a cell (derived: the wall face two cells ahead spans " +
+                    "eight 18-pixel columns), about 2 m a cell (assumed); the wall height is read from the install's " +
+                    "own sheet (TravelsSceneUnits; no design section 4.1 row).")
             },
             [BethesdaGame.Shadowkey] = new()
             {

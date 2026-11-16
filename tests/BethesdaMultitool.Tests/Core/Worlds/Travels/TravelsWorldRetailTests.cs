@@ -83,7 +83,8 @@ public sealed class TravelsWorldRetailTests
     ];
 
     /// <summary>
-    ///     Stormhold, from both v1.0.10 JARs and the unpacked tree: the layout and the 37 maps, all 2D, each labeled
+    ///     Stormhold, from both v1.0.10 JARs and the unpacked tree: the layout (2D) and the 37 maps (2D and 3D),
+    ///     each labeled
     ///     with its <c>dungnamesin.dat</c> name; the layout's detail and frame, and eight maps' details from the
     ///     census.
     /// </summary>
@@ -96,7 +97,9 @@ public sealed class TravelsWorldRetailTests
             var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal(38, catalog.Entries.Count);
-            Assert.All(catalog.Entries, static entry => Assert.Equal(WorldCapabilities.Map2D, entry.Capabilities));
+            Assert.Equal(WorldCapabilities.Map2D, Entry(catalog, Layout).Capabilities);
+            Assert.All(catalog.GetChildren(Layout), static entry =>
+                Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, entry.Capabilities));
             Assert.Equal(StormholdNames, catalog.GetChildren(Layout).Select(static entry => entry.Label));
             var layout = Entry(catalog, Layout);
             Assert.Equal(
@@ -123,6 +126,9 @@ public sealed class TravelsWorldRetailTests
             var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
             Assert.Equal(38, catalog.Entries.Count);
+            Assert.Equal(WorldCapabilities.Map2D, Entry(catalog, Layout).Capabilities);
+            Assert.All(catalog.GetChildren(Layout), static entry =>
+                Assert.Equal(WorldCapabilities.Map2D | WorldCapabilities.Scene3D, entry.Capabilities));
             Assert.Equal(
                 ["Dungeon 1 (hub)", .. Enumerable.Range(2, 36)
                     .Select(static id => "Dungeon " + id.ToString(CultureInfo.InvariantCulture))],
@@ -295,7 +301,8 @@ public sealed class TravelsWorldRetailTests
 
     /// <summary>
     ///     Explore's own path reaches the source for both JARs: <c>AssetBrowseSession.TryOpenGameArchive</c> names each
-    ///     JAR's game, the registry's source offers no 3D view, lists the 38 entries and opens the layout from a
+    ///     JAR's game, the registry's source offers 3D views (its layout entry none), lists the 38 entries and
+    ///     opens the layout from a
     ///     browsed <c>geomin.dat</c>.
     /// </summary>
     [Fact]
@@ -316,7 +323,7 @@ public sealed class TravelsWorldRetailTests
 
             await using var source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, 1);
             Assert.NotNull(source);
-            Assert.False(source.OffersScenes);
+            Assert.True(source.OffersScenes);
             var catalog = await source.LoadCatalogAsync(token);
             Assert.Equal(38, catalog.Entries.Count);
             Assert.True(catalog.TryGetEntry(source.EntryForAsset("geomin.dat")!, out var layout));

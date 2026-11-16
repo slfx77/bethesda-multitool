@@ -219,7 +219,7 @@ public sealed record GameProfile
     ///     <c>docs/design/one-world-viewer-design-20261007.md</c>). A two-dimensional game's world entries never offer
     ///     a 3D view, so the world viewer creates no 3D presenter for it and refuses an adapter catalog that offers one;
     ///     a three-dimensional game's entries offer one only where the scene is decoded. Three-dimensional unless the
-    ///     profile says otherwise: Fallout 1 and 2, Fallout Tactics, Stormhold, Dawnstar and Oblivion mobile are 2D.
+    ///     profile says otherwise: Fallout 1 and 2, Fallout Tactics and Oblivion mobile are 2D.
     /// </summary>
     public WorldDimensions WorldDimensions { get; init; }
 

@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
@@ -9,6 +10,7 @@ using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
 using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
+using BethesdaMultitool.Tests.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Models;
 using Xunit;
 using Slot = BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall.DaggerfallTestDungeonBuilder.Slot;
@@ -19,7 +21,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene;
 ///     The sixth conventional layer set, <c>scene.ceilings</c> (2026-10-09): declared default-on, last, by every registered
 ///     scene reader through <see cref="SceneLayerKinds.CreateLayerSets" />, empty except in an Arena interior, whose ceiling
 ///     node holds exactly the interior ceiling the voxel assembly builds, moved out of the level's mesh while every other
-///     element keeps its place. Every document is read from the readers' own synthetic fixtures.
+///     element keeps its place. Since travels-export the set is not empty in a Stormhold or Dawnstar map either: its one
+///     member is the map's derived ceiling node. Every document is read from the readers' own synthetic fixtures.
 /// </summary>
 public sealed class SceneLayerCeilingsTests
 {
@@ -32,6 +35,9 @@ public sealed class SceneLayerCeilingsTests
 
     /// <summary>The members the fixture hands the ceilings set.</summary>
     private static readonly int[] CeilingMembers = [7, 9];
+
+    /// <summary>The ceilings set's one member in a Stormhold or Dawnstar map: the derived ceiling node.</summary>
+    private static readonly int[] TravelsCeilingMembers = [TravelsSceneDocuments.CeilingNode];
 
     /// <summary>
     ///     The helper declares six sets in <see cref="SceneLayerKinds.All" /> order: the five include kinds default-off, then
@@ -57,9 +63,10 @@ public sealed class SceneLayerCeilingsTests
 
     /// <summary>
     ///     A document of every registered scene reader (the Battlespire level, the Daggerfall block, dungeon and RMB block,
-    ///     the Redguard map, an Arena city map, an Arena wilderness chunk, the Brotherhood of Steel level and, since
-    ///     psp-zone-export, an Oblivion PSP zone, none of which builds an interior ceiling)
-    ///     declares exactly the six conventional sets, the ceilings default-on and empty. The registry check makes a reader
+    ///     the Redguard map, an Arena city map, an Arena wilderness chunk, the Brotherhood of Steel level, since
+    ///     psp-zone-export an Oblivion PSP zone, none of which builds an interior ceiling, and since travels-export a
+    ///     Stormhold map) declares exactly the six conventional sets, the ceilings default-on and empty except the Stormhold
+    ///     map's, whose one member is its derived ceiling node. The registry check makes a reader
     ///     registered later fail here until it is read here too.
     /// </summary>
     [Fact]
@@ -75,7 +82,8 @@ public sealed class SceneLayerCeilingsTests
             ArenaSceneTestData.Read(ArenaCity(), companions: ArenaSceneTestData.Companions()).Document,
             ArenaSceneTestData.Read(ArenaSceneTestData.RawRmd(5), "WILD001.RMD").Document,
             BosLevelSceneTestSupport.Read(BosLevelSceneFixture.Files()).Document,
-            OblivionPspZone()
+            OblivionPspZone(),
+            TravelsMap()
         };
 
         var registered = BethesdaSceneRegistration.CreateReaders().Registrations
@@ -85,7 +93,9 @@ public sealed class SceneLayerCeilingsTests
         {
             Assert.Equal(ConventionalIds, document.LayerSets.Select(static set => set.Id));
             Assert.Equal(ConventionalDefaults, document.LayerSets.Select(static set => set.DefaultOn));
-            Assert.Empty(document.LayerSets[^1].Members);
+            Assert.Equal(document.SourceFormat == TravelsSceneDocuments.FormatId
+                ? TravelsCeilingMembers
+                : Array.Empty<int>(), document.LayerSets[^1].Members);
         }
     }
 
@@ -230,6 +240,23 @@ public sealed class SceneLayerCeilingsTests
         finally
         {
             zones.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>The synthetic Stormhold folder's map 2, read through the scene reader's map source.</summary>
+    private static ModelDocument TravelsMap()
+    {
+        using var install = TravelsSceneTestInstalls.StormholdDirectory();
+        var maps = TravelsDungeonSource.TryOpen(install.Root) ??
+                   throw new InvalidOperationException("The synthetic Stormhold folder did not open as maps.");
+        try
+        {
+            return maps.BuildModelAsync("travels/dungeon/2", TestContext.Current.CancellationToken).AsTask()
+                .GetAwaiter().GetResult();
+        }
+        finally
+        {
+            maps.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 

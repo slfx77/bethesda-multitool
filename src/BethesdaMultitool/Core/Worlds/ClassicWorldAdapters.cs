@@ -24,11 +24,11 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and, in slice S6, Daggerfall
 ///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
 ///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />),
-///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only) and
+///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only),
 ///         Oblivion PSP (<see cref="OblivionPspWorldDocumentSource" />, every prototype build's zones, with a 2D map each)
-///         in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />), Fallout Tactics
-///         (<see cref="TacticsWorldDocumentSource" />), Stormhold and Dawnstar (one adapter,
-///         <see cref="TravelsWorldDocumentSource" />, the layout of their 37 maps) and Oblivion mobile
+///         and Stormhold and Dawnstar (one adapter, <see cref="TravelsWorldDocumentSource" />: the layout of their 37 maps
+///         in 2D, each map in 3D) in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />),
+///         Fallout Tactics (<see cref="TacticsWorldDocumentSource" />) and Oblivion mobile
 ///         (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Every classic game now has an adapter. The plugin-era
 ///         games keep the World tab until slice S7.
 ///     </para>
