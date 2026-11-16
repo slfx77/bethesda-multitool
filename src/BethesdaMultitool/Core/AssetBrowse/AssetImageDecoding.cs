@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Documents;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -25,6 +26,9 @@ internal static class AssetImageDecoding
 {
     /// <summary>IMG/MNU header + maximum ushort payload + embedded RGB palette.</summary>
     internal const int MaximumArenaPaletteSourceBytes = 12 + ushort.MaxValue + 768;
+
+    /// <summary>The resource key of the stated reason an Oblivion mobile atlas has no picture: a sheet it names is missing.</summary>
+    internal const string AtlasSheetMissingKey = "AssetGallery_AtlasSheetMissing";
     /// <summary>
     ///     Decodes every frame of a picture node at its stored size, or returns null when the node has
     ///     no picture in it: a kind that is not a picture (a movie included, which is never read here; its
@@ -61,6 +65,8 @@ internal static class AssetImageDecoding
         {
             return null;
         }
+
+        var atlasFolder = AtlasFolder(node);
 
         try
         {
@@ -102,6 +108,12 @@ internal static class AssetImageDecoding
                 bytes, node.Name, name =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (atlasFolder is not null &&
+                        session.FileSystem.TryReadAllBytes(VfsPath.Normalize(atlasFolder + name)) is { } sheet)
+                    {
+                        return sheet;
+                    }
+
                     var boundedArenaSource = (includePaletteChoices || arenaPaletteSource is not null) &&
                         SpriteSourceGame(session.Profile) != ClassicSpriteGame.Daggerfall &&
                         ArenaPaletteRouting.ScreenPaletteSources.Contains(name, StringComparer.OrdinalIgnoreCase);
@@ -126,6 +138,14 @@ internal static class AssetImageDecoding
                 decoded.PaletteChoices)
             {
                 Animation = decoded.Animation
+            };
+        }
+        catch (FileNotFoundException missing) when (atlasFolder is not null && missing.FileName is { } sheetName)
+        {
+            // An atlas whose sheet is not in the source says which sheet, on the tile and in the pane alike.
+            return new ImageDecode(Array.Empty<AssetImageFrame>(), null, null)
+            {
+                Diagnostic = DocumentText.Resource(AtlasSheetMissingKey, sheetName)
             };
         }
         catch (Exception e) when (arenaPaletteSource is null &&
@@ -172,6 +192,23 @@ internal static class AssetImageDecoding
         var extension = Path.GetExtension(name);
         return extension.Equals(".dds", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".ddx", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The folder an Oblivion mobile <c>.cml</c> atlas sits in, with its trailing separator (empty at the source's
+    ///     root): its sheets are read there first, as the command line reads them from the atlas's own JAR or folder, so a
+    ///     source that holds several builds never cuts one build's atlas from another build's sheet. Null for every other
+    ///     node, whose lookup is unchanged.
+    /// </summary>
+    private static string? AtlasFolder(AssetNode node)
+    {
+        if (!Path.GetExtension(node.Name).Equals(".cml", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var separator = node.VirtualPath.LastIndexOf('\\');
+        return separator < 0 ? string.Empty : node.VirtualPath[..(separator + 1)];
     }
 
     /// <summary>

@@ -1326,6 +1326,7 @@ Type: {2}
   <data name="AssetGallery_TextureNoReader" xml:space="preserve"><value>No preview: this build has no reader for {0} textures, Oblivion's Xbox 360 format.</value></data>
   <data name="AssetGallery_DdxFormatUnmapped" xml:space="preserve"><value>No preview: DDXConv has no exact mapping for the Xbox 360 texture format {0}.</value></data>
   <data name="AssetGallery_DdxOutputUndecoded" xml:space="preserve"><value>No preview: DDXConv converted this Xbox 360 texture, but its DDS does not decode here.</value></data>
+  <data name="AssetGallery_AtlasSheetMissing" xml:space="preserve"><value>No preview: this atlas names the sheet {0}, which is not in this source.</value></data>
   <data name="AssetGallery_Bink2NoDecoder" xml:space="preserve"><value>No poster frame: this build has no Bink 2 decoder.</value></data>
   <data name="AssetPreview_ImageFormatApproximate" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; approximate: {2}</value></data>
   <data name="AssetPreview_Bink2NoDecoder" xml:space="preserve"><value>{0}: no preview; this build has no Bink 2 decoder.</value></data>
@@ -2697,7 +2698,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SpriteCommand_Create_command_Help" xml:space="preserve"><value>Render or inspect classic-game 2D sprites/images (PNG output)</value></data>
   <data name="Cli_SpriteCommand_CreateGameOption_Description_Help" xml:space="preserve"><value>Which game's decoders to use: auto (default), arena, daggerfall, battlespire, redguard, stormhold, shadowkey, fallout, tactics or bos</value></data>
   <data name="Cli_SpriteCommand_CreateRenderCommand_command_Help" xml:space="preserve"><value>Decode a sprite/image (loose file or archive entry) to PNG frames</value></data>
-  <data name="Cli_SpriteCommand_CreateRenderCommand_inputArg_Help" xml:space="preserve"><value>Loose image file (IMG/MNU/SET/CIF/DFA, a BoS .tex, a Tactics .zar/.til/.spr), or an archive when --entry is given (a Brotherhood of Steel .CLP entry inside the disc image renders every .tex it holds; a Tactics .spr renders every animation unless --animation narrows it)</value></data>
+  <data name="Cli_SpriteCommand_CreateRenderCommand_inputArg_Help" xml:space="preserve"><value>Loose image file (IMG/MNU/SET/CIF/DFA, a BoS .tex, a Tactics .zar/.til/.spr, an Oblivion mobile .cml atlas), or an archive when --entry is given (a Brotherhood of Steel .CLP entry inside the disc image renders every .tex it holds; a Tactics .spr renders every animation unless --animation narrows it; a .cml reads its PNG sheets from the same archive or folder)</value></data>
   <data name="Cli_SpriteCommand_CreateRenderCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the entry inside the archive input</value></data>
   <data name="Cli_SpriteCommand_CreateRenderCommand_outputOption_Help" xml:space="preserve"><value>Output directory for PNG frames</value></data>
   <data name="Cli_SpriteCommand_CreateRenderCommand_paletteOption_Help" xml:space="preserve"><value>Palette source file (COL, raw RGB, or an Arena IMG/MNU with an embedded palette). Embedded image palettes still win; otherwise this overrides screen/per-frame routing. Default: automatic screen palette, then PAL.COL beside or inside the source</value></data>
