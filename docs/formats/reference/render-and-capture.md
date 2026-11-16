@@ -216,7 +216,9 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   --profile Arena opens one. --profile skips detection (the named game
                                             #   opens the path as given). A disc-image capture hashes its markers
                                             #   inside the image (ClassicCaptureMarkers, `69a7c34a2`): the same
-                                            #   relative paths and digests as the extracted tree.
+                                            #   relative paths and digests as the extracted tree. A J2ME JAR capture
+                                            #   (Stormhold, Dawnstar) hashes them inside the JAR the same way
+                                            #   (`513b9fd84`).
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
@@ -242,9 +244,10 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
                                             #   Driver: tools/scripts/Invoke-ClassicCaptureGate.ps1 (-AcceptedDirectory <set>
                                             #   -OutputDirectory <new>; without -AcceptedDirectory it captures a baseline).
-                                            #   Seven entries since `69a7c34a2`: the five games, and Oblivion PSP
-                                            #   Rhalta_2 (2007-1-31) from the tree and from its UMD image (entry Media;
-                                            #   -DataRoot keys such an entry by its name, never by its game).
+                                            #   Eleven entries: the five games, Oblivion PSP Rhalta_2 (2007-1-31) from
+                                            #   the tree and from its UMD image (entry Media; -DataRoot keys such an
+                                            #   entry by its name, never by its game), Brotherhood of Steel's BAR per
+                                            #   console, the Stormhold camp and Dawnstar map 2 (travels-3d).
                                             #   Captures run BelowNormal at any time (OD-4, 2026-10-14). A 30 s window
                                             #   under 5% of a core with a Ready thread is STARVED (hybrid CPU: BelowNormal
                                             #   gets no CPU while the E-cores are busy): not counted against the timeout,
