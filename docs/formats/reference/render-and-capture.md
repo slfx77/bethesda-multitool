@@ -122,16 +122,26 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
                                             #   (`48d99367b`; NativeModelCaptureCommand; Windows build only: the
                                             #   portable CLI exits 2 after checking its options, before opening a file):
                                             #   a NIF MODELS tile (Gallery coverage above), with its preparation, frame
-                                            #   and refusals, at --size 64..4096 (default 512): one transparent N x N
-                                            #   PNG of the initial pose. The source is a loose folder (archives inside
+                                            #   and refusals, at --size 64..4096 (default 512): one N x N PNG of the
+                                            #   initial pose, transparent, or since `067a93b88` opaque over the stated
+                                            #   gray backdrop when a part blends other than by SRC_ALPHA/INV_SRC_ALPHA
+                                            #   (only under the default display transform; assets-gallery.md). The
+                                            #   source is a loose folder (archives inside
                                             #   it stay unopened leaves) or one BSA or BA2; --asset is the exact path in
                                             #   that tree (an archive's tree starts at its top folder:
                                             #   meshes\clutter\barrelpile01.nif), either separator, case ignored; an
                                             #   absent or ambiguous path, a drive, an empty, . or .. component or a
                                             #   non-.nif name refuses, never a same-named leaf elsewhere. -o is a new
-                                            #   .png, never overwritten (written beside it, then moved). ⚠ REFUSED (exit
-                                            #   2): incomplete external geometry (a tile draws it partial) and every
-                                            #   draw a tile refuses. --animation <path.kf> [--clip i] [--time s]
+                                            #   .png, never overwritten (written beside it, then moved). ⚠ REFUSED
+                                            #   (exit 2): incomplete external geometry (a tile draws it partial) and
+                                            #   every draw a tile refuses. Since `067a93b88` a model whose only
+                                            #   obstacle is a part that blends other than by SRC_ALPHA/INV_SRC_ALPHA
+                                            #   is drawn opaque over the stated gray backdrop (exit 0) and prints
+                                            #   "Drawn opaque over a neutral gray backdrop (scene value 0.425, shown
+                                            #   as 128 of 255): ..." (Cli_ModelNative_StatedBackdrop); under a
+                                            #   FALLOUT_VIEWER_* tonemap, exposure or bloom override, or
+                                            #   FALLOUT_VIEWER_HDR=0, it stays refused (exit 2) (Read; not run).
+                                            #   --animation <path.kf> [--clip i] [--time s]
                                             #   (`79db4e8e4`): one KF of the model's family catalog, as the Assets
                                             #   preview lists it, by its virtual path or its path below the family root;
                                             #   accepted sequence i (default 0) sampled at s seconds (finite, >= 0,
@@ -146,7 +156,9 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
                                             #   argument, a missing asset or geometry, an existing output or a read
                                             #   failure; 2 unsupported; 130 canceled. Accepted 2026-10-27 (receipts
                                             #   under NIF MODELS): Fallout 3 barrelpile01 (exit 0) and antrefusepile05
-                                            #   (exit 2), Oblivion bearbody at 512 px, and bearbody with idle.kf at 0
+                                            #   (exit 2 then; since `067a93b88` it is drawn over the backdrop instead,
+                                            #   Read; not run), Oblivion bearbody at 512 px, and bearbody with idle.kf
+                                            #   at 0
                                             #   and 0.5 s; the foundation (2026-10-29): Morrowind in_lava_1024 and
                                             #   act_hot_oil_512 at 0 and 0.25 s, the 0.25 s images moving (61,928 and
                                             #   61,165 pixels changed) with byte-identical time-zero controls.
