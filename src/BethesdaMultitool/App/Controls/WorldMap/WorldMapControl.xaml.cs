@@ -1023,6 +1023,10 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
         public string ObjectCount { get; init; } = "";
         public required CellRecord Cell { get; init; }
+
+        /// <summary>The row's accessible name: its four columns as the cell list shows them.</summary>
+        public override string ToString() =>
+            RowAccessibleName.Columns(GridLabel, DisplayName, ProperName, ObjectCount);
     }
 
     /// <summary>A named group of cell-list rows for the grouped ListView.</summary>

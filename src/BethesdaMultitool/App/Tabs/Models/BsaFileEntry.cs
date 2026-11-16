@@ -115,6 +115,10 @@ public sealed class BsaFileEntry : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>The row's accessible name: the five text columns the archive file list shows, in order.</summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(FileName, FolderPath, SizeDisplay, CompressedDisplay, StatusDisplay);
+
     private void OnPropertyChanged(string propertyName)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

@@ -86,6 +86,10 @@ public sealed class ResourceStatRow : INotifyPropertyChanged
         ProcessedDisplay = isQueue ? stats.Processed.ToString("N0", CultureInfo.InvariantCulture) : "";
     }
 
+    /// <summary>The row's accessible name: the seven columns the Diagnostics list shows, empty ones left out.</summary>
+    public override string ToString() => RowAccessibleName.Columns(
+        Name, BytesDisplay, EntriesDisplay, HitRateDisplay, EvictionsDisplay, QueueDisplay, ProcessedDisplay);
+
     private void SetField(ref string field, string value, string propertyName)
     {
         if (!string.Equals(field, value, StringComparison.Ordinal))

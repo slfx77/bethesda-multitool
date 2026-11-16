@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Globalization;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
@@ -28,6 +30,13 @@ internal sealed record ShadowkeyModelPackEntry(
 {
     /// <summary>True for a slot with no packed bytes — 11 of the 237 retail slots.</summary>
     public bool IsEmpty => Size == 0;
+
+    /// <summary>
+    ///     The accessible name of the slot's row in Explore > Assets: the two columns it shows, the slot index and
+    ///     the models.txt name. Nothing else reads it.
+    /// </summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(Index.ToString(CultureInfo.InvariantCulture), FileName);
 }
 
 /// <summary>

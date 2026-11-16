@@ -129,5 +129,8 @@ public sealed partial class WorldspaceListControl : UserControl
         int CellCount)
     {
         public string CellCountLabel => CellCount > 0 ? $"{CellCount}" : "—";
+
+        /// <summary>The row's accessible name: its three columns, in place of the generated record text.</summary>
+        public override string ToString() => RowAccessibleName.Columns(EditorId, DisplayName, CellCountLabel);
     }
 }

@@ -62,4 +62,7 @@ public sealed class DumpFileEntry : INotifyPropertyChanged
     };
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The row's accessible name: the file name, size and status columns the batch list shows.</summary>
+    public override string ToString() => RowAccessibleName.Columns(FileName, SizeFormatted, Status);
 }

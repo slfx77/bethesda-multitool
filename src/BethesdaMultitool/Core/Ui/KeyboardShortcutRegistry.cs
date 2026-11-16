@@ -6,7 +6,14 @@ namespace BethesdaMultitool.Core.Ui;
 /// <param name="Group">The area heading the row is listed under.</param>
 /// <param name="Keys">The chord, as the user should read it.</param>
 /// <param name="Action">What the chord does.</param>
-public sealed record KeyboardShortcut(string Group, string Keys, string Action);
+public sealed record KeyboardShortcut(string Group, string Keys, string Action)
+{
+    /// <summary>
+    ///     The row's accessible name in the F1 dialog: the chord, then what it does. The group is the list's heading,
+    ///     not text of the row.
+    /// </summary>
+    public override string ToString() => RowAccessibleName.Columns(Keys, Action);
+}
 
 /// <summary>
 ///     Source of truth for the shortcuts the F1 dialog lists. Add a row when you add a new XAML

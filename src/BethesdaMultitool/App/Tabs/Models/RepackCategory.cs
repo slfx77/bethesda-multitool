@@ -141,6 +141,13 @@ public sealed class RepackCategory : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>
+    ///     The row's accessible name: the four text columns of the category line. The check box, the expander and the
+    ///     sub-item check boxes are controls of their own.
+    /// </summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(Name, FileCountDisplay, Description, StatusDisplay);
+
     private void OnPropertyChanged(string propertyName)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

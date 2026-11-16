@@ -4,6 +4,7 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
 
@@ -40,4 +41,7 @@ internal sealed class LoadOrderEntry : IDisposable
         Resolver = null;
         SelectionEvidence = null;
     }
+
+    /// <summary>The row's accessible name in the load order dialog: the file name the row shows.</summary>
+    public override string ToString() => RowAccessibleName.Columns(DisplayName);
 }

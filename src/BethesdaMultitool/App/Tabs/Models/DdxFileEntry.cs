@@ -107,6 +107,10 @@ public sealed class DdxFileEntry : INotifyPropertyChanged, IConvertibleFileEntry
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
+    /// <summary>The row's accessible name: the four text columns the DDX file list shows, in order.</summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(RelativePath, FileSizeDisplay, FormatDescription, Status);
+
     private void OnPropertyChanged(string propertyName)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));

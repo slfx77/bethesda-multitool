@@ -123,4 +123,11 @@ public sealed class CarvedFileEntry : INotifyPropertyChanged
     };
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    ///     The row's accessible name: the four text columns the carved file list shows, in order, then the status its
+    ///     glyph shows, named by <see cref="StatusDescription" />.
+    /// </summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(OffsetHex, LengthFormatted, DisplayType, FileNameDisplay, StatusDescription);
 }
