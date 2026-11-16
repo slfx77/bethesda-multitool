@@ -10,4 +10,7 @@ namespace BethesdaMultitool;
 public sealed class DialogueCsvEntry
 {
     public required string Path { get; init; }
+
+    /// <summary>The row's accessible name: the CSV path it shows.</summary>
+    public override string ToString() => RowAccessibleName.Columns(Path);
 }

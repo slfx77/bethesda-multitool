@@ -15,4 +15,7 @@ public sealed class ReportEntry
         >= 1024 => $"{Content.Length / 1024.0:F1} KB",
         _ => $"{Content.Length} B"
     };
+
+    /// <summary>The row's accessible name: the file name, then the type and size line beneath it.</summary>
+    public override string ToString() => RowAccessibleName.Columns(FileName, ReportType, SizeFormatted);
 }

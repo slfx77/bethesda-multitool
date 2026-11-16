@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace BethesdaMultitool;
 
 /// <summary>
@@ -14,4 +16,8 @@ internal sealed class CoverageGapEntry
     public string Context { get; init; } = "";
     public long RawFileOffset { get; init; }
     public long RawSize { get; init; }
+
+    /// <summary>The row's accessible name: the seven columns the coverage gap list shows.</summary>
+    public override string ToString() => RowAccessibleName.Columns(
+        Index.ToString(CultureInfo.InvariantCulture), FileOffset, Size, Classification, Recoverable, Evidence, Context);
 }

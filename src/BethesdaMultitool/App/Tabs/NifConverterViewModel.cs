@@ -194,4 +194,7 @@ internal sealed record NifViewerAnimationCatalogItem(
     long Size)
 {
     public string SizeDisplay => $"{Size:N0} bytes";
+
+    /// <summary>The row's accessible name: the three lines the Animation list shows.</summary>
+    public override string ToString() => RowAccessibleName.Columns(RelativePath, SizeDisplay, Source);
 }

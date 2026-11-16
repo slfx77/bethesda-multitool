@@ -73,4 +73,8 @@ public sealed class ConversionEventEntry
             Message = evt.Message
         };
     }
+
+    /// <summary>The row's accessible name: the six text columns the progress log shows, empty ones left out.</summary>
+    public override string ToString() =>
+        RowAccessibleName.Columns(TimeDisplay, SeverityLabel, Phase, FormTypeDisplay, FormIdDisplay, Message);
 }

@@ -306,11 +306,11 @@ public sealed partial class SingleFileTab
         ActorInventoryEmpty.Visibility = inventoryRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private List<KeyValuePair<string, string>> ActorStatisticRows(ActorInspection? detail)
+    private List<ActorStatisticRow> ActorStatisticRows(ActorInspection? detail)
     {
         var rows = detail?.Statistics.Where(statistic => detail?.SchemaDetails is null || !statistic.Key.StartsWith("Schema.", StringComparison.Ordinal))
             .Select(statistic =>
-            new KeyValuePair<string, string>(Strings.Get("ActorStat_" + statistic.Key),
+            new ActorStatisticRow(Strings.Get("ActorStat_" + statistic.Key),
                 statistic.Reference is { } reference ? $"{statistic.Value} (0x{reference:X8})" : statistic.Value)).ToList() ?? [];
         if (detail?.SchemaDetails is { } model)
         {
@@ -319,38 +319,38 @@ public sealed partial class SingleFileTab
             {
                 var label = Strings.GetFormat("ActorDetails_SchemaField", section.Title, entry.Label);
                 if (entry.Kind == RecordDetailEntryKind.List)
-                    rows.AddRange((entry.Items ?? []).Select(item => new KeyValuePair<string, string>(label,
+                        rows.AddRange((entry.Items ?? []).Select(item => new ActorStatisticRow(label,
                         ReferenceValue(item.Label + (item.Value.Length == 0 ? string.Empty : " " + item.Value), item.LinkedFormId))));
-                else rows.Add(new KeyValuePair<string, string>(label, ReferenceValue(entry.Value ?? string.Empty, entry.LinkedFormId)));
+                    else rows.Add(new ActorStatisticRow(label, ReferenceValue(entry.Value ?? string.Empty, entry.LinkedFormId)));
             }
         }
         if (detail?.TemplateSemantics is "SkyrimAuthoredOnly" or "SkyrimDirectNpcTemplates")
         {
-            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_DefiningPlugin"),
+            rows.Add(new ActorStatisticRow(Strings.Get("ActorDetails_DefiningPlugin"),
                 detail.DefiningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
-            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_WinningPlugin"),
+            rows.Add(new ActorStatisticRow(Strings.Get("ActorDetails_WinningPlugin"),
                 detail.WinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
         }
         if (detail?.TemplateSemantics == "SkyrimDirectNpcTemplates")
         {
             foreach (var group in detail.TemplateGroups)
-                rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorDetails_TemplateGroup_" + group.Group),
+                rows.Add(new ActorStatisticRow(Strings.Get("ActorDetails_TemplateGroup_" + group.Group),
                     Strings.Get("ActorInventory_" + group.Status)));
             foreach (var statistic in detail.EffectiveStatistics)
-                rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorStat_" + statistic.Key),
+                rows.Add(new ActorStatisticRow(Strings.Get("ActorStat_" + statistic.Key),
                     Strings.GetFormat("ActorDetails_TemplateValue", ReferenceValue(statistic.Value ?? Strings.Get("ActorInventory_UnknownProvenance"), statistic.Reference),
                         Strings.Get("ActorDetails_TemplateGroup_" + statistic.Group), Strings.Get("ActorInventory_" + statistic.Provenance),
                         statistic.SourceActor is { } source ? $"0x{source:X8}" : Strings.Get("ActorInventory_UnknownProvenance"),
                         statistic.SourcePlugin ?? Strings.Get("ActorInventory_UnknownProvenance"))));
         }
         if (detail?.Generation is { DefaultOutfitItems: not null } generated)
-            rows.Add(new KeyValuePair<string, string>(Strings.Get("ActorInventory_DefaultOutfit"),
+            rows.Add(new ActorStatisticRow(Strings.Get("ActorInventory_DefaultOutfit"),
                 generated.DefaultOutfitFormId is { } outfit ? $"0x{outfit:X8}" : Strings.Get("ActorInventory_NoDefaultOutfit")));
         if (_npcViewerScene is { } scene && NpcListView.SelectedItem is NpcListItem selected &&
             scene.AssetUses.Nodes.Any(n => (n.Component is "actor" or "creature") &&
                 (n.Owner?.LoadOrderFormId ?? n.Owner?.FileLocalFormId) == selected.FormId))
             rows.AddRange(Core.Assets.AssetUseInspection.Rows(scene.AssetUses, scene.AssetReadReceipts)
-                .Select(row => new KeyValuePair<string, string>(Strings.GetFormat("ActorAssets_Use", row.Key), row.Value)));
+                .Select(row => new ActorStatisticRow(Strings.GetFormat("ActorAssets_Use", row.Key), row.Value)));
         return rows;
 
         static string ReferenceValue(string value, uint? reference) => reference is { } id ? $"{value} (0x{id:X8})" : value;

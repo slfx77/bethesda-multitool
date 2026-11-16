@@ -27,4 +27,10 @@ public sealed class SecondaryFolderEntry : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    ///     The row's accessible name: the folder path it shows. The Xbox 360 check box is a control of its own that
+    ///     announces its own state.
+    /// </summary>
+    public override string ToString() => RowAccessibleName.Columns(Path);
 }

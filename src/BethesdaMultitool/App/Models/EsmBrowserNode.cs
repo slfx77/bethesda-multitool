@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
 
@@ -49,4 +50,11 @@ public sealed class EsmBrowserNode
         get => _properties ??= PropertyFactory?.Invoke() ?? [];
         init => _properties = value;
     }
+
+    /// <summary>
+    ///     The row's accessible name in the record and dialogue trees: the display name, then the detail text the row
+    ///     shows beside it. Without it a TreeView row announced "BethesdaMultitool.EsmBrowserNode" (measured
+    ///     2026-11-16).
+    /// </summary>
+    public override string ToString() => RowAccessibleName.NameAndDetail(DisplayName, Detail);
 }
