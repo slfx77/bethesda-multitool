@@ -33,7 +33,7 @@ public sealed class ArenaWorldWildernessWindowRetailTests
     private const int Taverns = 297678;
     private const int Temples = 255358;
 
-    /// <summary>SHA-256 of "p:l x,y label\n" over every window entry, cities in CITYDATA order, windows in catalog order.</summary>
+    /// <summary>SHA-256 of "p:l x,y full-label\n" retained in entry details, in city and catalog order.</summary>
     private const string WindowsSha256 = "da64463b31d7b03e31fa09142fdcf544ac39d620cc1120c34a40c451051c434f";
 
     /// <summary>SHA-256 of "p:l cx,cy\n" over every wilderness dungeon entry, in the same order.</summary>
@@ -44,8 +44,8 @@ public sealed class ArenaWorldWildernessWindowRetailTests
 
     /// <summary>
     ///     Every city's wilderness lists the windows of its two nearest taverns, two nearest temples and four nearest dungeon
-    ///     doors, labeled as the reference labels them (1,886 windows, no edge window, every one opening its own document
-    ///     at its corner), and the dungeons of the doors those windows show (1,059, the 1,024 nearest four among them).
+    ///     doors, retaining the reference labels in their details (1,886 windows, no edge window, each opening its own
+    ///     document at its corner), and the dungeons of the doors those windows show (1,059, including the nearest 1,024).
     /// </summary>
     [Fact]
     public async Task EveryCity_ListsItsWindowsAndDoors_AsTheReferenceDoes()
@@ -81,7 +81,11 @@ public sealed class ArenaWorldWildernessWindowRetailTests
                     var (x, y) = Assert.NotNull(target.Document?.Window);
                     Assert.Equal(ArenaWorldIds.Wilderness(city.Province, city.Local, x, y), target.Document.Id);
                     Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{x},{y}"), tail);
-                    windowLines.Append(prefix).Append(tail).Append(' ').Append(child.Label).Append('\n');
+                    var detail = child.Detail;
+                    Assert.NotNull(detail);
+                    var explanation = detail.IndexOf("; the 2 x 2 chunk window at ", StringComparison.Ordinal);
+                    Assert.True(explanation > 0, child.Id);
+                    windowLines.Append(prefix).Append(tail).Append(' ').Append(detail.AsSpan(0, explanation)).Append('\n');
                 }
                 else if (child.Id.Contains(DungeonChild, StringComparison.Ordinal))
                 {
@@ -96,9 +100,9 @@ public sealed class ArenaWorldWildernessWindowRetailTests
 
     /// <summary>
     ///     Thorkan Park (province 0, local 24): the window just north of the city, (31, 29), is listed for its nearest tavern
-    ///     and labeled "Queen's Dagger, Conclave of Mercy, Haunted Griffin"; opened, its map marks the two Queen's Dagger
-    ///     doors of cell (31, 29) and the Conclave of Mercy and Haunted Griffin doors of cell (32, 29), the verifier's names
-    ///     for those cells, and its scene shares the map's frame. The window the city entry's wilderness opens, (31, 31),
+    ///     and retains "Queen's Dagger, Conclave of Mercy, Haunted Griffin" in its details. Its map marks the two
+    ///     Queen's Dagger doors of cell (31, 29) and the Conclave of Mercy and Haunted Griffin doors of cell (32, 29), using
+    ///     the verifier's names for those cells, and its scene shares the map's frame. The city's default window, (31, 31),
     ///     holds only the city's quarters and marks no tavern or temple.
     /// </summary>
     [Fact]
@@ -110,7 +114,10 @@ public sealed class ArenaWorldWildernessWindowRetailTests
         Assert.SkipWhen(source.GeneratorUnavailableReason is not null,
             "The Arena city generator is unavailable: " + source.GeneratorUnavailableReason);
         Assert.True(catalog.TryGetEntry(ArenaWorldIds.LocationWildernessWindow(0, 24, 31, 29), out var entry));
-        Assert.Equal("Wilderness (31, 29): Queen's Dagger, Conclave of Mercy, Haunted Griffin", entry.Label);
+        Assert.Equal("Thorkan Park wilderness (31, 29)", entry.Label);
+        Assert.StartsWith("Wilderness (31, 29): Queen's Dagger, Conclave of Mercy, Haunted Griffin; ", entry.Detail,
+            StringComparison.Ordinal);
+        Assert.True(new WorldCatalogFilter(catalog, "Haunted Griffin").Matches(entry));
         Assert.Equal(ArenaWorldIds.LocationWilderness(0, 24), entry.ParentId);
 
         var map = await source.LoadMapAsync(entry, token);
@@ -140,7 +147,7 @@ public sealed class ArenaWorldWildernessWindowRetailTests
     ///     and two dungeon doors. Each door's marker names its dungeon, keyed by the door's own window (one is entered from
     ///     (30, 30), not the window shown), and both dungeons are listed beside the window, opening those documents.
     ///     Ebonheart (province 3, local 0) draws the same grid (its name starts with the same four bytes, the grid's seed),
-    ///     so its window carries the same label, but it opens its own document and its doors' seeds add its city word
+    ///     so its window retains the same details under its own city label, and its doors' seeds add its city word
     ///     0x02C100E1: the key and the seed are the city's.
     /// </summary>
     [Fact]
@@ -156,8 +163,10 @@ public sealed class ArenaWorldWildernessWindowRetailTests
         const string label = "Wilderness (31, 29): Queen's Dagger, Brotherhood of Mercy, 2 dungeon doors";
         Assert.True(catalog.TryGetEntry(ArenaWorldIds.LocationWildernessWindow(0, 18, 31, 29), out var wastes));
         Assert.True(catalog.TryGetEntry(ArenaWorldIds.LocationWildernessWindow(3, 0, 31, 29), out var heart));
-        Assert.Equal(label, wastes.Label);
-        Assert.Equal(label, heart.Label);
+        Assert.Equal("Ebon Wastes wilderness (31, 29)", wastes.Label);
+        Assert.Equal("Ebonheart wilderness (31, 29)", heart.Label);
+        Assert.StartsWith(label + "; ", wastes.Detail, StringComparison.Ordinal);
+        Assert.StartsWith(label + "; ", heart.Detail, StringComparison.Ordinal);
 
         var doors = BuildingDoorLabels(await source.LoadMapAsync(wastes, token));
         var heartDoors = BuildingDoorLabels(await source.LoadMapAsync(heart, token));

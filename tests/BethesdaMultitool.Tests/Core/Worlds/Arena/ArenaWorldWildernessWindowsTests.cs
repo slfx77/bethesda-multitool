@@ -54,6 +54,13 @@ public sealed class ArenaWorldWildernessWindowsTests
         "arena/location/0:9/wilderness/window/29,29", "arena/location/0:9/wilderness/window/31,27"
     ];
 
+    private static readonly string[] ThorkanLikeEntryLabels =
+    [
+        "Abcdef wilderness (32, 32)", "Abcdef wilderness (30, 29)", "Abcdef wilderness (31, 29)",
+        "Abcdef wilderness (29, 31)", "Abcdef wilderness (31, 28)", "Abcdef wilderness (34, 30)",
+        "Abcdef wilderness (29, 29)", "Abcdef wilderness (31, 27)"
+    ];
+
     /// <summary>Scenario B of the planner tests: a tavern at (0, 40), a temple and a dungeon door in cell (63, 39).</summary>
     private static readonly ArenaWildernessSite[] AtTheEdge =
     [
@@ -130,7 +137,12 @@ public sealed class ArenaWorldWildernessWindowsTests
         var again = Entries(windows, parent, Register);
 
         Assert.Equal(ThorkanLikeEntryIds, entries.Take(8).Select(static entry => entry.Entry.Id));
-        Assert.Equal(ThorkanLikeLabels, entries.Take(8).Select(static entry => entry.Entry.Label));
+        Assert.Equal(ThorkanLikeEntryLabels, entries.Take(8).Select(static entry => entry.Entry.Label));
+        for (var index = 0; index < ThorkanLikeLabels.Length; index++)
+        {
+            Assert.StartsWith(ThorkanLikeLabels[index] + "; ", entries[index].Entry.Detail, StringComparison.Ordinal);
+        }
+        Assert.True(WorldCatalogFilter.IsMatch(entries[2].Entry, ["P2", "Q2.0"]));
         Assert.All(entries, entry =>
         {
             Assert.Equal(parent, entry.Entry.ParentId);
@@ -175,7 +187,8 @@ public sealed class ArenaWorldWildernessWindowsTests
         Assert.Contains("edge window: the game reads its chunks at grid offsets 2495 = (63, 38), 2496 = (0, 39), " +
                         "2559 = (63, 39), 2560 = (0, 40)", open.Entry.Detail, StringComparison.Ordinal);
         var refused = entries[1];
-        Assert.Equal("Wilderness (5, -1): P2 Q2.0", refused.Entry.Label);
+        Assert.Equal("Abcdef wilderness (5, -1)", refused.Entry.Label);
+        Assert.StartsWith("Wilderness (5, -1): P2 Q2.0; ", refused.Entry.Detail, StringComparison.Ordinal);
         Assert.Equal(WorldCapabilities.None, refused.Entry.Capabilities);
         Assert.Null(refused.Document);
         Assert.Contains("before the 4,096-byte wilderness grid", refused.Entry.UnavailableReason, StringComparison.Ordinal);
