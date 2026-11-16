@@ -164,7 +164,12 @@ public sealed class StarfieldMaterialAlphaPolicyTests(ITestOutputHelper output)
         Assert.InRange(census.SupportedStaticCutouts, 1, census.ResourceMaterialsWithOpacity);
     }
 
-    private static byte[] BuildDatabase(
+    /// <summary>Builds the existing inherited cutout fixture with an authored <c>Data\Textures</c> prefix.</summary>
+    /// <param name="layerIsFlipbook">Whether the selected opacity layer uses an unsupported flipbook.</param>
+    /// <param name="flipbookDiffHasLeadingField">Whether the flipbook override includes its leading field.</param>
+    /// <param name="alphaUvFixture">The opacity UV relationship to encode.</param>
+    /// <returns>The complete synthetic material database bytes.</returns>
+    internal static byte[] BuildDatabase(
         bool layerIsFlipbook = false,
         bool flipbookDiffHasLeadingField = false,
         AlphaUvFixture alphaUvFixture = AlphaUvFixture.None)

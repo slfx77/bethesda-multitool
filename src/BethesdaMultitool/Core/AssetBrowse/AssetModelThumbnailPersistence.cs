@@ -31,7 +31,9 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // The answers were read in Starfield.exe (SF-LAYERS part-b2).
     // v2: the viewer routes now draw the stack (SF-FAMILY-GATE: the material's own normal request no longer keeps a
     // Starfield model off the Starfield program); v1 tiles were drawn by the generic program.
-    internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v2";
+    // v3: opacity texture bindings normalize the authored Data\Textures prefix; old tiles can retain unchanged
+    // missing-read receipts and opaque leaf cards, so invalidate Starfield pixels without changing mesh data.
+    internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v3";
 
     // Fallout 4 tiles draw every mesh detail step (FO4-MESHLOD: a BSMeshLODTriShape draws Fallout4.exe's level 3, the
     // first size[0] + size[1] + size[2] stored triangles), so only their identities take this marker: stored Fallout 4

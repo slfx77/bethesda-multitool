@@ -285,12 +285,16 @@ internal static class MaterialTexturePathResolver
         return blender is null ? null : blender with { Mask = NormalizeStarfieldSlot(blender.Mask) };
     }
 
+    /// <summary>Resolves an admitted static cutout's opacity slot to the same data-relative paths as other slots.</summary>
+    /// <param name="materialPath">The source material's data-relative path.</param>
+    /// <param name="sources">The ordered texture sources containing the material database.</param>
+    /// <returns>The normalized opacity slot, or an unresolved slot when the cutout policy is unsupported.</returns>
     internal static StarfieldMaterialSlot ResolveStarfieldOpacitySlot(
         string materialPath,
         IReadOnlyList<INifTextureSource> sources)
     {
         var policy = ResolveStarfieldAlphaPolicy(materialPath, sources);
-        return policy.TryResolveStaticCutout(out _) ? policy.OpacitySlot : default;
+        return policy.TryResolveStaticCutout(out _) ? NormalizeStarfieldSlot(policy.OpacitySlot) : default;
     }
 
     private static StarfieldMaterialSlot NormalizeStarfieldSlot(StarfieldMaterialSlot slot)
