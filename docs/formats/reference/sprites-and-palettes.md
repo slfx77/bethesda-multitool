@@ -26,7 +26,8 @@ another reference file (the table in CLAUDE.md lists them).
 #     record; Battlespire BSI and Redguard TEXBSI one per image; Arena CFA, DFA and the chasm RCIs (WATERANI.RCI,
 #     LAVAANI.RCI), and Daggerfall's four .CFA, one whole run. A sequence of one frame does not play; IMG, SET, MNU,
 #     Arena CIF, GXA, SKYnn.DAT, ZTX, Shadowkey's pack, CUS, TIL, ZAR, BoS clumps and standard images have none (no
-#     toggle). THE RATE BELONGS TO THE SEQUENCE (SpriteSequence.Rate, SpriteAnimation.RateOf), and the status line says
+#     toggle), nor has an Oblivion mobile .cml atlas (`70200ea3c`; its loop flag is never played: travels-mobile.md).
+#     THE RATE BELONGS TO THE SEQUENCE (SpriteSequence.Rate, SpriteAnimation.RateOf), and the status line says
 #     where it comes from: an FRM plays its fps word, or our 10 frames per second (SpriteAnimation.OurFramesPerSecond)
 #     when the word is 0, the engine's default, which is not read (fallout-classic.md); a Battlespire BSI image plays
 #     its stored frame period in milliseconds (battlespire.md); a TEXTURE.nnn record plays ours and shows the period it

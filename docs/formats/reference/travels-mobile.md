@@ -547,9 +547,18 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   cell and no SETTILE places id 99. /4.png (startup.cml entry 3) gives no frame: the loader skips it. A sprite whose
   id an earlier one has is listed with "never drawn by the game" (lookup takes the first). Offsets are the stored
   (dx, dy); an actor's body is placed from the bottom of its sprite's FIRST frame, which no view composes. The loop
-  flag is shown as stored, never played: the actor stepper (one step per 125 ms in 2006-7-14 and 2007-9-20, 200 ms in
+  flag is never played: `sprite info` names it ("loop flag set" or "loop flag not set") for a sprite of two or more
+  frames, and the cut states no animation, so Explore > Assets shows no Play toggle for a .cml (Read in the code; not
+  seen in the app). In the game the actor stepper (one step per 125 ms in 2006-7-14 and 2007-9-20, 200 ms in
   2007-9-10) wraps a sprite whose flag is 1 and holds any other at its last frame; effects never read it (oh_magic.cml
-  kinds 1, 3, 5 and 7 are freed at the last frame, the others wrap). Frames cut: 619, 619, 1,417 from 21, 21, 31
-  atlases (the 1,417 include 4 never drawn). The retail counts and hashes the tests pin come from a Python walker of
-  the same JAR bytes (its own PNG decoder), not from the running game. Not yet looked at in the GUI. Bucket B:
-  OblivionMobileAtlasSpriteRetailTests.
+  kinds 1, 3, 5 and 7 are freed at the last frame, the others wrap). Frames cut (2006-7-14, 2007-9-20, 2007-9-10):
+  619, 619, 1,417 from 21, 21, 31 atlases (the 1,417 include 4 never drawn). The retail counts and hashes the tests
+  pin come from a Python walker of the same JAR bytes (its own PNG decoder), not from the running game. The tests
+  passed in the Mobile session's own build copy (a separate clone at `fd09d435e` with the Shared pin `8010d7ff`, the
+  package and its two Resources.resw edits applied, whose eight paths the commit holds byte for byte by the Mobile
+  session's comparison; Fast profile, November 16): 8,338 tests of the classes it named, 2,284 passed, 0 failed,
+  6,054 opt-in skipped; with `RUN_BUCKET_B=1` the package's three classes 28 of 28, and the OblivionMobile and Sprite
+  classes 647, 638 passed, 0 failed, 9 skipped. Two Development analyzer builds of that copy (before and after the
+  package's review fixes) gave 0 errors; the Full analyzer profile was not run. The integrator committed `70200ea3c`
+  without a build of its own, and no build of it on the tree's Shared pin `7728388c` is recorded; nobody has looked
+  at a .cml tile or its frames in the app window. Bucket B: OblivionMobileAtlasSpriteRetailTests.
