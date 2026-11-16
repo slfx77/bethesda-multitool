@@ -253,3 +253,59 @@ Armor choice and list order (`95be4c767`, tests only): the actor preview gives e
 (NpcEquipmentResolver; BMT's rule, the game's is not read). Because the consoles store inventories in another order
 (esm-xbox360.md), 28 Fallout 3 and 90 New Vegas NPCs draw other armor there than on PC (PaladinKodiak 0x000156E6: merc
 outfit on Xbox 360, Lyons' Pride power armor on PC; measured 2026-11-16 by the package's scripts, not by a test).
+
+## Morrowind records and dialogue
+
+Records view and `show`, a Morrowind (TES3) plugin (`2b9b1e0c6`): every record carries its own data,
+read at parse time from its stored subrecords by xEdit's TES3 layouts (`GenericEsmRecord.Tes3`, Tes3RecordData); its
+presence is the only route to the Morrowind views (NPC\_, CREA, WEAP, ARMO, DIAL, INFO), and every other game's records
+carry null. A reference is an editor id resolved case-insensitively in the record types its field names (xEdit's target
+comments; Tes3ReferenceFields) and shown as a link; ids collide only between an object and a topic, class, faction or
+spell (289 ids in Morrowind.esm, none between two objects: measured by the package, not pinned). The last loaded
+definition wins (OURS: the highest synthetic FormID); in the GUI the primary plugin is stamped 0x00 and the Load Order
+entries 1 to n, so an expansion opened as the primary loses to its entries (the app's rule, not the game's). A deleted
+winner (a DELE subrecord or the deleted flag) shows "(deleted)" without a link (no master deletes a record, so this
+branch has met no real data); an id that resolves nowhere shows the stored id and "(not found)", without a link; a
+replaced INFO shows "Replaced by". Every other TES3 type keeps its decoded field tree, whose reference leaves link
+through the same index. Labels and enum names are xEdit's (wbDefinitionsTES3.pas, wbDefinitionsCommon.pas), with these
+of OURS: the SCVR operators '0' to '5' read =, !=, >, >=, <, <= (measured: `Item ... op '2' value 0` 279 times and
+`Dead ... op '2' value 0` 332 times in Morrowind.esm, where only "greater than" can hold; xEdit labels '2' Less Than);
+function code "25" is PC Mysticism and "35" PC Mercantile (Inferred from the table's column pattern; xEdit lists 13619
+twice) and "29" PC Security (Inferred by elimination); an INFO speaker resolves in NPC\_ then CREA (xEdit names NPC\_
+only).
+
+Dialogue (the Dialogue tab; `dialogue topic`, `tree` and `npc`): for Morrowind the Dialogue tab reads the whole load
+order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable
+only with an expansion opened as the primary); every other game reads what it read before. Topics merge by name and
+INFOs by id, a definition placed after the INFO its PNAM names, and DELE removes (OURS; no master deletes an INFO, so
+this is not measured on real data). Speakers, factions and races resolve across the merged load order. Tested: the Steam
+masters merged as Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and
+of an INFO both expansions define, Bloodmoon's wins (Tes3RecordsRetailTests); the merge's INFO order equals that
+master's in 2,881 of 2,884 topics (measured by the package, not pinned). Each line shows its filters, its decoded
+conditions and its result script as stored; Choice, Journal, AddTopic and Goodbye are read from the script by OUR
+grammar (one command per line, a quoted run one token, a quote inside a quoted text ends it, commands inside `if` blocks
+read too). A Choice n step lists the same topic's lines with the condition Choice = n, and Back and Forward walk it
+(OURS); the steps live only in what the Dialogue tab and the CLI read, so `esm reports` sees no synthetic id. A line
+without a Choice returns to the topic list (OURS). The topics a line names are found by OUR whole-word match (case
+ignored, longest first). The GOTY Xbox master's INFO DATA is 8 bytes (type, a byte kept as stored, u16 index, ranks:
+tested on all its INFOs).
+
+A Data Files folder given to `dialogue topic`, `tree` or `npc` is ordered by OUR rule (Tes3LoadOrderRule): (1)
+dependency (a file after every master its header names; masters before plugins among files with no dependency between
+them), (2) modification time in whole seconds, (3) the game's own masters in release order, Morrowind, Tribunal,
+Bloodmoon, (4) ordinal file name; the commands print the order they used and any named master the folder lacks. On the
+Steam install the three masters were written within 0.37 s of each other (2026-06-15 18:47:11) and Morrowind.ini lists
+them alphabetically, so the release-order key decides: Morrowind, Tribunal, Bloodmoon. What the game's loader does is
+not read.
+
+Not read in Morrowind.exe (each rule marked OURS above waits on one of them): R1, the INFO filter's comparison for each
+SCVR operator character; R2, what `Choice` does; R3, the dialogue window's hyperlink keywords (case, word boundaries,
+longest match, which dialog types, whether the player must know the topic); R4, what `Goodbye` does and where the
+conversation goes after a line with no Choice; R5, the loader's order of Data Files.
+
+Tests: Tes3IdIndexTests, Tes3RecordViewsTests, Tes3DialogueTreeBuilderTests, Tes3LoadOrderRuleTests and the package's
+other classes (default suite); opt-in Tes3RecordsRetailTests on the installed masters and the GOTY Xbox master, 4 of 4,
+and the opt-in classes that reach the TES3 parse, the load order and the rebaser, 56 passed, 0 failed, 4 skipped. Built
+and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
+packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
+profile was not run. Nobody has looked at the Morrowind views or the Dialogue tab in the app.
