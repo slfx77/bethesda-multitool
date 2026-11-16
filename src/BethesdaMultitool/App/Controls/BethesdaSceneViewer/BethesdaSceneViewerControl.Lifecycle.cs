@@ -74,7 +74,10 @@ public sealed partial class BethesdaSceneViewerControl
         }
         catch (Exception ex)
         {
-            SetFaulted("The native Bethesda render session failed to initialize.", ex);
+            if (!TryRejectSceneReplacement("The native Bethesda render session failed to initialize.", ex))
+            {
+                SetFaulted("The native Bethesda render session failed to initialize.", ex);
+            }
         }
     }
 
@@ -114,6 +117,7 @@ public sealed partial class BethesdaSceneViewerControl
 
     private void SynchronizeRenderState()
     {
+        AdvanceSceneReplacement();
         if (_hostFaultMessage is not null)
         {
             PublishRenderState(BethesdaSceneViewerRenderState.Faulted, _hostFaultMessage);
@@ -131,7 +135,15 @@ public sealed partial class BethesdaSceneViewerControl
         }
         catch (Exception ex)
         {
-            SetFaulted("The native Bethesda render session failed while reporting its state.", ex);
+            if (!TryRejectSceneReplacement("The native Bethesda render session failed while reporting its state.", ex))
+            {
+                SetFaulted("The native Bethesda render session failed while reporting its state.", ex);
+            }
+            else if (!SceneReplacementOperationActive)
+            {
+                AdvanceSceneReplacement();
+                SynchronizeRenderState();
+            }
             return;
         }
 
@@ -146,6 +158,20 @@ public sealed partial class BethesdaSceneViewerControl
                 BethesdaSceneViewerRenderState.Faulted => "The native Bethesda renderer is unavailable.",
                 _ => null
             };
+        }
+
+        if (state == BethesdaSceneViewerRenderState.Faulted && _sceneReplacement is not null)
+        {
+            if (!TryRejectSceneReplacement(message!))
+            {
+                SetFaulted(message!);
+            }
+            else if (!SceneReplacementOperationActive)
+            {
+                AdvanceSceneReplacement();
+                SynchronizeRenderState();
+            }
+            return;
         }
 
         PublishRenderState(state, message);
@@ -183,6 +209,15 @@ public sealed partial class BethesdaSceneViewerControl
 
     private void NotifyObservableRenderStateChanged()
     {
+        if (_sceneReplacement is { } replacement)
+        {
+            if (_renderState == BethesdaSceneViewerRenderState.Ready && _surface is not null && _hasPresentedFrame)
+            {
+                replacement.Lifetime.Presented();
+            }
+            return;
+        }
+
         // Session Ready is intentionally internal before the first CompositionTarget frame so the
         // control can allocate and render without a readiness deadlock. Hosts must not promote the
         // native path until this scene has actually survived its first Present: surface
@@ -229,6 +264,7 @@ public sealed partial class BethesdaSceneViewerControl
     private void SetFaulted(string message, Exception? exception = null)
     {
         _hostFaultMessage = exception is null ? message : $"{message} {exception.Message}";
+        AbandonSceneReplacement(_hostFaultMessage);
         if (exception is null)
         {
             Log.Warn("BethesdaSceneViewer: {0}", message);

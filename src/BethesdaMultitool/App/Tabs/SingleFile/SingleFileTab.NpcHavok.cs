@@ -12,8 +12,7 @@ namespace BethesdaMultitool;
 
 public sealed partial class SingleFileTab
 {
-    private string? _npcHavokAnimationPath;
-    private string? _npcHavokSkeletonPath;
+    private readonly NpcHavokPreviewSelection _npcHavokSelection = new();
     private ContentDialog? _npcHavokDialog;
     private CancellationTokenSource? _npcHavokProjectCts;
 
@@ -26,15 +25,14 @@ public sealed partial class SingleFileTab
     /// <returns>The ordinary composition options plus only this actor preview's selected source pair.</returns>
     private NpcRenderOptions BuildNpcPreviewOptions() => BuildNpcRenderOptions() with
     {
-        HavokAnimationPath = _npcHavokAnimationPath,
-        HavokSkeletonPath = _npcHavokSkeletonPath
+        HavokAnimationPath = _npcHavokSelection.Accepted?.AnimationPath,
+        HavokSkeletonPath = _npcHavokSelection.Accepted?.SkeletonPath
     };
 
     /// <summary>Retires the selected pair when its actor/source owner changes.</summary>
     private void ClearNpcHavokSelection()
     {
-        _npcHavokAnimationPath = null;
-        _npcHavokSkeletonPath = null;
+        _npcHavokSelection.Reset();
         _npcHavokProjectCts?.Cancel();
         _npcHavokDialog?.Hide();
     }
@@ -43,6 +41,7 @@ public sealed partial class SingleFileTab
     private async void NpcSceneViewer_HavokAnimationRequested(object? sender, EventArgs e)
     {
         if (_npcHavokDialog is not null || _npcHavokProjectCts is not null || _npcViewerDisposed || IsActorInventoryPreviewBlocked ||
+            NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready ||
             _npcViewerLoadTask is { IsCompleted: false } || _npcFileOperationInProgress ||
             _npcBatchCts is not null || _npcRenderOptionDebounce is not null ||
             _npcBrowserService is not { } service || _npcViewerScene is not { } scene ||
@@ -70,8 +69,8 @@ public sealed partial class SingleFileTab
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         RuntimeLocalization.SetText(status, "Viewer_AnimationDiscovering");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
-        var animation = new TextBox { Text = _npcHavokAnimationPath ?? string.Empty };
-        var skeleton = new TextBox { Text = _npcHavokSkeletonPath ?? string.Empty };
+        var animation = new TextBox { Text = _npcHavokSelection.Accepted?.AnimationPath ?? string.Empty };
+        var skeleton = new TextBox { Text = _npcHavokSelection.Accepted?.SkeletonPath ?? string.Empty };
         RuntimeLocalization.SetUid(animation, "Viewer_HavokAnimationPath");
         RuntimeLocalization.SetUid(skeleton, "Viewer_HavokSkeletonPath");
         AutomationProperties.SetAutomationId(animation, "ActorHavokAnimationPath");
@@ -217,6 +216,7 @@ public sealed partial class SingleFileTab
         manual.Collapsed += (_, _) => { manualMode = false; UpdateAdmission(); };
         UpdateAdmission();
         var populate = PopulateChoicesAsync();
+        NpcHavokPreviewSelection.Request? request = null;
         try
         {
             var result = await dialog.ShowAsync();
@@ -243,18 +243,20 @@ public sealed partial class SingleFileTab
                 return;
             }
 
-            _npcHavokAnimationPath = selected.HavokAnimationPath;
-            _npcHavokSkeletonPath = selected.HavokSkeletonPath;
-            NpcNativeViewerWarning.IsOpen = false;
-            var load = LoadNpcIntoViewerAsync(npc);
+            var choice = selected.HasHavokSelection
+                ? new BethesdaViewerHavokSelection(selected.HavokAnimationPath!, selected.HavokSkeletonPath!, 0f)
+                : null;
+            request = _npcHavokSelection.BeginSelection(service, npc.FormId, npc.IsCreature, choice);
+            var load = LoadNpcIntoViewerAsync(npc, request);
             _npcViewerLoadTask = load;
             RefreshNpcInteractionState();
             await load;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
         {
-            if (!_npcViewerDisposed && generation == _npcViewerLoadGeneration &&
-                ReferenceEquals(service, _npcBrowserService) && IsCurrentNpcSelection(npc))
+            if (!_npcViewerDisposed && ReferenceEquals(service, _npcBrowserService) && IsCurrentNpcSelection(npc) &&
+                (generation == _npcViewerLoadGeneration || request is not null &&
+                    _npcHavokSelection.IsCurrent(request, service, npc.FormId, npc.IsCreature)))
             {
                 RestoreNpcAfterHavokFailure(_npcViewerScene, exception.Message);
             }
@@ -281,9 +283,10 @@ public sealed partial class SingleFileTab
     /// <summary>Reports a failed explicit preview without substituting an unanimated compatibility scene.</summary>
     /// <param name="previousScene">The last valid scene for this same selected actor, if available.</param>
     /// <param name="reason">The binding or native-renderer failure.</param>
-    private void RestoreNpcAfterHavokFailure(BethesdaViewerScene? previousScene, string reason)
+    /// <param name="restoreScene">False while a retained native replacement owns asynchronous rollback.</param>
+    private void RestoreNpcAfterHavokFailure(BethesdaViewerScene? previousScene, string reason, bool restoreScene = true)
     {
-        if (previousScene is not null && !ReferenceEquals(previousScene, _npcViewerScene))
+        if (restoreScene && previousScene is not null && !ReferenceEquals(previousScene, _npcViewerScene))
         {
             _npcViewerScene = previousScene;
             NpcSceneViewer.SetScene(previousScene);

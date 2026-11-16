@@ -93,9 +93,15 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             "private async void NpcRenderOption_Changed(");
         SourceContract.AssertOrder(load, "_npcStartAuthoredIdle = !options.HeadOnly && !options.BindPose && !options.HasHavokSelection",
             "ReferenceEquals(scene, _npcViewerScene)",
-            "IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken)",
+            "IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken)",
             "NpcSceneViewer.TryStartAuthoredActorPlayback(scene);", "NpcSceneViewer.SetScene(scene);");
-        Assert.DoesNotContain("TryStartNpcAuthoredIdle();", load, StringComparison.Ordinal);
+        // A retained-session replacement withholds Ready until commit. Consume its idle request
+        // only after the candidate's presentation and both native and selection ownership commits.
+        SourceContract.AssertOrder(load, "await replacement.Completion.WaitAsync(cancellationToken)",
+            "if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))",
+            "nativeState == BethesdaSceneViewerRenderState.Ready &&",
+            "(replacement is null || replacement.TryCommit()) &&",
+            "_npcHavokSelection.TryCommit(request, scene, nativeReady: true)", "TryStartNpcAuthoredIdle();");
         var consume = SourceContract.Extract(browser, "private void TryStartNpcAuthoredIdle()",
             "private void NpcSceneViewer_RenderStateChanged(");
         SourceContract.AssertOrder(consume, "NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready",
