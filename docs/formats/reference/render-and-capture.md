@@ -218,7 +218,8 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   inside the image (ClassicCaptureMarkers, `69a7c34a2`): the same
                                             #   relative paths and digests as the extracted tree. A J2ME JAR capture
                                             #   (Stormhold, Dawnstar) hashes them inside the JAR the same way
-                                            #   (`513b9fd84`).
+                                            #   (`513b9fd84`; Read in ClassicCaptureMarkers, not run: the gate's two
+                                            #   Travels entries capture the unpacked trees).
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
