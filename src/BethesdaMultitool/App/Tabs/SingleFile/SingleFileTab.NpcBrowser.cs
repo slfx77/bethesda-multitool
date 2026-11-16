@@ -612,6 +612,22 @@ public sealed partial class SingleFileTab
     {
         if (_npcListRefreshInProgress) return;
 
+        var source = _npcBrowserService;
+        var actor = NpcListView.SelectedItem as NpcListItem;
+        try
+        {
+            await HandleNpcSelectionChangedAsync();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            ReportNpcViewerLoadFailure(source, actor, error);
+        }
+    }
+
+    /// <summary>Runs the existing selection/source drain while the event boundary observes failed retirement.</summary>
+    /// <returns>Completion after the selected actor is published or the original failure propagates.</returns>
+    private async Task HandleNpcSelectionChangedAsync()
+    {
         ClearNpcHavokSelection();
         _actorGallery?.ShowSelection(NpcListView.SelectedItem as NpcListItem, scrollIntoView: true);
         CancelNpcRenderOptionDebounce();
@@ -655,6 +671,20 @@ public sealed partial class SingleFileTab
             {
                 RefreshNpcInteractionState();
             }
+        }
+    }
+
+    /// <summary>Observes an event-boundary failure without erasing the failed source-retirement task.</summary>
+    /// <param name="source">The source captured by the UI request.</param>
+    /// <param name="actor">The selected actor captured by that request, if any.</param>
+    /// <param name="error">The original failed drain or publication operation.</param>
+    private void ReportNpcViewerLoadFailure(NpcBrowserService? source, NpcListItem? actor, Exception error)
+    {
+        Logger.Instance.Warn("NPC Viewer: load or retirement remains incomplete: {0}", error.Message);
+        if (!_npcViewerDisposed && ReferenceEquals(source, _npcBrowserService) &&
+            (actor is null ? NpcListView.SelectedItem is null : IsCurrentNpcSelection(actor)))
+        {
+            NpcBrowserStatusText.Text = $"Error: {error.Message}";
         }
     }
 
@@ -770,21 +800,48 @@ public sealed partial class SingleFileTab
     /// delegated costs; canceled or superseded work cannot replace the current scene.</remarks>
     private async Task LoadNpcIntoViewerAsync(NpcListItem npc)
     {
-        await CancelNpcViewerLoadAndDrainAsync();
-        // Selection can change while the preceding build observes cancellation. Do not spend a
-        // complete second composition on the superseded row before the latest request can start.
-        if (!IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked) return;
+        await LoadNpcIntoViewerAsync(npc, null);
+    }
 
+    /// <summary>Stages an explicit choice without replacing the accepted pair while source reads or native setup run.</summary>
+    /// <param name="npc">The actor captured by the requesting handler.</param>
+    /// <param name="selectionRequest">Explicit pending intent, or null for an ordinary accepted-choice reload.</param>
+    /// <returns>Completion after preparation, native acknowledgement and current-owner cleanup.</returns>
+    private async Task LoadNpcIntoViewerAsync(NpcListItem npc, NpcHavokPreviewSelection.Request? selectionRequest)
+    {
         var service = _npcBrowserService;
-        if (service == null) return;
+        if (service is null || _npcViewerDisposed || !IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked)
+        {
+            return;
+        }
+
+        var compositionOptions = BuildNpcRenderOptions();
+        var request = selectionRequest ?? _npcHavokSelection.BeginReload(service, npc.FormId, npc.IsCreature);
+        await CancelNpcViewerLoadAndDrainAsync();
+        // Register intent before the drain: a newer same-actor request must also supersede this wait.
+        if (_npcViewerDisposed || !ReferenceEquals(service, _npcBrowserService) ||
+            !IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked ||
+            !Equals(compositionOptions, BuildNpcRenderOptions()) ||
+            !_npcHavokSelection.IsCurrent(request, service, npc.FormId, npc.IsCreature))
+        {
+            _npcHavokSelection.Discard(request);
+            return;
+        }
 
         var options = BuildNpcPreviewOptions();
+        options = options with
+        {
+            HavokAnimationPath = request.Choice?.AnimationPath,
+            HavokSkeletonPath = request.Choice?.SkeletonPath
+        };
         var previousScene = _npcViewerScene;
         var loadCts = new CancellationTokenSource();
         _npcViewerLoadCts = loadCts;
         var cancellationToken = loadCts.Token;
         var generation = unchecked(++_npcViewerLoadGeneration);
         TaskCompletionSource<BethesdaSceneViewerRenderState>? nativeOutcome = null;
+        BethesdaSceneViewerControl.SceneReplacement? replacement = null;
+        BethesdaViewerScene? candidateScene = null;
         var publishedScene = false;
 
         NpcSceneViewer.EmptySceneMessage = Strings.Get("Viewer_LoadingModel");
@@ -798,20 +855,22 @@ public sealed partial class SingleFileTab
             BethesdaViewerScene? scene;
             using (HoldActorTiles())
             {
-                scene = await NpcBrowserWorkflowService.BuildViewerSceneAsync(
-                    service,
-                    npc,
-                    options,
+                scene = await _npcHavokSelection.PrepareAsync(request,
+                    token => NpcBrowserWorkflowService.BuildViewerSceneAsync(service, npc, options, token),
                     cancellationToken);
             }
 
-            if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
+            if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
             {
                 return;
             }
 
             if (scene == null)
             {
+                if (request.ChangesSelection)
+                {
+                    throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
+                }
                 var label = npc.IsCreature ? "creature" : "NPC";
                 _npcViewerScene = null;
                 NpcSceneViewer.ClearScene();
@@ -819,7 +878,7 @@ public sealed partial class SingleFileTab
                 return;
             }
 
-            if (!_npcViewerNativeReady || options.HasHavokSelection)
+            if (!request.ChangesSelection && (!_npcViewerNativeReady || options.HasHavokSelection))
             {
                 nativeOutcome = new TaskCompletionSource<BethesdaSceneViewerRenderState>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
@@ -828,6 +887,9 @@ public sealed partial class SingleFileTab
                 _npcViewerNativeOutcomeGeneration = generation;
             }
 
+            // Retain live playback at publication, not at the beginning of a potentially slow source read.
+            previousScene = _npcViewerScene;
+            candidateScene = scene;
             _npcViewerScene = scene;
             // Only this interactive Actors view opts in. Capture/tiles and the separate speech viewer retain
             // the source-authored static pose. Keep the original request guards until the scene is actually ready.
@@ -836,7 +898,7 @@ public sealed partial class SingleFileTab
                 ? () =>
                 {
                     if (!_npcViewerDisposed && ReferenceEquals(scene, _npcViewerScene) &&
-                        IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
+                        IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
                     {
                         NpcSceneViewer.TryStartAuthoredActorPlayback(scene);
                     }
@@ -847,37 +909,79 @@ public sealed partial class SingleFileTab
             // flag stale even though Actors is visibly selected. Reassert ownership at the scene
             // publication boundary so the first SwapChainPanel frame never requires a tab toggle.
             NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
-            NpcSceneViewer.SetScene(scene);
+            if (request.ChangesSelection)
+            {
+                var candidateSession = new BethesdaViewerRenderSession12();
+                try
+                {
+                    replacement = NpcSceneViewer.BeginSceneReplacement(scene, candidateSession);
+                }
+                catch
+                {
+                    candidateSession.Dispose();
+                    throw;
+                }
+            }
+            else
+            {
+                NpcSceneViewer.SetScene(scene);
+            }
             publishedScene = true;
-            NpcSceneViewer.FrameScene("npc-scene-publication");
+            if (replacement is null)
+            {
+                NpcSceneViewer.FrameScene("npc-scene-publication");
+            }
             NpcSceneViewer.InvalidateViewport();
 
             // Let CompositionTarget produce one real native frame before deciding whether a
             // compatibility process is needed. The fallback serializes this exact assembled scene;
             // it never recomposes the actor.
-            if (nativeOutcome is not null)
+            if (replacement is not null || nativeOutcome is not null)
             {
-                if (NpcSceneViewer.RenderState == BethesdaSceneViewerRenderState.Faulted)
+                if (nativeOutcome is not null && NpcSceneViewer.RenderState == BethesdaSceneViewerRenderState.Faulted)
                 {
                     nativeOutcome.TrySetResult(BethesdaSceneViewerRenderState.Faulted);
                 }
 
-                var nativeState = await nativeOutcome.Task.WaitAsync(cancellationToken);
-                if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
+                var nativeFailure = Strings.Get("Viewer_HavokNativeRequired");
+                BethesdaSceneViewerRenderState nativeState;
+                if (replacement is not null)
+                {
+                    var outcome = await replacement.Completion.WaitAsync(cancellationToken);
+                    nativeState = outcome.Ready
+                        ? BethesdaSceneViewerRenderState.Ready
+                        : BethesdaSceneViewerRenderState.Faulted;
+                    nativeFailure = outcome.Message ?? nativeFailure;
+                }
+                else
+                {
+                    ArgumentNullException.ThrowIfNull(nativeOutcome);
+                    nativeState = await nativeOutcome.Task.WaitAsync(cancellationToken);
+                }
+                if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
                 {
                     return;
                 }
 
-                if (nativeState == BethesdaSceneViewerRenderState.Faulted && options.HasHavokSelection)
+                if (nativeState == BethesdaSceneViewerRenderState.Faulted &&
+                    (options.HasHavokSelection || request.ChangesSelection))
                 {
-                    RestoreNpcAfterHavokFailure(previousScene, Strings.Get("Viewer_HavokNativeRequired"));
+                    RestoreNpcAfterHavokFailure(previousScene, nativeFailure, restoreScene: replacement is null);
                     return;
+                }
+
+                if (nativeState == BethesdaSceneViewerRenderState.Ready &&
+                    (replacement is null || replacement.TryCommit()) &&
+                    _npcHavokSelection.TryCommit(request, scene, nativeReady: true))
+                {
+                    NpcNativeViewerWarning.IsOpen = false;
+                    TryStartNpcAuthoredIdle();
                 }
 
                 if (nativeState == BethesdaSceneViewerRenderState.Faulted && !_npcViewerNativeReady)
                 {
                     await InitializeWebViewAsync();
-                    if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken) ||
+                    if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken) ||
                         !ReferenceEquals(scene, _npcViewerScene))
                     {
                         return;
@@ -895,7 +999,7 @@ public sealed partial class SingleFileTab
                                     () => service.ExportViewerSceneToGlb(scene),
                                     cancellationToken);
                             }
-                            if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken) ||
+                            if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken) ||
                                 !ReferenceEquals(scene, _npcViewerScene) ||
                                 _npcViewerNativeReady)
                             {
@@ -923,13 +1027,13 @@ public sealed partial class SingleFileTab
         }
         catch (Exception ex)
         {
-            if (IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
+            if (IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
             {
                 // A rejected explicit source selection must not clear the preceding valid scene or
                 // substitute a static compatibility render for the requested animation.
-                if (options.HasHavokSelection)
+                if (options.HasHavokSelection || request.ChangesSelection)
                 {
-                    RestoreNpcAfterHavokFailure(previousScene, ex.Message);
+                    RestoreNpcAfterHavokFailure(previousScene, ex.Message, restoreScene: replacement is null);
                 }
                 // Native readiness belongs to the host, not necessarily to this actor's composition.
                 else if (!publishedScene || !_npcViewerNativeReady)
@@ -946,20 +1050,40 @@ public sealed partial class SingleFileTab
         }
         finally
         {
-            if (ReferenceEquals(_npcViewerNativeOutcome, nativeOutcome))
+            try
             {
-                _npcViewerNativeOutcome = null;
-                _npcViewerNativeOutcomeScene = null;
+                if (replacement is not null)
+                {
+                    if (ReferenceEquals(_npcViewerScene, candidateScene))
+                    {
+                        _npcStartAuthoredIdle = null;
+                    }
+                    await replacement.RollbackAsync();
+                    if (ReferenceEquals(_npcViewerScene, candidateScene) &&
+                        ReferenceEquals(NpcSceneViewer.Scene, previousScene))
+                    {
+                        _npcViewerScene = previousScene;
+                    }
+                }
             }
-
-            if (ReferenceEquals(_npcViewerLoadCts, loadCts))
+            finally
             {
-                _npcViewerLoadCts = null;
-                NpcModelLoadingRing.IsActive = false;
-                NpcModelLoadingRing.Visibility = Visibility.Collapsed;
-            }
+                _npcHavokSelection.Discard(request);
+                if (ReferenceEquals(_npcViewerNativeOutcome, nativeOutcome))
+                {
+                    _npcViewerNativeOutcome = null;
+                    _npcViewerNativeOutcomeScene = null;
+                }
 
-            loadCts.Dispose();
+                if (ReferenceEquals(_npcViewerLoadCts, loadCts))
+                {
+                    _npcViewerLoadCts = null;
+                    NpcModelLoadingRing.IsActive = false;
+                    NpcModelLoadingRing.Visibility = Visibility.Collapsed;
+                }
+
+                loadCts.Dispose();
+            }
         }
     }
 
@@ -987,6 +1111,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        var source = _npcBrowserService;
         // Debounce rapid toggling
         CancelNpcRenderOptionDebounce();
         var debounce = new CancellationTokenSource();
@@ -1002,6 +1127,7 @@ public sealed partial class SingleFileTab
             token.ThrowIfCancellationRequested();
             await Task.Delay(300, token);
             if (!token.IsCancellationRequested &&
+                ReferenceEquals(source, _npcBrowserService) &&
                 NpcListView.SelectedItem is NpcListItem selectedNpc &&
                 selectedNpc.FormId == npc.FormId &&
                 selectedNpc.IsCreature == npc.IsCreature)
@@ -1025,6 +1151,10 @@ public sealed partial class SingleFileTab
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // Expected on rapid toggling
+        }
+        catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+        {
+            ReportNpcViewerLoadFailure(source, npc, error);
         }
         finally
         {
@@ -1553,6 +1683,7 @@ public sealed partial class SingleFileTab
         NpcListItem npc,
         NpcRenderOptions options,
         int generation,
+        NpcHavokPreviewSelection.Request request,
         CancellationToken cancellationToken)
     {
         return !cancellationToken.IsCancellationRequested &&
@@ -1562,7 +1693,8 @@ public sealed partial class SingleFileTab
                NpcListView.SelectedItem is NpcListItem selected &&
                selected.FormId == npc.FormId &&
                selected.IsCreature == npc.IsCreature &&
-               Equals(options, BuildNpcPreviewOptions());
+               _npcHavokSelection.IsCurrent(request, service, selected.FormId, selected.IsCreature) &&
+               Equals(options with { HavokAnimationPath = null, HavokSkeletonPath = null }, BuildNpcRenderOptions());
     }
 
     private async Task SetNpcViewerFallbackStatusAsync(string message)

@@ -46,28 +46,32 @@ public sealed class NpcHavokPreviewSelectionTests
     [Fact]
     public void SelectionUsesExistingSourceDrainAndNeverPublishesStaticFallbackForHavok()
     {
-        // The portable suite cannot instantiate WinUI. Check only the UI ownership boundary here;
-        // option admission above and the existing source binding/pose tests execute real behavior.
+        // Core NpcHavokPreviewSelectionTests exercise delayed preparation, rejection and acknowledgement.
+        // Keep only the WinUI/source-drain wiring boundary here.
         var browser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
         var selection = SourceContract.ReadAppSource("SingleFileTab.NpcHavok.cs");
         var workflow = SourceContract.ReadAppSource("NpcBrowserWorkflowService.cs");
         var load = SourceContract.Extract(browser, "private async Task LoadNpcIntoViewerAsync(NpcListItem npc)",
             "private async void NpcRenderOption_Changed(");
-        SourceContract.AssertOrder(load, "await CancelNpcViewerLoadAndDrainAsync();", "var options = BuildNpcPreviewOptions();",
+        SourceContract.AssertOrder(load, "_npcHavokSelection.BeginReload(", "await CancelNpcViewerLoadAndDrainAsync();",
+            "_npcHavokSelection.IsCurrent(", "var options = BuildNpcPreviewOptions();",
             "BuildViewerSceneAsync(", "IsCurrentNpcViewerLoad(", "NpcSceneViewer.SetScene(scene);");
-        SourceContract.AssertOrder(load, "nativeState == BethesdaSceneViewerRenderState.Faulted && options.HasHavokSelection",
+        SourceContract.AssertOrder(load, "nativeState == BethesdaSceneViewerRenderState.Faulted &&",
+            "(options.HasHavokSelection || request.ChangesSelection)",
             "RestoreNpcAfterHavokFailure(previousScene", "return;", "await InitializeWebViewAsync();");
         SourceContract.AssertOrder(selection, "var result = await dialog.ShowAsync();",
             "generation != _npcViewerLoadGeneration", "ReferenceEquals(service, _npcBrowserService)",
             "!selected.CanBindHavok(scene.Game, npc.IsCreature)", "RestoreNpcAfterHavokFailure(scene",
-            "return;", "_npcHavokAnimationPath = selected.HavokAnimationPath;",
-            "_npcHavokSkeletonPath = selected.HavokSkeletonPath;",
-            "var load = LoadNpcIntoViewerAsync(npc);", "_npcViewerLoadTask = load;", "await load;");
+            "return;", "_npcHavokSelection.BeginSelection(",
+            "var load = LoadNpcIntoViewerAsync(npc, request);", "_npcViewerLoadTask = load;", "await load;");
         SourceContract.AssertOrder(workflow, "if (options.HasHavokSelection)", "!options.CanBindHavok(service.Game, npc.IsCreature)",
             "throw new NotSupportedException", "havokSelection = new(options.HavokAnimationPath!, options.HavokSkeletonPath!, 0f);",
             "service.BuildViewerScene(", "havokSelection);", "if (havokSelection is not null && scene is null)",
             "throw new NotSupportedException", "return scene;");
-        Assert.Contains("Equals(options, BuildNpcPreviewOptions())", browser, StringComparison.Ordinal);
+        Assert.Contains("Equals(options with { HavokAnimationPath = null, HavokSkeletonPath = null }, BuildNpcRenderOptions())",
+            browser, StringComparison.Ordinal);
+        SourceContract.AssertOrder(load, "nativeState == BethesdaSceneViewerRenderState.Ready &&",
+            "_npcHavokSelection.TryCommit(request, scene, nativeReady: true)");
         Assert.Contains("_npcViewerLoadTask, tileRetirement", browser, StringComparison.Ordinal);
         Assert.Contains("ClearNpcHavokSelection();", browser, StringComparison.Ordinal);
     }
@@ -119,7 +123,7 @@ public sealed class NpcHavokPreviewSelectionTests
             "ReferenceEquals(scene, _npcViewerScene)", "IsCurrentNpcSelection(npc)",
             "Equals(options, BuildNpcRenderOptions())", "var selected = options with",
             "(list.SelectedItem as ActorAnimationChoice)?.Reference.AssetPath", "project?.RigPath",
-            "selected.CanBindHavok(scene.Game, npc.IsCreature)", "LoadNpcIntoViewerAsync(npc)");
+            "selected.CanBindHavok(scene.Game, npc.IsCreature)", "LoadNpcIntoViewerAsync(npc, request)");
         Assert.Contains("animation.Text.Trim()", apply, StringComparison.Ordinal);
         Assert.Contains("skeleton.Text.Trim()", apply, StringComparison.Ordinal);
         Assert.Contains("result != ContentDialogResult.Primary ? null", apply, StringComparison.Ordinal);

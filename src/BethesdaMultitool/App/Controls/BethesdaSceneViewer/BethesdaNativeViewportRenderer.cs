@@ -14,6 +14,10 @@ public sealed partial class BethesdaSceneViewerControl
         {
             get
             {
+                if (owner._sceneReplacement?.Lifetime.RollbackRequested == true)
+                {
+                    return NativeViewportRenderState.Preparing;
+                }
                 if (owner._hostFaultMessage is not null || owner._renderState == BethesdaSceneViewerRenderState.Faulted)
                 {
                     return NativeViewportRenderState.Faulted;
@@ -51,19 +55,20 @@ public sealed partial class BethesdaSceneViewerControl
             var session = owner._renderSession ?? throw new InvalidOperationException("Bethesda render session is unavailable.");
             var scene = owner._scene ?? throw new InvalidOperationException("Bethesda scene is unavailable.");
             owner._nativeFrameTimestamp = frame.Timestamp;
-            owner.RenderNativeFrame(graphics, nativeSurface.Surface, session, scene, frame.DeltaSeconds);
+            try
+            {
+                owner.RenderNativeFrame(graphics, nativeSurface.Surface, session, scene, frame.DeltaSeconds);
+            }
+            catch (Exception error) when (owner.TryRejectSceneReplacement("The replacement scene could not be presented.", error))
+            {
+                // The shared session is still inside Render. Its FrameCompleted callback restores
+                // the accepted owner only after command recording/submission has unwound.
+                return false;
+            }
             return true; // RenderNativeFrame returns normally only after the actual successful Present.
         }
 
         /// <summary>Retires the backend while retaining its exact identity if dependent disposal requires retry.</summary>
-        public void Dispose()
-        {
-            var session = owner._renderSession;
-            if (session is null) { return; }
-            session.StateChanged -= owner.OnRenderSessionStateChanged;
-            session.Dispose();
-            owner._renderSession = null;
-            owner._sessionInitialized = false;
-        }
+        public void Dispose() => owner.DisposeSceneReplacementSessions();
     }
 }

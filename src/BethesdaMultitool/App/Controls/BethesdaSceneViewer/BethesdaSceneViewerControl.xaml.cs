@@ -15,7 +15,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
 {
     private static readonly Logger Log = Logger.Instance;
 
-    private readonly BethesdaSceneViewerCamera _camera = new();
+    private BethesdaSceneViewerCamera _camera = new();
 
     // Pointer state is intentionally local to this presentation camera; no world-view picking,
     // collision, cell navigation, or fly/walk state leaks into the asset viewer.
@@ -135,6 +135,10 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
     {
         VerifyUiThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_publishingSceneReplacement)
+        {
+            AbandonSceneReplacement("The native scene was replaced by another selection.");
+        }
         if (ReferenceEquals(_scene, scene))
         {
             _inputTrace?.Write("set-scene-same-instance", new
@@ -188,7 +192,10 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             }
             catch (Exception ex)
             {
-                SetFaulted("The native renderer rejected the scene.", ex);
+                if (!TryRejectSceneReplacement("The native renderer rejected the scene.", ex))
+                {
+                    SetFaulted("The native renderer rejected the scene.", ex);
+                }
                 return;
             }
         }
@@ -236,6 +243,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             return;
         }
         _disposed = true;
+        AbandonSceneReplacement("The native viewer was closed.");
         CancelModelFamilyAnimationLoad();
         ModelFamilyAnimationLoader = null;
         _speechAttachment = null;

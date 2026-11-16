@@ -97,7 +97,9 @@ public sealed class NpcActorTabsSourceContractTests
         SourceContract.AssertOrder(
             load,
             "await CancelNpcViewerLoadAndDrainAsync();",
-            "if (!IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked) return;",
+            "!IsCurrentNpcSelection(npc) || IsActorInventoryPreviewBlocked ||",
+            "!Equals(compositionOptions, BuildNpcRenderOptions())",
+            "!_npcHavokSelection.IsCurrent(request, service, npc.FormId, npc.IsCreature)",
             "var options = BuildNpcPreviewOptions();",
             "BuildViewerSceneAsync(");
     }
