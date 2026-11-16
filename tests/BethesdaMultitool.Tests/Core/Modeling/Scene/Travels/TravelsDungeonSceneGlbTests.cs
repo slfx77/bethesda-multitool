@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using BethesdaMultitool.Core.Modeling.Scene;
 using SharpGLTF.Schema2;
 using Slfx77.Multitool.Core.Models.Export;
@@ -78,9 +79,6 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
 
     private static readonly string[] CarriedTexts =
     [
-        "bmt.travels.generated",
-        "travels/dawnstar/map/2",
-        "generated/travels-dawnstar-map-02",
         "terrain: the floor, a derived color",
         "ceilings: a derived color",
         "image.produced-payload",
@@ -181,8 +179,9 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
     }
 
     /// <summary>
-    ///     The GLB's JSON carries what Shared's carriers write: the format and identity, the source path and the grid's
-    ///     digest, the two layer labels, and the derived images' Degraded fidelity rows with both recipes. It carries
+    ///     The GLB's typed carriers retain the source path and grid digest, the two layer labels, and the derived
+    ///     images' Degraded fidelity rows with both recipes. Format and opaque identity are source-document assertions
+    ///     in <see cref="TravelsSceneDocumentsTests" />, not guaranteed model-writer GLB carriers. The GLB carries
     ///     neither the native row (its <c>notGenerated</c> key) nor the diagnostics (the geometry text's first words):
     ///     no carrier writes them; if Shared starts to, this test fails and the reference note changes with it.
     /// </summary>
@@ -199,7 +198,17 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
             Assert.Contains(text, json, StringComparison.Ordinal);
         }
 
-        Assert.Contains(TravelsSceneGeometryTests.FixtureGrid().Sha256, json, StringComparison.Ordinal);
+        using var metadata = JsonDocument.Parse(json);
+        var extras = metadata.RootElement.GetProperty("extras");
+        var provenance = extras.GetProperty("multitoolSource");
+        Assert.Equal("generated/travels-dawnstar-map-02", provenance.GetProperty("relativePath").GetString());
+        Assert.Equal(TravelsSceneGeometryTests.FixtureGrid().Sha256, provenance.GetProperty("sha256").GetString());
+        var fidelity = extras.GetProperty("multitoolFidelity");
+        Assert.Equal("ReaderSupplied", fidelity.GetProperty("sourceProvenance").GetString());
+        var producedImages = fidelity.GetProperty("rows").EnumerateArray()
+            .Where(static row => row.GetProperty("reasonCode").GetString() == "image.produced-payload").ToArray();
+        Assert.NotEmpty(producedImages);
+        Assert.All(producedImages, static row => Assert.Equal("Degraded", row.GetProperty("outcome").GetString()));
         Assert.DoesNotContain("notGenerated", json, StringComparison.Ordinal);
         Assert.DoesNotContain("This mesh is not evidence", json, StringComparison.Ordinal);
     }
