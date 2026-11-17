@@ -38,26 +38,51 @@ another reference file (the table in CLAUDE.md lists them).
   the AvoidNode look (O-7). Qualified by the foundation (2026-10-29): 18 hierarchy and 4 original UV cases beside 343
   synthetic and 29 original ones retained, and the `render model --time` lava and oil captures; general curve and
   original-game parity and O-7's coplanarity are open; not yet checked in the GUI.
-- **Morrowind actors drawn from their body parts** (2026-11-16, `ec56ade1d`; MW-ACTORS-READS A and B,
-  Morrowind.exe Steam 2026-6-15, each read repeated by an independent reader; the Xbox executable is not read). The
-  skeleton is the plan's x file, else its plain file (the x file first is OURS), at its stored pose. A part hangs under
-  the PARENT of its slot node with the node's stored translation and rotation, never its scale; Weapon Bone and Shield
-  Bone carry their parts themselves, with identity. A rigid part whose NIF root is a node has that root's translation
-  and rotation replaced by the slot's (its scale kept); a root that is a shape keeps its own transform. On a left node
-  (side 1) a rigid part is mirrored, world = parent x N x diag(-1, 1, 1), its translation not mirrored; Shield Bone is a
-  right-side node, so a shield is never mirrored. The mirrored part's winding is reversed by BMT (OURS: the program's
-  stencil setting on the mirror node is not read). A part NIF that holds a skinned geometry gives its slot only the
-  skinned shapes found under its "Bip01" object, by the name "Tri " + Right/Left/nothing (the slot node's side) + the
-  BODY part's name, then the same with " 0", " 1", ... up to the first missing number, each searched depth first with
-  the children from the last to the first; an unskinned shape found by name is not drawn. Every skinned shape of the
-  shipped meshes\a\, b\ and c\ NIFs hangs under "Bip01" (measured, 1,033 of 1,033). A skinned part NIF WITHOUT a "Bip01"
-  object is drawn whole, on its own bones, under the slot node's parent, its root counter-scaled (the read; none
-  shipped). A NIF without skinned geometry is drawn whole. The NPC skeleton's own geometry is never drawn; a creature
-  hides only its "Tri Shadow" and "Tri Bip" shapes. The race scale enters at the skeleton root as diag(W, W, H) (W the
-  RADT weight, H the height of the actor's sex); skinned parts are skinned once from the scaled bones, rigid parts
-  inherit it; creatures get none. Skinned vertices of Morrowind actor scenes blend linearly
-  (BethesdaViewerSkinPose12.UsesLinearSkinning); raw-NIF previews of Morrowind files carry game Unknown and keep their
-  existing blend (a known gap). OPEN READ: a creature may load its x file (`X<stem>.NIF`) as an NPC does (one reader:
-  the CREA vtable's load and x-file entries 0x4f0400, 0x4f0790 are the NPC_ vtable's; 52 of 53 creature models of
-  Morrowind.bsa have both files, equal in shapes and names, node transforms not compared); BMT draws the plain file
-  until the read is repeated. Nobody has looked at it in the app.
+- **Morrowind actors drawn from their body parts** (2026-11-16, `ec56ade1d`; MW-ACTORS-READS A and B, Morrowind.exe
+  Steam 2026-6-15, each read repeated by an independent reader; the Xbox executable is not read). The skeleton is the
+  plan's x file, else its plain file (the x file first is OURS), at its stored pose. A part hangs under the PARENT of
+  its slot node with the node's stored translation and rotation, never its scale; Weapon Bone and Shield Bone carry
+  their parts themselves, with identity. A rigid part is placed by one rule (Read: the MW-ACTORS-LEFT re-read of
+  Morrowind.exe Steam 2026-6-15, checked by a second reader,
+  TestOutput/matrix-plan-20261116/MW-ACTORS-LEFT/reread/READ.md and reread-verify/VERIFY.md;
+  `f94b666a7`), in rows with S the shape's own stored transform, K the part file's nodes between the
+  shape and its root, N the slot node's stored translation and rotation, P the parent bone's world and D = diag(-1, 1,
+  1): a NiNode root, right or unsided, S x K x N x P (the root's own translation, rotation and scale dropped); a NiNode
+  root on the left, S x K x D x N x P; a mesh root, right or unsided, S x N x P; a mesh root on the left, S x D x N x P.
+  The model cache entry builder 0x4ed6c0 keeps a first top-level NiNode not named "Bip01" (any case) as the model and
+  drops every other top-level object; otherwise it makes a NEW NiNode at the identity and puts the top-level nodes or
+  geometry into it without touching their transforms (a NiNode named "Bip01" is wrapped alone and keeps its own
+  transform), so a mesh root keeps S below the wrapper. The per-use loader 0x4ef8d0 resets the root it hands out to
+  scale 1, identity and zero, and the part attach 0x473ea0 writes N on that root and attaches it under P. On the left
+  the mirror node is built from the cached model, so the mirror sits between S x K and N for both kinds of root.
+  `ec56ade1d` dropped N for a mesh root on a right or unsided slot, which hung those pieces at the bone joint in the
+  bone's axes (braynas hlervu's neck, groin, right forearm, upper arm and upper leg; lord cluttermonkey's neck, groin,
+  right forearm, knee, ankle and pauldron). Measured on Morrowind.bsa's meshes\a\, b\ and c\
+  (TestOutput/matrix-plan-20261116/MW-ACTORS-LEFT/measure/root-census.out): 270 of the 1,370 part NIFs are mesh-rooted
+  (27, 154, 89), 90 of them with a transform of their own; no NiNode root of the 1,100 has a scale other than 1, and the
+  194 whose first root is a NiNode named Bip01 all hold skinned geometry (package-logs/check.out and roots.out);
+  Tribunal's and Bloodmoon's archives are not counted. BMT tests the root's type only; every part NIF there has one
+  top-level object, so the name test is not exercised. On these files S x N x P and N x S x P land within about a unit
+  of each other; only "S replaced" is excluded by them (12.66 off on b_n_dark elf_m_upper leg against 2.43): the order
+  rests on the program. A NiAVObject is stored translation, rotation (the rows of R in v' = R v), scale, then velocity
+  (Read). OPEN: the root scale of a NiNode root on a LEFT slot (the mirror node copies the cached model's root scale;
+  BMT keeps the stored scale), moot for Morrowind.bsa's parts (no scale other than 1). On a left node (side 1) a rigid
+  part is mirrored, world = parent x N x diag(-1, 1, 1), its translation not mirrored; Shield Bone is a right-side node,
+  so a shield is never mirrored. The mirrored part's winding is reversed by BMT (OURS: the program's stencil setting on
+  the mirror node is not read). A part NIF that holds a skinned geometry gives its slot only the skinned shapes found
+  under its "Bip01" object, by the name "Tri " + Right/Left/nothing (the slot node's side) + the BODY part's name, then
+  the same with " 0", " 1", ... up to the first missing number, each searched depth first with the children from the
+  last to the first; an unskinned shape found by name is not drawn. Every skinned shape of the shipped meshes\a\, b\ and
+  c\ NIFs hangs under "Bip01" (measured, 1,033 of 1,033). A skinned part NIF WITHOUT a "Bip01" object is drawn whole, on
+  its own bones, under the slot node's parent, its root counter-scaled (the read; none shipped). A NIF without skinned
+  geometry is drawn whole. The NPC skeleton's own geometry is never drawn; a creature hides only its "Tri Shadow" and
+  "Tri Bip" shapes. The race scale enters at the skeleton root as diag(W, W, H) (W the RADT weight, H the height of the
+  actor's sex); skinned parts are skinned once from the scaled bones, rigid parts inherit it; creatures get none.
+  Skinned vertices of Morrowind actor scenes blend linearly (BethesdaViewerSkinPose12.UsesLinearSkinning); raw-NIF
+  previews of Morrowind files carry game Unknown and keep their existing blend (a known gap). OPEN READ: a creature may
+  load its x file (`X<stem>.NIF`) as an NPC does (one reader: the CREA vtable's load and x-file entries 0x4f0400,
+  0x4f0790 are the NPC_ vtable's; 52 of 53 creature models of Morrowind.bsa have both files, equal in shapes and names,
+  node transforms not compared); BMT draws the plain file until the read is repeated. Built and drawn in the Actors tab
+  on trial build 30t's program (UI Automation look TestOutput/evidence-20261116/looks/out/17-mw-actors-npc-v1): braynas
+  hlervu, farusea salas, lord cluttermonkey, ughash gro-batul and ordinator wander, each scene ready (26 to 51 parts);
+  whether each piece sits on its limb is not judged by that look, and nobody has looked at the committed build's actors.
