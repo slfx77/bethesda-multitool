@@ -244,7 +244,7 @@ internal static class OblivionMobileActorTemplates
     public static int? RowOf(OblivionMobileScriptBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
-        return block.Kind == OblivionMobileBlockKind.RawByteList
+        return block.Kind == OblivionMobileBlockKind.ShopStock
             ? null
             : block.Fields.LastOrDefault(static field => field.Key == 0)?.Value;
     }

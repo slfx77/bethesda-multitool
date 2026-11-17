@@ -35,6 +35,12 @@ public sealed class OblivionMobileScriptTests
     /// <summary>The four UTF-16 units of the modified UTF-8 fixture: U+0000 and a surrogate pair, then 'A'.</summary>
     private static readonly int[] ModifiedUtf8Units = [0x0000, 0xD83D, 0xDE00, 0x0041];
 
+    /// <summary>A class block's skill byte 0x80 and spell byte 0xFE read sign-extended: 0x80 - 256, 0xFE - 256.</summary>
+    private static readonly int[] ClassListValues = [-128, -2];
+
+    /// <summary>A shop stock pair 00 FF read sign-extended: 0, then 0xFF - 256.</summary>
+    private static readonly int[] ShopStockPairValues = [0, -1];
+
     /// <summary>
     ///     The audited mnemonic of every opcode 0 to 79, in code order (the 2026-11-12 reading of all
     ///     80 interpreter cases; 60 renamed, 20 kept).
@@ -102,12 +108,18 @@ public sealed class OblivionMobileScriptTests
         return bytes.ToArray();
     }
 
-    /// <summary>A one-label script: a tile-attribute block, a WAIT, a SETCOLOR and the RET.</summary>
+    /// <summary>A one-label script: a pickup block, a WAIT, a SETCOLOR and the RET.</summary>
     private static byte[] BuildMinimalScript()
     {
         return BuildScript(
             new[] { Chunk(1, 0x0B, 0x00, 0xC8, 0x40, 0x12, 0x34, 0x56, 0x02) },
             0x1E, 0x06, 0x00, 0x01, 0x02, 0x00, 0x20, 0x1F);
+    }
+
+    /// <summary>A shop stock block of <paramref name="pairs" /> pairs <c>01 01</c>: 1E 07, the pairs, 1F.</summary>
+    private static byte[] ShopStockBlock(int pairs)
+    {
+        return [0x1E, 0x07, .. Enumerable.Repeat((byte)0x01, pairs * 2), 0x1F];
     }
 
     /// <summary>
@@ -127,7 +139,7 @@ public sealed class OblivionMobileScriptTests
         Assert.Equal(script.CodeStart, label.Offset);
 
         var block = Assert.Single(script.Blocks);
-        Assert.Equal(OblivionMobileBlockKind.TileAttribute, block.Kind);
+        Assert.Equal(OblivionMobileBlockKind.Pickup, block.Kind);
         Assert.Equal(1, block.Slot);
         Assert.Equal(8, block.Length);
         Assert.Equal(2, block.Fields.Count);
@@ -264,18 +276,18 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     A kind-7 block has no keys: bytes are copied in PAIRS until the terminator, and the
-    ///     block's slot stays 0 rather than being read out of the first data byte.
+    ///     A kind-7 (shop stock) block has no keys: bytes are copied in PAIRS until the terminator,
+    ///     and the block's slot stays 0 rather than being read out of the first data byte.
     /// </summary>
     [Fact]
-    public void RawByteListBlock_CopiesPairsUntilTheTerminator()
+    public void ShopStockBlock_CopiesPairsUntilTheTerminator()
     {
         var bytes = BuildScript(new[] { Chunk(1, 0x02) }, 0x1E, 0x07, 0x01, 0x02, 0x03, 0x04, 0x1F);
 
         var script = OblivionMobileScript.Parse(bytes, "raw.scr");
 
         var block = Assert.Single(script.Blocks);
-        Assert.Equal(OblivionMobileBlockKind.RawByteList, block.Kind);
+        Assert.Equal(OblivionMobileBlockKind.ShopStock, block.Kind);
         Assert.Equal(0, block.Slot);
         Assert.Equal(new[] { 1, 2, 3, 4 }, block.Fields.Select(f => f.Value));
         Assert.All(block.Fields, f => Assert.Equal(OblivionMobileValueKind.RawByte, f.ValueKind));
@@ -474,15 +486,138 @@ public sealed class OblivionMobileScriptTests
         Assert.Contains("label table entry", error.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Kind 3 has no reader in the engine, so a decoder must stop rather than guess a width.</summary>
-    [Fact]
-    public void UnknownBlockKind_Throws()
+    /// <summary>
+    ///     A block of a kind the engine has no reader for (3, and 11 and up) ends the block section as the engine's
+    ///     loader does: neither it nor the pickup block after it is read, and the bytes from its 0x1E to the label-1
+    ///     marker are counted. Bytes: header 4 (count, one table entry); a pickup block at 4 (1E 06 00 01 1F); the
+    ///     unknown block at 9 (1E k 00 01 1F); a second pickup block at 14 (1E 06 00 02 1F); the marker at 19 to 21; a
+    ///     RET at 22; 23 bytes. Unread: 22 - 3 - 9 = 10. Near misses: the old throw; a reader that resumes after the
+    ///     unknown block's 0x1F (two blocks); a count from the kind byte (9) or one that takes in the marker (13).
+    /// </summary>
+    [Theory]
+    [InlineData((byte)3)]
+    [InlineData((byte)11)]
+    public void UnknownBlockKind_EndsTheBlockSection(byte kind)
     {
-        var bytes = BuildScript(new[] { Chunk(1, 0x02) }, 0x1E, 0x03, 0x00, 0x01, 0x1F);
+        var bytes = BuildScript(
+            new[] { Chunk(1, 0x02) },
+            0x1E, 0x06, 0x00, 0x01, 0x1F,
+            0x1E, kind, 0x00, 0x01, 0x1F,
+            0x1E, 0x06, 0x00, 0x02, 0x1F);
 
-        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileScript.Parse(bytes, "kind3.scr"));
+        var script = OblivionMobileScript.Parse(bytes, "unread.scr");
 
-        Assert.Contains("unknown definition block kind 3", error.Message, StringComparison.Ordinal);
+        var block = Assert.Single(script.Blocks);
+        Assert.Equal(OblivionMobileBlockKind.Pickup, block.Kind);
+        Assert.Equal(4, block.Offset);
+        Assert.Equal(1, block.Slot);
+        Assert.Equal(OblivionMobileBlockKind.Pickup, Assert.Single(script.BlockCensus).Key);
+        Assert.Equal((byte?)kind, script.UnreadBlockKind);
+        Assert.Equal(10, script.UnreadDefinitionBytes);
+        Assert.Equal(22, script.CodeStart);
+        Assert.Equal(23, script.Size);
+        var instruction = Assert.Single(Assert.Single(script.Chunks).Instructions);
+        Assert.Equal(OblivionMobileScriptOpcodes.Return, instruction.Opcode);
+    }
+
+    /// <summary>
+    ///     After an unknown kind the label check is relaxed to "not before the stop plus the marker", and it still
+    ///     refuses a label inside the unread section. Bytes: a pickup block at 4 (1E 06 00 01 1F), a kind-3 block at 9
+    ///     (1E 03 00 01 1F), the marker at 14, a RET at 17; the label's offset is then set to 10 (bytes 2 and 3), which
+    ///     is before 9 + 3 = 12. Near miss: a reader that drops the check whenever a kind is unread reads a "marker"
+    ///     at 7 (01 1F 1E) and throws a different message ("should be introduced by").
+    /// </summary>
+    [Fact]
+    public void UnknownBlockKind_LabelInsideTheUnreadBytes_Throws()
+    {
+        var bytes = BuildScript(
+            new[] { Chunk(1, 0x02) },
+            0x1E, 0x06, 0x00, 0x01, 0x1F,
+            0x1E, 0x03, 0x00, 0x01, 0x1F);
+        bytes[2] = 0x00;
+        bytes[3] = 0x0A;
+
+        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileScript.Parse(bytes, "early.scr"));
+
+        Assert.Contains("the definition section ends at byte 9", error.Message, StringComparison.Ordinal);
+        Assert.Contains("claims byte 10", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The engine reads a class's skill and spell list bytes (kind 5 keys 2 and 3) and the shop stock bytes (kind 7)
+    ///     sign-extended, and the level generator's script pickup list (kind 9 key 20) unsigned. Bytes: a class block at
+    ///     4 (1E 05, key 0 = 1, key 2 = 0x80, key 3 = 0xFE, 1F: 9 bytes), a generator block at 13 (1E 09, key 0 = 1,
+    ///     key 20 = 0xFE, 1F: 7 bytes), a shop stock block at 20 (1E 07 00 FF 1F). Expected: -128 and -2 (0x80 - 256,
+    ///     0xFE - 256), then 254, then 0 and -1. Near misses: the old unsigned reads (128 and 254; 0 and 255); a reader
+    ///     that signs the generator list too (-2).
+    /// </summary>
+    [Fact]
+    public void ClassListsAndShopBytes_AreSigned_GeneratorListUnsigned()
+    {
+        var bytes = BuildScript(
+            new[] { Chunk(1, 0x02) },
+            0x1E, 0x05, 0x00, 0x01, 0x02, 0x80, 0x03, 0xFE, 0x1F,
+            0x1E, 0x09, 0x00, 0x01, 0x14, 0xFE, 0x1F,
+            0x1E, 0x07, 0x00, 0xFF, 0x1F);
+
+        var script = OblivionMobileScript.Parse(bytes, "signs5.scr");
+
+        Assert.Equal(3, script.Blocks.Count);
+        var lists = script.Blocks[0].Fields.Where(static f => f.Key is 2 or 3).ToList();
+        Assert.Equal(ClassListValues, lists.Select(static f => f.Value));
+        Assert.All(lists, static f => Assert.Equal(OblivionMobileValueKind.SignedListItem, f.ValueKind));
+        var pickups = script.Blocks[1].Fields.Single(static f => f.Key == 20);
+        Assert.Equal(OblivionMobileValueKind.ListItem, pickups.ValueKind);
+        Assert.Equal(254, pickups.Value);
+        Assert.Equal(OblivionMobileBlockKind.ShopStock, script.Blocks[2].Kind);
+        Assert.Equal(20, script.Blocks[2].Offset);
+        Assert.Equal(ShopStockPairValues, script.Blocks[2].Fields.Select(static f => f.Value));
+    }
+
+    /// <summary>
+    ///     This reader's own bound on a shop stock block stays 100 data bytes, the size of the engine's list: 50 pairs
+    ///     (block at 4, 2 + 100 + 1 = 103 bytes) are read; a 51st pair is refused at its first byte, 4 + 2 + 100 = 106.
+    ///     The game itself holds only 98 data bytes (<see cref="OblivionMobileScript.ShopStockDataCapacity" />); the
+    ///     reader does not refuse at 98. Near misses: a bound at 98 refuses the 50 pairs; no bound reads 51.
+    /// </summary>
+    [Fact]
+    public void ShopStock_ReadsUpTo100DataBytes()
+    {
+        var script = OblivionMobileScript.Parse(BuildScript(new[] { Chunk(1, 0x02) }, ShopStockBlock(50)), "shop100.scr");
+
+        var block = Assert.Single(script.Blocks);
+        Assert.Equal(100, block.Fields.Count);
+        Assert.Equal(103, block.Length);
+
+        var error = Assert.Throws<InvalidDataException>(
+            () => OblivionMobileScript.Parse(BuildScript(new[] { Chunk(1, 0x02) }, ShopStockBlock(51)), "shop102.scr"));
+
+        Assert.Contains("100-entry list at byte 106", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A u8-length block string of 128 bytes: the game reads that length as a signed byte and its own load fails,
+    ///     but this reader still reads it. Kind 0 key 1 is a plain string; kind 4 key 1 takes the inline branch because
+    ///     0x80's high nibble is not 0xF. Block: 1E k 00 01 01 80, 128 x 'a', 1F = 135 bytes at 4, so the code starts at
+    ///     4 + 135 + 3 = 142. Near misses: a reader that throws at 128; one that reads the length signed (-128).
+    /// </summary>
+    [Theory]
+    [InlineData((byte)0)]
+    [InlineData((byte)4)]
+    public void BlockStringOf128Bytes_IsReadAsToday(byte kind)
+    {
+        byte[] definitions = [0x1E, kind, 0x00, 0x01, 0x01, 0x80, .. Enumerable.Repeat((byte)'a', 128), 0x1F];
+        var expected = kind == 0 ? OblivionMobileValueKind.Text : OblivionMobileValueKind.InlineText;
+
+        var script = OblivionMobileScript.Parse(BuildScript(new[] { Chunk(1, 0x02) }, definitions), "long.scr");
+
+        var block = Assert.Single(script.Blocks);
+        Assert.Equal(135, block.Length);
+        Assert.Equal(142, script.CodeStart);
+        var name = block.Fields.Single(static f => f.Key == 1);
+        Assert.Equal(expected, name.ValueKind);
+        Assert.Equal(128, name.Value);
+        Assert.Equal(new string('a', 128), name.Text);
     }
 
     /// <summary>A key at or past a record's slot count would write outside the record.</summary>

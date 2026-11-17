@@ -43,11 +43,11 @@ public sealed class OblivionMobileChinaScriptRetailTests
         [OblivionMobileBlockKind.Potion] = 10,
         [OblivionMobileBlockKind.Weapon] = 36,
         [OblivionMobileBlockKind.PlayerClass] = 8,
-        [OblivionMobileBlockKind.TileAttribute] = 248,
-        [OblivionMobileBlockKind.RawByteList] = 14,
+        [OblivionMobileBlockKind.Pickup] = 248,
+        [OblivionMobileBlockKind.ShopStock] = 14,
         [OblivionMobileBlockKind.Spell] = 9,
-        [OblivionMobileBlockKind.LevelParameters] = 13,
-        [OblivionMobileBlockKind.LootEntry] = 172
+        [OblivionMobileBlockKind.LevelGenerator] = 13,
+        [OblivionMobileBlockKind.LootDrop] = 172
     };
 
     /// <summary>China 2007-9-20 per table: record count, lowest id, highest id (the English tables' figures).</summary>
@@ -119,6 +119,36 @@ public sealed class OblivionMobileChinaScriptRetailTests
         Assert.Equal(China0910BlockCensus.OrderBy(p => p.Key), blocks.OrderBy(p => p.Key));
         Assert.Equal(3_971, opcodes.Values.Sum());
         Assert.Equal(177, calls);
+    }
+
+    /// <summary>
+    ///     Every block of both China builds is read: 570 (2007-9-20) and 574 (2007-9-10) blocks
+    ///     (<c>TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt</c> lines 89 and 177), and no script ends its
+    ///     block section at a kind the engine has no reader for. No byte the reader now takes signed (class lists, shop
+    ///     stock pairs) is negative, so the signed reads move no value (<c>TestOutput/mobile-20261111/OBL-BLOCKS/RESULT.md</c>
+    ///     lines 305 to 308, Measured there: 0 to 14 and 0 to 39 in the three builds). Shop stock: 13 and 14 blocks, three of 52 data bytes and the rest of 50
+    ///     (measure-out.txt lines 127 to 141 and 215 to 230). A check, not a control: the old reader gives the same
+    ///     numbers; the synthetic tests carry the signed reads and the stop.
+    /// </summary>
+    [Theory]
+    [InlineData("2007-9-20", 570, 13)]
+    [InlineData("2007-9-10", 574, 14)]
+    public void EveryBlock_IsRead_AndTheSignedReadsMoveNoValue(string date, int blockCount, int shopCount)
+    {
+        var loaded = LoadEveryScript(date);
+
+        var blocks = loaded.SelectMany(l => l.Script.Blocks).ToList();
+        Assert.Equal(blockCount, blocks.Count);
+        Assert.DoesNotContain(loaded, l => l.Script.UnreadBlockKind is not null || l.Script.UnreadDefinitionBytes != 0);
+        var signed = blocks.SelectMany(b => b.Fields)
+            .Where(f => f.ValueKind is OblivionMobileValueKind.SignedListItem or OblivionMobileValueKind.RawByte)
+            .ToList();
+        Assert.NotEmpty(signed);
+        Assert.DoesNotContain(signed, f => f.Value < 0);
+        var shops = blocks.Where(b => b.Kind == OblivionMobileBlockKind.ShopStock).Select(b => b.Fields.Count).ToList();
+        Assert.Equal(shopCount, shops.Count);
+        Assert.Equal(3, shops.Count(n => n == 52));
+        Assert.Equal(shopCount - 3, shops.Count(n => n == 50));
     }
 
     /// <summary>

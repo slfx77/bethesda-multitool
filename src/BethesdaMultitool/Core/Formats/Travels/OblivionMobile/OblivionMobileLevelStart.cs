@@ -784,7 +784,7 @@ internal sealed class OblivionMobileLevelStart
         {
             var culture = CultureInfo.InvariantCulture;
             var row = _script.Blocks.LastOrDefault(block =>
-                block.Kind == OblivionMobileBlockKind.TileAttribute && block.Slot == item);
+                block.Kind == OblivionMobileBlockKind.Pickup && block.Slot == item);
             if (row is null)
             {
                 return string.Create(culture, $"item {item}: this script defines no row {item}");

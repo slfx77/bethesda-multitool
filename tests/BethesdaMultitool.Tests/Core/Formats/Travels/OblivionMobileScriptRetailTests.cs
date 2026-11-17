@@ -46,12 +46,18 @@ public sealed class OblivionMobileScriptRetailTests
         [OblivionMobileBlockKind.Potion] = 10,
         [OblivionMobileBlockKind.Weapon] = 36,
         [OblivionMobileBlockKind.PlayerClass] = 8,
-        [OblivionMobileBlockKind.TileAttribute] = 248,
-        [OblivionMobileBlockKind.RawByteList] = 13,
+        [OblivionMobileBlockKind.Pickup] = 248,
+        [OblivionMobileBlockKind.ShopStock] = 13,
         [OblivionMobileBlockKind.Spell] = 9,
-        [OblivionMobileBlockKind.LevelParameters] = 13,
-        [OblivionMobileBlockKind.LootEntry] = 172
+        [OblivionMobileBlockKind.LevelGenerator] = 13,
+        [OblivionMobileBlockKind.LootDrop] = 172
     };
+
+    /// <summary>
+    ///     Data bytes of the 13 shop stock blocks, ascending: ten of 50 and three of 52
+    ///     (<c>TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt</c> lines 40 to 53).
+    /// </summary>
+    private static readonly int[] ShopStockDataBytes = [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 52, 52, 52];
 
     /// <summary>
     ///     Opcode 34's sub-commands. 11 of the 17 that carry an argument occur; the distribution is
@@ -210,6 +216,34 @@ public sealed class OblivionMobileScriptRetailTests
         Assert.Equal(30, loaded.SelectMany(l => l.Script.LoadedScripts).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(36, loaded.SelectMany(l => l.Script.Images).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(16, loaded.SelectMany(l => l.Script.Maps).Distinct().Count());
+    }
+
+    /// <summary>
+    ///     Every block of every script is read: no script ends its block section at a kind the engine has no reader for
+    ///     (570 blocks, <c>TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt</c> line 1, whose self-check
+    ///     consumed every block up to each script's first marker). No byte the reader now takes signed (class skill and
+    ///     spell lists, shop stock pairs) is negative, so the signed reads move no retail value
+    ///     (<c>TestOutput/mobile-20261111/OBL-BLOCKS/RESULT.md</c> lines 307 and 308, Measured there: 0 to 14 and 0 to
+    ///     39). The shop stock lengths: measure-out.txt lines 40 to 53. A check, not a control: the old reader
+    ///     gives the same numbers; the synthetic tests carry the signed reads and the stop.
+    /// </summary>
+    [Fact]
+    public void EveryBlock_IsRead_AndTheSignedReadsMoveNoValue()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var loaded = LoadEveryScript();
+
+        var blocks = loaded.SelectMany(l => l.Script.Blocks).ToList();
+        Assert.Equal(570, blocks.Count);
+        Assert.DoesNotContain(loaded, l => l.Script.UnreadBlockKind is not null || l.Script.UnreadDefinitionBytes != 0);
+        var signed = blocks.SelectMany(b => b.Fields)
+            .Where(f => f.ValueKind is OblivionMobileValueKind.SignedListItem or OblivionMobileValueKind.RawByte)
+            .ToList();
+        Assert.NotEmpty(signed);
+        Assert.DoesNotContain(signed, f => f.Value < 0);
+        Assert.Equal(
+            ShopStockDataBytes,
+            blocks.Where(b => b.Kind == OblivionMobileBlockKind.ShopStock).Select(b => b.Fields.Count).Order());
     }
 
     /// <summary>
