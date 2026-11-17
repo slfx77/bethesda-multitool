@@ -22,7 +22,48 @@ internal static class DaggerfallQuestPreviewIndex
 
     private sealed record LayerObservation(IReadOnlyList<IGameFileSystem> Layers, bool Complete, string Reason);
 
+    /// <summary>
+    ///     What every check before a read here tests, in order: this preview source's retirement and the opening's
+    ///     cancellation, read directly, then the token the work runs under (a worker's linked token, or the shared
+    ///     index build's component token: never a selection's, since that build is shared). Both owners cancel with
+    ///     CancelAsync, which marks their own token at once but cancels a linked token only from a callback the
+    ///     thread pool runs later; tested through the linked token alone, a read could begin after the request.
+    /// </summary>
+    internal readonly record struct ReadStop
+    {
+        private readonly CancellationToken _retirement;
+        private readonly CancellationToken _opening;
+
+        /// <summary>A stop for <paramref name="token" />, plus the owners' tokens when the caller has them.</summary>
+        internal ReadStop(CancellationToken token, CancellationToken retirement = default,
+            CancellationToken opening = default)
+        {
+            Token = token;
+            _retirement = retirement;
+            _opening = opening;
+        }
+
+        /// <summary>The token handed on to bounded callees that take a CancellationToken.</summary>
+        internal CancellationToken Token { get; }
+
+        internal void ThrowIfStopping()
+        {
+            _retirement.ThrowIfCancellationRequested();
+            _opening.ThrowIfCancellationRequested();
+            Token.ThrowIfCancellationRequested();
+        }
+    }
+
     private static readonly string[] MapsPrefixes = ["MAPNAMES.", "MAPTABLE.", "MAPPITEM.", "MAPDITEM."];
+
+    // A copy of the options LooseFileSystem.ObserveFilesBounded uses for its own directory operation.
+    private static readonly EnumerationOptions LooseEnumeration = new()
+    {
+        RecurseSubdirectories = false,
+        IgnoreInaccessible = false,
+        AttributesToSkip = 0,
+        ReturnSpecialDirectories = false
+    };
 
     /// <summary>
     ///     The start of the note for sound metadata the preview could not read. The 1.0 CD's PACKED.DAT route IS tried
@@ -33,7 +74,7 @@ internal static class DaggerfallQuestPreviewIndex
         "Sound metadata unavailable (demo and nested routes are not opened; a PACKED.DAT that does not decode serves " +
         "none): ";
 
-    private static LayerObservation InspectLayers(IGameFileSystem filesystem, CancellationToken token)
+    private static LayerObservation InspectLayers(IGameFileSystem filesystem, ReadStop stop)
     {
         var result = new List<IGameFileSystem>();
         var complete = true;
@@ -44,7 +85,7 @@ internal static class DaggerfallQuestPreviewIndex
 
         void Walk(IGameFileSystem current, int depth)
         {
-            token.ThrowIfCancellationRequested();
+            stop.ThrowIfStopping();
             if (!complete)
                 return;
             if (++visited > DaggerfallQuestPreviewLimits.ObservationNodes)
@@ -86,9 +127,9 @@ internal static class DaggerfallQuestPreviewIndex
         }
     }
 
-    internal static CatalogObservation Observe(IGameFileSystem filesystem, string anchor, CancellationToken token)
+    internal static CatalogObservation Observe(IGameFileSystem filesystem, string anchor, ReadStop stop)
     {
-        var layers = InspectLayers(filesystem, token);
+        var layers = InspectLayers(filesystem, stop);
         var entries = new List<GameFileEntry>();
         var sources = new List<string>();
         var complete = layers.Complete;
@@ -98,7 +139,7 @@ internal static class DaggerfallQuestPreviewIndex
             reasons.Add(layers.Reason);
         foreach (var layer in layers.Layers)
         {
-            token.ThrowIfCancellationRequested();
+            stop.ThrowIfStopping();
             sources.Add(layer.Label);
             var remaining = DaggerfallQuestPreviewLimits.CatalogEntries - entries.Count;
             try
@@ -113,12 +154,13 @@ internal static class DaggerfallQuestPreviewIndex
                         continue; // Never call ListFiles on that oversized or failed directory.
                     }
                 }
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 IReadOnlyList<GameFileEntry> observedEntries;
                 bool pageComplete;
                 if (layer is LooseFileSystem loose)
                 {
-                    var observation = loose.ObserveFilesBounded(null, remaining, looseBudget, token);
+                    var observation = loose.ObserveFilesBounded(null, remaining, looseBudget,
+                        directory => Checked(directory, stop), stop.Token);
                     observedEntries = observation.Entries;
                     pageComplete = observation.IsComplete;
                 }
@@ -128,7 +170,7 @@ internal static class DaggerfallQuestPreviewIndex
                     observedEntries = page.Entries;
                     pageComplete = !page.IsTruncated;
                 }
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 entries.AddRange(observedEntries);
                 if (!pageComplete)
                 {
@@ -141,7 +183,7 @@ internal static class DaggerfallQuestPreviewIndex
                     var health = anchorListed
                         ? layer.TryReadAllBytesBounded(anchor, DaggerfallQuestPreviewLimits.HalfBytes)
                         : null;
-                    token.ThrowIfCancellationRequested();
+                    stop.ThrowIfStopping();
                     if (health is null || !SamePath(health.Entry.Path, anchor))
                     {
                         complete = false;
@@ -157,6 +199,26 @@ internal static class DaggerfallQuestPreviewIndex
         }
         return new CatalogObservation(complete, entries, sources,
             complete ? "Complete bounded observation at enumeration time; disk contents are not frozen." : string.Join("; ", reasons));
+    }
+
+    /// <summary>
+    ///     One directory's listing for the loose walk, with the stop tested before the directory opens, before every
+    ///     advance and after the last one: the walk itself tests only <see cref="ReadStop.Token" />, a linked token,
+    ///     between its filesystem calls, and the check after the last advance runs before it reads the next
+    ///     directory's attributes.
+    /// </summary>
+    private static IEnumerable<FileSystemInfo> Checked(DirectoryInfo directory, ReadStop stop)
+    {
+        stop.ThrowIfStopping();
+        using var children = directory.EnumerateFileSystemInfos("*", LooseEnumeration).GetEnumerator();
+        while (true)
+        {
+            stop.ThrowIfStopping();
+            if (!children.MoveNext())
+                break;
+            yield return children.Current;
+        }
+        stop.ThrowIfStopping();
     }
 
     private static ArchiveHandle? ObserveReader(ArchiveFileSystem archive, out string reason)
@@ -175,9 +237,9 @@ internal static class DaggerfallQuestPreviewIndex
     }
 
     internal static DaggerfallQuestComponent ObserveMissing(IGameFileSystem filesystem, string path, string anchor,
-        CancellationToken token)
+        ReadStop stop)
     {
-        var observed = Observe(filesystem, anchor, token); // Never use the cached catalog as negative proof.
+        var observed = Observe(filesystem, anchor, stop); // Never use the cached catalog as negative proof.
         var present = observed.Entries.Any(entry => SamePath(entry.Path, path));
         return new DaggerfallQuestComponent(observed.Complete && !present
                 ? DaggerfallQuestAvailability.AbsentObserved : DaggerfallQuestAvailability.Unavailable,
@@ -187,17 +249,17 @@ internal static class DaggerfallQuestPreviewIndex
     }
 
     internal static IndexResult BuildIndex(IGameFileSystem filesystem, DaggerfallQbnBuild build, string parent,
-        Lazy<CatalogObservation> catalogOwner, CancellationToken token)
+        Lazy<CatalogObservation> catalogOwner, ReadStop stop)
     {
         var components = new List<DaggerfallQuestComponent>();
         var notes = new List<string>();
         var count = ReadComponent(filesystem, Join(parent, DaggerfallQbnOpcodes.CountFileName),
-            DaggerfallQuestPreviewLimits.CountBytes, token);
+            DaggerfallQuestPreviewLimits.CountBytes, stop);
         components.Add(count.Evidence);
         var opcodes = count.Bytes is { } digits
             ? DaggerfallQbnOpcodes.FromCountDat(digits, build, count.Evidence.ActualSource + "!" + count.Evidence.ActualPath)
             : DaggerfallQbnOpcodes.ForBuild(build);
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         if (count.Bytes is null)
         {
             notes.Add("COUNT.DAT unavailable; explicit " + build + " baked fallback: " + count.Evidence.Reason);
@@ -205,14 +267,14 @@ internal static class DaggerfallQuestPreviewIndex
 
         IReadOnlyDictionary<int, IReadOnlyList<string>>? factions = null;
         var faction = ReadComponent(filesystem, Join(parent, DaggerfallQuestReferenceIndex.FactionFileName),
-            DaggerfallQuestPreviewLimits.FactionBytes, token);
+            DaggerfallQuestPreviewLimits.FactionBytes, stop);
         if (faction.Bytes is { } factionBytes)
         {
             try
             {
-                DaggerfallQuestPreviewLimits.CheckFactions(factionBytes, token);
+                DaggerfallQuestPreviewLimits.CheckFactions(factionBytes, stop.Token);
                 factions = DaggerfallSaveVars.ParseFactionText(factionBytes);
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
             }
             catch (InvalidDataException error)
             {
@@ -225,7 +287,7 @@ internal static class DaggerfallQuestPreviewIndex
             notes.Add("FACTION.TXT unavailable: " + faction.Evidence.Reason);
 
         var catalog = catalogOwner.Value;
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         IEnumerable<string>? movies = null;
         IEnumerable<string>? quests = null;
         if (catalog.Complete)
@@ -242,17 +304,17 @@ internal static class DaggerfallQuestPreviewIndex
                 : DaggerfallQuestAvailability.Unavailable, parent, null, null, null, null,
             catalog.Reason, catalog.Sources));
 
-        var maps = ReadMaps(filesystem, parent, components, notes, token);
-        var sounds = ReadSounds(filesystem, parent, components, notes, token);
-        token.ThrowIfCancellationRequested();
+        var maps = ReadMaps(filesystem, parent, components, notes, stop);
+        var sounds = ReadSounds(filesystem, parent, components, notes, stop);
+        stop.ThrowIfStopping();
         var references = DaggerfallQuestReferenceIndex.Create(maps, factions, sounds, movies, quests, notes);
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         // Only copied reference metadata escapes; MAPS objects, their arrays and admitted inputs do not become cache fields.
         return new IndexResult(references, opcodes, components.ToArray());
     }
 
     private static ArchiveFileSystem? UniqueMounted(IGameFileSystem filesystem, string parent, string name,
-        CancellationToken token, out string reason)
+        ReadStop stop, out string reason)
     {
         // Known concrete archive mounts expose their entries at the VFS root. Opaque prefixed/nested routes stay unavailable.
         if (parent.Length != 0)
@@ -260,7 +322,7 @@ internal static class DaggerfallQuestPreviewIndex
             reason = "No inspectable archive mount is qualified for this non-root virtual namespace.";
             return null;
         }
-        var observation = InspectLayers(filesystem, token);
+        var observation = InspectLayers(filesystem, stop);
         if (!observation.Complete)
         {
             reason = observation.Reason;
@@ -273,24 +335,25 @@ internal static class DaggerfallQuestPreviewIndex
     }
 
     private static DaggerfallMapsFile? ReadMaps(IGameFileSystem filesystem, string parent,
-        List<DaggerfallQuestComponent> components, List<string> notes, CancellationToken token)
+        List<DaggerfallQuestComponent> components, List<string> notes, ReadStop stop)
     {
         const string name = DaggerfallQuestReferenceIndex.MapsFileName;
-        var mount = UniqueMounted(filesystem, parent, name, token, out var reason);
+        var mount = UniqueMounted(filesystem, parent, name, stop, out var reason);
         if (mount is not null)
         {
             try
             {
+                stop.ThrowIfStopping();
                 var reader = ObserveReader(mount, out reason);
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 if (reader is null || reader.Backend is not XnGineBsaBackend || reader.TotalFiles > DaggerfallQuestPreviewLimits.ArchiveDirectoryEntries)
                     throw new InvalidDataException("MAPS mount type/directory count is outside preview admission.");
                 var entries = reader.ListFiles();
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 var byName = new Dictionary<string, ArchiveEntry>(StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in entries)
                 {
-                    token.ThrowIfCancellationRequested();
+                    stop.ThrowIfStopping();
                     if (!byName.TryAdd(entry.FullPath, entry))
                         throw new InvalidDataException("MAPS mount has an ambiguous duplicate directory name.");
                 }
@@ -301,13 +364,13 @@ internal static class DaggerfallQuestPreviewIndex
                 {
                     foreach (var prefix in MapsPrefixes)
                     {
-                        token.ThrowIfCancellationRequested();
+                        stop.ThrowIfStopping();
                         var key = prefix + region.ToString("D3", CultureInfo.InvariantCulture);
                         if (!byName.TryGetValue(key, out var entry))
                             throw new InvalidDataException("MAPS mount lacks " + key + ".");
                         var limit = Math.Min(DaggerfallQuestPreviewLimits.MapsEntryBytes, DaggerfallQuestPreviewLimits.MapsBytes - bytes);
                         var body = reader.ExtractBounded(entry, limit);
-                        token.ThrowIfCancellationRequested();
+                        stop.ThrowIfStopping();
                         bytes = checked(bytes + body.Length);
                         if (body.Length > limit || bytes > DaggerfallQuestPreviewLimits.MapsBytes)
                             throw new InvalidDataException("MAPS decoded bytes exceed preview admission.");
@@ -320,10 +383,10 @@ internal static class DaggerfallQuestPreviewIndex
                 {
                     var suffix = region.ToString("D3", CultureInfo.InvariantCulture);
                     DaggerfallQuestPreviewLimits.MeasureRegion(inputs["MAPNAMES." + suffix], inputs["MAPTABLE." + suffix],
-                        inputs["MAPPITEM." + suffix], inputs["MAPDITEM." + suffix], totals, token);
+                        inputs["MAPPITEM." + suffix], inputs["MAPDITEM." + suffix], totals, stop.Token);
                 }
                 var maps = DaggerfallMapsFile.FromEntries(key => inputs.GetValueOrDefault(key));
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 components.Add(new DaggerfallQuestComponent(DaggerfallQuestAvailability.Readable, name, mount.Label, name,
                     (int)bytes, Convert.ToHexString(digest.GetHashAndReset()),
                     $"248 admitted entries in region/prefix order; {totals.Locations} location, {totals.Buildings} building, " +
@@ -341,25 +404,26 @@ internal static class DaggerfallQuestPreviewIndex
     }
 
     private static List<(uint Id, int Bytes)>? ReadSounds(IGameFileSystem filesystem, string parent,
-        List<DaggerfallQuestComponent> components, List<string> notes, CancellationToken token)
+        List<DaggerfallQuestComponent> components, List<string> notes, ReadStop stop)
     {
         const string name = DaggerfallSoundFile.FileName;
-        var mount = UniqueMounted(filesystem, parent, name, token, out var reason);
+        var mount = UniqueMounted(filesystem, parent, name, stop, out var reason);
         if (mount is not null)
         {
             try
             {
+                stop.ThrowIfStopping();
                 var reader = ObserveReader(mount, out reason);
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 if (reader is null || reader.Backend is not XnGineBsaBackend || reader.FormatName != "BSA (XnGine, numbered)"
                     || reader.TotalFiles > DaggerfallQuestPreviewLimits.ArchiveDirectoryEntries)
                     throw new InvalidDataException("Sound mount is not an admitted retail-numbered directory.");
                 var directory = reader.ListFiles();
-                token.ThrowIfCancellationRequested();
+                stop.ThrowIfStopping();
                 var sounds = new List<(uint, int)>(directory.Count);
                 foreach (var entry in directory)
                 {
-                    token.ThrowIfCancellationRequested();
+                    stop.ThrowIfStopping();
                     if (entry.Record is not XnGineBsaEntry { Id: { } id } record)
                         throw new InvalidDataException("Sound directory does not carry typed physical numbered records.");
                     sounds.Add((id, record.Size));
@@ -387,11 +451,12 @@ internal static class DaggerfallQuestPreviewIndex
     internal static string ParentOf(string path) => EnginePath.DirectoryName(path).Replace('/', '\\');
     private static string Join(string parent, string name) => parent.Length == 0 ? name : parent + "\\" + name;
 
-    internal static ComponentRead ReadComponent(IGameFileSystem filesystem, string path, int maximumBytes, CancellationToken token)
+    internal static ComponentRead ReadComponent(IGameFileSystem filesystem, string path, int maximumBytes,
+        ReadStop stop)
     {
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         var read = filesystem.TryReadAllBytesBounded(path, maximumBytes);
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         if (read is null)
         {
             return new ComponentRead(null, Unavailable(path, "No readable copy within the bounded byte allowance."));
@@ -401,7 +466,7 @@ internal static class DaggerfallQuestPreviewIndex
             throw new InvalidDataException("The bounded VFS read returned bytes outside the requested path or allowance.");
         }
         var hash = Convert.ToHexString(SHA256.HashData(read.Data));
-        token.ThrowIfCancellationRequested();
+        stop.ThrowIfStopping();
         return new ComponentRead(read.Data, new DaggerfallQuestComponent(DaggerfallQuestAvailability.Readable,
             path, read.Entry.Source, read.Entry.Path, read.Data.Length, hash, "Provenance belongs to this actual bounded read.",
             [read.Entry.Source]));

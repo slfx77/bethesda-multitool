@@ -27,6 +27,8 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
     private readonly Guid _identity = Guid.NewGuid();
     private readonly object _documentIdentity = new();
     private readonly CancellationTokenSource _retirement = new();
+    // Captured once: workers test it after CompleteDisposalAsync may have disposed the source that owns it.
+    private readonly CancellationToken _retirementToken;
     private readonly CancellationTokenSource _componentCancellation;
     private readonly CancellationTokenRegistration _sourceCancellation;
     private readonly HashSet<Operation> _operations = [];
@@ -47,7 +49,9 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         _source = snapshot.Source as BethesdaBrowseSource
             ?? throw new ArgumentException("Quest previews require the existing Bethesda browser source.", nameof(snapshot));
         _build = build;
-        _componentCancellation = CancellationTokenSource.CreateLinkedTokenSource(snapshot.CancellationToken, _retirement.Token);
+        _retirementToken = _retirement.Token;
+        _componentCancellation = CancellationTokenSource.CreateLinkedTokenSource(snapshot.CancellationToken,
+            _retirementToken);
         _sourceCancellation = snapshot.CancellationToken.Register(CloseAdmission);
     }
 
@@ -149,16 +153,16 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         try
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                _snapshot.CancellationToken, selectionToken, _retirement.Token);
+                _snapshot.CancellationToken, selectionToken, _retirementToken);
             linkedToken = linked.Token;
-            linkedToken.ThrowIfCancellationRequested();
+            ThrowIfStopping(selectionToken, linkedToken);
             await operation.Load.EnsureAsync(_snapshot, async sourceToken =>
             {
                 sourceToken.ThrowIfCancellationRequested();
-                linkedToken.ThrowIfCancellationRequested();
-                result = await Task.Run(() => PrepareWorker(node, policy, linkedToken), linkedToken)
+                ThrowIfStopping(selectionToken, linkedToken);
+                result = await Task.Run(() => PrepareWorker(node, policy, selectionToken, linkedToken), linkedToken)
                     .ConfigureAwait(false);
-                linkedToken.ThrowIfCancellationRequested();
+                ThrowIfStopping(selectionToken, linkedToken);
             }).ConfigureAwait(false);
         }
         catch (Exception error)
@@ -203,15 +207,31 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
     private CancellationToken? KnownCancellation(CancellationToken thrown, CancellationToken linked,
         CancellationToken selection)
     {
-        if (thrown != linked && thrown != selection && thrown != _snapshot.CancellationToken && thrown != _retirement.Token)
+        if (thrown != linked && thrown != selection && thrown != _snapshot.CancellationToken
+            && thrown != _retirementToken)
             return null;
         if (!thrown.IsCancellationRequested)
             return null;
         if (_snapshot.CancellationToken.IsCancellationRequested)
             return _snapshot.CancellationToken;
-        if (_retirement.IsCancellationRequested)
-            return _retirement.Token;
+        if (_retirementToken.IsCancellationRequested)
+            return _retirementToken;
         return selection.IsCancellationRequested ? selection : null;
+    }
+
+    /// <summary>
+    /// Throws once this source's retirement, the opening or the selection asked the worker to stop, testing each
+    /// owner's own token before the linked one. CancelAsync (this source's retirement, and the snapshot's in the
+    /// browser session) marks its own token at once but cancels a linked source only from a callback the thread pool
+    /// runs later, so the linked token alone can let one more bounded read start after the request. Every token
+    /// thrown here is one <see cref="KnownCancellation" /> maps.
+    /// </summary>
+    private void ThrowIfStopping(CancellationToken selectionToken, CancellationToken linkedToken)
+    {
+        _retirementToken.ThrowIfCancellationRequested();
+        _snapshot.CancellationToken.ThrowIfCancellationRequested();
+        selectionToken.ThrowIfCancellationRequested();
+        linkedToken.ThrowIfCancellationRequested();
     }
 
     private async Task CompleteDisposalAsync(Task[] admitted, TaskCompletionSource completion)
@@ -295,23 +315,32 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private DaggerfallQuestPreview PrepareWorker(AssetNode node, DaggerfallQuestLinkPolicy policy,
-        CancellationToken token)
+        CancellationToken selectionToken, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
+        ThrowIfStopping(selectionToken, token);
         if (_source.Session.Profile?.Game != BethesdaGame.Daggerfall || !IsOwnedQuest(node))
             return Result(DaggerfallQuestPreparationStatus.InvalidInput,
                 "Selection must be a quest leaf in this Daggerfall snapshot's fixed tree.", node.VirtualPath);
         var filesystem = _source.Session.FileSystem;
-        var selected = ReadComponent(filesystem, node.VirtualPath, DaggerfallQuestPreviewLimits.HalfBytes, token);
+        var stop = new ReadStop(token, _retirementToken, _snapshot.CancellationToken);
+        ThrowIfStopping(selectionToken, token);
+        var selected = ReadComponent(filesystem, node.VirtualPath, DaggerfallQuestPreviewLimits.HalfBytes, stop);
         var isProgram = node.VirtualPath.EndsWith(".QBN", StringComparison.OrdinalIgnoreCase);
         if (selected.Bytes is null)
             return Result(DaggerfallQuestPreparationStatus.Unavailable,
                 "The selected half has no bounded readable copy; a sibling cannot replace it.", node.VirtualPath,
                 isProgram ? selected.Evidence : null, isProgram ? null : selected.Evidence);
         var counterpartPath = node.VirtualPath[..^4] + (isProgram ? ".QRC" : ".QBN");
-        var counterpart = ReadComponent(filesystem, counterpartPath, DaggerfallQuestPreviewLimits.HalfBytes, token);
+        ThrowIfStopping(selectionToken, token);
+        var counterpart = ReadComponent(filesystem, counterpartPath, DaggerfallQuestPreviewLimits.HalfBytes, stop);
         if (counterpart.Bytes is null)
-            counterpart = counterpart with { Evidence = ObserveMissing(filesystem, counterpartPath, node.VirtualPath, token) };
+        {
+            ThrowIfStopping(selectionToken, token);
+            counterpart = counterpart with
+            {
+                Evidence = ObserveMissing(filesystem, counterpartPath, node.VirtualPath, stop)
+            };
+        }
         var program = isProgram ? selected : counterpart;
         var text = isProgram ? counterpart : selected;
         if (counterpart.Bytes is null && counterpart.Evidence.Availability != DaggerfallQuestAvailability.AbsentObserved)
@@ -328,18 +357,18 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             return Result(DaggerfallQuestPreparationStatus.InvalidInput, error.Message, node.VirtualPath,
                 program.Evidence, text.Evidence);
         }
-        var index = GetIndex(ParentOf(node.VirtualPath), node.VirtualPath, filesystem, token);
-        token.ThrowIfCancellationRequested();
+        var index = GetIndex(ParentOf(node.VirtualPath), node.VirtualPath, filesystem, selectionToken, token);
+        ThrowIfStopping(selectionToken, token);
         try
         {
             var quest = DaggerfallQuestFile.Create(EnginePath.FileNameWithoutExtension(node.VirtualPath), text.Bytes,
                 program.Bytes, index.Opcodes);
-            token.ThrowIfCancellationRequested();
+            ThrowIfStopping(selectionToken, token);
             var view = DaggerfallQuestView.Build(quest, index.References);
-            token.ThrowIfCancellationRequested();
+            ThrowIfStopping(selectionToken, token);
             var document = DaggerfallQuestDocument.Build(view, _documentIdentity, _snapshot.Generation,
                 navigable: target => Navigable(policy, node, target));
-            token.ThrowIfCancellationRequested();
+            ThrowIfStopping(selectionToken, token);
             return Result(DaggerfallQuestPreparationStatus.Prepared, "Selected quest prepared within preview admission.",
                 node.VirtualPath, program.Evidence, text.Evidence, admission, quest, view, document, index.Components);
         }
@@ -350,12 +379,13 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
         }
     }
 
-    private IndexResult GetIndex(string parent, string anchor, IGameFileSystem filesystem, CancellationToken token)
+    private IndexResult GetIndex(string parent, string anchor, IGameFileSystem filesystem,
+        CancellationToken selectionToken, CancellationToken token)
     {
         Lazy<IndexResult>? index;
         lock (_gate)
         {
-            _catalog ??= new Lazy<CatalogObservation>(() => Observe(filesystem, anchor, _componentCancellation.Token),
+            _catalog ??= new Lazy<CatalogObservation>(() => Observe(filesystem, anchor, ComponentStop()),
                 LazyThreadSafetyMode.ExecutionAndPublication);
             if (!_indexes.TryGetValue(parent, out index) && _indexes.Count < DaggerfallQuestPreviewLimits.NamespaceCount)
             {
@@ -364,23 +394,28 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
                 _indexes.Add(parent, index);
             }
         }
-        token.ThrowIfCancellationRequested();
+        ThrowIfStopping(selectionToken, token);
         if (index is null)
             return new IndexResult(DaggerfallQuestReferenceIndex.Create(notes: ["Namespace cache budget exhausted."]),
                 DaggerfallQbnOpcodes.ForBuild(_build), [Unavailable(parent, "Namespace cache budget exhausted.")]);
         var value = index.Value; // Shared builder uses source/service cancellation, never its first selection's token.
-        token.ThrowIfCancellationRequested();
+        ThrowIfStopping(selectionToken, token);
         return value;
     }
 
     private IndexResult CreateIndex(string parent, Lazy<CatalogObservation> catalogOwner)
     {
         // Read and check the component token before the session filesystem, whose getter throws once the session
-        // retires: a canceled build reports cancellation, not ObjectDisposedException.
-        var token = _componentCancellation.Token;
-        token.ThrowIfCancellationRequested();
-        return BuildIndex(_source.Session.FileSystem, _build, parent, catalogOwner, token);
+        // retires: a canceled build reports cancellation, not ObjectDisposedException. The owners' own tokens come
+        // first, as in ThrowIfStopping; never a selection's, since the builder is shared.
+        var stop = ComponentStop();
+        stop.ThrowIfStopping();
+        return BuildIndex(_source.Session.FileSystem, _build, parent, catalogOwner, stop);
     }
+
+    /// <summary>The shared builds' stop: the owners' own tokens, then the component token; no selection's.</summary>
+    private ReadStop ComponentStop() =>
+        new(_componentCancellation.Token, _retirementToken, _snapshot.CancellationToken);
 
     private bool IsOwnedQuest(AssetNode node)
     {

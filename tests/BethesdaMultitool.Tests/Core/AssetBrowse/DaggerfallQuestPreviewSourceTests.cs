@@ -286,6 +286,40 @@ public sealed class DaggerfallQuestPreviewSourceTests
         Assert.Single(filesystem.Reads);
     }
 
+    /// <summary>
+    ///     Retirement requested inside the selected half's read stops the worker before the counterpart's read: the
+    ///     read requests disposal and returns at once, without yielding to the thread pool, so no callback of the
+    ///     retirement's CancelAsync has to have run. ⛔ Rival: a worker that tests only its linked token, which
+    ///     CancelAsync cancels from a callback the pool runs later; against it this test fails almost always, not
+    ///     always (the pool could run that callback before the worker reaches the counterpart). Control: exactly one
+    ///     read, the operation ends canceled by the retirement (not the opening, not the selection) and the source
+    ///     retires.
+    /// </summary>
+    [Fact]
+    public async Task RetirementDuringRead_StopsBeforeCounterpartRead_WithoutWaitingForCallbacks()
+    {
+        // The fixture's session disposes it as well; this fake's Dispose only counts.
+        using var filesystem = new PreviewFilesystem();
+        await using var fixture = await PreviewFixture.CreateAsync(filesystem);
+        var opening = fixture.Browser.Current!.CancellationToken;
+        Task? retirement = null;
+        filesystem.OnRead = _ => retirement ??= fixture.Previews.DisposeAsync().AsTask();
+        var operation = fixture.Previews.PrepareAsync(fixture.Node("A.QRC"), Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Wait(operation));
+        var canceled = await Assert.ThrowsAsync<TaskCanceledException>(async () => await operation);
+        Assert.True(operation.IsCanceled);
+        Assert.True(canceled.CancellationToken.IsCancellationRequested);
+        Assert.False(opening.IsCancellationRequested);
+        Assert.NotEqual(opening, canceled.CancellationToken);
+        Assert.NotEqual(Token, canceled.CancellationToken);
+        Assert.NotNull(retirement);
+        await Wait(retirement);
+        Assert.True(fixture.Previews.IsRetired);
+        var read = Assert.Single(filesystem.Reads);
+        Assert.Equal("A.QRC", read.Key);
+        Assert.Equal(1, read.Value);
+    }
+
     [Fact]
     public async Task DisposalDuringFinalCleanup_DrainsTheFullOperationBeforeRetryingItsOwner()
     {
