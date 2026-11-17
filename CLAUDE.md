@@ -74,7 +74,8 @@ These have been thoroughly investigated. Do not spend time re-researching them:
 - **Split INFO records**: Xbox has MORE INFO records than PC (37,525 vs 23,247). Expected — the converter merges them.
 - **Use MemDebug XEX, not ReleaseBeta PE.** The ReleaseBeta PE (`PowerPC:BE:32:default`, 85K functions) produces `halt_baddata()` stubs due to VMX instructions lacking pcode semantics, overlapping functions, wrong SLEIGH spec.
 - **The MemDebug project has NO PDB symbols loaded** (all functions are `Function_XXXXXXXX`). Name-based lookup won't work. Use address-based lookup with cvdump-extracted addresses.
-- **PPC thunk detection**: `mfspr r12, LR` = bytes `7D 80 42 A6` (NOT `7C 6C 02 A6`). Use Ghidra instruction API (`mfspr` + `bl` mnemonic check).
+- **PPC thunk detection**: `mfspr r12, LR` (`mflr r12`) = bytes `7D 88 02 A6`, never `7D 80 42 A6` or `7C 6C 02 A6`.
+  Use Ghidra instruction API (`mfspr` + `bl` mnemonic check).
 - **globals.txt module offsets** (`S_PROCREF: module, offset`) do NOT linearly map to VAs. Use `cvdump -s` output (`S_GPROC32: [section:offset]`) instead.
 
 The longer settled topics moved, word for word, to the files below. They are just as settled: read the

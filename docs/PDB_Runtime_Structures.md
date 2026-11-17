@@ -472,10 +472,16 @@ On real dumps, direct INFO hash-table hits can be sparse or absent. The semantic
 | ------ | ----- | ----------- | ---------------------------------------------------------------------------------------------- |
 | +0     | uint8 | type        | Topic type (mirrors parent topic)                                                              |
 | +1     | uint8 | nextSpeaker | Next speaker enum                                                                              |
-| +2     | uint8 | flags       | Info flags: Goodbye(0x01), Random(0x02), RandomEnd(0x04), SayOnce(0x10), SpeechChallenge(0x80) |
-| +3     | uint8 | flagsExt    | Extended flags: SayOnceADay(0x01), AlwaysDarkened(0x02)                                        |
+| +2     | uint8 | flags       | Info flags: Goodbye(0x01), Random(0x02), SayOnce(0x04), RunImmediately(0x08), InfoRefusal(0x10), RandomEnd(0x20), RunForRumors(0x40), SpeechChallenge(0x80) |
+| +3     | uint8 | flagsExt    | Extended flags: SayOnceADay(0x01), AlwaysDarkened(0x02), LowIntelligence(0x10), HighIntelligence(0x20) |
 
 **PDB Type:** `0x1BBC9` — Size: 4 bytes
+
+Read in the Xbox 360 MemDebug program of 2010-8-22 by two independent readers (2026-11-17): `flags` 0x04 is Say
+Once (TESTopicInfo::CheckCondition), 0x10 Info Refusal (SetSaidOnce) and 0x20 Random End
+(TESTopic::GetMatchingInfo); `flagsExt` 0x10 passes only at or below the low-Intelligence threshold and 0x20
+only above it. The other names are the editor's. FalloutNV.esm (PC) sets 0x20 on 860 INFOs, 857 of them with
+Random, 0x04 on 3,498 and 0x10 on 48.
 
 **Crash dump caveat:** `TOPIC_INFO_DATA` is often uninitialized in dumps and can carry heap-fill patterns instead of live dialogue state. `RuntimeStructReader` validates these fields (`nextSpeaker ≤ 2`, `type ≤ 7`) and zeros them when invalid to prevent garbage flags from propagating.
 
