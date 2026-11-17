@@ -24,6 +24,13 @@ internal sealed class NpcAppearanceResolver
         _appearanceFactory = new NpcAppearanceFactory(index);
     }
 
+    /// <summary>
+    ///     A resolver over no records, for a source whose actors another composer owns: a Morrowind source
+    ///     (MW-ACTORS-VIEW), whose actors MorrowindActorSource composes from the TES3 records, so no Morrowind actor
+    ///     ever enters the TES4-family appearance factory.
+    /// </summary>
+    internal static NpcAppearanceResolver Empty(BethesdaGame game) => new(new NpcAppearanceIndex { Game = game });
+
     public int NpcCount => _index.Npcs.Count;
 
     public int CreatureCount => _index.Creatures.Count;

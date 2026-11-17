@@ -95,6 +95,29 @@ public sealed class BethesdaViewerFalloutSkinningTests
         AssertExistingDqsPose(vertices[0]);
     }
 
+    /// <summary>
+    ///     Morrowind blends bone matrices linearly beside Fallout 3 and New Vegas (MW-ACTORS-VIEW; read,
+    ///     MW-ACTORS-READS B R11-2: Morrowind.exe's software deform 0x6fa000 sums weight x (M p + T)), in the static
+    ///     and the animated path: the same .75 / .25 witness as the Fallout theories. Near miss: Oblivion beside it
+    ///     keeps the existing dual-quaternion blend, so the rule is per game and never a family switch.
+    /// </summary>
+    [Fact]
+    public void MorrowindBlendsRigidBoneMatricesLinearlyAndOblivionStaysDualQuaternion()
+    {
+        Assert.True(BethesdaViewerSkinPose12.UsesLinearSkinning(BethesdaGame.Morrowind));
+        Assert.False(BethesdaViewerSkinPose12.UsesLinearSkinning(BethesdaGame.Oblivion));
+        var decoded = CreateScene(BethesdaGame.Morrowind);
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(decoded);
+        AssertLinearPose(Assert.Single(posed.Mesh.Submeshes).Vertices[0]);
+
+        var source = decoded.MeshParts[0].Submesh.Vertices;
+        var vertices = (GpuMeshUploader.GpuVertex[])source.Clone();
+        var skin = new BethesdaViewerSkinPose12(
+            decoded.MeshParts[0].Skin!, source, decoded.Nodes.Count, decoded.Game);
+        skin.Pose(decoded.Nodes.Select(node => node.WorldTransform).ToArray(), vertices);
+        AssertLinearPose(vertices[0]);
+    }
+
     private static DecodedBethesdaViewerScene12 CreateScene(BethesdaGame game, float secondBoneScale = 1f)
     {
         var scene = new BethesdaViewerScene(

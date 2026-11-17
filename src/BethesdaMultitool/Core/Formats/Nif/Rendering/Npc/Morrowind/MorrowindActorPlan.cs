@@ -54,7 +54,19 @@ internal enum MorrowindActorRefusal
     SkeletonNotFound,
 
     /// <summary>A part's NIF is not in the archives (reserved for the view package).</summary>
-    PartModelNotFound
+    PartModelNotFound,
+
+    /// <summary>
+    ///     The skeleton loaded but none of the NPC's planned parts could be drawn (set by the view package,
+    ///     MW-ACTORS-VIEW; ours: the game shows such an actor as nothing, and the viewer cannot publish an empty
+    ///     scene); the subject is the count of planned parts.
+    /// </summary>
+    NoPartDrawable,
+
+    /// <summary>
+    ///     The creature's model loaded but holds nothing to draw (set by the view package, MW-ACTORS-VIEW; ours).
+    /// </summary>
+    CreatureNothingDrawable
 }
 
 /// <summary>What a composed plan leaves out or decides, with the source of each rule.</summary>

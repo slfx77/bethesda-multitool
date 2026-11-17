@@ -30,6 +30,13 @@ internal static class NpcRenderPipeline
             false, settings.DmpPath is not null || settings.DmpEquip, settings.NpcFilters is { Length: > 0 });
         if (previewError is not null) { throw new ArgumentException(previewError); }
         NpcNativeCapturePolicy.ValidateHavokOptions(settings);
+        if (settings.DmpPath is null && GameDetector.DetectFromFile(settings.EsmPath).Game == BethesdaGame.Morrowind)
+        {
+            // MW-ACTORS-VIEW: a Morrowind actor is its plan drawn by the native capture; the CPU sprite route and the
+            // options it has no meaning for print one sentence and return 1 (MorrowindActorCapture.Run).
+            return MorrowindActorCapture.Run(settings, cancellationToken);
+        }
+
         var error = NpcPipelineHelpers.ValidateInputPaths(
             settings.MeshesBsaPath,
             settings.ExtraMeshesBsaPaths,

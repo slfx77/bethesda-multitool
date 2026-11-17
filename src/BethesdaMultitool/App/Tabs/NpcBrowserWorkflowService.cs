@@ -101,6 +101,22 @@ internal static class NpcBrowserWorkflowService
     }
 
     /// <summary>
+    ///     Creates the Morrowind browser from the session's parsed TES3 records (MW-ACTORS-VIEW): the actors are
+    ///     composed from those records, never through the TES4-family appearance scan.
+    /// </summary>
+    internal static Task<NpcBrowserService?> CreateMorrowindAsync(
+        Core.Formats.Esm.Models.RecordCollection records,
+        string esmPath,
+        BsaDiscoveryResult bsaPaths,
+        IProgress<NpcBrowserLoadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        return Task.Run(() => NpcBrowserService.TryCreateMorrowind(records, esmPath, bsaPaths, progress,
+            cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
     ///     Creates the ESM-mode browser from the analysis session's existing memory map and record
     ///     descriptors. This is the SingleFile tab path; the byte-array overload remains the safe
     ///     fallback for callers that do not own an analyzed session.

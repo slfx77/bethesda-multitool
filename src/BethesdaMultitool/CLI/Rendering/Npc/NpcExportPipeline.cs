@@ -18,6 +18,15 @@ internal static class NpcExportPipeline
     {
         ArgumentNullException.ThrowIfNull(settings);
 
+        // MW-ACTORS-VIEW: Morrowind actors are drawn by render npc --gpu and the Actors tab; this export composes the
+        // TES4-family appearance only, so a Morrowind master is refused in one sentence before anything is read.
+        if (settings.DmpPath is null &&
+            Core.Games.GameDetector.DetectFromFile(settings.EsmPath).Game == Core.Games.BethesdaGame.Morrowind)
+        {
+            // One refusal path with render npc's Morrowind refusals (MorrowindActorCapture.Refuse).
+            return MorrowindActorCapture.Refuse(CLI.Shared.CliText.Get("Cli_ExportNpc_MorrowindUnsupported"));
+        }
+
         if (!ValidateInputPaths(settings, out var texturesBsaPaths))
         {
             return 1;

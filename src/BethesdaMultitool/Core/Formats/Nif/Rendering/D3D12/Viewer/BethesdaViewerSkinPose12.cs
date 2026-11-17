@@ -135,10 +135,13 @@ internal sealed class BethesdaViewerSkinPose12
     /// FO3/FNV's recovered skinned draw blends bone matrices for positions and directions;
     /// rigid transforms do not authorize substituting a dual-quaternion blend.
     /// See docs/formats/fnv-skinned-draw-20261008.md, sections 3 and 9.
+    /// Morrowind blends linearly too (read, MW-ACTORS-READS B R11-2 and rule 12: Morrowind.exe's software deform
+    /// 0x6fa000 adds weight x (M p + T) per bone, and weight x (M n) for normals, with the weights as stored; Steam
+    /// executable of 2026-6-15, not read for the Xbox executable).
     /// Other games retain their existing rule pending their own engine qualification.
     /// </summary>
     internal static bool UsesLinearSkinning(BethesdaGame game) =>
-        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Morrowind;
 
     private static (int BoneIdx, float Weight)[][] FilterInfluences(
         (int BoneIdx, float Weight)[][] source,
