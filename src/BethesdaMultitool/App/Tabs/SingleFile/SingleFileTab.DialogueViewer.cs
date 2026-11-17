@@ -46,6 +46,7 @@ public sealed partial class SingleFileTab
         _dialogueQuestFilter = null;
         _dialogueSearchDebounceToken?.Dispose();
         _dialogueSearchDebounceToken = null;
+        _dialogueWhenContext = null;
     }
 
     #endregion
@@ -138,6 +139,7 @@ public sealed partial class SingleFileTab
     private uint? _dialogueSpeakerFilter;
     private uint? _dialogueQuestFilter;
     private CancellationTokenSource? _dialogueSearchDebounceToken;
+    private ResponseWhenContext? _dialogueWhenContext;
     private BethesdaGame DialogueGame => _session.EffectiveRecords?.Game ?? _session.SemanticResult?.Game ?? GameProfiles.DefaultGame;
 
     #endregion
@@ -238,6 +240,15 @@ public sealed partial class SingleFileTab
             }
 
             _session.DialogueQuestTopics = DialogueQuestTopicIndex.Build(_session.DialogueTree, result.Game);
+
+            // Each response's condition lines and, for Oblivion, Fallout 3 and New Vegas, its new-game mark.
+            var whenRecords = result;
+            var whenResolver = _session.EffectiveResolver ?? result.CreateResolver();
+            IStringCatalog whenStrings = MainWindow.Instance?.DisplayLanguage
+                                         ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+            _dialogueWhenContext = await Task.Run(
+                () => DialogueResponseWhen.CreateContext(whenRecords, whenResolver, whenStrings), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
 
@@ -538,7 +549,11 @@ public sealed partial class SingleFileTab
             onResponseSelected,
             _selectedResponseNode,
             topicDetailPanel,
-            buildAudioControls: BuildDialogueAudioControls);
+            buildAudioControls: BuildDialogueAudioControls,
+            describeWhen: _dialogueWhenContext is { } whenContext
+                ? info => DialogueResponseWhen.Describe(info, whenContext)
+                : null,
+            navigate: NavigateToFormId);
 
         foreach (var element in elements)
         {

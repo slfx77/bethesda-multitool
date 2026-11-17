@@ -28,10 +28,10 @@ internal sealed class DialogueTreeBuilder(RecordParserContext context) : RecordH
             .GroupBy(q => q.FormId)
             .ToDictionary(g => g.Key, g => g.First());
 
-        // Sort INFOs within each topic by InfoIndex
+        // Sort INFOs within each topic into stored order, stably (DialogueInfoOrder)
         foreach (var (_, infos) in infosByTopic)
         {
-            infos.Sort((a, b) => a.InfoIndex.CompareTo(b.InfoIndex));
+            DialogueInfoOrder.Sort(infos);
         }
 
         // Build TopicDialogueNode for each known topic

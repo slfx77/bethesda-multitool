@@ -1167,6 +1167,58 @@
   <data name="DialogueLip_Time" xml:space="preserve"><value>{0:F6} seconds from the first sample</value></data>
   <data name="DialogueLip_Values" xml:space="preserve"><value>Stored weights for the selected frame</value></data>
   <data name="DialogueLip_TrackValue" xml:space="preserve"><value>{0}: {1}/{2} = {3}</value></data>
+  <data name="Dialogue_ResponseCount" xml:space="preserve"><value>{0} responses</value></data>
+  <data name="Dialogue_SharedQuestBlock" xml:space="preserve"><value>For every response here:</value></data>
+  <data name="Dialogue_Compare_Eq" xml:space="preserve"><value>is {0}</value></data>
+  <data name="Dialogue_Compare_Ne" xml:space="preserve"><value>is not {0}</value></data>
+  <data name="Dialogue_Compare_Gt" xml:space="preserve"><value>is above {0}</value></data>
+  <data name="Dialogue_Compare_Ge" xml:space="preserve"><value>is {0} or more</value></data>
+  <data name="Dialogue_Compare_Lt" xml:space="preserve"><value>is below {0}</value></data>
+  <data name="Dialogue_Compare_Le" xml:space="preserve"><value>is {0} or less</value></data>
+  <data name="Dialogue_When_Stage" xml:space="preserve"><value>Stage of {0} {1}</value></data>
+  <data name="Dialogue_When_StageDone" xml:space="preserve"><value>Stage {1} of {0} is done</value></data>
+  <data name="Dialogue_When_StageNotDone" xml:space="preserve"><value>Stage {1} of {0} is not done</value></data>
+  <data name="Dialogue_When_Running" xml:space="preserve"><value>{0} is running</value></data>
+  <data name="Dialogue_When_NotRunning" xml:space="preserve"><value>{0} is not running</value></data>
+  <data name="Dialogue_When_Completed" xml:space="preserve"><value>{0} is completed</value></data>
+  <data name="Dialogue_When_NotCompleted" xml:space="preserve"><value>{0} is not completed</value></data>
+  <data name="Dialogue_When_QuestVariable" xml:space="preserve"><value>Variable {1} of {0} {2}</value></data>
+  <data name="Dialogue_When_Global" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Dialogue_When_Is" xml:space="preserve"><value>{0} is {1}</value></data>
+  <data name="Dialogue_When_IsNot" xml:space="preserve"><value>{0} is not {1}</value></data>
+  <data name="Dialogue_When_InFaction" xml:space="preserve"><value>{0} is in {1}</value></data>
+  <data name="Dialogue_When_NotInFaction" xml:space="preserve"><value>{0} is not in {1}</value></data>
+  <data name="Dialogue_When_FactionRank" xml:space="preserve"><value>{0}'s rank in {1} {2}</value></data>
+  <data name="Dialogue_When_Female" xml:space="preserve"><value>{0} is female</value></data>
+  <data name="Dialogue_When_Male" xml:space="preserve"><value>{0} is male</value></data>
+  <data name="Dialogue_When_Voice" xml:space="preserve"><value>{0}'s voice is {1}</value></data>
+  <data name="Dialogue_When_NotVoice" xml:space="preserve"><value>{0}'s voice is not {1}</value></data>
+  <data name="Dialogue_When_Creature" xml:space="preserve"><value>{0} is a creature</value></data>
+  <data name="Dialogue_When_NotCreature" xml:space="preserve"><value>{0} is not a creature</value></data>
+  <data name="Dialogue_When_ItemCount" xml:space="preserve"><value>{0}'s count of {1} {2}</value></data>
+  <data name="Dialogue_When_ObjectiveCompleted" xml:space="preserve"><value>Objective {1} of {0} is completed</value></data>
+  <data name="Dialogue_When_ObjectiveNotCompleted" xml:space="preserve"><value>Objective {1} of {0} is not completed</value></data>
+  <data name="Dialogue_When_ObjectiveShown" xml:space="preserve"><value>Objective {1} of {0} is shown</value></data>
+  <data name="Dialogue_When_ObjectiveNotShown" xml:space="preserve"><value>Objective {1} of {0} is not shown</value></data>
+  <data name="Dialogue_When_Or" xml:space="preserve"><value>{0} or {1}</value></data>
+  <data name="Dialogue_Who_Speaker" xml:space="preserve"><value>Speaker</value></data>
+  <data name="Dialogue_Who_Listener" xml:space="preserve"><value>Listener</value></data>
+  <data name="Dialogue_LineState_True" xml:space="preserve"><value>Holds at a new game</value></data>
+  <data name="Dialogue_LineState_False" xml:space="preserve"><value>Does not hold at a new game</value></data>
+  <data name="Dialogue_LineState_Unknown" xml:space="preserve"><value>Play decides</value></data>
+  <data name="Dialogue_LineName" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_NewGame_Said" xml:space="preserve"><value>Said at a new game</value></data>
+  <data name="Dialogue_NewGame_NotSaid" xml:space="preserve"><value>Not said at a new game</value></data>
+  <data name="Dialogue_NewGame_Depends" xml:space="preserve"><value>Depends on play</value></data>
+  <data name="Dialogue_NewGame_ReasonNoConditions" xml:space="preserve"><value>It has no conditions.</value></data>
+  <data name="Dialogue_NewGame_ReasonAllHold" xml:space="preserve"><value>Every condition holds at a new game.</value></data>
+  <data name="Dialogue_NewGame_ReasonFalse" xml:space="preserve"><value>Not true at a new game: {0}.</value></data>
+  <data name="Dialogue_NewGame_ReasonUnknown" xml:space="preserve"><value>Only play decides: {0}.</value></data>
+  <data name="Dialogue_NewGame_Meaning" xml:space="preserve"><value>The mark judges this response's conditions and its quest, not which response the game picks.</value></data>
+  <data name="Dialogue_NewGame_Assumption" xml:space="preserve"><value>A new game here: the plugins as stored, before any script runs, every quest at stage 0.</value></data>
+  <data name="Dialogue_NewGame_MarkName" xml:space="preserve"><value>{0}. {1}</value></data>
+  <data name="Dialogue_Cli_When" xml:space="preserve"><value>When</value></data>
+  <data name="Dialogue_Cli_NewGame" xml:space="preserve"><value>At a new game</value></data>
   <data name="ActorInventory_Seed.Header" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Seed.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Generate.Content" xml:space="preserve"><value>Generate preview</value></data>

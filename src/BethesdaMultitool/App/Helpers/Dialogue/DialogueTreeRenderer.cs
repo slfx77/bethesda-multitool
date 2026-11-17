@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -604,5 +605,130 @@ internal static class DialogueTreeRenderer
         }
 
         return contentPanel;
+    }
+
+    /// <summary>
+    ///     A response's condition lines (QUEST-DIALOGUE-UI package 2): per line a state glyph when the game has rules,
+    ///     then the line, its record names as links that open the record. Each line is a RichTextBlock named for UI
+    ///     Automation by its state and its text; each link is a Hyperlink, reached by Tab and opened by Enter.
+    /// </summary>
+    public static StackPanel? BuildWhenLines(ResponseWhen responseWhen, Action<uint> navigate, IStringCatalog strings,
+        string automationId = "Dialogue.ConditionLines")
+    {
+        ArgumentNullException.ThrowIfNull(responseWhen);
+        ArgumentNullException.ThrowIfNull(navigate);
+        ArgumentNullException.ThrowIfNull(strings);
+        if (responseWhen.Lines.Count == 0)
+        {
+            return null;
+        }
+
+        var panel = new StackPanel { Spacing = 1, Margin = new Thickness(22, 0, 0, 2) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, automationId);
+        foreach (var line in responseWhen.Lines)
+        {
+            var paragraph = new Microsoft.UI.Xaml.Documents.Paragraph();
+            if (line.Truth is { } truth)
+            {
+                paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                {
+                    Text = truth switch
+                    {
+                        ConditionTruth.True => "✓  ",
+                        ConditionTruth.False => "✗  ",
+                        _ => "?  "
+                    }
+                });
+            }
+
+            foreach (var part in line.Parts)
+            {
+                if (part.FormId is { } formId)
+                {
+                    var link = new Microsoft.UI.Xaml.Documents.Hyperlink();
+                    link.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = part.Text });
+                    link.Click += (_, _) => navigate(formId);
+                    paragraph.Inlines.Add(link);
+                }
+                else if (part.Raw)
+                {
+                    // A condition the phrase table does not cover keeps its compact text, set apart as the Record
+                    // Details set condition text apart: in Consolas.
+                    paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                    {
+                        Text = part.Text,
+                        FontFamily = new FontFamily("Consolas")
+                    });
+                }
+                else
+                {
+                    paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = part.Text });
+                }
+            }
+
+            var block = new RichTextBlock
+            {
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            };
+            block.Blocks.Add(paragraph);
+            var state = line.Truth switch
+            {
+                ConditionTruth.True => strings.GetString("Dialogue_LineState_True"),
+                ConditionTruth.False => strings.GetString("Dialogue_LineState_False"),
+                ConditionTruth.Unknown => strings.GetString("Dialogue_LineState_Unknown"),
+                _ => null
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(block, "Dialogue.ConditionLine");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(block,
+                state is null ? line.Text : strings.Format("Dialogue_LineName", state, line.Text));
+            panel.Children.Add(block);
+        }
+
+        return panel;
+    }
+
+    /// <summary>
+    ///     The new-game mark beside the speaker (QUEST-DIALOGUE-UI package 2): a tag with the mark's words. Its tooltip
+    ///     carries the reason, what a mark means and the state's assumption; its text is named for UI Automation with
+    ///     the mark and the same explanation. Null when the game has no rules.
+    /// </summary>
+    public static Border? CreateNewGameMark(ResponseWhen responseWhen, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(responseWhen);
+        ArgumentNullException.ThrowIfNull(strings);
+        if (responseWhen.Mark is not { } mark)
+        {
+            return null;
+        }
+
+        var brush = mark switch
+        {
+            NewGameMark.Said => "SystemFillColorSuccessBrush",
+            NewGameMark.NotSaid => "TextFillColorSecondaryBrush",
+            _ => "SystemFillColorCautionBrush"
+        };
+        var text = new TextBlock
+        {
+            Text = responseWhen.MarkText,
+            FontSize = 11,
+            Foreground = (Brush)Application.Current.Resources[brush]
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "Dialogue.NewGameMark");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text,
+            strings.Format("Dialogue_NewGame_MarkName", responseWhen.MarkText, responseWhen.Detail));
+        var tag = new Border
+        {
+            Child = text,
+            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+            CornerRadius = new CornerRadius(2),
+            Padding = new Thickness(6, 2, 6, 2),
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTipService.SetToolTip(tag, responseWhen.Detail);
+        return tag;
     }
 }
