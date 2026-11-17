@@ -196,6 +196,9 @@ public sealed partial class SingleFileTab
     private ResponseWhenContext? _dialogueWhenContext;
     private BethesdaGame DialogueGame => _session.EffectiveRecords?.Game ?? _session.SemanticResult?.Game ?? GameProfiles.DefaultGame;
 
+    /// <summary>The flags a response stores, read for the shown records' game (StoredInfoFlags).</summary>
+    private StoredInfoFlags FlagsOf(DialogueRecord info) => StoredInfoFlags.For(info, DialogueGame);
+
     #endregion
 
     #region Dialogue Population
@@ -691,7 +694,7 @@ public sealed partial class SingleFileTab
         // The records behind the step (the source INFO's rows, else the topic's DIAL rows) are the "This step"
         // section of the opened row's Details (P3-MINIMAL A.4 item 5; the footer's for a topic without rows).
 
-        var challenge = filteredInfoChain.FirstOrDefault(i => i.Info.IsSpeechChallenge);
+        var challenge = filteredInfoChain.FirstOrDefault(i => FlagsOf(i.Info).IsSpeechChallenge);
         DialogueChallengeHost.Child = challenge is null
             ? null
             : DialogueTreeRenderer.CreateSpeechChallengeBanner(
@@ -771,7 +774,8 @@ public sealed partial class SingleFileTab
             info => whenContext is null ? ResponseWhen.None : DialogueResponseWhen.Describe(info, whenContext),
             _drawnPlayerLine,
             DialogueStrings,
-            subtitles is null ? null : (Func<uint, string?>)(id => subtitles.Lookup(id)?.Text));
+            subtitles is null ? null : (Func<uint, string?>)(id => subtitles.Lookup(id)?.Text),
+            DialogueGame);
     }
 
     private async Task ApplyDialoguePlanAsync(int generation, List<DialogueRecord> records,
@@ -782,7 +786,7 @@ public sealed partial class SingleFileTab
         try
         {
             plan = await Task.Run(() => ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
-                inputs.Header, inputs.Strings, inputs.Subtitle));
+                inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game));
         }
         catch (Exception exception)
         {
@@ -1291,7 +1295,7 @@ public sealed partial class SingleFileTab
         var inputs = PlanInputs();
         if (DialogueConversationBuilder.BuildFollowUps(node,
                 info => ResponseRowPlan.Row(info, 0, inputs.SpeakerName, inputs.When(info), true, s,
-                    inputs.Subtitle) with
+                    inputs.Subtitle, game: inputs.Game) with
                 { NumberText = "" },
                 DialogueRowCallbacksFor()) is { } followUps)
         {
@@ -1352,7 +1356,8 @@ public sealed partial class SingleFileTab
         var inputs = PlanInputs();
         foreach (var followUp in DialogueConversationBuilder.FollowUpNodes(node))
         {
-            var followRow = ResponseRowPlan.Row(followUp.Info, 0, inputs.SpeakerName, ResponseWhen.None, false, s);
+            var followRow = ResponseRowPlan.Row(followUp.Info, 0, inputs.SpeakerName, ResponseWhen.None, false, s,
+                game: inputs.Game);
             sections.Add(new DialogueDetailSection(s.Format("Dialogue_Details_FollowUp", followRow.Speaker),
                 DialogueConversationBuilder.MoreLeadRows(followRow, s), BuildResponseMoreRows(followUp.Info)));
         }
@@ -1366,7 +1371,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private List<(TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> RowReplies(InfoDialogueNode node)
     {
-        if (_currentDialogueTopic is not { } topic || node.Info.IsGoodbye)
+        if (_currentDialogueTopic is not { } topic || FlagsOf(node.Info).IsGoodbye)
         {
             return [];
         }
@@ -1408,7 +1413,7 @@ public sealed partial class SingleFileTab
         var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, "Dialogue.RowBlocks");
         List<InfoDialogueNode> chain = [node];
-        var goodbye = node.Info.IsGoodbye;
+        var goodbye = FlagsOf(node.Info).IsGoodbye;
         var choices = goodbye
             ? new Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)>()
             : DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId);
@@ -1463,7 +1468,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private void AddEndLine(StackPanel panel, InfoDialogueNode node, TopicDialogueNode topic, IStringCatalog strings)
     {
-        if (node.Info.IsGoodbye)
+        if (FlagsOf(node.Info).IsGoodbye)
         {
             panel.Children.Add(
                 DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_Goodbye")));
@@ -1573,14 +1578,15 @@ public sealed partial class SingleFileTab
         bool endsHere;
         if (selected is not null)
         {
-            hasReplies = !selected.Info.IsGoodbye &&
+            var selectedGoodbye = FlagsOf(selected.Info).IsGoodbye;
+            hasReplies = !selectedGoodbye &&
                          DialogueViewerHelper.CollectLinkedTopics([selected], topic.TopicFormId).Count > 0;
-            endsHere = selected.Info.IsGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
+            endsHere = selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
         }
         else
         {
             hasReplies = ChainHasReplies(chain, topic);
-            endsHere = chain.TrueForAll(i => i.Info.IsGoodbye) || chain.Exists(i => i.Info.HasResultScript) ||
+            endsHere = chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) || chain.Exists(i => i.Info.HasResultScript) ||
                        ParentReplyCount(topic) > 0;
         }
 
@@ -1620,7 +1626,7 @@ public sealed partial class SingleFileTab
 
     /// <summary>Whether the chain has replies (not all Goodbye, a linked topic): read once per step.</summary>
     private bool ChainHasReplies(List<InfoDialogueNode> chain, TopicDialogueNode topic) =>
-        _dialogueChainHasReplies ??= !chain.TrueForAll(i => i.Info.IsGoodbye) &&
+        _dialogueChainHasReplies ??= !chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) &&
                                      DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId).Count > 0;
 
     /// <summary>The number of the parent topic's replies (our reading): read once per step.</summary>
@@ -1774,7 +1780,7 @@ public sealed partial class SingleFileTab
         DialogueConversationBuilder.CreatePlayerChoiceButton(
             linkedTopic, sourceInfo, _visitedTopicFormIds,
             (t, prompt) => EnterStepFromButton(entry, t, prompt, sourceInfo.Info),
-            DialogueStrings, _dialogueShowEditorIds);
+            DialogueGame, DialogueStrings, _dialogueShowEditorIds);
 
     private string ResolveSpeakerName(uint? formId)
     {
@@ -2040,4 +2046,5 @@ internal sealed record DialoguePlanInputs(
     Func<DialogueRecord, ResponseWhen> When,
     PlayerLine? Header,
     IStringCatalog Strings,
-    Func<uint, string?>? Subtitle);
+    Func<uint, string?>? Subtitle,
+    BethesdaGame Game);

@@ -159,25 +159,18 @@ internal static class DialogueRecordDetailBuilder
             }
         }
 
-        // Flags
+        // Flags: the ones the response stores, read per game (StoredInfoFlags), named by the one word list.
         rows.Add(new DetailRow("Info Index", info.InfoIndex.ToString()));
-        if (info.InfoFlags != 0)
+        var stored = StoredInfoFlags.For(info, game);
+        if (stored.Flags1 != 0)
         {
-            var flags = new List<string>();
-            if (info.IsGoodbye) flags.Add("Goodbye");
-            if (info.IsRandom) flags.Add("Random");
-            if (info.IsSayOnce) flags.Add("SayOnce");
-            if (info.IsRunImmediately) flags.Add("RunImmediately");
-            if (info.IsInfoRefusal) flags.Add("InfoRefusal");
-            if (info.IsRandomEnd) flags.Add("RandomEnd");
-            if (info.IsRunForRumors) flags.Add("RunForRumors");
-            if (info.IsSpeechChallenge) flags.Add("SpeechChallenge");
-            rows.Add(new DetailRow("Flags", $"0x{info.InfoFlags:X2} ({string.Join(", ", flags)})"));
+            rows.Add(new DetailRow("Flags", $"0x{stored.Flags1:X2} ({string.Join(", ", stored.Flags1Words(game))})"));
         }
 
-        if (info.InfoFlagsExt != 0)
+        if (stored.Flags2 != 0)
         {
-            rows.Add(new DetailRow("Extended Flags", $"0x{info.InfoFlagsExt:X2}"));
+            rows.Add(new DetailRow("Extended Flags",
+                $"0x{stored.Flags2:X2} ({string.Join(", ", stored.Flags2Words(game))})"));
         }
 
         if (info.Difficulty > 0)

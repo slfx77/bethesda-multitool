@@ -1,4 +1,5 @@
 using System.Text;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
@@ -6,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Export.Csv;
 
@@ -62,8 +64,14 @@ internal static class CsvMiscWriter
         return sb.ToString();
     }
 
-    /// <summary>Builds a CSV of Dialogue.</summary>
-    public static string GenerateDialogueCsv(List<DialogueRecord> dialogues, FormIdResolver resolver)
+    /// <summary>
+    ///     Builds a CSV of Dialogue. The InfoFlags and FlagsDescription columns hold the flags each response stores,
+    ///     read per <paramref name="game" /> (<see cref="StoredInfoFlags" />: a Fallout 3 or New Vegas plugin's
+    ///     from its DATA subrecord): InfoFlags is Flags 1 ONLY, in hex, while FlagsDescription is the one word list of
+    ///     BOTH bytes (StoredInfoFlags.Words), joined by semicolons: a response with only Flags 2 set reads
+    ///     <c>0x00,Say Once a Day</c> (INFO 0x0015FB61). The 32 columns are kept as they were.
+    /// </summary>
+    public static string GenerateDialogueCsv(List<DialogueRecord> dialogues, FormIdResolver resolver, BethesdaGame game)
     {
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -71,14 +79,9 @@ internal static class CsvMiscWriter
 
         foreach (var d in dialogues.OrderBy(d => d.EditorId ?? ""))
         {
-            // Build flags description
-            var flags = new List<string>();
-            if (d.IsGoodbye) flags.Add("Goodbye");
-            if (d.IsSayOnce) flags.Add("SayOnce");
-            if (d.IsSpeechChallenge) flags.Add("SpeechChallenge");
-            if (d.IsRandom) flags.Add("Random");
-            if (d.IsRandomEnd) flags.Add("RandomEnd");
-            var flagsDesc = string.Join(";", flags);
+            // Build flags description: the one word list (every set bit by the Fallout 3 or New Vegas schema's name)
+            var stored = StoredInfoFlags.For(d, game);
+            var flagsDesc = string.Join(";", stored.Words(game));
 
             // Build semicolon-separated FormID lists
             var linkToStr = d.LinkToTopics.Count > 0
@@ -106,7 +109,7 @@ internal static class CsvMiscWriter
                 Fmt.FIdN(d.PreviousInfo),
                 Fmt.CsvEscape(d.PromptText),
                 d.InfoIndex.ToString(),
-                $"0x{d.InfoFlags:X2}",
+                $"0x{stored.Flags1:X2}",
                 Fmt.CsvEscape(flagsDesc),
                 d.Difficulty > 0 ? d.DifficultyName : "",
                 Fmt.CsvEscape(linkToStr),

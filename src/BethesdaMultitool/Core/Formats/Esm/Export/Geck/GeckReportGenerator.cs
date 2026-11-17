@@ -374,7 +374,7 @@ public static class GeckReportGenerator
 
         if (result.Dialogues.Count > 0)
         {
-            files["dialogue.csv"] = CsvMiscWriter.GenerateDialogueCsv(result.Dialogues, resolver);
+            files["dialogue.csv"] = CsvMiscWriter.GenerateDialogueCsv(result.Dialogues, resolver, result.Game);
             files["dialogue_report.txt"] = GeckDialogueWriter.GenerateDialogueReport(
                 result.Dialogues, resolver, conditions, isMemoryDumpInput);
         }
@@ -386,7 +386,8 @@ public static class GeckReportGenerator
 
         if (result.DialogueTree != null)
         {
-            files["dialogue_tree.txt"] = GeckDialogueWriter.GenerateDialogueTreeReport(result.DialogueTree, resolver);
+            files["dialogue_tree.txt"] =
+                GeckDialogueWriter.GenerateDialogueTreeReport(result.DialogueTree, resolver, result.Game);
         }
 
         // Items

@@ -20,8 +20,10 @@ public class SnapshotCache : ITrackableResource
     /// <summary>
     ///     Bump this when extraction or snapshot code changes.
     ///     Forces re-extraction of all cached snapshots.
+    ///     3: NV-INFO-FLAGS, a plugin INFO's InfoFlags is the Flags 1 byte its DATA stores (a version 2 plugin
+    ///     snapshot holds 0).
     /// </summary>
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     private readonly string _cacheDir;
     private long _hits;

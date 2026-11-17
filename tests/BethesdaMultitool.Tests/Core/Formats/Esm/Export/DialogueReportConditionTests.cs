@@ -77,7 +77,7 @@ public sealed class DialogueReportConditionTests
             "Quest:          SyntheticQuest (0x0010AAAA)",
             "Speaker:        SyntheticSpeaker (0x0010BBBB)",
             "Prompt:         \"Tell me about the vault.\"",
-            "Flags:          Goodbye, Say Once",
+            "Flags:          Goodbye, Say Once, Say Once a Day, Low Intelligence, High Intelligence",
             "Endianness:     Little-Endian (PC)",
             "Offset:         0x00000000",
             "Responses:",
@@ -294,7 +294,7 @@ public sealed class DialogueReportConditionTests
             QuestFormId = QuestFormId,
             SpeakerFormId = SpeakerFormId,
             PromptText = "Tell me about the vault.",
-            // The legacy Flags line reads the model's InfoFlags; DATA is shown separately and never feeds it.
+            // The Flags line reads the stored flags (StoredInfoFlags: DATA for New Vegas); the model's InfoFlags agree.
             InfoFlags = 0x05,
             SerializedInfoData = new InfoSerializedData
             {

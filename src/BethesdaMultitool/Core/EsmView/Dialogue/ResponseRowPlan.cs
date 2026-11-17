@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
 using Slfx77.Multitool.Core.Localization;
 
@@ -122,9 +123,13 @@ internal static class ResponseRowPlan
     /// </param>
     /// <param name="strings">The display strings.</param>
     /// <param name="subtitle">The subtitles CSV's text of an INFO without stored text, or null.</param>
+    /// <param name="game">
+    ///     The game of the records: each row's flag words are the flags the response stores, read for it
+    ///     (StoredInfoFlags). Unknown (left out) reads the model's flags only.
+    /// </param>
     internal static ResponseListPlan Build(IReadOnlyList<DialogueRecord> shown, ResponseOrderSource order,
         Func<uint?, string> speakerName, Func<DialogueRecord, ResponseWhen> when, PlayerLine? header,
-        IStringCatalog strings, Func<uint, string?>? subtitle = null)
+        IStringCatalog strings, Func<uint, string?>? subtitle = null, BethesdaGame game = BethesdaGame.Unknown)
     {
         ArgumentNullException.ThrowIfNull(shown);
         ArgumentNullException.ThrowIfNull(speakerName);
@@ -153,7 +158,7 @@ internal static class ResponseRowPlan
         var firstWithWords = new Dictionary<string, ResponseRow>(StringComparer.Ordinal);
         for (var i = 0; i < shown.Count; i++)
         {
-            var row = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts);
+            var row = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts, game);
             if (row.Parts.Count > 0 && row.TextNote is null)
             {
                 var words = Joined(row);
@@ -192,11 +197,12 @@ internal static class ResponseRowPlan
     /// <summary>
     ///     One response as a row (a follow-up response too): the speaker ("Speaker not named" when the data names
     ///     none), its parts, its flag words and its texts; with <paramref name="counts" /> (the list's
-    ///     ConditionShortForm.Counts) also its short line, which a follow-up does not draw.
+    ///     ConditionShortForm.Counts) also its short line, which a follow-up does not draw. Its flag words are the
+    ///     flags the response stores, read for <paramref name="game" /> (StoredInfoFlags; Unknown: the model's).
     /// </summary>
     internal static ResponseRow Row(DialogueRecord info, int number, Func<uint?, string> speakerName,
         ResponseWhen when, bool showMark, IStringCatalog strings, Func<uint, string?>? subtitle = null,
-        IReadOnlyDictionary<string, int>? counts = null)
+        IReadOnlyDictionary<string, int>? counts = null, BethesdaGame game = BethesdaGame.Unknown)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(speakerName);
@@ -245,13 +251,14 @@ internal static class ResponseRowPlan
             }
         }
 
+        var stored = StoredInfoFlags.For(info, game);
         var flags = new List<string>();
-        if (info.IsGoodbye)
+        if (stored.IsGoodbye)
         {
             flags.Add(strings.GetString("Dialogue_Flag_Goodbye"));
         }
 
-        if (info.IsSayOnce)
+        if (stored.IsSayOnce)
         {
             flags.Add(strings.GetString("Dialogue_Flag_SayOnce"));
         }

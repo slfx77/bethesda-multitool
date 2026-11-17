@@ -119,9 +119,9 @@ internal static class DialogueInfoDetailBuilder
     /// <summary>
     ///     The serialized INFO DATA fields as (label, value) pairs, named from the game's generated schema:
     ///     <c>Type: Conversation (1)</c>, <c>Next Speaker: Target (0)</c>, <c>Flags 1: 0x05 (Goodbye, Say Once)</c>,
-    ///     <c>Flags 2: ...</c> (a bit the schema does not name prints as <c>bit N</c>), then the stored length, and a
-    ///     note when the game has no INFO DATA schema (values then print unnamed). Fields the DATA did not reach are
-    ///     omitted. Shared so every surface that prints INFO DATA names a bit the same way. Plain text.
+    ///     <c>Flags 2: ...</c> (a bit the schema does not name prints as its hex value, <c>0x10</c>), then the stored
+    ///     length, and a note when the game has no INFO DATA schema (values then print unnamed). Fields the DATA did
+    ///     not reach are omitted. Shared so every surface that prints INFO DATA names a bit the same way. Plain text.
     /// </summary>
     internal static IReadOnlyList<(string Label, string Value)> DescribeSerializedInfoData(
         InfoSerializedData data,
@@ -537,19 +537,19 @@ internal static class DialogueInfoDetailBuilder
         return label is null ? $"{raw} (not named in the schema)" : $"{label} ({raw})";
     }
 
-    private static string FormatFlags(byte value, FieldDef? field)
+    /// <summary>
+    ///     The names of the set bits of one INFO DATA flags byte (<paramref name="offset" />: Flags1Offset or
+    ///     Flags2Offset), in bit order, as the game's generated schema names them: THE one word list every surface
+    ///     prints (StoredInfoFlags.Words reads it; FormatFlags below prints it). A bit the schema does not name, or
+    ///     every bit of a game with no INFO DATA schema, is its hex value ("0x40"). Empty when no bit is set.
+    /// </summary>
+    internal static IReadOnlyList<string> FlagNames(byte value, int offset, BethesdaGame game)
     {
-        var hex = $"0x{value:X2}";
-        if (value == 0)
-        {
-            return $"{hex} (none)";
-        }
+        return FlagNames(value, TryGetInfoDataFields(game)?[offset]);
+    }
 
-        if (field?.InlineFlags is not { } flagsDef)
-        {
-            return hex;
-        }
-
+    private static List<string> FlagNames(byte value, FieldDef? field)
+    {
         var names = new List<string>(8);
         for (var bit = 0; bit < 8; bit++)
         {
@@ -558,11 +558,27 @@ internal static class DialogueInfoDetailBuilder
                 continue;
             }
 
-            names.Add(flagsDef.Bits.FirstOrDefault(member => member.Bit == bit)?.Label
-                      ?? $"bit {bit.ToString(CultureInfo.InvariantCulture)}");
+            names.Add(field?.InlineFlags?.Bits.FirstOrDefault(member => member.Bit == bit)?.Label
+                      ?? $"0x{1 << bit:X2}");
         }
 
-        return $"{hex} ({string.Join(", ", names)})";
+        return names;
+    }
+
+    private static string FormatFlags(byte value, FieldDef? field)
+    {
+        var hex = $"0x{value:X2}";
+        if (value == 0)
+        {
+            return $"{hex} (none)";
+        }
+
+        if (field?.InlineFlags is null)
+        {
+            return hex;
+        }
+
+        return $"{hex} ({string.Join(", ", FlagNames(value, field))})";
     }
 
     private static void AddFormLink(List<RecordDetailEntry> entries, string label, uint? formId, FormIdResolver resolver)

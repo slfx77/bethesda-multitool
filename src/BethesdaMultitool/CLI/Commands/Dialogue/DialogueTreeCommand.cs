@@ -162,7 +162,7 @@ internal static class DialogueTreeCommand
         }
 
         var resolver = result.CreateResolver(lookup);
-        var report = GeckDialogueWriter.GenerateDialogueTreeReport(tree, resolver);
+        var report = GeckDialogueWriter.GenerateDialogueTreeReport(tree, resolver, result.Game);
 
         if (!string.IsNullOrEmpty(output))
         {
@@ -413,14 +413,14 @@ internal static class DialogueTreeCommand
                     foreach (var resp in info.Responses)
                     {
                         var text = resp.Text ?? "(no text)";
-                        var flags = DialogueCommand.BuildFlagString(info);
+                        var flags = DialogueCommand.BuildFlagString(info, result.Game);
                         AnsiConsole.MarkupLine(
                             $"    [dim][[{index}]][/] [{speakerColor}]{Markup.Escape(speakerLabel)}:[/] \"{Markup.Escape(text)}\"{flags}");
                     }
 
                     if (info.Responses.Count == 0)
                     {
-                        var flags = DialogueCommand.BuildFlagString(info);
+                        var flags = DialogueCommand.BuildFlagString(info, result.Game);
                         AnsiConsole.MarkupLine(
                             $"    [dim][[{index}]][/] [{speakerColor}]{Markup.Escape(speakerLabel)}:[/] [dim](no response text)[/]{flags}");
                     }
