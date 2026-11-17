@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--  The Records tab's Quest view of a QUST record of Oblivion, Fallout 3 or New Vegas (DESIGN-P3 4.4): the facts
+      line, then ONE list whose rows are the sections' headers, each stage log entry, the objectives, the speakers and
+      the dialogue row (Core's QuestViewRow, named by its ToString). Rows are filled in code when their container is
+      realized (ContainerContentChanging), so the list virtualizes; no banding, no selection. Pattern:
+      gallery-listview-1 (a basic ListView with a DataTemplate).  -->
+<UserControl
+  x:Class="BethesdaMultitool.QuestSummaryView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization"
+  AutomationProperties.AutomationId="Records.QuestView">
+
+  <Grid RowSpacing="8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!--  Start game enabled, Priority, Script: one label / value row each (the value wraps), filled in code,
+          collapsed when the record holds none of them  -->
+    <Grid x:Name="QuestFactsGrid"
+          Grid.Row="0"
+          ColumnSpacing="12"
+          RowSpacing="4"
+          Padding="16,0,12,0"
+          Visibility="Collapsed"
+          AutomationProperties.AutomationId="Records.QuestFacts">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+    </Grid>
+
+    <ListView x:Name="QuestSummaryList"
+              Grid.Row="1"
+              live:RuntimeLocalization.Uid="Records_QuestSummary"
+              AutomationProperties.AutomationId="Records.QuestSummary"
+              SelectionMode="None"
+              IsItemClickEnabled="False"
+              ContainerContentChanging="QuestSummaryList_ContainerContentChanging">
+      <ListView.ItemContainerTransitions>
+        <TransitionCollection />
+      </ListView.ItemContainerTransitions>
+      <ListView.ItemTemplate>
+        <DataTemplate>
+          <Grid x:Name="RowRoot" />
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+  </Grid>
+</UserControl>

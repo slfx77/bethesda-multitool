@@ -1,11 +1,18 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -18,6 +25,8 @@ public sealed partial class SingleFileTab
     private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
     private QuestRecordDetails? _questDetails;
+    private (RecordCollection Records, DialogueQuestTopicIndex Index)? _questViewTopics;
+    private (uint QuestFormId, RecordNavigationTicket Ticket)? _pendingQuestOpen;
 
     internal event EventHandler<bool>? ExploreMapSelected;
     internal event EventHandler<bool>? BusyChanged;
@@ -62,8 +71,9 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     Gives Data &gt; Records its Daggerfall quest page (a DQST record's Quest | Fields switch,
-    ///     <see cref="QuestRecordDetails" />), prepared through Explore's quest preview service; once, Explore host
-    ///     only (a recovery document never gets a quest page).
+    ///     <see cref="QuestRecordDetails" />), prepared through Explore's quest preview service, and the Quest view of
+    ///     a QUST record of Oblivion, Fallout 3 or New Vegas behind the same switch; once, Explore host only (a
+    ///     recovery document never gets a quest page).
     /// </summary>
     /// <param name="previews">Explore's preview services.</param>
     /// <param name="relay">Explore's relay for place and movie links.</param>
@@ -76,7 +86,134 @@ public sealed partial class SingleFileTab
         ArgumentNullException.ThrowIfNull(mapsAvailable);
         if (!_exploreHost || _questDetails is not null) return;
         _questDetails = new QuestRecordDetails(new QuestRecordParts(QuestModeSelector, QuestModeQuestItem,
-            QuestModeFieldsItem, RecordFieldsHost, QuestPageSlot), previews, relay, mapsAvailable, NavigateToFormId);
+                QuestModeFieldsItem, RecordFieldsHost, QuestPageSlot), previews, relay, mapsAvailable, NavigateToFormId,
+            new QuestSummaryRoutes(BuildQuestSummary, QuestViewStrings, OpenQuestInDialogue));
+    }
+
+    /// <summary>
+    ///     The Quest view of a record node's data (QuestSummaryBuilder): null unless it is a QUST of Oblivion,
+    ///     Fallout 3 or New Vegas whose record holds stage log entries (QuestSummaryBuilder.Offers: a memory dump's
+    ///     runtime quest has none and keeps Fields only). The speakers and the topic count come from the Quest
+    ///     picker's index: the Dialogue tab's when it has built one, else one built here from the records' dialogue
+    ///     tree and kept for these records, so the view is the same before and after the Dialogue tab is opened.
+    /// </summary>
+    private QuestSummary? BuildQuestSummary(object? dataObject)
+    {
+        if (_session.EffectiveRecords is not { } records || _session.EffectiveResolver is not { } resolver ||
+            QuestSummaryBuilder.TrySource(dataObject, records.Game, resolver) is not { } source ||
+            !QuestSummaryBuilder.Offers(source))
+        {
+            return null;
+        }
+
+        var context = new ResponseWhenContext(records.Game, resolver, ConditionDisplayContext.From(records, resolver),
+            QuestViewStrings(), null, null);
+        var group = QuestViewTopicIndex(records)?.Find(source.FormId);
+        return QuestSummaryBuilder.Build(source, context, QuestSummaryBuilder.SpeakersOf(source, group),
+            group?.Topics.Count);
+    }
+
+    /// <summary>
+    ///     The Quest picker's index for the Quest view: the session's once the Dialogue tab built it, else one built
+    ///     from these records' dialogue tree (as the Dialogue tab builds it) and cached until the records change.
+    /// </summary>
+    private DialogueQuestTopicIndex? QuestViewTopicIndex(RecordCollection records)
+    {
+        if (_session.DialogueQuestTopics is { } shown)
+        {
+            return shown;
+        }
+
+        if (_questViewTopics is { } cached && ReferenceEquals(cached.Records, records))
+        {
+            return cached.Index;
+        }
+
+        if (records.DialogueTree is not { } tree)
+        {
+            return null;
+        }
+
+        var index = DialogueQuestTopicIndex.Build(tree, records.Game);
+        _questViewTopics = (records, index);
+        return index;
+    }
+
+    /// <summary>The display language, as the Dialogue tab reads it.</summary>
+    private static IStringCatalog QuestViewStrings() =>
+        MainWindow.Instance?.DisplayLanguage ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+
+    /// <summary>
+    ///     The Quest view's "Open in the Dialogue tab", under the navigation authority as a record link is (fix list
+    ///     M2): a ticket is taken at the click (a record link still waiting loses its authority), the origin, this
+    ///     record, is pushed with the ticket's source generation, and the Dialogue tab is selected. The quest shown is
+    ///     the LAST one asked for (S1): when the tab must be built first, the posted continuation reads the pending
+    ///     request and publishes only while its ticket may (no newer navigation, same source) and the post was not
+    ///     cancelled. Showing it is P3-1's SelectDialoguePickerQuest (S4): the picker by quest, its search cleared,
+    ///     the quest selected and expanded, the conversation pane empty.
+    /// </summary>
+    private void OpenQuestInDialogue(uint questFormId)
+    {
+        var ticket = _navAuthority.Begin();
+        if (CaptureCurrentLocation() is { } origin)
+        {
+            _navHistory.Push(origin, ticket.SourceGeneration);
+            UpdateUnifiedNavButtons();
+        }
+
+        TrySelectSubTab(AnalysisSubTab.Dialogue);
+        _pendingQuestOpen = (questFormId, ticket);
+        if (_session.DialogueViewerPopulated)
+        {
+            _ = PublishQuestOpenAsync();
+            return;
+        }
+
+        if (_session.SemanticResult is null)
+        {
+            _pendingQuestOpen = null;
+            return;
+        }
+
+        _tasks.Post("open-quest-dialogue", async openToken =>
+        {
+            await _tasks.RunExclusiveAsync("populate-dialogue", PopulateDialogueViewerAsync);
+            if (!openToken.IsCancellationRequested)
+            {
+                await PublishQuestOpenAsync();
+            }
+        });
+    }
+
+    /// <summary>
+    ///     Shows the pending quest in the Dialogue tab (P3-1's ShowDialoguePickerQuestAsync, expand: true) when its
+    ///     ticket may still publish and the tab is built; forgets the request either way. The authority is asked
+    ///     before the call and again inside it (mayContinue), after P3-1's bounded wait for the picker's rebuild and
+    ///     before its pane clear and selection: a navigation begun during that wait makes it clear and select
+    ///     nothing. A false return (no quest node, or the gate closed) changes nothing more here.
+    /// </summary>
+    private async Task PublishQuestOpenAsync()
+    {
+        if (_pendingQuestOpen is not { } pending)
+        {
+            return;
+        }
+
+        _pendingQuestOpen = null;
+        if (!_navAuthority.MayPublish(pending.Ticket) || !_session.DialogueViewerPopulated)
+        {
+            return;
+        }
+
+        try
+        {
+            await ShowDialoguePickerQuestAsync(pending.QuestFormId, expand: true,
+                () => _navAuthority.MayPublish(pending.Ticket));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            LogNavigationFailure(exception);
+        }
     }
 
     /// <summary>Selects Data or Maps through the existing TabView content and render-surface lifecycle.</summary>

@@ -31,6 +31,8 @@ public sealed class QuestStageEntryReaderTests
     private static readonly byte[] ExpectedFlags = [0x01, 0x00, 0x00, 0x02];
     private static readonly string?[] ExpectedLogTexts = ["Log A", null, "B1", "B2"];
     private static readonly int[] ExpectedScriptCounts = [1, 0, 0, 1];
+    private static readonly int[] ExpectedConditionCounts = [1, 2];
+    private static readonly string?[] ExpectedConditionLogTexts = ["first", "second"];
 
     [Fact]
     public void Each_log_entry_keeps_its_own_log_text_and_script()
@@ -147,6 +149,53 @@ public sealed class QuestStageEntryReaderTests
     }
 
     /// <summary>
+    ///     P3-4 QUEST-VIEW: each log entry keeps its own CTDA (xEdit's wbConditions between the entry's QSDT and its
+    ///     CNAM: wbDefinitionsTES4.pas:3248-3250, wbDefinitionsFNV.pas:7448-7453), in stored order, with a CIS2 bound
+    ///     to the condition right before it. The quest's own condition before the first INDX and a target's condition
+    ///     after QSTA reach no entry. Oblivion stores 24-byte bodies, New Vegas 28. Near misses: one condition list per
+    ///     stage (entry 1 would hold all three), the quest's condition put on the first entry (entry 1 would hold two),
+    ///     the target's condition put on the last entry (entry 2 would hold three), a CIS2 dropped or bound to the
+    ///     first condition of the entry.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion, 24)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 28)]
+    public void Each_log_entry_keeps_its_own_conditions(BethesdaGame game, int width)
+    {
+        RawSubrecord[] subrecords =
+        [
+            Sub("CTDA", Ctda(width, 0x00, 5, 0x3A, 0x100)),
+            Sub("INDX", [0x0A, 0x00]),
+            Sub("QSDT", [0x00]),
+            Sub("CTDA", Ctda(width, 0x00, 1, 0x3A, 0x200)),
+            Sub("CNAM", Z("first")),
+            Sub("QSDT", [0x00]),
+            Sub("CTDA", Ctda(width, 0x01, 1, 0x48, 0x300)),
+            Sub("CTDA", Ctda(width, 0x60, 2, 0x3A, 0x400)),
+            Sub("CIS2", Z("Variable")),
+            Sub("CNAM", Z("second")),
+            Sub("QSTA", [0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+            Sub("CTDA", Ctda(width, 0x00, 1, 0x3A, 0x500))
+        ];
+
+        var entries = QuestStageEntryReader.Read(subrecords, false, game, "TestQuest", 0x800, _ => null);
+
+        Assert.Equal(ExpectedConditionCounts, entries.Select(entry => entry.Conditions.Count).ToArray());
+        Assert.Equal(ExpectedConditionLogTexts, entries.Select(entry => entry.LogText).ToArray());
+        var first = Assert.Single(entries[0].Conditions);
+        Assert.Equal((ushort)0x3A, first.FunctionIndex);
+        Assert.Equal(0x200u, first.Parameter1);
+        Assert.Equal(1f, first.ComparisonValue);
+        Assert.Null(first.Parameter2String);
+        Assert.True(entries[1].Conditions[0].IsOr);
+        Assert.Equal(0x300u, entries[1].Conditions[0].Parameter1);
+        Assert.Null(entries[1].Conditions[0].Parameter2String);
+        Assert.Equal(0x400u, entries[1].Conditions[1].Parameter1);
+        Assert.Equal(">=", entries[1].Conditions[1].ComparisonOperator);
+        Assert.Equal("Variable", entries[1].Conditions[1].Parameter2String);
+    }
+
+    /// <summary>
     ///     Stage 10 with one scripted entry, stage 20 with none, stage 30 with two entries (the second scripted by
     ///     source alone), then an objective whose CNAM must not reach a stage.
     /// </summary>
@@ -174,6 +223,20 @@ public sealed class QuestStageEntryReaderTests
     private static RawSubrecord Sub(string signature, byte[] data) => new(signature, data);
 
     private static byte[] Z(string text) => [.. Encoding.ASCII.GetBytes(text), 0];
+
+    /// <summary>
+    ///     A little-endian CTDA body of the given width: type at 0, the comparison value at 4, the function at 8 and
+    ///     parameter 1 at 12 (CtdaParser's layout); every other byte 0.
+    /// </summary>
+    private static byte[] Ctda(int width, byte type, float value, ushort function, uint parameter1)
+    {
+        var body = new byte[width];
+        body[0] = type;
+        BinaryPrimitives.WriteSingleLittleEndian(body.AsSpan(4), value);
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(8), function);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(12), parameter1);
+        return body;
+    }
 
     /// <summary>A 20-byte SCHR: reference count 0 at 4, the compiled size at 8, variable count 0 at 12.</summary>
     private static byte[] Schr(uint compiledSize)

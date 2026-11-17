@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.Script;
 using BethesdaMultitool.Core.Games;
@@ -8,11 +9,12 @@ using BethesdaMultitool.Core.Utils;
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 
 /// <summary>
-///     Reads a QUST record's stages as stored: each INDX, each of its log entries (QSDT starts one; CNAM is its log
-///     text) and the entry's embedded result script (SCHR, SCDA, SCTX, SLSD/SCVR, SCRO/SCRV), until QOBJ or QSTA
-///     ends the stages (xEdit's Oblivion, Fallout 3 and New Vegas QUST definitions). Bytecode decodes with the
-///     game's own command table (<see cref="ScriptGame" />). Used by the typed parse at load and by the Records
-///     view for Oblivion's schema records, so both show the same rows.
+///     Reads a QUST record's stages as stored: each INDX, each of its log entries (QSDT starts one; its CTDA, with
+///     their CIS1/CIS2 strings, are its conditions; CNAM is its log text) and the entry's embedded result script
+///     (SCHR, SCDA, SCTX, SLSD/SCVR, SCRO/SCRV), until QOBJ or QSTA ends the stages (xEdit's Oblivion, Fallout 3
+///     and New Vegas QUST definitions). Bytecode decodes with the game's own command table
+///     (<see cref="ScriptGame" />). Used by the typed parse at load and by the Records view for Oblivion's schema
+///     records, so both show the same rows.
 /// </summary>
 internal static class QuestStageEntryReader
 {
@@ -51,6 +53,7 @@ internal static class QuestStageEntryReader
         int? stage = null;
         var ordinal = 0;
         PendingEntry? pending = null;
+        var conditionStrings = new ConditionStringSiblingBinder();
 
         void FlushEntry()
         {
@@ -69,6 +72,7 @@ internal static class QuestStageEntryReader
                 EntryOrdinal = pending.Ordinal,
                 Flags = pending.Flags,
                 LogText = pending.LogText,
+                Conditions = pending.Conditions,
                 ResultScripts = scripts
             });
             pending = null;
@@ -112,6 +116,13 @@ internal static class QuestStageEntryReader
                 }
             }
 
+            // A CIS1 or CIS2 right after an entry's CTDA is that condition's string parameter (as the typed QUST
+            // parse binds it); any other subrecord ends the association.
+            if (conditionStrings.TryConsume(sub.Signature, data))
+            {
+                continue;
+            }
+
             switch (sub.Signature)
             {
                 case "INDX":
@@ -127,6 +138,19 @@ internal static class QuestStageEntryReader
                 case "QSDT" when stage is not null:
                     pending = StartEntry(data.Length >= 1 ? data[0] : (byte)0);
                     break;
+                case "CTDA" when stage is not null:
+                    {
+                        // The entry's own conditions, decoded as the typed QUST parse and the INFO readers decode
+                        // them (CtdaParser: 20, 24, 28 or 32 bytes, in the record's byte order).
+                        var entry = pending ??= StartEntry(0);
+                        if (CtdaParser.TryDecode(data, isBigEndian, out var condition, out _))
+                        {
+                            entry.Conditions.Add(condition);
+                            conditionStrings.Begin(entry.Conditions);
+                        }
+
+                        break;
+                    }
                 case "CNAM" when stage is not null:
                     (pending ??= StartEntry(0)).LogText = EsmStringUtils.ReadNullTermString(data);
                     break;
@@ -185,6 +209,7 @@ internal static class QuestStageEntryReader
         public int Ordinal { get; } = ordinal;
         public byte Flags { get; } = flags;
         public string? LogText { get; set; }
+        public List<DialogueCondition> Conditions { get; } = [];
         public List<DialogueResultScriptParser.DialogueResultScriptBuilder> Blocks { get; } = [];
         public DialogueResultScriptParser.DialogueResultScriptBuilder? Script { get; set; }
     }
