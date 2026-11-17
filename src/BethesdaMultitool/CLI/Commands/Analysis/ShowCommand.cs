@@ -301,6 +301,9 @@ public static class ShowCommand
         {
             if (renderer.TryShow(records, resolver, formId, editorId, context))
             {
+                // A second panel with the record's Papyrus script data, only for a game with VMAD and a record that
+                // carries one: every other show prints what it printed before.
+                PapyrusScriptShowRenderer.RenderAfter(records, resolver, formId, editorId, context);
                 return true;
             }
         }

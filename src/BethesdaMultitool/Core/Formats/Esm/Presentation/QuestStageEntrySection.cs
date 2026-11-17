@@ -41,12 +41,28 @@ internal static class QuestStageEntrySection
         return model with { Sections = sections };
     }
 
-    /// <summary>The same for a schema-decoded QUST (Oblivion), read through the record's tree source.</summary>
+    /// <summary>
+    ///     The same for a schema-decoded QUST (Oblivion), read through the record's tree source. A game that names each
+    ///     stage's Papyrus fragment in VMAD (Skyrim, Fallout 4, Fallout 76, Starfield) gets its Stages rows annotated
+    ///     with the fragment instead (<see cref="PapyrusScriptSections.AnnotateStages" />).
+    /// </summary>
     internal static RecordDetailModel AppendFor(
         RecordDetailModel model, GenericEsmRecord record, BethesdaGame game, FormIdResolver resolver)
     {
-        if (record.RecordType != "QUST" || game == BethesdaGame.Unknown ||
-            QuestStageEntryReader.ScriptGame(game) is null || record.ReadSubrecords() is not { } subrecords)
+        if (record.RecordType != "QUST" || game == BethesdaGame.Unknown)
+        {
+            return model;
+        }
+
+        if (QuestStageEntryReader.ScriptGame(game) is null)
+        {
+            // Skyrim, Fallout 4, Fallout 76 and Starfield name each stage's Papyrus fragment in VMAD: shown on its row.
+            return RecordScriptData.Read(record, game) is { Fragments: not null } data
+                ? PapyrusScriptSections.AnnotateStages(model, data)
+                : model;
+        }
+
+        if (record.ReadSubrecords() is not { } subrecords)
         {
             return model;
         }

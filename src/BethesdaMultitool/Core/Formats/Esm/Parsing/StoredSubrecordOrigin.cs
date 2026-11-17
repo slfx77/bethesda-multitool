@@ -1,0 +1,60 @@
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+
+namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
+
+/// <summary>
+///     Where a record the FormID rebaser cloned (a selection or load-order view) still finds its stored subrecords:
+///     the original record's <see cref="DecodedTreeSource" /> and descriptor, with the FormID mapping the rebase
+///     applied to that record's file. The clone's own TreeSource and Descriptor stay null, so its decoded tree, its
+///     <c>ReadSubrecords</c> and every existing reader of the clone are unchanged; only the Papyrus script reader
+///     (<c>RecordScriptData</c>) reads through this, and maps every FormID it reads through <see cref="MapFormId" />
+///     before a view resolves or links it.
+///     <para>
+///         A read after the original file was closed returns null: <see cref="DecodedTreeSource.ReadSubrecords" />
+///         catches the ObjectDisposedException a closed memory-mapped view throws (and IO, InvalidData and
+///         NotSupported), and the view states that the data was not read.
+///     </para>
+/// </summary>
+internal sealed class StoredSubrecordOrigin
+{
+    private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor, Func<uint, uint> mapFormId)
+    {
+        Source = source;
+        Descriptor = descriptor;
+        MapFormId = mapFormId;
+    }
+
+    /// <summary>The original record's lazy reader over its (perhaps closed) file.</summary>
+    internal DecodedTreeSource Source { get; }
+
+    /// <summary>The original record's header descriptor, in its file's own FormID namespace.</summary>
+    internal DetectedMainRecord Descriptor { get; }
+
+    /// <summary>The FormID mapping from the stored (file-local) values to the clone's namespace.</summary>
+    internal Func<uint, uint> MapFormId { get; }
+
+    /// <summary>
+    ///     The origin a clone of <paramref name="original" /> made with <paramref name="mapFormId" /> keeps: the
+    ///     original's source with this mapping, or, for a clone of a clone, the first source with both mappings
+    ///     composed. Null when the original has no stored bytes behind it.
+    /// </summary>
+    internal static StoredSubrecordOrigin? For(GenericEsmRecord original, Func<uint, uint> mapFormId)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(mapFormId);
+        if (original.RebasedOrigin is { } earlier)
+        {
+            var first = earlier.MapFormId;
+            return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, id => mapFormId(first(id)));
+        }
+
+        return original.TreeSource is { } source && original.Descriptor is { } descriptor
+            ? new StoredSubrecordOrigin(source, descriptor, mapFormId)
+            : null;
+    }
+
+    /// <summary>The stored subrecords, or null when the file behind them is closed or cannot be read.</summary>
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() => Source.ReadSubrecords(Descriptor);
+}

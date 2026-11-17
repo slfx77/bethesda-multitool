@@ -5,7 +5,9 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
@@ -41,8 +43,14 @@ public static class DialogueCommand
     /// <summary>
     ///     A plugin or dump file. A folder is refused here: only <see cref="LoadFileOrDataFilesAsync" /> reads one.
     /// </summary>
+    /// <param name="input">The plugin or dump to load.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <param name="whileOpen">
+    ///     Runs on the loaded records before the file is closed: what reads a record's stored bytes on demand (its
+    ///     Papyrus script data) must read them here, since the load is disposed when this method returns.
+    /// </param>
     internal static async Task<(RecordCollection result, Dictionary<uint, string> formIdMap)?> LoadAndParseAsync(
-        string input, CancellationToken cancellationToken)
+        string input, CancellationToken cancellationToken, Action<RecordCollection>? whileOpen = null)
     {
         if (Directory.Exists(input))
         {
@@ -58,21 +66,32 @@ public static class DialogueCommand
                 : "Loading dialogue from ESM...",
             null,
             cancellationToken);
-        return loaded == null
-            ? null
-            : (loaded.Records, loaded.RawResult.FormIdMap);
+        if (loaded == null)
+        {
+            return null;
+        }
+
+        whileOpen?.Invoke(loaded.Records);
+        return (loaded.Records, loaded.RawResult.FormIdMap);
     }
 
     /// <summary>
     ///     `dialogue topic`, `tree` and `npc`: a file as <see cref="LoadAndParseAsync" /> reads it, or Morrowind's Data
     ///     Files folder as one load order (another game's folder is refused from its headers, before any load).
     /// </summary>
+    /// <param name="input">A plugin or dump file, or Morrowind's Data Files folder.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <param name="whileOpen">
+    ///     For a file, as <see cref="LoadAndParseAsync" /> runs it; a Morrowind folder has no Papyrus script data and
+    ///     never runs it.
+    /// </param>
     internal static async Task<(RecordCollection result, Dictionary<uint, string> formIdMap)?>
-        LoadFileOrDataFilesAsync(string input, CancellationToken cancellationToken)
+        LoadFileOrDataFilesAsync(string input, CancellationToken cancellationToken,
+            Action<RecordCollection>? whileOpen = null)
     {
         if (!Directory.Exists(input))
         {
-            return await LoadAndParseAsync(input, cancellationToken);
+            return await LoadAndParseAsync(input, cancellationToken, whileOpen);
         }
 
         // The headers decide before anything is loaded: a folder is Morrowind's Data Files or nothing.
@@ -242,7 +261,10 @@ public static class DialogueCommand
 
     private static async Task RunTopicAsync(string input, string formIdStr, CancellationToken cancellationToken)
     {
-        var loaded = await LoadFileOrDataFilesAsync(input, cancellationToken);
+        // A line's Papyrus fragments are read from the stored INFO records while the file is still open.
+        var fragmentRows = new Dictionary<uint, List<(string Label, string Value)>>();
+        var loaded = await LoadFileOrDataFilesAsync(input, cancellationToken,
+            records => AddTopicFragmentRows(records, formIdStr, fragmentRows));
         if (loaded == null)
         {
             return;
@@ -364,6 +386,14 @@ public static class DialogueCommand
                 infoTable.AddRow($"Response #{resp.ResponseNumber}", (resp.Text ?? "(empty)") + emotionStr + soundStr);
             }
 
+            if (fragmentRows.TryGetValue(info.FormId, out var scriptRows))
+            {
+                foreach (var (label, value) in scriptRows)
+                {
+                    infoTable.AddRow(Markup.Escape(label), Markup.Escape(value));
+                }
+            }
+
             if (info.PreviousInfo is > 0)
             {
                 infoTable.AddRow("Previous INFO", $"0x{info.PreviousInfo:X8}");
@@ -400,6 +430,32 @@ public static class DialogueCommand
 
             AnsiConsole.Write(infoTable);
             AnsiConsole.WriteLine();
+        }
+    }
+
+    /// <summary>
+    ///     The Papyrus fragment rows of each line of topic <paramref name="formIdStr" />, by INFO FormID, read
+    ///     while the loaded file is open; a line whose bytes cannot be read gets the stated "not read here" row, and a
+    ///     Partial read its "Not decoded" row. Nothing is read for a game without VMAD (Fallout 3, New Vegas,
+    ///     Morrowind), so their output is unchanged.
+    /// </summary>
+    internal static void AddTopicFragmentRows(RecordCollection records, string formIdStr,
+        Dictionary<uint, List<(string Label, string Value)>> rows)
+    {
+        if (records.IsTes3 || VmadLayout.For(records.Game) is null ||
+            CliHelpers.ParseFormId(formIdStr) is not { } topicFormId || topicFormId == 0)
+        {
+            return;
+        }
+
+        var infoRecords = records.GenericRecords.Where(record => record.RecordType == "INFO").ToList();
+        foreach (var info in records.Dialogues.Where(line => line.TopicFormId == topicFormId))
+        {
+            if (!rows.ContainsKey(info.FormId) &&
+                RecordScriptData.FindByFormId(infoRecords, info.FormId, records.Game) is { } script)
+            {
+                rows[info.FormId] = PapyrusScriptSections.InfoRows(script.Read, CliText.Catalog);
+            }
         }
     }
 

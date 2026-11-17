@@ -920,6 +920,37 @@
   <data name="DialogueViews_Unresolved" xml:space="preserve"><value>Sidecar reference {0} is unresolved in the opened record set.</value></data>
   <data name="Dialogue_Tes3ChoiceRule" xml:space="preserve"><value>Each choice lists this topic's responses whose conditions include Choice = n (our rule; Morrowind.exe not read).</value></data>
   <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line (our match):</value></data>
+  <data name="PapyrusScripts_ScriptsSection" xml:space="preserve"><value>Papyrus Scripts</value></data>
+  <data name="PapyrusScripts_FragmentsSection" xml:space="preserve"><value>Papyrus Fragments</value></data>
+  <data name="PapyrusScripts_AliasSection" xml:space="preserve"><value>Papyrus Alias Scripts</value></data>
+  <data name="PapyrusScripts_PanelTitle" xml:space="preserve"><value>Papyrus script data</value></data>
+  <data name="PapyrusScripts_ScriptData" xml:space="preserve"><value>Script Data</value></data>
+  <data name="PapyrusScripts_ScriptDataValue" xml:space="preserve"><value>VMAD version {0}, object format {1}</value></data>
+  <data name="PapyrusScripts_NoProperties" xml:space="preserve"><value>(no properties)</value></data>
+  <data name="PapyrusScripts_Empty" xml:space="preserve"><value>(empty)</value></data>
+  <data name="PapyrusScripts_NotDecoded" xml:space="preserve"><value>Not decoded</value></data>
+  <data name="PapyrusScripts_NotDecodedValue" xml:space="preserve"><value>{0}; shown: {1} of {2} bytes; unread: {3}</value></data>
+  <data name="PapyrusScripts_StatusInherited" xml:space="preserve"><value>Inherited</value></data>
+  <data name="PapyrusScripts_StatusRemoved" xml:space="preserve"><value>Removed</value></data>
+  <data name="PapyrusScripts_StatusInheritedRemoved" xml:space="preserve"><value>Inherited and Removed</value></data>
+  <data name="PapyrusScripts_StatusOther" xml:space="preserve"><value>status {0}</value></data>
+  <data name="PapyrusScripts_BoolStored" xml:space="preserve"><value>{0} (stored)</value></data>
+  <data name="PapyrusScripts_StructMembers" xml:space="preserve"><value>Struct ({0} members)</value></data>
+  <data name="PapyrusScripts_Begin" xml:space="preserve"><value>Begin</value></data>
+  <data name="PapyrusScripts_End" xml:space="preserve"><value>End</value></data>
+  <data name="PapyrusScripts_Change" xml:space="preserve"><value>Change</value></data>
+  <data name="PapyrusScripts_PhaseStart" xml:space="preserve"><value>Phase {0} start</value></data>
+  <data name="PapyrusScripts_PhaseCompletion" xml:space="preserve"><value>Phase {0} completion</value></data>
+  <data name="PapyrusScripts_PhaseFlags" xml:space="preserve"><value>Phase {0} flags 0x{1:X2}</value></data>
+  <data name="PapyrusScripts_Stage" xml:space="preserve"><value>Stage {0}, entry {1}</value></data>
+  <data name="PapyrusScripts_Indexed" xml:space="preserve"><value>Fragment {0}</value></data>
+  <data name="PapyrusScripts_FragmentIn" xml:space="preserve"><value>{0} in {1}</value></data>
+  <data name="PapyrusScripts_Alias" xml:space="preserve"><value>Alias {0}</value></data>
+  <data name="PapyrusScripts_AliasOn" xml:space="preserve"><value>alias {0} on {1}</value></data>
+  <data name="PapyrusScripts_TrailingUnknown" xml:space="preserve"><value>Unknown (after the fragments)</value></data>
+  <data name="PapyrusScripts_InfoRow" xml:space="preserve"><value>Papyrus Fragment ({0})</value></data>
+  <data name="PapyrusScripts_NotRead" xml:space="preserve"><value>not read here: this record's stored bytes are not available (its file is closed, or no file is behind it)</value></data>
+  <data name="PapyrusScripts_NoBlockScript" xml:space="preserve"><value>(no script)</value></data>
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
   <data name="AssetExport_Ddx.Content" xml:space="preserve"><value>Convert selected DDX</value></data>
   <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>

@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
@@ -513,8 +514,12 @@ internal static class EsmBrowserTreeBuilder
                 // Defer the property build to first selection — see EsmBrowserNode.PropertyFactory.
                 // Expanding a large type node (e.g. a DMP's tens-of-thousands of records) otherwise
                 // builds ~80 EsmPropertyEntry per record up front for nodes the user never selects.
-                PropertyFactory = () => BuildProperties(record, allRecords, resolver, placementIndex, usageIndex,
-                    raceLookup, factionMembersIndex)
+                // Every route's rows then take the record's Papyrus sections (VMAD), read when the node is selected.
+                PropertyFactory = () => PapyrusScriptPropertyRows.AppendTo(
+                    BuildProperties(record, allRecords, resolver, placementIndex, usageIndex, raceLookup,
+                        factionMembersIndex),
+                    record, allRecords, resolver,
+                    MainWindow.Instance?.DisplayLanguage ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture))
             };
 
             recordNodes.Add(recordNode);
