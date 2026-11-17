@@ -17,6 +17,26 @@ another reference file (the table in CLAUDE.md lists them).
 #   Today: Arena IMG/MNU/SET/CIF/DFA/CFA; Daggerfall TEXTURE.nnn, IMG (headered + 72 headerless
 #     by SIZE table), CIF (plain + weapon animations), RCI. Multi-record output is labelled rNN[_fMM].
 
+#   INDEX 0 of a Daggerfall TEXTURE.nnn frame follows the game's draw of its record (since `61d475bc3`;
+#     DaggerfallTextureDraws, daggerfall.md "SEE-THROUGH"): alpha 0 where FALL.EXE draws it as a flat or a 2D picture
+#     (148 + 20 sets, and archive 53's records 21 and 24), opaque palette entry 0 on faces (251 sets, 53's other
+#     records) and in the 53 sets no read reaches. `sprite render` writes such a frame's PNG with alpha 0 and palette
+#     entry 0's RGB under it (ART_PAL.COL's entry 0 is (0, 0, 0), as is its entry 255), so a program that ignores alpha
+#     shows it as before. `sprite info` prints, after the playback lines, one line per group of frames,
+#     `<n> frame(s): <line>`, in the words of the line under the preview's picture (Explore > Assets; the palette panel
+#     is collapsed for Daggerfall): "Index 0 is see-through: the game draws this set as flat figures, which skip it.",
+#     "Index 0 is see-through: the game skips it when it draws these pictures on screen.",
+#     "Index 0 is see-through, as on the game's flat; on its sign model the game draws it as a color, palette entry 0.",
+#     "Index 0 is palette entry 0: the game draws this set on model faces or the ground." or
+#     "Index 0 is shown as palette entry 0: no draw of this set by the game was read."; a sprite sheet whose frames
+#     differ shows "Index 0 differs by record here: turn Sprite sheet off and select a frame to see which.". The preview
+#     premultiplies its frames, so the window's "RGB (opaque)" channel view shows black under alpha 0 whatever palette
+#     entry 0 is. Only with evidence of Daggerfall (its profile in Explore, `-g daggerfall`, or a file in an install's
+#     ARENA2 by ClassicGameLocator's markers): Redguard's 3dart sets, which auto names Daggerfall by their art_pal.col,
+#     keep index 0 a color with no line unless `-g daggerfall` is given, and so do a copy elsewhere and a disc image
+#     opened as an archive. Daggerfall CIF, RCI and CFA frames still decode index 0 transparent on every frame (an open
+#     point: daggerfall.md).
+
 #   Raw 768-byte .PAL files are range-sniffed: all components <= 63 = 6-bit VGA (promote), else 8-bit.
 
 #   PLAYBACK in Explore > Assets (since `fd09d435e`): a Play toggle beside the frame box loops the sequence the current

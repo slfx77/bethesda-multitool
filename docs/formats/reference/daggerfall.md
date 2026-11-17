@@ -91,13 +91,64 @@ another reference file (the table in CLAUDE.md lists them).
 #     its wrap every 534.94 s; the MRED pictures animate only while [0x19628E] is on (set at 0x820A3 from word
 #     [0x178A01] > 2, a setting not read), otherwise the game shows picture 0. The bow script (0x1875B7, inferred) steps
 #     one weapon picture a rendered frame; the melee swing's rule above is confirmed.
-#     SEE-THROUGH (not changed): FALL.EXE's four flat rasterizers skip texel 0 only (0x15768E, 0x157877, 0x157BA6,
-#     0x157EA5) and the face span rasterizers test nothing, and no record flag says which draw a record gets. A census
-#     of the install's data (design/scripts/df_texture_use.py of SPRITE-RATES: BLOCKS.BSA's 147,404 flat references
-#     against ARCH3D.BSA's 204,479 planes and the climate variants) splits the 472 archives into 40 flat, 246 face and
-#     185 unreferenced, and ONE used both ways: archive 53, whose records 21 and 24 are misc and sub-block flats in 16
-#     RMB blocks and also the faces of the sign models 37021 and 37024. The preview's index 0 stays ART_PAL.COL entry 0
-#     (ours; which records to draw see-through is an open owner decision).
+#     SEE-THROUGH (since `61d475bc3`): the draw decides, never the file. FALL.EXE 1.07's four flat
+#     rasterizers skip texel 0 only (0x15768E, 0x157877, 0x157BA6, 0x157EA5); the face span rasterizers (table
+#     0x12A009..0x12A029, the ground through [0x12A019], per render mode at 0x12A254) test nothing; the 2D blits skip 0
+#     (inventory 0xCD1C5, dyed paper doll 0xCD291, scaled 0xC0700). Every flat is one submit, 0x154D00 (0x154DA5 for
+#     scenery), with the object's texture word (archive = word >> 7, record = word & 0x7F): placed flats (BLOCKS.BSA, 40
+#     sets), creatures 255 + id for ids 0..42 (0x78B16; 294 not installed), class enemies 432 + table[0x1878FC] + 0/1
+#     (475..490), class 18 = 399, id 0x93 = 491..495, corpses (table 0x17A16E: 96 305 306 400 401 405 406; 380, or 434
+#     with DAGGER.GRD) and blood (380/434), townsfolk (table 0x17B66D: 381..398, 451..456; guard 399 one in 32), nature
+#     sets REGFLAT.BIN by climate + 1 in winter (500..505, 508..511, 0x13E72B), spell missiles (table 0x185C16:
+#     375..379), the light 210 r3 (0x862C7), markers 199 r15/r16 (0x258E6). Pictures: item templates 0x17D22A (+0x2E,
+#     else +0x2C): 234 235 239 245 254, with 200..218 and 380 also flats; race and armor variants (0x5E5D7 with table
+#     0x186589, 0x5E13C..0x5E172): 236..238, 240..242, 246..252; clothing 0xD800/0xD880: 432, 433. Over the 472
+#     installed sets: flat 148, picture only 20, face 251 (ARCH3D planes, the climate variants of sub_145CD, the ground
+#     2..4, 102..104, 302..304, 402..404; archive 53 among them), no use read 53 (5 11 25 30 45 54 76 80 83 84 99 101
+#     105 106 111 129 130 145 148 173 180 185 186 194 195 197 198 215 217 233 253 298 299 311 325 329 330 332 345 347
+#     348 411 425 429 430 445 446 447 448 457 473 506 507). Archive 53 is both by RECORD: records 21 and 24 are flats in
+#     16 RMB blocks and the faces of the sign models 37021 and 37024; its other 30 records are faces. Read by the lane's
+#     design and checked by an independent verifier (TestOutput/matrix-plan-20261116/SPRITE-ALPHA: design/DESIGN.md,
+#     verify/VERIFY.md; the per-set sources in design/texture_draw_table.tsv); it replaces the data census this
+#     paragraph held (40 flat, 246 face, 185 unreferenced: BLOCKS.BSA and ARCH3D.BSA references only, which miss the
+#     sets chosen by rule). The preview and `sprite render` follow it (DaggerfallTextureDraws, applied in
+#     SpriteRenderPipeline.DecodeCore only to a source resolved as Daggerfall AND carrying the caller's own evidence: a
+#     Daggerfall profile in Explore, `-g daggerfall`, or the file's folder being a Daggerfall install's ARENA2 by
+#     ClassicGameLocator's markers under its parent): index 0 alpha 0 for a flat or picture frame, palette entry 0's RGB
+#     kept in the decoded RGBA and in the PNG (the window's preview is premultiplied, so its "RGB (opaque)" view shows
+#     black under alpha 0, never the entry's color); palette entry 0 for a face and for the 53 unread sets, which say
+#     so; 53 r21/r24 see-through, their line saying the sign model draws them as a color. Redguard's 3dart TEXTURE.nnn
+#     sets take the same reader and sit beside an art_pal.col, so the resolution alone names Daggerfall there; they keep
+#     index 0 a color with no line unless `-g daggerfall` is given (the user's choice applies the table). Sources with
+#     no evidence (Explore on a disc image, which opens as an archive with no profile; a copy outside an install without
+#     `-g daggerfall`) stay as before. A line under the picture (the palette panel is collapsed for Daggerfall) and
+#     `sprite info` say which (the words: sprites-and-palettes.md). The 3D flats (DaggerfallSceneFlats) and the model
+#     textures (XnGineModelTextures) already drew it so and did not change. NOT APPLIED: the dyed blit's 0xFF as the
+#     background buffer's pixel and the scaled blit's skip of 0xFF (0xFF stays a color, as the inventory blit draws it);
+#     whether a shaded face maps texel 0 through a light table (so "palette entry 0", never "black"); the 1.0 CD's
+#     FALL.EXE (not read; the 1.07 table applies to it, its ARENA2 passing the folder rule). OPEN, a lane of its own:
+#     the CIF/RCI and CFA route decodes index 0 transparent on every frame, but the RLE blit 0xCB39A draws a literal-run
+#     0 (0xCB3FD..0xCB406) as entry 0 of the table [0x195B80] (set by the weapon draw at 0x72F93 / 0x73064 / 0x7339E,
+#     contents not read) and skips only repeat runs of 0. OPEN, older than this change: `sprite info`'s header names the
+#     game of Redguard's 3dart TEXTURE.176 Daggerfall ("2 frame(s) (Daggerfall)", measured on build 27:
+#     out-b27/info-3dart.out.txt), the auto resolution's ART_PAL.COL rule; the table does not apply there. Tested by
+#     DaggerfallTextureDrawsTests, SpriteIndexZeroTests, SpriteIndexZeroFolderTests, SpriteIndexZeroTextTests and
+#     SpriteInfoPlaybackTests (default suite) and DaggerfallTextureDrawRetailTests (opt-in).
+#     `61d475bc3` was built and tested in the Bethesda session's commit build 27 at `3cd76b564` together with
+#     BSA-DISCOVERY-VANISH (committed from the same build), ASSET-RECURSIVE and FO76-BATCH-REBUILD (not committed from
+#     it) and the Foundation session's three test files (not committed): 0 errors; no diagnostic on a touched line of
+#     this package (the eighteen diagnostics on touched lines are on AssetBrowserTab.Gallery.cs, AssetGalleryTable.cs,
+#     AssetGalleryProjectionRecursionTests.cs, AssetGalleryRecursionRetailTests.cs and AssetGalleryRecursionTests.cs,
+#     ASSET-RECURSIVE's lines); the opt-in sprite-alpha group (DaggerfallTextureDrawRetailTests) 10 of 10 and the
+#     fifteen other opt-in groups 0 failed; the default suite 44,183 tests, 34,253 passed, 0 failed, 9,930 skipped
+#     (build-27.log, touched-27.txt, tests-27-summary.txt). Without a window
+#     (TestOutput/evidence-20261116/23-sprite-alpha-cli/out-b27, check.tsv): `sprite info` on the install's TEXTURE.176,
+#     250, 302, 053 and 506 printed the flat, picture, face, face and both-ways, and no-draw-read lines for 49, 37, 56,
+#     30 and 2, and 32 frames, on Redguard's 3dart TEXTURE.176 none; `sprite render` wrote alpha 0, RGB (0, 0, 0) under
+#     it, on every frame of 176 (49 frames), 250 (37), 255 (80) and 504 (32) and on records 21 and 24 only of 053, on no
+#     frame of 302 or of the 3dart set; every alpha-0 pixel is black in a render of the same file copied outside any
+#     install, whose 286 PNGs are fully opaque.
+#     Nobody has looked at it in the app window.
 ```
 
 ## Notes that followed `classic text` in the command list
