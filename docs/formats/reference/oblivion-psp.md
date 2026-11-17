@@ -235,3 +235,63 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 #   (their clear path Assumed); 2006-6-9 (17 CZone commands, not 18) and 2007-4-27 Open. A CSkyDome (22 of 72
 #   zones) draws over it first, as Shared's camera-centered sky; the display's 5650 or 8888 format is Open.
 ```
+
+## Oblivion PSP: the string databases (`.sdb` and `String.db`)
+
+- **Layout** (Measured on the 30 `.sdb` members of five builds and the June 2006 `String.db`; little-endian): u32
+  version (2), u32 N, N pairs of u32 key and u32 text offset, then the text heap to the member's end: UTF-16LE
+  strings, each ended by one 0x0000 unit. A text offset counts UTF-16 UNITS from the heap's start, never bytes: as
+  units every offset lands on a string's first unit, as bytes only 20, 42, 41, 41 and 100 do in the five later builds
+  and 16 of 1,059 in June 2006. The heap is tiled exactly by the strings the keys name; several keys may name one
+  offset.
+- **Two forms.** The five builds from 2006-11-21 ship six `.sdb` files named per language (US and UK English,
+  French, German, Italian, Spanish), byte-identical within each build; keys rise strictly. The June 2006 build ships
+  one `String.db` (1,059 keys, 919 heap strings): keys in stored order (543 descents in 1,058 steps), full 32-bit
+  values (610 of 1,059 above 0x7FFFFFFF). BMT reads `English__United_States_.sdb` (else the first `.sdb` that
+  parses) and compares the others byte for byte; a differing file is reported on its OPAK record (`Strings`), never
+  turned into records; `String.db` is read only where no `.sdb` exists. Which file the game opens is not read. By eye
+  the June texts also hold texts of another game on the same engine (comic and movie titles).
+- **A key is the hash of the text's id name** (Measured from data; nobody read the program): in the later builds
+  `h = h * 33 + byte` over the ASCII name, 32-bit wrap, start 0, then `& 0x7FFFFFFF`
+  (`OblivionPspKeyHash.AddFold31`); in June 2006 `h = (h * 33) XOR byte`, no mask (`XorFold32`). The rule is taken
+  from the member's name. The names lie as plain ASCII in the pack (in Quests, GlobalStream, journaldata.xml, zones
+  and other members, and in the pack's own name table) and in the boot file (`PSP_GAME/SYSDIR/EBOOT.BIN`; 2007-1-11
+  `BOOT.BIN`). BMT names a key when exactly one distinct maximal run of 5 to 64 `[A-Za-z0-9_]` bytes of the whole pack
+  file and the boot file together hashes to it, by the member's own rule. The boot file's bytes are searched for such
+  runs as data: no instruction is decoded, no structure of the file is followed, and the program is not read.
+  Measured: the pack and the boot file name 773 / 907 / 909 / 909 / 910 keys of 2006-11-21 / 2007-1-11 / 2007-1-31 /
+  2007-2-1 / 2007-4-27 and 234 of June 2006's 1,059, none with two names. The pack read by itself, without the
+  install around it, names fewer keys (694 / 808 / 810 / 810 / 783 in the later builds: no boot file). `stats`,
+  `list`, `show` and `diff` never read it so: given a GR.ARC inside a tree they open the tree, with its boot file,
+  and a GR.ARC outside a tree is not opened as an install. Short runs crowd the low keys: `Rat`, `SAS`, `Rc2`,
+  `RbS`, `SB2` all give 000169C7, and `pHT1` alone gives 003EA7BD, so names under five characters are ignored (the
+  boot file names that key `skillup_restoration`). The scan is cached per pack and boot file within a process.
+- Strict reader `OblivionPspStringDatabase`: two refusals of size (over 4 MiB; under 8 bytes) and eight of structure
+  (version other than 2, a count that does not fit or exceeds 65,536, an odd heap, a key twice, an unterminated
+  string, an offset past the heap or inside a string) refuse the member, each the sign of a wrong reading; key order,
+  keys above 0x7FFFFFFF, unreferenced strings and control units are counted and stated. Texts keep 0x0D (3 to 17
+  texts a later build), 0x0A (22 units in 9 texts, June 2006 only) and the tab (2 units, June 2006 only) as stored;
+  the reader's `Escape` writes a text on one line (CR as `\r`, LF as `\n`, any other unit below 0x20 as `\uXXXX`,
+  the tab `\u0009`), and a record's FULL name folds CR and LF to spaces instead.
+- **Records** (`290982c06`): one `OPST` per key (FormID domain 0x70, index `key & 0xFFFFFF`, no index shared in any
+  build; EditorID the id name, else `Sdb_<KEY>`, also when the name is a pack entry's EditorID, as `Rhalta_1` to
+  `Rhalta_7` are in the 2007-1 and 2007-2 builds; fields Key, IdName, IdNameStatus, IdNameCandidates, EditorIdNote,
+  Text, TextEscaped, Length, Offset, KeysAtOffset, File): 1,059 / 1,167 / 1,493 / 1,496 / 1,496 / 1,894 from 2006-6-9 to
+  2007-4-27, after the OPAK records. `show` finds one by its EditorID (the name, or `Sdb_<KEY>` where the name is
+  not the EditorID) or by `0x70` and the key's last six digits, never by the bare key. Each string member's OPAK
+  record carries `Strings` (read, identical, differs, refused or not read, and why). A pack entry whose EditorID one
+  string's name equals, ignoring case, gains `StringKey` and
+  `StringText` (0, 21, 23, 23, 12 entries in the later builds, none in June 2006: zones `Rhalta_2` "Rhalta Zone 2",
+  test rooms `CharTestFive` "Test Room Five", armours `ARM_LIGHTELVEN` "Elven Armour"); that the game shows that text
+  for the entry is Inferred. Each `stats`, `list`, `show` and `diff` on a build reads the whole pack and the boot
+  file once (13 to 216 MB; out of a `.chd` it is decompressed). `diff` takes two files (each build's GR.ARC or its
+  image; a build folder is refused, as for every game); it pairs strings by key and reports a pair
+  changed when its EditorID or its FULL name (the text on one line, cut at 60 characters) differs: every measured
+  text change shows (29, 6, 0, 20 between consecutive builds), but a string whose EditorID is its name in only one
+  of two builds (the name is stored in one only, or is a pack entry's EditorID in one) is reported as changed by
+  EditorID (97, 1, 0, 216). June 2006 and the later builds key their texts by different rules, so across them `diff`
+  pairs strings only by chance (Inferred: about 0.07 expected pairs for 1,059 and 1,167 keys over 2^24 indexes).
+  A text with a unit `show` cannot display (0x0D, 0x0A, a tab, any unit below 0x20, or a backslash) carries
+  `TextEscaped`, the reader's escape of it, beside the stored `Text` (10 / 3 / 12 / 12 / 12 / 17 strings from
+  2006-6-9 to 2007-4-27), and an entry carrying such a string has `StringTextEscaped`.
+  Nobody has looked at the records in the app.
