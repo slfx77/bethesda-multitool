@@ -188,49 +188,67 @@ another reference file (the table in CLAUDE.md lists them).
 #   affected builds pass, 54 focused cases for the BA2 sharing and 24 source-wiring cases (not runtime GUI
 #   behavior) for Assets; GUI lifecycle and matched startup timing are open (browse-shared-archives: "no measured
 #   startup improvement or parity with profiler claimed").
-#   LAZY GALLERY SOURCE (`9280bb8e0`; the first package toward the owner's recursive listing, a game's root
-#   listing all of its assets; this one adds no box and lists exactly what was listed before): the gallery's items
-#   source is a LazyTileCollection (Core/AssetBrowse): a tile is made when the item view first reads its row, and the
-#   same tile is returned on every later read. Nothing a user normally sees changes (the same items, order, counts,
-#   checks, previews and thumbnails; read from the code); it matters only when a folder lists far more files than are
-#   shown. The collection's contract: Count is the number of listed rows, made or not, and the indexer makes a row's
-#   tile through the tab's cache on its first read; the enumerator yields only the tiles made so far, in display order,
-#   and never makes one, so Count and enumeration differ on purpose; IndexOf and Contains make nothing (constant time
-#   for a tile the indexer returned under the current order, else one scan of the order; -1 unless the order lists the
-#   tile's node with this very instance cached), and the mutators and CopyTo throw; the collection belongs to the UI
-#   thread (publication, the indexer, IndexOf, Contains and the enumerator refuse another thread; Count does not check).
+#   LAZY GALLERY SOURCE (`9280bb8e0`, adopted on Shared `36fa3c9f` by `59183bf79`; the first packages
+#   toward the owner's recursive listing, a game's root listing all of its assets; they add no box and list exactly what
+#   was listed before): the gallery's items source is a LazyTileCollection (Core/AssetBrowse): a tile is made when the
+#   item view first reads its row, and the same tile is returned on every later read. Nothing a user normally sees
+#   changes (the same items, order, counts, checks, previews and thumbnails; read from the code); it matters only when a
+#   folder lists far more files than are shown. The collection's contract: Count is the number of listed rows, made or
+#   not, and the indexer makes a row's tile through the tab's cache on its first read; the enumerator yields every row's
+#   tile in display order, making the ones not made through the same cache (each is the instance the indexer returns,
+#   none is made twice), so enumerating makes every tile, and a publication during an enumeration makes its following
+#   step throw, the step after the last row included (since `59183bf79`; at `9280bb8e0` it yielded only
+#   the tiles made so far and made none); IndexOf and Contains make nothing (constant time for a tile the indexer or the
+#   enumerator returned under the current order, else one scan of the order; -1 unless the order lists the tile's node
+#   with this very instance cached), and the mutators and CopyTo throw; the collection belongs to the UI thread
+#   (publication, the indexer, IndexOf, Contains and each enumeration step refuse another thread; Count does not check).
 #   LINQ's list fast paths bypass the enumerator: ElementAt, and Select followed by ToArray, ToList or Count, read Count
-#   and the indexer and make tiles; a typed ToArray or ToList calls CopyTo, which throws. Of the two Shared readers that
-#   enumerate a source (Shared at `f3514155`), ThumbnailGallery.ContainsCurrentTile is reached by this gallery (a check
-#   click, a context menu) and gets the made tiles, among them the tile it asks about (always made, so it is found);
-#   TableState.MeasureSourceContents is not reached: it reads a source only for a column whose header carries a
-#   SortProperty, and this gallery's headers carry none, so a double-clicked Details column separator measures the
-#   header and the realized rows, before and after this change. Shared `36fa3c9f`, which `815fda9f3` pins after this
-#   commit, answers ContainsCurrentTile through the collection's IndexOf and reads only the row it returns
-#   (TableSourceItems.ContainsReference), so with it no Shared reader of this gallery enumerates the collection (read
-#   from Shared's code; build 24 did not include that pin). The one visible difference: when a loader fails to drain at
-#   disposal, the gallery empties before the window closes (before, it kept its tiles). No tile is made after the
-#   gallery has published its empty order; a row first read while the tab is disposed keeps the shown actor branch.
-#   Debug lines (the GUI log's [DBG] lines) count the made tiles:
-#   "[AssetBrowser] Gallery tiles made (published|after layout|made): <made> of <listed> listed." after each
-#   publication, after layout and each time the count reaches a power of two from 256, and
+#   and the indexer and make tiles; a typed ToArray or ToList calls CopyTo, which throws. Shared at `f3514155` (build
+#   24) had two readers that enumerate a source: ThumbnailGallery.ContainsCurrentTile, reached by this gallery (a check
+#   click, a context menu), which got the made tiles, among them the tile it asks about; and
+#   TableState.MeasureSourceContents, which this gallery does not reach: it reads a source only for a column whose
+#   header carries a SortProperty, and this gallery's headers carry none, so a double-clicked Details column separator
+#   measures the header and the realized rows, at both pins and with either package. Shared `36fa3c9f`, which
+#   `815fda9f3` pins and build 26 built, asks membership (ContainsCurrentTile, from a check click,
+#   a context menu or a table row's check) through the collection's IndexOf and one read of the row it returns, compared
+#   by reference (TableSourceItems.ContainsReference; it enumerates only when that row holds another instance, which
+#   this collection never returns), and reconciles removed rows only on Remove or Replace, which this collection never
+#   raises: no Shared reader this gallery reaches enumerates the collection (read from Shared's code). Since
+#   `59183bf79` the gallery sets ThumbnailGallery.MeasuresUnrealizedRows to false: nothing changes
+#   today, since the fit never reaches this gallery's source; it keeps a fit from enumerating the lazy source if a
+#   sortable header is ever added. The one visible difference: when a loader fails to drain at disposal, the gallery
+#   empties before the window closes (before `9280bb8e0`, it kept its tiles). No tile is made after the gallery has
+#   published its empty order; a row first read while the tab is disposed keeps the shown actor branch. Debug lines (the
+#   GUI log's [DBG] lines) count the made tiles:
+#   "[AssetBrowser] Gallery tiles made (published|after layout|made): <made> of <listed> listed; <n> enumerated." after
+#   each publication, after layout and each time the count reaches a power of two from 256, <n> being the enumerations
+#   begun (the field since `59183bf79`; before, the line ended at "listed."), and
 #   "[AssetBrowser] Gallery listed <n> item(s) for <name> in <ms> ms." at each scope change: they tell lazy from eager,
-#   since the status line counts the projection, not the view. The status line's UI Automation id is
-#   Assets.Images.Status (before, its x:Name AssetGalleryStatusText served as the id). Not measured: whether the stock
-#   GridView's automation peer reads every row, and so makes every tile on a UI Automation walk. No matrix cell changes:
-#   the cell texts that mention browsing (the summary's "Every game below can be browsed in the app" and the actors
-#   notes of Arena, Daggerfall, Battlespire and Fallout 1 and 2, "browse with tiles") stay true. Tested by
-#   LazyTileCollectionTests, AssetGalleryUnloadedValuesTests and AssetGalleryLazySourceContractTests (default suite).
-#   Built and tested in the Bethesda session's commit build 24 together with OPEN-WORDS,
-#   FO76-BATCH-REBUILD and a test file of the Foundation session, none of them committed from that build: 0 errors; the
-#   three diagnostics on touched lines are all on OPEN-WORDS's lines (AssetsCommand.cs, ArchiveProbe.cs), none on this
-#   package's; the opt-in AssetBrowse namespace (real data) 1,421 passed of 1,423, 2 skipped, and the fourteen other
-#   opt-in groups 0 failed; the default suite 44,069 tests, 34,149 passed, 1 failed, 9,919 skipped, the one failure
-#   outside this package: a test of NifBrowserSiblingMeshArchiveTests listed a temporary file of XnGineBsaArchiveTests
-#   in the shared temporary folder, which was deleted before its length was read (FileNotFoundException), and that class
-#   passes five of five when run alone (build-24.log, touched-24.txt,
-#   tests-24-summary.txt, tests-24-reruns.txt). Nobody has looked at it in the app
-#   window.
+#   since the status line counts the projection, not the view, and whether anything walked the list. The status line's
+#   UI Automation id is Assets.Images.Status (before `9280bb8e0`, its x:Name AssetGalleryStatusText served as the id).
+#   Measured on build 21's program, before the lazy list (look 19-gallery-peers, the result.json files of
+#   TestOutput/evidence-20261116/looks/out/19-gallery-peers-big-e1 and 19-gallery-peers-small-e1): in the Thumbnails
+#   view, with 50,000 files in one folder the gallery's List element exposes 114 children to UI Automation (684
+#   descendants; 110 children after a scroll to the end) and ScrollPattern.VerticalViewSize reads 0.0738; with 10 files,
+#   10 children and 100 (not scrollable). So the stock automation peer exposes the realized containers only, and a UI
+#   Automation walk does not make every tile; the Details view was not measured. No matrix cell changes: the cell texts
+#   that mention browsing (the summary's "Every game below can be browsed in the app" and the actors notes of Arena,
+#   Daggerfall, Battlespire and Fallout 1 and 2, "browse with tiles") stay true. Tested by LazyTileCollectionTests,
+#   AssetGalleryUnloadedValuesTests and AssetGalleryLazySourceContractTests (default suite). `9280bb8e0` was built and
+#   tested in the Bethesda session's commit build 24 together with OPEN-WORDS, FO76-BATCH-REBUILD and a test file of the
+#   Foundation session, none of them committed from that build: 0 errors; the three diagnostics on touched lines are all
+#   on OPEN-WORDS's lines (AssetsCommand.cs, ArchiveProbe.cs), none on this package's; the opt-in AssetBrowse namespace
+#   (real data) 1,421 passed of 1,423, 2 skipped, and the fourteen other opt-in groups 0 failed; the default suite
+#   44,069 tests, 34,149 passed, 1 failed, 9,919 skipped, the one failure outside this package: a test of
+#   NifBrowserSiblingMeshArchiveTests listed a temporary file of XnGineBsaArchiveTests in the shared temporary folder,
+#   which was deleted before its length was read (FileNotFoundException), and that class passes five of five when run
+#   alone (build-24.log, touched-24.txt, tests-24-summary.txt, tests-24-reruns.txt).
+#   `59183bf79` was built and tested in the Bethesda session's commit build 26 together with OPEN-WORDS (committed
+#   before it from the same build); FO76-BATCH-REBUILD (not in its history); the Foundation session's test changes (not
+#   in this commit): 0 errors; no diagnostic on a touched line; the opt-in AssetBrowse namespace (real data) 1,423
+#   passed of 1,425, 2 skipped, and the fourteen other opt-in groups 0 failed; the default suite 44,072 tests, 34,153
+#   passed, 0 failed, 9,919 skipped (build-26.log, touched-26.txt, tests-26-summary.txt).
+#   Nobody has looked at either change in the app window.
 ```
 
 ## Notes that followed `render npc` in the command list
