@@ -50,7 +50,7 @@ internal static class CliHelpers
             }
 
             var program = ExploreSourcePlanner.Create(path, cancellationToken);
-            if (program.AnalysisPath is { } target && program.AnalysisType != AnalysisFileType.Unknown)
+            if (PlacedAnalysisPath(program) is { } target)
             {
                 analysisPath = target;
                 ReportFound(program.Resolution);
@@ -87,6 +87,41 @@ internal static class CliHelpers
         AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
             Markup.Escape(CliText.Format("Cli_Common_FileNotFound", path)));
         return null;
+    }
+
+    /// <summary>
+    ///     For the commands that open their source through <see cref="ExploreSourcePlanner" /> and
+    ///     <c>BethesdaBrowseSource</c> (<c>assets list</c>, <c>assets export</c>, <c>dialogue audio</c>,
+    ///     <c>dialogue audio-catalog</c>): when the plan is a program that no game data confirms, prints the
+    ///     resolver's sentence as an error exactly as <see cref="ResolveAnalysisInput" /> does for <c>stats</c>,
+    ///     <c>list</c> and <c>show</c> (the same rule, <see cref="PlacedAnalysisPath" />, and the same line,
+    ///     <see cref="ReportNotFound" />) and returns true: the caller then exits 1, as those commands do, without
+    ///     opening the program as an archive. False for every other plan, a program placed at its install included,
+    ///     which the caller opens as before.
+    /// </summary>
+    /// <param name="plan">The planner's plan of the command's source.</param>
+    /// <returns>True when the sentence was printed.</returns>
+    internal static bool ReportUnplacedProgram(ExploreSourcePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.Resolution is not { Input: GameSourceInput.Executable } resolution ||
+            PlacedAnalysisPath(plan) is not null)
+        {
+            return false;
+        }
+
+        ReportNotFound(resolution, plan.SourcePath);
+        return true;
+    }
+
+    /// <summary>
+    ///     The record source a plan places, or null when it places none (for a program: no game data confirmed it).
+    /// </summary>
+    /// <param name="plan">The planner's plan.</param>
+    /// <returns>The analysis path when the plan names one with a known type, else null.</returns>
+    private static string? PlacedAnalysisPath(ExploreSourcePlan plan)
+    {
+        return plan.AnalysisType != AnalysisFileType.Unknown ? plan.AnalysisPath : null;
     }
 
     /// <summary>Prints the one line naming the game a program or install folder resolved to, if any.</summary>

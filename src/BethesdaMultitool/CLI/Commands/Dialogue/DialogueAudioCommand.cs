@@ -40,9 +40,11 @@ internal static class DialogueAudioCommand
                 if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) { text = text[2..]; }
                 if (!uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var formId))
                 { throw new ArgumentException("--info must be an unsigned hexadecimal FormID."); }
+                var plan = ExploreSourcePlanner.Create(result.GetValue(source)!, token);
+                if (CliHelpers.ReportUnplacedProgram(plan)) { return 1; }
                 BethesdaBrowseSource? assets = null;
                 return await AssetExportWorkflow.RunAsync(() =>
-                    assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token)),
+                    assets = BethesdaBrowseSource.Open(plan),
                     async captureFailure =>
                     {
                         var filesystem = assets!.Session.FileSystem;

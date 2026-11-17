@@ -29,6 +29,13 @@ internal sealed class DiscImageBackend : IArchiveBackend
     private const int XaSectorSize = 2336;
     private const string AudioFolder = "audio";
 
+    /// <summary>
+    ///     The longest file <see cref="MissingCueFile" /> reads a second time, 1 MiB: a real cue sheet is a few KB (one
+    ///     FILE, TRACK and INDEX block per track, at most 99 tracks), so a longer ".cue" is no sheet worth a reason and
+    ///     is not read whole again on the failing path.
+    /// </summary>
+    private const long MaxCueSheetBytes = 1L << 20;
+
     private static readonly byte[] SyncPattern =
         [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
 
@@ -501,6 +508,53 @@ internal sealed class DiscImageBackend : IArchiveBackend
             return cue.Tracks.Any(t => !t.IsAudio) && cue.Tracks.All(t => File.Exists(t.FilePath)) ? cue : null;
         }
         catch (Exception e) when (e is IOException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     For the archive probe's last word (a <c>.cue</c> that <see cref="TryProbe" /> refused): the first file the
+    ///     sheet names, in its order, that does not exist, as the sheet names it (the name after the sheet's folder,
+    ///     which is where <see cref="CueSheet" /> looks for it); null when the path is no <c>.cue</c>, the sheet cannot
+    ///     be read or parsed, or every file it names exists (a sheet with no data track, say). The sheet is read again
+    ///     as text here, only on that failing path: a sheet the chain opens is parsed by <see cref="TryProbe" /> and
+    ///     <see cref="Open" /> as before. Also null, so the chain says its general sentence, for a file longer than
+    ///     <see cref="MaxCueSheetBytes" /> (not read a second time) and for a missing name holding U+FFFD: the sheet
+    ///     is decoded as UTF-8, so a Windows-1252 name with an accent reads with a replacement character, and the
+    ///     file it means may well be beside the sheet.
+    /// </summary>
+    /// <param name="path">The file the probe chain was given.</param>
+    /// <returns>The missing file's name as the sheet gives it, or null.</returns>
+    internal static string? MissingCueFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!Path.GetExtension(path).Equals(".cue", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (new FileInfo(path).Length > MaxCueSheetBytes)
+            {
+                return null;
+            }
+
+            var missing = CueSheet.Parse(path).Tracks.FirstOrDefault(track => !File.Exists(track.FilePath));
+            if (missing is null || missing.FilePath.Contains('\uFFFD', StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            // CueSheet.Parse joins the sheet's folder and the name with Path.Combine; take that folder off again.
+            var folder = Path.GetDirectoryName(path) ?? "";
+            var prefix = folder.Length == 0 ? "" : Path.Combine(folder, "x")[..^1];
+            return prefix.Length > 0 && missing.FilePath.StartsWith(prefix, StringComparison.Ordinal)
+                ? missing.FilePath[prefix.Length..]
+                : missing.FilePath;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return null;
         }
