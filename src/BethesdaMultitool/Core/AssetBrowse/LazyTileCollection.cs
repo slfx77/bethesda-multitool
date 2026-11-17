@@ -13,13 +13,19 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         replaces the whole order with one Reset and does nothing for an unchanged order.
 ///     </para>
 ///     <para>
-///         ENUMERATION YIELDS ONLY THE TILES MADE SO FAR, in display order, and never makes one, so Count and
-///         enumeration differ. Its two enumerating readers are Shared's ThumbnailGallery.ContainsCurrentTile, which
-///         asks whether a tile it holds (always made, since the item view read it) is current, and
-///         TableState.MeasureSourceContents, whose column fit then measures made rows only. An enumerator that made
-///         tiles would make every tile in front of a clicked one, and the fit would make all of them. LINQ's list fast
-///         paths bypass the enumerator: ElementAt, and Select followed by ToArray, ToList or Count, read Count and
-///         the indexer and make tiles; a typed ToArray or ToList calls CopyTo, which throws.
+///         The enumerator is complete: it yields every row's tile in display order, making the ones not yet made
+///         through the same cache as the indexer (so each is the instance the indexer returns, and none is made
+///         twice). ENUMERATING MAKES EVERY TILE. At Shared 36fa3c9f no Shared reader enumerates a list source on a
+///         path the Assets gallery reaches: membership is <see cref="IndexOf(TTile)" /> plus one read of the
+///         returned row (it enumerates only when that row holds another instance, which this collection never
+///         returns); removed rows are reconciled only on Remove or Replace, which this collection never raises; and
+///         the column fit reads the source only for a header with a SortProperty, which the Assets header has none
+///         of (the gallery also sets MeasuresUnrealizedRows to false). <see cref="Enumerations" /> counts the
+///         enumerations, so a look can tell one apart. A publication during an enumeration, or after its last row,
+///         makes the next step throw <see cref="InvalidOperationException" />, as List does, so an old order's node
+///         is never made into the caller's cache after its scope was released. LINQ's list fast paths bypass the
+///         enumerator: ElementAt, and Select followed by ToArray, ToList or Count, read Count and the indexer; a
+///         typed ToArray or ToList calls CopyTo, which throws.
 ///     </para>
 ///     <para>
 ///         <see cref="IndexOf(TTile)" /> and <see cref="Contains(TTile)" /> make nothing. A tile the indexer returned
@@ -48,6 +54,7 @@ internal sealed class LazyTileCollection<TTile> : IList<TTile>, IList, IReadOnly
     private readonly Dictionary<TTile, int> _readRows = new(ReferenceEqualityComparer.Instance);
     private readonly Func<AssetNode, TTile> _tileFor;
     private AssetNode[] _order = [];
+    private int _version;
 
     /// <summary>Borrows the caller's tile cache through three functions; the collection owns no tile.</summary>
     /// <param name="tileFor">The caller's get-or-make: the node's tile, made and cached on first call.</param>
@@ -78,6 +85,9 @@ internal sealed class LazyTileCollection<TTile> : IList<TTile>, IList, IReadOnly
 
     /// <summary>How often <see cref="IndexOf(TTile)" /> scanned the order; its constant-time path never does.</summary>
     internal int OrderScans { get; private set; }
+
+    /// <summary>How many enumerations began (calls to GetEnumerator); the made-tile log lines print it.</summary>
+    internal int Enumerations { get; private set; }
 
     bool IList.IsFixedSize => false;
     bool ICollection.IsSynchronized => false;
@@ -129,6 +139,7 @@ internal sealed class LazyTileCollection<TTile> : IList<TTile>, IList, IReadOnly
 
         var countChanged = order.Length != _order.Length;
         _order = order;
+        _version++;
         _readRows.Clear();
         if (countChanged)
         {
@@ -186,12 +197,16 @@ internal sealed class LazyTileCollection<TTile> : IList<TTile>, IList, IReadOnly
 
     bool IList.Contains(object? value) => value is TTile tile && Contains(tile);
 
-    /// <summary>The tiles made so far, in display order; never makes one (see the class summary).</summary>
-    /// <returns>The made tiles.</returns>
+    /// <summary>Every row's tile in display order, made as the enumeration reaches it (see the summary).</summary>
+    /// <returns>The tiles.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     Another thread, or (on a later step) a publication since the enumeration began.
+    /// </exception>
     public IEnumerator<TTile> GetEnumerator()
     {
         VerifyThread();
-        return MadeTiles(_order);
+        Enumerations++;
+        return AllTiles(_order, _version);
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -224,17 +239,33 @@ internal sealed class LazyTileCollection<TTile> : IList<TTile>, IList, IReadOnly
     /// <returns>The exception to throw.</returns>
     private static NotSupportedException ReadOnly() => new("The gallery's items are published, not edited.");
 
-    /// <summary>The made tiles of the order published when the enumeration began, read as it advances.</summary>
+    /// <summary>Every row's tile of the order published when the enumeration began, made as it advances.</summary>
     /// <param name="order">The published order.</param>
-    /// <returns>The made tiles in display order.</returns>
-    private IEnumerator<TTile> MadeTiles(AssetNode[] order)
+    /// <param name="version">The publication count when the enumeration began.</param>
+    /// <returns>The tiles in display order; each row is remembered as the indexer remembers it.</returns>
+    private IEnumerator<TTile> AllTiles(AssetNode[] order, int version)
     {
-        foreach (var node in order)
+        for (var index = 0; index < order.Length; index++)
         {
-            if (_madeTile(node) is { } tile)
-            {
-                yield return tile;
-            }
+            VerifyStep(version);
+            var tile = _tileFor(order[index]);
+            _readRows[tile] = index;
+            yield return tile;
+        }
+
+        // The step after the last row (or the first step of an empty order) is checked too, as List's is.
+        VerifyStep(version);
+    }
+
+    /// <summary>Refuses an enumeration step on another thread or after a publication since it began.</summary>
+    /// <param name="version">The publication count when the enumeration began.</param>
+    /// <exception cref="InvalidOperationException">Another thread, or the order was published again.</exception>
+    private void VerifyStep(int version)
+    {
+        VerifyThread();
+        if (version != _version)
+        {
+            throw new InvalidOperationException("The gallery's order was published again during the enumeration.");
         }
     }
 
