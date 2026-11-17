@@ -730,6 +730,78 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   MOVEX and MOVEY, walk targets on one axis; RESETACTOR (67) is RESETTMPL, which restores an actor template and changes
   no live actor. ⚠ 48 stays OP48: two builds clear the map layers, 2007-9-10 restores a saved map.
 
+## Oblivion mobile: script listings
+
+- **Every OMSC record carries a `Listing` field: the script as a listing in BMT's own notation** (`fa81e7082`; the
+  interpreter cases Read in the three builds' javap listings as a behavior oracle, 2026-11-16; counts Measured). The
+  game ships byte code only and carries no names: the mnemonics and operand names are BMT's, and the listing's header
+  says so. `show <JAR|its folder> <FormID> --full` prints it after the panel as a verbatim block; without `--full`
+  it stays in the panel; the app shows it as one more generic field of the record (nobody has looked at it there).
+  Use the FormID: `l01_1`, `l06_a` and `l06_b` also name an OMAP and an OATL, and `show` takes the first EditorID
+  match. The text: five header lines (what it is, the build, the tables a lang id resolves through, the counts), one
+  line per definition block, then each label in ascending offset, `label N at OFFSET, LENGTH bytes;` with what names
+  it (the loader for label 1; CALL; BINDKEY; the enter, leave and action labels of TRIGCELL and TRIGRECT; ONDEATH;
+  GENLEVEL; "not named by any operand of this script"; "no RET at its end"), then one line per instruction: the
+  absolute decimal offset right-aligned in 7 columns, the mnemonic in 13, the operands as `name=value` joined by
+  ", ", then `; ` and its notes. A definition block line gives its offset, kind, row (the last key-0 value) and fields
+  (`block at 4: kind 0 (ActorTemplate), row 3: key 0=3, Level=5, Speed=300`; a kind-7 block its byte pairs).
+  Instructions after a label's first RET are marked unreachable (only l04_4b.scr label 6 has them: 5 dead bytes,
+  Measured in 2006-7-14 and 2007-9-10; they decode as 4 instructions, Inferred from the reader's widths and pinned by
+  the Bucket B listing test). The reader's decode is the only decode: no width is decided by the listing, and there is
+  no hex column (the reader keeps no bytes). A script above 1,048,576 bytes is not listed (the header and one line;
+  the largest English retail script is 3,174 bytes).
+- Glosses (Read in the English cases; in the China builds, cases 14, 24, 46 and 53 were read in both builds, 68 and
+  69 in 2007-9-20, and 68 and 69 of 2007-9-10 with the English cases; they do the same except that 2007-9-10 alone
+  maps effect kind 3 to effect 15, so the three builds print the same words except where a per-build note below says
+  otherwise): MSG's third operand is the color (0 to 5 black, white, red, blue, yellow,
+  green; any other value black), its fourth the position (0 centered, 1 centered and blinking, 2 and 3 scroll in
+  from the left and from the right, any other value the left edge; always the bottom line). SETATTR names its key as
+  the OMAC records do (`Speed (key 7)=200`): keys 11 and 12 are read and ignored, 16, 17 and keys outside 2 to 20
+  take no argument, key 10 sets the wielded weapon number only and gives no item, a key 14 or 15 of 0 becomes 300 or
+  200. HEADICON and SAYAT's icon: 0 none, 1 to 3 sprite 203 to 205 over the backdrop 202 of the actor's atlas, 4 the
+  backdrop only, above 4 no change (what 202 to 205 picture is Open). SPRANIM's animation: 0 no walk and no target,
+  1 walking, 2 and 3 the two legs of an escort walk, 4 attacking, 6 dead, 7 the player's bow shot, 5 unglossed, 8 and
+  up past the 8-entry table; the words for 1 to 4, 6 and 7 rest on who sets each value in the English build, which
+  was not re-read in the China builds (the table and the helper were). BINDKEY and UNBINDKEY's key 0 to 4 print as
+  the MIDP game actions UP, DOWN, LEFT, RIGHT and FIRE (the platform's names; that these keys are meant is Inferred
+  from the MIDP contract). EFFECT and EFFECTLOOP's kind 0, 1 and 2 are effects 8, 9 and 10 (`/oh_magic.cml` sprite of
+  that id); any other kind is itself, except 3, which is effect 15 ONLY in 2007-9-10. EFFECTLOOP's seconds: 1 to 32
+  "replays every N s until EFFECTCLR", 0 "plays once", 33 and up unglossed (that they also play once is Inferred from
+  the 16-bit store of seconds x 1000). WALKTO's mode 0 and 1 walk y first, others x first; SETBLOCK 1 solid, 0 open.
+- The build is the family of text tables the record source read (lang_N.txt 2006-7-14, lang_N.dat 2007-9-20,
+  lang.dat 2007-9-10; none: "not recognized", no build notes, kind 3 unglossed). Per-build notes, from the opcode
+  table's row comments (Read): SPLASH frame 4 (2006-7-14 opens the copyright page instead), frames 1 to 4 (the China
+  builds change no state); OP48 (two builds clear the map's graphic layers, 2007-9-10 restores a saved map); LOADLANG
+  (2007-9-10 reads both operands and drops them, so its table prints with no gloss); FREEIMG (2007-9-10 does nothing);
+  opcode 79 outside 2007-9-10 (no case there: listed as 2007-9-10 reads it). COMBATAI and SETWINGS carry the
+  empty-slot reading: the second byte is read only when the slot holds an actor (Read); with an empty slot a flag of 0
+  or 1 runs as an opcode that reads nothing, so the stream stays in step (Inferred from the reads of opcodes 0 and 1).
+- Text: a lang reference prints `lang N "text"` through the lookup the record's `Lang{id}` fields use (the base
+  table first, then the overlay in force for the whole script; by record position in lang.dat), so a lang operand
+  never shows a text its field does not; an id no table carries prints "(no text in force; the game shows an empty
+  string)". Template sprite sets (the OMAC rule) and item names go through startup.scr and its own text, as the OMAC
+  records resolve them. Every printed string is escaped onto one line: a quote and a backslash take a backslash, a
+  character below 0x20 and 0x7F prints as a backslash, x and two hex digits, a lone surrogate as a backslash, u and
+  four hex digits; a resolved text is cut at 2,000 characters with " ... (N more characters; see OMTX)". ⚠ The China
+  builds replace some MSG texts at draw time (Read in 2007-9-20: eight English literals such as "Pull Lever" and
+  "Key Acquired" become Chinese strings; 2007-9-10 has at least the "Pull Lever" one, its full list not read): the
+  listing prints the STORED text, not what a China player sees.
+- Limits. L1: a static listing: the runtime-conditional reads (BINDKEY's second byte, read only for a key of 0 to 4;
+  the second byte of COMBATAI and SETWINGS; LOADMAP's second string after a failed first load) are listed as the
+  decoder reads them, with a note where the listing can say one. L2: one overlay for the whole script, the record's
+  rule, not one per instruction; Measured, in file order: in no build does a lang reference stand in label 1 before
+  that label's first LOADLANG (a walk through label 1's CALLs was not counted). The world layers' overlay rule
+  (Explore > Maps) was not compared with the record's. L3: a value's meaning prints only where a reading gives it.
+  L4: definition block keys print by number, except kind 0's template names, under BMT's kind names (the renames of a
+  later block reading are not applied). L5: no hex column. GENLEVEL's labels print without the trigger rules (0, 254,
+  255, above 127), which are Read for TRIGCELL and TRIGRECT only; PLACELOOT's pickup is glossed by the level-start
+  rule (this script's kind-6 row: gold, else armor, weapon, potion), with item names through startup.scr's text.
+- Measured (the main session's independent decoder of the same bytes, 2026-11-16): COMBATAI and SETWINGS 12, 12 and
+  13 instructions, every second byte 0 or 1; EFFECTLOOP 25, 25 and 33, seconds only 1 and 2; effect kinds 0 and 1 in
+  2006-7-14 and 2007-9-20, 0 to 3 in 2007-9-10 (6 of kind 3). Not compared: no listing was checked against a running
+  game. Bucket B: OblivionMobileScriptListingRetailTests (one instruction line per instruction in every script of the
+  three builds, those counts, the worked examples of startup.scr and end_16.scr).
+
 ## Oblivion mobile: what the scripts place at level start
 
 - **Explore > Maps draws each script's start on the level it loads** (`27ef9b8f2`; javap listings Read, corpus Measured
