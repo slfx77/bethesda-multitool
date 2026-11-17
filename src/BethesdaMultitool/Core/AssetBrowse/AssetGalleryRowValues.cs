@@ -13,6 +13,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="Image">The decoded size and frame count the loader published, or null before or without one.</param>
 /// <param name="Duration">A movie's running time from the loader, or null before or without one.</param>
 /// <param name="SourceText">The Source column's text; empty when the node carries no source label.</param>
+/// <param name="FolderText">The Folder column's text; empty at the source root.</param>
 internal readonly record struct AssetGalleryRowValues(
     string Name,
     string TypeText,
@@ -20,9 +21,14 @@ internal readonly record struct AssetGalleryRowValues(
     DateTime? ModifiedUtc,
     AssetImageInfo? Image,
     TimeSpan? Duration,
-    string SourceText)
+    string SourceText,
+    string FolderText = "")
 {
-    /// <summary>The name's extension without its dot, the Type column's tie-break; empty when the name has none.</summary>
+    /// <summary>
+    ///     The name's extension without its dot, the Type column's tie-break; empty when the name has none. Each read
+    ///     makes a new string, so <see cref="AssetGallerySort.Order{T}" /> reads it once per row, never per comparison,
+    ///     and <see cref="AssetGalleryOrderIndex" /> once per row of a listing.
+    /// </summary>
     internal string Extension
     {
         get

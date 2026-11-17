@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     Formats the Details view's cells in the display language: sizes in binary units, dates in local time,
-///     dimensions, frame counts, durations and the source layer's name. An unknown value formats as empty text, which is
+///     dimensions, frame counts, durations, the source layer's name and the file's folder. An unknown value formats
+///     as empty text, which is
 ///     what a row the loader has not reached, or a kind nothing measures, shows. Sorting never reads this text; it uses
 ///     <see cref="AssetGalleryRowValues" />.
 /// </summary>
@@ -127,5 +128,22 @@ internal static class AssetGalleryCells
         var trimmed = label.TrimEnd(Separators);
         var separator = trimmed.LastIndexOfAny(Separators);
         return separator < 0 ? trimmed : trimmed[(separator + 1)..];
+    }
+
+    /// <summary>
+    ///     The Folder cell: the source-relative path of the folder that holds the file, the parent's own path, so no
+    ///     text is made per row.
+    /// </summary>
+    /// <param name="node">A listed node.</param>
+    /// <returns>Its parent's virtual path; empty for a file at the source root and for an actor.</returns>
+    internal static string Folder(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.Kind == AssetNodeKind.Actor || node.Parent is not { } parent)
+        {
+            return string.Empty;
+        }
+
+        return parent.VirtualPath;
     }
 }

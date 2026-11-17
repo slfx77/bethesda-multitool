@@ -1481,7 +1481,7 @@ Type: {2}
   <data name="AssetPreview_ImageFormat" xml:space="preserve"><value>{0:N0} × {1:N0} pixels</value></data>
   <data name="AssetPreview_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset preview status</value></data>
   <data name="Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey frame, zero-based</value></data>
-  <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Assets in the selected folder</value></data>
+  <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Assets listed for the selected folder</value></data>
   <data name="LoadOrder_ChoosePrimaryPlugin" xml:space="preserve"><value>Select a primary plugin</value></data>
   <data name="Assets_ResizePreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the preview panel</value></data>
   <data name="WindowResources_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
@@ -1521,6 +1521,7 @@ Type: {2}
   <data name="AssetGallery_CacheCleared" xml:space="preserve"><value>Stored thumbnails cleared. Browsing may store new thumbnails.</value></data>
   <data name="AssetGallery_KindSizeAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} bytes</value></data>
   <data name="AssetGallery_ClearThumbnailCache.Content" xml:space="preserve"><value>Clear thumbnail cache</value></data>
+  <data name="AssetGallery_Recursive.Content" xml:space="preserve"><value>Include subfolders</value></data>
   <data name="Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model pack slots</value></data>
   <data name="AssetPreview_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview frame, zero-based</value></data>
   <data name="AssetGallery_KindAndBytes" xml:space="preserve"><value>{0}; {1:N0} bytes</value></data>
@@ -1631,6 +1632,9 @@ Type: {2}
   <data name="AssetDetails_Source.Text" xml:space="preserve"><value>Source</value></data>
   <data name="AssetDetails_SortSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Source</value></data>
   <data name="AssetDetails_SortSource.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by source</value></data>
+  <data name="AssetDetails_Folder.Text" xml:space="preserve"><value>Folder</value></data>
+  <data name="AssetDetails_SortFolder.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Folder</value></data>
+  <data name="AssetDetails_SortFolder.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by folder</value></data>
   <data name="AssetDetails_SortedAscending" xml:space="preserve"><value>Sorted ascending. Activate to sort descending.</value></data>
   <data name="AssetDetails_SortedDescending" xml:space="preserve"><value>Sorted descending. Activate to sort ascending.</value></data>
   <data name="AssetDetails_NotSorted" xml:space="preserve"><value>Activate to sort by this column.</value></data>

@@ -19,8 +19,9 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         The control sits in the gallery's toolbar, so its counts are the gallery's: the LIST of kinds is the
 ///         whole source's (a kind that left the list would come back checked, see
-///         <see cref="AssetKindCensus.Scoped" />), but each count is the number of that kind among the open
-///         folder's direct files, zero included. The tree status line still reports the source-wide figure.
+///         <see cref="AssetKindCensus.Scoped" />), but each count is the number of that kind among the files the
+///         gallery lists for the open folder (with its subfolders while they are included), zero included. The tree
+///         status line still reports the source-wide figure.
 ///     </para>
 ///     <para>
 ///         Checks live in the source selection, not in the tree, so hiding and re-showing a node never loses
@@ -59,7 +60,10 @@ public sealed partial class AssetBrowserTab
         _kindFilter = DeriveKindFilter();
     }
 
-    /// <summary>Re-counts the listed kinds after the gallery opens another folder; the list and every decision stay.</summary>
+    /// <summary>
+    ///     Re-counts the listed kinds after the gallery lists another folder, or the same folder with or without its
+    ///     subfolders; the list and every decision stay.
+    /// </summary>
     /// <remarks>Only the counts change, so the Shared selection keeps its checks and the derived filter is unchanged.</remarks>
     private void RefreshKindCounts()
     {
@@ -68,8 +72,8 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Publishes the source's kinds, each counted over exactly the files the gallery filters: the open folder's
-    ///     direct files, or none before a folder is open.
+    ///     Publishes the source's kinds, each counted over exactly the files the gallery filters: the files the gallery
+    ///     lists for the open folder (with its subfolders while they are included), or none before a folder is open.
     /// </summary>
     private void ReplaceKindOptions()
     {

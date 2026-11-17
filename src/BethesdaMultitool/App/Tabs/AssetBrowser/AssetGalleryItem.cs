@@ -154,12 +154,14 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public string SourceText => AssetGalleryCells.Source(Node.Source);
     /// <summary>The full source label behind <see cref="SourceText" />, for its tooltip.</summary>
     public string SourcePath => Node.Source;
+    /// <summary>The Details folder cell: the source-relative path of the file's folder; empty at the root.</summary>
+    public string FolderText => AssetGalleryCells.Folder(Node);
     /// <summary>
     ///     The values the Details sort orders this row by: the node's own facts and whatever this tile has received from
     ///     the loader so far, unknown until then.
     /// </summary>
     internal AssetGalleryRowValues RowValues => new(Node.Name, TypeText, Node.Size, Node.LastWriteTimeUtc,
-        ColumnImageInfo, MediaMetadata?.Duration, SourceText);
+        ColumnImageInfo, MediaMetadata?.Duration, SourceText, FolderText);
     /// <summary>
     ///     What the dimensions and frame cells describe: the size the caption uses once artwork arrived, or, for a movie
     ///     whose metadata arrived without a poster, what the worker published beside that metadata.

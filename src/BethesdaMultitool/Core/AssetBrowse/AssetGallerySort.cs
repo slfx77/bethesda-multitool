@@ -91,7 +91,11 @@ internal sealed record AssetGallerySort(AssetGalleryColumn? Column, bool Ascendi
         return new(SettingsKey, AssetGalleryColumns.Id(column) + ":" + direction);
     }
 
-    /// <summary>Orders a copy of <paramref name="items" />; the input is not changed, and no sort returns the input order.</summary>
+    /// <summary>
+    ///     Orders a copy of <paramref name="items" />; the input is not changed, and no sort returns the input order.
+    ///     The gallery orders a listing above <see cref="AssetGalleryRequest.SynchronousRows" /> rows through
+    ///     <see cref="AssetGalleryOrderIndex.Order" /> instead, off the UI thread, which returns this same order.
+    /// </summary>
     /// <typeparam name="T">The row type.</typeparam>
     /// <param name="items">The rows in source order.</param>
     /// <param name="values">Reads one row's values; called once per row.</param>
@@ -111,17 +115,25 @@ internal sealed record AssetGallerySort(AssetGalleryColumn? Column, bool Ascendi
             return source;
         }
 
+        // A Type sort reads each row's extension once here: read inside a comparison it would make a new string per
+        // comparison, which a whole game's listing (10^5 to 10^6 rows) cannot afford. Keys are passed by reference.
         var keys = new AssetGalleryRowValues[source.Length];
+        var extensions = Column == AssetGalleryColumn.Type ? new string[source.Length] : null;
         var positions = new int[source.Length];
         for (var index = 0; index < source.Length; index++)
         {
             keys[index] = values(source[index]);
+            if (extensions is not null)
+            {
+                extensions[index] = keys[index].Extension;
+            }
+
             positions[index] = index;
         }
 
         Array.Sort(positions, (left, right) =>
         {
-            var comparison = Compare(keys[left], keys[right]);
+            var comparison = Compare(in keys[left], in keys[right], extensions?[left], extensions?[right]);
             return comparison != 0 ? comparison : left.CompareTo(right);
         });
         var ordered = new T[source.Length];
@@ -140,14 +152,29 @@ internal sealed record AssetGallerySort(AssetGalleryColumn? Column, bool Ascendi
     /// <param name="left">The first row.</param>
     /// <param name="right">The second row.</param>
     /// <returns>A negative value when <paramref name="left" /> comes first.</returns>
-    internal int Compare(AssetGalleryRowValues left, AssetGalleryRowValues right)
+    internal int Compare(in AssetGalleryRowValues left, in AssetGalleryRowValues right) =>
+        Compare(in left, in right, null, null);
+
+    /// <summary>
+    ///     The two-row comparison with the rows' extensions when the caller read them once per row; null reads them
+    ///     from the rows. The folder compares naturally with the root's empty text first ascending: it is the root,
+    ///     not an unknown value.
+    /// </summary>
+    /// <param name="left">The first row.</param>
+    /// <param name="right">The second row.</param>
+    /// <param name="leftExtension">The first row's extension, or null.</param>
+    /// <param name="rightExtension">The second row's extension, or null.</param>
+    /// <returns>A negative value when <paramref name="left" /> comes first.</returns>
+    private int Compare(in AssetGalleryRowValues left, in AssetGalleryRowValues right, string? leftExtension,
+        string? rightExtension)
     {
         var comparison = Column switch
         {
             null => 0,
             AssetGalleryColumn.Name => Directed(Natural(left.Name, right.Name)),
+            AssetGalleryColumn.Folder => Directed(Natural(left.FolderText, right.FolderText)),
             AssetGalleryColumn.Modified => CompareKnown(left.ModifiedUtc, right.ModifiedUtc),
-            AssetGalleryColumn.Type => CompareType(left, right),
+            AssetGalleryColumn.Type => CompareType(in left, in right, leftExtension, rightExtension),
             AssetGalleryColumn.Size => Directed(left.Size.CompareTo(right.Size)),
             AssetGalleryColumn.Dimensions => CompareDimensions(left.Image, right.Image),
             AssetGalleryColumn.Frames => CompareKnown(left.Image?.FrameCount, right.Image?.FrameCount),
@@ -184,10 +211,22 @@ internal sealed record AssetGallerySort(AssetGalleryColumn? Column, bool Ascendi
         UnknownLast(string.IsNullOrEmpty(left), string.IsNullOrEmpty(right)) ?? Directed(Natural(left, right));
 
     /// <summary>The type caption, then the extension, both in the sort's direction.</summary>
-    private int CompareType(AssetGalleryRowValues left, AssetGalleryRowValues right)
+    /// <param name="left">The first row.</param>
+    /// <param name="right">The second row.</param>
+    /// <param name="leftExtension">The first row's extension read once per row, or null to read it here.</param>
+    /// <param name="rightExtension">The second row's extension read once per row, or null to read it here.</param>
+    private int CompareType(in AssetGalleryRowValues left, in AssetGalleryRowValues right, string? leftExtension,
+        string? rightExtension)
     {
         var comparison = CompareText(left.TypeText, right.TypeText);
-        return comparison != 0 ? comparison : Directed(Natural(left.Extension, right.Extension));
+        if (comparison != 0)
+        {
+            return comparison;
+        }
+
+        var leftKey = leftExtension ?? left.Extension;
+        var rightKey = rightExtension ?? right.Extension;
+        return Directed(Natural(leftKey, rightKey));
     }
 
     /// <summary>Pixel area, then width, then height, with an unknown size last in both directions.</summary>

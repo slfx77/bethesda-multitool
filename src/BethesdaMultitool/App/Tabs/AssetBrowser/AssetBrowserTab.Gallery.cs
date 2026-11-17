@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Browsing;
@@ -17,11 +19,23 @@ namespace BethesdaMultitool;
 ///     Composes Shared gallery/search presentation with Bethesda's exact source and export-check ownership. The List
 ///     view is the Details table (<see cref="AssetGalleryTable" />): its sort orders the gallery source, so both views
 ///     show it, and it persists beside the view mode. The gallery's items source is a LazyTileCollection: a tile is
-///     made only when the item view reads its row.
+///     made only when the item view reads its row. The gallery lists the selected folder with its subfolders unless
+///     Include subfolders, beside the count, is off (<see cref="AssetGalleryProjection.Recursive" />); the choice is
+///     on by default and persists beside the view mode too. A search or sort of a listing above
+///     <see cref="AssetGalleryRequest.SynchronousRows" /> rows runs off the UI thread
+///     (<see cref="SynchronizeGallery" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
     private readonly Dictionary<AssetNode, AssetGalleryItem> _galleryTiles = new(ReferenceEqualityComparer.Instance);
+    private readonly LatestOnlyJob _galleryRequests = new();
+    private Task<AssetGalleryOrderIndex>? _galleryOrderIndex;
+    private AssetGalleryOrderState? _galleryPublishedState;
+    private IReadOnlyList<AssetNode>? _galleryOrderListing;
+    private bool _galleryRecursive = true;
+    private IReadOnlyList<AssetGalleryColumn> _sourceColumns = AssetGalleryColumns.Always;
+    private long _recursionRevision;
+    private LatestValueWriter<bool>? _recursionWrites;
     private bool _galleryRetired;
     private AssetGalleryContextMenu? _galleryContextMenu;
     private AssetGalleryTable? _galleryTable;
@@ -86,7 +100,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>
     ///     Restores only this browser's view preference, preserving Thumbnail mode for a first launch, then its Details
-    ///     sort from the same workflow store.
+    ///     sort and its Include subfolders choice from the same workflow store.
     /// </summary>
     /// <param name="localization">The borrowed window controller.</param>
     /// <returns>Observed initialization; persistence failure leaves browsing available.</returns>
@@ -101,6 +115,14 @@ public sealed partial class AssetBrowserTab
             settings = new BrowserViewSettings(store, "Assets.Images");
         }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
+        // Before the first wait, so a click made while the view mode and the sort are restored is queued and kept.
+        var recursionRevision = _recursionRevision;
+        if (store is { } target)
+        {
+            _recursionWrites = new LatestValueWriter<bool>(value => WriteRecursionAsync(target, value),
+                RecursionWriteFailed);
+        }
+
         try { await AssetGalleryFilter.InitializeAsync(AssetGalleryView, localization, settings); }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
         if (store is null || _galleryTable is not { } table)
@@ -110,26 +132,72 @@ public sealed partial class AssetBrowserTab
 
         try { await table.RestoreSortAsync(store); }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
+        try
+        {
+            await RestoreRecursionAsync(store, recursionRevision);
+        }
+        catch (Exception failure)
+        {
+            GallerySettingsFailed(this, failure);
+        }
     }
 
     /// <summary>
-    ///     Creates one source projection while retaining the native search text, the type filter and the shared check
-    ///     owner, and shows the Details columns this source can fill.
+    ///     Creates one source projection while retaining the native search text, the type filter, the Include
+    ///     subfolders choice and the shared check owner, and shows the Details columns this source can fill.
     /// </summary>
     private void AttachGallerySource()
     {
-        _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter);
+        _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter,
+            _galleryRecursive);
         if (_session is { } session)
         {
-            _galleryTable?.ShowColumns(AssetGalleryColumns.ForSource(session.Root));
+            _sourceColumns = AssetGalleryColumns.ForSource(session.Root);
+            ShowGalleryColumns();
+        }
+    }
+
+    /// <summary>
+    ///     Shows the Details columns of the source's set, with the Folder column while subfolders are included and the
+    ///     scope has a subfolder. The table remounts only when the set changes (AssetGalleryTable.ShowColumns), so
+    ///     moving between two folders that both have subfolders, or both have none, keeps the columns and their widths.
+    /// </summary>
+    private void ShowGalleryColumns() =>
+        _galleryTable?.ShowColumns(AssetGalleryColumns.ForScope(_sourceColumns, _galleryProjection?.Folder,
+            _galleryRecursive));
+
+    /// <summary>
+    ///     Shows Include subfolders only where it changes what is listed: a folder scope with a folder child
+    ///     (AssetGalleryRecursion.AppliesTo). Its value is kept while it is hidden. A box that had keyboard focus when
+    ///     it collapses hands it to the gallery's item view, so focus stays on something visible.
+    /// </summary>
+    private void UpdateRecursiveBox()
+    {
+        if (_galleryProjection is { } projection && AssetGalleryRecursion.AppliesTo(projection.Folder))
+        {
+            GalleryRecursiveCheck.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (GalleryRecursiveCheck.Visibility == Visibility.Collapsed)
+        {
+            return;
+        }
+
+        var focused = GalleryRecursiveCheck.FocusState != FocusState.Unfocused;
+        GalleryRecursiveCheck.Visibility = Visibility.Collapsed;
+        if (focused && !_disposed)
+        {
+            _ = AssetGalleryView.ItemsView.Focus(FocusState.Programmatic);
         }
     }
 
     /// <summary>
     ///     Changes scope only to original current-source folders, or to the actors a plugin lists (plan slice A9): a
-    ///     folder shows its files, any other leaf the folder it is in, and a plugin whose actors are listed, or one of
-    ///     those actors, the actors. A new scope drops the previous scope's tiles (the new ones are made as the item
-    ///     view reads them), re-counts the type filter and stops the actor tiles the gallery stopped showing.
+    ///     folder shows its files (and its subfolders' while they are included), any other leaf the folder it is in,
+    ///     and a plugin whose actors are listed, or one of those actors, the actors. A new scope drops the previous
+    ///     scope's tiles (the new ones are made as the item view reads them), re-counts the type filter and stops the
+    ///     actor tiles the gallery stopped showing.
     /// </summary>
     /// <param name="node">The exact selected source node.</param>
     private void ShowGallery(AssetNode node)
@@ -150,6 +218,8 @@ public sealed partial class AssetBrowserTab
             }
 
             RefreshKindCounts();
+            ShowGalleryColumns();
+            UpdateRecursiveBox();
         }
 
         SynchronizeGallery();
@@ -161,8 +231,15 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Publishes the visible nodes in the Details sort's order without discarding hidden tiles, checks or retained
-    ///     gallery focus; the item view makes the tiles it shows.
+    ///     Brings the gallery to the search text in the box and the Details sort, and publishes the visible nodes in
+    ///     the sort's order without discarding hidden tiles, checks or retained gallery focus; the item view makes the
+    ///     tiles it shows. A listing of at most <see cref="AssetGalleryRequest.SynchronousRows" /> rows, or a request
+    ///     with nothing to search or order, is done here, as before. A larger one is searched and ordered off the UI
+    ///     thread (<see cref="RunGalleryRequestAsync" />): this returns at once, the gallery keeps showing what it
+    ///     showed until the new order is published, and the newest request wins (an older one's result is dropped).
+    ///     When the published order already answers the same listing, type filter, text and sort, nothing is started
+    ///     (AssetGalleryRequest.Route). The header's sort glyph and its accessible state change before this runs
+    ///     (AssetGalleryTable.Header_Click).
     /// </summary>
     private void SynchronizeGallery()
     {
@@ -171,7 +248,59 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
-        var order = OrderGallery(projection);
+        var timer = Stopwatch.StartNew();
+        var query = AssetGalleryFilter.Query;
+        var searches = !string.Equals(query, projection.Query, StringComparison.Ordinal);
+        var sort = _galleryTable?.Sort ?? AssetGallerySort.None;
+        var kind = searches ? "search" : "sort";
+        DropStaleGalleryOrderIndex(projection);
+        var language = _disposed ? null : _galleryLanguage;
+        var wanted = new AssetGalleryOrderState(projection.Items, projection.Kinds, query, sort);
+        var route = language is null
+            ? AssetGalleryRoute.Here
+            : AssetGalleryRequest.Route(wanted, projection.Query, _galleryPublishedState);
+        if (route == AssetGalleryRoute.Unchanged)
+        {
+            // The published order already answers this state (a tree selection in the same folder): no work, and a
+            // request still running for another state is dropped.
+            _galleryRequests.Cancel();
+            return;
+        }
+
+        if (route == AssetGalleryRoute.Request && language is not null)
+        {
+            // The index is built by the first request that sorts this listing, never for a listing merely shown.
+            var index = sort.Column is null ? null : WaitForIndex(GalleryOrderIndex(projection, language));
+            var request = projection.CreateRequest(query, sort, index, LoadedGalleryValues(sort));
+            _ = RunGalleryRequestAsync(projection, request, kind, timer.Elapsed);
+            return;
+        }
+
+        // Done here: a request of a small listing, or one with nothing to order. An older request still running is
+        // dropped, so it can never publish after this one.
+        _galleryRequests.Cancel();
+        if (searches && !projection.TrySetQuery(query))
+        {
+            return;
+        }
+
+        PublishGallery(projection, OrderGallery(projection), sort);
+        if (searches || sort.Column is not null)
+        {
+            LogGalleryRequest(kind, _gallery.Count, TimeSpan.Zero, TimeSpan.Zero, timer.Elapsed, TimeSpan.Zero,
+                TimeSpan.Zero);
+        }
+    }
+
+    /// <summary>
+    ///     Publishes an order and the retained focus as the selected tile, remembers the state the order answers, then
+    ///     logs the made tiles: at once, and after the item view has laid the order out.
+    /// </summary>
+    /// <param name="projection">The gallery's projection; the order holds exactly its visible nodes.</param>
+    /// <param name="order">The visible nodes in display order.</param>
+    /// <param name="sort">The sort the order follows.</param>
+    private void PublishGallery(AssetGalleryProjection projection, AssetNode[] order, AssetGallerySort sort)
+    {
         bool published;
         _updatingGallery = true;
         try
@@ -184,11 +313,192 @@ public sealed partial class AssetBrowserTab
             _updatingGallery = false;
         }
 
+        _galleryPublishedState = new AssetGalleryOrderState(projection.Items, projection.Kinds, projection.Query, sort);
         if (published)
         {
             LogMadeTiles("published");
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogMadeTiles("after layout"));
         }
+    }
+
+    /// <summary>
+    ///     Runs one request off the UI thread through the newest-wins job and publishes its result on the UI thread
+    ///     unless a newer request, a scope change or the tab's closing has superseded it. A failure of the current
+    ///     request is logged and the gallery keeps what it showed; the job drops a superseded request's failure. A
+    ///     failure releases the listing's order index, so a failed build is not kept: the next sort builds it again.
+    /// </summary>
+    /// <param name="projection">The projection the request was made from.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="kind">"search" or "sort", for the log line.</param>
+    /// <param name="started">The UI thread's time to make the request.</param>
+    /// <returns>Completion; it never faults.</returns>
+    private async Task RunGalleryRequestAsync(AssetGalleryProjection projection, AssetGalleryRequest request,
+        string kind, TimeSpan started)
+    {
+        try
+        {
+            await _galleryRequests.RunAsync(token => request.Run(token),
+                result => ApplyGalleryRequest(projection, result, kind, started));
+        }
+        catch (Exception failure)
+        {
+            Logger.Instance.Error("[AssetBrowser] Gallery {0} request failed: {1}", kind, failure);
+            if (ReferenceEquals(_galleryOrderListing, request.Listing))
+            {
+                ReleaseGalleryOrderIndex();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Commits a finished request on the UI thread: its search into the projection, its order into the gallery,
+    ///     the count line, and the request's log line. A result the projection finds stale is dropped.
+    /// </summary>
+    /// <param name="projection">The projection the request was made from.</param>
+    /// <param name="result">The request's result.</param>
+    /// <param name="kind">"search" or "sort".</param>
+    /// <param name="started">The UI thread's time to make the request.</param>
+    private void ApplyGalleryRequest(AssetGalleryProjection projection, AssetGalleryRequestResult result,
+        string kind, TimeSpan started)
+    {
+        if (_disposed || _galleryRetired || CurrentAssetSelection is null ||
+            !ReferenceEquals(projection, _galleryProjection))
+        {
+            return;
+        }
+
+        var timer = Stopwatch.StartNew();
+        if (!projection.TryApply(result))
+        {
+            return;
+        }
+
+        PublishGallery(projection, result.Order, result.Request.Sort);
+        UpdateGalleryStatus();
+        LogGalleryRequest(kind, result.Order.Length, started, result.Elapsed, timer.Elapsed, result.IndexElapsed,
+            result.OrderElapsed);
+    }
+
+    /// <summary>
+    ///     The build of the order index of the projection's listing: started by the first request that sorts the
+    ///     listing, then shared by every later one, once per listing and display language.
+    /// </summary>
+    /// <param name="projection">The gallery's projection.</param>
+    /// <param name="language">The display language whose Type captions the index ranks.</param>
+    /// <returns>The build.</returns>
+    private Task<AssetGalleryOrderIndex> GalleryOrderIndex(AssetGalleryProjection projection,
+        DisplayLanguage language)
+    {
+        var listing = projection.Items;
+        if (_galleryOrderIndex is { } current && ReferenceEquals(_galleryOrderListing, listing))
+        {
+            return current;
+        }
+
+        ReleaseGalleryOrderIndex();
+        var catalog = language.Catalog;
+        var typeTexts = new Dictionary<AssetNodeKind, string>();
+        foreach (var kind in Enum.GetValues<AssetNodeKind>())
+        {
+            typeTexts[kind] = catalog.GetString(AssetKindLabels.CaptionKey(kind));
+        }
+
+        // A thread of its own, not the pool's: a request blocks a pool thread while it waits for the build, and the
+        // thumbnail decoders keep the pool busy, so a build queued on the pool could wait for a thread behind them.
+        // No token: the build is short (about half a second for half a million rows), so a build whose listing was
+        // replaced runs to its end on its own thread and its result is dropped; a request still gives up at once
+        // through its own token (WaitForIndex).
+        var build = Task.Factory.StartNew(
+            () => AssetGalleryOrderIndex.ForNodes(listing, typeTexts, CancellationToken.None), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        // A failed build that no request waits for (its listing was left) is observed and logged here, so it never
+        // reaches the unobserved-task handler; a waiting request still receives the failure through WaitAsync.
+        _ = build.ContinueWith(static failed => Logger.Instance.Warn("[AssetBrowser] Gallery order index failed: {0}",
+                failed.Exception?.GetBaseException().Message ?? string.Empty), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        _galleryOrderIndex = build;
+        _galleryOrderListing = listing;
+        return build;
+    }
+
+    /// <summary>
+    ///     How a request waits for the index: on its own thread, giving up when the request's own token is cancelled
+    ///     (a superseded request frees its thread at once), with the build's own failure when the build failed.
+    /// </summary>
+    /// <param name="build">The listing's index build.</param>
+    /// <returns>The wait a request calls with its token.</returns>
+    private static Func<CancellationToken, AssetGalleryOrderIndex> WaitForIndex(Task<AssetGalleryOrderIndex> build) =>
+        token => build.WaitAsync(token).GetAwaiter().GetResult();
+
+    /// <summary>Releases the order index of a listing the projection no longer holds.</summary>
+    /// <param name="projection">The gallery's projection.</param>
+    private void DropStaleGalleryOrderIndex(AssetGalleryProjection projection)
+    {
+        if (_galleryOrderListing is not null && !ReferenceEquals(_galleryOrderListing, projection.Items))
+        {
+            ReleaseGalleryOrderIndex();
+        }
+    }
+
+    /// <summary>
+    ///     Forgets the current listing's order index and its listing, before any new one replaces them
+    ///     (GalleryOrderIndex calls this first). Nothing is cancelled: a build still running ends by itself on its own
+    ///     thread and is collected with its result; a request that still waits on it gives up through its own token,
+    ///     and a request that receives it is stale and is refused (TryApply), or superseded and dropped by the job.
+    /// </summary>
+    private void ReleaseGalleryOrderIndex()
+    {
+        _galleryOrderIndex = null;
+        _galleryOrderListing = null;
+    }
+
+    /// <summary>
+    ///     The made tiles' published picture sizes and durations, read on the UI thread for a sort that reads them;
+    ///     every row without a made tile has neither.
+    /// </summary>
+    /// <param name="sort">The sort in effect.</param>
+    /// <returns>The values by node, or null for a sort that reads none.</returns>
+    private Dictionary<AssetNode, AssetGalleryLoadedValues>? LoadedGalleryValues(AssetGallerySort sort)
+    {
+        if (!AssetGalleryRequest.ReadsLoadedValues(sort))
+        {
+            return null;
+        }
+
+        var loaded = new Dictionary<AssetNode, AssetGalleryLoadedValues>(_galleryTiles.Count,
+            ReferenceEqualityComparer.Instance);
+        foreach (var (node, tile) in _galleryTiles)
+        {
+            var values = tile.RowValues;
+            loaded.Add(node, new AssetGalleryLoadedValues(values.Image, values.Duration));
+        }
+
+        return loaded;
+    }
+
+    /// <summary>
+    ///     The look's timing of one finished search or sort: the rows published, the UI thread's time to make the
+    ///     request, the time off it, and the UI thread's time to commit and publish. A request served on the UI thread
+    ///     reads 0.0 for the first two, and its whole time is the last. A second sentence splits the time off the UI
+    ///     thread: the order index (waiting for it or building it: keys and ranks) and the ordering of this request's
+    ///     rows; both read 0.0 for a request served on the UI thread and for one without a sort.
+    /// </summary>
+    /// <param name="kind">"search" when the request searched again, else "sort".</param>
+    /// <param name="rows">The rows published.</param>
+    /// <param name="started">The UI thread's time to make the request.</param>
+    /// <param name="off">The time the work took off the UI thread.</param>
+    /// <param name="publish">The UI thread's time to commit and publish.</param>
+    /// <param name="index">Of the time off the UI thread, the order index's.</param>
+    /// <param name="order">Of the time off the UI thread, the ordering's.</param>
+    private static void LogGalleryRequest(string kind, int rows, TimeSpan started, TimeSpan off, TimeSpan publish,
+        TimeSpan index, TimeSpan order)
+    {
+        Logger.Instance.Debug(
+            "[AssetBrowser] Gallery order made ({0}): {1:N0} row(s); {2:F1} ms to start, "
+            + "{3:F1} ms off the UI thread, {4:F1} ms to publish. Off the UI thread: {5:F1} ms index, {6:F1} ms order.",
+            kind, rows, started.TotalMilliseconds, off.TotalMilliseconds, publish.TotalMilliseconds,
+            index.TotalMilliseconds, order.TotalMilliseconds);
     }
 
     /// <summary>The visible nodes in the Details sort's order, from made tiles' values or a new tile's.</summary>
@@ -263,9 +573,110 @@ public sealed partial class AssetBrowserTab
     /// <param name="args">The native query change.</param>
     private void GallerySearchChanged(object? sender, EventArgs args)
     {
-        if (CurrentAssetSelection is null || _galleryProjection?.TrySetQuery(AssetGalleryFilter.Query) != true) return;
+        if (CurrentAssetSelection is null || _galleryProjection is null)
+        {
+            return;
+        }
+
+        // SynchronizeGallery searches for the box's text: here for a small listing, else off the UI thread.
         SynchronizeGallery();
         UpdateGalleryStatus();
+    }
+
+    /// <summary>Applies the user's Include subfolders choice and remembers it; focus stays on the box.</summary>
+    /// <param name="sender">The Include subfolders check box.</param>
+    /// <param name="args">The native activation.</param>
+    private void GalleryRecursive_Click(object sender, RoutedEventArgs args)
+    {
+        if (_disposed || sender is not CheckBox box)
+        {
+            return;
+        }
+
+        _recursionRevision++;
+        SetGalleryRecursive(box.IsChecked == true);
+        _recursionWrites?.Queue(_galleryRecursive);
+    }
+
+    /// <summary>
+    ///     Lists the current folder scope again with or without its subfolders and shows or hides the Folder column.
+    ///     The tree selection and the preview are untouched, the focus is kept while it is still listed, and a
+    ///     plugin's actor scope keeps its actors until a folder is shown again. The listing is logged as a scope
+    ///     change's is.
+    /// </summary>
+    /// <param name="recursive">Whether a folder lists its subfolders' files after its own.</param>
+    private void SetGalleryRecursive(bool recursive)
+    {
+        GalleryRecursiveCheck.IsChecked = recursive;
+        if (_galleryRecursive == recursive)
+        {
+            return;
+        }
+
+        _galleryRecursive = recursive;
+        if (CurrentAssetSelection is null || _galleryProjection is not { } projection)
+        {
+            return;
+        }
+
+        var timer = Stopwatch.StartNew();
+        ShowGalleryColumns();
+        var changed = projection.TrySetRecursive(recursive);
+        if (changed)
+        {
+            ReleaseGalleryTiles();
+            RefreshKindCounts();
+        }
+
+        SynchronizeGallery();
+        UpdateGalleryStatus();
+        if (changed && projection.Folder is { } folder)
+        {
+            LogGalleryListing(folder.Name, timer.Elapsed);
+        }
+    }
+
+    /// <summary>
+    ///     Restores the stored Include subfolders choice off the UI thread. A click made since the settings
+    ///     initialization began (<paramref name="revision" />) wins: its write is already queued and the stored value
+    ///     is not applied. A read failure propagates to the caller, which reports it as a view-setting failure.
+    /// </summary>
+    /// <param name="store">The workflow store the gallery's view mode is persisted in.</param>
+    /// <param name="revision">The click count when the settings initialization began.</param>
+    /// <returns>Completion of the read and of applying it.</returns>
+    private async Task RestoreRecursionAsync(WorkflowSettingsStore store, long revision)
+    {
+        var saved = await Task.Run(() => AssetGalleryRecursion.Parse(store.Load()));
+        _recursionWrites?.SetStored(saved);
+        if (_disposed || revision != _recursionRevision)
+        {
+            return;
+        }
+
+        SetGalleryRecursive(saved);
+    }
+
+    /// <summary>Writes one Include subfolders choice off the UI thread; LatestValueWriter orders and reports.</summary>
+    /// <param name="store">The workflow store.</param>
+    /// <param name="recursive">The choice captured when the write was queued.</param>
+    /// <returns>Completion of the write: the store's Set result, which LatestValueWriter does not read.</returns>
+    private static Task<bool> WriteRecursionAsync(WorkflowSettingsStore store, bool recursive)
+    {
+        var setting = AssetGalleryRecursion.ToSetting(recursive);
+        return Task.Run(() => store.Set(setting.Key, setting.Value));
+    }
+
+    /// <summary>Reports a failed write of the choice: in the status line, or to the log after disposal.</summary>
+    /// <param name="failure">The write's failure.</param>
+    private void RecursionWriteFailed(Exception failure)
+    {
+        if (_disposed)
+        {
+            Logger.Instance.Warn("[AssetBrowser] Gallery subfolder setting failed: {0}", failure.Message);
+            return;
+        }
+
+        GallerySettingsFailed(this, failure);
     }
 
     /// <summary>
@@ -427,12 +838,12 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed || _galleryLanguage is null) return;
         foreach (var tile in _galleryTiles.Values) tile.Refresh(_galleryLanguage.Catalog);
-        // The Type column sorts by its caption, which the language just changed.
-        if (_galleryTable?.Sort.Column == AssetGalleryColumn.Type)
-        {
-            SynchronizeGallery();
-        }
-
+        // The Type column sorts by its caption, which the language just changed; the order index holds the captions.
+        // Releasing it cancels its build, which a running request may wait on, so a new request always follows: it
+        // supersedes the dropped one and keeps the box's search and the sort applied.
+        ReleaseGalleryOrderIndex();
+        _galleryPublishedState = null;
+        SynchronizeGallery();
         UpdateGalleryStatus();
     }
 
@@ -498,8 +909,12 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Displays the shown, total and type-filtered direct-child counts, or a plugin's actor counts; preview messages
-    ///     live in the preview pane.
+    ///     Displays the shown, total and type-filtered counts of the listing (the folder's files, with its subfolders'
+    ///     while they are included), or a plugin's actor counts; preview messages live in the preview pane. The shown
+    ///     count is what the LIST shows (the published order), so the count and the list never disagree while a
+    ///     request runs off the UI thread: during the empty wait after a scope change it reads 0 of the listing.
+    ///     The text is a polite live region (the markup's LiveSetting): a change is announced once, when the text
+    ///     changes, which for a large listing is when a request's order is published, never per keystroke.
     /// </summary>
     private void UpdateGalleryStatus()
     {
@@ -508,12 +923,21 @@ public sealed partial class AssetBrowserTab
         if (_galleryProjection is { } projection)
         {
             var format = projection.Actors is null ? "AssetGallery_Counts" : "AssetGallery_ActorCounts";
-            status = _galleryLanguage.Format(format, projection.VisibleItems.Count, projection.Items.Count,
-                projection.OtherCount);
+            status = _galleryLanguage.Format(format, _gallery.Count, projection.Items.Count, projection.OtherCount);
         }
 
         if (_gallerySettingsFailed) status += " " + _galleryLanguage.GetString("AssetGallery_SettingsFailed");
-        AssetGalleryStatusText.Text = status.Trim();
+        var text = status.Trim();
+        if (string.Equals(AssetGalleryStatusText.Text, text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        AssetGalleryStatusText.Text = text;
+        // A TextBlock's text change raises no live region event by itself.
+        var peer = FrameworkElementAutomationPeer.FromElement(AssetGalleryStatusText) ??
+                   FrameworkElementAutomationPeer.CreatePeerForElement(AssetGalleryStatusText);
+        peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     /// <summary>Detaches every made tile, including filtered rows, without modifying source check values.</summary>
@@ -523,6 +947,7 @@ public sealed partial class AssetBrowserTab
         try
         {
             _gallery.Publish([]);
+            _galleryPublishedState = null;
             foreach (var tile in _galleryTiles.Values) tile.Dispose();
             _galleryTiles.Clear();
         }
@@ -562,9 +987,13 @@ public sealed partial class AssetBrowserTab
     /// <summary>Clears source references only after the existing source's thumbnail decoder has drained.</summary>
     private void ClearGallerySource()
     {
+        // A request still running for this source never publishes, and its listing's index is dropped.
+        _galleryRequests.Cancel();
+        ReleaseGalleryOrderIndex();
         ReleaseGalleryTiles();
         _galleryProjection?.Dispose();
         _galleryProjection = null;
+        UpdateRecursiveBox();
     }
 
     /// <summary>Drains preference initialization and writes before releasing native presentation subscriptions.</summary>
@@ -586,9 +1015,18 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;
+        // Closing the tab cancels a search or sort still running; its result is never published.
+        _galleryRequests.Dispose();
+        ReleaseGalleryOrderIndex();
         try
         {
             await _galleryInitialization;
+            // After the initialization, which can queue the write of a click made while it read. It never faults.
+            if (_recursionWrites is { } writes)
+            {
+                await writes.Tail;
+            }
+
             await AssetGalleryFilter.DisposeAsync();
         }
         finally

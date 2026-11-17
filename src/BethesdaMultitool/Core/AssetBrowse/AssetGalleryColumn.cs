@@ -10,6 +10,9 @@ internal enum AssetGalleryColumn
     /// <summary>The file name, with the export check and the realized thumbnail beside it.</summary>
     Name,
 
+    /// <summary>The source-relative path of the folder holding the file; shown while subfolders are included.</summary>
+    Folder,
+
     /// <summary>The last write time a loose source states; an archive entry has none.</summary>
     Modified,
 

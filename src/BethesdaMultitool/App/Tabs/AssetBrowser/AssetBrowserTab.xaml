@@ -152,7 +152,7 @@
                   <browsing:BrowserFilterToolbar.Filters>
                     <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
                       <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.
-                            The kinds are the whole source's, the counts the open folder's (AssetKindCensus.Scoped).  -->
+                            The kinds are the whole source's, the counts the listing's (AssetKindCensus.Scoped).  -->
                       <browsing:BrowserTypeFilterControl x:Name="AssetTypeFilters" />
                       <TextBlock x:Name="AssetTypeScopeText" TextWrapping="Wrap"
                           Style="{StaticResource CaptionTextBlockStyle}"
@@ -190,6 +190,15 @@
                               AutomationProperties.AutomationId="Assets.Details.Sort.Name">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Name" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="folder" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortFolder"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Folder">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Folder" FontWeight="SemiBold" />
                           <FontIcon FontSize="10" Visibility="Collapsed" />
                         </StackPanel>
                       </Button>
@@ -279,13 +288,19 @@
                                     Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
                                     Loaded="DetailsCheck_Loaded" Click="DetailsCheck_Click"
                                     AutomationProperties.AutomationId="Assets.Details.Check"
-                                    AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}" />
+                                    AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
+                                    AutomationProperties.HelpText="{x:Bind PresentationMetadata, Mode=OneWay}" />
                           <FontIcon Grid.Column="1" FontSize="14" Glyph="{x:Bind PlaceholderGlyph, Mode=OneWay}"
                                     Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                           <Image Grid.Column="1" Width="20" Height="20" Stretch="Uniform"
                                  Source="{x:Bind Thumbnail, Mode=OneWay}" />
                         </Grid>
+                        <TextBlock Tag="folder" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind FolderText, Mode=OneWay}"
+                                   ToolTipService.ToolTip="{x:Bind FolderText, Mode=OneWay}" />
                         <TextBlock Tag="modified" VerticalAlignment="Center" Margin="0,0,8,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind ModifiedText, Mode=OneWay}" />
@@ -312,13 +327,27 @@
                     </DataTemplate>
                   </browsing:ThumbnailGallery.ListItemTemplate>
                 </browsing:ThumbnailGallery>
-                <TextBlock
-                  x:Name="AssetGalleryStatusText"
-                  AutomationProperties.AutomationId="Assets.Images.Status"
-                  Grid.Row="2"
-                  Margin="0,4,0,0"
-                  Style="{StaticResource TabSubtitleStyle}"
-                  Text="" />
+                <!--  The count and, beside it, Include subfolders: a folder lists its subfolders' files after its own
+                      (on by default, remembered with the view mode; AssetGalleryProjection.Recursive). The box shows
+                      only for a scope with a subfolder (AssetGalleryRecursion.AppliesTo, UpdateRecursiveBox).  -->
+                <Grid Grid.Row="2" Margin="0,4,0,0" ColumnSpacing="12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock
+                    x:Name="AssetGalleryStatusText"
+                    AutomationProperties.AutomationId="Assets.Images.Status"
+                    AutomationProperties.LiveSetting="Polite"
+                    VerticalAlignment="Center"
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TabSubtitleStyle}"
+                    Text="" />
+                  <CheckBox x:Name="GalleryRecursiveCheck" Grid.Column="1" IsChecked="True" MinWidth="0"
+                            VerticalAlignment="Center" Visibility="Collapsed" Click="GalleryRecursive_Click"
+                            live:RuntimeLocalization.Uid="AssetGallery_Recursive"
+                            AutomationProperties.AutomationId="Assets.Images.Recursive" />
+                </Grid>
               </Grid>
             </Border>
 
