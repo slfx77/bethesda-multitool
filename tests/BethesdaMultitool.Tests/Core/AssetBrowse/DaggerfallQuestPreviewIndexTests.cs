@@ -13,7 +13,50 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Pre-allocation accounting and concrete-mount observation, independent of retail files.</summary>
 public sealed class DaggerfallQuestPreviewIndexTests
 {
+    private static readonly string[] ReadsUntilIndexRetirement = ["A.QBN", "A.QRC", "COUNT.DAT"];
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    ///     Retirement requested inside the shared index build's first read (COUNT.DAT, the earliest read of the build
+    ///     this opaque fixture can observe) stops the build before its next read (FACTION.TXT): the read requests
+    ///     disposal and returns at once, without yielding to the thread pool. ⛔ Rival: a build that tests only its
+    ///     component token, a linked source the retirement's CancelAsync cancels from a callback the pool runs later;
+    ///     against it this test fails on every schedule: before the callback runs FACTION.TXT is read, and after it
+    ///     the build throws the component token, which no owner maps, so the operation faults with a plain
+    ///     OperationCanceledException. Control: the two quest halves and COUNT.DAT read once each and nothing else, the
+    ///     operation ends canceled by the retirement (not the opening, not the selection) and the source retires.
+    /// </summary>
+    [Fact]
+    public async Task RetirementDuringIndexRead_StopsBeforeTheNextIndexRead()
+    {
+        // The fixture's session disposes it as well; this fake's Dispose only counts.
+        using var filesystem = new PreviewFilesystem();
+        await using var fixture = await PreviewFixture.CreateAsync(filesystem);
+        var opening = fixture.Browser.Current!.CancellationToken;
+        Task? retirement = null;
+        filesystem.OnRead = path =>
+        {
+            if (path == "COUNT.DAT")
+            {
+                retirement ??= fixture.Previews.DisposeAsync().AsTask();
+            }
+        };
+        var operation = fixture.Previews.PrepareAsync(fixture.Node("A.QRC"), Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await DaggerfallQuestPreviewSourceTests.Wait(operation));
+        var canceled = await Assert.ThrowsAsync<TaskCanceledException>(async () => await operation);
+        Assert.True(operation.IsCanceled);
+        Assert.True(canceled.CancellationToken.IsCancellationRequested);
+        Assert.False(opening.IsCancellationRequested);
+        Assert.NotEqual(opening, canceled.CancellationToken);
+        Assert.NotEqual(Token, canceled.CancellationToken);
+        Assert.NotNull(retirement);
+        await DaggerfallQuestPreviewSourceTests.Wait(retirement);
+        Assert.True(fixture.Previews.IsRetired);
+        Assert.Equal(ReadsUntilIndexRetirement, filesystem.Reads.Keys.Order(StringComparer.Ordinal));
+        Assert.All(filesystem.Reads.Values, count => Assert.Equal(1, count));
+    }
 
     [Fact]
     public void Text_RowAndReferencedByteBoundaries_ChargeRepeatedOffsets()

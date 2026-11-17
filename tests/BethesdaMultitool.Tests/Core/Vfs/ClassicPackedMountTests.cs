@@ -114,13 +114,13 @@ public sealed class ClassicPackedMountTests : IDisposable
         File.WriteAllBytes(Path.Combine(arena2, "PACKED.DAT"), [0x56, 0x49, 0x44]);
         var profile = ClassicGameLocator.DetectFromDirectory(root);
         Assert.Equal(BethesdaGame.Daggerfall, profile?.Game);
-        var token = TestContext.Current.CancellationToken;
+        var stop = new DaggerfallQuestPreviewIndex.ReadStop(TestContext.Current.CancellationToken);
         using var fs = GameFileSystem.OpenGameRoot(profile!, root);
 
         var result = DaggerfallQuestPreviewIndex.BuildIndex(fs, DaggerfallQbnBuild.Release107, string.Empty,
             new Lazy<DaggerfallQuestPreviewIndex.CatalogObservation>(
-                () => DaggerfallQuestPreviewIndex.Observe(fs, "MAPS.BSA", token)),
-            token);
+                () => DaggerfallQuestPreviewIndex.Observe(fs, "MAPS.BSA", stop)),
+            stop);
 
         Assert.Equal(4, fs.Layers.Count);
         var note = Assert.Single(result.References.Notes,
