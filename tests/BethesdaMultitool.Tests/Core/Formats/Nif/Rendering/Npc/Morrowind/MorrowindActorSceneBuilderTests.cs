@@ -18,6 +18,8 @@ public sealed class MorrowindActorSceneBuilderTests
     private const string XSkeletonPath = @"meshes\xbase_anim.nif";
     private const string RigidModel = @"meshes\a\rigid.nif";
     private const string RootShapeModel = @"meshes\a\rootshape.nif";
+    private const string TurnedUnderRootModel = @"meshes\a\turnedunderroot.nif";
+    private const string TurnedRootShapeModel = @"meshes\a\turnedrootshape.nif";
     private const string SkinnedModel = @"meshes\b\skins.nif";
 
     private static readonly ushort[] ReversedTriangle = [0, 2, 1];
@@ -96,13 +98,16 @@ public sealed class MorrowindActorSceneBuilderTests
     }
 
     /// <summary>
-    ///     A R1.3: a part whose root is not a node keeps its own transform: on the right it hangs as stored under the
-    ///     slot node's parent, (1, 0, 0) + (0, 2, 0) + (-5, 0, 10) = (-4, 2, 10); on the left it is a child of the
-    ///     mirror node: (1, 2, 0) -> (-1, 2, 0) -> turn (-2, -1, 0) -> + (1, 0, 0) -> + (5, 0, 10) = (4, -1, 10). Near
-    ///     miss: the node-root rule (its transform replaced) on the right, (-6, 1, 10).
+    ///     MW-ACTORS-PLACE (read: the model loader wraps a shape root in a new identity node, 0x4ed6c0, and the attach
+    ///     writes the slot's N on that wrapper, 0x474160..0x474205): a part whose root is the shape S = (0, 2, 0) hangs
+    ///     in the slot with S below N, rows S x N x P, on both sides. Right: (1, 0, 0) + (0, 2, 0) = (1, 2, 0) -> turn
+    ///     (-2, 1, 0) -> + (-1, 0, 0) -> + (-5, 0, 10) = (-8, 1, 10). Left, S x D x N x P: (1, 2, 0) -> (-1, 2, 0) ->
+    ///     turn (-2, -1, 0) -> + (1, 0, 0) -> + (5, 0, 10) = (4, -1, 10). Near misses on the right: the code before
+    ///     MW-ACTORS-PLACE, N dropped (S x P) (-4, 2, 10); S replaced by N (N x P) (-6, 1, 10); the wrong order
+    ///     (N x S x P) (-6, 3, 10).
     /// </summary>
     [Fact]
-    public void ARootShapeKeepsItsOwnTransform()
+    public void ARootShapeHangsInItsSlotWithItsOwnTransformBelow()
     {
         using var folder = Folder();
         folder.Write(RootShapeModel, MorrowindNif4002Fixture.RootShapePart());
@@ -115,9 +120,113 @@ public sealed class MorrowindActorSceneBuilderTests
 
         var scene = Assert.IsType<GlbScene>(build.Scene);
         var right = Corner(scene.MeshParts[0]);
-        AssertClose(new Vector3(-4, 2, 10), right);
+        AssertClose(new Vector3(-8, 1, 10), right);
+        Assert.NotEqual(new Vector3(-4, 2, 10), Round(right));
         Assert.NotEqual(new Vector3(-6, 1, 10), Round(right));
+        Assert.NotEqual(new Vector3(-6, 3, 10), Round(right));
         AssertClose(new Vector3(4, -1, 10), Corner(scene.MeshParts[1]));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-PLACE, a node root on the right (read: the per-use loader resets the root to scale 1, identity
+    ///     and zero, 0x4efb18..0x4efb50, before the attach writes N): the root "Root" (0, 0, 3), a quarter turn about
+    ///     Z and scale 3 (not the slot node's 2, so the two scale faults differ) is dropped whole; the shape's own
+    ///     quarter turn about Y and (3, 2, 0) stays below N, rows S x N x P. (1, 0, 0) -> turn Y (0, 0, -1) -> +
+    ///     (3, 2, 0) = (3, 2, -1) -> turn Z (-2, 3, -1) -> + (-1, 0, 0) -> + (-5, 0, 10) = (-8, 3, 9), the same point
+    ///     as the shape-root cell. Near misses: the code before MW-ACTORS-PLACE, the root's scale 3 kept (-12, 9, 7);
+    ///     the slot node's scale 2 kept (-10, 6, 8); the root composed (S x Root x N x P) (-15, -6, 10); the shape's
+    ///     own turn lost (-8, 4, 10); the wrong order (N x S x P) (-2, 3, 11).
+    /// </summary>
+    [Fact]
+    public void ANodeRootOnTheRightIsDroppedWithItsScale()
+    {
+        using var folder = Folder();
+        folder.Write(TurnedUnderRootModel, MorrowindNif4002Fixture.TurnedShapeUnderRootPart(3f));
+        using var archives = folder.Open();
+
+        var build = MorrowindActorSceneBuilder.Build(Plan(Part(MorrowindPartSlot.RightForearm, TurnedUnderRootModel)),
+            archives);
+
+        var corner = Corner(Assert.Single(Assert.IsType<GlbScene>(build.Scene).MeshParts));
+        AssertClose(new Vector3(-8, 3, 9), corner);
+        Assert.NotEqual(new Vector3(-12, 9, 7), Round(corner));
+        Assert.NotEqual(new Vector3(-10, 6, 8), Round(corner));
+        Assert.NotEqual(new Vector3(-15, -6, 10), Round(corner));
+        Assert.NotEqual(new Vector3(-8, 4, 10), Round(corner));
+        Assert.NotEqual(new Vector3(-2, 3, 11), Round(corner));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-PLACE, a node root on the left (read, A R1.4 to R1.6 and the re-read): the root (0, 0, 3), a
+    ///     quarter turn about Z, scale 1 (the left root's scale is an open read, so this cell does not pin it) is
+    ///     dropped; the mirror sits between the shape's own transform and N, rows S x D x N x P. (3, 2, -1) -> (-3, 2,
+    ///     -1) -> turn Z (-2, -3, -1) -> + (1, 0, 0) -> + (5, 0, 10) = (4, -3, 9). Unchanged by MW-ACTORS-PLACE. Near
+    ///     misses: no mirror (4, 3, 9); the mirror before the shape's transform (D x S x N x P) (4, 3, 11); the root
+    ///     composed (S x Root x D x N x P) (3, 2, 12).
+    /// </summary>
+    [Fact]
+    public void ANodeRootOnTheLeftIsMirroredBetweenTheShapeAndTheSlot()
+    {
+        using var folder = Folder();
+        folder.Write(TurnedUnderRootModel, MorrowindNif4002Fixture.TurnedShapeUnderRootPart(1f));
+        using var archives = folder.Open();
+
+        var build = MorrowindActorSceneBuilder.Build(Plan(Part(MorrowindPartSlot.LeftForearm, TurnedUnderRootModel)),
+            archives);
+
+        var corner = Corner(Assert.Single(Assert.IsType<GlbScene>(build.Scene).MeshParts));
+        AssertClose(new Vector3(4, -3, 9), corner);
+        Assert.NotEqual(new Vector3(4, 3, 9), Round(corner));
+        Assert.NotEqual(new Vector3(4, 3, 11), Round(corner));
+        Assert.NotEqual(new Vector3(3, 2, 12), Round(corner));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-PLACE, a shape root with a ROTATION of its own on the right (read, the loader's wrapper): S, a
+    ///     quarter turn about Y and (3, 2, 0), does not commute with N's quarter turn about Z, so S x N and N x S
+    ///     differ. Rows S x N x P: (3, 2, -1) -> turn Z (-2, 3, -1) -> + (-1, 0, 0) -> + (-5, 0, 10) = (-8, 3, 9).
+    ///     Near misses: the code before MW-ACTORS-PLACE, N dropped (S x P) (-2, 2, 9); S replaced by N (-6, 1, 10);
+    ///     the wrong order (N x S x P) (-2, 3, 11); the shape's own turn lost, its translation kept (-8, 4, 10).
+    /// </summary>
+    [Fact]
+    public void ATurnedRootShapeOnTheRightComposesBelowTheSlot()
+    {
+        using var folder = Folder();
+        folder.Write(TurnedRootShapeModel, MorrowindNif4002Fixture.TurnedRootShapePart());
+        using var archives = folder.Open();
+
+        var build = MorrowindActorSceneBuilder.Build(Plan(Part(MorrowindPartSlot.RightForearm, TurnedRootShapeModel)),
+            archives);
+
+        var corner = Corner(Assert.Single(Assert.IsType<GlbScene>(build.Scene).MeshParts));
+        AssertClose(new Vector3(-8, 3, 9), corner);
+        Assert.NotEqual(new Vector3(-2, 2, 9), Round(corner));
+        Assert.NotEqual(new Vector3(-6, 1, 10), Round(corner));
+        Assert.NotEqual(new Vector3(-2, 3, 11), Round(corner));
+        Assert.NotEqual(new Vector3(-8, 4, 10), Round(corner));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-PLACE, a shape root with a rotation of its own on the left (read, the re-read's Q4: the mirror
+    ///     node is built from the wrapper): rows S x D x N x P, (3, 2, -1) -> (-3, 2, -1) -> turn Z (-2, -3, -1) -> +
+    ///     (1, 0, 0) -> + (5, 0, 10) = (4, -3, 9). Unchanged by MW-ACTORS-PLACE. Near misses: the mirror before the
+    ///     shape's transform (D x S x N x P) (4, 3, 11); S replaced (D x N x P) (6, -1, 10); no mirror (4, 3, 9).
+    /// </summary>
+    [Fact]
+    public void ATurnedRootShapeOnTheLeftIsMirroredBetweenTheShapeAndTheSlot()
+    {
+        using var folder = Folder();
+        folder.Write(TurnedRootShapeModel, MorrowindNif4002Fixture.TurnedRootShapePart());
+        using var archives = folder.Open();
+
+        var build = MorrowindActorSceneBuilder.Build(Plan(Part(MorrowindPartSlot.LeftForearm, TurnedRootShapeModel)),
+            archives);
+
+        var corner = Corner(Assert.Single(Assert.IsType<GlbScene>(build.Scene).MeshParts));
+        AssertClose(new Vector3(4, -3, 9), corner);
+        Assert.NotEqual(new Vector3(4, 3, 11), Round(corner));
+        Assert.NotEqual(new Vector3(6, -1, 10), Round(corner));
+        Assert.NotEqual(new Vector3(4, 3, 9), Round(corner));
     }
 
     /// <summary>

@@ -26,6 +26,17 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.Morrowind;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class MorrowindActorSceneRetailTests
 {
+    /// <summary>A part's vertex center on its thigh: the re-read's 2.10 and 2.11, with a margin.</summary>
+    private const float OnThighDistance = 3f;
+
+    /// <summary>The foot of the center on the thigh segment: the re-read's 48%, the hip joint (0%) excluded.</summary>
+    private const float MinimumAlongThigh = 0.25f;
+
+    private const float MaximumAlongThigh = 0.75f;
+
+    /// <summary>The right center mirrored across x = 0 against the left: the re-read's 3.37, with a margin.</summary>
+    private const float MirrorTolerance = 5f;
+
     /// <summary>
     ///     Near miss: a regression in any placement, selection or skeleton rule over the whole master (one refusal or
     ///     one counted skip of these kinds fails it, naming the first twenty).
@@ -159,6 +170,73 @@ public sealed class MorrowindActorSceneRetailTests
         Assert.EndsWith("base_animkna.nif", plan.SkeletonPath, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(scene.MeshParts, part => part.Skin is not null &&
                                                  part.Name.StartsWith("Tri Tail", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-PLACE on braynas hlervu (FormID 0x000017A2, a Dark Elf man, race scale 1): his pants' upper leg
+    ///     piece, C_M_Pants_UL_common01.nif, is a shape-rooted part on "Right Upper Leg" and "Left Upper Leg". By the
+    ///     re-read's arithmetic (MW-ACTORS-LEFT reread/scripts/rr_place.out, on base_anim.nif) each piece's vertex
+    ///     center lies on its thigh (thigh joint to calf joint): right 2.10 from the segment at 48% of its length,
+    ///     left 2.11 at 48%; the right center mirrored across x = 0 lies 3.37 from the left one (the stored pose is
+    ///     not symmetric). Bounds: within 3.0 of the segment, between 25% and 75% along it, and the mirror within
+    ///     5.0. Near miss, the code before MW-ACTORS-PLACE: the right piece at the hip joint, lying sideways, 2.26
+    ///     from the segment but at 2% of its length, and 14.12 from the mirrored left one (the distance alone would
+    ///     not catch it; the position along the thigh and the mirror do). The left piece is the same in both. The
+    ///     readers' numbers are on base_anim.nif, but the builder loads meshes\xbase_anim.nif first: the thigh bounds
+    ///     measure against the skeleton the part hangs on, while the mirror bound assumes xbase_anim's stored pose is
+    ///     as symmetric as base_anim's, which only the build's run settles.
+    /// </summary>
+    [Fact]
+    public async Task BraynasHlervusUpperLegPiecesLieOnTheirThighsAsMirrorImages()
+    {
+        var (records, discovery) = await MasterAsync();
+        using var archives = Open(discovery);
+        var formId = Resolve(records, "braynas hlervu");
+        Assert.Equal(0x000017A2u, formId);
+        var plan = MorrowindActorComposer.Compose(records, formId);
+
+        var scene = Assert.IsType<GlbScene>(MorrowindActorSceneBuilder.Build(plan, archives).Scene);
+
+        var right = VertexCenter(Assert.Single(scene.MeshParts,
+            part => string.Equals(part.FollowBoneName, "Right Upper Leg", StringComparison.Ordinal)));
+        var left = VertexCenter(Assert.Single(scene.MeshParts,
+            part => string.Equals(part.FollowBoneName, "Left Upper Leg", StringComparison.Ordinal)));
+        var (rightDistance, rightAlong) =
+            ToSegment(right, Joint(scene, "Bip01 R Thigh"), Joint(scene, "Bip01 R Calf"));
+        var (leftDistance, leftAlong) =
+            ToSegment(left, Joint(scene, "Bip01 L Thigh"), Joint(scene, "Bip01 L Calf"));
+        Assert.InRange(rightDistance, 0f, OnThighDistance);
+        Assert.InRange(rightAlong, MinimumAlongThigh, MaximumAlongThigh);
+        Assert.InRange(leftDistance, 0f, OnThighDistance);
+        Assert.InRange(leftAlong, MinimumAlongThigh, MaximumAlongThigh);
+        Assert.InRange(Vector3.Distance(new Vector3(-right.X, right.Y, right.Z), left), 0f, MirrorTolerance);
+    }
+
+    private static Vector3 VertexCenter(GlbMeshPart part)
+    {
+        var positions = part.Submesh.Positions;
+        Assert.True(positions.Length >= 3, part.Name);
+        var sum = Vector3.Zero;
+        for (var index = 0; index + 2 < positions.Length; index += 3)
+        {
+            sum += new Vector3(positions[index], positions[index + 1], positions[index + 2]);
+        }
+
+        return sum / (positions.Length / 3);
+    }
+
+    private static Vector3 Joint(GlbScene scene, string name)
+    {
+        return scene.Nodes.First(node => string.Equals(node.LookupName, name, StringComparison.OrdinalIgnoreCase))
+            .WorldTransform.Translation;
+    }
+
+    /// <summary>The distance of a point to the segment a..b, and where along it (0 at a, 1 at b) it lies.</summary>
+    private static (float Distance, float Along) ToSegment(Vector3 point, Vector3 a, Vector3 b)
+    {
+        var axis = b - a;
+        var along = Math.Clamp(Vector3.Dot(point - a, axis) / axis.LengthSquared(), 0f, 1f);
+        return (Vector3.Distance(point, a + along * axis), along);
     }
 
     private static uint Resolve(RecordCollection records, string actorId)
