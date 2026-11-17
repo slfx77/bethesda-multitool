@@ -295,3 +295,10 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   `TextEscaped`, the reader's escape of it, beside the stored `Text` (10 / 3 / 12 / 12 / 12 / 17 strings from
   2006-6-9 to 2007-4-27), and an entry carrying such a string has `StringTextEscaped`.
   Nobody has looked at the records in the app.
+- `classic text <tree|iso|chd|GR.ARC|.sdb|String.db>` (`a46740f7d`) prints a header (the member read, its keys and heap
+  strings, the keys named, and whether the names come from the pack and the boot file or from the pack only), one line
+  per other string member with its status, then one line per key in table order: the key's eight hex digits, the id
+  name when exactly one stored name gives the key, and the text with `\`, CR and LF escaped (`\\`, `\r`, `\n`; other
+  units below 0x20 as `\uXXXX`), so one text is one line. A loose `.sdb` or `String.db` prints no names (no pack to
+  search); the June 2006 table adds a line "keys in stored order". No new option: `-s all` or `-s text` prints the
+  strings of a tree or an image, any other source nothing; `-f` matches the hex digits, the name or the stored text.
