@@ -6,10 +6,13 @@ namespace BethesdaMultitool.Core.Formats.Travels;
 ///     One row of <c>monstersin.dat</c>: a name plus the row's
 ///     <see cref="TravelsMonsterTable.StatColumnCount" /> stat bytes, kept in file order.
 ///     <para>
-///         The engine's accessor reads these bytes UNSIGNED, so they are stored as
-///         <see cref="byte" />. Only the columns with a settled read site are surfaced as named
-///         properties; the rest stay in <see cref="Stats" /> rather than being given invented
-///         meanings.
+///         Stored as <see cref="byte" />, as Dawnstar's column accessor returns them (0 to 255); its attack, loot and
+///         construction code reads columns 2 to 5, 11, 14, 15 and 16 SIGNED instead. Stormhold's accessor and the
+///         same reads were located but not checked for the sign (taken to be the same). No shipped value reaches
+///         128, so both readings give the same values for the retail tables (docs/formats/reference/travels-mobile.md,
+///         "Stormhold and Dawnstar: table columns"). The record names every column
+///         (<see cref="TravelsColumnNames.Monsters" />); the properties below are the columns other code of this app
+///         reads.
 ///     </para>
 /// </summary>
 /// <param name="Id">Column 0, a 1-based id that equals the row ordinal plus one in both games.</param>
@@ -18,8 +21,10 @@ namespace BethesdaMultitool.Core.Formats.Travels;
 internal sealed record TravelsMonster(int Id, string Name, ImmutableArray<byte> Stats)
 {
     /// <summary>
-    ///     Column 1: the spawn family that decides which dungeon set the monster appears in
-    ///     (Stormhold 8 families of five plus Warden Varus alone; Dawnstar adds a tenth).
+    ///     Column 1: a grouping of the types by fives (1 for types 1 to 5 up to 8 for 36 to 40, then 9 for type 41 and,
+    ///     in Dawnstar, 10 for type 42). No code of either game reads it: a dungeon takes its monster types from a
+    ///     per-level table, not from this column (docs/formats/reference/travels-mobile.md, "Stormhold and Dawnstar:
+    ///     table columns").
     /// </summary>
     public byte Family => Stats[1];
 

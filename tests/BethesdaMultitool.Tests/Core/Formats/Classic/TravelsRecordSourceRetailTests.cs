@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Games;
@@ -252,6 +253,52 @@ public sealed class TravelsRecordSourceRetailTests
             .Select(pair => pair.Index)
             .ToList();
         Assert.Equal(new[] { 1, 10 }, differing);
+    }
+
+    /// <summary>
+    ///     The item power byte of the real tables, measured: both games read it SIGNED, so a weapon or armor item
+    ///     (types 1 to 4 <c>WeaponValue</c>, 5 to 10 <c>ArmorValue</c>) whose stored byte is above 127 would show a
+    ///     negative value. Every such record carries its key as an <see cref="int" /> in -128..127. Measured by this
+    ///     test's first run on both builds and pinned since: 51 weapon and armor items, the largest stored byte 51,
+    ///     none above 127, so no weapon or armor value shows negative. The numbers also go to the test output.
+    ///     Catches: a weapon or armor record without its per-type key, a boxed byte, a table that changes. It cannot
+    ///     tell a signed from an unsigned reading: no stored value reaches 128.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Stormhold, 51, 51)]
+    [InlineData(BethesdaGame.Dawnstar, 51, 51)]
+    public async Task TheLargestWeaponAndArmorPowerByteIsMeasured(BethesdaGame game, int items, int largestStoredByte)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+
+        var stormhold = game == BethesdaGame.Stormhold;
+        var jar = stormhold ? RealAssetPaths.Travels.StormholdJar() : RealAssetPaths.Travels.DawnstarJar();
+        var itemType = stormhold ? StormholdRecordSource.ItemRecordType : DawnstarRecordSource.ItemRecordType;
+        var records = await LoadAsync(Require(jar, stormhold ? "Stormhold JAR" : "Dawnstar JAR"), game);
+
+        var values = new List<int>();
+        foreach (var item in records.Where(r => r.RecordType == itemType))
+        {
+            var type = (int)item.Fields["TypeIndex"]!;
+            if (type is < 1 or > 10)
+            {
+                continue;
+            }
+
+            var value = Assert.IsType<int>(item.Fields[type <= 4 ? "WeaponValue" : "ArmorValue"]);
+            Assert.InRange(value, -128, 127);
+            values.Add(value);
+        }
+
+        Assert.NotEmpty(values);
+        var largest = values.Max(static value => value & 0xFF);
+        var aboveSignBit = values.Count(static value => value < 0);
+        var measured = string.Create(CultureInfo.InvariantCulture,
+            $"{game}: {values.Count} weapon and armor items, largest stored byte {largest}, {aboveSignBit} above 127");
+        TestContext.Current.TestOutputHelper?.WriteLine(measured);
+        Assert.Equal(items, values.Count);
+        Assert.Equal(largestStoredByte, largest);
+        Assert.Equal(0, aboveSignBit);
     }
 
     private static List<int> Governing(IEnumerable<GenericEsmRecord> records, string recordType)

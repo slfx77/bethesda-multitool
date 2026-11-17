@@ -1,17 +1,14 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
-/// <summary>One named value on an actor. The name may be an ordinal when the column is unnamed.</summary>
-/// <param name="Name">Column name, or an ordinal label such as <c>Stat 7</c>.</param>
+/// <summary>One value on an actor, under the name its record field gives it.</summary>
+/// <param name="Name">The column's name, or a neutral label such as <c>Key 12</c> or <c>Column12</c>.</param>
 /// <param name="Value">The value as text, formatted invariantly.</param>
-/// <param name="IsNamed">
-///     False when <see cref="Name" /> is an ordinal placeholder rather than a meaning the reader
-///     stands behind. A view should render these differently — an unnamed column is data, not a
-///     labelled attribute.
-/// </param>
+/// <param name="IsNamed">False when no code of the game reads the value; a view says so.</param>
 internal readonly record struct ClassicActorStat(string Name, string Value, bool IsNamed);
 
 /// <summary>One actor from a pre-plugin-era game.</summary>
@@ -53,22 +50,15 @@ internal sealed record ClassicActorList(string GameName, IReadOnlyList<ClassicAc
 ///         pipeline.
 ///     </para>
 ///     <para>
-///         ⚠ <b>Unnamed stat columns keep their ordinal labels.</b> The monster table has 17
-///         columns and the reader names four; the rest are carried verbatim and marked
-///         <see cref="ClassicActorStat.IsNamed" /> false. Giving them plausible names here would
-///         launder a hypothesis into the UI, where it would outlive the note explaining it — the
-///         record synthesizer makes exactly this call and this projection must not undo it.
+///         <b>The stats are every column of <see cref="TravelsColumnNames.Monsters" /> in file order</b>, under the
+///         record's field names, which the record synthesizer takes from the same table. The four columns no code of
+///         either game reads (0, 1, 12 and 13) are marked <see cref="ClassicActorStat.IsNamed" /> false, and the
+///         ailment of column 11 shows its name beside its number. A column the record lacks is left out, never shown
+///         as 0.
 ///     </para>
 /// </summary>
 internal static class TravelsActorListBuilder
 {
-    /// <summary>Record field holding the comma-separated unnamed stat columns.</summary>
-    public const string StatsField = "Stats";
-
-    /// <summary>Fields the monster reader is willing to name, in display order.</summary>
-    private static readonly string[] NamedMonsterFields =
-        ["Id", "Family", "HitPoints", "DropChance", "LootRolls"];
-
     /// <summary>
     ///     Builds the actor list from every record of <paramref name="monsterSignature" />.
     /// </summary>
@@ -104,31 +94,27 @@ internal static class TravelsActorListBuilder
     }
 
     /// <summary>
-    ///     The named columns first, then the unnamed ones as ordinals. Order is stable so a list
-    ///     view's columns do not shuffle between actors.
+    ///     Every column the record carries, in file order (so a list view's rows do not shuffle between actors), each
+    ///     marked read or not read; column 11 with the ailment's name when the record gives one.
     /// </summary>
     private static List<ClassicActorStat> ReadStats(GenericEsmRecord record)
     {
         var stats = new List<ClassicActorStat>();
-        foreach (var field in NamedMonsterFields)
+        foreach (var column in TravelsColumnNames.Monsters)
         {
-            if (record.Fields.TryGetValue(field, out var value) && value is not null)
+            if (!record.Fields.TryGetValue(column.Field, out var value) || value is null)
             {
-                stats.Add(new ClassicActorStat(field, Format(value), true));
+                continue;
             }
-        }
 
-        if (!record.Fields.TryGetValue(StatsField, out var packed) || packed is not string text ||
-            text.Length == 0)
-        {
-            return stats;
-        }
+            var text = Format(value);
+            if (column.Index == 11 && record.Fields.TryGetValue(TravelsColumnNames.AfflictionNameField, out var ailment)
+                && ailment is string name)
+            {
+                text += " (" + name + ")";
+            }
 
-        var columns = text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        for (var i = 0; i < columns.Length; i++)
-        {
-            stats.Add(new ClassicActorStat(
-                string.Create(CultureInfo.InvariantCulture, $"Stat {i}"), columns[i], false));
+            stats.Add(new ClassicActorStat(column.Field, text, column.IsRead));
         }
 
         return stats;

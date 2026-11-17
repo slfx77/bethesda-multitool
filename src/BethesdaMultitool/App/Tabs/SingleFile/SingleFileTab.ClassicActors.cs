@@ -21,10 +21,8 @@ namespace BethesdaMultitool;
 ///         conclusion and the same reasoning that keeps classic games off the worldspace pipeline.
 ///     </para>
 ///     <para>
-///         ⚠ Unnamed stat columns keep the ordinal labels the model gives them. The monster table
-///         has 17 columns and the reader names five; presenting the rest under invented names would
-///         put a hypothesis on screen, where it outlives the note explaining it. They are shown as
-///         <c>Stat N</c> so a reader can see the value without being told what it means.
+///         Each stat is shown under the name its record field gives it; a column no code of the game reads is marked
+///         so, "(not read by the game)", rather than dressed up as an attribute.
 ///     </para>
 /// </summary>
 public sealed partial class SingleFileTab
@@ -109,8 +107,8 @@ public sealed partial class SingleFileTab
 
         foreach (var stat in _classicActors.Actors[index].Stats)
         {
-            // An unnamed column is marked so, rather than being dressed up as an attribute.
-            var label = stat.IsNamed ? stat.Name : stat.Name + " (unnamed)";
+            // A column no code of the game reads is marked so, rather than being dressed up as an attribute.
+            var label = stat.IsNamed ? stat.Name : stat.Name + " (not read by the game)";
             ClassicActorStats.Items.Add(
                 string.Create(CultureInfo.InvariantCulture, $"{label}: {stat.Value}"));
         }

@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
@@ -134,7 +135,8 @@ internal static class TravelsRecordSynthesizer
     /// <param name="records">Collection the synthesized records are appended to.</param>
     /// <param name="signaturePrefix">
     ///     One letter naming the game — <c>S</c> for Stormhold, <c>D</c> for Dawnstar — prepended
-    ///     to each three-letter code above to form the four-character record signature.
+    ///     to each three-letter code above to form the four-character record signature. Any other prefix throws
+    ///     <see cref="ArgumentException" />: some column names differ by game (<see cref="TravelsColumnNames" />).
     /// </param>
     /// <param name="firstDomain">
     ///     The game's first reserved <see cref="ClassicFormIdScheme" /> domain, which takes the
@@ -162,6 +164,15 @@ internal static class TravelsRecordSynthesizer
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(signaturePrefix);
 
+        // Some column names differ between the games (TravelsColumnNames), so the game is settled first.
+        var game = signaturePrefix switch
+        {
+            StormholdRecordSource.SignaturePrefix => BethesdaGame.Stormhold,
+            DawnstarRecordSource.SignaturePrefix => BethesdaGame.Dawnstar,
+            _ => throw new ArgumentException("Only Stormhold (S) and Dawnstar (D) synthesize Travels records.",
+                nameof(signaturePrefix))
+        };
+
         var lump = OpenLump(install, lumpName);
         var built = new List<GenericEsmRecord>();
         var context = new TravelsRecordContext(signaturePrefix, firstDomain, built);
@@ -174,7 +185,7 @@ internal static class TravelsRecordSynthesizer
             : null;
 
         AddCharacterRecords(context, characters, cancellationToken);
-        AddItemRecords(context, items, cancellationToken);
+        AddItemRecords(context, game, items, cancellationToken);
 
         if (ReadTable(install, lump, SpellFile) is { } spellsin)
         {
@@ -183,7 +194,8 @@ internal static class TravelsRecordSynthesizer
 
         if (ReadTable(install, lump, MonsterFile) is { } monstersin)
         {
-            AddMonsterRecords(context, TravelsMonsterTable.Parse(monstersin.Span, MonsterFile), cancellationToken);
+            AddMonsterRecords(context, game, TravelsMonsterTable.Parse(monstersin.Span, MonsterFile),
+                cancellationToken);
         }
 
         if (ReadTable(install, lump, SpriteFile) is { } spritesin)
@@ -387,7 +399,7 @@ internal static class TravelsRecordSynthesizer
     }
 
     private static void AddItemRecords(
-        TravelsRecordContext context, TravelsItemTable? items, CancellationToken cancellationToken)
+        TravelsRecordContext context, BethesdaGame game, TravelsItemTable? items, CancellationToken cancellationToken)
     {
         if (items is null)
         {
@@ -397,15 +409,16 @@ internal static class TravelsRecordSynthesizer
         foreach (var item in items.Items)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            context.Add(BuildItemRecord(context, item));
+            context.Add(BuildItemRecord(context, game, item));
         }
     }
 
     /// <summary>
     ///     One item. Identity is the 1-based id every other table references, stored as
-    ///     <c>Id - 1</c> so the composite index is the row ordinal.
+    ///     <c>Id - 1</c> so the composite index is the row ordinal. The power byte's key follows the item's type
+    ///     NUMBER and the keys of columns D and E follow the game (<see cref="TravelsColumnNames" />).
     /// </summary>
-    private static GenericEsmRecord BuildItemRecord(TravelsRecordContext context, TravelsItem item)
+    private static GenericEsmRecord BuildItemRecord(TravelsRecordContext context, BethesdaGame game, TravelsItem item)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -413,9 +426,10 @@ internal static class TravelsRecordSynthesizer
             ["Type"] = item.TypeName,
             ["TypeIndex"] = (int)item.TypeIndex,
             ["Tier"] = (int)item.Tier,
-            ["Power"] = (int)item.Power,
-            ["Value"] = (int)item.Value,
-            ["Value35"] = (int)item.Value35,
+            [TravelsColumnNames.PowerField(item.TypeIndex)] =
+                TravelsColumnNames.PowerValue(game, item.TypeIndex, item.Power),
+            [TravelsColumnNames.BuyField(game)] = (int)item.Value,
+            [TravelsColumnNames.SellField(game)] = (int)item.Value35,
             ["Slot"] = (int)item.Slot,
             ["Equippable"] = item.Slot >= 0
         };
@@ -460,31 +474,36 @@ internal static class TravelsRecordSynthesizer
     }
 
     private static void AddMonsterRecords(
-        TravelsRecordContext context, TravelsMonsterTable monsters, CancellationToken cancellationToken)
+        TravelsRecordContext context,
+        BethesdaGame game,
+        TravelsMonsterTable monsters,
+        CancellationToken cancellationToken)
     {
         foreach (var monster in monsters.Monsters)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            context.Add(BuildMonsterRecord(context, monster));
+            context.Add(BuildMonsterRecord(context, game, monster));
         }
     }
 
     /// <summary>
-    ///     One monster. Only the four stat columns the reader is willing to name are broken out;
-    ///     the rest are carried verbatim in <c>Stats</c> rather than given invented names — their
-    ///     meaning is a hypothesis, and a wrong field name outlives a missing one.
+    ///     One monster: one field per column of <see cref="TravelsColumnNames.Monsters" /> in file order, and
+    ///     right after column 11 the ailment's name for its values 1 to 8.
     /// </summary>
-    private static GenericEsmRecord BuildMonsterRecord(TravelsRecordContext context, TravelsMonster monster)
+    private static GenericEsmRecord BuildMonsterRecord(
+        TravelsRecordContext context, BethesdaGame game, TravelsMonster monster)
     {
-        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var column in TravelsColumnNames.Monsters)
         {
-            ["Id"] = monster.Id,
-            ["Family"] = (int)monster.Family,
-            ["HitPoints"] = (int)monster.HitPoints,
-            ["DropChance"] = (int)monster.DropChance,
-            ["LootRolls"] = (int)monster.LootRolls,
-            ["Stats"] = string.Join(", ", monster.Stats.Select(stat => Ordinal(stat)))
-        };
+            fields[column.Field] = (int)monster.Stats[column.Index];
+
+            // The ailment's name follows its number, as a loot cell's item name follows the cell.
+            if (column.Index == 11 && TravelsColumnNames.AfflictionName(game, monster.Stats[11]) is { } ailment)
+            {
+                fields[TravelsColumnNames.AfflictionNameField] = ailment;
+            }
+        }
 
         return context.Create(
             MonsterCode, MonsterTableId, monster.Id - 1, "MONSTER_" + monster.Name, monster.Name, fields);
