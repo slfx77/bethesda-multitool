@@ -4,8 +4,10 @@ using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
 using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
+using BethesdaMultitool.Tests.Core.Games.Sources;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI.Shared;
@@ -158,6 +160,71 @@ public sealed class CliHelpersAnalysisInputTests : IDisposable
         var result = await SemanticTes3CommandInvoker.RecordAsync(() => action.InvokeAsync(parsed, canceled.Token));
 
         Assert.Equal(expectedExitCode, result.ExitCode);
+    }
+
+    /// <summary>
+    ///     A game's program is analyzed as its master, with one line naming the game, platform and install. The near
+    ///     miss is today's answer: the program analyzed as an unrecognized file.
+    /// </summary>
+    [Fact]
+    public async Task GamesProgramIsAnalyzedAsItsMaster()
+    {
+        var program = FakeInstall.Program(_root, "FalloutNV.exe", ExecutableFormat.Mz);
+        var master = FakeInstall.Master(_root, @"Data\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        FakeInstall.Master(_root, @"Data\DeadMoney.esm", BethesdaGame.FalloutNewVegas);
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Equal(AnalysisFileType.EsmFile, CliHelpers.ResolveAnalysisInput(program, out var resolved,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(master, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains($"Fallout: New Vegas (PC), install at {_root}", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A program no data confirms is an error that says what was looked for, never "File not found" (the file
+    ///     exists) nor an unsupported directory.
+    /// </summary>
+    [Fact]
+    public async Task BareProgramSaysWhatWasLookedFor()
+    {
+        var program = FakeInstall.Program(Directory.CreateDirectory(Path.Combine(_root, "bare")).FullName,
+            "FalloutNV.exe", ExecutableFormat.Mz);
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Null(CliHelpers.ResolveAnalysisInput(program, out var resolved,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(program, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains(@"No game data was found beside FalloutNV.exe (looked for Data\FalloutNV.esm).", result.Output,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("File not found:", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsupported analysis directory:", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     An install folder whose Data holds the game's master is analyzed as that master; plugins without a master
+    ///     stay the unsupported-directory error (<see cref="PluginFoldersDoNotFallThroughToArena" />).
+    /// </summary>
+    [Fact]
+    public async Task InstallFolderIsAnalyzedAsItsMaster()
+    {
+        FakeInstall.Program(_root, "FalloutNV.exe", ExecutableFormat.Mz);
+        var master = FakeInstall.Master(_root, @"Data\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Equal(AnalysisFileType.EsmFile, CliHelpers.ResolveAnalysisInput(_root, out var resolved,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(master, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains($"Fallout: New Vegas (PC), install at {_root}", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsupported analysis directory:", result.Output, StringComparison.Ordinal);
     }
 
     private string WriteMarkers(string child, BethesdaGame game)

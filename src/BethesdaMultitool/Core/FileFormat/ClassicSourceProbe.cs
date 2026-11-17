@@ -141,9 +141,10 @@ internal static class ClassicSourceProbe
     ///     companions read as the directory it holds, <c>ImageDataRoot</c>). Every other
     ///     game's readers read an install directory, the J2ME and N-Gage titles included: their
     ///     installs are a JAR or a directory, which <see cref="ClassicGameLocator" /> claims before any
-    ///     disc probe, and no image of one ships.
+    ///     disc probe, and no image of one ships. <c>GameSourceResolver.ResolveDiscImage</c> applies the same rule to
+    ///     the entry names it lists once.
     /// </summary>
-    private static bool OpensDiscImageAsInstall(BethesdaGame game)
+    internal static bool OpensDiscImageAsInstall(BethesdaGame game)
     {
         return game is BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.OblivionPsp or BethesdaGame.Arena;
     }

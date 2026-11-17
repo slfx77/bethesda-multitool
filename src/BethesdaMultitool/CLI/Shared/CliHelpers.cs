@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Games.Sources;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Shared;
@@ -17,22 +18,47 @@ internal static class CliHelpers
     ///     <para>
     ///         The input is normally a file, but a classic pre-plugin-era game has no single file to
     ///         point at — its install directory is the unit, so a directory a game profile claims is
-    ///         accepted too. Explore's marker-confirmed Arena wrapper resolves to its data child;
-    ///         plugin folders, unrelated directories and missing paths remain errors.
+    ///         accepted too. Explore's marker-confirmed wrappers (Arena's ARENA, Daggerfall's DF\DAGGER)
+    ///         resolve to their data child, and a game's program (FalloutNV.exe, default.xex, FALL.EXE) or
+    ///         install folder resolves, through the same planner, to its master or classic root once the
+    ///         game's data confirms it, with one line naming what was found. Folders of plugins without one
+    ///         game's master, unrelated directories, programs no data confirms and missing paths remain
+    ///         errors.
     ///     </para>
     /// </summary>
-    /// <param name="path">The selected file or install directory.</param>
-    /// <param name="analysisPath">The reader input; unchanged except for an accepted Arena wrapper.</param>
+    /// <param name="path">The selected file, program or install directory.</param>
+    /// <param name="analysisPath">
+    ///     The reader input; unchanged except for an accepted wrapper, program or install folder.
+    /// </param>
     /// <param name="cancellationToken">Cancels the existing bounded source-planner discovery.</param>
-    /// <returns>The detected type, or null after reporting an unsupported directory or missing file.</returns>
+    /// <returns>The detected type, or null after reporting an unsupported directory, program or missing file.</returns>
     internal static AnalysisFileType? ResolveAnalysisInput(string path, out string analysisPath,
         CancellationToken cancellationToken = default)
     {
         analysisPath = path;
         var fileType = FileTypeDetector.Detect(path);
-        if (File.Exists(path) || fileType == AnalysisFileType.ClassicGameData)
+        if (fileType == AnalysisFileType.ClassicGameData)
         {
             return fileType;
+        }
+
+        if (File.Exists(path))
+        {
+            if (fileType != AnalysisFileType.Unknown || ExecutableFormats.Detect(path) == ExecutableFormat.None)
+            {
+                return fileType;
+            }
+
+            var program = ExploreSourcePlanner.Create(path, cancellationToken);
+            if (program.AnalysisPath is { } target && program.AnalysisType != AnalysisFileType.Unknown)
+            {
+                analysisPath = target;
+                ReportFound(program.Resolution);
+                return program.AnalysisType;
+            }
+
+            ReportNotFound(program.Resolution, path);
+            return null;
         }
 
         if (Directory.Exists(path))
@@ -44,6 +70,15 @@ internal static class CliHelpers
                 return AnalysisFileType.ClassicGameData;
             }
 
+            if (plan.AnalysisType == AnalysisFileType.EsmFile &&
+                plan.Resolution is { Kind: GameSourceKind.Install } &&
+                plan.AnalysisPath is { } master)
+            {
+                analysisPath = master;
+                ReportFound(plan.Resolution);
+                return AnalysisFileType.EsmFile;
+            }
+
             AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
                 Markup.Escape(CliText.Format("Cli_Common_UnsupportedAnalysisDirectory", path)));
             return null;
@@ -52,6 +87,26 @@ internal static class CliHelpers
         AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
             Markup.Escape(CliText.Format("Cli_Common_FileNotFound", path)));
         return null;
+    }
+
+    /// <summary>Prints the one line naming the game a program or install folder resolved to, if any.</summary>
+    /// <param name="resolution">The planner's resolution, or null.</param>
+    private static void ReportFound(GameSourceResolution? resolution)
+    {
+        if (resolution is not null && GameSourceText.FoundLine(resolution, CliText.Catalog) is { } line)
+        {
+            AnsiConsole.MarkupLine(Markup.Escape(line));
+        }
+    }
+
+    /// <summary>Prints, as an error, the one sentence saying what a program's data was looked for as.</summary>
+    /// <param name="resolution">The planner's resolution, or null.</param>
+    /// <param name="path">The program, named when no sentence applies.</param>
+    private static void ReportNotFound(GameSourceResolution? resolution, string path)
+    {
+        var sentence = resolution is null ? null : GameSourceText.Sentence(resolution, CliText.Catalog);
+        AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+            Markup.Escape(sentence ?? path));
     }
 
     /// <summary>
