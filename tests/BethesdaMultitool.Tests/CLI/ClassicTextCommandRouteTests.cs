@@ -17,11 +17,12 @@ namespace BethesdaMultitool.Tests.CLI;
 /// <summary>
 ///     Which route <c>classic text</c> takes for an input, run as the CLI runs it (<see cref="ClassicCommand.Create" />)
 ///     against a recording console. A single file is read BY NAME (TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT,
-///     .QRC, .QBN, in any case) or, for a Redguard RTX, by its content under any name; a file that is a classic install
-///     packaged as one archive (a J2ME JAR the locator detects) takes the route of its unpacked directory; any other
-///     file is refused with exit 1 and a message naming what is read. Before, every unrecognized name was parsed as a
-///     TEMPLATE.DAT: a JAR printed its compressed bytes under that heading and the command exited 0. Every input here is
-///     synthetic.
+///     .QRC, .QBN, and Oblivion PSP's GR.ARC, .sdb and String.db, in any case) or, for a Redguard RTX, by its content
+///     under any name; a file that is a classic install packaged as one archive (a J2ME JAR the locator detects) takes
+///     the route of its unpacked directory, and an Oblivion PSP UMD image is read as its install (the Oblivion PSP
+///     routes: <c>ClassicTextOblivionPspTests</c>); any other file is refused with exit 1 and a message naming what is
+///     read. Before, every unrecognized name was parsed as a TEMPLATE.DAT: a JAR printed its compressed bytes under
+///     that heading and the command exited 0. Every input here is synthetic.
 /// </summary>
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class ClassicTextCommandRouteTests : IDisposable
@@ -100,7 +101,8 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
             foreach (var text in new[] { jarText, directoryText })
             {
                 Assert.Contains($"'classic text' does not read {game} yet", text, StringComparison.Ordinal);
-                Assert.Contains("Arena, Daggerfall and Redguard are supported today.", text, StringComparison.Ordinal);
+                Assert.Contains("Arena, Daggerfall, Redguard and Oblivion PSP are supported today.", text,
+                    StringComparison.Ordinal);
             }
 
             Assert.Equal(ErrorLine(directoryText), ErrorLine(jarText));
@@ -198,7 +200,11 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Contains($"'classic text' does not read '{fileName}'", text, StringComparison.Ordinal);
-        foreach (var named in new[] { "TEMPLATE.DAT", "CITYTXT", ".INF", "TEXT.RSC", "BOKnnnnn.TXT", ".QRC", ".QBN", ".RTX" })
+        foreach (var named in new[]
+                 {
+                     "TEMPLATE.DAT", "CITYTXT", ".INF", "TEXT.RSC", "BOKnnnnn.TXT", ".QRC", ".QBN", ".RTX", "GR.ARC",
+                     ".sdb", "String.db"
+                 })
         {
             Assert.Contains(named, text, StringComparison.Ordinal);
         }

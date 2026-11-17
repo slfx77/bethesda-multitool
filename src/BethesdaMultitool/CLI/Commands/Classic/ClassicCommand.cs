@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.CommandLine;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.CLI.Rendering.Map;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -12,6 +14,7 @@ using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Granny;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
@@ -3163,13 +3166,14 @@ public static class ClassicCommand
             throw new FileNotFoundException($"Input not found: {input}", input);
         }
 
-        // A file that reaches this point has a name no single-file reader takes. A J2ME title is its JAR, so a file
-        // the locator detects as an install takes the route of the directory it unpacks to; any other is refused.
+        // A file that reaches this point has a name no single-file reader takes. An Oblivion PSP UMD image (.iso, .chd)
+        // is the install itself. A J2ME title is its JAR, so a file the locator detects as an install takes the route
+        // of the directory it unpacks to; any other is refused.
         GameProfile profile;
         string root;
         if (isFile)
         {
-            profile = PackagedInstall(input);
+            profile = OblivionPspDiscInstall(input) ?? PackagedInstall(input);
             root = Path.GetFullPath(input);
         }
         else
@@ -3208,10 +3212,18 @@ public static class ClassicCommand
                     filter, limit, ref printed);
                 break;
             }
+            case BethesdaGame.OblivionPsp:
+                // The install's string databases are its text: every source that takes text prints them.
+                if (source is "all" or "text")
+                {
+                    RunOblivionPspText(root, filter, limit, ref printed);
+                }
+
+                break;
             default:
                 throw new NotSupportedException(
                     $"'classic text' does not read {profile.Game} yet — its text formats land with its game vertical. " +
-                    "Arena, Daggerfall and Redguard are supported today.");
+                    "Arena, Daggerfall, Redguard and Oblivion PSP are supported today.");
         }
 
         WriteFooter(printed);
@@ -3254,15 +3266,19 @@ public static class ClassicCommand
         return ClassicGameLocator.DetectFromArchive(file) ??
                throw new NotSupportedException(
                    $"'classic text' does not read '{Path.GetFileName(file)}'. It reads a classic install directory " +
-                   "(Arena, Daggerfall, Redguard), a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, " +
-                   ".QRC or .QBN file, or a Redguard .RTX text database (found by its content under any name). " +
+                   "(Arena, Daggerfall, Redguard, Oblivion PSP), an Oblivion PSP UMD image (.iso, .chd), a single " +
+                   "TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, an Oblivion PSP GR.ARC, " +
+                   ".sdb or String.db, or a Redguard .RTX text database (found by its content under any name). " +
                    "An Arena string table is read under those two names only.");
     }
 
     /// <summary>
     ///     Prints a single file a reader takes by its name, in any case: an Arena <c>.INF</c>, or one of the two Arena
     ///     string tables <c>TEMPLATE.DAT</c> and <c>CITYTXT</c> (the city greetings, same grammar); a Daggerfall
-    ///     <c>TEXT.RSC</c>, <c>BOKnnnnn.TXT</c>, <c>.QRC</c> or <c>.QBN</c>. The name decides and the content is never
+    ///     <c>TEXT.RSC</c>, <c>BOKnnnnn.TXT</c>, <c>.QRC</c> or <c>.QBN</c>; an Oblivion PSP <c>GR.ARC</c> (its string
+    ///     databases, named from the pack only) or one string database (<c>.sdb</c>, <c>String.db</c>; no names), each
+    ///     only when its first bytes are Oblivion PSP's (a pack, or the version word 2), so another game's file under
+    ///     those names keeps the refusal by name. Otherwise the name decides and the content is never
     ///     sniffed: a string table under another name is not read, because reading every unknown name as one is what
     ///     printed a JAR's compressed bytes as text.
     /// </summary>
@@ -3300,12 +3316,198 @@ public static class ClassicCommand
         {
             PrintTemplate(ArenaTemplateDat.Parse(File.ReadAllBytes(input)), filter, limit, ref printed);
         }
+        else if (name.Equals(Path.GetFileName(OblivionPspPackSource.InstallPath), StringComparison.OrdinalIgnoreCase)
+                 && OblivionPspArchive.TryProbe(input))
+        {
+            using var pack = OblivionPspPackSource.OpenFile(input);
+            PrintOblivionPspPack(pack, filter, limit, ref printed);
+        }
+        else if (OblivionPspStringDatabases.IsStringMemberName(name) && IsOblivionPspDatabaseFile(input))
+        {
+            PrintOblivionPspDatabase(input, filter, limit, ref printed);
+        }
         else
         {
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     The profile of a file that is an Oblivion PSP UMD image (an <c>.iso</c>, or the <c>.chd</c> the corpus stores):
+    ///     such an image is the install itself (<see cref="ClassicSourceProbe.TryDetectDiscInstall" />). Null for any other
+    ///     file, the disc images of other games included, which keep the route they had.
+    /// </summary>
+    private static GameProfile? OblivionPspDiscInstall(string file)
+    {
+        return ClassicSourceProbe.TryDetectDiscInstall(file).Profile is { Game: BethesdaGame.OblivionPsp } profile
+            ? profile
+            : null;
+    }
+
+    /// <summary>
+    ///     Prints the texts of an Oblivion PSP install, an extracted UMD tree or its image. The pack is opened as the
+    ///     install's, so its keys are named from the pack and the install's boot file.
+    /// </summary>
+    /// <exception cref="InvalidDataException">
+    ///     No pack (a guard: the install markers include the pack), or none of its string databases reads.
+    /// </exception>
+    private static void RunOblivionPspText(string root, string? filter, int limit, ref int printed)
+    {
+        using var pack = OblivionPspPackSource.OpenInstall(ArchiveReader.Opener, root)
+                         ?? throw new InvalidDataException(
+                             $"'{Path.GetFileName(Path.TrimEndingDirectorySeparator(root))}' holds no " +
+                             $"{OblivionPspPackSource.InstallPath}.");
+        PrintOblivionPspPack(pack, filter, limit, ref printed);
+    }
+
+    /// <summary>
+    ///     Prints an Oblivion PSP pack's string databases: a header for the database read (the member, its keys and heap
+    ///     strings, how many keys are named and where the names come from), one line per other string member with its
+    ///     status, then one line per key in table order. A pack without a string member says so; a pack none of whose
+    ///     string members reads prints their statuses and fails.
+    /// </summary>
+    /// <exception cref="InvalidDataException">No string database of the pack reads.</exception>
+    private static void PrintOblivionPspPack(OblivionPspPackSource pack, string? filter, int limit, ref int printed)
+    {
+        // The command's action drops its token, so the name scan of the whole pack and the boot file runs to its end.
+        var databases = OblivionPspStringDatabases.Load(pack, CancellationToken.None);
+        var packName = Path.GetFileName(pack.PackPath);
+        if (databases.Members.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[grey]{0} holds no string database.[/]", Markup.Escape(packName));
+            return;
+        }
+
+        if (databases.Read is not { } database || databases.Names is not { } names)
+        {
+            foreach (var member in databases.Members)
+            {
+                AnsiConsole.MarkupLine("{0}: [grey]{1}[/]", Markup.Escape(member.Entry.Name),
+                    Markup.Escape(member.Status));
+            }
+
+            throw new InvalidDataException(
+                $"no string database of {packName} reads; the lines above give each one's status.");
+        }
+
+        var readMember = databases.Members.FirstOrDefault(
+            static member => member.State == OblivionPspStringMemberState.Read);
+        var readName = readMember?.Entry.Name ?? database.Name;
+        // A table without keys is not searched for names, so no scope is stated for it.
+        var namesClause = database.Entries.Count == 0
+            ? "no key to name"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{names.NamedKeys} named ({OblivionPspStringDatabases.ScopeOf(names)})");
+        WriteOblivionPspHeader(readName, database, namesClause);
+        foreach (var member in databases.Members)
+        {
+            if (member.State != OblivionPspStringMemberState.Read)
+            {
+                AnsiConsole.MarkupLine("{0}: [grey]{1}[/]", Markup.Escape(member.Entry.Name),
+                    Markup.Escape(member.Status));
+            }
+        }
+
+        PrintOblivionPspKeys(database, names, filter, limit, ref printed);
+    }
+
+    /// <summary>
+    ///     Prints one string database file given by its name (<c>.sdb</c>, <c>String.db</c>): its keys without names, as
+    ///     there is no pack or boot file to search. The reader refuses a file over its size bound before reading it.
+    /// </summary>
+    private static void PrintOblivionPspDatabase(string path, string? filter, int limit, ref int printed)
+    {
+        OblivionPspStringDatabase database;
+        try
+        {
+            database = OblivionPspStringDatabase.ReadFile(path);
+        }
+        catch (InvalidDataException refusal)
+        {
+            // The name and the version word took this route; the refusal says what the name is read as.
+            throw new InvalidDataException(
+                refusal.Message + " 'classic text' reads a .sdb or String.db as an Oblivion PSP string database only.",
+                refusal);
+        }
+
+        WriteOblivionPspHeader(Path.GetFileName(path), database,
+            "no names (a database read alone has no pack or boot file to search)");
+        PrintOblivionPspKeys(database, null, filter, limit, ref printed);
+    }
+
+    /// <summary>
+    ///     Whether a file named like a string database opens with the version word every Oblivion PSP database holds (2).
+    ///     Another game's file under that name (Fallout: Brotherhood of Steel's <c>.sdb</c> databases open with 1499) does
+    ///     not, and keeps the refusal by name it had before this route; so does a file that cannot be opened.
+    /// </summary>
+    private static bool IsOblivionPspDatabaseFile(string path)
+    {
+        Span<byte> head = stackalloc byte[4];
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return stream.ReadAtLeast(head, head.Length, false) == head.Length
+                   && BinaryPrimitives.ReadUInt32LittleEndian(head) == OblivionPspStringDatabase.Version;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A file that cannot be opened is not shown to be Oblivion PSP's: it keeps the refusal by name.
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     Writes a string database's header, the member's name, two spaces, then <c>{n} keys, {t} heap strings, </c> and
+    ///     the names clause (numbers in the invariant culture, no group separator); and, for a table whose keys do not rise
+    ///     (the June 2006 <c>String.db</c>), a line that says so.
+    /// </summary>
+    private static void WriteOblivionPspHeader(string memberName, OblivionPspStringDatabase database, string namesClause)
+    {
+        AnsiConsole.MarkupLine("[bold]{0}[/]  [grey]{1}[/]", Markup.Escape(memberName),
+            Markup.Escape(string.Create(CultureInfo.InvariantCulture,
+                $"{database.Entries.Count} keys, {database.HeapStrings} heap strings, {namesClause}")));
+        if (database.KeyOrder == OblivionPspKeyOrder.Stored)
+        {
+            AnsiConsole.MarkupLine("[grey]keys in stored order[/]");
+        }
+    }
+
+    /// <summary>
+    ///     One line per key in table order: the key's eight hex digits, the id name when exactly one stored name gives the
+    ///     key, and the text with backslash, CR, LF and the other control units escaped, so one text is one line.
+    ///     <c>--filter</c> matches the hex digits, the name or the text as stored, ignoring case.
+    /// </summary>
+    private static void PrintOblivionPspKeys(OblivionPspStringDatabase database, OblivionPspStringNames? names,
+        string? filter, int limit, ref int printed)
+    {
+        foreach (var entry in database.Entries)
+        {
+            if (limit > 0 && printed >= limit)
+            {
+                break;
+            }
+
+            var key = entry.Key.ToString("X8", CultureInfo.InvariantCulture);
+            var name = names?.For(entry.Key)?.Name;
+            if (filter is not null && !Matches(key, filter) && !Matches(name, filter) && !Matches(entry.Text, filter))
+            {
+                continue;
+            }
+
+            var text = Markup.Escape(OblivionPspStringDatabase.Escape(entry.Text));
+            if (name is null)
+            {
+                AnsiConsole.MarkupLine("[cyan]{0}[/]: {1}", key, text);
+            }
+            else
+            {
+                AnsiConsole.MarkupLine("[cyan]{0}[/] {1}: {2}", key, Markup.Escape(name), text);
+            }
+
+            printed++;
+        }
     }
 
     private static void RunArena(string root, bool wantTemplate, bool wantInf, string? filter, int limit,
