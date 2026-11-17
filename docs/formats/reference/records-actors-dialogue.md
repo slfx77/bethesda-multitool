@@ -578,6 +578,70 @@ Armor choice and list order (`95be4c767`, tests only): the actor preview gives e
 (esm-xbox360.md), 28 Fallout 3 and 90 New Vegas NPCs draw other armor there than on PC (PaladinKodiak 0x000156E6: merc
 outfit on Xbox 360, Lyons' Pride power armor on PC; measured 2026-11-16 by the package's scripts, not by a test).
 
+## Oblivion weapons and armor in the record views
+
+Oblivion's records are schema-decoded GenericEsmRecords: `records.Weapons` and `records.Armor` stay empty (the
+RecordParser bridge keeps only world, atmosphere and object types typed), so `show` (ProfileShowRenderer) and the
+Records panel (EsmBrowserTreeBuilder.BuildProperties) build a WEAP or ARMO through its presentation profile. Until
+`b1278398e` the profiles' only game gate was Fallout 4's, and Oblivion took New Vegas's reading of the tree:
+every weapon read "Type: Hand-to-Hand" (from a DNAM Oblivion does not have) and "Damage: 0" (from a "Base Damage" label
+its DATA does not carry; 1,156 of the master's 1,319 weapons store a nonzero damage), with Equipment, Skill "AV#0",
+critical rows, Shots / Sec, Clip Size, DPS, ranges and Strength / Skill requirements printed for fields Oblivion does
+not store, and no speed, reach, enchantment, model or icon; armor read Damage Threshold 0.0, Resistance 0 and Equipment
+None, and no armor rating. Value, Health and Weight were right only because the labels coincide.
+
+Since `b1278398e` Oblivion takes its own branch (OblivionItemProfileFields): WEAP DATA (30 bytes: Type u8
++0, Speed f32 +4, Reach f32 +8, Ignores Normal Weapon Resistance u32 +12, Value u32 +16, Health u32 +20, Weight f32 +24,
+Damage u16 +28), the type by the schema's names (0 Blade One Hand, 1 Blade Two Hand, 2 Blunt One Hand, 3 Blunt Two Hand,
+4 Staff, 5 Bow); ARMO DATA (14 bytes: Armor u16 +0, Value u32 +2, Health u32 +6, Weight f32 +10) and BMDT (Biped Flags
+u16, General Flags u8: Hide Rings, Hide Amulets, Non-Playable, Heavy armor); for both the script, the enchantment (ENAM,
+an ENCH FormID) and its points (ANAM, u16; xEdit's "Capacity"), and the model and icon paths. ⚠ The armor rating is the
+stored number divided by 100 as the editor shows it (xEdit's wbDiv(100)); not read from Oblivion.exe. The Records panel
+keeps the stored number under Advanced. ⚠ The 16 biped slot names (Head, Hair, Upper Body, Lower Body, Hand, Foot, Right
+Ring, Left Ring, Amulet, Weapon, Back Weapon, Side Weapon, Quiver, Shield, Torch, Tail) are xEdit's wbBipedFlags from
+the schema generator's input (Sample/Reference_Code/TES5Edit/Core/ wbDefinitionsTES4.pas lines 1328 to 1346; the
+generated schema keeps only the reference); not read from Oblivion.exe. `show` prints the coded rows as "0x0003 (Head,
+Hair)", "0x80 (Heavy armor)", "Blade One Hand" and "5.75"; the panel shows the meaning and keeps the code under Advanced
+(CodeMeaning / CodeText). A weight keeps a stored second decimal (15.75, never "15.8": 19 Steam armors). ⚠ The schema
+leaves ENAM / ANAM to an opaque member (wbEnchantment): they arrive as top-level RAW nodes, read little-endian. Seven
+Steam weapons store ANAM without ENAM: they show "Enchantment Points" and no Enchantment row, as stored. ⚠ ARMO's
+MODL..MOD4 are top-level raw nodes too (the nested Male / Female groups), while WEAP's MODL decodes inside its Model
+group: the paths are found by signature anywhere in the tree. Both Oblivion masters are little-endian, the Xbox 360 one
+included (it starts "TES4"; EsmParser.IsBigEndian is false); it loads (`show` on build 32 printed Baurus's Akaviri
+Katana with the same 25 rows as Steam) and stores that katana (0x0006B843) and the Elven Long Sword (0x000229B3) with
+the same DATA bytes; it has no 0x000972BB (it predates Shivering Isles). Measured 2026-11-17 by the lane's bounded
+reader and by the review's own: Steam 1,319 WEAP and 996 ARMO, Xbox 360 917 and 681. After the change the katana prints
+from both masters: Type Blade One Hand, Damage 15, Speed 1.00, Reach 1.00, Ignores Normal Weapon Resistance No, Weight
+18.0, Value 0, Health 240, Model Weapons\Akaviri weapon\LongSword.NIF, Inventory Icon Weapons\AkaviriLongsword.dds.
+
+Still on New Vegas's reading for Oblivion, measured on the committed build (build 32): a creature view is wrong
+today (Uncle Leo, CREA 0x0009661A: Type prints "Mutated Insect" where the record stores 2, Undead; Attack Damage
+prints 0 where DATA+10 stores 10; Level "(unknown)" where ACBS stores 2; Aggression "Unknown (5)", Confidence
+"Unknown (30)", and Assistance and Mood rows Oblivion does not store), and an NPC view too (Knight of Order, NPC_
+0x00096765: Level "(unknown)"; eyes, health, skills and attributes not shown; "Female: No" for every Oblivion NPC,
+because NpcProfile.cs:136-145 returns "No" whenever ACBS has no "Template Flags"). They are this lane's next two
+packages, each with its own design (OB-CREA-PROFILE, OB-NPC-PROFILE). Skyrim's WEAP and ARMO also take the New
+Vegas branch: unmeasured, open. `esm semdiff` shows Oblivion's 30-byte WEAP DATA raw, and `esm reports` and the CSV
+/ GECK exports list no Oblivion item (they read the typed lists).
+
+Tests: OblivionItemProfileTests (default suite, synthetic, each with the New Vegas reading as its near miss; the panel's
+rows through RecordDetailPropertyAdapter.Convert); opt-in OblivionItemProfileRetailTests (both masters, gated on their
+SHA-256; digests computed from the bytes outside BMT with the package's formatting rules).
+Fallout4ProfileSyntheticTests.OtherGames_NeverReachTheFallout4Branch now asserts the absence of the Fallout 4 branch's
+values for Skyrim and Oblivion rather than New Vegas's.
+Built and tested by the Bethesda session in its own clone at 25edf755d with the Shared pin f854f4b0 and four packages
+committed from this build (ACTOR-IDLE-WEAPON, OB-WEAP-SHOW, CONVERSATION, QUEST-VIEW), with ASSET-RECURSIVE,
+FO76-BATCH-REBUILD, built here and not committed, and three test files of the Foundation session, compiled and run here
+and not committed: build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors (00:15:15); the default suite:
+45131 tests, 35006 passed, 0 failed, 10125 skipped. The Oblivion weapon and armor views on the Steam and the Xbox 360
+master: 2 passed, 0 failed, 0 skipped; every real-data class of the record views: 286 passed, 0 failed, 0 skipped.
+Printed with this build's program (TestOutput/evidence-20261116/26-ob-weap-show-cli/out-b35): `show` gives Baurus's
+Akaviri Katana, from the Steam master and from the Xbox 360 master alike, as Blade One Hand, Damage 15, Speed 1.00,
+Reach 1.00, Weight 18.0, Health 240, with its model and icon; Count Cirion's Helmet as Armor Rating 5.75, Weight 9.8,
+Biped Flags 0x0003 (Head, Hair), General Flags 0x80 (Heavy armor), with its enchantment by name; a Dark Seducer armor
+with Weight 15.75. The Records panel was not looked at in the app window.
+Nobody has looked at the new rows in the app.
+
 ## Morrowind records and dialogue
 
 Records view and `show`, a Morrowind (TES3) plugin (`2b9b1e0c6`): every record carries its own data,
