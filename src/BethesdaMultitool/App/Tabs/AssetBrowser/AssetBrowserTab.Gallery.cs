@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.WinUI.Images;
 using Slfx77.Multitool.WinUI.Localization;
@@ -24,6 +25,10 @@ public sealed partial class AssetBrowserTab
     private Task _galleryInitialization = Task.CompletedTask;
     private bool _updatingGallery;
     private bool _gallerySettingsFailed;
+    private double _thumbnailScale;
+    private BrowserSnapshot? _thumbnailScaleSnapshot;
+    private Task _thumbnailScaleRefresh = Task.CompletedTask;
+    private Task _galleryLoaderRetirement = Task.CompletedTask;
 
     /// <summary>Preserves source and window prerequisites until both scene and thumbnail owners have drained.</summary>
     /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.
@@ -33,6 +38,8 @@ public sealed partial class AssetBrowserTab
     /// A9) publishes bitmaps to this gallery's tiles as the file loader does, so it must have drained too.
     /// The independent export action must also have drained and retired its output-before-source prerequisites.</remarks>
     internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _actorTiles is null &&
+                                            _retiringActorTiles.Count == 0 && _thumbnailScaleRefresh.IsCompletedSuccessfully &&
+                                            _actorTileRefresh.IsCompletedSuccessfully &&
                                             _actorTilesRetirement.IsCompletedSuccessfully &&
                                             _levelPreviewWork.IsCompletedSuccessfully && Level2dMap.SourcesRetired &&
                                             _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired &&
@@ -47,6 +54,7 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ItemsView.ItemsSource = _gallery;
         AssetGalleryView.ItemsView.SelectionChanged += GallerySelectionChanged;
         AssetGalleryView.ThumbnailRequested += GalleryThumbnailRequested;
+        AssetGalleryView.ThumbnailScaleChanged += GalleryThumbnailScaleChanged;
         AssetGalleryFilter.SearchChanged += GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed += GallerySettingsFailed;
         _galleryTable = new AssetGalleryTable(AssetGalleryHost, AssetDetailsHeader, AssetGalleryView);
@@ -208,9 +216,108 @@ public sealed partial class AssetBrowserTab
     /// <param name="tile">The realized adapter supplied by Shared.</param>
     private void GalleryThumbnailRequested(object? sender, ThumbnailTile tile)
     {
-        if (tile is not AssetGalleryItem item || !IsCurrentGalleryTile(item)) return;
-        if (item.Node.Kind == AssetNodeKind.Actor) _actorTiles?.Request(item);
-        else _loader?.Request(item);
+        if (_disposed || _sourceClosing || tile is not AssetGalleryItem item || !IsCurrentGalleryTile(item))
+        {
+            return;
+        }
+        if (item.Node.Kind == AssetNodeKind.Actor)
+        {
+            _actorTiles?.Request(item);
+        }
+        else if (_galleryLoaderRetirement.IsCompletedSuccessfully &&
+                 (_thumbnailScaleRefresh.IsCompleted || !ReferenceEquals(_sourceSnapshot, _thumbnailScaleSnapshot)))
+        {
+            _loader?.Request(item);
+        }
+    }
+
+    /// <summary>Requests the visible scale from the shared actor producer and refreshes file artwork independently.</summary>
+    private void GalleryThumbnailScaleChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || _sourceClosing || _sourceSnapshot is not { } snapshot || _session is not { } session)
+        {
+            return;
+        }
+        if (_assetsPresentationActive)
+        {
+            _actorSource?.RequestThumbnailScale(AssetGalleryView.ThumbnailScale);
+            if (_actorTiles is null && _actorSource?.Tiles is not null)
+            {
+                RebindActorTiles();
+            }
+        }
+        if (!_thumbnailScaleRefresh.IsCompleted || (_loader is not null && _thumbnailScale == AssetGalleryView.ThumbnailScale))
+        {
+            return;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _thumbnailScaleSnapshot = snapshot;
+        _thumbnailScaleRefresh = completion.Task;
+        _ = RefreshGalleryScaleAsync(snapshot, session, _sourceGeneration, completion);
+    }
+
+    /// <summary>Requeues current realized files after their immutable old worker has released the borrowed source.</summary>
+    private async Task RefreshGalleryScaleAsync(BrowserSnapshot snapshot, AssetBrowseSession session, int generation,
+        TaskCompletionSource completion)
+    {
+        try
+        {
+            await RetireGalleryLoaderAsync();
+            if (!_disposed && !_sourceClosing && generation == _sourceGeneration &&
+                ReferenceEquals(snapshot, _sourceSnapshot) && !snapshot.CancellationToken.IsCancellationRequested)
+            {
+                CreateGalleryLoader(session, snapshot);
+                var loader = _loader!;
+                var rows = _galleryTiles.Values.ToArray();
+                foreach (var tile in rows)
+                {
+                    if (_disposed || _sourceClosing || generation != _sourceGeneration || !ReferenceEquals(loader, _loader))
+                    {
+                        break;
+                    }
+                    if (tile.Node.Kind == AssetNodeKind.Actor || !IsCurrentGalleryTile(tile))
+                    {
+                        continue;
+                    }
+                    tile.Reset();
+                    if (_disposed || _sourceClosing || generation != _sourceGeneration || !ReferenceEquals(loader, _loader))
+                    {
+                        break;
+                    }
+                    if (tile.IsRealized && tile.CanRequestThumbnail && IsCurrentGalleryTile(tile))
+                    {
+                        loader.Request(tile);
+                    }
+                }
+            }
+            completion.TrySetResult();
+            if (!_disposed && !_sourceClosing && _loader is not null && _thumbnailScale != AssetGalleryView.ThumbnailScale)
+            {
+                GalleryThumbnailScaleChanged(AssetGalleryView, EventArgs.Empty);
+            }
+        }
+        catch (Exception error)
+        {
+            completion.TrySetResult();
+            try { Logger.Instance.Error("[AssetBrowser] thumbnail scale refresh failed: {0}", error); }
+            catch (Exception reportingFailure) { System.Diagnostics.Debug.WriteLine(reportingFailure); }
+        }
+    }
+
+    /// <summary>Creates artwork at the current physical extent while retaining the existing source lease.</summary>
+    private void CreateGalleryLoader(AssetBrowseSession session, BrowserSnapshot snapshot)
+    {
+        var scale = AssetGalleryView.ThumbnailScale;
+        var loader = new AssetThumbnailLoader(DispatcherQueue, ActorThumbnailLoader.CellPixelsForScale(scale),
+            scale, _thumbnailObservation);
+        _loader = loader;
+        _thumbnailScale = scale;
+        try { loader.BeginSession(session, snapshot.CancellationToken); }
+        catch
+        {
+            _ = RetireGalleryLoaderAsync();
+            throw;
+        }
     }
 
     /// <summary>Whether a tile is the exact current-source tile for its node, so a recycled or stale tile is ignored.</summary>
@@ -331,12 +438,32 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>Cancels and drains the exact loader before source release, retaining a failed drain for every later observer.</summary>
     /// <returns>Completion of the existing source's worker; native preview retirement is an independent prerequisite.</returns>
-    private async Task RetireGalleryLoaderAsync()
+    private Task RetireGalleryLoaderAsync()
     {
         var loader = _loader;
-        if (loader is null) return;
-        await loader.DisposeAsync();
-        if (ReferenceEquals(_loader, loader)) _loader = null;
+        if (loader is null || !_galleryLoaderRetirement.IsCompleted)
+        {
+            return _galleryLoaderRetirement;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _galleryLoaderRetirement = completion.Task;
+        _ = RetireGalleryLoaderObservedAsync(loader, completion);
+        return completion.Task;
+    }
+
+    /// <summary>Shares the current cleanup attempt and keeps its exact loader reachable after failure.</summary>
+    private async Task RetireGalleryLoaderObservedAsync(AssetThumbnailLoader loader, TaskCompletionSource completion)
+    {
+        try
+        {
+            await loader.DisposeAsync();
+            if (ReferenceEquals(_loader, loader))
+            {
+                _loader = null;
+            }
+            completion.TrySetResult();
+        }
+        catch (Exception error) { completion.TrySetException(error); }
     }
 
     /// <summary>Clears source references only after the existing source's thumbnail decoder has drained.</summary>
@@ -362,6 +489,7 @@ public sealed partial class AssetBrowserTab
         }
 
         AssetGalleryView.ThumbnailRequested -= GalleryThumbnailRequested;
+        AssetGalleryView.ThumbnailScaleChanged -= GalleryThumbnailScaleChanged;
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;

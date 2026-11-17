@@ -29,6 +29,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal sealed class AssetActorSource
 {
     private readonly Func<NpcListItem, Func<CancellationToken, BethesdaViewerScene?>>? _prepareScene;
+    private readonly Action<double>? _requestThumbnailScale;
     private readonly UserDrain _users = new();
 
     /// <summary>Lends one record source's actors.</summary>
@@ -40,8 +41,12 @@ internal sealed class AssetActorSource
     ///     Called on the UI thread with an actor; reads the tab's display options and returns the work that composes the
     ///     actor's viewer scene on a worker. Null when there is no actor service.
     /// </param>
+    /// <param name="requestThumbnailScale">
+    ///     Requests the lender's thumbnail scale on the UI thread, including while its own gallery is hidden.
+    /// </param>
     internal AssetActorSource(string pluginPath, IEnumerable<NpcListItem> actors, Func<uint, string?> raceName,
-        ActorTileRoute? tiles, Func<NpcListItem, Func<CancellationToken, BethesdaViewerScene?>>? prepareScene)
+        ActorTileRoute? tiles, Func<NpcListItem, Func<CancellationToken, BethesdaViewerScene?>>? prepareScene,
+        Action<double>? requestThumbnailScale = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pluginPath);
         ArgumentNullException.ThrowIfNull(actors);
@@ -51,6 +56,7 @@ internal sealed class AssetActorSource
         RaceName = raceName;
         Tiles = tiles;
         _prepareScene = prepareScene;
+        _requestThumbnailScale = requestThumbnailScale;
     }
 
     /// <summary>The full path of the plugin the record source was opened for.</summary>
@@ -63,7 +69,10 @@ internal sealed class AssetActorSource
     internal Func<uint, string?> RaceName { get; }
 
     /// <summary>The Actors tab's tile route for the source, or null when no tile can be drawn for it.</summary>
-    internal ActorTileRoute? Tiles { get; }
+    internal ActorTileRoute? Tiles { get; private set; }
+
+    /// <summary>Raised synchronously on the UI thread after the lender withdraws or replaces only the tile route.</summary>
+    internal event EventHandler? TilesChanged;
 
     /// <summary>Whether an actor's viewer scene can be composed: the source has an actor service and has not retired.</summary>
     internal bool CanPreview => _prepareScene is not null && !_users.IsRetired;
@@ -73,6 +82,49 @@ internal sealed class AssetActorSource
 
     /// <summary>The scene builds in flight.</summary>
     internal int ScenesInFlight => _users.Users;
+
+    /// <summary>
+    ///     Requests artwork at the Assets gallery's current scale without changing actor rows or preview authority.
+    ///     Call on the UI thread; requests after source retirement are ignored.
+    /// </summary>
+    /// <param name="scale">The positive, finite display scale.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite.</exception>
+    internal void RequestThumbnailScale(double scale)
+    {
+        if (!double.IsFinite(scale) || scale <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scale), scale, "The thumbnail scale must be positive and finite.");
+        }
+
+        if (!IsRetired)
+        {
+            _requestThumbnailScale?.Invoke(scale);
+        }
+    }
+
+    /// <summary>
+    ///     Withdraws or replaces artwork on the UI thread without retiring scene authority or any route. The lender
+    ///     supplies a route for this actor service and owns its retirement. Publication precedes synchronous notification:
+    ///     an observer failure propagates but does not restore the previous route, and observers may reenter or retire
+    ///     this source. Repeating the current route does not notify again.
+    /// </summary>
+    /// <param name="route">The lender's active tile route, or null while its old route drains.</param>
+    /// <exception cref="InvalidOperationException">The source or the supplied route has retired.</exception>
+    internal void UpdateTiles(ActorTileRoute? route)
+    {
+        if (IsRetired || route is { IsRetired: true })
+        {
+            throw new InvalidOperationException("A retired actor source or tile route cannot publish thumbnails.");
+        }
+
+        if (ReferenceEquals(Tiles, route))
+        {
+            return;
+        }
+
+        Tiles = route;
+        TilesChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>
     ///     Prepares one actor's viewer scene through the Actors tab's viewer route. Call on the UI thread: the tab's display

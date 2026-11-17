@@ -75,6 +75,7 @@ public sealed partial class AssetBrowserTab
         try
         {
             EnsureAssetsPresentation();
+            GalleryThumbnailScaleChanged(AssetGalleryView, EventArgs.Empty);
             return null;
         }
         catch (OperationCanceledException) when (_disposed || _sourceClosing ||
@@ -246,9 +247,7 @@ public sealed partial class AssetBrowserTab
             _worldMaps.Attach(_session);
             UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
-            _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
-                XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);
-            _loader.BeginSession(_session, snapshot.CancellationToken);
+            CreateGalleryLoader(_session, snapshot);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
             // Visible Assets still prepares synchronously and reports failure to the opening. Hidden Data/Maps keeps
             // its source and media owners, deferring export-check indices with native tree/gallery projection.

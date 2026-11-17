@@ -10,14 +10,14 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Adapts one Actors list row to Shared's thumbnail tile (plan slice A3), modeled on <see cref="AssetGalleryItem" />.
 ///     <para>
-///         The reference is an <see cref="ActorThumbnailRequest" />, not the row itself: Shared keys its in-memory cache by
-///         the reference's equality, and the request's equality is the full tile identity. The row stays reachable through
-///         <see cref="Actor" />. Every tile asks for artwork: an NPC's head, and since plan slice A7 a whole creature. The
+///         The reference is the stable actor row. Each immutable loader creates its full recipe-keyed request through
+///         its own tile route, so a scale change resets artwork without replacing the selected tile. Every tile asks
+///         for artwork: an NPC's head, and since plan slice A7 a whole creature. The
 ///         export check is the row's batch selection (<see cref="NpcListItem.IsSelected" />), so a check made on a tile and
 ///         one made in the list are the same check; creature rows have none (<see cref="NpcListItem.CanBatchSelect" />).
 ///     </para>
 /// </summary>
-internal sealed class ActorGalleryItem : ThumbnailItem<ActorThumbnailRequest>, IDisposable
+internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
 {
     /// <summary>Segoe Fluent Icons "Contact": a tile still pending, or one with no artwork.</summary>
     private const string PersonGlyph = "";
@@ -27,25 +27,25 @@ internal sealed class ActorGalleryItem : ThumbnailItem<ActorThumbnailRequest>, I
     private Action? _checksChanged;
 
     /// <summary>Creates the tile for one row under the current source's request.</summary>
-    /// <param name="request">The full tile identity and the row it describes.</param>
+    /// <param name="actor">The stable row whose artwork the current loader supplies.</param>
     /// <param name="catalog">The window's live display catalog.</param>
     /// <param name="raceName">Resolves a race FormID to its display name for the caption.</param>
     /// <param name="checksChanged">Tells the Actors tab that a batch check changed, so its count text follows.</param>
     [SetsRequiredMembers]
-    internal ActorGalleryItem(ActorThumbnailRequest request, IStringCatalog catalog, Func<uint, string?> raceName,
+    internal ActorGalleryItem(NpcListItem actor, IStringCatalog catalog, Func<uint, string?> raceName,
         Action checksChanged)
     {
-        Reference = request;
-        DisplayName = request.Actor.DisplayName;
+        Reference = actor;
+        DisplayName = actor.DisplayName;
         _catalog = catalog;
         _raceName = raceName;
         _checksChanged = checksChanged;
-        request.Actor.PropertyChanged += ActorPropertyChanged;
+        actor.PropertyChanged += ActorPropertyChanged;
         RefreshMetadata(catalog);
     }
 
     /// <summary>The Actors list row this tile shows.</summary>
-    internal NpcListItem Actor => Reference.Actor;
+    internal NpcListItem Actor => Reference;
 
     /// <summary>FormID, Editor ID and race (or creature type), in the display language.</summary>
     public override string Caption => ActorGalleryText.Caption(Actor, _raceName, _catalog);

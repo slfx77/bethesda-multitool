@@ -73,6 +73,13 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private Task _retirement = Task.CompletedTask;
     private readonly HashSet<ActorThumbnailLoader> _retiringLoaders = [];
     private ActorThumbnailSourceIdentity? _source;
+    [SuppressMessage("Usage", "CA2213", Justification =
+        "Borrowed from SingleFileTab, which defers service disposal until Detach's successful loader and refresh drains complete.")]
+    private NpcBrowserService? _service;
+    private ActorRecordSources? _records;
+    private double _requestedScale = 1;
+    private long _sourceRevision;
+    private Task _scaleRefresh = Task.CompletedTask;
     private bool _synchronizing;
     private bool _tilesShowEditorId;
     private bool _wantsThumbnails;
@@ -107,6 +114,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         _checksChanged = checksChanged;
         _gallery.ItemsView.ItemsSource = _items;
         _gallery.ThumbnailRequested += OnThumbnailRequested;
+        _gallery.ThumbnailScaleChanged += OnThumbnailScaleChanged;
         _gallery.ItemsView.SelectionChanged += OnGallerySelectionChanged;
         _language.Changed += OnLanguageChanged;
         _abandonCheck = _gallery.DispatcherQueue.CreateTimer();
@@ -120,13 +128,16 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     }
 
     /// <summary>Whether thumbnails can be shown: an actor service with stated sources is attached.</summary>
-    internal bool CanShow => _loader is not null && _disposal is null;
+    internal bool CanShow => _source is not null && _service is not null && _disposal is null;
 
     /// <summary>
     ///     The attached actor service's tile route (plan slice A9), which the Assets pane's actor nodes draw through, so
     ///     both panes share one tile cache and producer; null when no tiles are drawn for the service.
     /// </summary>
     internal ActorTileRoute? TileRoute => _disposal is null ? _loader?.Route : null;
+
+    /// <summary>Withdraws or replaces artwork only; the lent actor catalog and preview source stay the same.</summary>
+    internal event EventHandler? TileRouteChanged;
 
     /// <summary>Holds every tile back for one foreground composition and interrupts the tile in flight.</summary>
     /// <returns>The hold; dispose it as soon as the composition has finished.</returns>
@@ -150,7 +161,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
             return;
         }
 
-        if (_loader is not null)
+        if (_loader is not null || _service is not null)
         {
             // The tab replaced its service without a reset. The earlier loader drains on its own; that path never
             // disposed the earlier service before this view existed, and it still does not.
@@ -165,8 +176,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
             return;
         }
 
-        var scale = _list.XamlRoot?.RasterizationScale ?? _gallery.XamlRoot?.RasterizationScale ?? 1.0;
-        var recipe = ActorThumbnailRecipe.ActorsTabFullNative(ActorThumbnailLoader.CellPixels, scale);
+        var scale = _gallery.ThumbnailScale;
+        var recipe = ActorThumbnailRecipe.ActorsTabFullNative(ActorThumbnailLoader.CellPixelsForScale(scale), scale);
         var loader = new ActorThumbnailLoader(_gallery.DispatcherQueue, scale, _scheduler);
         try
         {
@@ -181,6 +192,10 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
         _loader = loader;
         _source = source;
+        _service = service;
+        _records = records;
+        _requestedScale = scale;
+        _sourceRevision++;
         _recipe = recipe;
         RebuildTiles();
         UpdatePresentation();
@@ -195,9 +210,12 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// </returns>
     internal Task Detach()
     {
+        _sourceRevision++;
         var loader = _loader;
         _loader = null;
         _source = null;
+        _service = null;
+        _records = null;
 
         // The published rows belong to the detached service; the next service publishes its own after attaching.
         _published = [];
@@ -209,12 +227,111 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         {
             _retiringLoaders.Add(loader);
         }
+        NotifyTileRouteChanged();
         if (loader is not null || (_retirement.IsCompleted && _retiringLoaders.Count > 0))
         {
             _retirement = RetirePendingAsync(_retirement);
         }
 
-        return Task.WhenAll(_retiringLoaders.Select(static pending => pending.RetirementCompleted));
+        return Task.WhenAll(_retiringLoaders.Select(static pending => pending.RetirementCompleted).Append(_scaleRefresh));
+    }
+
+    /// <summary>Accepts the visible gallery's scale, including Assets while the Actors gallery is unmounted.</summary>
+    internal void RequestThumbnailScale(double scale)
+    {
+        if (_disposal is not null || _service is null || _source is null || _records is null ||
+            !double.IsFinite(scale) || scale <= 0)
+        {
+            return;
+        }
+        _requestedScale = scale;
+        if (!_scaleRefresh.IsCompleted || (_loader is not null && _recipe.DeviceScale == scale))
+        {
+            return;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _scaleRefresh = completion.Task;
+        _ = RefreshThumbnailScaleAsync(_sourceRevision, _service, _source, _records, completion);
+    }
+
+    /// <summary>Replaces the immutable recipe after both galleries stop using the old producer.</summary>
+    private async Task RefreshThumbnailScaleAsync(long revision, NpcBrowserService service,
+        ActorThumbnailSourceIdentity source, ActorRecordSources records, TaskCompletionSource completion)
+    {
+        try
+        {
+            var previous = _loader;
+            _loader = null;
+            if (previous is not null)
+            {
+                _retiringLoaders.Add(previous);
+            }
+            // Borrowers detach their workers before the producer waits for its route's users.
+            NotifyTileRouteChanged();
+            _retirement = RetirePendingAsync(_retirement);
+            foreach (var tile in _tiles.Values.ToArray())
+            {
+                if (_disposal is not null || revision != _sourceRevision)
+                {
+                    break;
+                }
+                tile.Reset();
+            }
+            await _retirement;
+            if (_disposal is null && revision == _sourceRevision && ReferenceEquals(service, _service))
+            {
+                var scale = _requestedScale;
+                var recipe = ActorThumbnailRecipe.ActorsTabFullNative(ActorThumbnailLoader.CellPixelsForScale(scale), scale);
+                // Every completed construction transfers to the live field or the retained cleanup set.
+                var loader = new ActorThumbnailLoader(_gallery.DispatcherQueue, scale, _scheduler);
+                try { loader.BeginSession(service, source, recipe, records); }
+                catch
+                {
+                    _retiringLoaders.Add(loader);
+                    _retirement = RetirePendingAsync(_retirement);
+                    throw;
+                }
+                _loader = loader;
+                _recipe = recipe;
+                NotifyTileRouteChanged();
+                foreach (var tile in _tiles.Values.ToArray())
+                {
+                    if (_disposal is not null || revision != _sourceRevision || !ReferenceEquals(loader, _loader))
+                    {
+                        break;
+                    }
+                    if (tile.IsRealized && _presentationActive && _wantsThumbnails)
+                    {
+                        loader.Request(tile);
+                    }
+                }
+            }
+            completion.TrySetResult();
+            if (_disposal is null && _loader is not null && _recipe.DeviceScale != _requestedScale)
+            {
+                RequestThumbnailScale(_requestedScale);
+            }
+        }
+        catch (Exception error)
+        {
+            completion.TrySetResult();
+            try { Logger.Instance.Error("[ActorGallery] thumbnail scale refresh failed: {0}", error); }
+            catch (Exception reportingFailure) { System.Diagnostics.Debug.WriteLine(reportingFailure); }
+        }
+    }
+
+    /// <summary>Observes the Shared gallery's actual rasterization changes.</summary>
+    private void OnThumbnailScaleChanged(object? sender, EventArgs args) => RequestThumbnailScale(_gallery.ThumbnailScale);
+
+    /// <summary>Publishes route authority without letting a presentation observer lose retained cleanup.</summary>
+    private void NotifyTileRouteChanged()
+    {
+        try { TileRouteChanged?.Invoke(this, EventArgs.Empty); }
+        catch (Exception error)
+        {
+            try { Logger.Instance.Error("[ActorGallery] tile route observer failed: {0}", error); }
+            catch (Exception reportingFailure) { System.Diagnostics.Debug.WriteLine(reportingFailure); }
+        }
     }
 
     /// <summary>Shows the rows the list now shows, reusing every tile already made for a row.</summary>
@@ -230,7 +347,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
         _published = visible;
         _publishedSelection = selected;
-        if (_source is not { } source)
+        if (_source is null)
         {
             // No tile is made without a stated source; the gallery is hidden and empty until one is attached.
             return;
@@ -246,7 +363,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         var tiles = new ActorGalleryItem[visible.Count];
         for (var index = 0; index < tiles.Length; index++)
         {
-            tiles[index] = TileFor(visible[index], source);
+            tiles[index] = TileFor(visible[index]);
         }
 
         _synchronizing = true;
@@ -323,6 +440,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         UpdatePresentation();
         if (_gallery.Visibility == Visibility.Visible)
         {
+            RequestThumbnailScale(_gallery.ThumbnailScale);
             ShowSelection(selected, true);
         }
     }
@@ -335,6 +453,10 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         if (_disposal is null)
         {
             UpdatePresentation();
+            if (active && _wantsThumbnails)
+            {
+                RequestThumbnailScale(_gallery.ThumbnailScale);
+            }
         }
     }
 
@@ -355,6 +477,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     {
         _language.Changed -= OnLanguageChanged;
         _gallery.ThumbnailRequested -= OnThumbnailRequested;
+        _gallery.ThumbnailScaleChanged -= OnThumbnailScaleChanged;
         _gallery.ItemsView.SelectionChanged -= OnGallerySelectionChanged;
         _abandonCheck.Stop();
         _abandonCheck.Tick -= OnAbandonCheck;
@@ -408,14 +531,12 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
 
     /// <summary>Makes, or reuses, the tile of one row under the current source.</summary>
     /// <param name="actor">The row.</param>
-    /// <param name="source">The current stated source.</param>
     /// <returns>The row's tile.</returns>
-    private ActorGalleryItem TileFor(NpcListItem actor, ActorThumbnailSourceIdentity source)
+    private ActorGalleryItem TileFor(NpcListItem actor)
     {
         if (!_tiles.TryGetValue(actor, out var tile))
         {
-            var request = new ActorThumbnailRequest(new ActorThumbnailKey(source, actor.FormId, _recipe), actor);
-            tile = new ActorGalleryItem(request, _language, _raceNames.Resolve, _checksChanged);
+            tile = new ActorGalleryItem(actor, _language, _raceNames.Resolve, _checksChanged);
             _tiles.Add(actor, tile);
         }
 

@@ -21,6 +21,9 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     private AssetActorSource? _assetActorSource;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification =
+        "Borrowed event-source alias of _actorGallery; this partial unsubscribes while DisposeActorGalleryAsync owns its retirement.")]
+    private ActorThumbnailGalleryController? _assetActorGallery;
 
     /// <summary>Raised when the actor source lent to the Assets pane is published, replaced or retired.</summary>
     internal event EventHandler? AssetActorSourceChanged;
@@ -64,8 +67,23 @@ public sealed partial class SingleFileTab
         var gallery = _actorGallery;
         var raceNames = new ActorRaceNames(() => _session.EffectiveRecords);
         _assetActorSource = new AssetActorSource(plugin, actors, raceNames.Resolve, gallery?.TileRoute,
-            service is null ? null : actor => PrepareAssetActorScene(service, gallery, actor));
+            service is null ? null : actor => PrepareAssetActorScene(service, gallery, actor),
+            gallery is null ? null : gallery.RequestThumbnailScale);
+        _assetActorGallery = gallery;
+        if (gallery is not null)
+        {
+            gallery.TileRouteChanged += OnAssetActorTileRouteChanged;
+        }
         AssetActorSourceChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Changes only artwork authority on the already published actor source.</summary>
+    private void OnAssetActorTileRouteChanged(object? sender, EventArgs args)
+    {
+        if (ReferenceEquals(sender, _assetActorGallery))
+        {
+            _assetActorSource?.UpdateTiles(_assetActorGallery?.TileRoute);
+        }
     }
 
     /// <summary>Withdraws the source from the Assets pane; called before the actor service is released.</summary>
@@ -79,6 +97,11 @@ public sealed partial class SingleFileTab
         }
 
         _assetActorSource = null;
+        if (_assetActorGallery is { } gallery)
+        {
+            gallery.TileRouteChanged -= OnAssetActorTileRouteChanged;
+            _assetActorGallery = null;
+        }
         var retirement = source.RetireAsync();
         AssetActorSourceChanged?.Invoke(this, EventArgs.Empty);
         return retirement;

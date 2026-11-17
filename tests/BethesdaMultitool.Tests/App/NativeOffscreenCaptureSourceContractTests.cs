@@ -160,7 +160,7 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     /// <summary>
     ///     The receipt records what the palette light route draws, after the composed counts: the route's revision, the
     ///     programmed materials, each environment the composed document names with its digest and the state the capture's
-    ///     eye selects, under schema v2; and Explore &gt; Maps' presenter draws every source through the route factory over
+    ///     eye selects, under the current receipt schema; and Explore &gt; Maps' presenter draws every source through the route factory over
     ///     the pane's one registry, which every source is opened over. ⛔ Near misses: a factory set only for lit sources
     ///     (the presenter is built once, from the first source, so a lit source shown second would fail pose admission), and
     ///     a receipt still at v1 (the comparer would read it as drawing no program).
@@ -170,8 +170,9 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     {
         var capture = SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "private const string Schema = \"bmt-classic-world-native-capture-v2\";", capture);
+            "private const string Schema = ClassicCaptureReceipt.Schema;", capture);
         SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "writer.WriteString(\"schema\", Schema);",
             "WriteComposed(writer, input.Composition.Map.Document);",
             "WritePaletteLight(writer, input.Composition.Map.Document, source.PaletteLights,",
             "WriteCamera(writer, input.Camera, input.Options.Pose);");
