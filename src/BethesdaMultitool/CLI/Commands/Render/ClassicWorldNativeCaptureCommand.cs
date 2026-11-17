@@ -66,6 +66,10 @@ internal static class ClassicWorldNativeCaptureCommand
         {
             Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_fillView_Help")
         };
+        var noFog = new Option<bool>("--no-fog")
+        {
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_noFog_Help")
+        };
         command.Arguments.Add(root);
         command.Options.Add(entry);
         command.Options.Add(output);
@@ -76,6 +80,7 @@ internal static class ClassicWorldNativeCaptureCommand
         command.Options.Add(faithful);
         command.Options.Add(hideLayer);
         command.Options.Add(fillView);
+        command.Options.Add(noFog);
         command.SetAction((parsed, token) =>
         {
             try
@@ -86,7 +91,8 @@ internal static class ClassicWorldNativeCaptureCommand
                 {
                     PointSampledTextures = parsed.GetValue(faithful),
                     HiddenLayerSets = ClassicWorldNativeCaptureOptions.ParseLayerSets(parsed.GetValue(hideLayer)),
-                    FillsView = parsed.GetValue(fillView)
+                    FillsView = parsed.GetValue(fillView),
+                    NoFog = parsed.GetValue(noFog)
                 };
 #if WINDOWS_GUI
                 return ExecuteAsync(options, token);

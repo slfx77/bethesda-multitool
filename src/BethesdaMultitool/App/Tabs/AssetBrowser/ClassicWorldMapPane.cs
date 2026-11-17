@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
@@ -162,6 +163,17 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     presenter's own.
     /// </summary>
     private bool _framed = FramesByDefault;
+
+    /// <summary>
+    ///     Whether a Stormhold or Dawnstar scene opens with its fog: true (D9 ruling 5); a question on the owner's card.
+    /// </summary>
+    private const bool FogsByDefault = true;
+
+    /// <summary>
+    ///     Whether the Fog switch is on, for the app's run: the choice a new presenter is given, then the presenter's own
+    ///     (its faded copy's layer set not turned off).
+    /// </summary>
+    private bool _fogged = FogsByDefault;
 
     /// <summary>The walk's matched pose in the scene shown, or null when the scene does not show its map.</summary>
     private CameraPose? _lastPose;
@@ -442,11 +454,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         // One presenter serves every entry and source: the factory returns the host's current one once it exists.
         host.SetScenePresenterFactory(source.OffersScenes && _graphics is { } graphics
             ? _ => host.Scene ??
-                new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights, _framed))
+                WithFog(new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights, _framed)))
             : null);
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
-            _ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);
+            // D9: a Travels source's plain copy is hidden while the Fog switch is on, its faded copy while it is off.
+            _ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));
         }
 
         _ = OpenSourceAsync(host, source);
@@ -505,6 +518,44 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             Logger.Instance.Warn("[Maps] The world viewer could not turn a default-off layer set off: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>
+    ///     A presenter just created, with the Fog switch's state applied: with the fog off, its faded copy's layer set is
+    ///     turned off and its plain copy's on before the first scene it shows (D9 ruling 5).
+    /// </summary>
+    /// <param name="presenter">The presenter just created.</param>
+    /// <returns>The same presenter.</returns>
+    private NativeWorldScenePresenter WithFog(NativeWorldScenePresenter presenter)
+    {
+        if (!_fogged)
+        {
+            _ = ApplyFogAsync(presenter, false);
+        }
+
+        return presenter;
+    }
+
+    /// <summary>
+    ///     Shows the chosen copy of a Stormhold or Dawnstar scene and hides the other, both calls started before either
+    ///     is awaited: each turns its set on or off at once and recomposes, and the second recomposition supersedes the
+    ///     first, so no composition with one set changed is adopted; the camera is kept (D9 ruling 15).
+    /// </summary>
+    /// <param name="presenter">The host's presenter.</param>
+    /// <param name="fogged">Whether the fog is on.</param>
+    private static async Task ApplyFogAsync(NativeWorldScenePresenter presenter, bool fogged)
+    {
+        try
+        {
+            var shown = presenter.SetLayerSetVisibleAsync(TravelsSceneFog.ShownSet(fogged), true);
+            var hidden = presenter.SetLayerSetVisibleAsync(TravelsSceneFog.HiddenSet(fogged), false);
+            await Task.WhenAll(shown, hidden);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Maps] The world viewer could not turn the fog {0}: {1}", fogged ? "on" : "off",
+                failure.Message);
         }
     }
 
@@ -574,6 +625,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         if (_travelsSettings is null)
         {
             _viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);
+            _viewChoice.SetFogChosen(FogChosen);
             _travelsSettings = new StackPanel { Spacing = 12 };
             _travelsSettings.Children.Add(_viewChoice);
         }
@@ -582,9 +634,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         {
             // The switch shows the presenter's own choice (one retained for the next scene included).
             _framed = native.UsePreferredAspectRatio;
+            // The Fog switch shows the presenter's own state: the faded copy's set turned off means the fog is off.
+            _fogged = !native.HiddenLayerSets.Contains(TravelsSceneFog.FadedSet);
         }
 
         _viewChoice?.SetFramed(_framed);
+        _viewChoice?.SetFogged(_fogged);
         UpdateTravelsSettings();
         return _travelsSettings;
     }
@@ -830,6 +885,20 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _ = native.SetUsePreferredAspectRatio(framed);
         _framed = native.UsePreferredAspectRatio;
         _viewChoice?.SetFramed(_framed);
+    }
+
+    /// <summary>
+    ///     Applies the user's Fog switch to the native presenter: the faded copy with the fog, the plain copy without,
+    ///     the camera kept; with no presenter yet, the choice waits for the next one (<see cref="WithFog" />).
+    /// </summary>
+    /// <param name="fogged">Whether the fog is on.</param>
+    private void FogChosen(bool fogged)
+    {
+        _fogged = fogged;
+        if (_host?.Scene is NativeWorldScenePresenter native)
+        {
+            _ = ApplyFogAsync(native, fogged);
+        }
     }
 
     /// <summary>

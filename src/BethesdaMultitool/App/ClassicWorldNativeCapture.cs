@@ -81,7 +81,9 @@ namespace BethesdaMultitool;
 ///         document names with its digest, revision and the state the capture's eye selects, and whether Shared exposes the
 ///         uncorrected camera to routes; programmed materials fetch their indices exactly, whatever the faithful and
 ///         distant-filtering settings. Schema v3 additionally records the effective fill/source-aspect policy and both
-///         request aspects as strict comparison facts, so replay never substitutes a later viewer default.
+///         request aspects as strict comparison facts, so replay never substitutes a later viewer default. Schema v4 (D9)
+///         records request.distanceFade, a request fact: on or off for a Stormhold or Dawnstar scene drawn with or
+///         without its fog (<c>--no-fog</c>), none for every other game.
 ///     </para>
 /// </remarks>
 internal static class ClassicWorldNativeCapture
@@ -561,7 +563,7 @@ internal static class ClassicWorldNativeCapture
                 input.Camera.Camera.Pose.Position);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request);
-            WriteRequest(writer, input.Request);
+            WriteRequest(writer, input.Request, ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source));
             writer.WriteStartObject("adapter");
             writer.WriteString("name", input.Adapter);
             writer.WriteString("selection", AdapterSelection);
@@ -949,7 +951,11 @@ internal static class ClassicWorldNativeCapture
     /// <summary>Writes the output size, output policy and every budget as a number.</summary>
     /// <param name="writer">The receipt writer.</param>
     /// <param name="request">The capture request.</param>
-    private static void WriteRequest(Utf8JsonWriter writer, NativeSceneCaptureRequest request)
+    /// <param name="distanceFade">
+    ///     The request's distance fade (D9): on or off for a Stormhold or Dawnstar scene, none for every other game
+    ///     (<see cref="ClassicWorldNativeCaptureSelection.DistanceFade" />).
+    /// </param>
+    private static void WriteRequest(Utf8JsonWriter writer, NativeSceneCaptureRequest request, string distanceFade)
     {
         writer.WriteStartObject("request");
         writer.WriteNumber("width", request.Width);
@@ -965,6 +971,7 @@ internal static class ClassicWorldNativeCapture
             writer.WriteString("framingPolicy", ClassicCaptureReceipt.FillPolicy);
             writer.WriteNull("preferredAspectRatio");
         }
+        writer.WriteString("distanceFade", distanceFade);
         writer.WriteBoolean("ignoreOutputAlpha", request.IgnoreOutputAlpha);
         writer.WriteNumber("backgroundAlpha", request.BackgroundAlpha);
         writer.WriteBoolean("loopClip", request.LoopClip);

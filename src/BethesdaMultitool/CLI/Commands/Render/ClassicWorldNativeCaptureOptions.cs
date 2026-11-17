@@ -173,6 +173,12 @@ internal sealed class ClassicWorldNativeCaptureOptions
     /// </summary>
     internal bool FillsView { get; init; }
 
+    /// <summary>
+    ///     Whether a Stormhold or Dawnstar scene is drawn without its fog (<c>--no-fog</c>): its plain copy shown, its
+    ///     faded copy hidden, as the viewer's Fog switch turned off; false, the viewer's default, draws the fog.
+    /// </summary>
+    internal bool NoFog { get; init; }
+
     /// <summary>Refuses both existing outputs before expensive preparation; final publication also refuses replacement.</summary>
     /// <exception cref="IOException">Either destination already names a file or directory.</exception>
     internal void EnsureDestinationsAbsent()

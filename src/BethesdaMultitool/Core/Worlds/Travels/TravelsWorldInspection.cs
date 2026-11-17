@@ -635,7 +635,7 @@ internal static class TravelsWorldInspection
             $"a fade to black with depth from the eye, fitted to how {shade.Sheet} darkens its far walls: full to " +
             $"{TravelsSceneShade.NearStop} units, {shade.MiddleLevel:0.##} at {TravelsSceneShade.MiddleStop}, " +
             $"{shade.FarLevel:0.##} at {TravelsSceneShade.FarStop}, black from {TravelsSceneShade.EndStop} (derived, " +
-            $"{TravelsSceneShade.Rule}; not the game's: it has no fog)");
+            $"{TravelsSceneShade.Rule}; not the game's: it has no fog); the Fog switch under Game's frame turns it off");
         if (scene.Unfaded.Count == 0)
         {
             return text;

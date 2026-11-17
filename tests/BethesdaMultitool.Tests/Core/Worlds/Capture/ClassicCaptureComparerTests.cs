@@ -129,6 +129,41 @@ public sealed class ClassicCaptureComparerTests
         Assert.Equal(0, comparison.ContextDifferenceCount);
     }
 
+    /// <summary>
+    ///     Two captures that differ only in request.distanceFade (D9: a Stormhold or Dawnstar scene with and without its
+    ///     fog) refuse in category request, with the request message that names the fog, though their pixels agree; the
+    ///     fade is never a context leaf. Controls that must fail: a fade read as context or not read at all (the
+    ///     comparison passes); on against on passes.
+    /// </summary>
+    [Fact]
+    public void DifferingDistanceFadeRefusesEvenIdenticalPixels()
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height,
+            static builder => builder.DistanceFade = ClassicCaptureReceipt.FadeOn);
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height,
+            static builder => builder.DistanceFade = ClassicCaptureReceipt.FadeOff);
+        var same = ClassicCaptureTestData.Image(image, Width, Height,
+            static builder => builder.DistanceFade = ClassicCaptureReceipt.FadeOn);
+
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+        var control = ClassicCaptureComparer.Compare(accepted, same, ClassicCaptureTolerance.Gate);
+
+        Assert.Equal(ClassicCaptureVerdict.Refused, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        var refusal = Assert.Single(comparison.Refusals);
+        Assert.Equal("request", refusal.Category);
+        Assert.Equal("request.distanceFade", refusal.Field);
+        Assert.Equal("on", refusal.Expected);
+        Assert.Equal("off", refusal.Actual);
+        Assert.Equal("The capture requests differ (size, framing, fog, alpha, clip policy or explicit pose).",
+            refusal.Reason);
+        Assert.Equal(0, comparison.ContextDifferenceCount);
+        Assert.Equal(ClassicCaptureVerdict.Pass, control.Verdict);
+        Assert.True(control.Exact);
+        Assert.Empty(control.Refusals);
+    }
+
     /// <summary>The actual camera aspect and the preferred source aspect are independent strict comparison facts.</summary>
     [Theory]
     [InlineData(false)]

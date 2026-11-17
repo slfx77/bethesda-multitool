@@ -27,7 +27,7 @@ public sealed class TravelsWorldFadeSourceTests
     private const string FogRow =
         "a fade to black with depth from the eye, fitted to how wallsi.png darkens its far walls: full to 288 units, " +
         "0.8 at 432, 0.5 at 576, black from 720 (derived, bmt.travels.distance-fade/1; not the game's: it has no " +
-        "fog)";
+        "fog); the Fog switch under Game's frame turns it off";
 
     private const string WallPictureRow =
         "wallsi.png columns 72 to 89, rows 30 to 93: the front face 4 cells ahead, repeated 4 times a cell (derived, " +
