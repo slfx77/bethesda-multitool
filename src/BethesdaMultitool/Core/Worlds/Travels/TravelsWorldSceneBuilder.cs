@@ -34,6 +34,20 @@ internal sealed record TravelsWorldSceneResult(
     ///     north, east, south, west; empty for a scene of the map alone.
     /// </summary>
     public IReadOnlyList<TravelsSceneNeighbor> Neighbors { get; init; } = Array.Empty<TravelsSceneNeighbor>();
+
+    /// <summary>
+    ///     The fade of the scene's map (D9), or null when the source has no palette light publisher attached or its
+    ///     fade was refused.
+    /// </summary>
+    public TravelsSceneShade? Shade { get; init; }
+
+    /// <summary>Why an attached source draws no fade (its tables exceed Shared's bounds), or null.</summary>
+    public string? FadeRefusal { get; init; }
+
+    /// <summary>
+    ///     The pictures of the map's wall sheet left unfaded (more colors than a palette holds); empty for none.
+    /// </summary>
+    public IReadOnlyList<string> Unfaded { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>
@@ -74,8 +88,9 @@ internal sealed record TravelsWorldSceneResult(
 ///         on two neighboring edges into one 8 x 8 square.
 ///     </para>
 ///     <para>
-///         <b>No background.</b> The game's background picture holds a horizon drawn for its own fixed view, which a free
-///         camera cannot match, so the scene declares none and the viewer's clear color shows. Written from the
+///         <b>Background.</b> The game's background picture holds a horizon drawn for its own fixed view, which a free
+///         camera cannot match, so the scene states a black clear (<see cref="FrameClear" />): past the fog's end the
+///         games draw nothing (D9; a presentation choice). Written from the
 ///         clean-room specifications of the games' movement and town (TRAVELS-3D S4, S5), themselves read from the
 ///         games' classes with <c>javap</c> as a behavior oracle; nothing is transliterated.
 ///     </para>
@@ -104,6 +119,12 @@ internal static class TravelsWorldSceneBuilder
 
     /// <summary>The game's facing west (x - 1).</summary>
     public const int West = 4;
+
+    /// <summary>The Inspection text of the scenes' clear.</summary>
+    public const string FrameClearSummary = "black: past the fog's end the games draw nothing (derived)";
+
+    /// <summary>The clear every map's scene states: black (see the type remarks).</summary>
+    public static ClassicSolidScreenBackground FrameClear { get; } = new(0, 0, 0, FrameClearSummary);
 
     // The doorway kinds in the order the start tries them.
     private static readonly TravelsDoorwayKind[] DoorwayOrder = [TravelsDoorwayKind.Return, TravelsDoorwayKind.Onward];
@@ -228,7 +249,8 @@ internal static class TravelsWorldSceneBuilder
             Content = content,
             MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight),
             VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians,
-            PreferredAspectRatio = TravelsSceneCamera.PreferredAspectRatio
+            PreferredAspectRatio = TravelsSceneCamera.PreferredAspectRatio,
+            ScreenBackground = FrameClear
         };
         return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
         {

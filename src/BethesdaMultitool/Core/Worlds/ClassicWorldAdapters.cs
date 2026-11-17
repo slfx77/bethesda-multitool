@@ -36,8 +36,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
 ///         Brotherhood of Steel its collision terraces (<c>scene.collision</c>), which the Shared world view would otherwise
 ///         draw over every floor, Daggerfall its dungeons' editor layer (<c>scene.editor</c>), the models FALL.EXE never
-///         loads or deletes off the grid origin (owner ruling 2026-10-14), and Oblivion PSP its zones' editor layer
-///         (<c>scene.editor</c>), the placed objects the game hides at load (system command 4, CSceneObject command 0).
+///         loads or deletes off the grid origin (owner ruling 2026-10-14), Oblivion PSP its zones' editor layer
+///         (<c>scene.editor</c>), the placed objects the game hides at load (system command 4, CSceneObject command 0),
+///         and Stormhold and Dawnstar the plain copy of every picture (<c>travels.fog.plain</c>), so the fog shows (D9).
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -68,9 +69,9 @@ internal static class ClassicWorldAdapters
                 FalloutWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.FalloutTactics, TacticsWorldDocumentSource.Open, TacticsWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Stormhold, TravelsWorldDocumentSource.OpenStormhold,
-                TravelsWorldDocumentSource.EntryForAsset),
+                TravelsWorldDocumentSource.EntryForAsset, TravelsWorldDocumentSource.HiddenLayerSets),
             new(BethesdaGame.Dawnstar, TravelsWorldDocumentSource.OpenDawnstar,
-                TravelsWorldDocumentSource.EntryForAsset),
+                TravelsWorldDocumentSource.EntryForAsset, TravelsWorldDocumentSource.HiddenLayerSets),
             new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
                 OblivionMobileWorldDocumentSource.EntryForAsset),

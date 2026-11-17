@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -15,9 +17,11 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     materialized marker bridge explicitly, so its descriptions and the host's selection use one numbering. A scene
 ///     request returns null for an entry that offers no 3D view (the layout, or every map of an install whose view
 ///     pictures do not read). The wrapped source reads nothing until the catalog loads, and opening only checks that
-///     the path exists.
+///     the path exists. Attached to the pane's or the capture's palette light registry
+///     (<see cref="AttachPaletteLights" />), the wrapped source builds its models with the fog (D9), and the scenes
+///     open with the plain copy turned off (<see cref="HiddenLayerSets" />).
 /// </remarks>
-internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource, IClassicPaletteLightSource
 {
     /// <summary>Virtual paths use backslashes; a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = ['\\', '/'];
@@ -29,6 +33,12 @@ internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource
 
     /// <summary>The wrapped world source.</summary>
     internal TravelsWorldSource Source { get; }
+
+    /// <summary>
+    ///     The layer set a Stormhold or Dawnstar scene opens with turned off: the plain copy of every picture
+    ///     (<see cref="TravelsSceneFog.PlainSet" />), so the fog shows (D9).
+    /// </summary>
+    public static IReadOnlyList<string> HiddenLayerSets { get; } = [TravelsSceneFog.PlainSet];
 
     /// <inheritdoc />
     public long CurrentGeneration => Source.CurrentGeneration;
@@ -79,6 +89,12 @@ internal sealed class TravelsWorldDocumentSource : IClassicWorldDocumentSource
                name.Equals(TravelsRecordSynthesizer.DungeonNameFile, StringComparison.OrdinalIgnoreCase)
             ? TravelsWorldIds.Layout
             : null;
+    }
+
+    /// <inheritdoc />
+    public void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        Source.AttachPaletteLights(publish);
     }
 
     /// <inheritdoc />

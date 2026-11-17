@@ -36,8 +36,9 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     </para>
 ///     <para>
 ///         A map's <b>3D model</b> gives the category, the map's id, its size and units, the wall and eye heights and
-///         where they come from, the start cell with its rule, the camera, the recipe of the floor and ceiling tiles,
-///         the maps beyond its passages and whether the walk crosses into them, and the element identity. A map shown
+///         where they come from, the start cell with its rule, the camera, the fog (D9: the fade's curve, or why the
+///         scene has none), the recipe of the floor and ceiling tiles, the maps beyond its passages and whether the
+///         walk crosses into them, and the element identity. A map shown
 ///         <b>beyond a passage</b> gives the category, its id, the edge it lies beyond, where it stands against where
 ///         the layout map puts it, what its facing edge shows, and the element identity.
 ///     </para>
@@ -133,6 +134,7 @@ internal static class TravelsWorldInspection
                 $"cell ({start.X}, {start.Y}) facing {TravelsWorldSceneBuilder.FacingName(start.Facing)}: " +
                 $"{start.Rule}")),
             Property("Camera", TravelsSceneCamera.Describe(art)),
+            Property("Fog", FogText(scene)),
             Property("Floor and ceiling", string.Create(culture, $"derived tiles ({TravelsSceneLook.TileRecipe})")),
             Property("Beyond its passages",
                 TravelsSceneNeighbors.Describe(scene.Neighbors, scene.MapId == TravelsDungeonLayout.HubId)),
@@ -612,6 +614,34 @@ internal static class TravelsWorldInspection
     {
         var number = mapId.ToString(CultureInfo.InvariantCulture);
         return labels.TryGetValue(mapId, out var label) ? number + " (" + label + ")" : number;
+    }
+
+    /// <summary>The scene's fog in words, or why it has none (D9).</summary>
+    /// <param name="scene">The scene.</param>
+    /// <returns>The text.</returns>
+    private static string FogText(TravelsWorldSceneResult scene)
+    {
+        if (scene.FadeRefusal is { } refusal)
+        {
+            return "none: " + refusal;
+        }
+
+        if (scene.Shade is not { } shade)
+        {
+            return "none: this scene was opened without its palette light environment";
+        }
+
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"a fade to black with depth from the eye, fitted to how {shade.Sheet} darkens its far walls: full to " +
+            $"{TravelsSceneShade.NearStop} units, {shade.MiddleLevel:0.##} at {TravelsSceneShade.MiddleStop}, " +
+            $"{shade.FarLevel:0.##} at {TravelsSceneShade.FarStop}, black from {TravelsSceneShade.EndStop} (derived, " +
+            $"{TravelsSceneShade.Rule}; not the game's: it has no fog)");
+        if (scene.Unfaded.Count == 0)
+        {
+            return text;
+        }
+
+        return text + "; not faded: " + string.Join(", ", scene.Unfaded);
     }
 
     private static KeyValuePair<string, string> Property(string name, string value)
