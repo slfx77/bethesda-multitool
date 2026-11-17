@@ -49,6 +49,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _straightAlphaCapture;
     private bool _statedBackdropCapture;
     private float _animationTime;
+    private float? _idleAnimationTime;
     private float? _materialTime;
     private bool _modelAnimationSample;
     private float[]? _animationSteps;
@@ -118,7 +119,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             owner._commandCancellationToken = cancellationToken;
             owner._portrait = settings.Portrait;
-            owner._animationTime = settings.AnimationTime ?? 0;
+            owner._animationTime = settings.IdleAnimationTime ?? settings.AnimationTime ?? 0;
+            owner._idleAnimationTime = settings.IdleAnimationTime;
             owner._animationSteps = settings.AnimationSteps?.ToArray();
             owner._havokAnimation = settings.HavokAnimation;
             owner._havokSkeleton = settings.HavokSkeleton;
@@ -392,6 +394,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 .Single(static binding => binding is not null)!;
             AnsiConsole.MarkupLine(CliText.Format("Cli_HavokSample", clip.SourceDigest, _animationTime));
         }
+        if (_idleAnimationTime is { } idleSeconds)
+        {
+            AttachIdleForCapture(source, scene, idleSeconds, token);
+        }
         return CaptureScene(scene, token);
     }
 
@@ -473,7 +479,34 @@ internal sealed class NpcNativeCapture12 : IDisposable
         preparation.CancelAfter(TimeSpan.FromMinutes(2));
         var token = preparation.Token;
         var scene = source.BuildCreatureViewerScene(formId, options, token);
-        return scene is null ? null : CaptureScene(scene, token);
+        if (scene is null)
+        {
+            return null;
+        }
+        if (_idleAnimationTime is { } idleSeconds)
+        {
+            AttachIdleForCapture(source, scene, idleSeconds, token);
+        }
+        return CaptureScene(scene, token);
+    }
+
+    /// <summary>Binds the authored idle for one fixed-time sample, refusing any static substitute.</summary>
+    /// <exception cref="NotSupportedException">No authored idle plays for this actor.</exception>
+    /// <exception cref="ArgumentException">The sample time lies beyond the idle clip.</exception>
+    private static void AttachIdleForCapture(NpcBrowserService source, BethesdaViewerScene scene, float seconds,
+        CancellationToken token)
+    {
+        var report = source.AttachAuthoredIdleAnimation(scene, token);
+        if (report.Outcome != BethesdaViewerActorIdleOutcome.Playing)
+        {
+            throw new NotSupportedException(CliText.Format("Cli_IdleAnimationUnavailable", report.Outcome,
+                report.SourcePath ?? "-", report.Detail));
+        }
+        BethesdaMultitool.CLI.Commands.Render.NativeModelCaptureCommand.ValidateAnimationTimeWithinClip(seconds,
+            report.DurationSeconds);
+        AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_IdleAnimationSample", report.SourcePath,
+            report.ClipName, seconds, report.DurationSeconds, report.FollowingRigidPartCount,
+            report.StillRigidPartCount)));
     }
 
     /// <summary>Uses the same settled initial-pose rendering for command captures and full-actor gallery thumbnails.</summary>

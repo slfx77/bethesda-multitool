@@ -38,6 +38,8 @@ internal sealed class NpcRenderSettings
     public string? HavokAnimation { get; init; }
     public string? HavokSkeleton { get; init; }
     public float? AnimationTime { get; init; }
+    /// <summary>Oblivion, Fallout 3, New Vegas: sample the actor's authored idle at this time (native).</summary>
+    public float? IdleAnimationTime { get; init; }
     /// <summary>Explicit elapsed update deltas for the selected authored neutral-idle graph; null retains static capture.</summary>
     public float[]? AnimationSteps { get; init; }
     /// <summary>Writes the initial pose and every ordered update as a PNG sequence instead of one final still.</summary>

@@ -590,6 +590,25 @@ internal static class NpcWeaponAttachmentResolver
             holsterPose.ParentOverrideBone);
     }
 
+    /// <summary>
+    ///     The bone a holstered or mounted rigid weapon follows: the holster KF's prn: bone when that KF overrides the
+    ///     attachment node (as ResolveWeaponHolsterAttachmentTransform places it), else the node.
+    /// </summary>
+    internal static string? ResolveHolsterFollowBoneName(string? parentOverrideBone,
+        IReadOnlyDictionary<string, NifAnimationParser.AnimPoseOverride>? holsterOverrides,
+        string? attachmentNodeName)
+    {
+        if (string.IsNullOrWhiteSpace(attachmentNodeName))
+        {
+            return null;
+        }
+
+        return !string.IsNullOrWhiteSpace(parentOverrideBone) &&
+               holsterOverrides?.ContainsKey(attachmentNodeName) == true
+            ? parentOverrideBone
+            : attachmentNodeName;
+    }
+
     internal static string BuildHolsterKfRelPath(string holsterProfileKey, bool usePowerArmorHolster)
     {
         return usePowerArmorHolster

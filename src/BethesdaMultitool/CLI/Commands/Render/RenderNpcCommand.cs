@@ -188,6 +188,10 @@ public static class RenderNpcCommand
         {
             Description = CliText.Get("Cli_RenderNpcCommand_Create_animationFramesOption_Help")
         };
+        var idleTimeOption = new Option<float?>("--idle-time")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_idleTimeOption_Help")
+        };
         animationStepsOption.Validators.Add(result =>
         {
             float[]? steps;
@@ -261,6 +265,7 @@ public static class RenderNpcCommand
         command.Options.Add(animationTimeOption);
         command.Options.Add(animationStepsOption);
         command.Options.Add(animationFramesOption);
+        command.Options.Add(idleTimeOption);
         command.Options.Add(isoOption);
         command.Options.Add(elevationOption);
         command.Options.Add(sideOption);
@@ -331,6 +336,10 @@ public static class RenderNpcCommand
                     parseResult.GetValue(havokSkeletonOption) is not null || parseResult.GetValue(animationTimeOption) is not null)
                 {
                     throw new ArgumentException(CliText.Get("Cli_HavokExportUnsupported"));
+                }
+                if (parseResult.GetValue(idleTimeOption) is not null)
+                {
+                    throw new ArgumentException(CliText.Get("Cli_IdleTimeExportUnsupported"));
                 }
                 if (parseResult.GetValue(portraitOption))
                 {
@@ -465,6 +474,7 @@ public static class RenderNpcCommand
                 AnimationSteps = parseResult.GetResult(animationStepsOption) is { Implicit: false }
                     ? parseResult.GetValue(animationStepsOption) : null,
                 AnimationFrames = parseResult.GetValue(animationFramesOption),
+                IdleAnimationTime = parseResult.GetValue(idleTimeOption),
                 Camera = new CameraConfig
                 {
                     Isometric = isIso,

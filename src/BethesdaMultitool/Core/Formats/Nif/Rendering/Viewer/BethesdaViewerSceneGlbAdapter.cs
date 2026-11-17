@@ -62,7 +62,8 @@ internal static class BethesdaViewerSceneGlbAdapter
                         JointNodeIndices = meshPart.Skin.JointNodeIndices,
                         InverseBindMatrices = meshPart.Skin.InverseBindMatrices,
                         PerVertexInfluences = meshPart.Skin.PerVertexInfluences
-                    }
+                    },
+                FollowBoneName = meshPart.FollowBoneName
             });
         }
 
@@ -119,7 +120,8 @@ internal static class BethesdaViewerSceneGlbAdapter
                         JointNodeIndices = meshPart.Skin.JointNodeIndices,
                         InverseBindMatrices = meshPart.Skin.InverseBindMatrices,
                         PerVertexInfluences = meshPart.Skin.PerVertexInfluences
-                    }
+                    },
+                FollowBoneName = meshPart.FollowBoneName
             });
         }
 

@@ -188,7 +188,7 @@ public sealed class NpcMaterialAdapterParityTests
         SourceContract.AssertOrder(
             exportHead,
             "NpcHairSubmeshPolicy.Apply(",
-            "NpcExportSceneBuilder.AddRigidModel(scene, npc.HairNifPath, hairModel);");
+            "NpcExportSceneBuilder.AddRigidModel(scene, npc.HairNifPath, hairModel,");
         Assert.Contains(
             "UsesClassicHairMaterial = game == BethesdaGame.Oblivion;",
             SourceContract.ReadSource(

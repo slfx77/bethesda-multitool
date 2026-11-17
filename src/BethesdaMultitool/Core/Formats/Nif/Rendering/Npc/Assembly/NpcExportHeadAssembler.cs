@@ -106,7 +106,8 @@ internal static class NpcExportHeadAssembler
                             scene,
                             part,
                             part.ShapeWorldTransform,
-                            headPlan.BaseHeadNifPath);
+                            headPlan.BaseHeadNifPath,
+                            BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
                     }
                 }
 
@@ -236,7 +237,7 @@ internal static class NpcExportHeadAssembler
                     else
                     {
                         NpcExportSceneBuilder.AddExtractedRigidPart(scene, part, part.ShapeWorldTransform,
-                            npc.BaseHeadNifPath);
+                            npc.BaseHeadNifPath, BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
                     }
                 }
 
@@ -395,7 +396,8 @@ internal static class NpcExportHeadAssembler
             textureResolver,
             npc.HairTexturePath);
 
-        NpcExportSceneBuilder.AddRigidModel(scene, npc.HairNifPath, hairModel);
+        NpcExportSceneBuilder.AddRigidModel(scene, npc.HairNifPath, hairModel,
+            BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
     }
 
     private static void AddRaceFaceParts(
@@ -506,7 +508,8 @@ internal static class NpcExportHeadAssembler
 
             speechCapture?.CaptureRigid(facePartPath, partRaw.Value.Data, partRaw.Value.Info, partModel,
                 appliedTransforms!);
-            NpcExportSceneBuilder.AddRigidModel(scene, facePartPath, partModel);
+            NpcExportSceneBuilder.AddRigidModel(scene, facePartPath, partModel,
+                BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
         }
     }
 
@@ -571,7 +574,8 @@ internal static class NpcExportHeadAssembler
             }
 
             WeldSubmeshSeams(partModel);
-            NpcExportSceneBuilder.AddRigidModel(scene, headPartPath, partModel);
+            NpcExportSceneBuilder.AddRigidModel(scene, headPartPath, partModel,
+                BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
         }
     }
 
@@ -658,7 +662,8 @@ internal static class NpcExportHeadAssembler
             WeldSubmeshSeams(eyeModel);
             speechCapture?.CaptureRigid(eyePath, eyeRaw.Value.Data, eyeRaw.Value.Info, eyeModel,
                 appliedTransforms!);
-            NpcExportSceneBuilder.AddRigidModel(scene, eyePath, eyeModel);
+            NpcExportSceneBuilder.AddRigidModel(scene, eyePath, eyeModel,
+                BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
         }
     }
 
@@ -734,7 +739,8 @@ internal static class NpcExportHeadAssembler
                     NpcRenderHelpers.HeadAttachmentRootPolicy.CompensateRotatedRoot);
             }
 
-            NpcExportSceneBuilder.AddRigidModel(scene, item.MeshPath, model);
+            NpcExportSceneBuilder.AddRigidModel(scene, item.MeshPath, model,
+                BethesdaViewerActorIdleAnimation.HeadFollowBoneName);
         }
     }
 

@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -20,4 +21,7 @@ internal sealed class NpcSkeletonComposition
 
     /// <summary>The explicit equipment-compatible KF used for the actor body, if any.</summary>
     public string? BodyPoseKfPath { get; init; }
+
+    /// <summary>The authored idle <see cref="AnimationOverrides" /> was sampled from, and why.</summary>
+    public BethesdaViewerActorIdlePose? IdlePose { get; init; }
 }

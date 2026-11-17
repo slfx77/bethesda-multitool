@@ -673,6 +673,45 @@ internal static class NifSceneGraphWalker
         }
     }
 
+    /// <summary>
+    ///     A posed node's local transform: the override's rotation replaces the bind rotation, and the bind
+    ///     translation and scale stay unless the override provides them. The rotation is normalized first because
+    ///     the game normalizes an interpolated rotation before it builds the bone's matrix (decompiled from New
+    ///     Vegas: on NiQuaternion::Slerp's result and again in the blend interpolator), so a stored key that is not
+    ///     of unit length (New Vegas mtidle.kf, Bip01 Spine) gives a true rotation, as the clip evaluator's does.
+    /// </summary>
+    internal static Matrix4x4 ComposePoseOverrideLocal(
+        Matrix4x4 bindLocalTransform,
+        NifAnimationParser.AnimPoseOverride anim)
+    {
+        // Extract bind pose translation from the current localTransform (row 4)
+        var tx = anim.HasTranslation ? anim.Tx : bindLocalTransform.M41;
+        var ty = anim.HasTranslation ? anim.Ty : bindLocalTransform.M42;
+        var tz = anim.HasTranslation ? anim.Tz : bindLocalTransform.M43;
+
+        // Extract bind pose scale (length of first column of 3x3 rotation block)
+        var bindScale = anim.HasScale
+            ? anim.Scale
+            : MathF.Sqrt(bindLocalTransform.M11 * bindLocalTransform.M11 +
+                         bindLocalTransform.M21 * bindLocalTransform.M21 +
+                         bindLocalTransform.M31 * bindLocalTransform.M31);
+
+        // Build new transform: animation rotation + preserved translation/scale
+        var rotation = anim.Rotation;
+        var lengthSquared = rotation.LengthSquared();
+        if (float.IsFinite(lengthSquared) && lengthSquared > 1e-12f)
+        {
+            rotation = Quaternion.Normalize(rotation);
+        }
+
+        var rot = Matrix4x4.CreateFromQuaternion(rotation);
+        return new Matrix4x4(
+            rot.M11 * bindScale, rot.M12 * bindScale, rot.M13 * bindScale, 0,
+            rot.M21 * bindScale, rot.M22 * bindScale, rot.M23 * bindScale, 0,
+            rot.M31 * bindScale, rot.M32 * bindScale, rot.M33 * bindScale, 0,
+            tx, ty, tz, 1);
+    }
+
     internal static void WalkNode(byte[] data, NifInfo nif, int blockIndex, Matrix4x4 parentTransform,
         Dictionary<int, List<int>> nodeChildren, Dictionary<int, Matrix4x4> worldTransforms,
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? animOverrides = null,
@@ -713,26 +752,7 @@ internal static class NifSceneGraphWalker
             var boneName = NifBlockParsers.ReadBlockName(data, block, nif);
             if (boneName != null && animOverrides.TryGetValue(boneName, out var anim))
             {
-                // Extract bind pose translation from the current localTransform (row 4)
-                var tx = anim.HasTranslation ? anim.Tx : localTransform.M41;
-                var ty = anim.HasTranslation ? anim.Ty : localTransform.M42;
-                var tz = anim.HasTranslation ? anim.Tz : localTransform.M43;
-
-                // Extract bind pose scale (length of first column of 3x3 rotation block)
-                var bindScale = anim.HasScale
-                    ? anim.Scale
-                    : MathF.Sqrt(localTransform.M11 * localTransform.M11 +
-                                 localTransform.M21 * localTransform.M21 +
-                                 localTransform.M31 * localTransform.M31);
-
-                // Build new transform: animation rotation + preserved translation/scale
-                var rot = Matrix4x4.CreateFromQuaternion(anim.Rotation);
-
-                localTransform = new Matrix4x4(
-                    rot.M11 * bindScale, rot.M12 * bindScale, rot.M13 * bindScale, 0,
-                    rot.M21 * bindScale, rot.M22 * bindScale, rot.M23 * bindScale, 0,
-                    rot.M31 * bindScale, rot.M32 * bindScale, rot.M33 * bindScale, 0,
-                    tx, ty, tz, 1);
+                localTransform = ComposePoseOverrideLocal(localTransform, anim);
             }
         }
 

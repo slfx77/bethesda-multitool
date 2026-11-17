@@ -5,9 +5,16 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
+
+/// <summary>Idle pose overrides of an NPC skeleton and the authored file they were sampled from.</summary>
+internal readonly record struct NpcIdlePoseLoad(
+    Dictionary<string, NifAnimationParser.AnimPoseOverride>? Overrides,
+    BethesdaViewerActorIdlePose? Pose);
 
 /// <summary>
 ///     Skeleton bone loading, idle animation overrides, pose building, and skeleton visualization.
@@ -72,6 +79,19 @@ internal static class NpcSkeletonLoader
         (byte[] Data, NifInfo Info)? skelRaw,
         string? animOverride = null)
     {
+        return LoadIdleAnimationOverridesWithSource(skeletonNifPath, meshArchives, skelRaw, animOverride).Overrides;
+    }
+
+    /// <summary>
+    ///     The same idle pose overrides as <see cref="LoadIdleAnimationOverrides" />, with the file they were sampled
+    ///     from and why it is that file (null when no overrides were found).
+    /// </summary>
+    internal static NpcIdlePoseLoad LoadIdleAnimationOverridesWithSource(
+        string skeletonNifPath,
+        MeshArchiveSet meshArchives,
+        (byte[] Data, NifInfo Info)? skelRaw,
+        string? animOverride = null)
+    {
         var skelDir = ResolveSkeletonDirectory(skeletonNifPath);
 
         // Custom animation override: resolve relative to skeleton directory
@@ -82,41 +102,57 @@ internal static class NpcSkeletonLoader
             if (customRaw != null)
             {
                 Log.Debug("Using custom animation: {0}", customPath);
-                return NifAnimationParser.ParseIdlePoseOverrides(customRaw.Value.Data, customRaw.Value.Info);
+                var customOverrides =
+                    NifAnimationParser.ParseIdlePoseOverrides(customRaw.Value.Data, customRaw.Value.Info);
+                return new NpcIdlePoseLoad(
+                    customOverrides,
+                    customOverrides is null
+                        ? null
+                        : new BethesdaViewerActorIdlePose(
+                            customPath, BethesdaViewerActorIdleReason.ExplicitAnimation, []));
             }
 
             Log.Warn("Custom animation not found: {0}", customPath);
         }
 
         (byte[] Data, NifInfo Info)? idleRaw = null;
+        ActorIdlePoseCandidate? chosen = null;
         // Fallout 3/New Vegas place the neutral male idle under locomotion; retail
         // Oblivion instead ships characters\_male\idle.kf. Probe both exact engine
         // families in preference order rather than fabricating a renamed path.
-        foreach (var relativeIdlePath in new[] { "locomotion\\mtidle.kf", "idle.kf" })
+        foreach (var candidate in ActorIdlePoseCandidates.Standard(skelDir))
         {
-            idleRaw = NpcMeshHelpers.LoadNifRawFromBsa(skelDir + relativeIdlePath, meshArchives, true);
-            if (idleRaw == null && skelDir.Contains("_female", StringComparison.OrdinalIgnoreCase))
-            {
-                var maleKfPath = skelDir.Replace("_female", "_male", StringComparison.OrdinalIgnoreCase) +
-                                 relativeIdlePath;
-                idleRaw = NpcMeshHelpers.LoadNifRawFromBsa(maleKfPath, meshArchives, true);
-            }
-
+            idleRaw = NpcMeshHelpers.LoadNifRawFromBsa(candidate.Path, meshArchives, true);
             if (idleRaw != null)
             {
+                chosen = candidate;
                 break;
             }
         }
 
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? overrides = null;
+        BethesdaViewerActorIdlePose? pose = null;
         if (idleRaw != null)
+        {
             overrides = NifAnimationParser.ParseIdlePoseOverrides(idleRaw.Value.Data, idleRaw.Value.Info);
+            if (overrides != null && chosen is { } standard)
+            {
+                pose = new BethesdaViewerActorIdlePose(standard.Path, standard.Reason, []);
+            }
+        }
 
         // Fallback: check skeleton NIF itself (creature skeletons may embed sequences)
         if (overrides == null && skelRaw != null)
+        {
             overrides = NifAnimationParser.ParseIdlePoseOverrides(skelRaw.Value.Data, skelRaw.Value.Info);
+            if (overrides != null)
+            {
+                pose = new BethesdaViewerActorIdlePose(
+                    skeletonNifPath, BethesdaViewerActorIdleReason.SkeletonSequence, []);
+            }
+        }
 
-        return overrides;
+        return new NpcIdlePoseLoad(overrides, pose);
     }
 
     internal static bool ShouldUseHandToHandIdleArmPose(
@@ -352,26 +388,15 @@ internal static class NpcSkeletonLoader
         return false;
     }
 
+    /// <summary>
+    ///     The same posed local the skeleton walk composes (one function). Its rotation is normalized because the game
+    ///     normalizes an interpolated rotation before it builds the bone's matrix (decompiled from New Vegas).
+    /// </summary>
     internal static Matrix4x4 ApplyPoseOverride(
         Matrix4x4 bindLocalTransform,
         NifAnimationParser.AnimPoseOverride anim)
     {
-        var tx = anim.HasTranslation ? anim.Tx : bindLocalTransform.M41;
-        var ty = anim.HasTranslation ? anim.Ty : bindLocalTransform.M42;
-        var tz = anim.HasTranslation ? anim.Tz : bindLocalTransform.M43;
-
-        var bindScale = anim.HasScale
-            ? anim.Scale
-            : MathF.Sqrt(bindLocalTransform.M11 * bindLocalTransform.M11 +
-                         bindLocalTransform.M21 * bindLocalTransform.M21 +
-                         bindLocalTransform.M31 * bindLocalTransform.M31);
-
-        var rot = Matrix4x4.CreateFromQuaternion(anim.Rotation);
-        return new Matrix4x4(
-            rot.M11 * bindScale, rot.M12 * bindScale, rot.M13 * bindScale, 0,
-            rot.M21 * bindScale, rot.M22 * bindScale, rot.M23 * bindScale, 0,
-            rot.M31 * bindScale, rot.M32 * bindScale, rot.M33 * bindScale, 0,
-            tx, ty, tz, 1);
+        return NifSceneGraphWalker.ComposePoseOverrideLocal(bindLocalTransform, anim);
     }
 
     /// <summary>
