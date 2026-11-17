@@ -349,6 +349,72 @@ line (TestOutput/evidence-20261116/19-evening-cli/out-b20, proj-*): `show` of a 
 "Rotation X:  0.00" to "Bouncy Mult: 1.00", of a Fallout 3 one none of them, and `esm semdiff` with the Fallout 3 side
 first lists BouncyMult and RotationX/Y/Z with - against New Vegas's 1, 0, 0 and 0. Nobody has looked at it in the app.
 
+## When a response is said (Oblivion, Fallout 3, New Vegas)
+
+Each response card of the Dialogue tab shows WHEN it is said (`f4d95153f`): its conditions as plain lines,
+one line per condition group, the record names as links that open the record ("Stage of Den of Thieves is 24 or more").
+The phrases are OURS, keyed by the function's name in the game's own condition table (ConditionPhrases); a function the
+table does not name, a parameter the game's table does not class as a FormID, or a Run On other than Subject or Target
+keeps the compact text the record details show, set in Consolas. "Speaker" is Run On Subject and "Listener" Run On
+Target, our reading of Run On in dialogue; an implicit Run On is the Subject, as ConditionDescriber reads it (Oblivion's
+CTDA has no Run On word: its Target is type bit 0x02). The count above the cards reads "N responses"; the
+"Alternative response N:" labels are gone, except in Morrowind, whose list and cards stay as before
+(ResponseListLayout).
+
+For Oblivion, Fallout 3 and New Vegas the first lines are the response's QUEST GATE: "<quest> is running" (the INFO's
+own QSTI: Oblivion as OblivionDialogueExtractor reads it, Fallout 3 and New Vegas the record-local quest, never the
+quest the parser links by EditorID), then the quest's own conditions (the QUST's top-level CTDAs). Each line starts with
+its state (holds, does not hold, play decides) and a mark beside the speaker reads "Said at a new game",
+"Not said at a new game" or "Depends on play". The mark judges the response's quest gate and its own conditions, each an
+AND group; it does not say which response the game picks. Each condition is three-valued against NewGameState
+(Core/EsmView/Dialogue), per game: True, False, or Unknown when the plugins do not decide it. Conditions combine as
+ConditionDescriber groups them (a condition with the OR flag joins the next; the groups are ANDed): the GECK's
+documented convention, not read in a game's program. A NEW GAME here is OURS: the plugins as stored, before any script
+runs (so a quest another quest's script starts at once is not running): every quest at stage 0 with no stage done and
+not completed, no objective completed or shown, the quests whose QUST DATA flags carry bit 0x01 (xEdit's
+"Start game enabled") running, every global at its stored GLOB FLTV value. A quest variable is Unknown (no plugin stores
+a start value), and so is every quest function on a quest not in the load order.
+
+The gate's source: New Vegas READ in its Xbox 360 MemDebug program of 2010-8-22 (TESTopic::GetMatchingInfo tests each
+quest group before any of its responses; that the flag it tests means "running" is INFERRED there); Oblivion and Fallout
+3 OURS, taken from that read and the editors' documentation, their programs not read for this.
+
+The rules judge only a speaker the DATA establishes: Fallout 3 and New Vegas the INFO's ANAM; every game of the three a
+condition group whose one member is GetIsID on the Subject, read positively, not in an OR group; otherwise no speaker,
+and every speaker function is Unknown. The card header's speaker, which the parsers fill by heuristics, is never judged;
+the GetIsID line that names it is hidden only when the established speaker is the header's. The speaker's facts come
+from its base record (SNAM factions and ranks, RNAM race, CNAM class, VTCK voice type, NPC_ ACBS flags bit 0x01 female,
+CNTO inventory), each only for a condition run on the Subject (ActorStartFacts); OURS: a non-member's faction rank -1
+(the editor's documented value), a creature's GetIsRace and GetIsClass 0 (a CREA stores neither), a creature's GetIsSex
+Unknown, any leveled list in the inventory makes every GetItemCount Unknown, and for a Fallout 3 or New Vegas NPC with a
+template (TPLT) the template-dependent facts are Unknown. Skyrim, Fallout 4, Fallout 76 and Starfield show the plain
+lines, no gate and no mark. `dialogue topic` prints the same lines (+ holds, - does not hold, ? play decides) and an
+"At a new game" row from the same Core result.
+
+When two or more shown responses have the same quest block, line for line and state for state, it is shown once above
+the cards under "For every response here:" and each card shows only its own lines; each card's mark still counts the
+block (`dialogue topic` prints the shared block once under the count). The owner's example, Oblivion.esm, Heirloom
+(0x00035680): its responses' quest, Newheim's Flagon, stores QUST DATA flags 0, so `dialogue topic` on the Bethesda
+session's build 20 prints the shared block once under "For every response here:" ("- Newheim's Flagon is running" and
+two lines play decides) and each of the three responses
+"Not said at a new game. Not true at a new game: Newheim's Flagon is running." (the reason line
+Dialogue_NewGame_ReasonFalse, "Not true at a new game: {0}.";
+TestOutput/evidence-20261116/19-evening-cli/out-b20/dlg-oblivion.out.txt; the retail test asserts the three marks and
+reasons).
+
+No order among responses is claimed. The responses stand in stored order: since `f4d95153f` a stable sort
+on InfoIndex alone (DialogueInfoOrder), equal keys in the parse order; before it, Fallout 3 and New Vegas topics with
+more than 16 responses could show in an unstable order (every Fallout 3 and New Vegas INFO of a plugin carries InfoIndex
+0). What New Vegas does with an order is READ in its Xbox 360 MemDebug program (TESTopic::GetMatchingInfo) and NOT
+APPLIED: the first passing response wins; a passing response with the Random flag (0x02) joins a pool instead, and the
+run ends at the first passing non-Random response or a Random End response (0x20), after which one of the pool is
+picked. The walk goes per quest group and, inside a group, over a stored array followed by positioned insertions whose
+filling is not read, so the stored INFO order is NOT established as the order the game tries; nothing of this is read
+for Oblivion or Fallout 3. Measured on the Steam masters by the opt-in NewGameMarksRetailTests, which asserts the exact
+counts (3 of 3 passed on the Bethesda session's build 20): Oblivion 19,278 INFOs, 219 said, 10,368 not said, 8,691
+depending on play; New Vegas 23,247 INFOs, 8,603 said, 4,431 not said, 10,213 depending on play. Nobody has looked at it
+in the app.
+
 ## Record navigation
 
 Record navigation (`5c7e40d83`): links, Back and Forward, the quest page's way back and Dialogue Views
