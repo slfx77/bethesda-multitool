@@ -264,8 +264,13 @@ internal static class DialogueRecordDetailBuilder
             }
         }
 
-        // Location
-        rows.Add(new DetailRow("Offset", $"0x{info.Offset:X8}"));
+        // Location: only when the load carries it (look 27's L5: a record whose offset the load does not carry read
+        // "0x00000000"; no INFO starts a file, so 0 is never a real offset).
+        if (info.Offset > 0)
+        {
+            rows.Add(new DetailRow("Offset", $"0x{info.Offset:X8}"));
+        }
+
         rows.Add(new DetailRow("Endianness",
             info.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)"));
 
@@ -509,4 +514,28 @@ internal static class DialogueRecordDetailBuilder
     ///     A single row in a record detail panel: label, display value, and optional link target.
     /// </summary>
     internal readonly record struct DetailRow(string Label, string? Value, uint? LinkFormId = null);
+
+    /// <summary>
+    ///     The rows of <paramref name="rows" /> that <paramref name="shown" /> does not hold already (the same label,
+    ///     value and link): a Details section says each stored fact once (look 27's L4).
+    /// </summary>
+    internal static List<DetailRow> NotShown(IReadOnlyList<DetailRow> rows, IReadOnlyList<DetailRow> shown)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(shown);
+        var seen = shown.ToHashSet();
+        return rows.Where(row => !seen.Contains(row)).ToList();
+    }
+
+    /// <summary>
+    ///     The lead rows whose label the stored rows do not hold: the response's speaker is said by its stored
+    ///     "Speaker" row, so the lead row that says it again goes (look 27's L4).
+    /// </summary>
+    internal static List<DetailRow> LeadNotStored(IReadOnlyList<DetailRow> lead, IReadOnlyList<DetailRow> stored)
+    {
+        ArgumentNullException.ThrowIfNull(lead);
+        ArgumentNullException.ThrowIfNull(stored);
+        var labels = stored.Select(row => row.Label).ToHashSet(StringComparer.Ordinal);
+        return lead.Where(row => !labels.Contains(row.Label)).ToList();
+    }
 }

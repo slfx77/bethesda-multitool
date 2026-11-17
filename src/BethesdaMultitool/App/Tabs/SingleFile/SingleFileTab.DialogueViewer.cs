@@ -29,19 +29,25 @@ public sealed partial class SingleFileTab
         DialogueAudioPanel.ResetResponse();
         DialogueViewerPlaceholder.Visibility = Visibility.Visible;
         DialogueViewerContent.Visibility = Visibility.Collapsed;
+        ApplyDialoguePaneLayout();
         DialogueViewerProgressBar.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(DialogueViewerStatusText, "Empty_RunAnalysisForDialogues");
         DialoguePickerTree.RootNodes.Clear();
-        DialogueConversationPanel.Children.Clear();
-        DialogueChoicesPanel.Children.Clear();
-        DialogueChoicesHeader.Visibility = Visibility.Collapsed;
-        RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
+        // Ctrl+C acts only while the focus is in the response list (its accelerator's scope).
+        DialogueCopyAccelerator.ScopeOwner = DialogueConversationList;
+        DialogueErrorBar.IsOpen = false;
+        _dialogueRowMenu = null;
+        ClearDialoguePane();
         DialogueBrowseMode.SelectedIndex = 0;
         DialogueSearchBox.Text = "";
+        ShowDialogueSearchStatus(null, 0);
         _dialoguePickerByQuest = true;
         _dialogueShowEditorIds = false;
         _visitedTopicFormIds.Clear();
         _currentDialogueTopic = null;
+        _currentDialogueStep = null;
+        _currentDialogueSource = null;
+        _currentDialogueSourceTopic = null;
         _dialogueSpeakerFilter = null;
         _dialogueQuestFilter = null;
         _dialogueSearchDebounceToken?.Dispose();
@@ -81,6 +87,11 @@ public sealed partial class SingleFileTab
             return false;
         }
 
+        // Entry E2: the filters cleared, a linked INFO selected. A link whose origin RecordLinkNavigation recorded
+        // (the Records and Dialogue tabs) has pushed it already, so the step pushes nothing more; a link from a tab
+        // whose location is not recorded (Dialogue Views, the Actors tab's inventory) pushes the Dialogue step it
+        // leaves, as before.
+        var originRecorded = CaptureCurrentLocation() is not null;
         TrySelectSubTab(AnalysisSubTab.Dialogue);
 
         if (!_session.DialogueViewerPopulated && _session.SemanticResult != null)
@@ -88,12 +99,7 @@ public sealed partial class SingleFileTab
             _tasks.Post("populate-dialogue", PopulateDialogueViewerAsync);
         }
 
-        _dialogueSpeakerFilter = null;
-        _dialogueQuestFilter = null;
-        var displayText = DialogueViewerHelper.ResolveTopicDisplayText(topic);
-        var firstInfo = topic.InfoChain.FirstOrDefault()?.Info;
-        NavigateToDialogueTopic(topic, pushToStack: _currentDialogueTopic != null,
-            promptText: displayText, promptSourceInfo: firstInfo);
+        NavigateToDialogueStep(DialogueStepRules.RecordLink(topic, formId), pushToStack: !originRecorded, topic);
         return true;
     }
 
@@ -135,7 +141,55 @@ public sealed partial class SingleFileTab
     private bool _dialoguePickerByQuest = true;
     private bool _dialogueShowEditorIds;
     private TopicDialogueNode? _currentDialogueTopic;
+
+    /// <summary>The step shown, as Back and Forward record it; null when no topic is shown.</summary>
+    private DialogueStep? _currentDialogueStep;
+
+    /// <summary>The shown step's prompt INFO, resolved (the source of its player line).</summary>
+    private DialogueRecord? _currentDialogueSource;
+
+    /// <summary>The topic the shown step's prompt INFO belongs to (a reply's rule reads it).</summary>
+    private TopicDialogueNode? _currentDialogueSourceTopic;
+
     private InfoDialogueNode? _selectedResponseNode;
+
+    /// <summary>The shown step's player line as Draw gave it (the header's, and More's "Prompt" comparison).</summary>
+    private PlayerLine? _currentDialoguePlayerLine;
+
+    /// <summary>The INFO node of each shown row, in the list's order (the plan's rows are built from them).</summary>
+    private List<InfoDialogueNode> _dialogueChain = [];
+
+    /// <summary>Bumped by every step and every clear: an older plan's result goes unused.</summary>
+    private int _dialoguePlanGeneration;
+
+    private DialogueRowCallbacks? _dialogueRowCallbacks;
+    private MenuFlyout? _dialogueRowMenu;
+
+    /// <summary>The lines every shown row shares (the opened row lists them in its full When block).</summary>
+    private IReadOnlyList<ConditionLine> _dialogueSharedLines = [];
+
+    /// <summary>The footer's state as drawn (DialogueSelectionPlan.Footer); null forces the next rebuild.</summary>
+    private DialogueFooterState? _dialogueFooterState;
+
+    /// <summary>The shown step's loop-back list, built at most once per step (look 27's L1), or null.</summary>
+    private StackPanel? _dialogueLoopbackPanel;
+
+    /// <summary>Per step: whether the chain has replies, and the parent topic's reply count (null: not read).</summary>
+    private bool? _dialogueChainHasReplies;
+
+    private int? _dialogueParentReplyCount;
+
+    /// <summary>The pane columns last applied (DialoguePaneLayout); null before the first layout.</summary>
+    private DialoguePaneColumns? _dialogueAppliedColumns;
+
+    /// <summary>Whether the Explore source was attached to the speech control (AttachDialogueAudioSource).</summary>
+    private bool _dialogueHasVoiceSource;
+
+    private bool _dialogueSpeechWatched;
+
+    /// <summary>The display strings (the window's language, else the current UI culture's catalog).</summary>
+    private static IStringCatalog DialogueStrings =>
+        MainWindow.Instance?.DisplayLanguage ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
     private uint? _dialogueSpeakerFilter;
     private uint? _dialogueQuestFilter;
     private CancellationTokenSource? _dialogueSearchDebounceToken;
@@ -247,13 +301,15 @@ public sealed partial class SingleFileTab
             IStringCatalog whenStrings = MainWindow.Instance?.DisplayLanguage
                                          ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
             _dialogueWhenContext = await Task.Run(
-                () => DialogueResponseWhen.CreateContext(whenRecords, whenResolver, whenStrings), cancellationToken);
+                () => DialogueResponseWhen.CreateContext(whenRecords, whenResolver, whenStrings, tes3),
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
 
             DialogueViewerPlaceholder.Visibility = Visibility.Collapsed;
             DialogueViewerContent.Visibility = Visibility.Visible;
+            ApplyDialoguePaneLayout();
             _session.DialogueViewerPopulated = true;
         }
         finally
@@ -298,6 +354,7 @@ public sealed partial class SingleFileTab
         {
             if (_session.DialogueQuestTopics is not { } questTopics)
             {
+                ShowDialogueSearchStatus(null, 0);
                 return;
             }
 
@@ -313,6 +370,7 @@ public sealed partial class SingleFileTab
         }
         else
         {
+            ShowDialogueSearchStatus(null, 0);
             return;
         }
 
@@ -320,6 +378,27 @@ public sealed partial class SingleFileTab
         {
             DialoguePickerTree.RootNodes.Add(node);
         }
+
+        // The search's status under its own box, from the topic rows the tree now holds (each root counts its topics;
+        // a topic under two quests or two speakers is a row of each, as the tree shows it).
+        ShowDialogueSearchStatus(searchQuery,
+            nodes.Sum(node => (node.Content as EsmBrowserNode)?.Count ?? 0));
+    }
+
+    /// <summary>
+    ///     Shows the Dialogue search's status (BrowserSearchStatus, P3-2): the topic count under the box, or the
+    ///     nothing-found message in the tree's area; both hidden for an empty query. Never the window's status line.
+    ///     The tree has no limit, so no "first N" wording. The nothing-found text is shown in the picker's
+    ///     PaneContent.NothingFound state (P3-1's PaneState with the picker's own inputs: its data is loaded and
+    ///     present, nothing stale or selected).
+    /// </summary>
+    private void ShowDialogueSearchStatus(string? query, int topics)
+    {
+        var status = BrowserSearchStatus.For(query, topics, null, BrowserSearchKind.Topics, Strings.Display);
+        var nothingFound = PaneState.For(loading: false, hasData: true, stale: false,
+            searchFoundNothing: status.InTree is not null, hasSelection: false) == PaneContent.NothingFound;
+        SetSearchStatusLine(DialogueSearchStatus, status.UnderBox);
+        SetSearchStatusLine(DialogueSearchEmptyText, nothingFound ? status.InTree : null);
     }
 
 #pragma warning disable CA1822 // XAML event handlers cannot be static
@@ -349,54 +428,87 @@ public sealed partial class SingleFileTab
                     _session.DialogueTree, speakerPicker.SpeakerFormId);
                 if (greeting != null)
                 {
-                    _dialogueSpeakerFilter = speakerPicker.SpeakerFormId;
-                    _dialogueQuestFilter = null;
                     var filteredChain = DialogueViewerHelper.FilterInfoChain(
                         greeting, null, speakerPicker.SpeakerFormId, DialogueGame);
-                    var greetingInfo = filteredChain.FirstOrDefault()?.Info;
-                    var greetingText = greetingInfo?.PromptText
-                                       ?? DialogueViewerHelper.ResolveTopicDisplayText(greeting);
-                    NavigateToDialogueTopic(greeting, pushToStack: false,
-                        promptText: greetingText, promptSourceInfo: greetingInfo);
+                    NavigateToDialogueStep(
+                        DialogueStepRules.SpeakerGreeting(greeting, speakerPicker.SpeakerFormId, filteredChain),
+                        pushToStack: false, greeting);
                 }
             }
 
             return;
         }
 
-        _dialogueSpeakerFilter = speakerFilter;
-        _dialogueQuestFilter = questFilter;
-        var displayText = DialogueViewerHelper.ResolveTopicDisplayText(topic);
-        var firstInfo = topic.InfoChain.FirstOrDefault()?.Info;
-        NavigateToDialogueTopic(topic, pushToStack: false,
-            promptText: displayText, promptSourceInfo: firstInfo);
+        NavigateToDialogueStep(DialogueStepRules.Picker(topic, questFilter, speakerFilter), pushToStack: false,
+            topic);
     }
 
     #endregion
 
     #region Dialogue Conversation Navigation
 
-    private void NavigateToDialogueTopic(TopicDialogueNode topic, bool pushToStack,
-        string? promptText = null, DialogueRecord? promptSourceInfo = null)
+    /// <summary>
+    ///     True while a plan replaces the list's rows: the list raises SelectionChanged when its items go and when the
+    ///     restored row is selected, and neither is a person's selection (the P3-1 review's M1).
+    /// </summary>
+    private bool _replacingDialoguePlan;
+
+    /// <summary>The shown rows' INFOs and their follow-ups by FormID (a row's More and audio look them up).</summary>
+    private Dictionary<uint, DialogueRecord> _dialogueInfoById = [];
+
+    /// <summary>
+    ///     The header's player line as drawn, or null when none is drawn (hidden when it repeats the title).
+    /// </summary>
+    private PlayerLine? _drawnPlayerLine;
+
+    /// <summary>
+    ///     Shows a step: its topic under its filters, the player's line <see cref="DialogueStepRules.Draw" /> gives
+    ///     for it, and its selected response. Pushes the step being left when <paramref name="pushToStack" /> is set.
+    ///     An entry point passes the node it clicked or linked as <paramref name="node" /> (a dump's synthetic id-0
+    ///     topics share one id); a restore passes the node its entry carried, or none, and resolves by id. A step
+    ///     whose topic no longer resolves shows the stale state, never the old topic; with no dialogue index yet
+    ///     (a repopulate is running) nothing is drawn or cleared. The rows are planned in the background and
+    ///     appear when the plan returns; then the list scrolls to <paramref name="anchorRow" /> (the selected row
+    ///     first) and, with <paramref name="focusList" />, takes the focus (design 2.8, M7, S2).
+    /// </summary>
+    private void NavigateToDialogueStep(DialogueStep step, bool pushToStack, TopicDialogueNode? node = null,
+        int? anchorRow = null, bool focusList = false)
     {
-        if (pushToStack && _currentDialogueTopic != null && !_isNavigating)
+        var resolution = DialogueStepRules.Resolve(step, _session.DialogueFormIdIndex, node);
+        if (!resolution.Ready)
+        {
+            return;
+        }
+
+        if (resolution.Topic is not { } topic)
+        {
+            ShowStaleDialogueStep();
+            return;
+        }
+
+        if (pushToStack && _currentDialogueStep != null && !_isNavigating)
         {
             PushUnifiedNav();
         }
 
+        _dialogueQuestFilter = step.QuestFilter;
+        _dialogueSpeakerFilter = step.SpeakerFilter;
+        _currentDialogueStep = step;
         _currentDialogueTopic = topic;
-        _selectedResponseNode = null;
+        _currentDialogueSource = resolution.Source;
+        _currentDialogueSourceTopic = resolution.SourceTopic;
         _visitedTopicFormIds.Add(topic.TopicFormId);
+        DialogueErrorBar.IsOpen = false;
 
         var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
             topic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
             strictQuestFilter: _dialogueQuestFilter != null);
+        _selectedResponseNode = resolution.Selected is { } selected && filteredInfoChain.Contains(selected)
+            ? selected
+            : null;
 
         UpdateDialogueHeader(topic, filteredInfoChain);
-        PopulateConversationDisplay(topic, filteredInfoChain, promptText, promptSourceInfo);
-        PopulatePlayerChoices(topic, filteredInfoChain);
-
-        DialogueConversationScroller.ChangeView(null, 0, null, disableAnimation: true);
+        ShowDialoguePlan(filteredInfoChain, anchorRow, focusList);
         SyncDialogueTreeSelection(topic);
     }
 
@@ -484,103 +596,622 @@ public sealed partial class SingleFileTab
         return false;
     }
 
+    /// <summary>
+    ///     The fixed header (2.4): the breadcrumb (the quest, and for a reply step the topic it came from), the title,
+    ///     the player's line (drawn only when it differs from the title), its More, and the speech challenge line. The
+    ///     count, the legend and the shared lines are drawn when the plan returns.
+    /// </summary>
     private void UpdateDialogueHeader(TopicDialogueNode topic, List<InfoDialogueNode> filteredInfoChain)
     {
-        var parts = new List<string>();
-
+        var s = DialogueStrings;
+        var crumbs = new List<DialogueCrumb>();
+        string? plainQuest = null;
         if (_session.DialogueTree != null)
         {
             var hasFilter = _dialogueSpeakerFilter != null || _dialogueQuestFilter != null;
             var questFormId = DialogueViewerHelper.ResolveHeaderQuest(
                 topic, filteredInfoChain, _session.DialogueTree, hasFilter);
-
             if (questFormId is > 0)
             {
-                parts.Add(_dialogueShowEditorIds
+                var questName = _dialogueShowEditorIds
                     ? ResolveEditorId(questFormId.Value)
-                    : ResolveFormName(questFormId.Value));
+                    : ResolveFormName(questFormId.Value);
+                // The quest crumb selects the quest's node in the quest picker; the NPC picker has no quest nodes, so
+                // there the quest is plain text (the review's note).
+                if (_dialoguePickerByQuest)
+                {
+                    crumbs.Add(new DialogueCrumb(questName, questFormId.Value, null));
+                }
+                else
+                {
+                    plainQuest = questName;
+                }
             }
         }
 
-        var topicName = topic.TopicName ?? topic.Topic?.EditorId ?? $"0x{topic.TopicFormId:X8}";
-        parts.Add(topicName);
+        RuntimeLocalization.SetRaw(DialogueQuestPlain, TextBlock.TextProperty, plainQuest ?? "");
+        DialogueQuestPlain.Visibility = plainQuest is null ? Visibility.Collapsed : Visibility.Visible;
 
-        DialogueHeaderText.Text = string.Join(" \u203A ", parts);
-    }
-
-    private void PopulateConversationDisplay(TopicDialogueNode topic,
-        List<InfoDialogueNode> filteredInfoChain,
-        string? promptText = null, DialogueRecord? promptSourceInfo = null)
-    {
-        DialogueConversationPanel.Children.Clear();
-
-        // Skyrim's browse label may be an NPC response. Apply authored wording at this shared rendering entry
-        // point so initial navigation, response selection and later rerenders cannot present that label as Player.
-        if (DialogueGame == BethesdaGame.Skyrim)
-            promptText = DialogueViewerHelper.ResolvePlayerPromptText(topic, promptSourceInfo, filteredInfoChain);
-
-        // When no INFO record is available for the prompt detail panel but we have a DIAL record,
-        // build a topic-level detail panel instead
-        Border? topicDetailPanel = null;
-        if (promptSourceInfo == null && topic.Topic != null)
+        if (_currentDialogueStep is { Entry: DialogueStepEntry.Reply, PromptSourceInfoFormId: { } sourceId } &&
+            _session.DialogueFormIdIndex?.TryGetValue(sourceId, out var parent) == true &&
+            parent.TopicFormId != topic.TopicFormId)
         {
-            var topicRows = DialogueRecordDetailBuilder.BuildDialTopicDetailRows(
-                topic.Topic, ResolveFormName);
-            topicDetailPanel = DialogueTreeRenderer.BuildDetailPanel(
-                topicRows,
-                gridMargin: new Thickness(22, 4, 0, 0),
-                toggleMargin: new Thickness(22, 4, 0, 0),
-                borderMargin: new Thickness(0, 2, 0, 0),
-                createLink: (text, formId, fontSize, monospace) =>
-                    CreateFormIdLink(text, formId, fontSize, monospace));
+            crumbs.Add(new DialogueCrumb(TopicTitle(parent), null, parent));
         }
 
-        // When multiple responses exist, allow clicking to select one for follow-up choices
-        Action<InfoDialogueNode>? onResponseSelected = filteredInfoChain.Count > 1
-            ? OnResponseSelected
+        DialogueBreadcrumb.ItemsSource = crumbs;
+        DialogueBreadcrumb.Visibility = crumbs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var title = TopicTitle(topic);
+        RuntimeLocalization.SetRaw(DialogueHeaderText, TextBlock.TextProperty, title);
+
+        // The player's line: "You:" for an authored prompt of a topic the player picks, else the topic's label with
+        // the tooltip that says so (2.8); hidden when it says the title again (S4).
+        _currentDialoguePlayerLine = _currentDialogueStep is { } step
+            ? DialogueStepRules.Draw(step, topic, _currentDialogueSource, filteredInfoChain, DialogueGame,
+                _currentDialogueSourceTopic)
             : null;
-
-        var elements = DialogueConversationBuilder.BuildConversationElements(
-            filteredInfoChain, promptText,
-            ResolveSpeakerName,
-            formId => _session.EffectiveSubtitles?.Lookup(formId),
-            BuildRecordDetailPanel,
-            promptSourceInfo,
-            onResponseSelected,
-            _selectedResponseNode,
-            topicDetailPanel,
-            buildAudioControls: BuildDialogueAudioControls,
-            describeWhen: _dialogueWhenContext is { } whenContext
-                ? info => DialogueResponseWhen.Describe(info, whenContext)
-                : null,
-            navigate: NavigateToFormId);
-
-        foreach (var element in elements)
+        DialoguePlayerLine.Inlines.Clear();
+        ToolTipService.SetToolTip(DialoguePlayerLine, null);
+        var line = _currentDialoguePlayerLine;
+        if (line is not null &&
+            !string.Equals(line.Text.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            DialogueConversationPanel.Children.Add(element);
+            string name;
+            if (line.SaidByPlayer)
+            {
+                DialoguePlayerLine.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
+                {
+                    Text = s.GetString("Dialogue_PlayerLine_You"),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = DialogueTreeRenderer.ThemeBrush("AccentTextFillColorPrimaryBrush")
+                });
+                DialoguePlayerLine.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " " + line.Text });
+                name = s.GetString("Dialogue_PlayerLine_You") + " " + line.Text;
+            }
+            else
+            {
+                name = s.Format("Dialogue_PlayerLine_Label", line.Text);
+                DialoguePlayerLine.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = name });
+                ToolTipService.SetToolTip(DialoguePlayerLine, s.GetString("Dialogue_PlayerLine_LabelNote"));
+            }
+
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DialoguePlayerLine, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DialoguePlayerLine,
+                line.SaidByPlayer ? "" : s.GetString("Dialogue_PlayerLine_LabelNote"));
+            DialoguePlayerLine.Visibility = Visibility.Visible;
+            _drawnPlayerLine = line;
         }
+        else
+        {
+            DialoguePlayerLine.Visibility = Visibility.Collapsed;
+            _drawnPlayerLine = null;
+        }
+
+        // The records behind the step (the source INFO's rows, else the topic's DIAL rows) are the "This step"
+        // section of the opened row's Details (P3-MINIMAL A.4 item 5; the footer's for a topic without rows).
+
+        var challenge = filteredInfoChain.FirstOrDefault(i => i.Info.IsSpeechChallenge);
+        DialogueChallengeHost.Child = challenge is null
+            ? null
+            : DialogueTreeRenderer.CreateSpeechChallengeBanner(
+                s.Format("Dialogue_SpeechChallenge", challenge.Info.DifficultyName));
+
+        RuntimeLocalization.SetRaw(DialogueCountText, TextBlock.TextProperty, "");
+        DialogueOrderInfo.Visibility = Visibility.Collapsed;
+        DialogueSharedShortHost.Child = null;
+        DialogueSharedShortHost.Visibility = Visibility.Collapsed;
+        _dialogueSharedLines = [];
+        SetDialoguePaneState(PaneContent.Content);
     }
 
-    private void OnResponseSelected(InfoDialogueNode selectedNode)
-    {
-        // Toggle selection — clicking same response again deselects it
-        _selectedResponseNode = _selectedResponseNode == selectedNode ? null : selectedNode;
+    /// <summary>The topic's name as the title: its name, else its editor ID, else its FormID.</summary>
+    private static string TopicTitle(TopicDialogueNode topic) =>
+        topic.TopicName ?? topic.Topic?.EditorId ?? $"0x{topic.TopicFormId:X8}";
 
-        if (_currentDialogueTopic == null)
+    /// <summary>
+    ///     Plans the step's rows on a background task (2.9) from inputs captured here on the UI thread, then shows
+    ///     them. A newer step makes an older plan's result go unused.
+    /// </summary>
+    private void ShowDialoguePlan(List<InfoDialogueNode> chain, int? anchorRow, bool focusList)
+    {
+        var generation = ++_dialoguePlanGeneration;
+
+        // The selection to restore is the step's, captured before the list lets go of its rows (M1).
+        var selectedInfo = _selectedResponseNode?.Info.FormId;
+        _dialogueChain = chain;
+        _dialogueRowCallbacks = null;
+        _dialogueInfoById = [];
+        foreach (var node in DialogueViewerHelper.EnumerateInfoAndFollowUps(chain))
+        {
+            _dialogueInfoById.TryAdd(node.Info.FormId, node.Info);
+        }
+
+        _replacingDialoguePlan = true;
+        try
+        {
+            DialogueConversationList.ItemsSource = null;
+        }
+        finally
+        {
+            _replacingDialoguePlan = false;
+        }
+
+        ResetDialogueFooter();
+
+        var records = chain.Select(node => node.Info).ToList();
+        var order = ResponseOrderSource.StoredPlugin;
+        if (_session.DialogueTes3 is not null)
+        {
+            // One Morrowind plugin: its PNAM chain ("in the file's order"); more: our merge ("in merged order").
+            order = _session.LoadOrder.Entries.Count > 0
+                ? ResponseOrderSource.MergedLoadOrder
+                : ResponseOrderSource.PluginChain;
+        }
+        else if (!_session.IsEsmFile)
+        {
+            order = ResponseOrderSource.MemoryDump;
+        }
+
+        _ = ApplyDialoguePlanAsync(generation, records, order, PlanInputs(), selectedInfo, anchorRow, focusList);
+    }
+
+    /// <summary>
+    ///     What a plan reads, captured on the UI thread: the session's resolver enumerates the load order's
+    ///     ObservableCollection, which the UI thread changes, so a background task never evaluates it.
+    /// </summary>
+    private DialoguePlanInputs PlanInputs()
+    {
+        var tes3 = _session.DialogueTes3;
+        var resolver = _session.EffectiveResolver;
+        var subtitles = _session.EffectiveSubtitles;
+        var whenContext = _dialogueWhenContext;
+        return new DialoguePlanInputs(
+            id => SpeakerNameOf(id, tes3, resolver),
+            info => whenContext is null ? ResponseWhen.None : DialogueResponseWhen.Describe(info, whenContext),
+            _drawnPlayerLine,
+            DialogueStrings,
+            subtitles is null ? null : (Func<uint, string?>)(id => subtitles.Lookup(id)?.Text));
+    }
+
+    private async Task ApplyDialoguePlanAsync(int generation, List<DialogueRecord> records,
+        ResponseOrderSource order, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList)
+    {
+        ResponseListPlan plan;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            plan = await Task.Run(() => ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
+                inputs.Header, inputs.Strings, inputs.Subtitle));
+        }
+        catch (Exception exception)
+        {
+            if (generation == _dialoguePlanGeneration && _currentDialogueTopic is { } failed)
+            {
+                Core.Diagnostics.Logger.Instance.Warn("[Dialogue] Planning the responses failed: {0}", exception);
+                ShowDialogueError(DialogueStrings.Format("Dialogue_NavigationFailed", TopicTitle(failed),
+                    exception.Message));
+            }
+
+            return;
+        }
+
+        if (generation != _dialoguePlanGeneration)
         {
             return;
         }
 
-        var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-            _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
-            strictQuestFilter: _dialogueQuestFilter != null);
+        Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
+            $"[Dialogue] Plan shown: {plan.Rows.Count} rows in {clock.ElapsedMilliseconds} ms"));
+        ApplyListSummary(plan);
 
-        // Re-render conversation to update selection styling
-        PopulateConversationDisplay(_currentDialogueTopic, filteredInfoChain, promptSourceInfo: _selectedResponseNode?.Info);
-        PopulatePlayerChoices(_currentDialogueTopic, filteredInfoChain);
+        // Which row is selected and which row the list scrolls to: Core's rule (ResponseRowPlan.AfterShown); the
+        // list's own SelectionChanged during the replacement is not a person's selection (M1).
+        var (selectedIndex, target) = ResponseRowPlan.AfterShown(plan, selectedInfo, anchorRow);
+        _replacingDialoguePlan = true;
+        try
+        {
+            DialogueConversationList.ItemsSource = plan.Rows;
+            if (selectedIndex is { } index)
+            {
+                DialogueConversationList.SelectedIndex = index;
+            }
+        }
+        finally
+        {
+            _replacingDialoguePlan = false;
+        }
+
+        _selectedResponseNode = selectedIndex is { } kept ? _dialogueChain[kept] : null;
+        if (_currentDialogueStep is { } step)
+        {
+            _currentDialogueStep = DialogueStepRules.WithSelection(step, _selectedResponseNode?.Info.FormId);
+        }
+
+        RebuildDialogueFooter();
+
+        if (target is null && !focusList)
+        {
+            return;
+        }
+
+        // After the list's first layout: no synchronous scroll on rows not yet realized (M7).
+        AfterDialogueListLayout(() =>
+        {
+            if (generation != _dialoguePlanGeneration)
+            {
+                return;
+            }
+
+            if (target is { } row)
+            {
+                DialogueConversationList.ScrollIntoView(plan.Rows[row], ScrollIntoViewAlignment.Leading);
+            }
+
+            if (focusList)
+            {
+                var focused = DialogueConversationList.SelectedIndex;
+                if (focused >= 0 && DialogueConversationList.ContainerFromIndex(focused) is ListViewItem item)
+                {
+                    item.Focus(FocusState.Programmatic);
+                }
+                else
+                {
+                    DialogueConversationList.Focus(FocusState.Programmatic);
+                }
+            }
+        });
     }
 
-    private Border BuildRecordDetailPanel(DialogueRecord info)
+    private void AfterDialogueListLayout(Action action)
+    {
+        void OnLayout(object? sender, object e)
+        {
+            DialogueConversationList.LayoutUpdated -= OnLayout;
+            action();
+        }
+
+        DialogueConversationList.LayoutUpdated += OnLayout;
+    }
+
+    /// <summary>
+    ///     The header's count line, its Info icon (every note of ours once: the order where it is ours, the shared
+    ///     mark's detail, the short form's rule) and the short line of what every row shares (P3-MINIMAL A.2, B.3).
+    ///     The legend and the full shared lines are drawn in the opened row.
+    /// </summary>
+    private void ApplyListSummary(ResponseListPlan plan)
+    {
+        RuntimeLocalization.SetRaw(DialogueCountText, TextBlock.TextProperty, plan.CountText);
+        DialogueListSummary.Visibility = plan.Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        AnnounceLiveChange(DialogueCountText);
+        ToolTipService.SetToolTip(DialogueCountText, plan.InfoNote);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DialogueCountText, plan.InfoNote ?? "");
+        DialogueOrderInfo.Visibility = plan.InfoNote is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(DialogueOrderInfo, plan.InfoNote);
+        _dialogueSharedLines = plan.SharedLines;
+        _dialogueRowCallbacks = null;
+        if (plan.SharedShort is { } shared)
+        {
+            DialogueSharedShortHost.Child = DialogueTreeRenderer.BuildShortWhen(shared, "Dialogue.SharedShortLine");
+            DialogueSharedShortHost.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            DialogueSharedShortHost.Child = null;
+            DialogueSharedShortHost.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>Phases 0, 1 and 2 of a realized row; a recycled container is cleared.</summary>
+    private void DialogueConversationList_ContainerContentChanging(ListViewBase sender,
+        ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer.ContentTemplateRoot is not Grid root)
+        {
+            return;
+        }
+
+        if (args.InRecycleQueue)
+        {
+            root.Children.Clear();
+            root.RowDefinitions.Clear();
+            args.ItemContainer.Tag = null;
+            root.Tag = null;
+            return;
+        }
+
+        if (args.Item is not ResponseRow row)
+        {
+            return;
+        }
+
+        // The row menu is the container's: Shift+F10 on a focused row and a click on the row's blank space open it.
+        args.ItemContainer.Tag = row;
+        args.ItemContainer.ContextFlyout = DialogueRowMenu();
+        DialogueConversationBuilder.FillRow(root, row, (int)args.Phase, DialogueRowCallbacksFor());
+        if (args.Phase < 2)
+        {
+            args.RegisterUpdateCallback(DialogueConversationList_ContainerContentChanging);
+        }
+    }
+
+    /// <summary>
+    ///     A selection is not a step (S2): the step records the selected response, and only the row that closes and
+    ///     the row that opens are refilled (DialogueSelectionPlan.RowsToRefill: two rows whatever the list's length;
+    ///     the closed row's phase 0 clears its root, which releases its opened content and its Details), then the
+    ///     footer, which is rebuilt only when its state changes (look 27's L1). The handler is attached once, in XAML.
+    /// </summary>
+    private void DialogueConversationList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_currentDialogueStep is null || _replacingDialoguePlan)
+        {
+            return;
+        }
+
+        var index = DialogueConversationList.SelectedIndex;
+        _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
+        _currentDialogueStep =
+            DialogueStepRules.WithSelection(_currentDialogueStep, _selectedResponseNode?.Info.FormId);
+        int? closed = e.RemovedItems.Count > 0 && e.RemovedItems[0] is ResponseRow removed ? removed.Number - 1 : null;
+        var callbacks = DialogueRowCallbacksFor();
+        foreach (var row in DialogueSelectionPlan.RowsToRefill(closed, index >= 0 ? index : null, _dialogueChain.Count))
+        {
+            if (DialogueConversationList.ContainerFromIndex(row) is ListViewItem { ContentTemplateRoot: Grid root } &&
+                DialogueConversationList.Items[row] is ResponseRow item)
+            {
+                DialogueConversationBuilder.RefillRow(root, item, callbacks);
+            }
+        }
+
+        RebuildDialogueFooter();
+    }
+
+    /// <summary>Ctrl+C on the list: the selected response's line, exactly as stored.</summary>
+    private void DialogueConversationList_CopyInvoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender,
+        Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (DialogueConversationList.SelectedItem is ResponseRow row && ResponseRowPlan.LineCopyText(row) is { } line)
+        {
+            ClipboardHelper.CopyText(line);
+            args.Handled = true;
+        }
+    }
+
+    /// <summary>
+    ///     The quest crumb selects the quest in the picker (no step); the topic crumb opens that topic (entry E4).
+    /// </summary>
+    private void DialogueBreadcrumb_ItemClicked(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args)
+    {
+        if (args.Item is not DialogueCrumb crumb)
+        {
+            return;
+        }
+
+        if (crumb.Topic is { } parent)
+        {
+            EnterStepFromButton(DialogueStepEntry.TopicButton, parent,
+                DialogueViewerHelper.ResolveTopicDisplayText(parent), parent.InfoChain.FirstOrDefault()?.Info);
+            return;
+        }
+
+        // Today's crumb selects the quest's node without expanding it.
+        if (crumb.QuestFormId is { } questFormId)
+        {
+            SelectDialoguePickerQuest(questFormId, expand: false);
+        }
+    }
+
+    /// <summary>
+    ///     Selects the quest's node among the quest picker's roots and brings it into view; with
+    ///     <paramref name="expand" /> also expands it. Returns whether the node was found (false in the NPC grouping,
+    ///     whose roots are speakers, or when a search hides the quest). The quest crumb calls it (expand: false); the
+    ///     quest view's "Open in the Dialogue tab" calls it through <see cref="ShowDialoguePickerQuestAsync" />.
+    /// </summary>
+    internal bool SelectDialoguePickerQuest(uint questFormId, bool expand)
+    {
+        foreach (var root in DialoguePickerTree.RootNodes)
+        {
+            if (root.Content is EsmBrowserNode
+                {
+                    DataObject: DialoguePickerTreeBuilder.QuestPickerData data
+                } && data.QuestFormId == questFormId)
+            {
+                if (expand)
+                {
+                    root.IsExpanded = true;
+                }
+
+                DialoguePickerTree.SelectedNode = root;
+                (DialoguePickerTree.ContainerFromNode(root) as UIElement)?.StartBringIntoView(
+                    new BringIntoViewOptions { AnimationDesired = true });
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Switches the picker to its quest grouping when it is grouped by speaker: the browse-mode box's own
+    ///     SelectionChanged rebuilds the tree at once (by quest, with the search text in force).
+    /// </summary>
+    internal void ShowDialoguePickerByQuest()
+    {
+        if (DialogueBrowseMode.SelectedIndex != 0)
+        {
+            DialogueBrowseMode.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>
+    ///     Empties the picker's search box. Returns true when it held text: the box's TextChanged is raised later and
+    ///     its debounced handler rebuilds the picker about 250 ms after it, so a selection made before that rebuild
+    ///     is lost (<see cref="ShowDialoguePickerQuestAsync" /> waits for it).
+    /// </summary>
+    internal bool ClearDialoguePickerSearch()
+    {
+        if (string.IsNullOrEmpty(DialogueSearchBox.Text))
+        {
+            return false;
+        }
+
+        DialogueSearchBox.Text = "";
+        return true;
+    }
+
+    /// <summary>
+    ///     The quest view's "Open in the Dialogue tab" (QUEST-VIEW ruling S3) in one call: the picker's search
+    ///     cleared, the picker by quest (cleared first, so a grouping switch rebuilds with no query and never shows
+    ///     the old query's count), a wait of at most one second in 50 ms steps for the search box's debounced
+    ///     rebuild (the picker's first root node is a new instance once it ran), then the conversation pane in its
+    ///     empty state (<see cref="ClearDialoguePane" />) and the quest's node selected and, with
+    ///     <paramref name="expand" />, expanded. When <paramref name="mayContinue" /> is given and returns false after
+    ///     the wait (a newer navigation began), nothing is cleared or selected and the method returns false.
+    ///     Otherwise it returns whether the node was found.
+    /// </summary>
+    internal async Task<bool> ShowDialoguePickerQuestAsync(
+        uint questFormId,
+        bool expand,
+        Func<bool>? mayContinue = null)
+    {
+        var searchCleared = ClearDialoguePickerSearch();
+        ShowDialoguePickerByQuest();
+        var before = DialoguePickerTree.RootNodes.FirstOrDefault();
+        if (searchCleared)
+        {
+            for (var waited = 0; waited < 1000; waited += 50)
+            {
+                await Task.Delay(50);
+                if (!ReferenceEquals(DialoguePickerTree.RootNodes.FirstOrDefault(), before))
+                {
+                    break;
+                }
+            }
+        }
+
+        if (mayContinue is not null && !mayContinue())
+        {
+            return false;
+        }
+
+        ClearDialoguePane();
+        return SelectDialoguePickerQuest(questFormId, expand);
+    }
+
+    /// <summary>The row callbacks of the shown step (strings and state are read when a row is filled).</summary>
+    private DialogueRowCallbacks DialogueRowCallbacksFor() => _dialogueRowCallbacks ??= new DialogueRowCallbacks(
+        DialogueStrings,
+        NavigateToFormId,
+        id => _dialogueInfoById.GetValueOrDefault(id),
+        (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace),
+        BuildDialoguePlayButton,
+        BuildSelectedRowBlocks,
+        row => _dialogueChain.Count == 1 || _selectedResponseNode?.Info.FormId == row.InfoFormId,
+        ResponseRowPlan.ColumnWidths(_dialogueChain.Count, TextScaleFactor()),
+        BuildRowDetails);
+
+    /// <summary>
+    ///     The system's text scale factor (Settings, Accessibility, Text size); 1 when it cannot be read.
+    /// </summary>
+    private static double TextScaleFactor()
+    {
+        try
+        {
+            return new Windows.UI.ViewManagement.UISettings().TextScaleFactor;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    ///     Raises a polite live region's change once (the count line, the empty and filter sentences). The element's
+    ///     peer: CreatePeerForElement returns the existing one, else creates it, and is never null (build 29t's
+    ///     CA1508).
+    /// </summary>
+    private static void AnnounceLiveChange(FrameworkElement element)
+    {
+        Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(element)
+            .RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>
+    ///     A theme change: the rows and the header are built with the theme's brushes, so the step is shown again,
+    ///     its selection kept by the plan's rule (M1).
+    /// </summary>
+    private void DialogueConversationList_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        if (_currentDialogueTopic is not { } topic)
+        {
+            return;
+        }
+
+        UpdateDialogueHeader(topic, _dialogueChain);
+        ShowDialoguePlan(_dialogueChain, anchorRow: null, focusList: false);
+    }
+
+    /// <summary>The shared row menu (M2): Copy line and Copy response, for the row it opened on.</summary>
+    private MenuFlyout DialogueRowMenu()
+    {
+        if (_dialogueRowMenu is { } existing)
+        {
+            return existing;
+        }
+
+        var s = DialogueStrings;
+        var menu = new MenuFlyout();
+        var copyLine = new MenuFlyoutItem { Text = s.GetString("Dialogue_Copy_Line") };
+        var copyResponse = new MenuFlyoutItem { Text = s.GetString("Dialogue_Copy_Response") };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(copyLine, "Dialogue.CopyLine");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(copyResponse, "Dialogue.CopyResponse");
+
+        // The menu is the item container's; its Tag is the row. A row without text copies nothing (S5).
+        menu.Opening += (_, _) =>
+        {
+            var hasText = menu.Target?.Tag is ResponseRow { HasText: true };
+            copyLine.IsEnabled = hasText;
+            copyResponse.IsEnabled = hasText;
+        };
+        copyLine.Click += (_, _) =>
+        {
+            if (menu.Target?.Tag is ResponseRow row && ResponseRowPlan.LineCopyText(row) is { } line)
+            {
+                ClipboardHelper.CopyText(line);
+            }
+        };
+        copyResponse.Click += (_, _) =>
+        {
+            if (menu.Target?.Tag is ResponseRow row &&
+                ResponseRowPlan.CopyText(row, DialogueStrings, _dialogueSharedLines) is { } text)
+            {
+                ClipboardHelper.CopyText(text);
+            }
+        };
+        menu.Items.Add(copyLine);
+        menu.Items.Add(copyResponse);
+        _dialogueRowMenu = menu;
+        return menu;
+    }
+
+    /// <summary>
+    ///     A response's stored rows for Details: its stored records, with a "Prompt" row first when the INFO
+    ///     stores its own prompt and it differs from the step's player line (Skyrim RNAM; the P3-0 review's ruling).
+    /// </summary>
+    private List<DialogueRecordDetailBuilder.DetailRow> BuildResponseMoreRows(DialogueRecord info)
+    {
+        var rows = BuildRecordDetailRows(info);
+        if (!string.IsNullOrWhiteSpace(info.PromptText) &&
+            !string.Equals(info.PromptText, _currentDialoguePlayerLine?.Text, StringComparison.Ordinal))
+        {
+            rows.Insert(0, new DialogueRecordDetailBuilder.DetailRow(
+                DialogueStrings.GetString("Dialogue_More_Prompt"), info.PromptText));
+        }
+
+        return rows;
+    }
+
+    private List<DialogueRecordDetailBuilder.DetailRow> BuildRecordDetailRows(DialogueRecord info)
     {
         var csvSubtitle = _session.EffectiveSubtitles?.Lookup(info.FormId);
         var topicEditorId = info.TopicFormId is > 0
@@ -596,155 +1227,408 @@ public sealed partial class SingleFileTab
             RecordScriptData.FindByFormId(scriptRecords.GenericRecords, info.FormId, scriptRecords.Game) is
             { } script)
         {
-            IStringCatalog strings = MainWindow.Instance?.DisplayLanguage
-                                     ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
-            rows.AddRange(PapyrusScriptSections.InfoRows(script.Read, strings)
+            rows.AddRange(PapyrusScriptSections.InfoRows(script.Read, DialogueStrings)
                 .Select(row => new DialogueRecordDetailBuilder.DetailRow(row.Label, row.Value)));
         }
 
-        return DialogueTreeRenderer.BuildDetailPanel(
-            rows,
-            gridMargin: new Thickness(22, 4, 0, 0),
-            toggleMargin: new Thickness(22, 4, 0, 0),
-            borderMargin: new Thickness(0, 2, 0, 0),
-            createLink: (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace));
+        return rows;
     }
 
-    private void PopulatePlayerChoices(TopicDialogueNode topic, List<InfoDialogueNode> filteredInfoChain)
+    /// <summary>The records behind the step: the source INFO's rows, else the topic's DIAL rows, else none.</summary>
+    private List<DialogueRecordDetailBuilder.DetailRow> StepDetailRows()
     {
-        DialogueChoicesPanel.Children.Clear();
-
-        // Topics with 0 INFOs have no dialogue data — don't show misleading parent choices
-        if (filteredInfoChain.Count == 0)
+        if (_currentDialogueSource is { } source)
         {
-            AddEndOfDialogueLabel("No dialogue data available for this topic");
-            AddReturnToPickerLink();
+            return BuildRecordDetailRows(source);
+        }
+
+        return _currentDialogueTopic?.Topic is { } dial
+            ? DialogueRecordDetailBuilder.BuildDialTopicDetailRows(dial, ResolveFormName)
+            : [];
+    }
+
+    /// <summary>The "This step" section, or null when the step has no record behind it.</summary>
+    private DialogueDetailSection? StepSection()
+    {
+        var rows = StepDetailRows();
+        return rows.Count == 0
+            ? null
+            : new DialogueDetailSection(DialogueStrings.GetString("Dialogue_Details_Step"), [], rows);
+    }
+
+    /// <summary>
+    ///     The opened row's one Details expander (the main session's R2), built when it first opens, for this row
+    ///     alone: the emotion and flag words and "Same words as", the full When list (the shared lines, then this
+    ///     response's, each with its state, the legend once), the follow-up responses, then the stored rows: "This
+    ///     response" (the speaker with its link, "Lines stored in", then its stored rows), "This step", one section per
+    ///     reply the row draws ("Reply: ..."), per topic it unlocks, and per follow-up response ("Follow-up by ...").
+    /// </summary>
+    private Expander? BuildRowDetails(ResponseRow row)
+    {
+        if (_dialogueChain.Find(entry => entry.Info.FormId == row.InfoFormId) is not { } node)
+        {
+            return null;
+        }
+
+        var shared = _dialogueSharedLines;
+        return DialogueTreeRenderer.BuildDetails(() => RowDetailsContent(row, node, shared), DialogueStrings);
+    }
+
+    private StackPanel RowDetailsContent(ResponseRow row, InfoDialogueNode node, IReadOnlyList<ConditionLine> shared)
+    {
+        var s = DialogueStrings;
+        var panel = new StackPanel { Spacing = 8 };
+        if (DialogueConversationBuilder.DetailsWords(row, s) is { } words)
+        {
+            panel.Children.Add(words);
+        }
+
+        if (DialogueTreeRenderer.BuildFullWhen(row.When, shared, NavigateToFormId, s) is { } when)
+        {
+            panel.Children.Add(when);
+        }
+
+        var inputs = PlanInputs();
+        if (DialogueConversationBuilder.BuildFollowUps(node,
+                info => ResponseRowPlan.Row(info, 0, inputs.SpeakerName, inputs.When(info), true, s,
+                    inputs.Subtitle) with
+                { NumberText = "" },
+                DialogueRowCallbacksFor()) is { } followUps)
+        {
+            panel.Children.Add(followUps);
+        }
+
+        Func<string, uint, int, bool, FrameworkElement> link =
+            (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace);
+        foreach (var section in RowSections(row, node))
+        {
+            panel.Children.Add(DialogueTreeRenderer.BuildDetailSection(section, link, s));
+        }
+
+        return panel;
+    }
+
+    /// <summary>
+    ///     The stored rows of an opened row's Details, each fact once (look 27's L4): "This response" (the lead rows
+    ///     its stored rows do not already say, then its stored rows), "This step" with only the rows the response's
+    ///     do not hold (a reply step's prompting INFO, or the topic's DIAL record; none when the step's source is this
+    ///     response), then the replies, unlocked topics and follow-ups.
+    /// </summary>
+    private List<DialogueDetailSection> RowSections(ResponseRow row, InfoDialogueNode node)
+    {
+        var s = DialogueStrings;
+        var game = _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame;
+        var stored = BuildResponseMoreRows(node.Info);
+        var sections = new List<DialogueDetailSection>
+        {
+            new(s.GetString("Dialogue_When_This"),
+                DialogueRecordDetailBuilder.LeadNotStored(DialogueConversationBuilder.MoreLeadRows(row, s), stored),
+                stored)
+        };
+        var stepRows = DialogueRecordDetailBuilder.NotShown(StepDetailRows(), stored);
+        if (stepRows.Count > 0)
+        {
+            sections.Add(new DialogueDetailSection(s.GetString("Dialogue_Details_Step"), [], stepRows));
+        }
+
+        foreach (var (linked, sourceInfo) in RowReplies(node))
+        {
+            sections.Add(new DialogueDetailSection(s.Format("Dialogue_Details_Reply", ChoiceLabel(linked,
+                    sourceInfo)), [],
+                DialogueRecordDetailBuilder.BuildTopicDetailRows(linked, sourceInfo, ResolveFormName,
+                    ResolveEditorId, game)));
+        }
+
+        List<InfoDialogueNode> chain = [node];
+        foreach (var (_, added) in DialogueConversationBuilder.CollectUnlockedTopics(chain))
+        {
+            sections.Add(new DialogueDetailSection(
+                s.Format("Dialogue_LineName", s.GetString("Dialogue_UnlockedTopics"),
+                    DialogueViewerHelper.ResolveTopicDisplayText(added)), [],
+                DialogueRecordDetailBuilder.BuildTopicDetailRows(added, node, ResolveFormName, ResolveEditorId,
+                    game)));
+        }
+
+        var inputs = PlanInputs();
+        foreach (var followUp in DialogueConversationBuilder.FollowUpNodes(node))
+        {
+            var followRow = ResponseRowPlan.Row(followUp.Info, 0, inputs.SpeakerName, ResponseWhen.None, false, s);
+            sections.Add(new DialogueDetailSection(s.Format("Dialogue_Details_FollowUp", followRow.Speaker),
+                DialogueConversationBuilder.MoreLeadRows(followRow, s), BuildResponseMoreRows(followUp.Info)));
+        }
+
+        return sections;
+    }
+
+    /// <summary>
+    ///     The replies an opened row draws: its linked topics, else (no Goodbye, no result script) the parent topic's
+    ///     replies its end line offers; in the order the row draws them.
+    /// </summary>
+    private List<(TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> RowReplies(InfoDialogueNode node)
+    {
+        if (_currentDialogueTopic is not { } topic || node.Info.IsGoodbye)
+        {
+            return [];
+        }
+
+        var choices = DialogueViewerHelper.CollectLinkedTopics([node], topic.TopicFormId);
+        if (choices.Count == 0 && !node.Info.HasResultScript)
+        {
+            choices = ParentReplies(topic).Choices;
+        }
+
+        return choices.Values.OrderByDescending(choice => choice.Topic.Topic?.Priority ?? 0f).ToList();
+    }
+
+    /// <summary>A reply's words as its button shows them (its prompt, or its editor ID when those show).</summary>
+    private string ChoiceLabel(TopicDialogueNode linked, InfoDialogueNode sourceInfo)
+    {
+        var prompt = _dialogueShowEditorIds
+            ? DialogueViewerHelper.ResolveEditorIdDisplay(linked)
+            : DialogueViewerHelper.ResolvePromptText(sourceInfo, linked);
+        _ = DialogueMetadataBuilder.DetectChallengeOutcome(ref prompt);
+        return prompt;
+    }
+
+    /// <summary>
+    ///     The selected (or only) row's own blocks, what a reader needs to follow the conversation (R2): "Replies" and
+    ///     the reply buttons (Morrowind: the choice rule as the Info icon's tooltip), the topics its line names
+    ///     (Morrowind), the topics it unlocks, and exactly one end line when it has no replies. Its follow-up
+    ///     responses are in its Details.
+    /// </summary>
+    private StackPanel? BuildSelectedRowBlocks(ResponseRow row)
+    {
+        if (_currentDialogueTopic is not { } topic ||
+            _dialogueChain.Find(entry => entry.Info.FormId == row.InfoFormId) is not { } node)
+        {
+            return null;
+        }
+
+        var s = DialogueStrings;
+        var panel = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, "Dialogue.RowBlocks");
+        List<InfoDialogueNode> chain = [node];
+        var goodbye = node.Info.IsGoodbye;
+        var choices = goodbye
+            ? new Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)>()
+            : DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId);
+        if (choices.Count > 0)
+        {
+            panel.Children.Add(RepliesHeader(s));
+            foreach (var (_, (linked, sourceInfo)) in choices
+                         .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
+            {
+                panel.Children.Add(CreatePlayerChoice(linked, sourceInfo));
+            }
+        }
+
+        AddTes3KeywordTopics(panel, chain);
+        AddUnlockedTopics(panel, chain);
+        if (choices.Count == 0)
+        {
+            AddEndLine(panel, node, topic, s);
+        }
+
+        return panel;
+    }
+
+    /// <summary>"Replies" (Caption, heading level 4), with Morrowind's choice rule as an Info icon's tooltip.</summary>
+    private StackPanel RepliesHeader(IStringCatalog strings)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var label = DialogueTreeRenderer.Caption(strings.GetString("Dialogue_Replies_Header"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(label,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
+        header.Children.Add(label);
+        if (_session.DialogueTes3 is not null)
+        {
+            var info = new FontIcon
+            {
+                Glyph = "\uE946",
+                FontSize = 12,
+                Foreground = DialogueTreeRenderer.ThemeBrush("TextFillColorSecondaryBrush")
+            };
+            ToolTipService.SetToolTip(info, strings.GetString("Dialogue_Tes3ChoiceRule"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info,
+                strings.GetString("Dialogue_Tes3ChoiceRule"));
+            header.Children.Add(info);
+        }
+
+        return header;
+    }
+
+    /// <summary>
+    ///     The end line of a row without replies (2.5 item 4): the Goodbye flag, a result script, the parent topic's
+    ///     replies (our reading) with their buttons, or the return to the topic list (our reading).
+    /// </summary>
+    private void AddEndLine(StackPanel panel, InfoDialogueNode node, TopicDialogueNode topic, IStringCatalog strings)
+    {
+        if (node.Info.IsGoodbye)
+        {
+            panel.Children.Add(
+                DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_Goodbye")));
             return;
         }
 
-        // When a specific response is selected and there are multiple responses,
-        // only show that response's follow-up choices
-        var choiceChain = filteredInfoChain;
-        if (_selectedResponseNode != null && filteredInfoChain.Count > 1 &&
-            filteredInfoChain.Contains(_selectedResponseNode))
+        if (node.Info.HasResultScript)
         {
-            choiceChain = [_selectedResponseNode];
+            panel.Children.Add(
+                DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_Script")));
+            return;
         }
 
-        // Check Goodbye FIRST for the active branch, so linked choices do not pull in unrelated topics.
-        var allGoodbye = choiceChain.Count > 0 && choiceChain.All(i => i.Info.IsGoodbye);
-
-        var choiceTopics = allGoodbye
-            ? new Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)>()
-            : DialogueViewerHelper.CollectLinkedTopics(choiceChain, topic.TopicFormId);
-
-        // When multiple responses exist and none is selected, show a hint instead of merging all choices
-        if (filteredInfoChain.Count > 1 && _selectedResponseNode == null && !allGoodbye)
+        if (ParentReplies(topic) is { Parent: { } parent, Choices.Count: > 0 } replies)
         {
-            // Check if any responses have choice topics at all
-            var anyHasChoices = DialogueViewerHelper.CollectLinkedTopics(filteredInfoChain, topic.TopicFormId).Count >
-                                0;
-            if (anyHasChoices)
-            {
-                DialogueChoicesHeader.Visibility = Visibility.Visible;
-                DialogueChoicesPanel.Children.Add(
-                    DialogueTreeRenderer.CreateSecondaryLabel(
-                        "Select a response above to see its follow-up choices",
-                        new Thickness(0, 4, 0, 4)));
-                ShowAddedTopicsInfo(filteredInfoChain);
-                return;
-            }
-        }
-
-        var keywordsShown = false;
-        if (choiceTopics.Count > 0)
-        {
-            DialogueChoicesHeader.Visibility = Visibility.Visible;
-            if (_session.DialogueTes3 is not null)
-            {
-                DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-                    Strings.Get("Dialogue_Tes3ChoiceRule"), new Thickness(0, 0, 0, 4)));
-            }
-
-            foreach (var (_, (linked, sourceInfo)) in choiceTopics
+            panel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(
+                strings.Format("Dialogue_End_ParentReplies", TopicTitle(parent))));
+            foreach (var (_, (linked, sourceInfo)) in replies.Choices
                          .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
             {
-                DialogueChoicesPanel.Children.Add(CreatePlayerChoiceWithDetails(linked, sourceInfo));
+                panel.Children.Add(CreatePlayerChoice(linked, sourceInfo));
             }
 
-            // Morrowind: the topics the line names follow its own choices directly.
-            ShowTes3KeywordTopics(choiceChain);
-            keywordsShown = true;
+            return;
+        }
+
+        panel.Children.Add(
+            DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_ToTopicList")));
+    }
+
+    /// <summary>The parent topic's replies the conversation goes back to (our reading; not for Morrowind).</summary>
+    private (TopicDialogueNode? Parent,
+        Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> Choices) ParentReplies(
+            TopicDialogueNode topic)
+    {
+        if (_session.DialogueTes3 is not null || _session.DialogueTree is null)
+        {
+            return (null, new());
+        }
+
+        var parent = DialogueViewerHelper.FindParentTopic(topic, _session.DialogueTree, _dialogueQuestFilter,
+            _session.DialogueQuestTopics?.TopicsByQuest);
+        if (parent is null)
+        {
+            return (null, new());
+        }
+
+        var parentChain = DialogueViewerHelper.FilterInfoChain(
+            parent, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame);
+        return (parent, DialogueViewerHelper.CollectLinkedTopics(parentChain, topic.TopicFormId));
+    }
+
+    /// <summary>Forgets the footer of the step shown before: the next RebuildDialogueFooter draws it anew.</summary>
+    private void ResetDialogueFooter()
+    {
+        DialogueFooterPanel.Children.Clear();
+        _dialogueFooterState = null;
+        _dialogueLoopbackPanel = null;
+        _dialogueChainHasReplies = null;
+        _dialogueParentReplyCount = null;
+    }
+
+    /// <summary>
+    ///     The list's footer, what belongs to the topic (2.5): "Your replies: select a response" while two or more rows
+    ///     have replies and none is selected, the unlocked topics of all rows while none is selected, then the
+    ///     loop-back list when the active rows end without replies (else the link back to the topic list); for a
+    ///     topic without responses, that sentence and the link. Look 27's L1: it is redrawn only when its state
+    ///     (DialogueSelectionPlan.Footer) changes; what does not depend on the selection (the chain's replies, the
+    ///     parent topic's replies, the loop-back list with its buttons) is read once per step and kept.
+    /// </summary>
+    private void RebuildDialogueFooter()
+    {
+        if (_currentDialogueTopic is not { } topic)
+        {
+            ResetDialogueFooter();
+            return;
+        }
+
+        var s = DialogueStrings;
+        var chain = _dialogueChain;
+        if (chain.Count == 0)
+        {
+            ResetDialogueFooter();
+
+            // Under a quest or speaker filter the topic may hold responses the filter leaves out (M6).
+            var filtered = _dialogueQuestFilter is not null || _dialogueSpeakerFilter is not null;
+            var empty = DialogueTreeRenderer.CreateEndOfDialogueLabel(
+                s.GetString(filtered ? "Dialogue_NoResponsesFiltered" : "Dialogue_NoResponses"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(empty,
+                Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            DialogueFooterPanel.Children.Add(empty);
+            AddReturnToPickerLink(DialogueFooterPanel);
+            if (StepSection() is { } step)
+            {
+                DialogueFooterPanel.Children.Add(DialogueTreeRenderer.BuildDetails(
+                    () => DialogueTreeRenderer.BuildDetailSection(step,
+                        (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace), s),
+                    s));
+            }
+
+            AnnounceLiveChange(empty);
+            return;
+        }
+
+        var selected = _selectedResponseNode;
+        bool hasReplies;
+        bool endsHere;
+        if (selected is not null)
+        {
+            hasReplies = !selected.Info.IsGoodbye &&
+                         DialogueViewerHelper.CollectLinkedTopics([selected], topic.TopicFormId).Count > 0;
+            endsHere = selected.Info.IsGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
         }
         else
         {
-            var hasResultScript = choiceChain.Any(i => i.Info.HasResultScript);
-
-            if (allGoodbye)
-            {
-                AddEndOfDialogueLabel("End of conversation (Goodbye)");
-                AddReturnToPickerLink();
-            }
-            else if (hasResultScript)
-            {
-                AddEndOfDialogueLabel("End of dialogue (scripted)");
-                AddReturnToPickerLink();
-            }
-            else if (_session.DialogueTes3 is not null)
-            {
-                // Morrowind: the topics the line names first, then the return to the topic list (ours; Morrowind.exe
-                // not read). The loopback list is every merged topic, so the keywords must not sit below it.
-                ShowTes3KeywordTopics(choiceChain);
-                keywordsShown = true;
-                ShowLoopbackTopicList(topic);
-            }
-            else
-            {
-                // In the game, when a dialogue branch ends without goodbye/script,
-                // it returns to the parent topic's choices (the previous choice list).
-                var parentTopic = _session.DialogueTree != null
-                    ? DialogueViewerHelper.FindParentTopic(topic, _session.DialogueTree, _dialogueQuestFilter,
-                        _session.DialogueQuestTopics?.TopicsByQuest)
-                    : null;
-
-                if (parentTopic != null)
-                {
-                    var parentFilteredChain = DialogueViewerHelper.FilterInfoChain(
-                        parentTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame);
-                    var parentChoices = DialogueViewerHelper.CollectLinkedTopics(
-                        parentFilteredChain, topic.TopicFormId);
-
-                    if (parentChoices.Count > 0)
-                    {
-                        DialogueChoicesHeader.Visibility = Visibility.Visible;
-                        foreach (var (_, (linked, sourceInfo)) in parentChoices
-                                     .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
-                        {
-                            DialogueChoicesPanel.Children.Add(
-                                CreatePlayerChoiceWithDetails(linked, sourceInfo));
-                        }
-                    }
-                    else
-                    {
-                        ShowLoopbackTopicList(topic);
-                    }
-                }
-                else
-                {
-                    ShowLoopbackTopicList(topic);
-                }
-            }
+            hasReplies = ChainHasReplies(chain, topic);
+            endsHere = chain.TrueForAll(i => i.Info.IsGoodbye) || chain.Exists(i => i.Info.HasResultScript) ||
+                       ParentReplyCount(topic) > 0;
         }
 
-        ShowAddedTopicsInfo(choiceChain);
-        if (!keywordsShown)
+        var state = DialogueSelectionPlan.Footer(chain.Count, selected is not null, hasReplies, endsHere);
+        if (_dialogueFooterState == state)
         {
-            ShowTes3KeywordTopics(choiceChain);
+            return;
         }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _dialogueFooterState = state;
+        DialogueFooterPanel.Children.Clear();
+        if (state.PickRow)
+        {
+            if (ChainHasReplies(chain, topic))
+            {
+                DialogueFooterPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+                    s.GetString("Dialogue_Replies_PickRow")));
+            }
+
+            AddUnlockedTopics(DialogueFooterPanel, chain);
+        }
+
+        if (state.End == DialogueFooterEnd.ReturnLink)
+        {
+            AddReturnToPickerLink(DialogueFooterPanel);
+        }
+        else if (state.End == DialogueFooterEnd.Loopback)
+        {
+            _dialogueLoopbackPanel ??= BuildLoopbackPanel(topic);
+            DialogueFooterPanel.Children.Add(_dialogueLoopbackPanel);
+        }
+
+        Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
+            $"[Dialogue] Footer {state.End} (pick row {state.PickRow}) drawn in {clock.ElapsedMilliseconds} ms"));
     }
 
+    /// <summary>Whether the chain has replies (not all Goodbye, a linked topic): read once per step.</summary>
+    private bool ChainHasReplies(List<InfoDialogueNode> chain, TopicDialogueNode topic) =>
+        _dialogueChainHasReplies ??= !chain.TrueForAll(i => i.Info.IsGoodbye) &&
+                                     DialogueViewerHelper.CollectLinkedTopics(chain, topic.TopicFormId).Count > 0;
+
+    /// <summary>The number of the parent topic's replies (our reading): read once per step.</summary>
+    private int ParentReplyCount(TopicDialogueNode topic) =>
+        _dialogueParentReplyCount ??= ParentReplies(topic).Choices.Count;
+
     /// <summary>Morrowind: the topics the shown lines name, as topic buttons (our whole-word match).</summary>
-    private void ShowTes3KeywordTopics(List<InfoDialogueNode> chain)
+    private void AddTes3KeywordTopics(StackPanel panel, List<InfoDialogueNode> chain)
     {
         if (_session.DialogueTes3 is null)
         {
@@ -757,20 +1641,15 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-            Strings.Get("Dialogue_Tes3KeywordTopics"), new Thickness(0, 8, 0, 2)));
+        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+            DialogueStrings.GetString("Dialogue_Tes3KeywordTopics"), new Thickness(0, 8, 0, 2)));
         foreach (var keyword in keywords)
         {
-            DialogueChoicesPanel.Children.Add(CreateTopicListChoice(keyword));
+            panel.Children.Add(CreateTopicListChoice(keyword));
         }
     }
 
-    private void AddEndOfDialogueLabel(string text)
-    {
-        DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(text));
-    }
-
-    private void ShowAddedTopicsInfo(List<InfoDialogueNode> filteredInfoChain)
+    private void AddUnlockedTopics(StackPanel panel, List<InfoDialogueNode> filteredInfoChain)
     {
         var addedTopics = DialogueConversationBuilder.CollectUnlockedTopics(filteredInfoChain);
         if (addedTopics.Count == 0)
@@ -778,8 +1657,8 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-            "Topics unlocked for future conversations:", new Thickness(0, 8, 0, 2)));
+        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+            DialogueStrings.GetString("Dialogue_UnlockedTopics"), new Thickness(0, 8, 0, 2)));
 
         foreach (var (_, addedTopic) in addedTopics)
         {
@@ -787,7 +1666,8 @@ public sealed partial class SingleFileTab
                 i.AddedTopics.Any(a => a.TopicFormId == addedTopic.TopicFormId));
             if (sourceInfo != null)
             {
-                DialogueChoicesPanel.Children.Add(CreatePlayerChoiceWithDetails(addedTopic, sourceInfo));
+                panel.Children.Add(
+                    CreatePlayerChoice(addedTopic, sourceInfo, DialogueStepEntry.TopicButton));
             }
             else
             {
@@ -797,48 +1677,50 @@ public sealed partial class SingleFileTab
                 var targetFirstInfo = addedTopic.InfoChain.FirstOrDefault()?.Info;
                 var button = DialogueConversationBuilder.CreateStyledChoiceButton(
                     displayText, addedTopic, _visitedTopicFormIds,
-                    (t, prompt) => NavigateToDialogueTopic(t, pushToStack: true, promptText: prompt,
-                        promptSourceInfo: targetFirstInfo));
+                    (t, prompt) => EnterStepFromButton(DialogueStepEntry.TopicButton, t, prompt, targetFirstInfo),
+                    DialogueStrings);
                 var container = new StackPanel();
                 container.Children.Add(button);
-                DialogueChoicesPanel.Children.Add(container);
+                panel.Children.Add(container);
             }
         }
     }
 
-    private void ShowLoopbackTopicList(TopicDialogueNode currentTopic)
+    /// <summary>
+    ///     The loop-back list (our reading of the topic list): its header and one button per topic the step's topic
+    ///     list holds, else the link back. Built once per step (RebuildDialogueFooter keeps it): a Morrowind greeting's
+    ///     list holds hundreds of topics, and building it on every selection was look 27's L1.
+    /// </summary>
+    private StackPanel BuildLoopbackPanel(TopicDialogueNode currentTopic)
     {
-        if (_session.DialogueTree == null)
+        var panel = new StackPanel { Spacing = 4 };
+        var loopbackTopics = new List<TopicDialogueNode>();
+        if (_session.DialogueTree is { } tree)
         {
-            AddEndOfDialogueLabel("Conversation returns to topic list");
-            AddReturnToPickerLink();
-            return;
+            loopbackTopics = DialogueViewerHelper.CollectLoopbackTopicList(
+                tree,
+                _session.TopicsBySpeaker,
+                currentTopic,
+                _dialogueQuestFilter,
+                _dialogueSpeakerFilter,
+                DialogueGame,
+                _session.DialogueQuestTopics?.TopicsByQuest);
         }
-
-        var loopbackTopics = DialogueViewerHelper.CollectLoopbackTopicList(
-            _session.DialogueTree,
-            _session.TopicsBySpeaker,
-            currentTopic,
-            _dialogueQuestFilter,
-            _dialogueSpeakerFilter,
-            DialogueGame,
-            _session.DialogueQuestTopics?.TopicsByQuest);
 
         if (loopbackTopics.Count == 0)
         {
-            AddEndOfDialogueLabel("Conversation returns to topic list");
-            AddReturnToPickerLink();
-            return;
+            AddReturnToPickerLink(panel);
+            return panel;
         }
 
-        DialogueChoicesHeader.Visibility = Visibility.Visible;
-        DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-            "Conversation returns to topic list:", new Thickness(0, 4, 0, 4)));
-
+        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+            DialogueStrings.GetString("Dialogue_LoopbackHeader"), new Thickness(0, 4, 0, 4)));
         foreach (var loopbackTopic in loopbackTopics)
         {
-            DialogueChoicesPanel.Children.Add(CreateTopicListChoice(loopbackTopic));
+            panel.Children.Add(CreateTopicListChoice(loopbackTopic));
         }
+
+        return panel;
     }
 
     private StackPanel CreateTopicListChoice(TopicDialogueNode topic)
@@ -853,40 +1735,38 @@ public sealed partial class SingleFileTab
 
         var button = DialogueConversationBuilder.CreateStyledChoiceButton(
             displayText, topic, _visitedTopicFormIds,
-            (t, prompt) => NavigateToDialogueTopic(t, pushToStack: true, promptText: prompt,
-                promptSourceInfo: targetFirstInfo));
+            (t, prompt) => EnterStepFromButton(DialogueStepEntry.TopicButton, t, prompt, targetFirstInfo),
+            DialogueStrings);
 
         var container = new StackPanel();
         container.Children.Add(button);
         return container;
     }
 
-    private StackPanel CreatePlayerChoiceWithDetails(TopicDialogueNode linkedTopic, InfoDialogueNode sourceInfo)
+    /// <summary>
+    ///     Entries E3 (a reply) and E4 (another topic button, the topic crumb): the step takes the button's text as its
+    ///     prompt, the given INFO as its source and the filters in force; the step being left is pushed, and the list
+    ///     takes the focus once laid out (the clicked control is gone: S2).
+    /// </summary>
+    private void EnterStepFromButton(DialogueStepEntry entry, TopicDialogueNode target, string prompt,
+        DialogueRecord? source)
     {
-        var container = new StackPanel();
-        var button = DialogueConversationBuilder.CreatePlayerChoiceButton(
+        var step = entry == DialogueStepEntry.Reply && source is not null
+            ? DialogueStepRules.Reply(target, prompt, source, _dialogueQuestFilter, _dialogueSpeakerFilter)
+            : DialogueStepRules.TopicButton(target, prompt, source, _dialogueQuestFilter, _dialogueSpeakerFilter);
+        NavigateToDialogueStep(step, pushToStack: true, target, focusList: true);
+    }
+
+    /// <summary>
+    ///     A reply button (2.5 item 1); the topic's stored rows are its section of the opened row's Details
+    ///     (P3-MINIMAL A.4 item 26), not a More of its own.
+    /// </summary>
+    private Button CreatePlayerChoice(TopicDialogueNode linkedTopic, InfoDialogueNode sourceInfo,
+        DialogueStepEntry entry = DialogueStepEntry.Reply) =>
+        DialogueConversationBuilder.CreatePlayerChoiceButton(
             linkedTopic, sourceInfo, _visitedTopicFormIds,
-            (t, prompt) => NavigateToDialogueTopic(t, pushToStack: true, promptText: prompt,
-                promptSourceInfo: sourceInfo.Info),
-            _dialogueShowEditorIds);
-        container.Children.Add(button);
-        container.Children.Add(BuildTopicDetailPanel(linkedTopic, sourceInfo));
-        return container;
-    }
-
-    private Border BuildTopicDetailPanel(TopicDialogueNode linkedTopic, InfoDialogueNode sourceInfo)
-    {
-        var rows = DialogueRecordDetailBuilder.BuildTopicDetailRows(
-            linkedTopic, sourceInfo, ResolveFormName, ResolveEditorId,
-            _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame);
-
-        return DialogueTreeRenderer.BuildDetailPanel(
-            rows,
-            gridMargin: new Thickness(30, 0, 0, 0),
-            toggleMargin: new Thickness(30, 0, 0, 0),
-            borderMargin: new Thickness(0, 0, 0, 2),
-            createLink: (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace));
-    }
+            (t, prompt) => EnterStepFromButton(entry, t, prompt, sourceInfo.Info),
+            DialogueStrings, _dialogueShowEditorIds);
 
     private string ResolveSpeakerName(uint? formId)
     {
@@ -905,22 +1785,149 @@ public sealed partial class SingleFileTab
         return _session.EffectiveResolver?.GetBestNameWithRefChain(formId.Value) ?? $"0x{formId.Value:X8}";
     }
 
-    private void AddReturnToPickerLink()
+    /// <summary>A speaker's name from inputs captured on the UI thread (a plan runs off it).</summary>
+    private static string SpeakerNameOf(uint? formId, Tes3DialogueContext? tes3,
+        Core.Formats.Esm.Export.Support.FormIdResolver? resolver)
+    {
+        if (formId is not { } id || id == 0)
+        {
+            return "";
+        }
+
+        return tes3?.Ids.NameOf(id) ?? resolver?.GetBestNameWithRefChain(id) ?? $"0x{id:X8}";
+    }
+
+    /// <summary>The link back to the topic list (Dialogue_BackToPicker): it clears the pane.</summary>
+    private void AddReturnToPickerLink(StackPanel panel)
     {
         var returnButton = new HyperlinkButton
         {
-            Content = new TextBlock { Text = "\u2190 Return to topic list", FontSize = 12 },
             Padding = new Thickness(0, 4, 0, 0)
         };
-        returnButton.Click += (_, _) =>
+        RuntimeLocalization.Set(returnButton, ContentControl.ContentProperty, "Dialogue_BackToPicker");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(returnButton, "Dialogue.BackToPicker");
+        returnButton.Click += (_, _) => ClearDialoguePane();
+        panel.Children.Add(returnButton);
+    }
+
+    /// <summary>The pane with nothing selected: no step, the header hidden, the empty state's sentence.</summary>
+    private void ClearDialoguePane()
+    {
+        _dialoguePlanGeneration++;
+        _currentDialogueTopic = null;
+        _currentDialogueStep = null;
+        _currentDialogueSource = null;
+        _currentDialogueSourceTopic = null;
+        _currentDialoguePlayerLine = null;
+        _selectedResponseNode = null;
+        _dialogueChain = [];
+        DialogueConversationList.ItemsSource = null;
+        ResetDialogueFooter();
+        RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
+        SetDialoguePaneState(PaneContent.Empty);
+    }
+
+    /// <summary>
+    ///     The pane's state (design 5.2, Core's PaneState): the header and the list for content; the empty sentence
+    ///     in the list area, the header hidden, for nothing selected and for a stale step.
+    /// </summary>
+    private void SetDialoguePaneState(PaneContent state)
+    {
+        var content = state == PaneContent.Content;
+        DialogueHeaderPanel.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
+        DialogueConversationList.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
+        DialogueEmptyText.Visibility = content ? Visibility.Collapsed : Visibility.Visible;
+        if (!content)
         {
-            _currentDialogueTopic = null;
-            DialogueConversationPanel.Children.Clear();
-            DialogueChoicesPanel.Children.Clear();
-            DialogueChoicesHeader.Visibility = Visibility.Collapsed;
-            RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
-        };
-        DialogueChoicesPanel.Children.Add(returnButton);
+            RuntimeLocalization.SetText(DialogueEmptyText, "Empty_SelectDialogueTopic");
+            AnnounceLiveChange(DialogueEmptyText);
+        }
+    }
+
+    /// <summary>A non-blocking error in the pane's InfoBar (Dialogue.Error).</summary>
+    private void ShowDialogueError(string message)
+    {
+        DialogueErrorBar.Severity = InfoBarSeverity.Error;
+        RuntimeLocalization.SetRaw(DialogueErrorBar, InfoBar.MessageProperty, message);
+        DialogueErrorBar.IsOpen = true;
+    }
+
+    /// <summary>
+    ///     A restored step whose topic no longer resolves (S12): the pane clears, the header hides, and the InfoBar
+    ///     says so; the old topic is never drawn.
+    /// </summary>
+    private void ShowStaleDialogueStep()
+    {
+        ClearDialoguePane();
+        DialogueErrorBar.Severity = InfoBarSeverity.Informational;
+        RuntimeLocalization.Set(DialogueErrorBar, InfoBar.MessageProperty, "Dialogue_StaleStep");
+        DialogueErrorBar.IsOpen = true;
+        SetDialoguePaneState(PaneState.For(loading: false, hasData: true, stale: true, searchFoundNothing: false,
+            hasSelection: false));
+    }
+
+    /// <summary>Whether the tab has a speech panel and Play buttons (DialoguePaneLayout.HasSpeech).</summary>
+    private bool DialogueHasSpeech =>
+        DialoguePaneLayout.HasSpeech(_session.EffectiveRecords?.Game, _dialogueHasVoiceSource);
+
+    /// <summary>The tab's width changed: the panes follow DialoguePaneLayout (a drag of a splitter does not).</summary>
+    private void DialogueTabRoot_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyDialoguePaneLayout();
+
+    /// <summary>
+    ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
+    ///     panel only for a game the tab plays voice for with the Explore source attached
+    ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too), beside the conversation from a tab width of
+    ///     1,236, else under it. The columns are applied only when the MODE changes (beside, below, absent), never on a
+    ///     width change within a mode, so the widths a person drags are kept. While beside, the main column keeps the
+    ///     picker's and the conversation's minimums, so the speech splitter cannot squeeze the conversation. The speech
+    ///     host moves between its column and the row under the conversation in one Grid: the D3D12 viewer is never
+    ///     re-parented.
+    /// </summary>
+    private void ApplyDialoguePaneLayout()
+    {
+        if (!_dialogueSpeechWatched)
+        {
+            _dialogueSpeechWatched = true;
+            DialogueAudioPanel.RegisterPropertyChangedCallback(VisibilityProperty,
+                (_, _) => UpdateDialogueSpeechHost());
+        }
+
+        var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible && DialogueHasSpeech;
+        var mode = DialoguePaneLayout.Mode(DialogueTabRoot.ActualWidth, hasSpeech);
+        if (_dialogueAppliedColumns?.Mode == mode)
+        {
+            return;
+        }
+
+        var columns = DialoguePaneLayout.For(mode);
+        _dialogueAppliedColumns = columns;
+        DialoguePickerColumn.Width = new GridLength(columns.Picker);
+        DialogueMainColumn.MinWidth = columns.MainMinimum;
+        var beside = columns.SpeechBeside;
+        DialogueSpeechSplitterColumn.Width = new GridLength(beside ? DialoguePaneLayout.SplitterWidth : 0);
+        DialogueSpeechColumn.MinWidth = beside ? DialoguePaneLayout.SpeechMinimum : 0;
+        DialogueSpeechColumn.MaxWidth = beside ? DialoguePaneLayout.SpeechMaximum : double.PositiveInfinity;
+        DialogueSpeechColumn.Width = new GridLength(columns.Speech);
+        DialogueSpeechSplitter.Visibility = columns.SpeechBeside ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(DialogueSpeechHost, columns.SpeechBeside ? 0 : 1);
+        Grid.SetColumn(DialogueSpeechHost, columns.SpeechBeside ? 2 : 0);
+        UpdateDialogueSpeechHost();
+    }
+
+    /// <summary>
+    ///     The speech host: beside the conversation it is always shown, with its empty state's sentence until a
+    ///     response is played (Dialogue_Speech_Empty); under the conversation it is shown only with the player, as the
+    ///     strip was before; absent for a game without voice.
+    /// </summary>
+    private void UpdateDialogueSpeechHost()
+    {
+        var columns = _dialogueAppliedColumns;
+        var playing = DialogueAudioPanel.Visibility == Visibility.Visible;
+        var beside = columns is { SpeechBeside: true };
+        DialogueSpeechHost.Visibility = beside || (columns is { SpeechShown: true } && playing)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        DialogueSpeechEmptyText.Visibility = beside && !playing ? Visibility.Visible : Visibility.Collapsed;
     }
 
     #endregion
@@ -974,7 +1981,7 @@ public sealed partial class SingleFileTab
                 _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
                 strictQuestFilter: _dialogueQuestFilter != null);
             UpdateDialogueHeader(_currentDialogueTopic, filteredInfoChain);
-            PopulatePlayerChoices(_currentDialogueTopic, filteredInfoChain);
+            ShowDialoguePlan(filteredInfoChain, anchorRow: null, focusList: false);
             SyncDialogueTreeSelection(_currentDialogueTopic);
         }
     }
@@ -1011,3 +2018,18 @@ public sealed partial class SingleFileTab
 
     #endregion
 }
+
+/// <summary>A crumb of the Dialogue header's BreadcrumbBar: the quest, or the topic a reply step came from.</summary>
+internal sealed record DialogueCrumb(string Label, uint? QuestFormId, TopicDialogueNode? Topic)
+{
+    /// <summary>The crumb's text, which the BreadcrumbBar shows and names it by.</summary>
+    public override string ToString() => Label;
+}
+
+/// <summary>What a background plan of the response rows reads, captured on the UI thread.</summary>
+internal sealed record DialoguePlanInputs(
+    Func<uint?, string> SpeakerName,
+    Func<DialogueRecord, ResponseWhen> When,
+    PlayerLine? Header,
+    IStringCatalog Strings,
+    Func<uint, string?>? Subtitle);

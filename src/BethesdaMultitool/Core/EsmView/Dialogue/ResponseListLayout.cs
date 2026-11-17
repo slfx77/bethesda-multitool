@@ -1,3 +1,4 @@
+using System.Globalization;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue;
@@ -96,6 +97,73 @@ internal static class ResponseListLayout
         }
 
         return first;
+    }
+
+    /// <summary>
+    ///     The lines every shown response has, said once above the rows (QUEST-DIALOGUE-UI P3-1, S3), in the first
+    ///     response's order; empty for fewer than two responses. Without <paramref name="include" /> only the shared
+    ///     quest block (<see cref="SharedQuestBlock" />); with it, also every other line all responses have (the same
+    ///     parts and the same state), for example a Morrowind step's Choice line. The CLI keeps SharedQuestBlock.
+    /// </summary>
+    internal static IReadOnlyList<ConditionLine> SharedLines(IReadOnlyList<ResponseWhen> shown, bool include)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        if (!include)
+        {
+            if (SharedQuestBlock(shown) is { } block)
+            {
+                return block;
+            }
+
+            return [];
+        }
+
+        if (shown.Count < 2)
+        {
+            return [];
+        }
+
+        var shared = new List<ConditionLine>();
+        foreach (var line in shown[0].Lines)
+        {
+            if (!shared.Exists(kept => SameLine(kept, line)) &&
+                shown.Skip(1).All(other => other.Lines.Any(candidate => SameLine(candidate, line))))
+            {
+                shared.Add(line);
+            }
+        }
+
+        return shared;
+    }
+
+    /// <summary>
+    ///     Two lines say the same: the same parts in order and the same state (the tooltip is not compared). Defined
+    ///     as equal <see cref="LineKey" />s, so the shared lines and the short form's counts agree by construction.
+    /// </summary>
+    internal static bool SameLine(ConditionLine first, ConditionLine second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return string.Equals(LineKey(first), LineKey(second), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A line's identity as text: its state, then each part's Raw flag, its link's FormID and its text (the text
+    ///     length-prefixed, so no two different lines share a key). The tooltip is not part of it.
+    /// </summary>
+    internal static string LineKey(ConditionLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var key = new System.Text.StringBuilder();
+        key.Append(line.Truth is { } truth ? ((int)truth).ToString(CultureInfo.InvariantCulture) : "-");
+        foreach (var part in line.Parts)
+        {
+            key.Append('|').Append(part.Raw ? 'r' : 'p');
+            key.Append(part.FormId is { } formId ? formId.ToString("X8", CultureInfo.InvariantCulture) : "-");
+            key.Append(part.Text.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(part.Text);
+        }
+
+        return key.ToString();
     }
 
     private static ResponseListItem Label(string text) => new(ResponseListItemKind.Label, text);

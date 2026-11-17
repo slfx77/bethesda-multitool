@@ -27,6 +27,12 @@ public sealed class EsmBrowserNode
     public string? Detail { get; init; }
 
     /// <summary>
+    ///     A detail the row does not draw but its accessible name says (the Dialogue picker's topic kind "Topic" under
+    ///     a quest row: look 27's L2); null for every row that draws its <see cref="Detail" />.
+    /// </summary>
+    public string? SpokenDetail { get; init; }
+
+    /// <summary>
     ///     The identity part of <see cref="Detail" /> (an editor ID, a form ID, a Morrowind response's topic name),
     ///     without the placement and use words: what the Records search reads (BrowserSearchMatch), or null.
     /// </summary>
@@ -82,9 +88,11 @@ public sealed class EsmBrowserNode
 
     /// <summary>
     ///     The row's accessible name in the record and dialogue trees: the display name, the detail text the row shows
-    ///     beside it, then its count in words ("Topics, 1 record"; the column's digits when no words were made), joined
-    ///     as columns. The count column itself is raw to UI Automation, so the count is said once, here. Without a
-    ///     ToString a TreeView row announced "BethesdaMultitool.EsmBrowserNode" (measured 2026-11-16).
+    ///     beside it (else the detail it only says), then its count in words ("Topics, 1 record"; the column's digits
+    ///     when no words were made), joined as columns. The count column itself is raw to UI Automation, so the count
+    ///     is said once, here. Without a ToString a TreeView row announced "BethesdaMultitool.EsmBrowserNode" (measured
+    ///     2026-11-16).
     /// </summary>
-    public override string ToString() => RowAccessibleName.Columns(DisplayName, Detail, CountWords ?? CountText);
+    public override string ToString() =>
+        RowAccessibleName.Columns(DisplayName, Detail ?? SpokenDetail, CountWords ?? CountText);
 }

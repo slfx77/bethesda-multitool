@@ -1,198 +1,309 @@
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.EsmView.Dialogue;
-using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
+/// <summary>One section of a row's stored rows in Details: its title, its lead rows, its stored rows.</summary>
+internal sealed record DialogueDetailSection(
+    string Title,
+    IReadOnlyList<DialogueRecordDetailBuilder.DetailRow> Lead,
+    IReadOnlyList<DialogueRecordDetailBuilder.DetailRow> Stored);
+
 /// <summary>
-///     Static UI element builders for the dialogue conversation display.
-///     All methods are static — they create WinUI elements using Application.Current.Resources
-///     but never access instance state or code-behind fields.
+///     Static UI element builders for the Dialogue tab's conversation pane (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): the
+///     short condition line, the full When list with its state icons, links and the legend, the one Details
+///     expander, the choice buttons' content and the secondary labels. Every element uses the
+///     platform's type ramp and theme brushes; no text inside a row is selectable (M2).
 /// </summary>
 internal static class DialogueTreeRenderer
 {
-    /// <summary>The detail toggle's visible label, which is also its accessible name.</summary>
-    private const string RecordDetailsLabel = "Record Details";
+    /// <summary>The state icons: holds, does not hold, play decides (Segoe Fluent Icons).</summary>
+    private const string TrueGlyph = "\uE73E";
 
-    /// <summary>
-    ///     Creates the styled player prompt block (blue "Player" header + quoted text).
-    /// </summary>
-    public static Border CreatePlayerPromptBlock(string promptText, Border? recordDetailPanel = null)
+    private const string FalseGlyph = "\uE711";
+    private const string UnknownGlyph = "\uE9CE";
+
+    /// <summary>A theme TextBlock style of the type ramp.</summary>
+    internal static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>A theme brush.</summary>
+    internal static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
+
+    /// <summary>A Caption line in the secondary text color, wrapping.</summary>
+    public static TextBlock Caption(string text)
     {
-        var content = new StackPanel { Spacing = 4 };
-
-        // Player label
-        var labelPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        labelPanel.Children.Add(new FontIcon
+        return new TextBlock
         {
-            Glyph = "\uE77B",
-            FontSize = 14,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]
-        });
-        labelPanel.Children.Add(new TextBlock
-        {
-            Text = "Player",
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]
-        });
-        content.Children.Add(labelPanel);
-
-        // Prompt text
-        content.Children.Add(new TextBlock
-        {
-            Text = promptText,
-            FontSize = 13,
+            Text = text,
+            Style = TextStyle("CaptionTextBlockStyle"),
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
             TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            Margin = new Thickness(22, 2, 0, 2)
-        });
+            IsTextSelectionEnabled = false
+        };
+    }
 
-        if (recordDetailPanel != null)
+    /// <summary>A Body line, wrapping, not selectable (rows hold no selectable text: M2).</summary>
+    public static TextBlock Body(string text)
+    {
+        return new TextBlock
         {
-            content.Children.Add(recordDetailPanel);
-        }
-
-        return new Border
-        {
-            Child = content,
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12, 8, 12, 8),
-            Margin = new Thickness(0, 0, 0, 8)
+            Text = text,
+            Style = TextStyle("BodyTextBlockStyle"),
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = false
         };
     }
 
     /// <summary>
-    ///     Creates a speech challenge banner with shield icon and difficulty name.
+    ///     The speech challenge line under the header: a shield icon and the challenge's words, BodyStrong.
     /// </summary>
-    public static Border CreateSpeechChallengeBanner(string difficultyName)
+    public static StackPanel CreateSpeechChallengeBanner(string text)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-
-        panel.Children.Add(new FontIcon
+        var icon = new FontIcon
         {
-            Glyph = "\uE8D4", // Shield icon
+            Glyph = "\uE8D4",
             FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-        });
-
+            Foreground = ThemeBrush("SystemFillColorCautionBrush")
+        };
+        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        panel.Children.Add(icon);
         panel.Children.Add(new TextBlock
         {
-            Text = $"Speech Challenge \u2014 {difficultyName}",
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Text = text,
+            Style = TextStyle("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
+            TextWrapping = TextWrapping.Wrap
         });
-
-        return new Border
-        {
-            Child = panel,
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12, 6, 12, 6),
-            Margin = new Thickness(0, 0, 0, 4)
-        };
+        AutomationProperties.SetAutomationId(panel, "Dialogue.SpeechChallenge");
+        return panel;
     }
 
     /// <summary>
-    ///     Creates a small metadata tag badge (emotion, goodbye, say once, etc.).
+    ///     A collapsed row's short condition line (P3-MINIMAL B.2.7), or the header's line of what every row shares
+    ///     (B.3): the mark's icon only when the line carries one (its tooltip the mark's words and reason), the head in
+    ///     Caption secondary on one line, cut by an ellipsis, then " and n more", never cut. Left-aligned, so the count
+    ///     follows the words; the head carries the line's name for a screen reader, the icon and the count are raw.
     /// </summary>
-    public static Border CreateMetadataTag(string text)
+    public static Grid BuildShortWhen(ShortWhen shortWhen, string automationId)
     {
-        return new Border
+        ArgumentNullException.ThrowIfNull(shortWhen);
+        var grid = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (shortWhen.Icon is { } mark)
         {
-            Child = new TextBlock
+            var icon = StateIcon(MarkGlyph(mark));
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            icon.Margin = new Thickness(0);
+            ToolTipService.SetToolTip(icon, shortWhen.IconTooltip);
+            grid.Children.Add(icon);
+        }
+
+        var head = Caption(shortWhen.Head);
+        head.TextWrapping = TextWrapping.NoWrap;
+        head.MaxLines = 1;
+        head.TextTrimming = TextTrimming.CharacterEllipsis;
+        AutomationProperties.SetName(head, shortWhen.Name);
+        AutomationProperties.SetAutomationId(head, automationId);
+        if (shortWhen.Tooltip is { Length: > 0 } tooltip)
+        {
+            ToolTipService.SetToolTip(head, tooltip);
+            AutomationProperties.SetHelpText(head, tooltip);
+        }
+
+        Grid.SetColumn(head, 1);
+        grid.Children.Add(head);
+        if (shortWhen.Tail.Length > 0)
+        {
+            var tail = Caption(shortWhen.Tail);
+            tail.TextWrapping = TextWrapping.NoWrap;
+            AutomationProperties.SetAccessibilityView(tail, AccessibilityView.Raw);
+            Grid.SetColumn(tail, 2);
+            grid.Children.Add(tail);
+        }
+
+        return grid;
+    }
+
+    /// <summary>
+    ///     The opened row's full When block (P3-MINIMAL B.4, Dialogue.ConditionLines): "When" (heading level 4) with
+    ///     the row's mark in words and its icon, and on the right the legend when a line has a state (the only legend
+    ///     of the pane: one row is open); then the lines every row shares under "For every response here" and the
+    ///     row's own under "This response" (the sub-headings only when both exist), each group's lines in script
+    ///     terms last. Null when the row has no line and no mark.
+    /// </summary>
+    public static StackPanel? BuildFullWhen(ResponseWhen own, IReadOnlyList<ConditionLine> shared,
+        Action<uint> navigate, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        ArgumentNullException.ThrowIfNull(shared);
+        ArgumentNullException.ThrowIfNull(navigate);
+        ArgumentNullException.ThrowIfNull(strings);
+        if (own.Lines.Count == 0 && shared.Count == 0 && own.Mark is null)
+        {
+            return null;
+        }
+
+        var panel = new StackPanel { Spacing = 2 };
+        // The ids sit on elements with an automation peer (look 27's N3: a StackPanel has none): the block's id on
+        // its "When" heading, each line's on its TextBlock (Dialogue.ConditionLine).
+        var heading = new Grid { ColumnSpacing = 12 };
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var lead = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var when = Caption(strings.GetString("Dialogue_When"));
+        AutomationProperties.SetAutomationId(when, "Dialogue.ConditionLines");
+        AutomationProperties.SetHeadingLevel(when, AutomationHeadingLevel.Level4);
+        lead.Children.Add(when);
+        if (own.Mark is { } mark && own.MarkText is { } markText)
+        {
+            var markPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var icon = StateIcon(MarkGlyph(mark));
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            icon.Margin = new Thickness(0);
+            markPanel.Children.Add(icon);
+            var words = Caption(markText);
+            AutomationProperties.SetAutomationId(words, "Dialogue.NewGameMark");
+            AutomationProperties.SetName(words, strings.Format("Dialogue_NewGame_MarkName", markText, own.Detail));
+            markPanel.Children.Add(words);
+            ToolTipService.SetToolTip(markPanel, own.Detail);
+            lead.Children.Add(markPanel);
+        }
+
+        heading.Children.Add(lead);
+        if (shared.Concat(own.Lines).Any(line => line.Truth is not null))
+        {
+            var legend = BuildLegend(strings);
+            legend.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(legend, 1);
+            heading.Children.Add(legend);
+        }
+
+        panel.Children.Add(heading);
+        var both = shared.Count > 0 && own.Lines.Count > 0;
+        AddLineGroup(panel, both ? strings.GetString("Dialogue_SharedBlockHeader") : null, shared, navigate, strings);
+        AddLineGroup(panel, both ? strings.GetString("Dialogue_When_This") : null, own.Lines, navigate, strings);
+        return panel;
+    }
+
+    /// <summary>
+    ///     The opened row's one "Details" expander (the main session's R2; Dialogue.Details): a platform Expander,
+    ///     collapsed, holding everything the opened row does not show up front (the emotion and flag words, the full
+    ///     When list with its legend, the follow-ups and the stored record rows). Its content is built the first time
+    ///     it opens, by <paramref name="buildContent" />, for this expander alone (never shared between containers).
+    ///     Its header is a focusable toggle named "Details": Tab reaches it, Enter or Space toggles it, the Expander
+    ///     announces its state; the links inside are reached only once it is open.
+    /// </summary>
+    public static Expander BuildDetails(Func<UIElement> buildContent, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(buildContent);
+        ArgumentNullException.ThrowIfNull(strings);
+        var header = strings.GetString("Dialogue_Details");
+        var expander = new Expander
+        {
+            Header = header,
+            IsExpanded = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        AutomationProperties.SetName(expander, header);
+        AutomationProperties.SetAutomationId(expander, "Dialogue.Details");
+        expander.Expanding += (_, _) =>
+        {
+            if (expander.Content is not null)
             {
-                Text = text,
-                FontSize = 11,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            },
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            CornerRadius = new CornerRadius(2),
-            Padding = new Thickness(6, 2, 6, 2)
+                return;
+            }
+
+            expander.Content = buildContent();
         };
+        return expander;
     }
 
     /// <summary>
-    ///     Wraps a collapsed detail Grid in a toggle panel with a "Record Details" header: a PropertyRowExpander
-    ///     behind the glyph and the label, so a click, Tab with Enter or Space, and UI Automation's Expand and
-    ///     Collapse all open and close it. The detail Grid is the caller's, already built; only its visibility
-    ///     changes.
+    ///     A collapsed row's mark when it has no short line and the rows' marks differ (the review's S6, B.2.6): the
+    ///     mark's icon and its words in Caption secondary, named by its words and reason, so what is seen and what is
+    ///     announced agree.
     /// </summary>
-    public static Border WrapInTogglePanel(Grid detailGrid, Thickness toggleMargin, Thickness borderMargin)
+    public static StackPanel BuildMarkLine(ResponseWhen when, IStringCatalog strings)
     {
-        var expansion = new PropertyRowExpansion(false);
+        ArgumentNullException.ThrowIfNull(when);
+        ArgumentNullException.ThrowIfNull(strings);
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        if (when.Mark is { } mark)
+        {
+            var icon = StateIcon(MarkGlyph(mark));
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            icon.Margin = new Thickness(0);
+            line.Children.Add(icon);
+        }
 
-        // The two texts take no pointer: the expander behind them receives every click on the toggle, the keyboard
-        // focus and the UI Automation expand and collapse.
-        var toggleIcon = new TextBlock
-        {
-            Text = expansion.Glyph,
-            FontSize = 9,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 4, 0),
-            IsHitTestVisible = false
-        };
-        var toggleText = new TextBlock
-        {
-            Text = RecordDetailsLabel,
-            FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            IsHitTestVisible = false
-        };
-        var togglePanel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal
-        };
-        togglePanel.Children.Add(toggleIcon);
-        togglePanel.Children.Add(toggleText);
-
-        // The detail Grid is built by the caller, so the expander's first expansion has nothing to build.
-        var expander = new PropertyRowExpander(expansion, RecordDetailsLabel, (expanded, _) =>
-        {
-            detailGrid.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-            toggleIcon.Text = expansion.Glyph;
-        });
-
-        // Left-aligned, the host is as wide as the two texts, so the expander (stretched inside it) and its focus
-        // rectangle cover the toggle, not the card's whole width.
-        var toggleHost = new Grid
-        {
-            Margin = toggleMargin,
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
-        toggleHost.Children.Add(expander);
-        toggleHost.Children.Add(togglePanel);
-
-        var container = new StackPanel();
-        container.Children.Add(toggleHost);
-        container.Children.Add(detailGrid);
-
-        return new Border
-        {
-            Child = container,
-            Margin = borderMargin
-        };
+        var words = Caption(when.MarkText ?? "");
+        AutomationProperties.SetAutomationId(words, "Dialogue.NewGameMark");
+        AutomationProperties.SetName(words, strings.Format("Dialogue_NewGame_MarkName", when.MarkText, when.Detail));
+        ToolTipService.SetToolTip(line, when.Detail);
+        line.Children.Add(words);
+        return line;
     }
 
-    /// <summary>Populates a two-column detail Grid from detail rows, with optional FormID link creation.</summary>
-    public static Border BuildDetailPanel(
-        List<DialogueRecordDetailBuilder.DetailRow> rows,
-        Thickness gridMargin,
-        Thickness toggleMargin,
-        Thickness borderMargin,
+    /// <summary>
+    ///     One section of the stored rows in Details: its title (BodyStrong, heading level 4), the lead rows, then,
+    ///     under "Stored in the record" when both exist, the record's stored rows, each set a visible two-column grid.
+    /// </summary>
+    public static StackPanel BuildDetailSection(DialogueDetailSection section,
+        Func<string, uint, int, bool, FrameworkElement>? createLink, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        ArgumentNullException.ThrowIfNull(strings);
+        var panel = new StackPanel { Spacing = 4 };
+        var title = new TextBlock
+        {
+            Text = section.Title,
+            Style = TextStyle("BodyStrongTextBlockStyle"),
+            TextWrapping = TextWrapping.Wrap
+        };
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level4);
+        panel.Children.Add(title);
+        if (section.Lead.Count > 0)
+        {
+            panel.Children.Add(BuildDetailGrid(section.Lead, createLink));
+        }
+
+        if (section.Stored.Count > 0)
+        {
+            if (section.Lead.Count > 0)
+            {
+                panel.Children.Add(Caption(strings.GetString("Dialogue_More_Stored")));
+            }
+
+            panel.Children.Add(BuildDetailGrid(section.Stored, createLink));
+        }
+
+        return panel;
+    }
+
+    /// <summary>
+    ///     The stored rows as a two-column Grid, visible: a label in Caption secondary, its value in Caption Consolas
+    ///     or a link; a linked row without a value draws its label as the link (Morrowind Keywords and found Added
+    ///     Topics), in the label's column.
+    /// </summary>
+    public static Grid BuildDetailGrid(
+        IReadOnlyList<DialogueRecordDetailBuilder.DetailRow> rows,
         Func<string, uint, int, bool, FrameworkElement>? createLink = null)
     {
-        var detailGrid = new Grid { Visibility = Visibility.Collapsed, Margin = gridMargin };
+        ArgumentNullException.ThrowIfNull(rows);
+        var detailGrid = new Grid { ColumnSpacing = 12 };
         detailGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         detailGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -208,10 +319,8 @@ internal static class DialogueTreeRenderer
 
             if (createLink != null && LinkedSubItemValueRule.LabelIsLink(entry.Value, entry.LinkFormId))
             {
-                // A linked row with no value (Morrowind Keywords and found Added Topics): the label itself is the
-                // link, in the label's column with the label's padding as its margin; the value column stays empty.
-                var labelLink = createLink(entry.Label, entry.LinkFormId.GetValueOrDefault(), 11, true);
-                labelLink.Margin = new Thickness(0, 1, 12, 1);
+                var labelLink = createLink(entry.Label, entry.LinkFormId.GetValueOrDefault(), 12, true);
+                labelLink.Margin = new Thickness(0, 1, 0, 1);
                 Grid.SetRow(labelLink, row);
                 Grid.SetColumn(labelLink, 0);
                 detailGrid.Children.Add(labelLink);
@@ -219,14 +328,8 @@ internal static class DialogueTreeRenderer
                 continue;
             }
 
-            var nameBlock = new TextBlock
-            {
-                Text = entry.Label,
-                FontSize = 11,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                Padding = new Thickness(0, 1, 12, 1)
-            };
+            var nameBlock = Caption(entry.Label);
+            nameBlock.Padding = new Thickness(0, 1, 0, 1);
             Grid.SetRow(nameBlock, row);
             Grid.SetColumn(nameBlock, 0);
             detailGrid.Children.Add(nameBlock);
@@ -235,7 +338,7 @@ internal static class DialogueTreeRenderer
             {
                 var link = createLink(
                     entry.Value ?? $"0x{entry.LinkFormId.Value:X8}",
-                    entry.LinkFormId.Value, 11, true);
+                    entry.LinkFormId.Value, 12, true);
                 Grid.SetRow(link, row);
                 Grid.SetColumn(link, 1);
                 detailGrid.Children.Add(link);
@@ -245,10 +348,9 @@ internal static class DialogueTreeRenderer
                 var valueBlock = new TextBlock
                 {
                     Text = entry.Value ?? "",
-                    FontSize = 11,
+                    Style = TextStyle("CaptionTextBlockStyle"),
                     FontFamily = new FontFamily("Consolas"),
                     TextWrapping = TextWrapping.Wrap,
-                    IsTextSelectionEnabled = true,
                     Padding = new Thickness(0, 1, 0, 1)
                 };
                 Grid.SetRow(valueBlock, row);
@@ -259,476 +361,275 @@ internal static class DialogueTreeRenderer
             row++;
         }
 
-        return WrapInTogglePanel(detailGrid, toggleMargin, borderMargin);
+        return detailGrid;
     }
 
     /// <summary>
-    ///     Builds the NPC speaker header panel (icon + name + optional FormID).
-    /// </summary>
-    public static StackPanel BuildSpeakerHeader(string speakerName, uint? speakerFormId)
-    {
-        var speakerPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        speakerPanel.Children.Add(new FontIcon
-        {
-            Glyph = "\uE77B",
-            FontSize = 14,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-        });
-        speakerPanel.Children.Add(new TextBlock
-        {
-            Text = speakerName,
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-        });
-
-        if (speakerFormId is > 0)
-        {
-            speakerPanel.Children.Add(new TextBlock
-            {
-                Text = $"0x{speakerFormId.Value:X8}",
-                FontSize = 11,
-                FontFamily = new FontFamily("Consolas"),
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            });
-        }
-
-        return speakerPanel;
-    }
-
-    /// <summary>
-    ///     Creates a quoted response TextBlock for dialogue text.
-    /// </summary>
-    public static TextBlock CreateResponseText(string text, bool isSubtitleFallback = false)
-    {
-        var block = new TextBlock
-        {
-            Text = text,
-            FontSize = 13,
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = true,
-            Margin = new Thickness(22, 2, 0, 2)
-        };
-        if (isSubtitleFallback)
-        {
-            block.FontStyle = Windows.UI.Text.FontStyle.Italic;
-        }
-
-        return block;
-    }
-
-    /// <summary>
-    ///     Creates a clickable response text wrapped in a transparent Button for hover/press states.
-    /// </summary>
-    public static Button CreateClickableResponseText(string text, bool isSubtitleFallback = false)
-    {
-        return CreateClickableResponseBlock([text], isSubtitleFallback);
-    }
-
-    /// <summary>
-    ///     Creates one clickable block for all response text lines in an INFO.
-    /// </summary>
-    public static Button CreateClickableResponseBlock(IReadOnlyList<string> responseLines,
-        bool isSubtitleFallback = false)
-    {
-        var content = new StackPanel();
-        foreach (var line in responseLines)
-        {
-            var textBlock = new TextBlock
-            {
-                Text = line,
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(22, 2, 0, 2)
-            };
-            if (isSubtitleFallback)
-            {
-                textBlock.FontStyle = Windows.UI.Text.FontStyle.Italic;
-            }
-
-            content.Children.Add(textBlock);
-        }
-
-        return new Button
-        {
-            Content = content,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0)
-        };
-    }
-
-    /// <summary>
-    ///     Creates the small "(from subtitles CSV)" attribution label.
-    /// </summary>
-    public static TextBlock CreateSubtitleSourceLabel()
-    {
-        return new TextBlock
-        {
-            Text = "(from subtitles CSV)",
-            FontSize = 10,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Margin = new Thickness(22, 0, 0, 2)
-        };
-    }
-
-    /// <summary>
-    ///     Creates a horizontal divider for separating alternative dialogue responses.
-    /// </summary>
-    public static Border CreateResponseSeparator()
-    {
-        return new Border
-        {
-            Height = 1,
-            Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-            Margin = new Thickness(0, 4, 0, 4),
-            Opacity = 0.5
-        };
-    }
-
-    /// <summary>
-    ///     Creates a secondary italic text label (used for status, notes, etc.).
+    ///     A secondary Caption label (status, notes and the reply blocks' headings).
     /// </summary>
     public static TextBlock CreateSecondaryLabel(string text, Thickness? margin = null)
     {
-        return new TextBlock
-        {
-            Text = text,
-            FontSize = 11,
-            FontStyle = Windows.UI.Text.FontStyle.Italic,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Margin = margin ?? new Thickness(0)
-        };
+        var label = Caption(text);
+        label.Margin = margin ?? new Thickness(0);
+        return label;
     }
 
-    /// <summary>
-    ///     Creates a larger secondary italic text label (used for end-of-dialogue indicators).
-    /// </summary>
+    /// <summary>The end line of a selected response (2.5 item 4), Body in the secondary color.</summary>
     public static TextBlock CreateEndOfDialogueLabel(string text)
     {
-        return new TextBlock
-        {
-            Text = text,
-            FontSize = 12,
-            FontStyle = Windows.UI.Text.FontStyle.Italic,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Margin = new Thickness(0, 4, 0, 0)
-        };
+        var label = Body(text);
+        label.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
+        label.Margin = new Thickness(0, 4, 0, 0);
+        AutomationProperties.SetAutomationId(label, "Dialogue.EndLine");
+        return label;
     }
 
     /// <summary>
-    ///     Creates the "No dialogue responses found" placeholder.
-    /// </summary>
-    public static TextBlock CreateEmptyTopicPlaceholder()
-    {
-        return new TextBlock
-        {
-            Text = "No dialogue responses found for this topic.",
-            FontSize = 12,
-            FontStyle = Windows.UI.Text.FontStyle.Italic,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-        };
-    }
-
-    /// <summary>
-    ///     Builds a metadata tag strip (horizontal StackPanel) from tag strings.
-    ///     Returns null if there are no tags.
-    /// </summary>
-    public static StackPanel? BuildMetadataTagStrip(List<string> tagStrings)
-    {
-        if (tagStrings.Count == 0)
-        {
-            return null;
-        }
-
-        var tags = new StackPanel
-            { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(22, 2, 0, 0) };
-        foreach (var tagText in tagStrings)
-        {
-            tags.Children.Add(CreateMetadataTag(tagText));
-        }
-
-        return tags;
-    }
-
-    /// <summary>
-    ///     Wraps NPC response content in a card-style border.
-    /// </summary>
-    public static Border WrapInResponseCard(StackPanel content, bool isSelected = false, bool isClickable = false)
-    {
-        var border = new Border
-        {
-            Child = content,
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(12, 8, 12, 8)
-        };
-
-        if (isSelected)
-        {
-            border.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-            border.BorderThickness = new Thickness(2);
-        }
-        else if (isClickable)
-        {
-            border.Opacity = 0.7;
-        }
-
-        return border;
-    }
-
-    /// <summary>
-    ///     Builds the content panel for a player dialogue choice button, including arrow prefix,
-    ///     optional challenge/visited tags, display text, and optional goodbye suffix.
+    ///     A player choice button's content: the arrow, the words a choice carries (challenge outcome, Speech, Visited,
+    ///     No INFO) in Caption, the display text in Body, and "(ends conversation)" in Caption.
     /// </summary>
     public static StackPanel BuildChoiceContent(
-        string displayText, bool isVisited,
+        string displayText, bool isVisited, IStringCatalog strings,
         string? challengeOutcome = null, string? speechChallengeDifficulty = null,
         bool isGoodbyeTopic = false, bool hasNoInfo = false)
     {
+        ArgumentNullException.ThrowIfNull(strings);
         var contentPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-
-        // Arrow prefix
-        contentPanel.Children.Add(new TextBlock
+        var arrow = new TextBlock
         {
             Text = "\u203A",
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Style = TextStyle("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]
-        });
+            Foreground = ThemeBrush("AccentTextFillColorPrimaryBrush")
+        };
+        AutomationProperties.SetAccessibilityView(arrow, AccessibilityView.Raw);
+        contentPanel.Children.Add(arrow);
 
-        // Challenge outcome tag (SUCCEEDED/FAILED)
         if (challengeOutcome != null)
         {
-            var isSuccess = challengeOutcome == "SUCCEEDED";
-            contentPanel.Children.Add(new Border
-            {
-                Child = new TextBlock
-                {
-                    Text = challengeOutcome,
-                    FontSize = 11,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = isSuccess
-                        ? (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"]
-                        : (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"]
-                },
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-                CornerRadius = new CornerRadius(2),
-                Padding = new Thickness(4, 1, 4, 1),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+            contentPanel.Children.Add(Word(challengeOutcome));
         }
 
-        // Speech challenge tag
         if (speechChallengeDifficulty != null)
         {
-            contentPanel.Children.Add(new Border
-            {
-                Child = new TextBlock
-                {
-                    Text = $"Speech {speechChallengeDifficulty}",
-                    FontSize = 11,
-                    Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-                },
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-                CornerRadius = new CornerRadius(2),
-                Padding = new Thickness(4, 1, 4, 1),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+            contentPanel.Children.Add(Word(strings.Format("Dialogue_Flag_Speech", speechChallengeDifficulty)));
         }
 
-        // Visited tag
         if (isVisited)
         {
-            contentPanel.Children.Add(new Border
-            {
-                Child = new TextBlock
-                {
-                    Text = "Visited",
-                    FontSize = 11,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-                },
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-                CornerRadius = new CornerRadius(2),
-                Padding = new Thickness(4, 1, 4, 1),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_Visited")));
         }
 
         if (hasNoInfo)
         {
-            contentPanel.Children.Add(new Border
-            {
-                Child = new TextBlock
-                {
-                    Text = "No INFO",
-                    FontSize = 11,
-                    Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"]
-                },
-                Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-                CornerRadius = new CornerRadius(2),
-                Padding = new Thickness(4, 1, 4, 1),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_NoInfo")));
         }
 
-        // Display text
-        var textBlock = new TextBlock
-        {
-            Text = displayText,
-            FontSize = 13,
-            TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        if (isVisited)
-        {
-            textBlock.Opacity = 0.7;
-        }
-
+        var textBlock = Body(displayText);
+        textBlock.VerticalAlignment = VerticalAlignment.Center;
         contentPanel.Children.Add(textBlock);
 
-        // Goodbye suffix
         if (isGoodbyeTopic)
         {
-            contentPanel.Children.Add(new TextBlock
-            {
-                Text = "(ends conversation)",
-                FontSize = 11,
-                FontStyle = Windows.UI.Text.FontStyle.Italic,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            });
+            contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_EndsConversation")));
         }
 
         return contentPanel;
     }
 
     /// <summary>
-    ///     A response's condition lines (QUEST-DIALOGUE-UI package 2): per line a state glyph when the game has rules,
-    ///     then the line, its record names as links that open the record. Each line is a RichTextBlock named for UI
-    ///     Automation by its state and its text; each link is a Hyperlink, reached by Tab and opened by Enter.
+    ///     A follow-up response's When lines: "When" in Caption secondary (when <paramref name="label" /> is set),
+    ///     then each line with its state icon (raw to UI Automation; the line's name carries the state in words), its
+    ///     record names as Hyperlinks inside the TextBlock, and its tooltip; the lines in script terms last. Null when
+    ///     there is no line.
     /// </summary>
-    public static StackPanel? BuildWhenLines(ResponseWhen responseWhen, Action<uint> navigate, IStringCatalog strings,
-        string automationId = "Dialogue.ConditionLines")
+    public static StackPanel? BuildWhenLines(IReadOnlyList<ConditionLine> lines, Action<uint> navigate,
+        IStringCatalog strings, string automationId, bool label)
     {
-        ArgumentNullException.ThrowIfNull(responseWhen);
+        ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(navigate);
         ArgumentNullException.ThrowIfNull(strings);
-        if (responseWhen.Lines.Count == 0)
+        if (lines.Count == 0)
         {
             return null;
         }
 
-        var panel = new StackPanel { Spacing = 1, Margin = new Thickness(22, 0, 0, 2) };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(panel, automationId);
-        foreach (var line in responseWhen.Lines)
+        var panel = new StackPanel { Spacing = 2 };
+        AutomationProperties.SetAutomationId(panel, automationId);
+        if (label)
         {
-            var paragraph = new Microsoft.UI.Xaml.Documents.Paragraph();
-            if (line.Truth is { } truth)
-            {
-                paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
-                {
-                    Text = truth switch
-                    {
-                        ConditionTruth.True => "✓  ",
-                        ConditionTruth.False => "✗  ",
-                        _ => "?  "
-                    }
-                });
-            }
-
-            foreach (var part in line.Parts)
-            {
-                if (part.FormId is { } formId)
-                {
-                    var link = new Microsoft.UI.Xaml.Documents.Hyperlink();
-                    link.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = part.Text });
-                    link.Click += (_, _) => navigate(formId);
-                    paragraph.Inlines.Add(link);
-                }
-                else if (part.Raw)
-                {
-                    // A condition the phrase table does not cover keeps its compact text, set apart as the Record
-                    // Details set condition text apart: in Consolas.
-                    paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run
-                    {
-                        Text = part.Text,
-                        FontFamily = new FontFamily("Consolas")
-                    });
-                }
-                else
-                {
-                    paragraph.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = part.Text });
-                }
-            }
-
-            var block = new RichTextBlock
-            {
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true,
-                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-            };
-            block.Blocks.Add(paragraph);
-            var state = line.Truth switch
-            {
-                ConditionTruth.True => strings.GetString("Dialogue_LineState_True"),
-                ConditionTruth.False => strings.GetString("Dialogue_LineState_False"),
-                ConditionTruth.Unknown => strings.GetString("Dialogue_LineState_Unknown"),
-                _ => null
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(block, "Dialogue.ConditionLine");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(block,
-                state is null ? line.Text : strings.Format("Dialogue_LineName", state, line.Text));
-            panel.Children.Add(block);
+            panel.Children.Add(Caption(strings.GetString("Dialogue_When")));
         }
 
+        AddLineGroup(panel, null, lines, navigate, strings);
         return panel;
     }
 
     /// <summary>
-    ///     The new-game mark beside the speaker (QUEST-DIALOGUE-UI package 2): a tag with the mark's words. Its tooltip
-    ///     carries the reason, what a mark means and the state's assumption; its text is named for UI Automation with
-    ///     the mark and the same explanation. Null when the game has no rules.
+    ///     The legend: the three state icons with their Caption words; its tooltip says the states are our evaluation
+    ///     (Dialogue_Legend_Note). The id Dialogue.Legend and the note as help text sit on its first words ("holds"), a
+    ///     TextBlock with an automation peer (look 27's N3); the other two words are Dialogue.Legend.False and
+    ///     Dialogue.Legend.Unknown.
     /// </summary>
-    public static Border? CreateNewGameMark(ResponseWhen responseWhen, IStringCatalog strings)
+    public static StackPanel BuildLegend(IStringCatalog strings)
     {
-        ArgumentNullException.ThrowIfNull(responseWhen);
         ArgumentNullException.ThrowIfNull(strings);
-        if (responseWhen.Mark is not { } mark)
+        var legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var note = strings.GetString("Dialogue_Legend_Note");
+        legend.Children.Add(LegendEntry(TrueGlyph, strings.GetString("Dialogue_Legend_True"), "Dialogue.Legend", note));
+        legend.Children.Add(LegendEntry(FalseGlyph, strings.GetString("Dialogue_Legend_False"),
+            "Dialogue.Legend.False", null));
+        legend.Children.Add(LegendEntry(UnknownGlyph, strings.GetString("Dialogue_Legend_Unknown"),
+            "Dialogue.Legend.Unknown", null));
+        ToolTipService.SetToolTip(legend, note);
+        return legend;
+    }
+
+    /// <summary>
+    ///     One When line: its state icon (raw to UI Automation), then a TextBlock of Runs and Hyperlinks.
+    /// </summary>
+    private static Grid BuildLine(ConditionLine line, Action<uint> navigate, IStringCatalog strings)
+    {
+        var grid = new Grid { ColumnSpacing = 6 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (line.Truth is { } truth)
         {
-            return null;
+            grid.Children.Add(StateIcon(truth switch
+            {
+                ConditionTruth.True => TrueGlyph,
+                ConditionTruth.False => FalseGlyph,
+                _ => UnknownGlyph
+            }));
         }
 
-        var brush = mark switch
+        var block = new TextBlock
         {
-            NewGameMark.Said => "SystemFillColorSuccessBrush",
-            NewGameMark.NotSaid => "TextFillColorSecondaryBrush",
-            _ => "SystemFillColorCautionBrush"
+            Style = TextStyle("CaptionTextBlockStyle"),
+            Foreground = ThemeBrush("TextFillColorPrimaryBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = false
         };
-        var text = new TextBlock
+        foreach (var part in line.Parts)
         {
-            Text = responseWhen.MarkText,
-            FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources[brush]
+            if (part.FormId is { } formId)
+            {
+                var link = new Hyperlink();
+                link.Inlines.Add(new Run { Text = part.Text });
+                link.Click += (_, _) => navigate(formId);
+                block.Inlines.Add(link);
+            }
+            else if (part.Raw)
+            {
+                block.Inlines.Add(new Run { Text = part.Text, FontFamily = new FontFamily("Consolas") });
+            }
+            else
+            {
+                block.Inlines.Add(new Run { Text = part.Text });
+            }
+        }
+
+        Grid.SetColumn(block, 1);
+        grid.Children.Add(block);
+        var state = line.Truth switch
+        {
+            ConditionTruth.True => strings.GetString("Dialogue_LineState_True"),
+            ConditionTruth.False => strings.GetString("Dialogue_LineState_False"),
+            ConditionTruth.Unknown => strings.GetString("Dialogue_LineState_Unknown"),
+            _ => null
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(text, "Dialogue.NewGameMark");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text,
-            strings.Format("Dialogue_NewGame_MarkName", responseWhen.MarkText, responseWhen.Detail));
-        var tag = new Border
+        AutomationProperties.SetAutomationId(block, "Dialogue.ConditionLine");
+        AutomationProperties.SetName(block,
+            state is null ? line.Text : strings.Format("Dialogue_LineName", state, line.Text));
+        if (line.Tooltip is { Length: > 0 } tooltip)
         {
-            Child = text,
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-            CornerRadius = new CornerRadius(2),
-            Padding = new Thickness(6, 2, 6, 2),
-            Margin = new Thickness(12, 0, 0, 0),
+            // The note says the wording or the reading is ours: a screen reader reads it as the line's help text.
+            ToolTipService.SetToolTip(grid, tooltip);
+            AutomationProperties.SetHelpText(block, tooltip);
+        }
+
+        return grid;
+    }
+
+    /// <summary>
+    ///     A group of When lines, indented under its sub-heading when it has one: the phrased lines in stored order,
+    ///     then the lines in script terms (Consolas runs), each with its state icon and tooltip.
+    /// </summary>
+    private static void AddLineGroup(StackPanel panel, string? subHeading, IReadOnlyList<ConditionLine> lines,
+        Action<uint> navigate, IStringCatalog strings)
+    {
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        var indent = 0.0;
+        if (subHeading is not null)
+        {
+            panel.Children.Add(Caption(subHeading));
+            indent = 12;
+        }
+
+        foreach (var line in lines.Where(line => !line.IsScript).Concat(lines.Where(line => line.IsScript)))
+        {
+            var built = BuildLine(line, navigate, strings);
+            built.Margin = new Thickness(indent, 0, 0, 0);
+            panel.Children.Add(built);
+        }
+    }
+
+    /// <summary>A state or mark icon: Caption size, secondary, raw to UI Automation (words beside it say it).</summary>
+    private static FontIcon StateIcon(string glyph)
+    {
+        var icon = new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = 12,
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        return icon;
+    }
+
+    /// <summary>A mark's icon: said as a line that holds, not said as one that does not, play's as play's.</summary>
+    private static string MarkGlyph(NewGameMark mark) => mark switch
+    {
+        NewGameMark.Said => TrueGlyph,
+        NewGameMark.NotSaid => FalseGlyph,
+        _ => UnknownGlyph
+    };
+
+    private static StackPanel LegendEntry(string glyph, string text, string automationId, string? helpText)
+    {
+        var entry = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var icon = new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = 12,
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTipService.SetToolTip(tag, responseWhen.Detail);
-        return tag;
+        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        entry.Children.Add(icon);
+        var words = Caption(text);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetAutomationId(words, automationId);
+        if (helpText is not null)
+        {
+            AutomationProperties.SetHelpText(words, helpText);
+        }
+
+        entry.Children.Add(words);
+        return entry;
+    }
+
+    private static TextBlock Word(string text)
+    {
+        var word = Caption(text);
+        word.TextWrapping = TextWrapping.NoWrap;
+        word.VerticalAlignment = VerticalAlignment.Center;
+        return word;
     }
 }

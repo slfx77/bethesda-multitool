@@ -1,5 +1,4 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
-using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -12,30 +11,42 @@ namespace BethesdaMultitool;
 /// <summary>Connects original dialogue-response identities to the Explore source's audio controls.</summary>
 public sealed partial class SingleFileTab
 {
-    /// <summary>Shares the window source without transferring its ownership to the record pane.</summary>
-    internal void AttachDialogueAudioSource(BrowserSnapshot snapshot) => DialogueAudioPanel.SetSource(snapshot);
-
-    /// <summary>Adds original response-specific audio controls for Fallout and Skyrim voice sources.</summary>
-    private UIElement? BuildDialogueAudioControls(DialogueRecord info)
+    /// <summary>
+    ///     Shares the window source without transferring its ownership to the record pane. The Dialogue tab now has a
+    ///     voice source, so its speech column and its rows' Play buttons appear (DialoguePaneLayout.HasSpeech).
+    /// </summary>
+    internal void AttachDialogueAudioSource(BrowserSnapshot snapshot)
     {
-        if (_session.EffectiveRecords?.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) ||
-            info.Responses.Count == 0) return null;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        for (var index = 0; index < info.Responses.Count; index++)
+        DialogueAudioPanel.SetSource(snapshot);
+        _dialogueHasVoiceSource = true;
+        _dialogueRowCallbacks = null;
+        ApplyDialoguePaneLayout();
+    }
+
+    /// <summary>
+    ///     The opened row's one Play button (QUEST-DIALOGUE-UI P3-MINIMAL, the main session's R2): an icon button at
+    ///     the right end of the row's first line that plays the response's first part in the speech column, as the
+    ///     first of the former row of audio buttons did; null where the tab has no speech panel
+    ///     (DialoguePaneLayout.HasSpeech: Fallout 3, New Vegas or Skyrim with a voice source) or no part.
+    /// </summary>
+    private Button? BuildDialoguePlayButton(DialogueRecord info)
+    {
+        if (!DialogueHasSpeech || info.Responses.Count == 0) return null;
+        var number = info.AudioSourceResponseNumbers.Count > 0
+            ? info.AudioSourceResponseNumbers[0] : info.Responses[0].ResponseNumber;
+        var button = new Button
         {
-            var number = index < info.AudioSourceResponseNumbers.Count
-                ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
-            var button = new Button
-            {
-                Tag = (info, index)
-            };
-            RuntimeLocalization.Set(button, ContentControl.ContentProperty, "DialogueAudio_Response", number);
-            AutomationProperties.SetAutomationId(button, $"DialogueAudio.Response.{info.FormId:X8}.{number}");
-            ToolTipService.SetToolTip(button, info.Responses[index].Text);
-            button.Click += DialogueAudioResponse_Click;
-            controls.Children.Add(button);
-        }
-        return controls;
+            Tag = (info, 0),
+            Content = new FontIcon { Glyph = "\uE768", FontSize = 14 },
+            Style = DialogueTreeRenderer.TextStyle("SubtleButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var name = DialogueStrings.GetString("Dialogue_Play");
+        AutomationProperties.SetName(button, name);
+        AutomationProperties.SetAutomationId(button, $"DialogueAudio.Response.{info.FormId:X8}.{number}");
+        ToolTipService.SetToolTip(button, name);
+        button.Click += DialogueAudioResponse_Click;
+        return button;
     }
 
     /// <summary>Retains original response numbering and uses parsed voice identity without inventing a default voice.</summary>

@@ -227,12 +227,16 @@ internal static class DialoguePickerTreeBuilder
                 : ResolveTopicDisplayName(topic);
             var topicDataObject = WrapTopicData(topic, speakerFormId, questFormId);
 
-            // The topic's kind beside its name, except under a speaker's kind row (NPC mode), which already says it;
-            // the number of responses it shows here in the count column.
+            // The topic's kind beside its name, except under a speaker's kind row (NPC mode), which already says it,
+            // and except the plain kind "Topic" under a quest row, which says nothing there (look 27's L2: the name
+            // takes the room); its accessible name still says it. The number of responses in the count column.
+            var kind = speakerFormId is null ? topic.Topic?.TopicTypeName : null;
+            var plain = kind is not null && topic.Topic?.TopicType == 0;
             var topicNode = new EsmBrowserNode
             {
                 DisplayName = displayName,
-                Detail = speakerFormId is null ? topic.Topic?.TopicTypeName : null,
+                Detail = plain ? null : kind,
+                SpokenDetail = plain ? kind : null,
                 Count = lineCount,
                 CountText = RecordUseWords.CountText(lineCount, Strings.Display),
                 CountWords = RecordUseWords.CountWords(lineCount, TreeCountNoun.Responses, Strings.Display),

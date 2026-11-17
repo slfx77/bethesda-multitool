@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using Slfx77.Multitool.Core.Localization;
 
@@ -17,21 +18,27 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 /// </summary>
 internal static class DialogueResponseWhen
 {
-    /// <summary>The context of one load order (the rules and the state only for Oblivion, FO3 and FNV).</summary>
+    /// <summary>
+    ///     The context of one load order (the rules and the state only for Oblivion, FO3 and FNV). The Dialogue tab
+    ///     passes Morrowind's merged dialogue as <paramref name="tes3" />, so a Morrowind INFO describes what it
+    ///     stores (Tes3ResponseWhen); the CLI passes nothing and its output is unchanged.
+    /// </summary>
     /// <remarks>Oblivion's facts are read from the stored records: call it while the plugin is open.</remarks>
     internal static ResponseWhenContext CreateContext(RecordCollection records, FormIdResolver resolver,
-        IStringCatalog strings)
+        IStringCatalog strings, Tes3DialogueContext? tes3 = null)
     {
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(resolver);
         ArgumentNullException.ThrowIfNull(strings);
         var rules = NewGameConditionRules.For(records.Game);
         return new ResponseWhenContext(records.Game, resolver, ConditionDisplayContext.From(records, resolver),
-            strings, rules is null ? null : NewGameState.For(records), rules);
+            strings, rules is null ? null : NewGameState.For(records), rules,
+            tes3 is null ? null : new Tes3WhenContext(tes3, strings));
     }
 
     /// <summary>
-    ///     The lines and the mark of one INFO. A Morrowind INFO (Tes3 set) gets none: its view shows its filters.
+    ///     The lines and the mark of one INFO. A Morrowind INFO (Tes3 set) gets its stored filters and conditions as
+    ///     lines without a state when the context carries Morrowind's merged dialogue (the Dialogue tab), else none.
     ///     The mark's reason names the first group that is false, else the first group play decides, in the order
     ///     the lines show.
     /// </summary>
@@ -41,7 +48,7 @@ internal static class DialogueResponseWhen
         ArgumentNullException.ThrowIfNull(context);
         if (info.Tes3 is not null)
         {
-            return ResponseWhen.None;
+            return context.Tes3 is { } tes3 ? Tes3ResponseWhen.Describe(info, tes3) : ResponseWhen.None;
         }
 
         var rules = context.Rules;
@@ -133,13 +140,20 @@ internal static class DialogueResponseWhen
         }
     }
 
-    /// <summary>One group as a line; its truth only when the game has rules (OR of the members).</summary>
+    /// <summary>
+    ///     One group as a line; its truth only when the game has rules (OR of the members). An OR group keeps its
+    ///     member count and its first stored member's phrase, the words of its short form (ConditionShortForm).
+    /// </summary>
     private static ConditionLine GroupLine(IReadOnlyList<DialogueCondition> members, ResponseWhenContext context,
         uint? speaker)
     {
         ConditionTruth? truth = context.Rules is { } rules && context.State is { } state
             ? ConditionGroups.Any(members.Select(condition => rules.Evaluate(condition, state, speaker).Truth))
             : null;
-        return new ConditionLine(ConditionPhrases.Group(members, context), truth);
+        return new ConditionLine(ConditionPhrases.Group(members, context), truth)
+        {
+            Alternatives = members.Count,
+            ShortParts = members.Count >= 2 ? ConditionPhrases.Group([members[0]], context) : null
+        };
     }
 }
