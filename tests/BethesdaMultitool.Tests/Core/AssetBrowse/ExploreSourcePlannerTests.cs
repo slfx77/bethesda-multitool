@@ -1,7 +1,10 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Tests.Core.Games.Sources;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
@@ -212,6 +215,114 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         Assert.Equal(ExploreAssetSourceKind.DataDirectory, plan.AssetKind);
         Assert.Equal(2, plan.RecordCandidates.Count);
         Assert.Null(plan.AnalysisPath);
+    }
+
+    /// <summary>
+    ///     A game's program opens its data folder with the game's master as the primary, which the resolution names.
+    ///     The near miss is today's plan: an unknown file, opened as an archive that fails on "MZ".
+    /// </summary>
+    [Fact]
+    public void GamesProgram_OpensItsDataFolderWithTheMaster()
+    {
+        var program = FakeInstall.Program(_directory, "FalloutNV.exe", ExecutableFormat.Mz);
+        var master = FakeInstall.Master(_directory, @"Data\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        FakeInstall.Master(_directory, @"Data\DeadMoney.esm", BethesdaGame.FalloutNewVegas);
+
+        var plan = ExploreSourcePlanner.Create(program, TestContext.Current.CancellationToken);
+
+        Assert.Equal(program, plan.SourcePath);
+        Assert.Equal(Path.Combine(_directory, "Data"), plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.DataDirectory, plan.AssetKind);
+        Assert.Equal(master, plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.EsmFile, plan.AnalysisType);
+        Assert.Equal(2, plan.RecordCandidates.Count);
+        Assert.Equal(GameSourceKind.Install, plan.Resolution?.Kind);
+        Assert.Equal(GameSourcePlatform.Pc, plan.Resolution?.Platform);
+    }
+
+    /// <summary>
+    ///     A program no data confirms opens nothing new: today's archive plan of the program itself, carrying the
+    ///     resolution whose sentence says what was looked for. This replaces the design's D6 (open the program's own
+    ///     folder as plain files), the near miss here: a folder plan would make Explore list a whole drive for
+    ///     D:\setup.exe.
+    /// </summary>
+    [Fact]
+    public void UnplacedProgram_OpensNothingAndCarriesTheSentence()
+    {
+        var tool = Directory.CreateDirectory(Path.Combine(_directory, "tool")).FullName;
+        var program = FakeInstall.Program(tool, "notes.exe", ExecutableFormat.Mz);
+
+        var plan = ExploreSourcePlanner.Create(program, TestContext.Current.CancellationToken);
+
+        Assert.Equal(program, plan.SourcePath);
+        Assert.Equal(program, plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+        Assert.Null(plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.Unknown, plan.AnalysisType);
+        Assert.Equal(GameSourceKind.Unknown, plan.Resolution?.Kind);
+        Assert.Equal(GameSourceInput.Executable, plan.Resolution?.Input);
+    }
+
+    /// <summary>
+    ///     A text file named like a program is no program: today's archive plan, with no resolution, even beside the
+    ///     game's data. The near miss is a program found by its name.
+    /// </summary>
+    [Fact]
+    public void TextNamedLikeAProgram_KeepsTodaysArchivePlan()
+    {
+        var fake = Path.Combine(_directory, "FalloutNV.exe");
+        File.WriteAllText(fake, "hello");
+        FakeInstall.Master(_directory, @"Data\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+
+        var plan = ExploreSourcePlanner.Create(fake, TestContext.Current.CancellationToken);
+
+        Assert.Equal(fake, plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+        Assert.Null(plan.AnalysisPath);
+        Assert.Null(plan.Resolution);
+    }
+
+    /// <summary>
+    ///     A Data folder of the game's master beside its DLC selects the master (D4), where it was an explicit choice
+    ///     before; plugins that are no game's master stay that choice (MultiplePlugins_DoNotChooseOrMergeCandidates).
+    /// </summary>
+    [Fact]
+    public void MasterBesideItsDlc_IsThePrimary()
+    {
+        var master = FakeInstall.Master(_directory, "FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        FakeInstall.Master(_directory, "DeadMoney.esm", BethesdaGame.FalloutNewVegas);
+
+        var plan = ExploreSourcePlanner.Create(_directory, TestContext.Current.CancellationToken);
+
+        Assert.Equal(master, plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.EsmFile, plan.AnalysisType);
+        Assert.Equal(2, plan.RecordCandidates.Count);
+        Assert.Equal(ExploreAssetSourceKind.DataDirectory, plan.AssetKind);
+    }
+
+    /// <summary>
+    ///     A disc image of a classic game whose readers need a folder stays a plain archive, now with no record source
+    ///     and the resolution naming the game, so the records pane states the sentence instead of the analyzer's
+    ///     refusal.
+    /// </summary>
+    [Fact]
+    public void RefusedClassicDiscImage_IsAnArchiveWithoutRecords()
+    {
+        var image = Path.Combine(_directory, "disc.iso");
+        File.WriteAllBytes(image, BosLevelSceneDiscFixture.Build(new Dictionary<string, byte[]>
+        {
+            ["ARENA2/ARCH3D.BSA"] = [0, 1, 2, 3],
+            ["ARENA2/MAPS.BSA"] = [4, 5, 6, 7]
+        }));
+
+        var plan = ExploreSourcePlanner.Create(image, TestContext.Current.CancellationToken);
+
+        Assert.Equal(image, plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+        Assert.Null(plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.Unknown, plan.AnalysisType);
+        Assert.Equal(GameSourceKind.DiscImage, plan.Resolution?.Kind);
+        Assert.Equal(BethesdaGame.Daggerfall, plan.Resolution?.Game);
     }
 
     private string WriteArenaMarkers(string relativeDirectory)

@@ -895,6 +895,46 @@
   <data name="Explore_ChoosePlugin" xml:space="preserve"><value>Choose a primary plugin in Load Order to populate Data and Maps. Assets are ready to browse.</value></data>
   <data name="Explore_NoRecords" xml:space="preserve"><value>This source has no recognized record file. Its assets are available in Assets.</value></data>
   <data name="Explore_LoadCanceled" xml:space="preserve"><value>Loading canceled. You can reload or open another source.</value></data>
+  <data name="OpenSource_FoundInstall" xml:space="preserve"><value>{0} ({1}), install at {2}</value></data>
+  <data name="OpenSource_FoundInstallNoPlatform" xml:space="preserve"><value>{0}, install at {1}</value></data>
+  <data name="OpenSource_FoundData" xml:space="preserve"><value>{0}, data at {1}</value></data>
+  <data name="OpenSource_FoundDisc" xml:space="preserve"><value>{0} ({1}) on a disc image</value></data>
+  <data name="OpenSource_FoundDiscNoPlatform" xml:space="preserve"><value>{0} on a disc image</value></data>
+  <data name="OpenSource_SeveralGames" xml:space="preserve"><value>This folder holds {0}. Open one game's folder to load its records.</value></data>
+  <data name="OpenSource_DiscNeedsFolder" xml:space="preserve"><value>This disc image holds {0}, whose records are read from an installed folder; its files are shown in Assets.</value></data>
+  <data name="OpenSource_NoGameBesideProgram" xml:space="preserve"><value>No game data was found beside {0} (looked for {1}).</value></data>
+  <data name="OpenSource_NoGameBesideProgramPlain" xml:space="preserve"><value>No game data was found beside {0}.</value></data>
+  <data name="OpenSource_NoGameFolder" xml:space="preserve"><value>No game was found here; its files are shown in Assets.</value></data>
+  <data name="OpenSource_NoGameImage" xml:space="preserve"><value>No game was found on this disc image; its files are shown in Assets.</value></data>
+  <data name="OpenSource_DropCaption" xml:space="preserve"><value>Open</value></data>
+  <data name="OpenSource_Platform_Pc" xml:space="preserve"><value>PC</value></data>
+  <data name="OpenSource_Platform_Xbox" xml:space="preserve"><value>Xbox</value></data>
+  <data name="OpenSource_Platform_Xbox360" xml:space="preserve"><value>Xbox 360</value></data>
+  <data name="OpenSource_Platform_PlayStation2" xml:space="preserve"><value>PlayStation 2</value></data>
+  <data name="OpenSource_Platform_PlayStation3" xml:space="preserve"><value>PlayStation 3</value></data>
+  <data name="OpenSource_Platform_Psp" xml:space="preserve"><value>PSP</value></data>
+  <data name="OpenSource_Platform_NGage" xml:space="preserve"><value>N-Gage</value></data>
+  <data name="OpenSource_Game_Morrowind" xml:space="preserve"><value>The Elder Scrolls III: Morrowind</value></data>
+  <data name="OpenSource_Game_Oblivion" xml:space="preserve"><value>The Elder Scrolls IV: Oblivion</value></data>
+  <data name="OpenSource_Game_Fallout3" xml:space="preserve"><value>Fallout 3</value></data>
+  <data name="OpenSource_Game_FalloutNewVegas" xml:space="preserve"><value>Fallout: New Vegas</value></data>
+  <data name="OpenSource_Game_Skyrim" xml:space="preserve"><value>The Elder Scrolls V: Skyrim</value></data>
+  <data name="OpenSource_Game_Fallout4" xml:space="preserve"><value>Fallout 4</value></data>
+  <data name="OpenSource_Game_Fallout76" xml:space="preserve"><value>Fallout 76</value></data>
+  <data name="OpenSource_Game_Starfield" xml:space="preserve"><value>Starfield</value></data>
+  <data name="OpenSource_Game_Arena" xml:space="preserve"><value>The Elder Scrolls: Arena</value></data>
+  <data name="OpenSource_Game_Daggerfall" xml:space="preserve"><value>The Elder Scrolls II: Daggerfall</value></data>
+  <data name="OpenSource_Game_Battlespire" xml:space="preserve"><value>An Elder Scrolls Legend: Battlespire</value></data>
+  <data name="OpenSource_Game_Redguard" xml:space="preserve"><value>The Elder Scrolls Adventures: Redguard</value></data>
+  <data name="OpenSource_Game_Fallout1" xml:space="preserve"><value>Fallout</value></data>
+  <data name="OpenSource_Game_Fallout2" xml:space="preserve"><value>Fallout 2</value></data>
+  <data name="OpenSource_Game_FalloutTactics" xml:space="preserve"><value>Fallout Tactics: Brotherhood of Steel</value></data>
+  <data name="OpenSource_Game_Stormhold" xml:space="preserve"><value>The Elder Scrolls Travels: Stormhold</value></data>
+  <data name="OpenSource_Game_Dawnstar" xml:space="preserve"><value>The Elder Scrolls Travels: Dawnstar</value></data>
+  <data name="OpenSource_Game_Shadowkey" xml:space="preserve"><value>The Elder Scrolls Travels: Shadowkey</value></data>
+  <data name="OpenSource_Game_OblivionMobile" xml:space="preserve"><value>The Elder Scrolls Travels: Oblivion</value></data>
+  <data name="OpenSource_Game_OblivionPsp" xml:space="preserve"><value>The Elder Scrolls Travels: Oblivion</value></data>
+  <data name="OpenSource_Game_FalloutBrotherhoodOfSteel" xml:space="preserve"><value>Fallout: Brotherhood of Steel</value></data>
   <data name="Explore_RecordsCanceled" xml:space="preserve"><value>Record loading canceled.</value></data>
   <data name="Explore_LoadingRecords" xml:space="preserve"><value>Loading records...</value></data>
   <data name="Workflow_Options.Text" xml:space="preserve"><value>Options</value></data>
@@ -1876,7 +1916,7 @@ Creature type: {3}</value></data>
   <data name="Cli_DiffCommand_Create_formIdOpt_Help" xml:space="preserve"><value>Specific FormID to compare (hex, e.g., 0x000F0629)</value></data>
   <data name="Cli_DiffCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max records to show (default: 20)</value></data>
   <data name="Cli_ListCommand_Create_command_Help" xml:space="preserve"><value>Browse parsed records from any supported file</value></data>
-  <data name="Cli_ListCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_ListCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
   <data name="Cli_ListCommand_Create_typeOpt_Help" xml:space="preserve"><value>Record type filter (e.g., NPC_, QUST, DIAL, WEAP, FACT)</value></data>
   <data name="Cli_ListCommand_Create_filterOpt_Help" xml:space="preserve"><value>Filter EditorID or DisplayName (case-insensitive contains)</value></data>
   <data name="Cli_ListCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max records to show (default: 50)</value></data>
@@ -1908,12 +1948,12 @@ Creature type: {3}</value></data>
   <data name="Cli_SearchCommand_CreateHexCommand_limitOpt_Help" xml:space="preserve"><value>Max matches per file (0 = unlimited)</value></data>
   <data name="Cli_SearchCommand_CreateHexCommand_countOnlyOpt_Help" xml:space="preserve"><value>Show only match counts, no hex context</value></data>
   <data name="Cli_ShowCommand_Create_command_Help" xml:space="preserve"><value>Inspect a specific record from any supported file</value></data>
-  <data name="Cli_ShowCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_ShowCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
   <data name="Cli_ShowCommand_Create_idArg_Help" xml:space="preserve"><value>FormID (hex, e.g., 0x000F0629) or EditorID (text)</value></data>
   <data name="Cli_ShowCommand_Create_fullOption_Help" xml:space="preserve"><value>Print long text completely (script source and decompiled text, message and book text, multi-line record values such as dialogue and terminal scripts) as verbatim BEGIN/END blocks after the panel: no truncation, no wrapping, TABs and CRLF kept</value></data>
   <data name="Cli_ShowCommand_Create_offsetOption_Help" xml:space="preserve"><value>Select a physical REFR/ACHR/ACRE occurrence by file offset (decimal or 0x hex); with a load order, offset is in the winning plugin</value></data>
   <data name="Cli_StatsCommand_Create_command_Help" xml:space="preserve"><value>Show record type statistics for any supported file</value></data>
-  <data name="Cli_StatsCommand_Create_fileArg_Help" xml:space="preserve"><value>ESM, ESP, or DMP file path</value></data>
+  <data name="Cli_StatsCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
   <data name="Cli_WorldCommand_Create_command_Help" xml:space="preserve"><value>World map diagnostics</value></data>
   <data name="Cli_WorldCommand_CreateHeightmapCommand_command_Help" xml:space="preserve"><value>Render a worldspace terrain heightmap to a grayscale PNG from parsed cell heights (includes Fallout 76 BTD-injected terrain)</value></data>
   <data name="Cli_WorldCommand_CreateHeightmapCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>

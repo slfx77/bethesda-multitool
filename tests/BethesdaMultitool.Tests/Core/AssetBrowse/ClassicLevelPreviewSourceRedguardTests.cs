@@ -16,10 +16,13 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///     <para>
 ///         The Steam install nests the game: the folder Steam names (<c>The Elder Scrolls Adventures Redguard</c>) holds
 ///         DOSBox, the manuals and <c>Redguard</c>, and only <c>Redguard</c> carries <c>WORLD.INI</c> and
-///         <c>ENGLISH.RTX</c>, the profile's install markers. Explore therefore opens the inner folder as the game (Data
-///         gets the synthesized records) and the wrapper as a plain folder (no profile, no records, Assets first).
-///         ⛔ From the wrapper every map resolved no geometry, because the Redguard preview walked UP from the opened
-///         directory to find <c>WORLD.INI</c>, which sits one level down there.
+///         <c>ENGLISH.RTX</c>, the profile's install markers. Explore opens the inner folder as the game (Data
+///         gets the synthesized records), and since OPEN-RESOLVER the wrapper too, through the layout table's declared
+///         <c>Redguard</c> wrapper (<c>GameSourceResolver.ResolveFolder</c>); before, it opened the wrapper as a plain
+///         folder (no profile, no records, Assets first).
+///         ⛔ From the wrapper opened as a plain folder every map resolved no geometry, because the Redguard preview
+///         walked UP from the opened directory to find <c>WORLD.INI</c>, which sits one level down there;
+///         <see cref="TheWrapperFolderBuildsTheSameIslandAsTheInstallFolder" /> still opens it that way, explicitly.
 ///     </para>
 ///     <para>
 ///         Written against API that exists before the fix, so it compiles on 9630ad44 alone and runs there as a probe:
@@ -96,7 +99,7 @@ public sealed class ClassicLevelPreviewSourceRedguardTests(ITestOutputHelper out
     }
 
     [Fact]
-    public async Task ExploreOpensTheInnerFolderAsTheGameAndTheWrapperAsAPlainFolder()
+    public async Task ExploreOpensTheInnerFolderAsTheGameFromEitherFolder()
     {
         var install = RequireInstall();
         var wrapper = RequireWrapper();
@@ -112,16 +115,19 @@ public sealed class ClassicLevelPreviewSourceRedguardTests(ITestOutputHelper out
         Assert.Equal(ExploreAssetSourceKind.Folder, installPlan.AssetKind);
         Assert.Equal(AnalysisFileType.ClassicGameData, installPlan.AnalysisType);
         Assert.Equal(install, installPlan.AnalysisPath, ignoreCase: true);
+        // The wrapper keeps its own path as the reload identity; assets and records come from the inner install.
+        Assert.Equal(wrapper, wrapperPlan.SourcePath, ignoreCase: true);
         Assert.Equal(ExploreAssetSourceKind.Folder, wrapperPlan.AssetKind);
-        Assert.Equal(AnalysisFileType.Unknown, wrapperPlan.AnalysisType);
-        Assert.Null(wrapperPlan.AnalysisPath);
+        Assert.Equal(install, wrapperPlan.AssetPath, ignoreCase: true);
+        Assert.Equal(AnalysisFileType.ClassicGameData, wrapperPlan.AnalysisType);
+        Assert.Equal(install, wrapperPlan.AnalysisPath, ignoreCase: true);
 
         await using var installSource = BethesdaBrowseSource.Open(installPlan);
         await using var wrapperSource = BethesdaBrowseSource.Open(wrapperPlan);
         output.WriteLine($"install session: profile {installSource.Session.Profile?.Game.ToString() ?? "none"}");
         output.WriteLine($"wrapper session: profile {wrapperSource.Session.Profile?.Game.ToString() ?? "none"}");
         Assert.Equal(BethesdaGame.Redguard, installSource.Session.Profile?.Game);
-        Assert.Null(wrapperSource.Session.Profile);
+        Assert.Equal(BethesdaGame.Redguard, wrapperSource.Session.Profile?.Game);
 
         using var claimed = AssetBrowseSession.TryOpenGameRoot(wrapper);
         Assert.Null(claimed);
@@ -210,7 +216,11 @@ public sealed class ClassicLevelPreviewSourceRedguardTests(ITestOutputHelper out
             notes = [.. scene.SourceNotes];
         }
 
-        await using var wrapperSource = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(wrapper, token));
+        // The wrapper opened as a plain folder, as Explore opened it before OPEN-RESOLVER: the preview must still find
+        // the data root from the map's own file.
+        await using var wrapperSource = BethesdaBrowseSource.Open(new ExploreSourcePlan(wrapper, wrapper,
+            ExploreAssetSourceKind.Folder, null, AnalysisFileType.Unknown, []));
+        Assert.Null(wrapperSource.Session.Profile);
         var wrapperNode = FindNode(wrapperSource.Session.Root, "ISLAND.RGM");
         Assert.NotNull(wrapperNode);
         Assert.Equal(Path.GetFileName(install) + @"\maps\ISLAND.RGM", wrapperNode.VirtualPath, ignoreCase: true);
