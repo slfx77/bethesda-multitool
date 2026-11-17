@@ -623,18 +623,15 @@ public sealed partial class SingleFileTab
             tab._questDetails?.Leave();
             tab.MusicRecordPanel.Leave();
             tab.PropertyPanel.Children.Clear();
-            tab.GoToOffsetButton.Visibility = Visibility.Collapsed;
+            tab.ShowRecordTitleOnly();
             tab.ViewWorldspaceButton.Visibility = Visibility.Collapsed;
             tab.ViewInWorldButton.Visibility = Visibility.Collapsed;
             tab.ViewNpcButton.Visibility = Visibility.Collapsed;
-            RuntimeLocalization.SetRaw(tab.SelectedRecordTitle, TextBlock.TextProperty,
-                $"Choose an occurrence of 0x{formId:X8}");
+            RuntimeLocalization.SetText(tab.SelectedRecordTitle, "Records_ChooseOccurrence", $"0x{formId:X8}");
         }
 
-        // Show brief status for records not in the data browser tree
-        public void ShowUnavailable(uint formId) =>
-            RuntimeLocalization.SetRaw(tab.SelectedRecordTitle, TextBlock.TextProperty,
-                $"Record 0x{formId:X8} is not available in Records");
+        // A record not in the data browser tree: the Records pane's InfoBar says so (Records_NavigationFailed)
+        public void ShowUnavailable(uint formId) => tab.ShowRecordLinkUnavailable(formId);
 
         public void ShowUnresolved(uint formId) => tab.DialogueViewsSidecar.ShowUnresolvedReference(formId);
     }

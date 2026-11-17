@@ -455,7 +455,9 @@
                 </Grid>
               </Border>
 
-              <!--  Property detail panel  -->
+              <!--  Property detail panel (design P3 4.3, 5.2): the InfoBar for a link that found nothing, the record's
+                    name with its kind line, the record buttons, the Quest | Fields switch, then the fields, whose
+                    Advanced area (developer facts, Go to Offset) is built last inside the panel.  -->
               <Border Grid.Column="2"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
                       AutomationProperties.AutomationId="Records.PropertiesPanel">
@@ -467,35 +469,43 @@
                   </Grid.RowDefinitions>
 
                   <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="8">
-                    <TextBlock x:Name="SelectedRecordTitle" live:RuntimeLocalization.Uid="Empty_SelectRecord"
-                               AutomationProperties.HeadingLevel="Level2"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap"
-                               MaxLines="2"
-                               TextTrimming="CharacterEllipsis" />
+                    <!--  A record link that found no record says so here (Records_NavigationFailed); the message is set
+                          in code. Platform pattern: winapp find-ui, gallery-infobar-1.  -->
+                    <InfoBar x:Name="RecordsErrorBar" IsOpen="False" IsClosable="True" Severity="Warning"
+                             live:RuntimeLocalization.Uid="Records_Error"
+                             AutomationProperties.AutomationId="Records.Error" />
+                    <StackPanel>
+                      <!--  Hidden while nothing is selected: the panel area says what to pick (RecordsEmptyText).  -->
+                      <TextBlock x:Name="SelectedRecordTitle" Visibility="Collapsed"
+                                 AutomationProperties.HeadingLevel="Level2"
+                                 Style="{StaticResource SubtitleTextBlockStyle}"
+                                 TextWrapping="Wrap"
+                                 MaxLines="2"
+                                 TextTrimming="CharacterEllipsis" />
+                      <!--  The kind line: the record's kind and editor ID (PanelRowRules.KindLine); set in code.  -->
+                      <TextBlock x:Name="SelectedRecordKind" Visibility="Collapsed"
+                                 Style="{StaticResource CaptionTextBlockStyle}"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                 TextWrapping="Wrap"
+                                 AutomationProperties.AutomationId="Records.Kind" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button x:Name="ViewNpcButton"
-                              Content="View NPC"
+                              live:RuntimeLocalization.Uid="Records_ViewNpc"
                               Click="ViewNpc_Click"
-                              Visibility="Collapsed"
-                              ToolTipService.ToolTip="View this NPC in the NPC Browser with 3D viewer" />
+                              Visibility="Collapsed" />
                       <Button x:Name="ViewWorldspaceButton"
-                              Content="View Worldspace"
+                              live:RuntimeLocalization.Uid="Records_ViewWorldspace"
                               Click="ViewWorldspace_Click"
-                              Visibility="Collapsed"
-                              ToolTipService.ToolTip="View this worldspace in the World tab" />
+                              Visibility="Collapsed" />
                       <Button x:Name="ViewInWorldButton"
-                              Content="View in World"
+                              live:RuntimeLocalization.Uid="Records_ViewInWorld"
                               Click="ViewInWorld_Click"
-                              Visibility="Collapsed"
-                              ToolTipService.ToolTip="View this record's placement on the World Map" />
-                      <Button x:Name="GoToOffsetButton" live:RuntimeLocalization.Uid="Button_GoToOffset"
-                              Click="GoToRecordOffset_Click"
                               Visibility="Collapsed" />
                     </StackPanel>
-                    <!--  A Daggerfall quest record (DQST) offers its quest page (QuestRecordDetails); Fields is the
-                          property list. Hidden for every other record.  -->
+                    <!--  Quest | Fields (QuestRecordDetails): shown for a Daggerfall quest record (DQST) and, with P3-4
+                          QUEST-VIEW, for a quest of Oblivion, Fallout 3 or New Vegas whose record holds stage entries;
+                          Fields is the property list. Hidden for every other record.  -->
                     <SelectorBar x:Name="QuestModeSelector" Visibility="Collapsed"
                                  live:RuntimeLocalization.Uid="Records_QuestMode"
                                  AutomationProperties.AutomationId="Records.QuestMode">
@@ -509,7 +519,15 @@
                   <Border x:Name="RecordFieldsHost" Grid.Row="1" CornerRadius="4"
                           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
-                      <StackPanel x:Name="PropertyPanel" Spacing="2" />
+                      <StackPanel>
+                        <!--  Nothing selected (design P3 5.2): what to pick, in Body, at the pane's padding.  -->
+                        <TextBlock x:Name="RecordsEmptyText" live:RuntimeLocalization.Uid="Empty_SelectRecord"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="Records.Empty" />
+                        <StackPanel x:Name="PropertyPanel" Spacing="2" />
+                      </StackPanel>
                     </ScrollViewer>
                   </Border>
                   <!--  The quest page of a DQST record in Quest mode, created on first use (DaggerfallQuestPageHost).  -->

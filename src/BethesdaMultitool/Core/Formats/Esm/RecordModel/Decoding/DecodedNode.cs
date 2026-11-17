@@ -31,6 +31,17 @@ public sealed record DecodedNode : IReflectedEsmModel
     /// </summary>
     public LStringKind? StringTable { get; init; }
 
+    /// <summary>
+    ///     For an integer the schema declares an enum or flags for: the meaning in <see cref="Value" />, the enum
+    ///     member's label or the set bits' labels joined by ", " (set only when every set bit has a label). Null
+    ///     otherwise. <see cref="Value" /> is unchanged by it; the record panel shows this and puts
+    ///     <see cref="CodeText" /> in its Advanced area.
+    /// </summary>
+    public string? CodeMeaning { get; init; }
+
+    /// <summary>The stored code beside <see cref="CodeMeaning" />: the enum value, or the flags in hex.</summary>
+    public string? CodeText { get; init; }
+
     /// <summary>The 4-char subrecord signature this node was decoded from, when it owns one.</summary>
     public string? Signature { get; init; }
 

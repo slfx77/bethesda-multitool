@@ -45,9 +45,7 @@ internal static class Tes3ItemViews
                 Scalar("Chop", Tes3ViewEntries.Range(weapon.ChopMinimum, weapon.ChopMaximum)),
                 Scalar("Slash", Tes3ViewEntries.Range(weapon.SlashMinimum, weapon.SlashMaximum)),
                 Scalar("Thrust", Tes3ViewEntries.Range(weapon.ThrustMinimum, weapon.ThrustMaximum)),
-                Scalar("Flags", weapon.Flags is { } flags
-                    ? Tes3RecordLabels.Flags(flags, Tes3RecordLabels.WeaponFlags)
-                    : null)
+                Tes3ViewEntries.Flags("Flags", weapon.Flags, Tes3RecordLabels.WeaponFlags)
             ];
         }
 

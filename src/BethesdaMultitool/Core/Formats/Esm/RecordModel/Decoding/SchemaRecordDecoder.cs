@@ -458,14 +458,20 @@ public static class SchemaRecordDecoder
         switch (member)
         {
             case FieldDef field:
-            {
-                var (value, raw, formId) = DecodeScalar(field, data, 0, data.Length, ctx, leMap, out _);
-                return new DecodedNode
                 {
-                    Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig,
-                    StringTable = StringTableOf(field, raw, ctx)
-                };
-            }
+                    var (value, raw, formId) = DecodeScalar(field, data, 0, data.Length, ctx, leMap, out _);
+                    return new DecodedNode
+                    {
+                        Label = label,
+                        Value = value,
+                        RawValue = raw,
+                        FormId = formId,
+                        Signature = sig,
+                        StringTable = StringTableOf(field, raw, ctx),
+                        CodeMeaning = CodedParts(field, raw).Meaning,
+                        CodeText = CodedParts(field, raw).Code
+                    };
+                }
             case FormIdDef:
             {
                 ctx.Field = label;
@@ -568,23 +574,28 @@ public static class SchemaRecordDecoder
             switch (member)
             {
                 case FieldDef field:
-                {
-                    var (value, raw, formId) = DecodeScalar(field, data, offset, limit, ctx, leMap, out var size);
-                    if (size < 0)
                     {
-                        // Variable/undecodable inline field — preserve the remainder verbatim and stop.
-                        output.Add(RawNode(field.Name ?? "Data", null, data[offset..limit]));
-                        return limit;
-                    }
+                        var (value, raw, formId) = DecodeScalar(field, data, offset, limit, ctx, leMap, out var size);
+                        if (size < 0)
+                        {
+                            // Variable/undecodable inline field — preserve the remainder verbatim and stop.
+                            output.Add(RawNode(field.Name ?? "Data", null, data[offset..limit]));
+                            return limit;
+                        }
 
-                    output.Add(new DecodedNode
-                    {
-                        Label = field.Name ?? "Field", Value = value, RawValue = raw, FormId = formId,
-                        StringTable = StringTableOf(field, raw, ctx)
-                    });
-                    offset += size;
-                    break;
-                }
+                        output.Add(new DecodedNode
+                        {
+                            Label = field.Name ?? "Field",
+                            Value = value,
+                            RawValue = raw,
+                            FormId = formId,
+                            StringTable = StringTableOf(field, raw, ctx),
+                            CodeMeaning = CodedParts(field, raw).Meaning,
+                            CodeText = CodedParts(field, raw).Code
+                        });
+                        offset += size;
+                        break;
+                    }
                 case FormIdDef formIdDef:
                 {
                     if (limit - offset < 4)
@@ -681,20 +692,25 @@ public static class SchemaRecordDecoder
         switch (element)
         {
             case FieldDef field:
-            {
-                var (value, raw, formId) = DecodeScalar(field, data, offset, limit, ctx, leMap, out var size);
-                if (size < 0)
                 {
-                    return limit;
-                }
+                    var (value, raw, formId) = DecodeScalar(field, data, offset, limit, ctx, leMap, out var size);
+                    if (size < 0)
+                    {
+                        return limit;
+                    }
 
-                output.Add(new DecodedNode
-                {
-                    Label = $"{field.Name ?? "Item"} [{index}]", Value = value, RawValue = raw, FormId = formId,
-                    StringTable = StringTableOf(field, raw, ctx)
-                });
-                return offset + size;
-            }
+                    output.Add(new DecodedNode
+                    {
+                        Label = $"{field.Name ?? "Item"} [{index}]",
+                        Value = value,
+                        RawValue = raw,
+                        FormId = formId,
+                        StringTable = StringTableOf(field, raw, ctx),
+                        CodeMeaning = CodedParts(field, raw).Meaning,
+                        CodeText = CodedParts(field, raw).Code
+                    });
+                    return offset + size;
+                }
             case FormIdDef formIdDef:
             {
                 if (limit - offset < 4)
@@ -790,14 +806,19 @@ public static class SchemaRecordDecoder
                 return new DecodedNode { Label = label, Value = value, RawValue = raw, FormId = fid };
             }
             case FieldDef field:
-            {
-                var (value, raw, fid) = DecodeScalar(field, data, offset, limit, ctx, leMap, out _);
-                return new DecodedNode
                 {
-                    Label = label, Value = value, RawValue = raw, FormId = fid,
-                    StringTable = StringTableOf(field, raw, ctx)
-                };
-            }
+                    var (value, raw, fid) = DecodeScalar(field, data, offset, limit, ctx, leMap, out _);
+                    return new DecodedNode
+                    {
+                        Label = label,
+                        Value = value,
+                        RawValue = raw,
+                        FormId = fid,
+                        StringTable = StringTableOf(field, raw, ctx),
+                        CodeMeaning = CodedParts(field, raw).Meaning,
+                        CodeText = CodedParts(field, raw).Code
+                    };
+                }
             default:
                 return RawNode(label, null, data[offset..limit]);
         }
@@ -1352,6 +1373,51 @@ public static class SchemaRecordDecoder
         return (Convert.ToString(value, CultureInfo.InvariantCulture), value, null);
     }
 
+    /// <summary>
+    ///     The meaning and the code of an integer whose field declares an enum or flags, in the words
+    ///     <see cref="Integer" /> puts into the node's value: an enum member's label and the value; the set bits'
+    ///     labels (joined by ", ") and the value in hex. (null, null) when the value has no label, when a set bit has
+    ///     none, for a zero flags value, and for a field that declares neither (DecodedNode.CodeMeaning).
+    /// </summary>
+    internal static (string? Meaning, string? Code) CodedParts(FieldDef field, object? raw)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (raw is not long value)
+        {
+            return (null, null);
+        }
+
+        if (field.InlineEnum is { } e)
+        {
+            var label = e.Members.FirstOrDefault(m => m.Value == value)?.Label;
+            return label is { Length: > 0 } ? (label, value.ToString(CultureInfo.InvariantCulture)) : (null, null);
+        }
+
+        if (field.InlineFlags is not { } f || value == 0)
+        {
+            return (null, null);
+        }
+
+        var labels = new List<string>();
+        for (var bit = 0; bit < 64; bit++)
+        {
+            if ((value & (1L << bit)) == 0)
+            {
+                continue;
+            }
+
+            var label = f.Bits.FirstOrDefault(member => member.Bit == bit)?.Label;
+            if (string.IsNullOrEmpty(label))
+            {
+                return (null, null);
+            }
+
+            labels.Add(label);
+        }
+
+        return (string.Join(", ", labels), "0x" + value.ToString("X", CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Formats an integer with its enum label / flag breakdown when the field declares one.</summary>
     private static (string? Value, object? Raw, uint? FormId) Integer(FieldDef field, long value)
     {
@@ -1750,33 +1816,39 @@ public static class SchemaRecordDecoder
             switch (member)
             {
                 case FieldDef field:
-                {
-                    var (value, raw, formId) = DecodeStarfieldScalar(field, data, 0, data.Length, ctx, out var size);
-                    if (size < 0)
                     {
-                        ctx.Report(null, SchemaDecodeIssue.Truncated, data.Length);
-                    }
-                    else if (size < data.Length && field.Type != PrimType.ByteArray)
-                    {
-                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - size);
-                    }
+                        var (value, raw, formId) = DecodeStarfieldScalar(field, data, 0, data.Length, ctx, out var size);
+                        if (size < 0)
+                        {
+                            ctx.Report(null, SchemaDecodeIssue.Truncated, data.Length);
+                        }
+                        else if (size < data.Length && field.Type != PrimType.ByteArray)
+                        {
+                            ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - size);
+                        }
 
-                    if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
-                    {
-                        ctx.Report(null, SchemaDecodeIssue.Opaque, data.Length);
-                    }
+                        if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                        {
+                            ctx.Report(null, SchemaDecodeIssue.Opaque, data.Length);
+                        }
 
-                    if (sig == "EDID" && value is not null)
-                    {
-                        ctx.EditorId = value;
-                    }
+                        if (sig == "EDID" && value is not null)
+                        {
+                            ctx.EditorId = value;
+                        }
 
-                    return new DecodedNode
-                    {
-                        Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig,
-                        StringTable = StringTableOf(field, raw, ctx)
-                    };
-                }
+                        return new DecodedNode
+                        {
+                            Label = label,
+                            Value = value,
+                            RawValue = raw,
+                            FormId = formId,
+                            Signature = sig,
+                            StringTable = StringTableOf(field, raw, ctx),
+                            CodeMeaning = CodedParts(field, raw).Meaning,
+                            CodeText = CodedParts(field, raw).Code
+                        };
+                    }
                 case FormIdDef:
                 {
                     ctx.Field = label;
@@ -2119,34 +2191,39 @@ public static class SchemaRecordDecoder
             switch (member)
             {
                 case FieldDef field:
-                {
-                    var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
-                    if (size < 0)
                     {
-                        ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
-                        output.Add(RawNode(field.Name ?? "Data", null, data[offset..limit]));
-                        return limit;
-                    }
+                        var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
+                        if (size < 0)
+                        {
+                            ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                            output.Add(RawNode(field.Name ?? "Data", null, data[offset..limit]));
+                            return limit;
+                        }
 
-                    if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
-                    {
-                        ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
-                    }
+                        if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                        {
+                            ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
+                        }
 
-                    if (raw is long integer && field.Name is { Length: > 0 } countName)
-                    {
-                        (ctx.CountValues ??= new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase))[countName] =
-                            integer;
-                    }
+                        if (raw is long integer && field.Name is { Length: > 0 } countName)
+                        {
+                            (ctx.CountValues ??= new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase))[countName] =
+                                integer;
+                        }
 
-                    output.Add(new DecodedNode
-                    {
-                        Label = field.Name ?? "Field", Value = value, RawValue = raw, FormId = formId,
-                        StringTable = StringTableOf(field, raw, ctx)
-                    });
-                    offset += size;
-                    break;
-                }
+                        output.Add(new DecodedNode
+                        {
+                            Label = field.Name ?? "Field",
+                            Value = value,
+                            RawValue = raw,
+                            FormId = formId,
+                            StringTable = StringTableOf(field, raw, ctx),
+                            CodeMeaning = CodedParts(field, raw).Meaning,
+                            CodeText = CodedParts(field, raw).Code
+                        });
+                        offset += size;
+                        break;
+                    }
                 case FormIdDef formIdDef:
                 {
                     if (limit - offset < 4)
@@ -2336,27 +2413,32 @@ public static class SchemaRecordDecoder
         switch (element)
         {
             case FieldDef field:
-            {
-                var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
-                if (size < 0)
                 {
-                    ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
-                    output.Add(RawNode($"{field.Name ?? "Item"} [{index}]", null, data[offset..limit]));
-                    return limit;
-                }
+                    var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
+                    if (size < 0)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                        output.Add(RawNode($"{field.Name ?? "Item"} [{index}]", null, data[offset..limit]));
+                        return limit;
+                    }
 
-                if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
-                {
-                    ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
-                }
+                    if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
+                    }
 
-                output.Add(new DecodedNode
-                {
-                    Label = $"{field.Name ?? "Item"} [{index}]", Value = value, RawValue = raw, FormId = formId,
-                    StringTable = StringTableOf(field, raw, ctx)
-                });
-                return offset + size;
-            }
+                    output.Add(new DecodedNode
+                    {
+                        Label = $"{field.Name ?? "Item"} [{index}]",
+                        Value = value,
+                        RawValue = raw,
+                        FormId = formId,
+                        StringTable = StringTableOf(field, raw, ctx),
+                        CodeMeaning = CodedParts(field, raw).Meaning,
+                        CodeText = CodedParts(field, raw).Code
+                    });
+                    return offset + size;
+                }
             case FormIdDef formIdDef:
             {
                 if (limit - offset < 4)

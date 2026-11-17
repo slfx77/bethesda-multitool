@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Localization;
@@ -8,6 +9,8 @@ using Windows.UI.Text;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Inspection;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
@@ -184,15 +187,81 @@ public sealed partial class SingleFileTab
                 await _tasks.RunExclusiveAsync("populate-worldmap", PopulateWorldMapAsync);
                 NavigateToCellInWorldMap(cellFormId);
                 TrySelectSubTab(AnalysisSubTab.World);
-            }
+            },
+            // "Open all {0} in the Dialogue tab" goes through the record navigation, which routes a dialogue record to
+            // the Dialogue tab and records the origin (P3-0's ruling S1: not TryNavigateToDialogueRecord directly).
+            OpenInDialogue = NavigateToFormId,
+            GoToRecordOffset = GoToSelectedRecordOffset
         };
     }
 
-    private void BuildPropertyPanel(List<EsmPropertyEntry> properties)
+    private void BuildPropertyPanel(List<EsmPropertyEntry> properties, bool showGoToOffset)
     {
         PropertyPanel.Children.Clear();
-        var mainGrid = PropertyPanelBuilder.BuildGrid(properties, GetPropertyPanelCallbacks());
+        var mainGrid = PropertyPanelBuilder.BuildGrid(properties, GetPropertyPanelCallbacks(), showGoToOffset);
         PropertyPanel.Children.Add(mainGrid);
+    }
+
+    /// <summary>
+    ///     Nothing (or no record) is selected: the header's title and kind line are hidden and the panel area says
+    ///     what to pick (Empty_SelectRecord, design P3 5.2).
+    /// </summary>
+    private void ShowRecordsEmptyState()
+    {
+        SelectedRecordTitle.Visibility = Visibility.Collapsed;
+        SelectedRecordKind.Visibility = Visibility.Collapsed;
+        RecordsEmptyText.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>The header shows a title of its own (a choice of occurrences): no kind line, no empty text.</summary>
+    private void ShowRecordTitleOnly()
+    {
+        RecordsEmptyText.Visibility = Visibility.Collapsed;
+        SelectedRecordKind.Visibility = Visibility.Collapsed;
+        SelectedRecordTitle.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>
+    ///     A record's header: its name as the title and, under it, "{Kind} &#183; {Editor ID}" (PanelRowRules.KindLine;
+    ///     the kind from RecordKindNames, the editor ID left out when it is the title).
+    /// </summary>
+    private void ShowRecordHeader(EsmBrowserNode record)
+    {
+        RecordsEmptyText.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, record.DisplayName);
+        SelectedRecordTitle.Visibility = Visibility.Visible;
+
+        var signature = RecordSignatureOf(record.DataObject);
+        // A Morrowind plugin loads with its game Unknown and IsTes3 set: RecordNamesGame answers Morrowind for it.
+        var kind = RecordNamesGame.KindOf(signature, _session.EffectiveRecords);
+        var editorId = record.EditorId;
+        var title = record.DisplayName;
+        var line = PanelRowRules.KindLine(kind, editorId, title, EsmBrowserTreeBuilder.Words());
+        SelectedRecordKind.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
+        RuntimeLocalization.Bind(SelectedRecordKind, TextBlock.TextProperty,
+            catalog => PanelRowRules.KindLine(kind, editorId, title, catalog) ?? "");
+    }
+
+    /// <summary>The four-letter signature of a record node's data, when the app knows it.</summary>
+    private static string? RecordSignatureOf(object? record) => record switch
+    {
+        null => null,
+        GenericEsmRecord generic => generic.RecordType,
+        PlacementBrowserEntry placement => placement.RecordType,
+        _ => EsmPropertyFormatter.RecordTypeSignatures.GetValueOrDefault(record.GetType())
+    };
+
+    /// <summary>
+    ///     A record link that found no record in Records says so in the pane's InfoBar (Records.Error,
+    ///     Records_NavigationFailed); the record shown stays as it was.
+    /// </summary>
+    private void ShowRecordLinkUnavailable(uint formId)
+    {
+        // Closed first, so a second failure while the bar is open is announced again (the bar announces on opening).
+        RecordsErrorBar.IsOpen = false;
+        RecordsErrorBar.Message = Strings.GetFormat("Records_NavigationFailed",
+            "0x" + formId.ToString("X8", CultureInfo.InvariantCulture));
+        RecordsErrorBar.IsOpen = true;
     }
 
     #endregion
@@ -513,8 +582,8 @@ public sealed partial class SingleFileTab
         EsmSearchBox.Text = "";
         EsmSortComboBox.SelectedIndex = 0;
         PropertyPanel.Children.Clear();
-        RuntimeLocalization.SetText(SelectedRecordTitle, "Empty_SelectARecord");
-        GoToOffsetButton.Visibility = Visibility.Collapsed;
+        ShowRecordsEmptyState();
+        RecordsErrorBar.IsOpen = false;
         ViewWorldspaceButton.Visibility = Visibility.Collapsed;
         ViewNpcButton.Visibility = Visibility.Collapsed;
         _questDetails?.Leave();
@@ -572,20 +641,17 @@ public sealed partial class SingleFileTab
         }
 
         _selectedBrowserNode = browserNode;
+        // A failed link's message belongs to the selection it was made from.
+        RecordsErrorBar.IsOpen = false;
 
         if (browserNode.NodeType == "Record")
         {
-            RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, browserNode.DisplayName);
-            BuildPropertyPanel(browserNode.Properties);
-
-            if (browserNode.FileOffset.HasValue && browserNode.FileOffset.Value > 0)
-            {
-                GoToOffsetButton.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                GoToOffsetButton.Visibility = Visibility.Collapsed;
-            }
+            ShowRecordHeader(browserNode);
+            // Go to Offset sits in the panel's Advanced area, for a record with a file offset (as the header button).
+            // Identity rows the header already shows (the name, the editor ID) go to Advanced (PanelRowRules).
+            BuildPropertyPanel(
+                PanelRowRules.MoveHeaderFacts(browserNode.Properties, browserNode.DisplayName, browserNode.EditorId),
+                browserNode.FileOffset is > 0);
 
             ViewWorldspaceButton.Visibility = browserNode.DataObject is WorldspaceRecord
                 ? Visibility.Visible
@@ -609,9 +675,9 @@ public sealed partial class SingleFileTab
         }
         else
         {
-            RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, browserNode.DisplayName);
+            // A category or type row is no record: the panel says what to pick (design P3 5.2).
+            ShowRecordsEmptyState();
             PropertyPanel.Children.Clear();
-            GoToOffsetButton.Visibility = Visibility.Collapsed;
             ViewWorldspaceButton.Visibility = Visibility.Collapsed;
             ViewInWorldButton.Visibility = Visibility.Collapsed;
             ViewNpcButton.Visibility = Visibility.Collapsed;
@@ -620,7 +686,8 @@ public sealed partial class SingleFileTab
         }
     }
 
-    private void GoToRecordOffset_Click(object sender, RoutedEventArgs e)
+    /// <summary>The Advanced area's Go to Offset: the selected record's bytes in the Raw view.</summary>
+    private void GoToSelectedRecordOffset()
     {
         if (_selectedBrowserNode?.FileOffset is > 0)
         {

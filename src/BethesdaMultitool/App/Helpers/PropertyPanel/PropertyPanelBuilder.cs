@@ -32,9 +32,12 @@ internal static class PropertyPanelBuilder
     private const double HeadingIndent = 18;
 
     /// <summary>
-    ///     Builds the main property panel Grid from a list of property entries.
+    ///     Builds the main property panel Grid from a list of property entries: the sections in their order, then the
+    ///     one Advanced area (an Expander, collapsed) with the developer facts and, when
+    ///     <paramref name="showGoToOffset" />, the Go to Offset button. Values are in the type ramp's Body; only the
+    ///     Advanced values and code blocks are fixed-width (design P3 4.1, 4.3).
     /// </summary>
-    internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks)
+    internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks, bool showGoToOffset)
     {
         var mainGrid = new Grid();
         mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // icon
@@ -49,9 +52,17 @@ internal static class PropertyPanelBuilder
         var foregroundBrush = (Microsoft.UI.Xaml.Media.SolidColorBrush)
             Application.Current.Resources["TextFillColorPrimaryBrush"];
         var altRowBrush = CreateAlternatingRowBrush();
+        PropertySection? advanced = null;
 
         foreach (var section in PropertySectionLayout.Build(properties))
         {
+            if (section.IsAdvanced)
+            {
+                // PropertySectionLayout puts the Advanced section last: it is drawn after the loop.
+                advanced = section;
+                continue;
+            }
+
             var bands = new SectionBands(altRowBrush);
             if (section.HeadingList is { } headingList)
             {
@@ -79,7 +90,126 @@ internal static class PropertyPanelBuilder
             bands.Apply();
         }
 
+        if (advanced is not null || showGoToOffset)
+        {
+            AddAdvancedSection(mainGrid, advanced?.Rows ?? Array.Empty<EsmPropertyEntry>(), currentRow,
+                showGoToOffset, altRowBrush, callbacks);
+        }
+
         return mainGrid;
+    }
+
+    /// <summary>
+    ///     The one Advanced area, last (design P3 4.3): an Expander (AutomationId Records.Advanced, collapsed) holding
+    ///     the developer facts in a two-column grid (labels Body secondary, values Body in Consolas, banded as every
+    ///     panel row) and the Go to Offset button, created here with the same click rule the header button had.
+    ///     Platform pattern: winapp find-ui "collapsible advanced section in a details pane", gallery-expander-1.
+    /// </summary>
+    private static void AddAdvancedSection(
+        Grid mainGrid, IReadOnlyList<EsmPropertyEntry> rows, int row, bool showGoToOffset,
+        Microsoft.UI.Xaml.Media.SolidColorBrush altRowBrush, Callbacks callbacks)
+    {
+        var content = new StackPanel { Spacing = 8 };
+        if (rows.Count > 0)
+        {
+            // Three columns: a spacer and the label column sized after layout to the panel's own glyph and name
+            // columns (AlignAdvancedColumns), so Advanced's labels line up with every other row's labels; the value.
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var bands = new SectionBands(altRowBrush);
+            for (var index = 0; index < rows.Count; index++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                bands.Add(AddRowBand(grid, index, 3), false);
+
+                var label = new TextBlock
+                {
+                    Text = rows[index].Name,
+                    Style = TextStyle("BodyTextBlockStyle"),
+                    Foreground = SecondaryBrush(),
+                    Padding = new Thickness(0, 3, 16, 2),
+                    IsTextSelectionEnabled = true
+                };
+                Grid.SetRow(label, index);
+                Grid.SetColumn(label, 1);
+                grid.Children.Add(label);
+
+                var value = new TextBlock
+                {
+                    Text = rows[index].Value,
+                    Style = TextStyle("BodyTextBlockStyle"),
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Padding = new Thickness(0, 3, 4, 2),
+                    IsTextSelectionEnabled = true
+                };
+                Grid.SetRow(value, index);
+                Grid.SetColumn(value, 2);
+                grid.Children.Add(value);
+            }
+
+            bands.Apply();
+            content.Children.Add(grid);
+            grid.SizeChanged += (_, _) => AlignAdvancedColumns(mainGrid, grid);
+            mainGrid.SizeChanged += (_, _) => AlignAdvancedColumns(mainGrid, grid);
+        }
+
+        if (showGoToOffset)
+        {
+            var goToOffset = new Button { HorizontalAlignment = HorizontalAlignment.Left };
+            // The resource the header's Go to Offset button had (Button_GoToOffset.Content), bound live.
+            RuntimeLocalization.SetUid(goToOffset, "Button_GoToOffset");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(goToOffset, "Records.GoToOffset");
+            goToOffset.Click += (_, _) => callbacks.GoToRecordOffset();
+            content.Children.Add(goToOffset);
+        }
+
+        var header = Strings.Get("Records_Advanced");
+        var expander = new Expander
+        {
+            Header = header,
+            IsExpanded = false,
+            Content = content,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(expander, "Records.Advanced");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, header);
+
+        mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(expander, row);
+        Grid.SetColumnSpan(expander, 5);
+        mainGrid.Children.Add(expander);
+    }
+
+    /// <summary>
+    ///     Sizes the Advanced grid's spacer and label columns after layout so its labels start where the panel's names
+    ///     start (after the glyph column 0) and its values where the panel's values start (after the name column 1),
+    ///     whatever the Expander's own content padding is. Runs while both grids are in the tree.
+    /// </summary>
+    private static void AlignAdvancedColumns(Grid mainGrid, Grid advancedGrid)
+    {
+        if (advancedGrid.XamlRoot is null || mainGrid.ColumnDefinitions.Count < 2 ||
+            advancedGrid.ColumnDefinitions.Count < 3)
+        {
+            return;
+        }
+
+        var left = advancedGrid.TransformToVisual(mainGrid).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+        var spacer = Math.Max(0, mainGrid.ColumnDefinitions[0].ActualWidth - left);
+        var label = mainGrid.ColumnDefinitions[1].ActualWidth;
+        if (Math.Abs(advancedGrid.ColumnDefinitions[0].Width.Value - spacer) > 0.5)
+        {
+            advancedGrid.ColumnDefinitions[0].Width = new GridLength(spacer);
+        }
+
+        if (label > 0 && Math.Abs(advancedGrid.ColumnDefinitions[1].Width.Value - label) > 0.5)
+        {
+            advancedGrid.ColumnDefinitions[1].Width = new GridLength(label);
+        }
     }
 
     /// <summary>
@@ -95,7 +225,8 @@ internal static class PropertyPanelBuilder
         // The title starts after the glyph (column 0 is 18 wide); a plain heading keeps its margin of 8.
         headingText.Margin = new Thickness(22, 5, 0, 7);
         var expansion = new PropertyRowExpansion(list.IsExpandedByDefault);
-        var itemCount = list.SubItems!.Count;
+        // The list's stated total when the record states one (Morrowind's 266 responses of which 200 are listed).
+        var itemCount = PropertySectionLayout.ListCount(list);
         var count = itemCount.ToString("N0", CultureInfo.CurrentCulture);
         var glyph = new TextBlock
         {
@@ -112,8 +243,11 @@ internal static class PropertyPanelBuilder
         var countText = new TextBlock
         {
             Text = count,
-            FontSize = 12,
-            Margin = new Thickness(0, 6, 8, 0),
+            Style = TextStyle("CaptionTextBlockStyle"),
+            // On the heading's baseline: the BodyStrong title's top margin is 5; a Caption line's baseline sits about
+            // 3 px higher in its box than a Body line's (12 against 14 px type, 16 against 20 px lines). An estimate,
+            // not a measurement: the look settles it.
+            Margin = new Thickness(0, 8, 8, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             IsHitTestVisible = false
@@ -189,8 +323,8 @@ internal static class PropertyPanelBuilder
         var nameText = new TextBlock
         {
             Text = prop.Name,
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Style = TextStyle("BodyTextBlockStyle"),
+            Foreground = SecondaryBrush(),
             Padding = new Thickness(0, 3, 16, 2),
             IsHitTestVisible = false
         };
@@ -198,19 +332,28 @@ internal static class PropertyPanelBuilder
         Grid.SetColumn(nameText, 1);
         mainGrid.Children.Add(nameText);
 
+        // A row with a value of its own ("12 lines", "40 bytes") shows it; a list whose count the record stated (its
+        // name carried it, or a count row folded in: PanelRowRules sets TotalCount) shows that count at the right, as
+        // a folding heading does. Any other expandable row (a quest stage "[10]", a struct) shows no count.
+        var listCount = PropertySectionLayout.ListCount(prop);
+        var showsCount = PropertySectionLayout.ShowsCount(prop);
+        var countLabel = listCount.ToString("N0", CultureInfo.CurrentCulture);
         var countText = new TextBlock
         {
-            Text = prop.Value,
-            FontSize = 12,
+            Text = showsCount ? countLabel : prop.Value,
+            Style = TextStyle(showsCount ? "CaptionTextBlockStyle" : "BodyTextBlockStyle"),
             Padding = new Thickness(0, 3, 4, 2),
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-            Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            // The count: its right edge 8 px inside the row, where a folding heading's count ends, and 3 px lower
+            // than the Body name's top so the two share a baseline (Caption 12/16 beside Body 14/20; an estimate the
+            // look settles).
+            Margin = showsCount ? new Thickness(0, 3, 4, 0) : new Thickness(0),
+            HorizontalAlignment = showsCount ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+            Foreground = SecondaryBrush(),
             IsHitTestVisible = false
         };
         Grid.SetRow(countText, currentRow);
-        Grid.SetColumn(countText, 2);
-        Grid.SetColumnSpan(countText, 3);
+        Grid.SetColumn(countText, showsCount ? 4 : 2);
+        Grid.SetColumnSpan(countText, showsCount ? 1 : 3);
         mainGrid.Children.Add(countText);
 
         currentRow++;
@@ -241,7 +384,9 @@ internal static class PropertyPanelBuilder
         // mouse click anywhere on the row, Enter or Space) and the peer's Expand and Collapse all come here.
         // Sub-items are built on the first expansion of a row that started collapsed.
         var expander = new PropertyRowExpander(expansion,
-            PropertyRowExpansion.AccessibleName(prop.Name, prop.Value),
+            showsCount
+                ? Strings.GetFormat(PropertySectionLayout.HeadingNameKey(listCount), prop.Name, countLabel)
+                : PropertyRowExpansion.AccessibleName(prop.Name, prop.Value),
             (expanded, buildContent) =>
             {
                 if (buildContent)
@@ -271,11 +416,18 @@ internal static class PropertyPanelBuilder
         Grid.SetColumn(spacer, 0);
         mainGrid.Children.Add(spacer);
 
+        if (prop is { OpensInDialogue: true, LinkedFormId: { } topicFormId })
+        {
+            AddOpenInDialogueLink(mainGrid, prop, topicFormId, currentRow, callbacks);
+            currentRow++;
+            return;
+        }
+
         var nameText = new TextBlock
         {
             Text = prop.Name,
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Style = TextStyle("BodyTextBlockStyle"),
+            Foreground = SecondaryBrush(),
             Padding = new Thickness(0, 3, 16, 2),
             IsTextSelectionEnabled = true
         };
@@ -285,7 +437,8 @@ internal static class PropertyPanelBuilder
 
         if (prop.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(prop.LinkedFormId.Value))
         {
-            var link = callbacks.CreateFormIdLink(prop.Value, prop.LinkedFormId.Value, 12, true);
+            var link = callbacks.CreateFormIdLink(prop.Value, prop.LinkedFormId.Value, 14, false);
+            UseBodyText(link, prop.LinkTooltip);
             link.Margin = new Thickness(0, 2, 4, 2);
             Grid.SetRow(link, currentRow);
             Grid.SetColumn(link, 2);
@@ -294,15 +447,21 @@ internal static class PropertyPanelBuilder
         }
         else
         {
+            // A link the panel cannot follow here (the navigation index not built yet, a master's record) keeps its
+            // stored text with the editor ID and form ID: the label by name belongs only to a drawn link.
             var valueText = new TextBlock
             {
-                Text = prop.Value,
-                FontSize = 12,
+                Text = PanelRowRules.UnlinkedText(prop),
+                Style = TextStyle("BodyTextBlockStyle"),
                 Padding = new Thickness(0, 3, 4, 2),
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true
             };
+            if (prop.IsCode)
+            {
+                // A declared code block (a result script) stays fixed-width, as at HEAD.
+                valueText.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+            }
             Grid.SetRow(valueText, currentRow);
             Grid.SetColumn(valueText, 2);
             Grid.SetColumnSpan(valueText, 3);
@@ -310,6 +469,34 @@ internal static class PropertyPanelBuilder
         }
 
         currentRow++;
+    }
+
+    /// <summary>
+    ///     Morrowind's topic of more responses than the panel lists: the row "Open all {0} in the Dialogue tab"
+    ///     (Records_OpenInDialogue), a link across the row that opens the topic through the record navigation
+    ///     (Callbacks.OpenInDialogue: its origin is recorded and the history gets one entry).
+    /// </summary>
+    private static void AddOpenInDialogueLink(
+        Grid mainGrid, EsmPropertyEntry prop, uint topicFormId, int row, Callbacks callbacks)
+    {
+        var total = (prop.TotalCount ?? 0).ToString("N0", CultureInfo.CurrentCulture);
+        var text = Strings.GetFormat("Records_OpenInDialogue", total);
+        var link = new HyperlinkButton
+        {
+            Content = new TextBlock { Text = text, Style = TextStyle("BodyTextBlockStyle") },
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            Margin = new Thickness(0, 2, 4, 2)
+        };
+        StripButtonChrome(link);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, text);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(link, "Records.OpenInDialogue");
+        link.Click += (_, _) => callbacks.OpenInDialogue(topicFormId);
+        Grid.SetRow(link, row);
+        Grid.SetColumn(link, 1);
+        Grid.SetColumnSpan(link, 4);
+        mainGrid.Children.Add(link);
     }
 
     private static Grid BuildSubItemsGrid(
@@ -348,7 +535,8 @@ internal static class PropertyPanelBuilder
             }
             else if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
             {
-                var link = callbacks.CreateFormIdLink(sub.Name ?? "", sub.LinkedFormId.Value, 11, true);
+                var link = callbacks.CreateFormIdLink(sub.Name ?? "", sub.LinkedFormId.Value, 14, false);
+                UseBodyText(link, null);
                 Grid.SetRow(link, subRow);
                 Grid.SetColumn(link, 1);
                 if (LinkedSubItemValueRule.ShowsValue(sub.Name, sub.Value, sub.LinkedFormId.Value))
@@ -387,7 +575,7 @@ internal static class PropertyPanelBuilder
             var moreText = new TextBlock
             {
                 Text = $"… and {items.Count - renderCount:N0} more (showing first {renderCount:N0})",
-                FontSize = 11,
+                Style = TextStyle("CaptionTextBlockStyle"),
                 FontStyle = Windows.UI.Text.FontStyle.Italic,
                 Padding = new Thickness(0, 2, 4, 1),
                 Foreground = (Microsoft.UI.Xaml.Media.Brush)
@@ -413,10 +601,8 @@ internal static class PropertyPanelBuilder
                 Content = new TextBlock
                 {
                     Text = sub.Col1 ?? "",
-                    FontSize = 11,
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    Style = TextStyle("BodyTextBlockStyle"),
                     TextDecorations = TextDecorations.Underline,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.CornflowerBlue),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     MaxWidth = 350
                 },
@@ -434,7 +620,8 @@ internal static class PropertyPanelBuilder
         }
         else if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
         {
-            var col1Link = callbacks.CreateFormIdLink(sub.Col1 ?? "", sub.LinkedFormId.Value, 11, true);
+            var col1Link = callbacks.CreateFormIdLink(sub.Col1 ?? "", sub.LinkedFormId.Value, 14, false);
+            UseBodyText(col1Link, null);
             col1Link.Margin = new Thickness(0, 0, 12, 0);
             col1Link.MaxWidth = 350;
             Grid.SetRow(col1Link, row);
@@ -446,8 +633,7 @@ internal static class PropertyPanelBuilder
             var col1Text = new TextBlock
             {
                 Text = sub.Col1 ?? "",
-                FontSize = 11,
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                Style = TextStyle("BodyTextBlockStyle"),
                 Padding = new Thickness(0, 1, 12, 1),
                 IsTextSelectionEnabled = true,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -461,8 +647,7 @@ internal static class PropertyPanelBuilder
         var col2Text = new TextBlock
         {
             Text = sub.Col2 ?? "",
-            FontSize = 11,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            Style = TextStyle("BodyTextBlockStyle"),
             Padding = new Thickness(0, 1, 12, 1),
             IsTextSelectionEnabled = true
         };
@@ -473,7 +658,8 @@ internal static class PropertyPanelBuilder
         // Col3
         if (sub.Col3FormId is > 0 && callbacks.IsFormIdNavigable(sub.Col3FormId.Value))
         {
-            var col3Link = callbacks.CreateFormIdLink(sub.Col3 ?? "", sub.Col3FormId.Value, 11, true);
+            var col3Link = callbacks.CreateFormIdLink(sub.Col3 ?? "", sub.Col3FormId.Value, 14, false);
+            UseBodyText(col3Link, null);
             col3Link.Margin = new Thickness(0, 0, 12, 0);
             Grid.SetRow(col3Link, row);
             Grid.SetColumn(col3Link, 3);
@@ -484,8 +670,7 @@ internal static class PropertyPanelBuilder
             var col3Text = new TextBlock
             {
                 Text = sub.Col3 ?? "",
-                FontSize = 11,
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                Style = TextStyle("BodyTextBlockStyle"),
                 Padding = new Thickness(0, 1, 12, 1),
                 IsTextSelectionEnabled = true
             };
@@ -502,10 +687,8 @@ internal static class PropertyPanelBuilder
                 Content = new TextBlock
                 {
                     Text = sub.Col4 ?? "",
-                    FontSize = 11,
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                    Style = TextStyle("BodyTextBlockStyle"),
                     TextDecorations = TextDecorations.Underline,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.CornflowerBlue),
                     TextWrapping = TextWrapping.Wrap
                 },
                 Padding = new Thickness(0),
@@ -522,7 +705,8 @@ internal static class PropertyPanelBuilder
         }
         else if (sub.Col4FormId is > 0 && callbacks.IsFormIdNavigable(sub.Col4FormId.Value))
         {
-            var col4Link = callbacks.CreateFormIdLink(sub.Col4 ?? "", sub.Col4FormId.Value, 11, true);
+            var col4Link = callbacks.CreateFormIdLink(sub.Col4 ?? "", sub.Col4FormId.Value, 14, false);
+            UseBodyText(col4Link, null);
             col4Link.Margin = new Thickness(0, 0, 4, 0);
             Grid.SetRow(col4Link, row);
             Grid.SetColumn(col4Link, 4);
@@ -533,8 +717,7 @@ internal static class PropertyPanelBuilder
             var col4Text = new TextBlock
             {
                 Text = sub.Col4 ?? "",
-                FontSize = 11,
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+                Style = TextStyle("BodyTextBlockStyle"),
                 Padding = new Thickness(0, 1, 4, 1),
                 IsTextSelectionEnabled = true
             };
@@ -544,21 +727,31 @@ internal static class PropertyPanelBuilder
         }
     }
 
+    /// <summary>
+    ///     A sub-item that is only a value. A value of several lines is a code block (a script's source text, a
+    ///     compiled script's hex): Caption in Consolas, the one fixed-width text of the panel outside Advanced (design
+    ///     P3
+    ///     4.1); any other value is Body.
+    /// </summary>
     private static void AddValueOnlySubItem(
         Grid grid, EsmPropertyEntry sub, int row, EsmPropertyEntry parentProp)
     {
+        var isCodeBlock = sub.IsCode || (sub.Value != null && sub.Value.Contains('\n'));
         var valText = new TextBlock
         {
             Text = sub.Value,
-            FontSize = 11,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            Style = TextStyle(isCodeBlock ? "CaptionTextBlockStyle" : "BodyTextBlockStyle"),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             Padding = new Thickness(0, 1, 0, 1)
         };
+        if (isCodeBlock)
+        {
+            valText.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
+        }
 
         FrameworkElement element;
-        if (sub.Value != null && sub.Value.Contains('\n') && !parentProp.IsExpandedByDefault)
+        if (isCodeBlock && !parentProp.IsExpandedByDefault)
         {
             element = new ScrollViewer
             {
@@ -583,7 +776,8 @@ internal static class PropertyPanelBuilder
         var subNameText = new TextBlock
         {
             Text = sub.Name,
-            FontSize = 11,
+            Style = TextStyle("BodyTextBlockStyle"),
+            Foreground = SecondaryBrush(),
             Padding = new Thickness(0, 1, 16, 1),
             IsTextSelectionEnabled = true
         };
@@ -601,8 +795,7 @@ internal static class PropertyPanelBuilder
         var valText = new TextBlock
         {
             Text = value,
-            FontSize = 11,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
+            Style = TextStyle("BodyTextBlockStyle"),
             Padding = new Thickness(0, 1, 4, 1),
             IsTextSelectionEnabled = true
         };
@@ -611,6 +804,37 @@ internal static class PropertyPanelBuilder
         Grid.SetColumnSpan(valText, 2);
         grid.Children.Add(valText);
     }
+
+    /// <summary>
+    ///     A FormID link of the panel in the type ramp's Body and the theme's hyperlink color (the link factory draws
+    ///     it fixed-width in two fixed colors for the other panes that share it), with the link's stored text as its
+    ///     tooltip and HelpText when the panel labels it by its target's name.
+    /// </summary>
+    private static void UseBodyText(HyperlinkButton link, string? tooltip)
+    {
+        if (link.Content is TextBlock text)
+        {
+            text.ClearValue(TextBlock.FontFamilyProperty);
+            text.ClearValue(TextBlock.FontSizeProperty);
+            // The theme's hyperlink foreground (inherited from the HyperlinkButton, which follows its visual states and
+            // High Contrast) in place of the factory's two fixed colors.
+            text.ClearValue(TextBlock.ForegroundProperty);
+            text.Style = TextStyle("BodyTextBlockStyle");
+        }
+
+        if (!string.IsNullOrEmpty(tooltip))
+        {
+            ToolTipService.SetToolTip(link, tooltip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(link, tooltip);
+        }
+    }
+
+    /// <summary>A text style of the type ramp from the application's resources (BodyTextBlockStyle, ...).</summary>
+    private static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>The theme's secondary text brush, for labels and counts.</summary>
+    private static Microsoft.UI.Xaml.Media.Brush SecondaryBrush() =>
+        (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 
     /// <summary>
     ///     Callbacks that connect the property panel to instance-specific navigation features.
@@ -625,6 +849,15 @@ internal static class PropertyPanelBuilder
 
         /// <summary>Navigates to a cell in the world map (populates map, navigates, switches tab).</summary>
         public required Func<uint, Task> NavigateToCellInWorldMap { get; init; }
+
+        /// <summary>
+        ///     Opens a dialogue record in the Dialogue tab through the record navigation (NavigateToFormId), which
+        ///     records where the link was clicked and pushes one history entry (P3-0's ruling S1).
+        /// </summary>
+        public required Action<uint> OpenInDialogue { get; init; }
+
+        /// <summary>Shows the selected record's bytes in the Raw view (the Advanced area's Go to Offset).</summary>
+        public required Action GoToRecordOffset { get; init; }
     }
 
     #region Record Breakdown Cards
@@ -731,8 +964,9 @@ internal static class PropertyPanelBuilder
     #region UI Helpers (shared with SingleFileTab.Helpers.cs)
 
     /// <summary>
-    ///     A section heading: its background, then its title (a level 3 heading; the record title is level 2). Both
-    ///     take no pointer, so a heading that folds its list passes every click to its expander. Returns the title.
+    ///     A section heading: its background, then its title in BodyStrong (a level 3 heading; the record title is
+    ///     level 2). Both take no pointer, so a heading that folds its list passes every click to its expander. Returns
+    ///     the title.
     /// </summary>
     private static TextBlock AddCategoryHeader(
         Grid grid, string category, int row, int columnSpan,
@@ -753,10 +987,7 @@ internal static class PropertyPanelBuilder
         var categoryHeader = new TextBlock
         {
             Text = category,
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = TextStyle("BodyStrongTextBlockStyle"),
             Margin = new Thickness(8, 5, 0, 7),
             IsHitTestVisible = false
         };

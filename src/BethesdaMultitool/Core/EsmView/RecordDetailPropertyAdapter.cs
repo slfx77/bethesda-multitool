@@ -2,10 +2,18 @@ using BethesdaMultitool.Core.Formats.Esm.Presentation;
 
 namespace BethesdaMultitool.Core.EsmView;
 
-/// <summary>Flattens a Core <see cref="RecordDetailModel" /> into the GUI's <see cref="EsmPropertyEntry" /> rows.</summary>
+/// <summary>
+///     Flattens a Core <see cref="RecordDetailModel" /> into the GUI's <see cref="EsmPropertyEntry" /> rows, through
+///     the panel's own rules (<see cref="PanelRowRules" />). The GUI's adapter only: CLI <c>show</c> renders the model
+///     itself and never reads these rows.
+/// </summary>
 internal static class RecordDetailPropertyAdapter
 {
-    /// <summary>Converts a record-detail model's sections and entries into a flat property-entry list.</summary>
+    /// <summary>
+    ///     Converts a record-detail model's sections and entries into a flat property-entry list, in the model's
+    ///     order, then applies the record panel's rules (coded values by their meaning, developer facts marked for
+    ///     the Advanced area, links labeled by their target's name, one count per list).
+    /// </summary>
     internal static List<EsmPropertyEntry> Convert(RecordDetailModel model)
     {
         var properties = new List<EsmPropertyEntry>();
@@ -35,18 +43,22 @@ internal static class RecordDetailPropertyAdapter
                         break;
 
                     default:
+                        // A code block stays fixed-width (IsCode); a coded value carries its producer's mark.
                         properties.Add(new EsmPropertyEntry
                         {
                             Name = entry.Label,
                             Value = entry.Value ?? "",
                             Category = section.Title,
-                            LinkedFormId = entry.LinkedFormId
+                            LinkedFormId = entry.LinkedFormId,
+                            CodeMeaning = entry.CodeMeaning,
+                            CodeText = entry.CodeText,
+                            IsCode = entry.Kind == RecordDetailEntryKind.CodeBlock
                         });
                         break;
                 }
             }
         }
 
-        return properties;
+        return PanelRowRules.Apply(properties);
     }
 }
