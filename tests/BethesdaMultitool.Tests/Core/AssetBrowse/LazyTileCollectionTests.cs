@@ -6,10 +6,12 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
-///     Pins the Assets gallery's lazy items source (ASSET-LAZY): a tile is made on the first index read of its row and
-///     only then, Count is the listed rows, one publication raises one Reset, the enumerator yields only made tiles,
-///     IndexOf and Contains make nothing and answer by instance in constant time for a tile the indexer returned, and
-///     the collection refuses edits and other threads. Each test names the wrong implementation it catches.
+///     Pins the Assets gallery's lazy items source (ASSET-LAZY, ASSET-LAZY-ADOPT): a tile is made on the first index
+///     read of its row and only then, Count is the listed rows, one publication raises one Reset, the enumerator is
+///     complete (every row, display order, the indexer's instances, none made twice) and refuses to continue after a
+///     publication, IndexOf and Contains make nothing and answer by instance in constant time for a tile the
+///     indexer returned, and the collection refuses edits and other threads. Each test names the wrong
+///     implementation it catches.
 ///     <para>
 ///         The enumeration is read by a plain foreach (<see cref="Enumerated" />), never through LINQ or a collection
 ///         assertion: LINQ's list fast paths (ElementAt, and Select followed by ToArray, ToList or Count) read Count
@@ -25,8 +27,8 @@ public sealed class LazyTileCollectionTests
     /// <summary>The notifications of a reorder: the count is unchanged, so only the indexer and one Reset.</summary>
     private static readonly string[] Reorder = ["Item[]", "Reset"];
 
-    /// <summary>The rows the enumerator yields after rows 5 and 2 were read: display order, not read order.</summary>
-    private static readonly int[] MadeRowsInDisplayOrder = [2, 5];
+    /// <summary>The rows the enumerator yields: every row, in display order.</summary>
+    private static readonly int[] EveryRowInDisplayOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
     /// <summary>
     ///     Reading two rows of 10,000 makes two tiles, and reading one again makes none. Near miss: an eager list
@@ -200,21 +202,23 @@ public sealed class LazyTileCollectionTests
     }
 
     /// <summary>
-    ///     The enumerator yields the made tiles in display order (rows 2 then 5, though 5 was read first) and nothing
-    ///     else, and after the cache is cleared and another order published it yields none. This pins the documented
-    ///     contract that Count and enumeration differ. Near miss: an enumerator that makes tiles (10 made), or one that
-    ///     yields in the order the rows were read.
+    ///     The enumerator is complete: after rows 5 and 2 were read, it yields all 10 rows in display order, rows 2 and
+    ///     5 as the very instances the indexer returned, and makes the 8 others once (10 made); a second enumeration
+    ///     yields the same instances and makes none. Afterwards every row is found without a scan. Near miss: the
+    ///     made-tiles-only enumerator (2 rows), one that bypasses the cache (new instances for rows 2 and 5, 12 or 20
+    ///     made), or one that yields in the order rows were read.
     /// </summary>
     [Fact]
-    public void EnumeratesMadeTilesInDisplayOrder()
+    public void EnumeratesEveryRowInDisplayOrder_WithTheIndexersInstances()
     {
         var harness = new Harness();
         var nodes = Nodes(10);
         harness.Collection.Publish(nodes);
-        _ = harness.Collection[5];
-        _ = harness.Collection[2];
+        var five = harness.Collection[5];
+        var two = harness.Collection[2];
 
-        var rows = Enumerated(harness.Collection).Select(tile => Array.IndexOf(nodes, tile.Node)).ToArray();
+        var first = Enumerated(harness.Collection);
+        var rows = first.Select(tile => Array.IndexOf(nodes, tile.Node)).ToArray();
         var untyped = 0;
         foreach (var item in (IEnumerable)harness.Collection)
         {
@@ -222,39 +226,50 @@ public sealed class LazyTileCollectionTests
             untyped++;
         }
 
-        Assert.Equal(MadeRowsInDisplayOrder, rows);
-        Assert.Equal(2, untyped);
-        Assert.Equal(2, harness.MadeCount);
+        Assert.Equal(EveryRowInDisplayOrder, rows);
+        Assert.Same(two, first[2]);
+        Assert.Same(five, first[5]);
+        Assert.Equal(10, untyped);
+        Assert.Equal(10, harness.MadeCount);
+        var second = Enumerated(harness.Collection);
+        for (var index = 0; index < first.Count; index++)
+        {
+            Assert.Same(first[index], second[index]);
+            Assert.Same(first[index], harness.Collection[index]);
+            Assert.Equal(index, harness.Collection.IndexOf(first[index]));
+        }
 
-        harness.ForgetAll();
-        harness.Collection.Publish(Nodes(10));
-        Assert.Empty(Enumerated(harness.Collection));
-        Assert.Equal(10, harness.Collection.Count);
+        Assert.Equal(10, harness.MadeCount);
+        Assert.Equal(0, harness.Collection.OrderScans);
     }
 
     /// <summary>
-    ///     Count, IndexOf, Contains and the enumerator make no tile, on a large order where a look could never tell
-    ///     (the made-tile log line would). Near miss: any of them going through the indexer.
+    ///     Count, IndexOf and Contains make no tile, on a large order where a look could never tell (the made-tile
+    ///     log line would). Near miss: any of them going through the indexer or the enumerator (50,000 made).
     /// </summary>
     [Fact]
-    public void CountIndexOfAndEnumerationMakeNoTile()
+    public void CountIndexOfAndContainsMakeNoTile()
     {
         var harness = new Harness();
-        harness.Collection.Publish(Nodes(50_000));
+        var nodes = Nodes(50_000);
+        harness.Collection.Publish(nodes);
         var stranger = new Tile(new AssetNode("x.bin", "x.bin", AssetNodeKind.Raw, 0));
+        var uncached = new Tile(nodes[49_999]);
 
         Assert.Equal(50_000, harness.Collection.Count);
         Assert.Equal(-1, harness.Collection.IndexOf(stranger));
         Assert.False(harness.Collection.Contains(stranger));
-        Assert.Empty(Enumerated(harness.Collection));
+        Assert.Equal(-1, harness.Collection.IndexOf(uncached));
+        Assert.False(((IList)harness.Collection).Contains(uncached));
         Assert.Equal(0, harness.MadeCount);
     }
 
     /// <summary>
     ///     A factory that throws leaves the collection as it was: the read fails with the factory's own exception,
-    ///     nothing is made, and the other rows still read, are found and are enumerated. Near miss: an indexer that
-    ///     swallows the failure (returns null or a placeholder, so no exception reaches the caller and a placeholder
-    ///     can be enumerated), or one that leaves the collection unusable after a failed read.
+    ///     nothing is made, an enumeration that reaches the row fails the same way, and once the factory recovers the
+    ///     rows still read, are found and are enumerated with the instances already made. Near miss: an indexer or
+    ///     enumerator that swallows the failure (returns null or a placeholder, so no exception reaches the caller),
+    ///     or one that leaves the collection unusable after a failed read.
     /// </summary>
     [Fact]
     public void AThrowingFactory_LeavesTheCollectionConsistent()
@@ -268,10 +283,16 @@ public sealed class LazyTileCollectionTests
 
         Assert.Equal(6, harness.Collection.Count);
         Assert.Equal(0, harness.MadeCount);
-        Assert.Empty(Enumerated(harness.Collection));
         var tile = harness.Collection[3];
         Assert.Equal(3, harness.Collection.IndexOf(tile));
-        Assert.Same(tile, Assert.Single(Enumerated(harness.Collection)));
+        Assert.Throws<InvalidOperationException>(() => Enumerated(harness.Collection));
+        Assert.Equal(4, harness.MadeCount);
+
+        harness.FailFor = null;
+        var tiles = Enumerated(harness.Collection);
+        Assert.Equal(6, tiles.Count);
+        Assert.Same(tile, tiles[3]);
+        Assert.Equal(6, harness.MadeCount);
     }
 
     /// <summary>A row outside the order is refused with the IList contract's exception, and nothing is made.</summary>
@@ -380,31 +401,79 @@ public sealed class LazyTileCollectionTests
     }
 
     /// <summary>
-    ///     An enumeration begun before a Publish keeps yielding the made tiles of the order it began on, and does not
-    ///     throw. Near miss: an enumerator that reads the current order as it advances (it would yield nothing more
-    ///     after the switch), or one with a version check (it would throw, as List's does).
+    ///     An enumeration begun before a Publish throws InvalidOperationException at its next step, as List's does,
+    ///     and makes no tile of the old order after the publication: the gallery releases the old scope's tiles at a
+    ///     scope change, so a tile made then would sit in the cache with no row. Near miss: an enumerator that keeps
+    ///     the old order (makes row 1's tile after the switch: 2 made), or one that switches to the new order.
     /// </summary>
     [Fact]
-    public void AnEnumerationBegunBeforeAPublish_KeepsItsOrder()
+    public void AnEnumerationBegunBeforeAPublish_StopsAtItsNextStep()
     {
         var harness = new Harness();
-        var nodes = Nodes(5);
-        harness.Collection.Publish(nodes);
-        var one = harness.Collection[1];
-        var three = harness.Collection[3];
+        harness.Collection.Publish(Nodes(5));
 
         using var enumerator = harness.Collection.GetEnumerator();
         Assert.True(enumerator.MoveNext());
-        Assert.Same(one, enumerator.Current);
+        var zero = enumerator.Current;
         harness.Collection.Publish(Nodes(4));
+
+        Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+        Assert.Equal(1, harness.MadeCount);
+        Assert.Equal(-1, harness.Collection.IndexOf(zero));
+    }
+
+    /// <summary>
+    ///     A publication after an enumeration's LAST row makes its next step throw too, as List's does: on a one-row
+    ///     order, one step, a Publish, then the step that would end the enumeration throws; on an empty order the
+    ///     first step throws after a Publish. Near miss: the version checked only before each row (the final step
+    ///     returns false and the publication goes unnoticed).
+    /// </summary>
+    [Fact]
+    public void APublicationAfterTheLastRow_MakesTheNextStepThrow()
+    {
+        var harness = new Harness();
+        harness.Collection.Publish(Nodes(1));
+        using var enumerator = harness.Collection.GetEnumerator();
         Assert.True(enumerator.MoveNext());
-        Assert.Same(three, enumerator.Current);
-        Assert.False(enumerator.MoveNext());
+        harness.Collection.Publish(Nodes(2));
+
+        Assert.Throws<InvalidOperationException>(() => enumerator.MoveNext());
+
+        harness.Collection.Publish([]);
+        using var empty = harness.Collection.GetEnumerator();
+        harness.Collection.Publish(Nodes(1));
+        Assert.Throws<InvalidOperationException>(() => empty.MoveNext());
+        Assert.Equal(1, harness.MadeCount);
+    }
+
+    /// <summary>
+    ///     Enumerations counts enumerations only: Count, IndexOf, Contains and the indexer leave it 0, one foreach
+    ///     makes it 1. The made-tile log line prints it, so a look can tell "an iterator was asked for" from "every row
+    ///     was read by index". Near miss: counting in the indexer or in IndexOf (more than 0 before the foreach).
+    /// </summary>
+    [Fact]
+    public void EnumerationsCountsOnlyEnumerations()
+    {
+        var harness = new Harness();
+        harness.Collection.Publish(Nodes(3));
+        var tile = harness.Collection[1];
+        var count = harness.Collection.Count;
+
+        Assert.Equal(3, count);
+        Assert.Equal(1, harness.Collection.IndexOf(tile));
+        Assert.True(harness.Collection.Contains(tile));
+        Assert.True(((IList)harness.Collection).Contains(tile));
+        Assert.Equal(0, harness.Collection.Enumerations);
+
+        var tiles = Enumerated(harness.Collection);
+
+        Assert.Equal(3, tiles.Count);
+        Assert.Equal(1, harness.Collection.Enumerations);
     }
 
     /// <summary>Begins an enumeration and takes its first step, disposing the enumerator.</summary>
     /// <param name="collection">The collection.</param>
-    /// <returns>Whether there was a first made tile.</returns>
+    /// <returns>Whether there was a first row.</returns>
     private static bool MoveFirst(LazyTileCollection<Tile> collection)
     {
         using var enumerator = collection.GetEnumerator();
@@ -483,9 +552,6 @@ public sealed class LazyTileCollectionTests
 
         /// <summary>Drops one node's tile, as a released scope does.</summary>
         internal void Forget(AssetNode node) => _cache.Remove(node);
-
-        /// <summary>Drops every tile, as a released scope does.</summary>
-        internal void ForgetAll() => _cache.Clear();
 
         private Tile? Made(AssetNode node) => _cache.TryGetValue(node, out var tile) ? tile : null;
     }

@@ -65,6 +65,24 @@ public sealed class AssetGalleryLazySourceContractTests
     }
 
     /// <summary>
+    ///     The gallery opts out of Shared's source-wide column fit as it binds the lazy source (ASSET-LAZY-ADOPT). The
+    ///     fit reads the source only for a header with a SortProperty, which the Assets header has none of, so today
+    ///     it never reads the source either way; the opt-out is defense in depth should such a header be added (an
+    ///     enumeration would make every tile). Near miss: the opt-out left out, or set after the table is mounted.
+    /// </summary>
+    [Fact]
+    public void TheGalleryOptsOutOfSourceMeasurement()
+    {
+        var initialize = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
+            "private void InitializeGallery(LocalizationController localization)", "\n    }\n");
+
+        SourceContract.AssertOrder(initialize,
+            "AssetGalleryView.ItemsView.ItemsSource = _gallery;",
+            "AssetGalleryView.MeasuresUnrealizedRows = false;",
+            "_galleryTable = new AssetGalleryTable(");
+    }
+
+    /// <summary>
     ///     A publication goes through Publish and is followed by the made-tile log lines the look reads. Near miss: a
     ///     Clear and Add loop, or the readings dropped.
     /// </summary>
@@ -80,8 +98,8 @@ public sealed class AssetGalleryLazySourceContractTests
             "DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogMadeTiles(\"after layout\"));");
         Assert.DoesNotContain("_gallery.Add(", gallery, StringComparison.Ordinal);
         Assert.DoesNotContain("_gallery.Clear(", gallery, StringComparison.Ordinal);
-        Assert.Contains("\"[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed.\"", gallery,
-            StringComparison.Ordinal);
+        Assert.Contains("\"[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed; {3:N0} enumerated.\"",
+            gallery, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -57,6 +57,9 @@ public sealed partial class AssetBrowserTab
         _galleryLanguage = localization.Language;
         _galleryLanguage.Changed += GalleryLanguageChanged;
         AssetGalleryView.ItemsView.ItemsSource = _gallery;
+        // Shared's fit reads the source only for a header with a SortProperty (none here); the opt-out keeps it from
+        // enumerating the lazy source if one is ever added.
+        AssetGalleryView.MeasuresUnrealizedRows = false;
         AssetGalleryView.ItemsView.SelectionChanged += GallerySelectionChanged;
         AssetGalleryView.ThumbnailRequested += GalleryThumbnailRequested;
         AssetGalleryView.ThumbnailScaleChanged += GalleryThumbnailScaleChanged;
@@ -240,8 +243,9 @@ public sealed partial class AssetBrowserTab
     {
         if (!_disposed)
         {
-            Logger.Instance.Debug("[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed.", moment,
-                _galleryTiles.Count, _gallery.Count);
+            Logger.Instance.Debug(
+                "[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed; {3:N0} enumerated.", moment,
+                _galleryTiles.Count, _gallery.Count, _gallery.Enumerations);
         }
     }
 
