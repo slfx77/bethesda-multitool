@@ -83,15 +83,29 @@ load stay as they were; the record holds no Windows run.
 #   -s/--source template|inf|text|books|quests|all, -f/--filter <substr>, -l/--limit N
 #   Arena: TEMPLATE.DAT strings + .INF on-screen text, riddles and door keys.
 #   A single file is read BY NAME (`a3b6e358e`): TEMPLATE.DAT or CITYTXT (Arena's city greetings, same grammar),
-#     *.INF, TEXT.RSC, BOKnnnnn.TXT, *.QRC or *.QBN in any case; a Redguard RTX is found by its RNAV trailer under
+#     *.INF, TEXT.RSC, BOKnnnnn.TXT, *.QRC or *.QBN in any case, and an Oblivion PSP GR.ARC, *.sdb or String.db
+#     (below); a Redguard RTX is found by its RNAV trailer under
 #     ANY name (ENGDEMO.RTX). Any other name exits 1 with that list and is never read as a TEMPLATE.DAT (before, a
 #     .jar printed its compressed bytes under that heading, exit 0); a renamed TEMPLATE.DAT is refused too. A file
 #     that IS an install (a J2ME JAR, ClassicGameLocator.DetectFromArchive) takes its unpacked directory's route:
 #     "does not read <Game> yet", exit 1, for Stormhold, Dawnstar and Oblivion mobile; an archive of Arena,
-#     Daggerfall or Redguard is told to pass the directory. No disc image route. A Redguard install directory reads
+#     Daggerfall or Redguard is told to pass the directory. An Oblivion PSP UMD image (.iso, .chd) is read as its
+#     install (below); no other disc image has a route. A Redguard install directory reads
 #     its ENGLISH.RTX again (`a3b6e358e`): since bd387aa39 the empty loose root was joined as "\ENGLISH.RTX", which
 #     Windows takes as the drive root, so the directory printed 0 entries with exit 0 (Read: the old exe was not
 #     run on a Redguard directory).
+#   Oblivion PSP (`a46740f7d`; oblivion-psp.md, the string databases): an install tree, its UMD image (.iso, .chd),
+#     its GR.ARC, a loose .sdb or a loose String.db. A header (the member read, its keys and heap strings, the keys
+#     named, and the names' scope: "names from the pack and EBOOT.BIN" for an install, "names from the pack only:
+#     this input has no boot file" for a GR.ARC by itself), one line per other string member with its status, then
+#     one line per key in table order, "KEY name: text" or "KEY: text", the text escaped to one line. A loose .sdb or
+#     String.db prints no names. -s all or text prints the strings of a tree or an image, any other source nothing
+#     and "0 entries shown."; -f matches the key's hex digits, the name or the stored text. A pack with no string
+#     member says so (exit 0); a pack none of whose string members reads prints their statuses and exits 1. A file
+#     of another game under those names keeps the refusal by name: a GR.ARC that is no pack, and a .sdb or String.db
+#     that does not open with the version word 2 (Fallout: Brotherhood of Steel's .SDB files open with 1499). A run
+#     on a tree or an image reads the whole pack and the boot file once for the names, a run on a GR.ARC the whole
+#     pack (13 to 216 MB a pack); a loose .sdb or String.db reads only itself.
 ```
 
 ## Notes that followed `classic map` in the command list
