@@ -229,6 +229,25 @@ PropertyPanelExpanderSourceContractTests (default suite). Built and tested by th
 clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six packages applied together; build.ps1 -Full -AnalyzerProfile
 Development, both targets, 0 errors); the Full analyzer profile was not run.
 
+The Dialogue tab's "Record Details" toggle (under the Player prompt, at the end of every response card and under every
+player choice button) is the same PropertyRowExpander since `f0f2efef0`: a tab stop that Enter and Space click,
+named "Record Details" (its visible label), ClassName PropertyRowExpander, the ExpandCollapse pattern. Its detail rows
+are still built with the conversation and only shown or hidden. A left click on the glyph, the gap or the label toggles
+it, on release. One tab stop per panel: a topic shows at most 25 responses, so at most 25 response panels. A detail row
+with a link and no value (a Morrowind response's Keywords and found Added Topics) draws its label as the link (OURS,
+LinkedSubItemValueRule.LabelIsLink).
+
+A record-panel list item whose name is a link draws its value beside the link since `f0f2efef0`, in the value
+column as an unlinked item's value: a Morrowind inventory count, a body part id, a DIAL response's text, a faction rank,
+a PACK condition line, a DIAL's INFO Records response text (OURS, LinkedSubItemValueRule.ShowsValue, Core/EsmView). A
+value that is empty, equals the link text (ignoring case and surrounding white space), or is only the linked record's
+own FormID ("0x" and eight uppercase hex digits: Head Parts, AI Packages, Related NPCs, Linked Cells, FACT Members) is
+not drawn, and the row is the link alone as before. A value that is only a word of the link text is drawn
+("Ring (ring_1)" keeps its count 1). No producer changed: `show` and the reports already printed every one of these
+values. Tests: LinkedSubItemValueRuleTests and DialogueDetailsAndLinkedValueSourceContractTests (default suite). Nobody
+has read the corrected views back in the app; the faults were seen on build 12 (section
+"Morrowind records and dialogue").
+
 ## Accessible names of list and tree rows
 
 Explore and the other tabs (`6a0430820`): a ListView, GridView or TreeView row whose item template has a panel
@@ -418,10 +437,12 @@ Foryn Gilnith and others); one response offered the choices "Yes, I found 200 se
 "No, he didn't have anything on him.", the first opened its step (the Player prompt and Socucius Ergalla's answer) and
 Back returned to the topic; Forward showed the step's answer without its Player prompt, which the look did not count as
 the step; Greeting 0 ("28 possible responses (showing first 25):") and MV_DeadTaxman's 14 journal texts were listed.
-Open, seen there: (1) a script reference shows "Script | SpyMasterScript (not found)" without a link: Tes3RecordParser
-takes a record's id from NAME (read from the code), and a SCPT record's id is in its SCHD header (xEdit's TES3 layout),
-so no script reference resolves; (2) a linked list item shows its label only (PropertyPanelBuilder), so the inventory
-counts (Common Belt 1, Moon Sugar 5) and the armor part ids are not on screen; (3) a response's "Record Details" opens
-only on a pointer press and its rows are collapsed out of the UI Automation tree (DialogueTreeRenderer), so no filter,
-condition, result script, Choice or Journal row was read. The look found no list of the topics a line names, and the
-merge with Tribunal and Bloodmoon was not looked at.
+Seen there, three faults: (1) a script reference shows "Script | SpyMasterScript (not found)" without a link:
+Tes3RecordParser takes a record's id from NAME (read from the code), and a SCPT record's id is in its SCHD header
+(xEdit's TES3 layout), so no script reference resolves (open);
+(2) a linked list item showed its label only (PropertyPanelBuilder), so the inventory counts (Common Belt 1, Moon Sugar
+5) and the armor part ids were not on screen (corrected by `f0f2efef0`, the corrected view not read back); (3) a
+response's "Record Details" opened only on a pointer press and its rows were collapsed out of the UI Automation tree
+(DialogueTreeRenderer), so no filter, condition, result script, Choice or Journal row was read (corrected by
+`f0f2efef0`, the corrected view not read back).
+The look found no list of the topics a line names, and the merge with Tribunal and Bloodmoon was not looked at.
