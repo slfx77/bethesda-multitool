@@ -274,6 +274,30 @@ values. Tests: LinkedSubItemValueRuleTests and DialogueDetailsAndLinkedValueSour
 has read the corrected views back in the app; the faults were seen on build 12 (section
 "Morrowind records and dialogue").
 
+A list whose name repeated its section's heading is the heading's list since `38ae81db7`: the heading
+folds it and shows the count, named for UI Automation as 'Objectives, 4 items' (PropertySectionLayout; the fold state is
+the list's own, folded at more than 8 items as before; 'Related NPCs, 1 item' for one item). A capped list's footer row
+(over 1,000 items) is banded as a row. The rows of a section are shaded alternately, inner rows of an open list
+included, the first row under a heading unshaded, re-planned on each open or close (PropertyRowBanding, OURS). Section
+titles are level 3 headings. The world map's cell panel keeps its own banding, without inner rows. Nobody has looked at
+it in the app.
+
+The Records and Dialogue browser trees take BrowserTreeViewItemStyle (App/Styles/TabStyles.xaml,
+`38ae81db7`): a copy of WinUI's MUX_TreeViewItemStyle from Microsoft.WindowsAppSDK.WinUI 2.3.6
+(generic.xaml lines 18958-19137, SHA-256 697c9eb1426a33613982a5bbcc2d383a563206239c3efdd2aae8234377e29c30) whose
+selection fill, outline (the selection High Contrast shows) and accent pill start at the row's indentation and stop 16
+px short of the item's right end (the root's 4 and the SelectionVisuals grid's 12), clear of the scroll bar, while the
+row's click area stays the original's; the count keeps 8 px inside the fill. The ten edits: (1) the key and TargetType;
+(2) the template's TargetType; (3) the root ContentPresenterGrid's Background is Transparent, its margin the original;
+(4) its Padding 0; (5) its BorderBrush and BorderThickness moved off it; (6) a SelectionVisuals grid with Margin
+0,0,12,0 holding (7) the SelectionBackground Border at the indentation with the templated Background, BorderBrush,
+BorderThickness and CornerRadius and (8) the SelectionIndicator at the indentation; (9) MultiSelectGrid's Margin
+0,3,12,5; (10) the seven Background and seven BorderBrush setters of the visual states retargeted from
+ContentPresenterGrid to SelectionBackground. One attribute is added: the hidden multi-select CheckBox's
+AutomationProperties.Name. A Windows App SDK update must compare the new generic.xaml's TreeViewItem template with this
+copy and carry the ten edits over (BrowserTreeItemStyleSourceContractTests pins them). Nobody has looked at it in the
+app.
+
 ## Accessible names of list and tree rows
 
 Explore and the other tabs (`6a0430820`): a ListView, GridView or TreeView row whose item template has a panel
@@ -422,6 +446,10 @@ of OURS: the SCVR operators '0' to '5' read =, !=, >, >=, <, <= (measured: `Item
 function code "25" is PC Mysticism and "35" PC Mercantile (Inferred from the table's column pattern; xEdit lists 13619
 twice) and "29" PC Security (Inferred by elimination); an INFO speaker resolves in NPC\_ then CREA (xEdit names NPC\_
 only).
+
+A Morrowind topic lists at most 200 responses in its Responses list; when it has more, a row 'Not listed' after the list
+says how many more ('N more; open the topic in the Dialogue tab'; `38ae81db7`; before, the note was a
+201st item of the list), and `show` prints it as "Not listed: N more; open the topic in the Dialogue tab".
 
 Script ids (`6ce4d90c2`): a TES3 SCPT has no NAME; its id is the first 32 bytes of its SCHD, read as NAME
 is read (ASCII to the first zero, the end trimmed; a SCHD shorter than 32 bytes gives no id). Measured by the package's
