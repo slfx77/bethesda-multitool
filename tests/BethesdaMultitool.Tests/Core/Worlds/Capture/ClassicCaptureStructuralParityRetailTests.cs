@@ -36,8 +36,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 ///         model counts, layer-set decisions, source-form lowering counts and composed counts, and the same palette light
 ///         programs and environments (digests from the Explore route's own source registry): Redguard START's terrain,
 ///         Arena START.MIF (an interior, lit by ACD.EXE's light since palette light slice 2), Battlespire L1's level
-///         (palette light adoption 7.4) and Shadowkey azra's terrain (6r51.app's vertex light, adoption 7.3) are the lit
-///         worlds, every other gate entry draws no program.
+///         (palette light adoption 7.4), Shadowkey azra's terrain (6r51.app's vertex light, adoption 7.3) and the
+///         Stormhold and Dawnstar maps (the derived D9 fade, <c>bmt.travels.distance-fade</c>) are the lit worlds, every
+///         other gate entry draws no program.
 ///     </para>
 ///     <para>
 ///         The comparison needs no GPU, but the receipt only exists after a native capture, which creates a Direct3D 12
@@ -118,7 +119,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         ExpectComposed(checks, composition.Map.Document);
         ExpectPaletteLight(checks, composition.Map.Document, source.PaletteLights,
             gate.Game is BethesdaGame.Redguard or BethesdaGame.Arena or BethesdaGame.Battlespire or
-                BethesdaGame.Shadowkey);
+                BethesdaGame.Shadowkey or BethesdaGame.Stormhold or BethesdaGame.Dawnstar);
         Assert.Empty(checks.Mismatches);
 
         var image = await ClassicCaptureImage.LoadAsync(png, token);
@@ -212,7 +213,8 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         checks.ExpectString("composition.excludedStates", PresenterExcludedStates.ToString());
         checks.ExpectInteger("composition.maximumPlacements", WorldSceneCompositionPlan.DefaultMaximumPlacements);
         checks.ExpectBoolean("composition.pointSampledTextures", false);
-        // The adapter's default-off sets, in its order (the request names none): Daggerfall's scene.editor, else none.
+        // The adapter's default-off sets, in its order (the request names none); which sets a game hides is the
+        // adapter's to say, never this test's.
         checks.ExpectCount("composition.hiddenLayerSets", composition.HiddenLayerSets.Count);
         for (var index = 0; index < composition.HiddenLayerSets.Count; index++)
             checks.ExpectString(Element("composition.hiddenLayerSets", index), composition.HiddenLayerSets[index]);

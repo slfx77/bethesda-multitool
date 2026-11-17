@@ -215,7 +215,8 @@ public sealed class TravelsWorldSceneTests
     ///     The scene of map 2: one instance with the map marker's identity (family 1, id 2), model key
     ///     <c>travels/dungeon/2</c>, translated to (0, 0, -5040) with model bounds (0, 0, 0) to (5040, 139, 5040), which
     ///     the transform carries onto the document's bounds (0, 0, -5040) to (5040, 139, 0); the layout's own frame
-    ///     object; 72 units a meter; walkable; the eye 111.972 above the floor; no screen background; and nothing asked
+    ///     object; 72 units a meter; walkable; the eye 111.972 above the floor; the black frame clear (D9); and
+    ///     nothing asked
     ///     of the content provider while building.
     /// </summary>
     [Fact]
@@ -242,7 +243,7 @@ public sealed class TravelsWorldSceneTests
         Assert.True(document.CanWalk);
         Assert.NotNull(document.MotionOptions);
         Assert.Equal(111.972, document.MotionOptions.EyeHeight, 1e-3);
-        Assert.Null(document.ScreenBackground);
+        Assert.Same(TravelsWorldSceneBuilder.FrameClear, document.ScreenBackground);
         Assert.Same(content, document.Content);
         Assert.Empty(content.Keys);
         Assert.Equal((2, 35), (result.MapId, result.Size));

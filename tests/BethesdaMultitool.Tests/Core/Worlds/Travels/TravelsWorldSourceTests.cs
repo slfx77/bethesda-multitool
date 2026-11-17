@@ -603,7 +603,7 @@ public sealed class TravelsWorldSourceTests
         await using var source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, 1);
         Assert.NotNull(source);
         Assert.True(source.OffersScenes);
-        Assert.Empty(source.HiddenLayerSets);
+        Assert.Equal("travels.fog.plain", Assert.Single(source.HiddenLayerSets));
         var catalog = await source.LoadCatalogAsync(token);
         Assert.All(catalog.Entries, static entry => Assert.False(entry.HasScene3D));
 

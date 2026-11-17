@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
+using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -61,15 +62,17 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     Only Brotherhood of Steel's, Daggerfall's and Oblivion PSP's adapters name a layer set their scenes open with
-    ///     turned off: the BoS scene reader's collision terraces, <c>scene.collision</c>, which the world view would otherwise
-    ///     draw over every floor; the Daggerfall dungeon reader's editor layer, <c>scene.editor</c>, the models FALL.EXE never
-    ///     loads or deletes off the grid origin (owner ruling 2026-10-14); and the Oblivion PSP zones' editor layer,
-    ///     <c>scene.editor</c>, the placed objects the game hides at load. Every other adapter names none, so nothing changes
-    ///     for its scenes or its captures.
+    ///     Only Brotherhood of Steel's, Daggerfall's, Oblivion PSP's, Stormhold's and Dawnstar's adapters name a layer
+    ///     set their scenes open with turned off: the BoS scene reader's collision terraces, <c>scene.collision</c>,
+    ///     which the world view would otherwise draw over every floor; the Daggerfall dungeon reader's editor layer,
+    ///     <c>scene.editor</c>, the models FALL.EXE never loads or deletes off the grid origin (owner ruling
+    ///     2026-10-14); the Oblivion PSP zones' editor layer, <c>scene.editor</c>, the placed objects the game hides at
+    ///     load; and Stormhold's and Dawnstar's, <c>travels.fog.plain</c>, the unshaded copy of every picture, so the
+    ///     fog shows (D9). Every other adapter names none, so nothing changes for its scenes or its captures. Control
+    ///     that must fail: a Travels adapter that forgets its set, which would draw both copies in one place.
     /// </summary>
     [Fact]
-    public void OnlyBrotherhoodOfSteelDaggerfallAndOblivionPsp_OpenTheirScenesWithALayerSetTurnedOff()
+    public void OnlyBrotherhoodOfSteelDaggerfallOblivionPspStormholdAndDawnstar_OpenTheirScenesWithALayerSetTurnedOff()
     {
         foreach (var game in ClassicWorldAdapters.Games)
         {
@@ -83,6 +86,10 @@ public sealed class ClassicWorldAdaptersTests
             {
                 Assert.Equal(["scene.editor"], adapter.HiddenLayerSets);
             }
+            else if (game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar)
+            {
+                Assert.Equal("travels.fog.plain", Assert.Single(adapter.HiddenLayerSets));
+            }
             else
             {
                 Assert.Empty(adapter.HiddenLayerSets);
@@ -95,6 +102,10 @@ public sealed class ClassicWorldAdaptersTests
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Daggerfall))!.HiddenLayerSets);
         Assert.Equal(OblivionPspWorldDocumentSource.HiddenLayerSets,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.OblivionPsp))!.HiddenLayerSets);
+        Assert.Equal(TravelsWorldDocumentSource.HiddenLayerSets,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Stormhold))!.HiddenLayerSets);
+        Assert.Equal(TravelsWorldDocumentSource.HiddenLayerSets,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Dawnstar))!.HiddenLayerSets);
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
             static _ => null, ["scene.collision", "scene.collision"]));
         Assert.Throws<ArgumentException>(() => new ClassicWorldAdapter(BethesdaGame.Arena, static (_, _) => null!,
@@ -366,7 +377,7 @@ public sealed class ClassicWorldAdaptersTests
         Assert.NotNull(source);
         Assert.Same(profile, source.Profile);
         Assert.True(source.OffersScenes);
-        Assert.Empty(source.HiddenLayerSets);
+        Assert.Equal("travels.fog.plain", Assert.Single(source.HiddenLayerSets));
         await Assert.ThrowsAsync<FileNotFoundException>(async () =>
             await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
         Assert.Equal("travels/dungeons", source.EntryForAsset("GEOMIN.DAT"));

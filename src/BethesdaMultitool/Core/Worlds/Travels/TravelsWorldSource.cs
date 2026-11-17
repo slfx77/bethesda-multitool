@@ -49,7 +49,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         share); the layout document, each map's cut art and each map's model are built once and kept. Loads run one
 ///         at a time on the thread pool and observe cancellation. The
 ///         source holds no open file. It is immutable for its <see cref="CurrentGeneration" />; a host that reloads
-///         the install opens a new source with a new generation.
+///         the install opens a new source with a new generation. When a palette light publisher is attached
+///         (<see cref="AttachPaletteLights" />), the first scene or model load also builds the fade's one environment
+///         (<see cref="TravelsSceneFade" />) and publishes it before returning, and every model is built with its fog
+///         (D9); a fade over Shared's bounds is refused for the source's life and the models are drawn without it.
 ///     </para>
 /// </remarks>
 internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
@@ -67,6 +70,9 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private TravelsWorldObjects? _objects;
     private TravelsViewPictures? _pictures;
     private TravelsCellSampler? _sampler;
+    private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
+    private TravelsSceneFade? _fade;
+    private string? _fadeRefusal;
 
     private TravelsWorldSource(TravelsWorldGame game, string root, long generation)
     {
@@ -115,6 +121,17 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return new TravelsWorldSource(game, full, generation);
+    }
+
+    /// <summary>
+    ///     Attaches the publisher of the fade's environment (see the type remarks); the first attachment wins, as
+    ///     Shadowkey's, so the registry a source opened under keeps resolving its environment.
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    internal void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        Interlocked.CompareExchange(ref _paletteLights, publish, null);
     }
 
     /// <inheritdoc />
@@ -246,7 +263,14 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                         ArtOf(pictures, neighbor.MapId).WallHeight));
                 }
 
-                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts);
+                var fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken);
+                var sheet = fade?.Sheet(art);
+                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts) with
+                {
+                    Shade = sheet?.Shade,
+                    FadeRefusal = _fadeRefusal,
+                    Unfaded = sheet?.Unfaded ?? Array.Empty<string>()
+                };
             }, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -316,12 +340,15 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 var sampler = SamplerOf(layout, interiors);
                 var objects = ObjectsOf(catalog, layout, interiors, cancellationToken);
                 var cards = CardsOf(pictures.Game, objects.Map(mapId), catalog.Data.ObjectTables is { IsRead: true });
+                var art = ArtOf(pictures, mapId);
                 var inputs = new TravelsSceneInputs(pictures.Game, mapId, label, grid,
                     interiors.Map(mapId).Provenance, layout.Graph.Dungeons[mapId - 1],
-                    (x, y) => sampler.Sample(mapId, x, y), ArtOf(pictures, mapId))
+                    (x, y) => sampler.Sample(mapId, x, y), art)
                 {
                     Cards = cards,
-                    Openings = openings
+                    Openings = openings,
+                    Fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken)?.Sheet(art),
+                    FadeRefusal = _fadeRefusal
                 };
                 return TravelsSceneDocuments.Build(inputs, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
@@ -357,6 +384,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             _art.Clear();
             _models.Clear();
             _openModels.Clear();
+            _fade = null;
         }
         finally
         {
@@ -416,6 +444,68 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return cards;
+    }
+
+    /// <summary>
+    ///     The source's one fade (D9 ruling 14), built and published once, before the first scene or model that needs it
+    ///     returns; null while no publisher is attached, and for the source's life once the fade is refused (its
+    ///     tables over Shared's bounds: the scenes are drawn without it, never refused for it). Called under the gate.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A wall sheet does not cut, or a piece has no opaque pixel.</exception>
+    private TravelsSceneFade? FadeOf(TravelsViewPictures pictures, TravelsWorldCatalogResult catalog,
+        TravelsDungeonLayout layout, TravelsWorldInteriors interiors, CancellationToken cancellationToken)
+    {
+        if (_paletteLights is not { } publish || _fadeRefusal is not null)
+        {
+            return null;
+        }
+
+        if (_fade is { } built)
+        {
+            return built;
+        }
+
+        // Every wall sheet: Dawnstar's town (map 1) and its dungeons (map 2 stands for them); Stormhold's one sheet
+        // twice, which the fade joins.
+        TravelsSceneArt[] arts =
+            [ArtOf(pictures, TravelsDungeonLayout.HubId), ArtOf(pictures, TravelsDungeonLayout.HubId + 1)];
+        var objects = ObjectsOf(catalog, layout, interiors, cancellationToken);
+        var objectArt = TravelsObjectArt.For(pictures.Game.Game);
+
+        // A card picture's tables only under the sheet whose maps name it: the hub's under the town's sheet.
+        var hubNames = new List<string>();
+        var dungeonNames = new List<string>();
+        for (var id = 1; id <= layout.Graph.Dungeons.Length; id++)
+        {
+            var names = id == TravelsDungeonLayout.HubId ? hubNames : dungeonNames;
+            names.AddRange(TravelsSceneCards.CardPictureNames(objects.Map(id), objectArt));
+        }
+
+        var (cards, _) = TravelsSceneCards.ReadPictures(pictures.Game, Root, [.. hubNames, .. dungeonNames]);
+        try
+        {
+            var fade = TravelsSceneFade.Build(pictures, arts,
+                [CardPicturesOf(cards, hubNames), CardPicturesOf(cards, dungeonNames)], cancellationToken);
+            _fade = fade;
+            publish(fade.Environment);
+            return fade;
+        }
+        catch (NotSupportedException refusal)
+        {
+            // The fade is refused, never the scene; kept for the source's life.
+            _fadeRefusal = refusal.Message;
+            return null;
+        }
+    }
+
+    /// <summary>The card pictures read of a list of names, each once; a name not read is left out, as its cards.</summary>
+    private static TravelsPicture[] CardPicturesOf(TravelsObjectPictures pictures, List<string> names)
+    {
+        return
+        [
+            .. names.Distinct(StringComparer.Ordinal).Where(name => pictures.Names.Contains(name))
+                .Select(name => pictures[name])
+        ];
     }
 
     /// <summary>The engine's cell sampler over every map, built once; refused when any map has no interior.</summary>

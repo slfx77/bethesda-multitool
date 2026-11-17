@@ -40,6 +40,19 @@ internal sealed record TravelsSceneInputs(
     ///     export holds it.
     /// </summary>
     public TravelsSceneOpenings? Openings { get; init; }
+
+    /// <summary>
+    ///     The fade of the model's wall sheet (<see cref="TravelsSceneFade" />), or null: with it every picture is
+    ///     drawn twice, as it is and faded (D9), each copy under its own layer set; without it the document is
+    ///     today's, element for element.
+    /// </summary>
+    public TravelsSceneFadeSheet? Fade { get; init; }
+
+    /// <summary>
+    ///     Why a source attached to a palette light registry draws no fade (its tables exceed the environment's
+    ///     bounds), or null; without a <see cref="Fade" /> the fog diagnostic then states it.
+    /// </summary>
+    public string? FadeRefusal { get; init; }
 }
 
 /// <summary>
@@ -88,6 +101,18 @@ internal sealed record TravelsSceneInputs(
 ///         openings that open nothing, none of these changes, so a model export is the map alone. The sentence
 ///         is a diagnostic of its own because, joined to the geometry text, it passed the 2,048 characters above
 ///         which Shared's export omits a diagnostic (measured: 2,150 with the carded phrase).
+///     </para>
+///     <para>
+///         <b>Fog</b> (D9). With a fade (<see cref="TravelsSceneInputs.Fade" />, given by a source attached to a
+///         palette light registry) every picture is drawn twice. Everything above is the plain copy, unchanged; the
+///         faded copy is appended after it: per plain image a palettized copy and a material carrying a Shared palette
+///         light program (<see cref="TravelsSceneFade" />), or the plain material itself for a picture of more colors
+///         than a palette holds; the walls, floor and ceiling meshes and one mesh per card picture again, bound to the
+///         faded materials; a plain group node holding nodes 1 to 3 and the card nodes and a faded group node holding
+///         their faded twins, which become node 0's two children. The plain group is the one member of
+///         <c>travels.fog.plain</c>, the faded group of <c>travels.fog.faded</c> (<see cref="TravelsSceneFog" />),
+///         and the floor, ceiling and markers sets name both copies' leaves. The payload's <c>fog</c> and the fog
+///         diagnostic say what is drawn; without a fade, a refusal is stated in that diagnostic instead.
 ///     </para>
 /// </remarks>
 internal static class TravelsSceneDocuments
@@ -146,6 +171,23 @@ internal static class TravelsSceneDocuments
     private const int WallsMesh = 0;
     private const int FloorMesh = 1;
     private const int CeilingMesh = 2;
+
+    // D9: the faded group's children follow it: its walls, floor and ceiling nodes, then one node per card.
+    private const int FadedWallsOffset = 1;
+    private const int FadedFloorOffset = 2;
+    private const int FadedCeilingOffset = 3;
+    private const int FadedCardsOffset = 4;
+
+    // D9: the faded walls, floor and ceiling meshes precede the faded card meshes.
+    private const int FadedSceneryMeshes = 3;
+
+    // D9 ruling 3: the ice sheet, whose far colors move toward blue, which the fade (to black) does not draw.
+    private const string IceSheet = "wallsi.png";
+
+    // Within this a picture's brightness counts as the reference tile's own (P = 1).
+    private const double PictureTolerance = 1e-9;
+
+    private const string NotFadedOpening = " Not faded (more colors than a palette holds): ";
 
     private static readonly int[] RootNodes = [RootNode];
     private static readonly int[] RootChildren = [WallsNode, FloorNode, CeilingNode];
@@ -261,6 +303,15 @@ internal static class TravelsSceneDocuments
             new("ceiling", [Primitive("ceiling", faces.Ceilings, CeilingImage)])
         };
         meshes.AddRange(cardMeshes);
+
+        // D9: with a fade every picture is drawn twice; the faded copy is appended after everything the map alone
+        // holds, so the plain copy keeps today's indices.
+        int? fadedMesh = null;
+        if (inputs.Fade is { } fadeSheet)
+        {
+            fadedMesh = Fog(fadeSheet, faces, gate, cards, images, materials, meshes);
+        }
+
         var label = inputs.Label;
         IEnumerable<int> children = RootChildren;
         var cardNodes = Array.Empty<int>();
@@ -268,6 +319,16 @@ internal static class TravelsSceneDocuments
         {
             cardNodes = [.. Enumerable.Range(CeilingNode + 1, cards.Cards.Length)];
             children = [.. RootChildren, .. cardNodes];
+        }
+
+        // D9: the plain group node follows the card nodes and the faded group node follows it; node 0 holds the two.
+        var plainChildren = children;
+        int? fadedGroup = null;
+        if (fadedMesh is not null)
+        {
+            var plainGroup = CeilingNode + 1 + cardNodes.Length;
+            fadedGroup = plainGroup + 1;
+            children = [plainGroup, plainGroup + 1];
         }
 
         var nodes = new List<SceneNode>
@@ -294,11 +355,51 @@ internal static class TravelsSceneDocuments
             samplers.Add(TravelsSceneCards.Sampler);
         }
 
+        if (fadedGroup is { } fadedNode && fadedMesh is { } firstFadedMesh)
+        {
+            nodes.Add(new SceneNode(label + " as drawn", Matrix4x4.Identity, plainChildren)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes.Add(new SceneNode(label + " fogged", Matrix4x4.Identity,
+                Enumerable.Range(fadedNode + FadedWallsOffset, FadedCardsOffset - FadedWallsOffset + cardNodes.Length))
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes.Add(new SceneNode(label + " walls (fog)", Matrix4x4.Identity, meshIndex: firstFadedMesh)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes.Add(new SceneNode(label + " floor (derived tile, fog)", Matrix4x4.Identity,
+                meshIndex: firstFadedMesh + 1)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes.Add(new SceneNode(label + " ceiling (derived tile, fog)", Matrix4x4.Identity,
+                meshIndex: firstFadedMesh + 2)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            if (cards is not null && carded)
+            {
+                foreach (var card in cards.Cards)
+                {
+                    nodes.Add(TravelsSceneCards.Node(card, firstFadedMesh + FadedSceneryMeshes + card.Picture));
+                }
+            }
+        }
+
         var scenes = new List<SceneDefinition> { new(label, RootNodes) };
         var sets = new List<SceneLayerSet>();
-        foreach (var set in SceneLayerKinds.CreateLayerSets(kind => LayerMembers(kind, cardNodes)))
+        foreach (var set in SceneLayerKinds.CreateLayerSets(kind => LayerMembers(kind, cardNodes, fadedGroup)))
         {
             sets.Add(Relabel(set, carded));
+        }
+
+        if (fadedGroup is { } fogGroup)
+        {
+            sets.Add(TravelsSceneFog.PlainLayer(fogGroup - 1));
+            sets.Add(TravelsSceneFog.FadedLayer(fogGroup));
         }
 
         var row = new SceneNativeState(new SceneElementRef(SceneElementKind.Document), RowKind, 1,
@@ -313,6 +414,17 @@ internal static class TravelsSceneDocuments
         {
             diagnostics.Add(new SceneDiagnostic(TravelsSceneCards.Diagnostic,
                 DocumentText.Raw(TravelsSceneCards.DiagnosticText(cards))));
+        }
+
+        // D9: what the fog is, or why an attached source draws none.
+        if (inputs.Fade is { } drawnFade)
+        {
+            diagnostics.Add(new SceneDiagnostic(TravelsSceneFog.Diagnostic, DocumentText.Raw(FogText(drawnFade))));
+        }
+        else if (inputs.FadeRefusal is { } refusal)
+        {
+            diagnostics.Add(new SceneDiagnostic(TravelsSceneFog.Diagnostic,
+                DocumentText.Raw(RefusedFogText(refusal))));
         }
 
         // D6: a diagnostic of its own, the last. Joined to the geometry text it passed the 2,048 characters above
@@ -358,21 +470,40 @@ internal static class TravelsSceneDocuments
     /// </summary>
     /// <param name="kind">The layer kind.</param>
     /// <param name="cards">The card nodes, none without a card.</param>
+    /// <param name="fadedGroup">
+    ///     The faded group node (D9), whose faded floor, ceiling and card nodes the sets name too, or null without a
+    ///     fade.
+    /// </param>
     /// <returns>The node indices.</returns>
-    private static int[] LayerMembers(string kind, int[] cards)
+    private static int[] LayerMembers(string kind, int[] cards, int? fadedGroup)
     {
         if (cards.Length > 0 && string.Equals(kind, SceneLayerKinds.Markers, StringComparison.Ordinal))
         {
+            if (fadedGroup is { } markersGroup)
+            {
+                return [.. cards, .. Enumerable.Range(markersGroup + FadedCardsOffset, cards.Length)];
+            }
+
             return cards;
         }
 
         if (string.Equals(kind, SceneLayerKinds.Terrain, StringComparison.Ordinal))
         {
+            if (fadedGroup is { } terrainGroup)
+            {
+                return [FloorNode, terrainGroup + FadedFloorOffset];
+            }
+
             return FloorMembers;
         }
 
         if (string.Equals(kind, SceneLayerKinds.Ceilings, StringComparison.Ordinal))
         {
+            if (fadedGroup is { } ceilingsGroup)
+            {
+                return [CeilingNode, ceilingsGroup + FadedCeilingOffset];
+            }
+
             return CeilingMembers;
         }
 
@@ -478,6 +609,208 @@ internal static class TravelsSceneDocuments
         };
     }
 
+    /// <summary>
+    ///     Appends the faded copy (D9, see the type remarks): for each plain image k a legacy palettized image and a
+    ///     programmed material when its picture faded, else nothing (the faded copy then draws the plain material k);
+    ///     then the faded walls, floor and ceiling meshes and one mesh per card picture, bound to those materials.
+    /// </summary>
+    /// <param name="fade">The fade of the model's wall sheet.</param>
+    /// <param name="faces">The quads.</param>
+    /// <param name="gate">The gate cut the document holds, or null.</param>
+    /// <param name="cards">The card set, or null.</param>
+    /// <param name="images">The plain images, to which the faded ones are appended.</param>
+    /// <param name="materials">The plain materials, to which the faded ones are appended.</param>
+    /// <param name="meshes">The plain meshes, to which the faded ones are appended.</param>
+    /// <returns>The index of the first faded mesh, the walls'.</returns>
+    private static int Fog(TravelsSceneFadeSheet fade, TravelsSceneFaces faces, TravelsSceneCut? gate,
+        TravelsSceneCardSet? cards, List<SceneImage> images, List<SceneMaterial> materials, List<SceneMesh> meshes)
+    {
+        var sources = new List<TravelsSceneFadeMaterial?> { fade.WallFace, fade.Closing, fade.Floor, fade.Ceiling };
+        if (gate is not null)
+        {
+            sources.Add(fade.Gate);
+        }
+
+        var firstCard = sources.Count;
+        if (cards is not null)
+        {
+            foreach (var picture in cards.Pictures)
+            {
+                sources.Add(fade.Card(picture.Name));
+            }
+        }
+
+        var faded = new int[sources.Count];
+        for (var plain = 0; plain < sources.Count; plain++)
+        {
+            if (sources[plain] is not { } material)
+            {
+                faded[plain] = plain;
+                continue;
+            }
+
+            var name = images[plain].Name + " (fog)";
+            var sampler = 0;
+            if (plain >= firstCard)
+            {
+                sampler = TravelsSceneCards.SamplerIndex;
+            }
+
+            images.Add(new SceneImage(name, material.Image.Png));
+            faded[plain] = materials.Count;
+            materials.Add(ScenePaletteLightMaterials.Create(name, new SceneTextureBinding(images.Count - 1, sampler),
+                material.Program, doubleSided: true));
+        }
+
+        var first = meshes.Count;
+        var wallPrimitives = new List<ScenePrimitive>();
+        if (faces.Walls.Count > 0)
+        {
+            wallPrimitives.Add(Primitive("walls", faces.Walls, faded[WallImage]));
+        }
+
+        if (faces.Closings.Count > 0)
+        {
+            wallPrimitives.Add(Primitive(ClosingPrimitiveName, faces.Closings, faded[ClosingImage]));
+        }
+
+        if (faces.Gates.Count > 0)
+        {
+            wallPrimitives.Add(Primitive("gates", faces.Gates, faded[GateImage]));
+        }
+
+        meshes.Add(new SceneMesh("walls (fog)", wallPrimitives));
+        meshes.Add(new SceneMesh("floor (fog)", [Primitive("floor", faces.Floors, faded[FloorImage])]));
+        meshes.Add(new SceneMesh("ceiling (fog)", [Primitive("ceiling", faces.Ceilings, faded[CeilingImage])]));
+        if (cards is not null)
+        {
+            for (var index = 0; index < cards.Pictures.Length; index++)
+            {
+                meshes.Add(TravelsSceneCards.Mesh(cards.Pictures[index], faded[firstCard + index]));
+            }
+        }
+
+        return first;
+    }
+
+    /// <summary>The payload's <c>fog</c>: rule, environment, sheet, stops, levels, P and rows.</summary>
+    /// <param name="fade">The fade of the model's wall sheet.</param>
+    /// <returns>The object, every unfaded picture named.</returns>
+    private static JsonObject FogNode(TravelsSceneFadeSheet fade)
+    {
+        var shade = fade.Shade;
+        return new JsonObject
+        {
+            ["rule"] = TravelsSceneShade.Rule,
+            ["environment"] = fade.EnvironmentId,
+            ["sheet"] = shade.Sheet,
+            ["stops"] = new JsonArray(TravelsSceneShade.NearStop, TravelsSceneShade.MiddleStop,
+                TravelsSceneShade.FarStop, TravelsSceneShade.EndStop),
+            ["levels"] = new JsonArray(1.0, shade.MiddleLevel, shade.FarLevel, 0.0),
+            ["wallFacePicture"] = shade.WallFacePicture,
+            ["depthStep"] = TravelsSceneFadeTable.DepthStep,
+            ["rows"] = TravelsSceneFadeTable.Rows,
+            ["codes"] = "x555",
+            ["unfaded"] = new JsonArray(fade.Unfaded.Select(static name => (JsonNode?)name).ToArray())
+        };
+    }
+
+    /// <summary>The text of the fog diagnostic (D9): what the fade is and is not, at most 2,048 characters.</summary>
+    /// <param name="fade">The fade of the model's wall sheet.</param>
+    /// <returns>The text; the unfaded pictures are named while they fit, then counted.</returns>
+    private static string FogText(TravelsSceneFadeSheet fade)
+    {
+        var shade = fade.Shade;
+        var culture = CultureInfo.InvariantCulture;
+        var text = string.Create(culture,
+            $"Fog, DERIVED ({TravelsSceneShade.Rule}), not the game's: the games have no fog or light; they draw " +
+            $"darker pictures for far walls and nothing past four cells. Every picture is drawn twice, as it is " +
+            $"(layer set {TravelsSceneFog.PlainSet}) and faded by its depth along the camera's forward axis (layer " +
+            $"set {TravelsSceneFog.FadedSet}), one of the two shown. The fade is {shade.Sheet}'s own darkening by " +
+            $"distance: full brightness to {TravelsSceneShade.NearStop} units, {shade.MiddleLevel:0.###} at " +
+            $"{TravelsSceneShade.MiddleStop}, {shade.FarLevel:0.###} at {TravelsSceneShade.FarStop}, black from " +
+            $"{TravelsSceneShade.EndStop}, linear between, in steps of {TravelsSceneFadeTable.DepthStep} units");
+        if (Math.Abs(shade.WallFacePicture - 1) > PictureTolerance)
+        {
+            text += string.Create(culture,
+                $"; the wall picture is drawn at {1 / shade.WallFacePicture:0.###} times its colors to " +
+                $"{TravelsSceneShade.NearStop} units, so that it shows its own colors at " +
+                $"{TravelsSceneShade.FarStop} units of depth");
+        }
+
+        text += ". With the camera tilted a face's top is a little brighter than its bottom, and the fade moves " +
+                "when the view pitches (the depth runs along the tilted forward axis). Faded colors keep 5 bits a " +
+                "channel. Not drawn: ";
+        if (string.Equals(shade.Sheet, IceSheet, StringComparison.OrdinalIgnoreCase))
+        {
+            text += "the ice's far blue (the fade goes to black) and ";
+        }
+
+        text += "the background picture's painted floor gradient.";
+        return text + NotFadedText(fade.Unfaded, TravelsSceneCards.MaximumTextCharacters - text.Length);
+    }
+
+    /// <summary>The fog diagnostic of an attached source whose fade was refused.</summary>
+    /// <param name="refusal">The refusal's message.</param>
+    /// <returns>The text.</returns>
+    private static string RefusedFogText(string refusal)
+    {
+        return "Fog, DERIVED (" + TravelsSceneShade.Rule + "), not drawn: " + refusal;
+    }
+
+    /// <summary>
+    ///     The unfaded pictures' sentence within a room of characters: every name when they fit, else the names that
+    ///     fit and how many more (the payload's <c>fog.unfaded</c> holds every one); empty without one.
+    /// </summary>
+    /// <param name="names">The unfaded pictures.</param>
+    /// <param name="room">The characters left under Shared's 2,048.</param>
+    /// <returns>The sentence, with its leading space.</returns>
+    private static string NotFadedText(IReadOnlyList<string> names, int room)
+    {
+        if (names.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var all = NotFadedOpening + string.Join(", ", names) + ".";
+        if (all.Length <= room)
+        {
+            return all;
+        }
+
+        var listed = 0;
+        var length = NotFadedOpening.Length;
+        while (listed < names.Count)
+        {
+            var next = length + (listed > 0 ? 2 : 0) + names[listed].Length;
+            if (next + 2 + MoreText(names.Count - listed - 1).Length > room)
+            {
+                break;
+            }
+
+            length = next;
+            listed++;
+        }
+
+        var separator = string.Empty;
+        if (listed > 0)
+        {
+            separator = ", ";
+        }
+
+        return NotFadedOpening + string.Join(", ", names.Take(listed)) + separator +
+               MoreText(names.Count - listed);
+    }
+
+    /// <summary>The count of the unfaded pictures not named.</summary>
+    /// <param name="more">The count.</param>
+    /// <returns>The phrase, ending the sentence.</returns>
+    private static string MoreText(int more)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{more} more (the payload's fog.unfaded lists every one).");
+    }
+
     /// <summary>The native row's payload: the map, how its cells were made, every cut and derived number.</summary>
     /// <param name="inputs">The inputs.</param>
     /// <param name="faces">The quads.</param>
@@ -575,6 +908,11 @@ internal static class TravelsSceneDocuments
         if (inputs.Openings is { IsNone: false } openings)
         {
             payload["openings"] = TravelsSceneOpenings.PayloadNode(openings);
+        }
+
+        if (inputs.Fade is { } fade)
+        {
+            payload["fog"] = FogNode(fade);
         }
 
         return payload;

@@ -419,12 +419,24 @@ internal static class TravelsSceneCards
 
         var material = new SceneMaterial(name, Vector4.One, new SceneTextureBinding(index, SamplerIndex),
             alphaMode: mode, alphaCutoff: 0.5f, doubleSided: true, unlit: true);
+        return (image, material, Mesh(picture, index));
+    }
+
+    /// <summary>The mesh of one card picture: its quad bound to a material (D9: the faded copy's own).</summary>
+    /// <param name="picture">The picture.</param>
+    /// <param name="material">The document index of the material.</param>
+    /// <returns>The mesh, named <c>card &lt;picture&gt;</c>.</returns>
+    /// <exception cref="ArgumentNullException">The picture is null.</exception>
+    public static SceneMesh Mesh(TravelsPicture picture, int material)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        var name = "card " + picture.Name;
         var primitive = new ScenePrimitive(name, QuadVertices(picture.Width, picture.Height), QuadIndices,
-            materialIndex: index, normalMode: SceneNormalMode.Flat)
+            materialIndex: material, normalMode: SceneNormalMode.Flat)
         {
             NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat)
         };
-        return (image, material, new SceneMesh(name, [primitive]));
+        return new SceneMesh(name, [primitive]);
     }
 
     /// <summary>The node of a card: its name, its anchor, its picture's mesh and the cards' billboard.</summary>
