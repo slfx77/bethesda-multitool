@@ -247,7 +247,9 @@ these games overwrites).
   `ban_male_mid.png`, `ban_fem_mid.png`, `trollmid.png` or `ice_mid.png` by type, the bandit mid pictures for its people
   by the name the game offers, `chestmidclosed.png`; Stormhold its families' mid `.cus` pictures, `wardenmid.cus`,
   `chestmidclosed.cus`. One unit a pixel (a Dawnstar monster card is 96 units high, the wall 138), the bottom on the
-  floor, turned about +Y to the camera as Arena's flats; masked where the picture is transparent, unlit, point-sampled.
+  floor, turned about +Y to the camera as Arena's flats; masked where the picture is transparent, point-sampled, and
+  unlit but for the fog of the 3D view (`645c3f08c`: while the fog is on a card fades by depth from the eye
+  with the rest of the scene; section "Stormhold and Dawnstar: the 3D view").
   DERIVED: the size and the standing point. ⚠ Dawnstar's trolls, ice warriors and champions get cards of the pictures
   its drawing code names, though its view may not draw them (its picture loader is not settled); the diagnostic counts
   them. ⚠ Stormhold's camp people get no card (the game draws them only when straight ahead, composed of parts). An
@@ -352,15 +354,38 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   rows of that face's tile on the install's own sheet (Dawnstar 138, Stormhold 140); the eye where the faces two and
   three cells ahead would meet (Dawnstar 107.3, Stormhold 112); the horizon row, the wall's first row plus the wall
   height less the eye height (Dawnstar 38.667, Stormhold 36, of 156: the upper quarter). ASSUMED: 2 m a cell.
-- Walls: Dawnstar `wallsi.png` x 0-35 (the town `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4
-  times across a face in both games (`15f240509`; DERIVED, rule bmt.travels.wall-repeat/1, approximate). The games
-  draw no one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws
-  one 18-pixel strip a distance (four strips of `newwallsnok.png`); Dawnstar draws its 36-pixel tile one half a
-  column one and two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four
-  cells ahead. 4 is the count of columns both fill four cells ahead, not the picture the game shows there; before
-  `15f240509` Stormhold's strip repeated 8 times, the count two cells ahead, which drew tall thin bricks. Unlit,
-  point-sampled, transparent pixels kept. A person's cell (32) and the special cell (8) are floor; people block the
-  walk.
+- Walls: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead, `wallsi.png`
+  x 0-35, the town's `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 times across a face in both games
+  (`15f240509`; DERIVED, rules bmt.travels.wall-repeat/1 and bmt.travels.wall-face/1, approximate). The games draw no
+  one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws one
+  18-pixel strip a distance (four strips of `newwallsnok.png`); Dawnstar draws its 36-pixel tile one half a column one
+  and two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four cells ahead.
+  4 is the count of columns both fill four cells ahead; before `15f240509` Stormhold's strip repeated 8 times, the
+  count two cells ahead, which drew tall thin bricks. Point-sampled, transparent pixels kept, faded by depth while the
+  fog is on (below). A person's cell (32) and the special cell (8) are floor; people block the walk.
+- ⚠ **Dawnstar's wall faces draw the game's far wall** (`afedc86d9`, `TravelsSceneArt.WallFace`; DERIVED,
+  rule bmt.travels.wall-face/1; the owner's review of November 16, point 1): the picture the game draws for a front
+  face four cells ahead (piece 3), its 18 sheet columns in the rows every one of them fills, taken where more than
+  half of those columns are opaque on exactly those rows and transparent on every other row; else the install is
+  refused, the refusal naming the columns. On the retail sheets (Measured; the opt-in `TravelsSceneRetailTests` pins
+  them with their pixels' digests): `wallsi.png` x 72-89, rows 24 to 87, and the town's `wallsr.png` x 72-89, rows 25
+  to 88 (its row 24 is transparent in 17 of 18 columns and is left out), each 18 x 64 and opaque, so a texel is 2
+  units wide and 138 / 64 = 2.156 units tall (Inferred arithmetic). Why: the face two cells ahead, shrunk four cells
+  away by point sampling, shows fine light streaks where the game shows its far wall, a drawing of its own
+  (Measured: on ice it correlates 0.28 with the face two cells ahead shrunk); on captures of a trial build looked at
+  by the Mobile session (TRAVELS-3D/d9/MEASURE.md section 7), a wall four cells ahead drawn with the far strip looks
+  like the game's far wall. Nearer walls draw it too: without the fog they are its deep blue at every distance (the
+  trial build showed it), where the game's near walls are light ice; the fog brightens them by the art's own ratio
+  (below). Everything else stays the face two cells ahead's: the wall height, the eye, the horizon, the closing
+  faces, the gate's columns and the floor and ceiling tiles. A Dawnstar model's image and material 0 are the far wall
+  (opaque, so material 0 is no longer masked), its native row gains `wallFace` (the payload's `wall` stays the face
+  two cells ahead), and the Inspection panel's 3D model gains the row "Wall picture" (the cut, the piece, the four
+  repeats and the rule). ⚠ Stormhold is unchanged: its far strip draws the same four brick courses as its strip two
+  cells ahead (Measured: correlation 0.70), so its walls keep the strip two cells ahead. Applied to Stormhold's sheet
+  the rule finds the far block one column LEFT of the game's cut, x 53-70, rows 24 to 88 (the game's cut x 54-71
+  carries the side kite's column 71, opaque only in rows 32 to 56); that step left is tried for Stormhold only (on a
+  Dawnstar sheet it would mix pieces 2 and 3). The opt-in retail test cuts that block; the model does not draw it.
+  Whether Stormhold should is the owner's question; the answer changes one arm of `TravelsSceneArt.WallFacePieceOf`.
 - ⚠ Past a map edge: rock beyond (or no neighbor) is a wall. Beyond a passage the 3D view shows the next map
   (`15f240509`, `TravelsSceneNeighbors`), flush where the game's step across that edge enters it, in its own art and
   with its own cards; neither map draws a closing face there. ⚠ At a hub edge that is 8 cells nearer than the layout
@@ -388,12 +413,19 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   In `scene.terrain` and `scene.ceilings`, both drawn, each with a switch; images `bmt.travels.unprojected-tile`,
   36 x 108, diagnostic `bmt.travels.derived-floor-ceiling`. The flat colors of before
   (bmt.travels.background-beside-reference-face/1) are still measured, not drawn.
-- Camera (`15f240509`, `TravelsSceneCamera`; DERIVED, rule bmt.travels.matched-camera/1, not the game's camera): the
-  games have no camera; they draw a front face one cell wide 180, 144, 108 and 72 pixels wide one to four cells
-  ahead, linearly, which no perspective lens reproduces. The closest plain lens, 288 pixels a cell from the back edge
-  of the player's cell (288, 144, 96, 72), spans 2 atan(78 / 288), 30.3 degrees, over the game's 156 view rows; each
-  scene states it (Shared's default is 60). The start eye stands 25 units inside the start cell's back edge (the walk
-  body's 24 plus one) and looks down by atan((78 - horizon) / 288) (Stormhold 8.3 degrees, Dawnstar 7.8), so a level
+- Camera (`15f240509`, refitted in `9a78bc30a`, `TravelsSceneCamera`; DERIVED, rule
+  bmt.travels.matched-camera/2, not the game's camera; the owner's review of November 16, point 3): the games have no
+  camera; they draw a front face one cell wide 180, 144, 108 and 72 pixels wide one to four cells ahead and leave a
+  36-pixel opening at the far edge of the fourth, linearly, which no perspective lens reproduces. The focal length f
+  (`TravelsSceneCamera.FocalPixels`) is the least-squares fit of f x 144 / (144 k - 25) to those 144, 108, 72 and 36
+  pixels at k = 2 to 5 cells from the start cell's back edge, computed in code from named constants: about 267.3
+  pixels a cell, spanning 2 atan(78 / f), about 32.5 degrees, over the game's 156 view rows (rule /1: 288 pixels a
+  cell, 30.3 degrees); each scene states it (Shared's default is 60). The floor and ceiling tiles keep their own
+  288-pixel lens (the bullet above). The start eye stands 25 units inside the start cell's back edge (the walk body's
+  24 plus one). The start direction turns LEFT by atan((90 - 88) / f), about 0.43 degrees, because the game's ten
+  18-pixel columns center its faces on x = 90 of its 176 view columns (the eye does not move with the turn), and it
+  looks down by atan((78 - horizon) / f) (Dawnstar 8.371 degrees, Stormhold 8.929, Inferred from the horizons above;
+  rule /1: 7.8 and 8.3); the Inspection panel's Camera row states the lens, the turn and the tilt. So a level
   ray meets the frame on the horizon row (a tilt keystones the frame where a lens shift would not). After the start
   the camera is free: walking stays level. Each scene also states the game's view shape, 176 / 156 (`079aea7e1`,
   `TravelsSceneCamera.PreferredAspectRatio`): Explore > Maps frames the 3D picture in it by default, black bars at the
@@ -404,6 +436,76 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   `request.framingPolicy`, source-aspect or fill: render-and-capture.md). A scene of any other game
   states no shape and fills the view. The frame is the game's shape; the picture inside it is derived. Unframed, a
   wide window shows more to the sides than the game's 176 columns. Nobody has looked at the frame in the app window.
+- **The camera was fitted by overlaying the 3D view on the game's screen** (TRAVELS-3D/d9/MEASURE.md; Measured): the
+  share of the view's 27,456 pixels where exactly one of the game's screen and a walls-only 3D capture shows wall, over
+  five cells of map 2 facing north (an open corridor and a wall one to four cells ahead). Rule /1's camera: 8.29
+  percent in Dawnstar and 5.13 in Stormhold (section 3). The fitted camera, on a trial build of the Mobile session
+  with the eye where the start rule puts it: 7.36 and 4.43 (section 7, camera K1); lenses of 255 and 280 pixels a
+  cell measured 7.83 and 5.01, 7.56 and 4.41, and a tilt that centers the face two cells ahead on the game's rows 7.50
+  and 4.33. A level lens of 288 with its eye ON the back edge and its middle on column 90 measured 6.96 and 3.86
+  (section 4); the pinned Shared cannot state it (no lens shift, and the eye is the walk body's center). On the
+  committed build, measured the same way: 7.36 percent in Dawnstar and 4.43 percent in
+  Stormhold. The measure sees outlines only: not the size of the bricks inside them, the colors or the floor. No lens
+  reproduces the wall ONE cell ahead, which the game draws 180 pixels wide and this lens about 323 (267.3 x 144 /
+  119, the face 119 units from the start eye; Inferred).
+- **The fog is a fade to black by depth from the eye, built from the install's own art** (`645c3f08c`,
+  `TravelsSceneShade`, `TravelsSceneFade`; DERIVED, rule bmt.travels.distance-fade/1; the owner's review of November
+  16, point 2). ⚠ The games have no fog or light: they draw a front face in the art of the face two cells ahead one
+  and two cells ahead, a darker picture three cells ahead (piece 2), a darker one four cells ahead (piece 3) and
+  nothing past the far edge of the fourth cell; the fog stands in for that, it is not the games'. B1, B2 and B3 are
+  the mean of 0.299 R + 0.587 G + 0.114 B over the opaque pixels of pieces 1, 2 and 3 as the game cuts them on the
+  map's wall sheet, measured when the art is cut (no ratio is a constant in the source). The level is 1 to 288 units
+  of view depth, B2 / B1 at 432, B3 / B1 at 576 and 0 from 720, linear between. On retail (Measured, pinned by the
+  opt-in `TravelsWorldFadeRetailTests` from values worked outside the code): `wallsi.png` 0.8122 and 0.6299,
+  `wallsr.png` 0.9702 and 0.6855, `newwallsnok.png` 0.8071 and 0.5615. A surface's factor is the level over P, the
+  brightness of the picture it draws over B1: P is 1 for every surface but Dawnstar's far wall (ice 0.6299, brick
+  0.6854, Measured), so a picture shows its own colors at the depth where the game draws it, and Dawnstar's nearer
+  walls are its far wall brightened, about 1.59 times on ice up to 288 units (Inferred: 1 / 0.6299), each channel
+  clamped on its own. ⚠ The stops are depths from the eye, which stands 25 units inside the start cell's back edge:
+  from the start eye Dawnstar's far wall four cells ahead, at a depth of about 545, is drawn at about 1.06 times its
+  colors (Inferred). ⚠ The depth runs along the camera's tilted forward axis (planar, Shared's view depth term): a
+  far face's top is a little brighter than its bottom, and the fade moves when the view pitches.
+- How the fog is drawn: every picture of a Stormhold or Dawnstar model (walls, closing faces, gates, floor, ceiling,
+  object cards, and the same in the maps beyond the passages) is drawn twice, the plain copy (the materials and images
+  of before, unchanged) under the layer set `travels.fog.plain` and a faded copy under `travels.fog.faded`, each the
+  one set of its own exclusive group, so neither is listed under Layers; the floor, ceiling and object card switches
+  turn both copies off. The world adapter opens the scenes with `travels.fog.plain` turned off, so the fog shows in
+  Explore > Maps and in `render classic-world`. A faded picture is a palettized copy with a Shared palette light
+  program: a row table of 181 rows, one for each 4 units of depth (row 180 the eye, row 0 the depth 720 and beyond),
+  of 15-bit X555 color codes, each channel scaled, rounded half up and clamped to 255 on its own, then held in 5
+  bits. ⚠ So while the fog is on every channel keeps 5 bits (a picture's 134 shows as 132, its 249 as 255); with it
+  off every color is exact. A picture of more than 256 colors stays unshaded in the faded copy, and the Fog row and
+  the fog diagnostic name it ("not faded"). One palette light environment a source covers every wall sheet of the
+  install and the card pictures its maps name (id `bmt.travels.distance-fade/` and 16 hex digits of its content).
+  Not drawn: the ice's far colors, which move toward a deep blue (Measured), not toward black; the background
+  picture's own painted floor gradient. The model's fog diagnostic (`bmt.travels.distance-fade`) and payload (`fog`)
+  state the curve; the scene's Inspection gains a Fog row.
+- **The Fog switch** (`38de625dc`): Explore > Maps' side panel (Settings) shows "Fog" under "Game's
+  frame", on by default and shown exactly when that switch is (3D chosen; hidden in Faithful), its tooltip "A fade to
+  black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded." Off shows the
+  plain copy and hides the faded one (two layer set calls, the camera kept, nothing read again); the state lasts for
+  the app's run. The Inspection panel's Fog row gives the sheet's curve, "(derived, bmt.travels.distance-fade/1; not
+  the game's: it has no fog)", and ends "the Fog switch under Game's frame turns it off". `render classic-world
+  --no-fog` draws the plain copy (render-and-capture.md). The Faithful mode is untouched. ⚠ No fog in `scene info`,
+  `scene convert` or `classic screen export`: their sources open without a palette light environment.
+- A refused fade: when its tables exceed one palette light environment's bounds (4,096 tables or 32 MiB; the opt-in
+  retail test asserts that retail stays within them), the source draws every scene without its fog for its life, and
+  the scene always opens. The Fog row then reads "none: " and the refusal, and the model's fog diagnostic names it;
+  the model declares no fog layer set, so the Fog switch is still shown and changes nothing (Inferred from the pinned
+  presenter, never seen); `render classic-world` still records `request.distanceFade` "on" (the request), and what
+  was drawn is in the receipt's palette light block.
+- Background (`645c3f08c`, `TravelsWorldSceneBuilder.FrameClear`; DERIVED): every Stormhold and Dawnstar scene
+  states a black screen background, with the fog on or off ("black: past the fog's end the games draw nothing
+  (derived)"): black shows past the fade, through transparent wall texels and past a map's open edges with no
+  neighbor, where the viewer's own clear color showed before.
+- Not seen: nobody has looked at the far wall, the fog or the Fog switch in the app window; the Mobile session looked
+  only at captures of a trial build, which had no fog (MEASURE.md section 7). The wall and camera packages were built
+  together in the Mobile session's own build copy (at `cfa1c38e5` with the Shared pin `0a7c7b7d`; build.ps1 -Full
+  -AnalyzerProfile Development, both targets, 0 errors): the two Travels test namespaces 268 tests, 0 failed, 38
+  opt-in skipped; with `RUN_BUCKET_B=1` 266 passed and 2 failed, the far wall's three first-run digests, then pinned
+  from that run and checked against an independent hash of the same picture rectangles. The fog package was built on
+  them (at `7144e2501`, Shared `c1853e94`, the same profile, 0 errors): the two Travels namespaces 289 tests, 0
+  failed, 40 opt-in skipped; with `RUN_BUCKET_B=1` 289 of 289 passed.
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
   games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
   one. The camera walks freely (the game steps a cell and turns a quarter); rock and people block. In a dungeon's
@@ -507,6 +609,9 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   and, with cards, the markers'). The format id
   `bmt.travels.generated` and the document's identity are in the source document (`scene info` prints the format),
   not in the GLB.
+- No fog in an export: `scene info` and `scene convert` open the install without a palette light environment, so the
+  model holds the plain pictures only and no `travels.fog.*` layer set (`645c3f08c`). Dawnstar's walls draw its
+  far wall picture (`afedc86d9`, section "Stormhold and Dawnstar: the 3D view").
 - A map is read only through its install. An install whose view pictures do not read lists its maps and refuses each
   read, quoting the map's catalog detail.
 - Run by the integrator on the real games (2026-11-15), before the cards: Stormhold's map 1 and Dawnstar's map 2,
