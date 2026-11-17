@@ -21,25 +21,32 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 ///     <para>
 ///         <b>Positions.</b> The scene's world point of map cell (x, y) is the map's origin (144 OriginX, 0,
 ///         144 OriginY) plus (144 x + 72, eye, 144 y + 72), the cell's middle (design 3.9); the start eye stands 47
-///         units back from the middle along the facing, 25 inside the cell's back edge, and looks down by the art's
-///         slope (78 - horizon) / 288 (TravelsSceneCamera, TRAVELS-3D D7). On the two-arm graph
+///         units back from the middle along the facing, 25 inside the cell's back edge, looks down by the art's
+///         slope (78 - horizon) / 267.3103 and turns 0.43 degrees left (TravelsSceneCamera, TRAVELS-3D D7 and D9).
+///         On the two-arm graph
 ///         (<see cref="TravelsWorldTestData.TwoArmRows" />) map 2 lies in slot (0, -1), origin cell (0, -35), world
 ///         (0, 0, -5040); the hub in slot (0, 0), origin cell (8, 8) (the hub stands 8 cells in), world (1152, 0, 1152).
 ///     </para>
 ///     <para>
 ///         <b>Art.</b> <see cref="TravelsSceneTestPictures" />: Stormhold's wall 139 units high, the eye at
 ///         139 x 29 / 36 = 111.972; Dawnstar's town wall 133 high, the eye at 133 x 31 / 43 = 95.884. Their horizons,
-///         9 + 139 x 7 / 36 = 36.028 and 10 + 133 x 12 / 43 = 47.116, give the slopes 0.1457369 and 0.1072351.
+///         9 + 139 x 7 / 36 = 36.028 and 10 + 133 x 12 / 43 = 47.116, give the slopes 0.1570169 and 0.1155350.
 ///     </para>
 /// </remarks>
 public sealed class TravelsWorldSceneTests
 {
     private const int DungeonSize = 35;
 
-    // The start's slope below level, (78 - horizon) / 288, of the synthetic Stormhold art and of Dawnstar's town.
-    private const double StormholdSlope = 0.1457369;
+    // The start's slope below level, (78 - horizon) / 267.3103, of the synthetic Stormhold art and of Dawnstar's town.
+    private const double StormholdSlope = 0.1570169;
 
-    private const double DawnstarTownSlope = 0.1072351;
+    private const double DawnstarTownSlope = 0.1155350;
+
+    // The start's level directions (X, Z) facing north and facing south, each turned left by atan(2 / 267.3103):
+    // (-sin, -cos) and (sin, cos) with sin 0.0074817 and cos 0.9999720, literals worked by hand (TRAVELS-3D D9).
+    private static readonly Vector3 TurnedNorth = new(-0.0074817f, 0, -0.9999720f);
+
+    private static readonly Vector3 TurnedSouth = new(0.0074817f, 0, 0.9999720f);
 
     // Map 2's return passage (S2 4.2: five cells from the south edge's middle cell 17) and one side cell.
     private static readonly (int X, int Y)[] ReturnPassage =
@@ -119,8 +126,8 @@ public sealed class TravelsWorldSceneTests
     ///     Map 2 of the two-arm graph returns south to the hub: the start is its return doorway's edge cell (17, 34)
     ///     facing north, up the passage, with the return rule's text; the pose stands at world
     ///     (0 + 144 x 17 + 72, 111.972, -5040 + 144 x 34 + 72 + 47) = (2520, 111.972, -25), 25 units inside the south
-    ///     edge, looking north and down by the slope 0.1457369. Controls that must fail: the cell's middle, Z -72,
-    ///     and a level forward.
+    ///     edge, looking north turned 0.43 degrees left and down by the slope 0.1570169. Controls that must fail: the
+    ///     cell's middle, Z -72, and a level forward.
     /// </summary>
     [Fact]
     public void Start_EntersThroughTheReturnDoorway()
@@ -131,7 +138,7 @@ public sealed class TravelsWorldSceneTests
         Assert.Equal(new TravelsSceneStart(17, 34, TravelsWorldSceneBuilder.North,
             "the return doorway's cell on the south edge, facing north: where the game's step across that edge puts " +
             "a player arriving from the hub's side"), result.Start);
-        AssertPose(result.Document, 2520, 111.972, -25, -Vector3.UnitZ, StormholdSlope);
+        AssertPose(result.Document, 2520, 111.972, -25, TurnedNorth, StormholdSlope);
     }
 
     /// <summary>
@@ -152,7 +159,7 @@ public sealed class TravelsWorldSceneTests
         Assert.Equal(new TravelsSceneStart(17, 0, TravelsWorldSceneBuilder.South,
             "the onward doorway's cell on the north edge, facing south: where the game's step across that edge puts " +
             "a player arriving from beyond"), onward.Start);
-        AssertPose(onward.Document, 2520, 111.972, -5015, Vector3.UnitZ, StormholdSlope);
+        AssertPose(onward.Document, 2520, 111.972, -5015, TurnedSouth, StormholdSlope);
 
         var tie = Build(map, Grid(DungeonSize, TieCells), layout, art);
         Assert.Equal(new TravelsSceneStart(14, 17, TravelsWorldSceneBuilder.North,
@@ -168,8 +175,8 @@ public sealed class TravelsWorldSceneTests
     /// <summary>
     ///     The hub starts where a new game starts (seen in both running games on 2026-11-15): Stormhold's camp cell
     ///     (9, 10) facing north at world (1152 + 144 x 9 + 72, 111.972, 1152 + 144 x 10 + 72 + 47) = (2520, 111.972,
-    ///     2711), slope 0.1457369; Dawnstar's town center (9, 9) facing north at (2520, 95.884,
-    ///     1152 + 144 x 9 + 72 + 47) = (2520, 95.884, 2567), slope 0.1072351.
+    ///     2711), slope 0.1570169; Dawnstar's town center (9, 9) facing north at (2520, 95.884,
+    ///     1152 + 144 x 9 + 72 + 47) = (2520, 95.884, 2567), slope 0.1155350; both turned 0.43 degrees left.
     ///     Controls that must fail: the same hubs with that one cell made rock take the fallback rule instead (Stormhold
     ///     (9, 9), at distance 0 from the center; Dawnstar (9, 8), the first cell at distance 1 in y-then-x order), so a
     ///     start that ignored walkability or always took the center rule is caught.
@@ -186,14 +193,14 @@ public sealed class TravelsWorldSceneTests
         var stormhold = Build(hub, stormholdHub, layout, StormholdArt(1));
         Assert.Equal(new TravelsSceneStart(9, 10, TravelsWorldSceneBuilder.North,
             TravelsWorldSceneBuilder.StormholdHubRule), stormhold.Start);
-        AssertPose(stormhold.Document, 2520, 111.972, 2711, -Vector3.UnitZ, StormholdSlope);
+        AssertPose(stormhold.Document, 2520, 111.972, 2711, TurnedNorth, StormholdSlope);
 
         var dawnstarArt = TravelsSceneArt.Cut(TravelsSceneTestPictures.Dawnstar(), 1);
         var dawnstar = TravelsWorldSceneBuilder.Build(BethesdaGame.Dawnstar, hub, dawnstarHub, layout, dawnstarArt,
             new RecordingContent());
         Assert.Equal(new TravelsSceneStart(9, 9, TravelsWorldSceneBuilder.North,
             TravelsWorldSceneBuilder.DawnstarHubRule), dawnstar.Start);
-        AssertPose(dawnstar.Document, 2520, 95.884, 2567, -Vector3.UnitZ, DawnstarTownSlope);
+        AssertPose(dawnstar.Document, 2520, 95.884, 2567, TurnedNorth, DawnstarTownSlope);
 
         var stormholdBlocked = Build(hub, WithRock(stormholdHub, 9, 10), layout, StormholdArt(1));
         Assert.Equal(new TravelsSceneStart(9, 9, TravelsWorldSceneBuilder.North,

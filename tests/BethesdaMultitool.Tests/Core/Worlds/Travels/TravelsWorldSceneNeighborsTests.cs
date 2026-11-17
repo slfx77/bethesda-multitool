@@ -104,7 +104,8 @@ public sealed class TravelsWorldSceneNeighborsTests
     ///     the hub (<c>travels/dungeon/1/open/1/1</c>, (1152, 0, 0), (2736, 120, 2736): the hub part is given walls
     ///     120 high, its own); the document's bounds (0, 0, -10080) to (5040, 139, 2736); a joined collision of 3
     ///     parts; the start (17, 34) facing north at (2520, 111.972, -25), 25 units inside its south edge, looking
-    ///     down (the slope 0.1457369 of the synthetic art); two neighbors in the result; no model asked for. The walk:
+    ///     down (the slope 0.1570169 of the synthetic art) and turned 0.43 degrees left (forward X -sin 0.0074818
+    ///     x cos 0.1557452 = -0.0073912); two neighbors in the result; no model asked for. The walk:
     ///     from the start a move of (0, 0, 144) is taken whole (the corners at Z 95 and 143 lie in the hub's row 0,
     ///     X 2496 and 2544 in its column floor((2496 - 1152) / 144) = 9: the camp's (9, 0), open); the ceiling at
     ///     (2520, 50, 72), the hub's (9, 0), is 120 and at the start 139.
@@ -145,9 +146,9 @@ public sealed class TravelsWorldSceneNeighborsTests
         Assert.Equal(2520f, pose.Position.X);
         Assert.Equal(111.972, pose.Position.Y, 1e-3);
         Assert.Equal(-25f, pose.Position.Z);
-        Assert.Equal(0.0, pose.Forward.X, 1e-6);
+        Assert.Equal(-0.0073912, pose.Forward.X, 1e-6);
         Assert.True(pose.Forward.Z < 0, "the start looks north");
-        Assert.Equal(0.1457369, -pose.Forward.Y / MathF.Sqrt(1 - pose.Forward.Y * pose.Forward.Y), 1e-6);
+        Assert.Equal(0.1570169, -pose.Forward.Y / MathF.Sqrt(1 - pose.Forward.Y * pose.Forward.Y), 1e-6);
         Assert.Equal(2, result.Neighbors.Count);
         Assert.Empty(content.Keys);
         Assert.Equal(new Vector3(0, 0, 144),

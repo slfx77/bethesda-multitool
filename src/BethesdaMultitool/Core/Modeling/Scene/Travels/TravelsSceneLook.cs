@@ -39,7 +39,9 @@ internal sealed record TravelsSceneTile(
 ///         all four. The closest plain lens has a focal length of <see cref="FocalPixels" />, two cells times the
 ///         144-pixel face two cells ahead, with its eye at the back edge of the player's cell: 288, 144, 96 and
 ///         72 pixels. On that face one pixel is one unit, so a point d cells ahead and h units below or above the
-///         eye lies <see cref="ReferenceDepth" /> h / d rows from the horizon.
+///         eye lies <see cref="ReferenceDepth" /> h / d rows from the horizon. The floor and ceiling tiles keep
+///         this lens from the back edge; the scene's camera states its own, the same fit seen from the start eye
+///         25 units inside the back edge (<c>TravelsSceneCamera.FocalPixels</c>, about 267.3 pixels a cell).
 ///     </para>
 ///     <para>
 ///         <b>The horizon</b> of the game's view is row top + H a / (a + b) (<see cref="Horizon" />): the wall
