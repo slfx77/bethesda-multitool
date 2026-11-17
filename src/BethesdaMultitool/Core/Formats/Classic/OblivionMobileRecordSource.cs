@@ -718,6 +718,10 @@ internal static class OblivionMobileRecordSource
         var lookup = TextLookup(scripts, langs);
         Func<int, string?> startupText = id => lookup(OblivionMobileActorTemplates.StartupScript, id);
 
+        // The player's name by the new-game rule: the first SPAWN of slot 0 on l01_1.scr's level-start walk
+        // (docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations").
+        var playerName = NewGamePlayerName(scripts, lookup);
+
         foreach (var (name, size, script) in scripts)
         {
             int? inForce = null;
@@ -731,13 +735,34 @@ internal static class OblivionMobileRecordSource
             // One lookup for the Lang fields and the listing: a lang operand never shows a text its field does not.
             Func<int, string?> text = id => baseTable?.Find(id) ?? overlay?.Find(id);
             var context = new OblivionMobileListingContext(interpreter, text,
-                DescribeTables(baseTable, overlay, inForce, singleTable), templates, startup, startupText);
+                DescribeTables(baseTable, overlay, inForce, singleTable), templates, startup, startupText)
+            {
+                PlayerName = playerName
+            };
             yield return BuildScriptRecord(name, size, script, inForce, text, context);
             foreach (var record in BuildBlockRecords(name, script, context))
             {
                 yield return record;
             }
         }
+    }
+
+    /// <summary>
+    ///     The player's name: <see cref="OblivionMobileConversations.NewGamePlayerName" /> over the install's
+    ///     <c>l01_1.scr</c> (its name compared ignoring case), through that script's own text; null when the install has none.
+    /// </summary>
+    private static string? NewGamePlayerName(List<(string Name, int Size, OblivionMobileScript Script)> scripts,
+        Func<string, int, string?> lookup)
+    {
+        foreach (var (name, _, script) in scripts)
+        {
+            if (string.Equals(name, OblivionMobileConversations.NewGameScript, StringComparison.OrdinalIgnoreCase))
+            {
+                return OblivionMobileConversations.NewGamePlayerName(script, id => lookup(name, id));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The parsed <c>startup.scr</c>, or null when the install has none.</summary>

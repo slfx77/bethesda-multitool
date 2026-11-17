@@ -507,6 +507,47 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
     }
 
     /// <summary>
+    ///     The player's name comes from the new-game script: the binary-table install of
+    ///     <c>ScriptListing_ResolvesTextAsTheRecordsLangFieldsDo</c> with lang_0.dat holding 7 "Loading", 11 "Base", 12
+    ///     "Second" and 414 "Champion" (each id once), plus <c>l01_1.scr</c>: SPAWN F1 9E (lang 414) slot 0 at 7 (9 bytes),
+    ///     SAYAT slot 0 icon 4 lang 12 at 16 (5 bytes), RET at 21; and <c>l02.scr</c>: SPAWN with a zero word slot 0 at 7,
+    ///     the same SAYAT at 16, RET at 21. Both SAYAT lines name Champion, l02's too although its own SPAWN names nobody.
+    ///     Near misses: the player's name taken from each script's own slot-0 SPAWN (l02 would print the no-name words); no
+    ///     player name handed to the listing at all.
+    /// </summary>
+    [Fact]
+    public void ScriptListing_NamesThePlayerFromTheNewGameScript()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "l01_1.scr"),
+            ScriptBytes([.. OblivionMobileScriptBytes.Spawn(0xF19E, 0, 1, 0, 0), .. PlayerSayAt(12), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "l02.scr"),
+            ScriptBytes([.. OblivionMobileScriptBytes.Spawn(0, 0, 1, 0, 0), .. PlayerSayAt(12), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.dat"),
+            LangBinaryBytes((7, "Loading"), (11, "Base"), (12, "Second"), (414, "Champion")));
+        File.WriteAllBytes(Path.Combine(root, "lang_3.dat"), LangBinaryBytes((11, "Shadowed"), (42, "Overlay line")));
+
+        // The 24-bit name hashes of l01_1.scr and l02.scr were not computed by hand: they meet no other record of this
+        // install (the first run passed). Should a later change make one collide, Populate throws naming both.
+        var scripts = Populate(root).GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(r => r.EditorId!, StringComparer.Ordinal);
+
+        const string expected = "     16  SAYAT        slot=0 (player), icon=4 (backdrop 202 only), text=lang 12 \"Second\"  ; "
+                                + "speaker: Champion (the player)";
+        Assert.Contains(expected, Field<string>(scripts["l01_1"], "Listing").Split('\n'));
+        Assert.Contains(expected, Field<string>(scripts["l02"], "Listing").Split('\n'));
+    }
+
+    /// <summary>Opcode 53: SAYAT of slot 0 with icon 4 and a 0xFxxx text reference.</summary>
+    private static byte[] PlayerSayAt(ushort langId)
+    {
+        return [0x35, 0x00, 0x04, (byte)(0xF0 | (langId >> 8)), (byte)langId];
+    }
+
+    /// <summary>
     ///     The single <c>lang.dat</c> install: <c>child.scr</c>'s MSG lang 2 at 7 shows "Second", record position 2, and
     ///     <c>startup.scr</c>'s LOADLANG 3 at 7 prints its table bare with the 2007-9-10 note, since that engine drops it.
     ///     Near misses: keyed by stored id the text is not found; the overlay gloss printed on this build.
