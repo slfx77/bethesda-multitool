@@ -466,4 +466,10 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   B0B71Y03's "#61 sound 19 = DAGGER.SND entry 17, 6.89 s") and the listing), DSND (459 sounds), DMUS (131 HMI
 #   songs: tracks, note-ons, length, loop seconds, source name) and DVID (17 movies)
 #   — 29,199 records.
+#   Since `171d3d053` the record tree (Explore > Data > Records) and `stats` place the ten types by
+#   Daggerfall's own table (DaggerfallRecordCategories through ClassicRecordCategories; the grouping is OURS, FALL.EXE
+#   has none): Quests & Dialogue (Quests DQST, Books DBOK, Text DTXT), World Objects (Locations DLOC, Blocks DBLK,
+#   Meshes DMSH, Regions DREG), Graphics (Movies DVID), Audio (Sounds DSND, Music DMUS); `stats` prints them under
+#   Quests & Dialogue, World and Graphics & Audio, counts unchanged. A type the table does not name stays under Other
+#   Records. Every other classic game's types still sit under Other Records. Nobody has looked at it in the app.
 ```
