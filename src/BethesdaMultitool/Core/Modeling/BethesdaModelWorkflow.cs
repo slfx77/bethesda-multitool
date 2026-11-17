@@ -1,9 +1,12 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
@@ -34,7 +37,10 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         An archive is a Bethesda <c>.bsa</c> or <c>.ba2</c> by extension (opened by content), and since cut-1c slice 8
 ///         an XnGine BSA named <c>.bs6</c> (Battlespire's 3D.BS6) or a Redguard <c>.rob</c>, and since slice S8 of the
 ///         BoS level plan a Fallout: Brotherhood of Steel <c>.clp</c> clump, each recognized by its content probe, so a
-///         <c>.bs6</c> level file (DMKA.BS6) falls back to the single-file path (<see cref="IsArchive" />).
+///         <c>.bs6</c> level file (DMKA.BS6) falls back to the single-file path (<see cref="IsArchive" />). An
+///         Oblivion PSP pack (a <c>GR.ARC</c>, a UMD image, or a build folder when an entry is named) opens as its
+///         member models (<see cref="OblivionPspMemberSource" />, probed once per call by
+///         <see cref="TryOpenMembers" />), which bind their textures through the pack and so take no companion source.
 ///     </para>
 ///     <para>
 ///         Classic installs (cut-1c plan section 7, slice 8): the install an input sits in is detected once per input
@@ -108,6 +114,13 @@ public static class BethesdaModelWorkflow
     public const string ArchiveKinds =
         ".bsa, .ba2, an XnGine .bs6, a Redguard .rob or a Brotherhood of Steel .clp";
 
+    /// <summary>
+    ///     The Oblivion PSP inputs the workflow opens as a container of member models, for messages and help text.
+    ///     <see cref="ArchiveKinds" /> stays as it was: <c>mesh census</c> and the scene command open no member.
+    /// </summary>
+    internal const string MemberContainerKinds =
+        "an Oblivion PSP GR.ARC, its extracted build folder or its UMD image (--entry <member>/<NNNN>.clump|rws)";
+
     /// <summary>The registered Blender writer format.</summary>
     public const string BlendFormat = "blend";
 
@@ -131,8 +144,19 @@ public static class BethesdaModelWorkflow
 
     /// <summary>The refusal of <c>--entry</c> on an input that is not an archive.</summary>
     private const string EntryNeedsArchive =
-        "--entry applies to archive inputs only (" + ArchiveKinds +
+        "--entry applies to archive inputs only (" + ArchiveKinds + ", or " + MemberContainerKinds +
         "; a .bs6, .rob or .clp is recognized by its content).";
+
+    /// <summary>The refusal of an Oblivion PSP pack input without <c>--entry</c> where one model is read.</summary>
+    private const string MemberNeedsEntry =
+        "An Oblivion PSP pack input needs --entry naming <member>/<NNNN>.clump or .rws.";
+
+    /// <summary>
+    ///     The persistent-stream allowance of an Oblivion PSP member model: the persistent streams are read one at a
+    ///     time, at most 11,167,928 bytes together in the six dated builds (Measured by
+    ///     OblivionPspMemberCensusTool), and only their dictionary roots stay, at most 3,157,200 bytes (OblivionPspTextureChain).
+    /// </summary>
+    private const long MemberPersistentAllowanceBytes = 16L * 1024 * 1024;
 
     /// <summary>The evidence of a NIF (or other non-classic) item's memory estimate.</summary>
     private const string NifEstimateEvidence =
@@ -146,6 +170,17 @@ public static class BethesdaModelWorkflow
         $"entry), the {ClassicCompanionAllowanceBytes / (1024 * 1024)} MiB classic companion allowance (TEXTURE.nnn, " +
         $"palettes, WORLD.INI, BSI entries), and {WriterWorkspaceBytes / (1024 * 1024)} MiB of writer and image " +
         $"preparation workspace.");
+
+    /// <summary>The evidence of an Oblivion PSP member model's memory estimate.</summary>
+    private static readonly string MemberEstimateEvidence = string.Create(CultureInfo.InvariantCulture,
+        $"Oblivion PSP member model: the {OblivionPspMemberCatalog.MaximumEntryBytes / (1024 * 1024)} MiB member bound " +
+        $"(the reader holds the whole member and two copies of the served model, and one more member at a time " +
+        $"while it names the holders of a missing texture: together under this bound in the six dated builds, whose " +
+        $"largest member is 6,363,052 bytes), " +
+        $"{MemberPersistentAllowanceBytes / (1024 * 1024)} MiB for the persistent streams' dictionaries, twice the " +
+        $"{OblivionPspMemberModel.MaximumDecodedTextureBytes / (1024 * 1024)} MiB texture admission (decoded pixels " +
+        $"and their encoded copies), and {WriterWorkspaceBytes / (1024 * 1024)} MiB of writer and image preparation " +
+        $"workspace.");
 
     /// <summary>Creates the registry of BMT model readers.</summary>
     public static ModelSourceRegistry CreateReaders()
@@ -300,13 +335,22 @@ public static class BethesdaModelWorkflow
     ///     (<see cref="IsClassicModelName" />): a classic XnGine item declares its source length (16 MiB when unknown,
     ///     which is every Battlespire LZSS entry), the 64 MiB classic companion allowance and the writer workspace; every
     ///     other item its source length (the 256 MiB NIF bound when unknown), the 256 MiB NIF companion allowance and the
-    ///     writer workspace.
+    ///     writer workspace. An Oblivion PSP member model declares the member bound as its source, since its reader holds
+    ///     the whole member, and the persistent-stream allowance, twice its texture admission and the writer workspace
+    ///     beyond it.
     /// </summary>
     /// <param name="item">The planned input.</param>
     /// <returns>The estimate the Shared memory gate admits against.</returns>
     public static ModelMemoryEstimate EstimateMemory(ModelInputItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (item.Source.Source is OblivionPspMemberSource)
+        {
+            return new ModelMemoryEstimate(OblivionPspMemberCatalog.MaximumEntryBytes,
+                MemberPersistentAllowanceBytes + 2 * OblivionPspMemberModel.MaximumDecodedTextureBytes +
+                WriterWorkspaceBytes, MemberEstimateEvidence);
+        }
+
         if (IsClassicModelName(item.Source.Reference.Path))
         {
             return new ModelMemoryEstimate(item.Source.Entry.Length ?? ClassicUnknownSourceBytes,
@@ -448,15 +492,19 @@ public static class BethesdaModelWorkflow
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
-    /// <returns>A pixel-free inspection request.</returns>
+    /// <param name="resolveFidelity">
+    ///     True for an Oblivion PSP member model: its reader decodes rasters while it places the model and
+    ///     declares no pixel-free inspection, so the request resolves fidelity, as <c>scene info</c> does for a zone.
+    /// </param>
+    /// <returns>A pixel-free inspection request, or with <paramref name="resolveFidelity" /> a fidelity-resolving one.</returns>
     public static ModelInfoRequest CreateInspectionRequest(ModelInputItem item, string? game,
         ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
-        ClassicModelInstall? classicInstall = null)
+        ClassicModelInstall? classicInstall = null, bool resolveFidelity = false)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
             appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
-            companionResolver: resolver);
+            companionResolver: resolver, resolveFidelity: resolveFidelity);
     }
 
     /// <summary>
@@ -469,6 +517,10 @@ public static class BethesdaModelWorkflow
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
+    /// <param name="resolveFidelity">
+    ///     True for an Oblivion PSP member model (see <see cref="CreateInspectionRequest" />): the read prepares the source
+    ///     as for conversion; no writer is planned either way.
+    /// </param>
     /// <returns>An inspection request with an empty writer list.</returns>
     /// <remarks>
     ///     Success validates the normalized document's structure, not that every source byte is supported (coverage says
@@ -476,13 +528,13 @@ public static class BethesdaModelWorkflow
     /// </remarks>
     public static ModelInfoRequest CreateValidationRequest(ModelInputItem item, string? game,
         ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
-        ClassicModelInstall? classicInstall = null)
+        ClassicModelInstall? classicInstall = null, bool resolveFidelity = false)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
             writers: Array.Empty<ModelConvertOptions>(),
             appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
-            companionResolver: resolver);
+            companionResolver: resolver, resolveFidelity: resolveFidelity);
     }
 
     /// <summary>
@@ -599,8 +651,9 @@ public static class BethesdaModelWorkflow
         CancellationToken cancellationToken = default, string? skeleton = null)
     {
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath, install) =>
-                CreateInspectionRequest(item, game, resolver, platform, skeletonPath, install), cancellationToken);
+            (item, resolver, skeletonPath, install, members) =>
+                CreateInspectionRequest(item, game, resolver, platform, skeletonPath, install, members),
+            cancellationToken);
     }
 
     /// <summary>Validates one model's normalized structure without planning any writer (<c>mesh validate</c>).</summary>
@@ -619,8 +672,9 @@ public static class BethesdaModelWorkflow
         CancellationToken cancellationToken = default, string? skeleton = null)
     {
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath, install) =>
-                CreateValidationRequest(item, game, resolver, platform, skeletonPath, install), cancellationToken);
+            (item, resolver, skeletonPath, install, members) =>
+                CreateValidationRequest(item, game, resolver, platform, skeletonPath, install, members),
+            cancellationToken);
     }
 
     /// <summary>Resolves one writer's complete fidelity without writing a model (<c>mesh fidelity</c>).</summary>
@@ -643,7 +697,7 @@ public static class BethesdaModelWorkflow
     {
         var options = new ModelConvertOptions(format, scale, layers: layers);
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath, install) =>
+            (item, resolver, skeletonPath, install, _) =>
                 CreateFidelityRequest(item, options, game, resolver, platform, skeletonPath, install),
             cancellationToken);
     }
@@ -680,10 +734,12 @@ public static class BethesdaModelWorkflow
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         var install = ClassicModelInstall.Detect(input);
-        await using var companions = OpenTextureCompanions(input, dataRoots, install);
+        await using var companions = OpenCompanionsFor(opened.Source, input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
+        // A member model decodes its rasters while it is placed, which only the Conversion purpose admits.
         var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform,
-            skeletonCompanion?.Path, install, purpose);
+            skeletonCompanion?.Path, install,
+            opened.Source is OblivionPspMemberSource ? ModelReadPurpose.Conversion : purpose);
         var result = await new ModelDumpOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -909,7 +965,7 @@ public static class BethesdaModelWorkflow
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         var install = ClassicModelInstall.Detect(input);
-        await using var companions = OpenTextureCompanions(input, dataRoots, install);
+        await using var companions = OpenCompanionsFor(opened.Source, input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreatePackageRequest(opened.Item, output, new ModelConvertOptions(BlendFormat, scale, overwrite),
             game, resolver, platform, skeletonCompanion?.Path, install, sourceSnapshotOutput);
@@ -920,8 +976,11 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>Converts a model file, a directory of models, or archive entries through the Shared operation.</summary>
-    /// <param name="input">A model file, a directory, or an archive (<see cref="IsArchive" />).</param>
-    /// <param name="entry">For an archive, one entry path; null converts every recognized entry.</param>
+    /// <param name="input">
+    ///     A model file, a directory, an archive (<see cref="IsArchive" />) or an Oblivion PSP pack
+    ///     (<see cref="TryOpenMembers" />: a <c>GR.ARC</c>, a UMD image, or a build folder when an entry is given).
+    /// </param>
+    /// <param name="entry">For an archive or a pack, one entry path; null converts every recognized entry.</param>
     /// <param name="output">A destination directory, or an exact file name for a single input.</param>
     /// <param name="options">The Shared writer, scale and overwrite options.</param>
     /// <param name="game">The game whose units apply, or null.</param>
@@ -958,7 +1017,14 @@ public static class BethesdaModelWorkflow
         var full = Path.GetFullPath(input);
         IAssetSource source;
         IAsyncEnumerable<ModelInputItem> inputs;
-        if (Directory.Exists(full))
+        // The call's one pack probe (TryOpenMembers); its result is passed on, never asked again.
+        var members = TryOpenMembers(full, entry);
+        if (members is not null)
+        {
+            source = members;
+            inputs = MemberInputs(members, full, entry, cancellationToken);
+        }
+        else if (Directory.Exists(full))
         {
             if (entry is not null)
             {
@@ -978,7 +1044,7 @@ public static class BethesdaModelWorkflow
         }
         else
         {
-            var opened = await OpenSingleAsync(full, entry, cancellationToken).ConfigureAwait(false);
+            var opened = await OpenSingleCoreAsync(full, entry, cancellationToken).ConfigureAwait(false);
             source = opened.Source;
             inputs = Single(opened.Item);
         }
@@ -986,7 +1052,7 @@ public static class BethesdaModelWorkflow
         await using (source.ConfigureAwait(false))
         {
             var install = ClassicModelInstall.Detect(full);
-            await using var companions = OpenTextureCompanions(full, dataRoots, install);
+            await using var companions = OpenCompanionsFor(source, full, dataRoots, install);
             var resolver = ComposeResolver(companions, skeletonCompanion);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
@@ -1223,18 +1289,23 @@ public static class BethesdaModelWorkflow
     /// <summary>
     ///     Runs one Shared inspection of a single explicitly named model: opens it, detects its classic install and opens
     ///     its companion source, builds the request, executes it and retires the returned handles before the sources close.
+    ///     The request factory's last argument says whether the model is an Oblivion PSP member's
+    ///     (<see cref="OblivionPspMemberSource" />): its reader decodes rasters while it places the model, so inspection and
+    ///     validation resolve fidelity for it (the form <c>scene info</c> uses for zones), and it takes no companion source.
     /// </summary>
     private static async Task<ModelInfoResult> InspectAsync(string input, string? entry,
         IReadOnlyList<string>? dataRoots, ModelMemoryGate? memory, string? skeleton,
-        Func<ModelInputItem, ModelCompanionResolver?, string?, ClassicModelInstall?, ModelInfoRequest> createRequest,
+        Func<ModelInputItem, ModelCompanionResolver?, string?, ClassicModelInstall?, bool, ModelInfoRequest>
+            createRequest,
         CancellationToken cancellationToken)
     {
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         var install = ClassicModelInstall.Detect(input);
-        await using var companions = OpenTextureCompanions(input, dataRoots, install);
+        await using var companions = OpenCompanionsFor(opened.Source, input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
-        var request = createRequest(opened.Item, resolver, skeletonCompanion?.Path, install);
+        var request = createRequest(opened.Item, resolver, skeletonCompanion?.Path, install,
+            opened.Source is OblivionPspMemberSource);
         var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
@@ -1252,18 +1323,41 @@ public static class BethesdaModelWorkflow
         return skeleton is null ? inner : skeleton.Compose(inner);
     }
 
-    /// <summary>Opens one explicitly named model: a loose file in its folder, or one archive entry.</summary>
-    /// <param name="input">The model file or archive.</param>
-    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
-    /// <param name="cancellationToken">Cancels the archive enumeration.</param>
+    /// <summary>
+    ///     Opens one explicitly named model: a loose file in its folder, one archive entry, or one member model of an
+    ///     Oblivion PSP pack (a <c>GR.ARC</c>, a UMD image, or a build folder when an entry is named;
+    ///     <see cref="TryOpenMembers" />, the call's one pack probe), which needs an entry naming
+    ///     <c>&lt;member&gt;/&lt;NNNN&gt;.clump</c> or <c>.rws</c>.
+    /// </summary>
+    /// <param name="input">The model file, archive or pack.</param>
+    /// <param name="entry">The entry path; required for archives and packs, rejected for loose files.</param>
+    /// <param name="cancellationToken">Cancels the archive or pack enumeration.</param>
     /// <returns>The opened source and its one item; disposing it releases the source.</returns>
-    /// <exception cref="FileNotFoundException">The input does not exist, or the archive has no such entry.</exception>
-    /// <exception cref="ArgumentException">An entry was given for a loose file, or none for an archive.</exception>
+    /// <exception cref="FileNotFoundException">The input does not exist, or the archive or pack has no such entry.</exception>
+    /// <exception cref="ArgumentException">An entry was given for a loose file, or none for an archive or a pack.</exception>
     internal static async Task<OpenedModel> OpenSingleAsync(string input, string? entry,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         var full = Path.GetFullPath(input);
+        if (TryOpenMembers(full, entry) is { } members)
+        {
+            return await OpenMemberAsync(members, full, entry, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await OpenSingleCoreAsync(full, entry, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Opens one explicitly named model that is no pack member: a loose file in its folder, or one archive entry.</summary>
+    /// <param name="full">The model file or archive, a full path whose pack probe is done.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="cancellationToken">Cancels the archive enumeration.</param>
+    /// <returns>The opened source and its one item; disposing it releases the source.</returns>
+    /// <exception cref="FileNotFoundException">The input does not exist, or the archive has no such entry.</exception>
+    /// <exception cref="ArgumentException">An entry was given for a loose file, or none for an archive.</exception>
+    private static async Task<OpenedModel> OpenSingleCoreAsync(string full, string? entry,
+        CancellationToken cancellationToken)
+    {
         if (!File.Exists(full))
         {
             throw new FileNotFoundException("The model input must be an existing file.", full);
@@ -1316,6 +1410,166 @@ public static class BethesdaModelWorkflow
     {
         var session = AssetBrowseSession.TryOpenGameArchive(archivePath) ?? AssetBrowseSession.OpenArchive(archivePath);
         return new BethesdaBrowseSource(session);
+    }
+
+    /// <summary>
+    ///     The one probe of a workflow call for an Oblivion PSP pack: a file by its content (a <c>GR.ARC</c> by the pack's
+    ///     exact arithmetic; a disc image by mounting it once to look for <c>PSP_GAME/USRDIR/GR.ARC</c>), a directory only
+    ///     when an entry is named (a build folder holding the pack). Its result is passed on and never asked again in the
+    ///     same call; any other input is not probed and keeps its route. A path the probe cannot list or read, and an image
+    ///     or file whose probe or mount throws, answers null, so it keeps the route and the refusal it had.
+    /// </summary>
+    /// <param name="fullPath">The input's full path.</param>
+    /// <param name="entry">The <c>--entry</c> value, or null.</param>
+    /// <returns>The member source the caller owns and disposes, or null.</returns>
+    /// <remarks>
+    ///     The exceptions answered with null are the ones the probe's path throws: <see cref="IOException" /> and
+    ///     <see cref="UnauthorizedAccessException" /> (a folder listed or a file opened, a read past the end),
+    ///     <see cref="InvalidDataException" /> and <see cref="NotSupportedException" /> (an image or a pack that does not
+    ///     parse, a CHD codec not read), and, for a disc image input (<c>.iso</c>, <c>.xiso</c>, <c>.chd</c>) only,
+    ///     <see cref="ArgumentException" /> and <see cref="InvalidOperationException" /> (the guards of the CHD, disc
+    ///     image and stream readers, reached with values taken from a damaged image); on a <c>GR.ARC</c> or a build folder
+    ///     those two pass, so a defect of the pack reader is not hidden.
+    /// </remarks>
+    internal static OblivionPspMemberSource? TryOpenMembers(string fullPath, string? entry)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        if (!File.Exists(fullPath) && (entry is null || !Directory.Exists(fullPath)))
+        {
+            return null;
+        }
+
+        try
+        {
+            return OblivionPspMemberSource.TryOpen(fullPath);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+                                          NotSupportedException ||
+                                      (error is ArgumentException or InvalidOperationException &&
+                                       HasDiscImageExtension(fullPath)))
+        {
+            // No pack can be read here: the input keeps the route and the refusal it had.
+            return null;
+        }
+    }
+
+    /// <summary>Whether a path carries a disc image extension (<c>.iso</c>, <c>.xiso</c>, <c>.chd</c>), any case.</summary>
+    private static bool HasDiscImageExtension(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".chd", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The inputs of a pack: every member model, or with an entry only the model it names, enumerated with its member as
+    ///     the prefix so that only that member is read.
+    /// </summary>
+    /// <param name="members">The opened pack.</param>
+    /// <param name="fullPath">The input's full path, the container the outputs are named after.</param>
+    /// <param name="entry">The <c>--entry</c> value, or null.</param>
+    /// <param name="cancellationToken">Cancels the enumeration.</param>
+    /// <returns>The borrowed items, enumerated lazily.</returns>
+    internal static async IAsyncEnumerable<ModelInputItem> MemberInputs(OblivionPspMemberSource members,
+        string fullPath, string? entry, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        string? wanted = null;
+        string? prefix = null;
+        if (entry is not null)
+        {
+            wanted = AssetPath.Normalize(entry.Replace('\\', '/'));
+            var slash = wanted.LastIndexOf('/');
+            prefix = slash < 0 ? wanted : wanted[..slash];
+        }
+
+        var selected = ModelInputExpansion.ContainerAsync(members, fullPath,
+            wanted is null ? null : candidate => members.PathComparer.Equals(candidate.Reference.Path, wanted),
+            prefix, wanted is not null, cancellationToken);
+        await foreach (var item in selected.ConfigureAwait(false))
+        {
+            yield return item;
+        }
+    }
+
+    /// <summary>
+    ///     Opens the one member model an entry names (<see cref="OpenSingleAsync" />), enumerating its member alone; the pack
+    ///     is disposed when this fails.
+    /// </summary>
+    private static async Task<OpenedModel> OpenMemberAsync(OblivionPspMemberSource members, string fullPath,
+        string? entry, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(entry))
+            {
+                throw new ArgumentException(MemberNeedsEntry, nameof(entry));
+            }
+
+            var wanted = AssetPath.Normalize(entry.Replace('\\', '/'));
+            var slash = wanted.LastIndexOf('/');
+            var member = slash < 0 ? wanted : wanted[..slash];
+            var listed = 0;
+            string? first = null;
+            string? last = null;
+            await foreach (var candidate in members.EnumerateAsync(member, cancellationToken).ConfigureAwait(false))
+            {
+                if (members.PathComparer.Equals(candidate.Reference.Path, wanted))
+                {
+                    var item = ModelInputItem.ContainerEntry(new ModelSourceItem(members, candidate), fullPath,
+                        candidate.Reference.Path, explicitlyNamed: true);
+                    return new OpenedModel(members, item);
+                }
+
+                listed++;
+                first ??= candidate.Reference.Path;
+                last = candidate.Reference.Path;
+            }
+
+            // What the member does list, so that a wrong address can be corrected from the message.
+            string holds;
+            if (listed == 0)
+            {
+                holds = $"the pack lists no model under '{member}'";
+            }
+            else if (listed == 1)
+            {
+                holds = $"the member lists one model, {first}";
+            }
+            else
+            {
+                holds = string.Create(CultureInfo.InvariantCulture,
+                    $"the member lists {listed} models, the first {first} and the last {last}");
+            }
+
+            throw new FileNotFoundException(
+                $"The Oblivion PSP pack has no member model '{entry}' ({holds}; name <member>/<NNNN>.clump or .rws; " +
+                "scene info reads a whole zone).", fullPath);
+        }
+        catch
+        {
+            await members.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     The companion source of an opened input: none for an Oblivion PSP member model, whose textures bind through its
+    ///     pack (a Bethesda texture source would answer for it instead: the Data-root walk-up finds the first ancestor
+    ///     holding a <c>textures</c> folder, <c>Sample/</c> for every staged build), else
+    ///     <see cref="OpenTextureCompanions(string, IReadOnlyList{string}, ClassicModelInstall)" />'s.
+    /// </summary>
+    /// <param name="source">The opened input's source.</param>
+    /// <param name="input">The model file, directory, archive or pack.</param>
+    /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
+    /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <returns>The companion source the caller owns and disposes, or null.</returns>
+    internal static IModelCompanionSource? OpenCompanionsFor(IAssetSource source, string input,
+        IReadOnlyList<string>? dataRoots, ClassicModelInstall? install)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return source is OblivionPspMemberSource ? null : OpenTextureCompanions(input, dataRoots, install);
     }
 
     /// <summary>Opens the folder of a loose model file as its source.</summary>

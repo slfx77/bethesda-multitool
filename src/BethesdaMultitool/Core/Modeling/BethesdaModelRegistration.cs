@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Modeling.Starfield;
@@ -77,14 +78,17 @@ public static class BethesdaModelRegistration
     ///     (<see cref="BosPs2MeshModelReader" />, <see cref="BosXboxMeshModelReader" />): structural probes with no magic
     ///     that claim exactly the PS2 and the Xbox mesh sections of the two discs and nothing else (measured over all
     ///     42,997 clump sections; no other reader's probe claims a PS2 section, and only the Starfield probe tentatively
-    ///     claims two non-mesh Xbox sections, which its read refuses).
+    ///     claims two non-mesh Xbox sections, which its read refuses). The Oblivion PSP member model reader follows
+    ///     (<see cref="OblivionPspClumpModelReader" />): its probe claims only an entry an
+    ///     <see cref="OblivionPspMemberSource" /> serves (its media type and a CLUMP chunk header), so it recognizes no
+    ///     other reader's input.
     /// </summary>
     public static ModelSourceRegistry CreateReaders()
     {
         return new ModelSourceRegistry([
             new NifModelReader(), new StarfieldMeshModelReader(), new XnGineModelReader(), new Redguard3DcModelReader(),
             new ShadowkeyMeshModelReader(), new ShadowkeyZoneModelReader(), new BosPs2MeshModelReader(),
-            new BosXboxMeshModelReader()
+            new BosXboxMeshModelReader(), new OblivionPspClumpModelReader()
         ]);
     }
 

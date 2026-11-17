@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
@@ -24,6 +25,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Travels;
 ///     requests specify. It asserts nothing about the counts: a reader that refuses or throws on a member is counted and
 ///     printed, never thrown. Every line goes to the test output and to one text file per build in a new folder under the
 ///     system temp path, whose full name is the last line printed. Explicit, and needs <c>RUN_BUCKET_B=1</c>.
+///     Since the member model reader, M9 probes each model as the member source serves it (OblivionPspMemberSource's
+///     media type): bmt.oblivionpsp.clump claims every model and no other reader any; M9B probes the bare bytes (no
+///     media type, the pass M9 was before that reader), where no reader claims one. A served claim of the new reader is
+///     counted, not sampled; each M9S row names its pass (served or bare) after the build.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Trait("Category", TestCategories.Tool)]
@@ -516,6 +521,8 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
 
         private readonly long[] _claims;
         private long _probeThrew;
+        private readonly long[] _bareClaims;
+        private long _bareProbeThrew;
         private readonly List<string> _m9Samples = [];
         private long _m9More;
 
@@ -540,6 +547,7 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
             _persistent = OblivionPspPersistentDictionaries.Read(install, OblivionPspPersistentStreamTable.Retail, token);
             _readers = BethesdaModelRegistration.CreateReaders().Registrations;
             _claims = new long[_readers.Count + 1];
+            _bareClaims = new long[_readers.Count + 1];
         }
 
         public void Run()
@@ -925,12 +933,28 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
             }
         }
 
-        /// <summary>M9: every mesh reader's probe and the zone probe on the model's bare bytes.</summary>
+        /// <summary>
+        ///     M9 and M9B: every mesh reader's probe and the zone probe on each model twice: as the member source serves it
+        ///     (the media type <see cref="OblivionPspMemberSource.ClumpMediaType" />, M9) and as bare bytes with no media
+        ///     type (M9B, the pass M9 was before that reader).
+        /// </summary>
         private void ProbeModel(OblivionPspArchiveEntry entry, int ordinal, bool rws, ReadOnlySpan<byte> model)
         {
-            var candidate = new ModelSourceCandidate(new AssetEntry(Address(entry, ordinal, rws), model.Length),
-                model[..Math.Min(model.Length, ModelSourceCandidate.MaximumProbeBytes)]);
-            // Bound: the eight registered mesh readers and the zone probe.
+            var address = Address(entry, ordinal, rws);
+            var prefix = model[..Math.Min(model.Length, ModelSourceCandidate.MaximumProbeBytes)];
+            _probeThrew += ProbePass(new ModelSourceCandidate(
+                    new AssetEntry(address, model.Length, OblivionPspMemberSource.ClumpMediaType), prefix), _claims,
+                entry, ordinal, "served");
+            _bareProbeThrew += ProbePass(new ModelSourceCandidate(new AssetEntry(address, model.Length), prefix),
+                _bareClaims, entry, ordinal, "bare");
+        }
+
+        /// <summary>One probe pass of M9 or M9B over a candidate; returns how many probes threw.</summary>
+        private int ProbePass(ModelSourceCandidate candidate, long[] claims, OblivionPspArchiveEntry entry, int ordinal,
+            string pass)
+        {
+            var threw = 0;
+            // Bound: the nine registered mesh readers and the zone probe.
             for (var index = 0; index <= _readers.Count; index++)
             {
                 var zone = index == _readers.Count;
@@ -944,7 +968,7 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    _probeThrew++;
+                    threw++;
                     continue;
                 }
 
@@ -953,17 +977,26 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
                     continue;
                 }
 
-                _claims[index]++;
+                claims[index]++;
+                // The served pass's expected claim, the member model reader's, is counted, not sampled.
+                if (string.Equals(pass, "served", StringComparison.Ordinal) &&
+                    string.Equals(formatId, OblivionPspMemberModel.FormatId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
                 if (_m9Samples.Count < M9SampleBound)
                 {
-                    _m9Samples.Add(Row("M9S", _build, Clean(entry.Name), N(ordinal), formatId, result.Kind.ToString(),
-                        result.Confidence.ToString()));
+                    _m9Samples.Add(Row("M9S", _build, pass, Clean(entry.Name), N(ordinal), formatId,
+                        result.Kind.ToString(), result.Confidence.ToString()));
                 }
                 else
                 {
                     _m9More++;
                 }
             }
+
+            return threw;
         }
 
         /// <summary>The chain of DESIGN.md section 6 for a member, from today's types.</summary>
@@ -1520,6 +1553,15 @@ public sealed class OblivionPspMemberCensusTool(ITestOutputHelper output)
             fields.Add(Kv(OblivionPspZoneSceneFormat.FormatId, _claims[_readers.Count]));
             fields.Add(Kv("threw", _probeThrew));
             lines.Add(string.Join('|', fields));
+            List<string> bare = ["M9B", _build, Kv("models", _modelsTotal)];
+            for (var index = 0; index < _readers.Count; index++)
+            {
+                bare.Add(Kv(_readers[index].FormatId, _bareClaims[index]));
+            }
+
+            bare.Add(Kv(OblivionPspZoneSceneFormat.FormatId, _bareClaims[_readers.Count]));
+            bare.Add(Kv("threw", _bareProbeThrew));
+            lines.Add(string.Join('|', bare));
             lines.AddRange(_m9Samples);
             if (_m9More > 0)
             {

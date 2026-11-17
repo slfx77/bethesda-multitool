@@ -24,9 +24,13 @@ internal static class MeshCommand
     /// <summary>The exit code for a usage error on a <c>mesh</c> command, the shared model shells' convention.</summary>
     public const int UsageExitCode = 2;
 
-    /// <summary>The input description of the commands that read one model: a loose file, or one archive entry.</summary>
+    /// <summary>
+    ///     The input description of the commands that read one model: a loose file, one archive entry, or one member model of
+    ///     an Oblivion PSP pack.
+    /// </summary>
     internal static string SingleInputDescription =>
-        CliText.Format("Cli_MeshCommand_SingleInputDescription", BethesdaModelWorkflow.ArchiveKinds);
+        CliText.Format("Cli_MeshCommand_SingleInputDescription",
+            BethesdaModelWorkflow.ArchiveKinds + ", or " + BethesdaModelWorkflow.MemberContainerKinds);
 
     /// <summary>The usage error of a Blender option given with another writer (the GLB writer takes no options).</summary>
     internal const string BlenderOptionsNeedBlend =
@@ -120,7 +124,8 @@ internal static class MeshCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = CliText.Format("Cli_MeshCommand_CreateConvert_input_Help", BethesdaModelWorkflow.ArchiveKinds)
+            Description = CliText.Format("Cli_MeshCommand_CreateConvert_input_Help",
+                BethesdaModelWorkflow.ArchiveKinds + ", or " + BethesdaModelWorkflow.MemberContainerKinds)
         };
         var output = new Argument<string>("output_path") { Description = CliText.Get("Cli_MeshCommand_CreateConvert_output_Help") };
         var entry = CreateEntryOption(CliText.Get("Cli_MeshCommand_CreateEntryOption_Help2"));
