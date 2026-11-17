@@ -253,7 +253,16 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
                                             #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
                                             #   set off), --fill-view (since `079aea7e1`: fill the output even when the
-                                            #   scene states a view shape; travels-mobile.md). Exit 2 = unsupported.
+                                            #   scene states a view shape; travels-mobile.md), --no-fog (since
+                                            #   `38de625dc`: a Stormhold or Dawnstar scene without its fog,
+                                            #   travels-mobile.md: the hidden set travels.fog.plain is swapped for
+                                            #   travels.fog.faded; any other game is refused, exit 2, as "--no-fog
+                                            #   applies to Stormhold and Dawnstar only: Arena's 3D scene draws no fog."
+                                            #   for Arena; a --hide-layer naming the fog set the choice SHOWS,
+                                            #   travels.fog.faded without --no-fog or travels.fog.plain with it, is
+                                            #   refused, exit 1, and one naming the set it hides is admitted and
+                                            #   changes nothing; --list --no-fog is not refused). Exit 2 =
+                                            #   unsupported.
                                             #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
                                             #   as the presenter does, restoring each model's palette light streams
                                             #   after the source lowering (WorldScenePaletteLightStreams.Restore) and
@@ -264,7 +273,10 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   ScenePaletteLightRouteFactory.Create over the pane's one
                                             #   ClassicPaletteLightRegistry (a factory set only for lit sources would
                                             #   depend on the order sources open: the presenter is built once). Arena,
-                                            #   Battlespire, Redguard and Shadowkey draw programs (their lines above).
+                                            #   Battlespire, Redguard and Shadowkey draw programs (their lines above),
+                                            #   and since `645c3f08c` Stormhold and Dawnstar (their fog,
+                                            #   travels-mobile.md): their adapter hides travels.fog.plain, which the
+                                            #   receipt's composition.hiddenLayerSets records.
                                             #   Qualified by scoped tests, eight native capture cases and one inspected
                                             #   Azra still; full game parity, exports, GUI acceptance and paired
                                             #   native-memory acceptance are open.
@@ -323,8 +335,9 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   is accepted (gate entries redguard-start, arena-start, battlespire-l1
                                             #   and shadowkey-azra);
                                             #   ⚑ Effective framing (`906fe97da`, the foundation's commit; read in its
-                                            #   code): capture receipts are bmt-classic-world-native-capture-v3 since
-                                            #   then. The receipt's request records framingPolicy, "source-aspect" when
+                                            #   code): capture receipts were bmt-classic-world-native-capture-v3 from
+                                            #   then until v4 (below). The receipt's request records framingPolicy,
+                                            #   "source-aspect" when
                                             #   the scene states a preferred aspect and the picture is contained in it,
                                             #   "fill" when the picture fills the output (--fill-view, or a scene that
                                             #   states none); preferredAspectRatio (the scene's, null for fill); and
@@ -333,7 +346,8 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   every receipt needs a finite positive aspectRatio
                                             #   (ClassicCaptureReceipt.ReadFraming). The three are request facts, so two
                                             #   captures that differ in framing refuse in category request ("The capture
-                                            #   requests differ (size, framing, alpha, clip policy or explicit pose).")
+                                            #   requests differ (size, framing, fog, alpha, clip policy or explicit
+                                            #   pose).", the words since `38de625dc`)
                                             #   and the verdict is Refused whatever their pixels score. Older receipts:
                                             #   a v1 or v2 receipt without preferredAspectRatio reads as fill (its
                                             #   captures filled the output); a v2 receipt with a positive
@@ -352,6 +366,28 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   build claim"); "No historical baseline is reaccepted and no
                                             #   original-game pixel fidelity is claimed." Nothing of it was run by the
                                             #   Bethesda session.
+                                            #   ⚑ Distance fade (`38de625dc`, the Stormhold and Dawnstar
+                                            #   fog, travels-mobile.md): capture receipts are
+                                            #   bmt-classic-world-native-capture-v4. request.distanceFade is "on" (a
+                                            #   Stormhold or Dawnstar scene with its fog), "off" (--no-fog) or "none"
+                                            #   (every other game). It is a request fact as the framing is, so two
+                                            #   captures that differ in it refuse in category request. A v1, v2 or v3
+                                            #   receipt records no such member and reads as "none": no scene drew a
+                                            #   fade before v4. A v4 receipt without it or with another value is
+                                            #   malformed, and so is an older receipt that records it ("is recorded
+                                            #   only by bmt-classic-world-native-capture-v4 receipts"); a v4 receipt
+                                            #   needs the framing members as a v3 does. A fade the source refused still
+                                            #   records "on" (it records the request); what was drawn is in the
+                                            #   paletteLight block. Replay: the gate reads v4 receipts, passes --no-fog
+                                            #   for an "off" receipt (Get-ReceiptNoFog, which refuses a v4 receipt
+                                            #   without on, off or none and an older one that records the member),
+                                            #   replays such a receipt's own travels.fog.faded with --hide-layer beside
+                                            #   it (the capture admits it), a baseline entry list may set "NoFog" (a
+                                            #   boolean, false when absent; another type throws), and each request of
+                                            #   gate.json records noFog, added within the gate's report schema v3.
+                                            #   ⚠ No accepted Travels capture exists: stormhold-camp and dawnstar-map2
+                                            #   are gate entry names, not accepted baselines (the foundation's answer
+                                            #   of November 16), so D9 invalidated none.
                                             #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
                                             #   ⚠ The control: the accepted image against its own horizontal MIRROR must
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
@@ -366,8 +402,9 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   gets no CPU while the E-cores are busy): not counted against the timeout,
                                             #   and past -StarvedLimitMinutes (120) the entry is capture-starved, never
                                             #   failed as hung. Receipt bmt-classic-capture-gate-v3 (v3: each candidate's
-                                            #   palette light summary; accepted sets may hold v1, v2 or v3 capture
-                                            #   receipts).
+                                            #   palette light summary; accepted sets may hold v1, v2, v3 or, since
+                                            #   `38de625dc`, v4 capture receipts; each request records
+                                            #   noFog since then, within v3).
                                             #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
                                             #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
 ```
