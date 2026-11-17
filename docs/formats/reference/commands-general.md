@@ -120,6 +120,32 @@ file and exact-root checks take no token. Measured by the integrator on the Stea
 START from `list -t AINF -f START -l 1` and `show START` AINF 0x01C6D725, the output identical but for the heading;
 exit 0, empty stderr.
 
+Since `7abd1b072` `stats`, `list` and `show` also take a game's program (FalloutNV.exe, default.xex,
+Morrowind.xbe, EBOOT.BIN, FALL.EXE, A.EXE ...) or its install folder. The program is recognized by its first bytes (MZ,
+XBEH, XEX2, SCE\0, \x7FELF, the Symbian UID 79 00 00 10), never by its name; the game is then confirmed by its master
+(the plugin header) or its classic install markers. The table of program and data paths is `GameLayouts`
+(Core/Games/Sources): 55 rows (25 plugin games, 30 classic), each naming the build or install it was read from; Fallout
+76's and Starfield's rows are inferred (neither game is installed). A folder is looked at only at itself, its Data and
+the table's declared paths (`Data Files`, `DF\DAGGER`, `PS3_GAME\USRDIR\DATA`,
+`OblivionRemastered\Content\Dev\ObvData\Data`, the classic wrappers); nothing below is searched. For a game's program,
+or a plugin game's install folder, the first output line names what was found
+("Fallout: New Vegas (PC), install at <folder>"); a classic install folder or wrapper is read with no such line. The
+platform is named only when the game's program sits beside its data. A program its data does not confirm is an error,
+exit 1: "Error: No game data was found beside notes.exe." for a program the table does not know (measured on the
+Bethesda session's build 17 with notes.exe, FalloutTacticsLauncher.exe, Rgfx.exe and F3.exe), and the same sentence with
+what was looked for, "(looked for Data\FalloutNV.esm)", for one it knows (the package's resource text, not run).
+Measured there too: FalloutNV.exe, default.xex, the Morrowind Xbox build folder and FALL.EXE each print the found line
+first ("Fallout: New Vegas (PC), install at <folder>") and exit 0, and FALL.EXE lists 29,199 records
+(TestOutput/evidence-20261116/17-open-resolver-cli/check-after.txt; the opt-in resolver class passed 49 of 49). A folder
+holding one game's master and its DLCs loads that master (the refusal of a folder with plugins above no longer applies
+to it); plugins without a master, and two games' masters, stay an error. Explore uses the same resolver: a game's
+program opens as its game (the data folder with the game's master selected, or the classic install); a program its data
+does not confirm opens nothing new, its archive open failing as before ("Invalid BSA magic ..."), and Explore does not
+show the resolution's sentence. A disc image of a plugin game opens as an archive (its readers need an installed
+folder); a classic game's image its readers refuse is an archive with no record source; an Explore opening mounts a disc
+image four times, one more than before (read from the code; the time on a large image is not measured). Nobody has
+looked at it in the app.
+
 ## Notes that followed `dmp to-esm` in the command list
 
 ```text
