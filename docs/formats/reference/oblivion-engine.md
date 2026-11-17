@@ -104,13 +104,41 @@ another reference file (the table in CLAUDE.md lists them).
   animated (a candle opened after it shows no stale flame); the Assets preview, frame parity with the game, particles
   and animated export are open, and the owner's review is pending.
 - **Oblivion shields hang from their Prn parent** (2026-10-27, `80ec4f228`; Oblivion.exe, the addresses in
-  NpcWeaponAttachmentResolver): an item with BMDT bit 13 (the shield slot) is a rigid model attached to the node its
-  ONE model root's `Prn` NiStringExtraData names (inline SizedString names; the extra data is found by exact name
-  before its type is checked, 006FF9C0/00479176), the node name compared CASE-SENSITIVELY (NiNode lookup 0070AC00 ->
-  007073F0). 00479288 calls NiNode slot +84 (0070AF00), whose setter 007074B0 changes only the parent pointer, so
-  the model keeps its own local transform (no root rotation cancelled or applied twice). A missing, duplicated or
-  non-string Prn, more than one root or a parent absent from the actor's pose OMITS the shield with a warning:
-  ⛔ never the left-wrist rule BMT used before (Fallout 3's). Actor tiles redraw (ActorThumbnailRecipe revision 13).
+  NpcWeaponAttachmentResolver): an item with BMDT bit 13 (the shield slot) is a rigid model attached to the node its ONE
+  model root's `Prn` NiStringExtraData names (inline SizedString names; the extra data is found by exact name before its
+  type is checked, 006FF9C0/00479176), the node name compared CASE-SENSITIVELY (NiNode lookup 0070AC00 -> 007073F0).
+  00479288 calls NiNode slot +84 (0070AF00), whose setter 007074B0 changes only the parent pointer (it first detaches
+  the child from its old parent, 007074CA: that is what pulls Scb out of a weapon model), so the model keeps its own
+  local transform (no root rotation cancelled or applied twice). A missing, duplicated or non-string Prn, more than one
+  root or a parent absent from the actor's pose OMITS the shield with a warning: ⛔ never the left-wrist rule BMT used
+  before (Fallout 3's). Actor tiles redraw (ActorThumbnailRecipe revision 13).
+- **Oblivion actors stand with the weapon sheathed** (2026-11-17, `66046e482`; Oblivion.exe 1.2.0416,
+  read and checked by a second reader): every process starts with the weapon not drawn (0064B521..0064B527), and a
+  standing actor plays the plain Idle (`_male\idle.kf`): 005E5690 adds a weapon prefix only while the weapon is drawn or
+  wanted drawn. The weapon setter resets the model root first, rotation identity and translation zero (00B3F9A8), scale
+  kept (004799AA..004799D2), then the weapon slot goes through the shield's attach routine 00479140 (from 00479A07): the
+  root's `Prn` names the node (SideWeapon for one-hand blades and blunts, BackWeapon for two-handers, staves and bows in
+  the shipped meshes; case-sensitive), and the object named `Scb` (exact case) is taken out of the model and hung as the
+  node's second child with its own local transform (0047928A..004792AB). For a high or middle-high process 00656270 then
+  turns a sheathed staff half a turn about X (00A449C0) and a sheathed bow 0.116465814 rad about X with translation (0,
+  26.726, 0) (00A72D4C, 00A72D48); BMT applies both (an actor loaded near the player); a low-process actor keeps the
+  identity. That routine turns child 0 of the TYPE's sheath node (006508D0: types 0 and 2 SideWeapon, 1, 3, 4, 5
+  BackWeapon); BMT applies the turns only when the model hangs on that node (INFERRED; no shipped staff or bow hangs
+  elsewhere). No Prn, a non-string Prn or a Prn parent the skeleton lacks: a warning and the WHOLE model, scabbard
+  included, on "Weapon" ("Torch" for a bow), else the actor root (00479A21..00479AB3); for a near actor 00656270 with
+  the drawn flag false then moves child 0 of the hand node to the sheath node, so BMT places that whole model on the
+  type's sheath node, reset and turned there ("Weapon" or "Torch" only when the skeleton lacks the sheath node, then the
+  actor root): INFERRED by composing two read statements, not read as a branch of its own. A skinned weapon model is
+  never attached (004799E4). ⛔ Never pose the body with onehandidle.kf or hang the weapon on "Weapon" for a standing
+  actor (BMT did both until `66046e482`). Read, not built: drawn, only child 0 of the sheath node (the
+  blade) moves to "Weapon" (a bow to "Torch"), the scabbard stays; the drawn idle follows the WEAP type with the
+  fallbacks TwoHand or Bow to OneHand, Staff to TwoHand then OneHand. The tile revision 17 to 18 is global: every game's
+  native actor tile redraws once, and `generate-actor-thumbnails` needs --force. Measured (2026-11-17, weapon census
+  over Oblivion - Meshes.bsa 113 files, DLCShiveringIsles - Meshes.bsa 43, Knights.bsa 2): 158 weapon NIFs; Prn
+  SideWeapon 84, BackWeapon 55, Quiver 18, no Prn 1 (forkofhorripilation.nif); a node named Scb in 44, all SideWeapon
+  models; skinned 0 of 158; every shipped root and Scb node at the identity (second reader). Only the PC program was
+  read: the route is chosen by the game value, so an Xbox 360 Oblivion actor takes it, the Xbox 360 program assumed the
+  same and not read. Creatures are unchanged and out of scope (the read: a creature without a sheath node stands drawn).
 - **Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation** (2026-10-28, `7cb7139cc`;
   docs/formats/oblivion-sky-hdr-20261028.md; Oblivion.exe 1.2.0416 read and emulated, independent verifier;
   shaderpackage013 disassembled): Clouds.nif root child 0 (CloudDome:0, 289 vertices) is DNAM + NAM0 type 9 + DATA byte

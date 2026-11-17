@@ -96,10 +96,10 @@ file before touching its subject, and do not re-derive what it records.
   below it.
 - `docs/formats/reference/oblivion-engine.md`: Oblivion grass (CreateGrass); Oblivion fire cards: lighting mode 0,
   legacy stencils, billboard frames; Oblivion flames: FlameNode attachment and the flipbook; Oblivion shields hang from
-  their Prn parent; Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation; Oblivion screen
-  effects: None, Bloom and HDR. Do not get wrong: Shields hang from their Prn node (case-sensitive), never Fallout 3's
-  left-wrist rule. CloudDome:0 is DNAM, not CNAM. HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of
-  density 30 or less never grows.
+  their Prn parent; Oblivion actors stand with the weapon sheathed; Oblivion sky: cloud layers, color windows, stars,
+  moons and HDR eye adaptation; Oblivion screen effects: None, Bloom and HDR. Do not get wrong: Shields and weapons hang
+  from their Prn node (case-sensitive), never Fallout 3's left-wrist rule or the hand. CloudDome:0 is DNAM, not CNAM.
+  HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of density 30 or less never grows.
 - `docs/formats/reference/skyrim-original.md`: Original Skyrim speech; Original Skyrim actors; Original Skyrim actor
   pose. Do not get wrong: An actor has ONE NIF profile, its skeleton's (BS 83, or Special Edition's BS 100): a mixed
   actor is refused. FULL is an lstring only under TES4 flag 0x80. HKX binds bones by name; never apply the HKX
