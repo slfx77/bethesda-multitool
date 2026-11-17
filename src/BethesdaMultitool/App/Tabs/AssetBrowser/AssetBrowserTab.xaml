@@ -314,6 +314,7 @@
                 </browsing:ThumbnailGallery>
                 <TextBlock
                   x:Name="AssetGalleryStatusText"
+                  AutomationProperties.AutomationId="Assets.Images.Status"
                   Grid.Row="2"
                   Margin="0,4,0,0"
                   Style="{StaticResource TabSubtitleStyle}"

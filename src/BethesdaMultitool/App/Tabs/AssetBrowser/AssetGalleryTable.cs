@@ -187,11 +187,12 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         UpdateIndicators();
     }
 
-    /// <summary>Orders gallery tiles by the sort in effect; no sort keeps the given order.</summary>
-    /// <param name="tiles">The visible tiles in source order.</param>
+    /// <summary>Orders listed nodes by the sort in effect; no sort keeps the given order.</summary>
+    /// <param name="nodes">The visible nodes in listing order.</param>
+    /// <param name="values">A node's row values: its made tile's, else what a new tile reports.</param>
     /// <returns>A new array in display order.</returns>
-    internal AssetGalleryItem[] Order(IReadOnlyList<AssetGalleryItem> tiles) =>
-        Sort.Order(tiles, static tile => tile.RowValues);
+    internal AssetNode[] Order(IReadOnlyList<AssetNode> nodes, Func<AssetNode, AssetGalleryRowValues> values) =>
+        Sort.Order(nodes, values);
 
     /// <summary>
     ///     Restores the persisted sort off the UI thread. A header activation made while reading wins and is written

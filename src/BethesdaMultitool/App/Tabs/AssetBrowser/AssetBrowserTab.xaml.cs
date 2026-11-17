@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Runtime.ExceptionServices;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.AssetBrowse;
@@ -32,7 +31,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 {
     private readonly NativeMediaSession _audioSession;
 
-    private readonly ObservableCollection<AssetGalleryItem> _gallery = [];
+    private readonly LazyTileCollection<AssetGalleryItem> _gallery;
     private readonly LatestOnlyJob _levelLoad = new();
     private Task _levelPreviewWork = Task.CompletedTask;
     private readonly LatestOnlyJob _meshLoad = new();
@@ -59,6 +58,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
     public AssetBrowserTab()
     {
+        // The gallery's items source makes a tile when the item view first reads its row (AssetBrowserTab.Gallery.cs).
+        _gallery = new LazyTileCollection<AssetGalleryItem>(GalleryTile, MadeGalleryTile, static tile => tile.Node);
         InitializeComponent();
         _assetExports = AssetExportWorkflow.Create(() => _exportCancellation?.Cancel(), ReportAssetExportFailure);
         _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
