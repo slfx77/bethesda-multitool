@@ -257,31 +257,7 @@ internal static class TravelsViewObjectPass
         var canvas = walls.Rgba.ToArray();
         foreach (var draw in plan.Draws)
         {
-            foreach (var part in draw.Parts)
-            {
-                var picture = pictures[part.Picture];
-                var width = picture.Width / part.FrameCount;
-                if (width <= 0)
-                {
-                    // A clip zero columns wide shows nothing.
-                    continue;
-                }
-
-                var destination = part.X;
-                if (part.OffsetByWidth)
-                {
-                    destination += picture.Width;
-                }
-
-                var start = part.Frame * width;
-                if (part.Mirrored)
-                {
-                    start += width - 1;
-                }
-
-                TravelsPictureCopy.CopyColumns(canvas, TravelsViewTable.Width, TravelsViewTable.Height, picture,
-                    destination, width, part.Y, start, part.Mirrored);
-            }
+            TravelsFigures.DrawParts(canvas, TravelsViewTable.Width, TravelsViewTable.Height, draw.Parts, pictures);
         }
 
         return new TravelsViewObjectFrame(walls, plan, canvas);

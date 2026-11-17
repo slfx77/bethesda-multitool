@@ -50,6 +50,9 @@ public sealed class OblivionMobileActorRetailTests
     /// <summary>The record fields that name the four facings' and the shadow's first frames.</summary>
     private static readonly string[] SpriteFields = ["Facing1", "Facing2", "Facing3", "Facing4", "Shadow"];
 
+    /// <summary>The frame keys of an Oblivion mobile picture set, in facing order.</summary>
+    private static readonly string[] FacingKeys = ["facing1", "facing2", "facing3", "facing4"];
+
     public static TheoryData<string, int, int> Builds()
     {
         // (build, templates, templates with an atlas the build ships)
@@ -140,9 +143,14 @@ public sealed class OblivionMobileActorRetailTests
                 continue;
             }
 
-            var pictures = OblivionMobileActorListBuilder.DrawFromInstall(jar, picture.Atlas);
+            var pictures = OblivionMobileActorListBuilder.DrawFromInstall(jar, picture.Key);
             Assert.All(pictures.Facings, facing => Assert.True(facing.Rgba is not null, pictures.Caption));
             Assert.StartsWith("Standing, facings 1 to 4", pictures.Caption, StringComparison.Ordinal);
+            var set = OblivionMobileActorListBuilder.DrawSet(jar, picture.Key);
+            Assert.Equal("drawn", set.Status);
+            Assert.Equal(FacingKeys, set.Frames.Select(static frame => frame.Key));
+            Assert.Equal(OblivionMobileActorPicture.TopOffsets(pictures.Facings),
+                set.Frames.Select(static frame => frame.TopOffset));
             drawn++;
         }
 
@@ -152,6 +160,8 @@ public sealed class OblivionMobileActorRetailTests
             var missing = OblivionMobileActorListBuilder.DrawFromInstall(jar, "/oh_npc.cml");
             Assert.All(missing.Facings, static facing => Assert.Null(facing.Rgba));
             Assert.Equal(OblivionMobileActorListBuilder.MissingAtlasCaption("/oh_npc.cml"), missing.Caption);
+            Assert.Equal("not drawn: " + OblivionMobileActorListBuilder.MissingAtlasCaption("/oh_npc.cml"),
+                OblivionMobileActorListBuilder.DrawSet(jar, "/oh_npc.cml").Status);
         }
     }
 
