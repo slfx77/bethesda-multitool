@@ -458,7 +458,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
             if (ExploreSourceNotice.OpensNothing(plan))
             {
-                // Its archive plan could only fail as a BSA ("Invalid BSA magic"): nothing is replaced.
+                // Its archive plan could only fail ("does not open as any archive ..."): nothing is replaced.
                 ShowResolutionStatus(plan.Resolution);
                 return;
             }

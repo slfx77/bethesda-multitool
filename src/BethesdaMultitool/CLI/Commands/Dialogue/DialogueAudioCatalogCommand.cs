@@ -50,9 +50,11 @@ internal static class DialogueAudioCatalogCommand
                             info.Responses.Select(response => new AudioCatalogResponse(response.ResponseNumber, response.Text)).ToArray()));
                     }
                 }
+                var plan = ExploreSourcePlanner.Create(result.GetValue(source)!, token);
+                if (CliHelpers.ReportUnplacedProgram(plan)) { return 1; }
                 BethesdaBrowseSource? assets = null;
                 return await AssetExportWorkflow.RunAsync(() =>
-                    assets = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!, token)),
+                    assets = BethesdaBrowseSource.Open(plan),
                     async captureFailure =>
                     {
                         var rows = DialogueAudioCatalog.Build(assets!.Session.FileSystem.EnumerateFiles("sound/voice/"),

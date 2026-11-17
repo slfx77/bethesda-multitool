@@ -26,11 +26,21 @@ internal static class AssetsCommand
         var json = new Option<bool>("--json") { Description = CliText.Get("Cli_AssetsCommand_CreateList_json_Help") };
         command.Arguments.Add(source);
         command.Options.Add(json);
-        command.SetAction((result, token) =>
+        command.SetAction(async (result, token) =>
         {
             try
             {
-                using var session = Open(result.GetValue(source)!);
+                // A canceled listing ends in the OperationCanceledException catch below (130), from the planner as
+                // from the enumeration.
+                var plan = ExploreSourcePlanner.Create(result.GetValue(source)!, token);
+                if (CliHelpers.ReportUnplacedProgram(plan))
+                {
+                    return 1;
+                }
+
+                // The action owns the source; disposing it disposes its session once.
+                await using var browse = BethesdaBrowseSource.Open(plan);
+                var session = browse.Session;
                 if (result.GetValue(json))
                 {
                     using var output = Console.OpenStandardOutput();
@@ -55,13 +65,13 @@ internal static class AssetsCommand
                         Console.WriteLine(entry.Path.Replace('\\', '/'));
                     }
                 }
-                return Task.FromResult(0);
+                return 0;
             }
-            catch (OperationCanceledException) { return Task.FromResult(130); }
+            catch (OperationCanceledException) { return 130; }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
                 Console.Error.WriteLine(exception.Message);
-                return Task.FromResult(1);
+                return 1;
             }
         });
         return command;
@@ -89,9 +99,17 @@ internal static class AssetsCommand
         {
             try
             {
+                // The token keeps a canceled request at 130 before any planning, as RunAsync's own check did when
+                // the planner ran inside the source factory.
+                var plan = ExploreSourcePlanner.Create(result.GetValue(source)!, token);
+                if (CliHelpers.ReportUnplacedProgram(plan))
+                {
+                    return 1;
+                }
+
                 BethesdaBrowseSource? ownedSource = null;
                 return await AssetExportWorkflow.RunAsync(() =>
-                    ownedSource = BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(result.GetValue(source)!)),
+                    ownedSource = BethesdaBrowseSource.Open(plan),
                     async captureFailure =>
                     {
                         var session = ownedSource!.Session;
@@ -130,12 +148,5 @@ internal static class AssetsCommand
         });
         AssetExportCommandRetirement.Retain(command);
         return command;
-    }
-
-    /// <summary>Uses Explore's source planning and ownership rules for a CLI request.</summary>
-    private static AssetBrowseSession Open(string source)
-    {
-        // The adapter's only owned resource is the session, which the CLI disposes.
-        return BethesdaBrowseSource.Open(ExploreSourcePlanner.Create(source)).Session;
     }
 }

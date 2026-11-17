@@ -24,8 +24,9 @@ namespace BethesdaMultitool.Tests.CLI;
 ///     <c>help.lmp</c> is a Dawnstar lump of <c>12.h</c> = <c>TWELVE!!</c>, <c>2.h</c> = <c>TWO</c>,
 ///     <c>droppeditemsin.dat</c> = <c>DROPPED</c>, <c>itemsin.dat</c> = <c>ITEMS</c>, in that order: a directory of
 ///     (4 + 8) + (3 + 8) + (18 + 8) + (11 + 8) = 68 bytes, payloads at 68, 76, 79 and 86, 91 bytes in all.
-///     <c>notes.txt</c> is 16 bytes no probe claims (<c>[zz]notanarchive</c>), so it reaches the BSA fallback, whose
-///     message names the four bytes it read as the magic.
+///     <c>notes.txt</c> is 16 bytes no probe claims (<c>[zz]notanarchive</c>): through the archive probe chain it gets
+///     the chain's last word, which names the file; the three BSA-only commands read it with the BSA reader itself,
+///     whose message names the four bytes it read as the magic.
 /// </remarks>
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class ArchiveCommandFailureTests : IDisposable
@@ -138,19 +139,22 @@ public sealed class ArchiveCommandFailureTests : IDisposable
     }
 
     /// <summary>
-    ///     A file no probe claims prints the parser's message escaped (its square brackets are text, not markup) and exits
-    ///     1. Near miss: an unescaped print, which reads <c>[zz]</c> as a style; calling every unreadable file empty.
+    ///     A file no probe claims prints the chain's last word, which names the file, escaped (the square brackets of
+    ///     its name are text, not markup), and exits 1. The BSA reader's "Invalid BSA magic" is gone from this path
+    ///     (OPEN-WORDS). Near miss: an unescaped print, which reads <c>[zz]</c> as a style; calling every unreadable
+    ///     file empty; the BSA fallback's message, as before.
     /// </summary>
     [Fact]
-    public async Task ANonArchive_PrintsTheParsersMessageEscaped_AndExitsOne()
+    public async Task ANonArchive_PrintsTheChainsSentenceEscaped_AndExitsOne()
     {
-        var notes = Write("notes.txt", "[zz]notanarchive"u8.ToArray());
+        var notes = Write("notes [zz].txt", "[zz]notanarchive"u8.ToArray());
 
         var (exitCode, text) = await RunAsync("list", notes);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains("Error: Invalid BSA magic", text, StringComparison.Ordinal);
-        Assert.Contains("got '[zz]'", text, StringComparison.Ordinal);
+        Assert.Contains("Error: 'notes [zz].txt' does not open as any archive or disc image this app reads.", text,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Invalid BSA magic", text, StringComparison.Ordinal);
         Assert.DoesNotContain("is empty", text, StringComparison.Ordinal);
     }
 

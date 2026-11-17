@@ -76,7 +76,8 @@ public sealed class FatImageBackendTests : IDisposable
 
     /// <summary>
     ///     The probe chain reaches the floppy step: <c>archive list</c>, <c>find</c> and Explore all open through
-    ///     ArchiveReader. Near miss: a .ima falling through to the BSA fallback ("Invalid BSA magic").
+    ///     ArchiveReader. Near miss: a .ima falling through to the chain's last word ("does not open as any archive or
+    ///     disc image this app reads").
     /// </summary>
     [Fact]
     public void ArchiveReader_OpensAFloppyThroughTheProbeChain()
@@ -131,9 +132,10 @@ public sealed class FatImageBackendTests : IDisposable
 
     /// <summary>
     ///     A .ima of a floppy's length that is no FAT12 volume (its boot signature broken) is "not a floppy": the step
-    ///     returns null without throwing, and the chain goes on to the next step (here the BSA fallback, whose error
-    ///     names the BSA magic). Near miss: the reader's InvalidDataException escaping the floppy step (its message
-    ///     would name FAT12). A catch wider than InvalidDataException is LockedImage_ReportsTheIoError's.
+    ///     returns null without throwing, and the chain goes on to the next step (here its last word, which names the
+    ///     file in one sentence; the BSA fallback's "Invalid BSA magic" is gone from this path). Near misses: the
+    ///     reader's InvalidDataException escaping the floppy step (its message would name FAT12); the old fallback's
+    ///     message. A catch wider than InvalidDataException is LockedImage_ReportsTheIoError's.
     /// </summary>
     [Fact]
     public void NotFat12_FallsToTheNextProbeStep()
@@ -150,7 +152,7 @@ public sealed class FatImageBackendTests : IDisposable
         {
             using var handle = ArchiveReader.Open(path);
         });
-        Assert.Contains("Invalid BSA magic", error.Message, StringComparison.Ordinal);
+        Assert.Equal("'broken.ima' does not open as any archive or disc image this app reads.", error.Message);
     }
 
     /// <summary>
@@ -158,7 +160,8 @@ public sealed class FatImageBackendTests : IDisposable
     ///     another program (the test's own FileShare.None handle), the gate still passes (it reads only the length,
     ///     FloppyImage.IsCandidate: FileInfo.Exists and Length) and the reader's File.OpenRead fails with the sharing
     ///     violation, which the floppy step lets through. Near miss: a catch of IOException or a bare catch in
-    ///     FloppyImage.TryOpen, which would return null and let the BSA fallback report something else. Windows only.
+    ///     FloppyImage.TryOpen, which would return null and let the chain's last word report something else. Windows
+    ///     only.
     /// </summary>
     [Fact]
     public void LockedImage_ReportsTheIoError()

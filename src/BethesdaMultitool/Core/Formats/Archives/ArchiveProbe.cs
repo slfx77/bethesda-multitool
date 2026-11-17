@@ -21,7 +21,10 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 ///     EXACT — magic bytes, or directory arithmetic that lands precisely on EOF — because several
 ///     classic families have weak or no magic (Fallout DAT1 especially) and a fuzzy probe placed
 ///     early would steal files from an exact one behind it. Strong magics first, exact arithmetic
-///     after, the historical BSA fallback last (it owns the informative failure for non-archives).
+///     after, and the chain's own last word last: a file no step claims "does not open as any archive or disc
+///     image this app reads", named (an unknown kind, or a damaged file of a kind read here whose probe refused
+///     it), or, for a cue sheet whose track file is missing, the file it names (<see cref="OpenUnclaimed" />, where
+///     the historical Gamebryo BSA fallback was; its reader could only refuse such a file, by its own magic).
 ///     Append new families as their backends land (XnGine name/number BSA, DAT2, DAT1, BOS zip, PCK); the Brotherhood
 ///     of Steel clump joined in slice S8 of the BoS level plan.
 /// </summary>
@@ -85,13 +88,16 @@ internal static class ArchiveProbe
 
     /// <summary>
     ///     The steps of <see cref="Open" /> after the floppy step (3b-ter), in the chain's order, from the Steam .sim
-    ///     manifest (3b-bis) to the BSA fallback. They are their own method only so that the floppy step can be
+    ///     manifest (3b-bis) to the chain's last word. They are their own method only so that the floppy step can be
     ///     <see cref="Open" />'s last statement: that step hands on the backend it opened or nothing, and returned as
     ///     one expression the backend is never held in a local, which is how the analyzer sees its ownership pass to
     ///     the caller. Each step reads only <paramref name="path" />.
     /// </summary>
     /// <param name="path">The file the probe chain was given.</param>
-    /// <returns>The backend of the first step that claims the file, else the BSA fallback's.</returns>
+    /// <returns>
+    ///     The backend of the first step that claims the file (the last step, <see cref="OpenUnclaimed" />, throws for
+    ///     any file but one with a BSA head).
+    /// </returns>
     private static IArchiveBackend OpenAfterFloppy(string path)
     {
         // 3b-bis. Strong magic: a Steam retail disc's .sim manifest (0x3FD04C1F), whose sibling
@@ -223,18 +229,82 @@ internal static class ArchiveProbe
             return new VanBurenGrpBackend(path);
         }
 
-        // An empty file is no archive, and no probe above claims one. Say so here, ahead of the fallback, whose
-        // parser reports its first read running past the end of the stream. The exception type is the one that read
-        // threw, so a caller that catches it still does.
+        // An empty file is no archive, and no probe above claims one. Say so here, ahead of the last word, as before
+        // the BSA fallback, whose parser reported its first read running past the end of the stream. The exception
+        // type is the one that read threw, so a caller that catches it still does.
         var file = new FileInfo(path);
         if (file.Exists && file.Length == 0)
         {
             throw new EndOfStreamException($"'{file.Name}' is empty (0 bytes): there is no archive to read.");
         }
 
-        // Fallback: the historical behavior — hand the file to the BSA extractor, whose parser
-        // owns the informative "not a BSA" failure for genuinely unrecognized content.
-        return new BsaBackend(new BsaExtractor(path));
+        return OpenUnclaimed(path);
+    }
+
+    /// <summary>
+    ///     The chain's last word, where the Gamebryo BSA fallback was. A file reaches it only when no step claimed it,
+    ///     step 2 included, which claims every file whose first four bytes are a Gamebryo BSA's ("BSA\0") or a
+    ///     Morrowind BSA's (the version dword 0x100); so the BSA reader the fallback asked could only refuse it, with
+    ///     "Invalid BSA magic" and the four bytes, or the end of the stream for a file of one to three bytes. This step
+    ///     opens the file as that reader did (a missing, locked or denied file reports its I/O error as before) and
+    ///     reads its first four bytes. A file that has a BSA head after all, which step 2 could not read a moment
+    ///     before, still goes to the BSA reader: the only file the fallback could open. Any other file gets one plain
+    ///     sentence naming it (<see cref="UnclaimedSentence" />), thrown as the type the fallback's reader threw for
+    ///     it, which every caller already catches: <see cref="EndOfStreamException" /> for a file shorter than four
+    ///     bytes, <see cref="InvalidDataException" /> for any other.
+    /// </summary>
+    /// <param name="path">The file the probe chain was given.</param>
+    /// <returns>
+    ///     The BSA backend, for a file with a BSA head only (every other file throws); <see cref="OpenAfterFloppy" />
+    ///     returns it as its <see cref="IArchiveBackend" />.
+    /// </returns>
+    /// <exception cref="InvalidDataException">The file opens as no archive or disc image this app reads.</exception>
+    /// <exception cref="EndOfStreamException">The same, for a file of one to three bytes.</exception>
+    private static BsaBackend OpenUnclaimed(string path)
+    {
+        Span<byte> head = stackalloc byte[4];
+        var read = ReadHead(path, head);
+        if (read == head.Length && IsGamebryoBsaHead(head))
+        {
+            return new BsaBackend(new BsaExtractor(path));
+        }
+
+        var sentence = UnclaimedSentence(path);
+        if (read < head.Length)
+        {
+            throw new EndOfStreamException(sentence);
+        }
+
+        throw new InvalidDataException(sentence);
+    }
+
+    /// <summary>
+    ///     What the chain says of a file no step claims, in one sentence naming it. A cue sheet whose track file is
+    ///     missing is the one case a person can fix, so it names that file
+    ///     (<see cref="DiscImageBackend.MissingCueFile" />); every other file gets the general sentence, which is
+    ///     true both for a kind no reader here reads and for a damaged file of a kind one does (several probes
+    ///     return false on damage, a ZIP whose directory does not read, a CHD the sniff cannot open, a classic
+    ///     container whose arithmetic fails, so the reader's own reason is not known here). Literals, as the chain's
+    ///     other failure texts are (the empty file's above).
+    /// </summary>
+    /// <param name="path">The file the probe chain was given.</param>
+    /// <returns>The sentence.</returns>
+    private static string UnclaimedSentence(string path)
+    {
+        var name = Path.GetFileName(path);
+        return DiscImageBackend.MissingCueFile(path) is { } missing
+            ? $"'{name}' names '{missing}', which is not beside it."
+            : $"'{name}' does not open as any archive or disc image this app reads.";
+    }
+
+    /// <summary>Reads up to four bytes from the start of the file, opened as the BSA reader opened it.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="head">Receives the bytes.</param>
+    /// <returns>How many bytes were read: fewer than the span's length only for a shorter file.</returns>
+    private static int ReadHead(string path, Span<byte> head)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
     }
 
     /// <summary>
@@ -275,9 +345,7 @@ internal static class ArchiveProbe
                 return false;
             }
 
-            // "BSA\0" (Oblivion..SkyrimSE) or the magic-less Morrowind version dword 0x00000100.
-            return (head[0] == (byte)'B' && head[1] == (byte)'S' && head[2] == (byte)'A' && head[3] == 0) ||
-                   BinaryPrimitives.ReadUInt32LittleEndian(head) == 0x00000100;
+            return IsGamebryoBsaHead(head);
         }
         catch (IOException)
         {
@@ -287,5 +355,17 @@ internal static class ArchiveProbe
         {
             return false;
         }
+    }
+
+    /// <summary>
+    ///     "BSA\0" (Oblivion..SkyrimSE) or the magic-less Morrowind version dword 0x00000100: the four bytes step 2
+    ///     claims and the last word hands to the BSA reader.
+    /// </summary>
+    /// <param name="head">The file's first four bytes.</param>
+    /// <returns>True for a Gamebryo or Morrowind BSA head.</returns>
+    private static bool IsGamebryoBsaHead(ReadOnlySpan<byte> head)
+    {
+        return (head[0] == (byte)'B' && head[1] == (byte)'S' && head[2] == (byte)'A' && head[3] == 0) ||
+               BinaryPrimitives.ReadUInt32LittleEndian(head) == 0x00000100;
     }
 }
