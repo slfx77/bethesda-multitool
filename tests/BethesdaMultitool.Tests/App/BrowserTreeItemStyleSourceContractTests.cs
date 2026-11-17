@@ -78,17 +78,15 @@ public sealed class BrowserTreeItemStyleSourceContractTests
     }
 
     /// <summary>
-    ///     Both browser trees take the style, and each item template's count (its Detail text) keeps 8 px from the
-    ///     row's right end.
+    ///     Both browser trees take the style, and each item template's detail keeps 8 px before the count column.
     /// </summary>
     [Fact]
-    public void Both_trees_use_the_style_and_pad_their_count()
+    public void Both_trees_use_the_style_and_pad_their_detail()
     {
         var page = XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
         foreach (var name in TreeNames)
         {
-            var tree = page.Descendants().Single(element => element.Name.LocalName == "TreeView" &&
-                (string?)element.Attribute(Xaml + "Name") == name);
+            var tree = Tree(page, name);
             Assert.Equal("{StaticResource BrowserTreeViewItemStyle}", Attribute(tree, "ItemContainerStyle"));
 
             var detail = tree.Descendants().Single(element => element.Name.LocalName == "TextBlock" &&
@@ -98,6 +96,40 @@ public sealed class BrowserTreeItemStyleSourceContractTests
             Assert.EndsWith(",8,0", margin, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>
+    ///     Design P3 section 3.3 as the review ruled it (S7): both item templates bind CountText in the LAST column,
+    ///     at least 56 px wide and growing with scaled text (Auto, MinWidth 56), right aligned with 12 px to the
+    ///     row's end, raw to UI Automation (the row's name says the count in words). Near misses: the count still in
+    ///     the name or the detail (no CountText binding), a fixed width that cuts "23,693" at 150 % text, a column
+    ///     with no minimum (short counts no longer line up), a left-aligned count, or a count read twice.
+    /// </summary>
+    [Fact]
+    public void Both_trees_bind_their_count_in_a_fixed_right_column()
+    {
+        var page = XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
+        foreach (var name in TreeNames)
+        {
+            var template = Tree(page, name).Descendants().Single(element => element.Name.LocalName == "DataTemplate");
+            var columns = template.Descendants().Where(element => element.Name.LocalName == "ColumnDefinition")
+                .ToArray();
+            Assert.Equal("Auto", Attribute(columns[^1], "Width"));
+            Assert.Equal("56", Attribute(columns[^1], "MinWidth"));
+
+            var count = template.Descendants().Single(element => element.Name.LocalName == "TextBlock" &&
+                Attribute(element, "Text") == "{Binding Content.CountText}");
+            Assert.Equal((columns.Length - 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Attribute(count, "Grid.Column"));
+            Assert.Equal("Right", Attribute(count, "HorizontalAlignment"));
+            Assert.Equal("0,0,12,0", Attribute(count, "Margin"));
+            Assert.Equal("Raw", Attribute(count, "AutomationProperties.AccessibilityView"));
+        }
+    }
+
+    /// <summary>The TreeView whose x:Name is <paramref name="name" />.</summary>
+    private static XElement Tree(XDocument page, string name) =>
+        page.Descendants().Single(element => element.Name.LocalName == "TreeView" &&
+                                             (string?)element.Attribute(Xaml + "Name") == name);
 
     /// <summary>The one element under <paramref name="owner" /> whose x:Name is <paramref name="name" />.</summary>
     private static XElement Named(XElement owner, string name) =>

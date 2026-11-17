@@ -59,6 +59,8 @@ internal static class EsmPropertyFormatter
         ["Books"] = "\uE736", // Library
         ["Terminals"] = "\uE7F4", // TVMonitor
         ["Scripts"] = "\uE8E5", // Code/DeveloperTools
+        ["Start Scripts"] = "\uE8E5", // Code/DeveloperTools (Morrowind SSCR, Tes3RecordCategories)
+        ["Responses"] = "\uE8F2", // ChatBubbles (Morrowind INFO, Tes3RecordCategories)
 
         // Items sub-categories
         ["Weapons"] = "\uEC5A", // BarcodeScanner (looks like C4 detonator)
@@ -496,7 +498,8 @@ internal static class EsmPropertyFormatter
 
     /// <summary>
     ///     Builds detail text for dialogue (INFO) records.
-    ///     Format: "(QuestEditorId - TopicEditorId)" or FormID fallback.
+    ///     Format: "QuestEditorId - TopicEditorId" or FormID fallback. The tree shows it in its own detail column, so
+    ///     it carries no parentheses.
     /// </summary>
     internal static string? BuildDialogueDetail(
         DialogueRecord dialogue,
@@ -521,7 +524,7 @@ internal static class EsmPropertyFormatter
         if (questId != null || topicId != null)
         {
             var parts = new[] { questId, topicId }.Where(p => p != null);
-            return $"({string.Join(" - ", parts)})";
+            return string.Join(" - ", parts);
         }
 
         return formIdHex;

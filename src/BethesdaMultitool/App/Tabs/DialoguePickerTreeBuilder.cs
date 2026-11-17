@@ -2,6 +2,8 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml.Controls;
 
 namespace BethesdaMultitool;
@@ -40,7 +42,9 @@ internal static class DialoguePickerTreeBuilder
             var questNode = new EsmBrowserNode
             {
                 DisplayName = questName,
-                Detail = $"({matchingTopics.Count})",
+                Count = matchingTopics.Count,
+                CountText = RecordUseWords.CountText(matchingTopics.Count, Strings.Display),
+                CountWords = RecordUseWords.CountWords(matchingTopics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
                 IconGlyph = "\uE8BD",
                 HasUnrealizedChildren = true,
@@ -56,7 +60,9 @@ internal static class DialoguePickerTreeBuilder
             var orphanNode = new EsmBrowserNode
             {
                 DisplayName = "Unassigned Topics",
-                Detail = $"({orphanTopics.Count})",
+                Count = orphanTopics.Count,
+                CountText = RecordUseWords.CountText(orphanTopics.Count, Strings.Display),
+                CountWords = RecordUseWords.CountWords(orphanTopics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
                 IconGlyph = "\uE8BD",
                 HasUnrealizedChildren = true,
@@ -93,7 +99,9 @@ internal static class DialoguePickerTreeBuilder
             var speakerNode = new EsmBrowserNode
             {
                 DisplayName = speaker.Name,
-                Detail = $"({speaker.Topics.Count})",
+                Count = speaker.Topics.Count,
+                CountText = RecordUseWords.CountText(speaker.Topics.Count, Strings.Display),
+                CountWords = RecordUseWords.CountWords(speaker.Topics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
                 IconGlyph = "\uE77B",
                 HasUnrealizedChildren = true,
@@ -189,7 +197,9 @@ internal static class DialoguePickerTreeBuilder
             var categoryNode = new EsmBrowserNode
             {
                 DisplayName = typeName,
-                Detail = $"({topics.Count})",
+                Count = topics.Count,
+                CountText = RecordUseWords.CountText(topics.Count, Strings.Display),
+                CountWords = RecordUseWords.CountWords(topics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
                 IconGlyph = DialogueMetadataBuilder.GetTopicTypeIcon(typeCode),
                 HasUnrealizedChildren = true,
@@ -215,13 +225,17 @@ internal static class DialoguePickerTreeBuilder
             var displayName = showEditorIds
                 ? DialogueViewerHelper.ResolveEditorIdDisplay(topic)
                 : ResolveTopicDisplayName(topic);
-            var detail = BuildTopicDetail(topic, lineCount);
             var topicDataObject = WrapTopicData(topic, speakerFormId, questFormId);
 
+            // The topic's kind beside its name, except under a speaker's kind row (NPC mode), which already says it;
+            // the number of responses it shows here in the count column.
             var topicNode = new EsmBrowserNode
             {
                 DisplayName = displayName,
-                Detail = detail,
+                Detail = speakerFormId is null ? topic.Topic?.TopicTypeName : null,
+                Count = lineCount,
+                CountText = RecordUseWords.CountText(lineCount, Strings.Display),
+                CountWords = RecordUseWords.CountWords(lineCount, TreeCountNoun.Responses, Strings.Display),
                 NodeType = "Record",
                 IconGlyph = DialogueMetadataBuilder.GetTopicTypeIcon(topic.Topic?.TopicType ?? 0),
                 DataObject = topicDataObject
@@ -299,12 +313,6 @@ internal static class DialoguePickerTreeBuilder
         }
 
         return fullName ?? editorId ?? $"0x{topic.TopicFormId:X8}";
-    }
-
-    private static string BuildTopicDetail(TopicDialogueNode topic, int lineCount)
-    {
-        var topicType = topic.Topic?.TopicTypeName;
-        return topicType != null ? $"{topicType} ({lineCount})" : $"({lineCount})";
     }
 
     private static object WrapTopicData(TopicDialogueNode topic, uint? speakerFormId, uint? questFormId)

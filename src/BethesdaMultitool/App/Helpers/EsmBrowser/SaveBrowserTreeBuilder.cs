@@ -6,6 +6,8 @@ using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Subtitles;
+using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -45,6 +47,9 @@ internal static class SaveBrowserTreeBuilder
         var root = new ObservableCollection<EsmBrowserNode>();
         var formIdArray = save.FormIdArray.ToArray();
 
+        // The rows' counts sit in the count column, never in the names, as in the record tree (EsmBrowserNode).
+        var words = EsmBrowserTreeBuilder.Words();
+
         // Header node
         root.Add(BuildHeaderNode(save));
 
@@ -83,7 +88,10 @@ internal static class SaveBrowserTreeBuilder
 
             var categoryNode = new EsmBrowserNode
             {
-                DisplayName = $"{name} ({forms.Count:N0})",
+                DisplayName = name,
+                Count = forms.Count,
+                CountText = RecordUseWords.CountText(forms.Count, words),
+                CountWords = RecordUseWords.CountWords(forms.Count, TreeCountNoun.Records, words),
                 IconGlyph = icon,
                 NodeType = "Category",
                 HasUnrealizedChildren = true
@@ -114,7 +122,10 @@ internal static class SaveBrowserTreeBuilder
         {
             var otherNode = new EsmBrowserNode
             {
-                DisplayName = $"Other ({unmapped.Count:N0})",
+                DisplayName = "Other",
+                Count = unmapped.Count,
+                CountText = RecordUseWords.CountText(unmapped.Count, words),
+                CountWords = RecordUseWords.CountWords(unmapped.Count, TreeCountNoun.Records, words),
                 IconGlyph = "\uE7C3",
                 NodeType = "Category",
                 HasUnrealizedChildren = true
@@ -130,7 +141,7 @@ internal static class SaveBrowserTreeBuilder
         }
 
         // Global Data node
-        root.Add(BuildGlobalDataNode(save, formIdArray, resolver));
+        root.Add(BuildGlobalDataNode(save, formIdArray, resolver, words));
 
         return root;
     }
@@ -315,6 +326,7 @@ internal static class SaveBrowserTreeBuilder
             NodeType = "Record",
             IconGlyph = GetIconForType(form.ChangeType),
             Detail = detail,
+            Identity = detail,
             Properties = props,
             DataObject = form
         };
@@ -473,7 +485,7 @@ internal static class SaveBrowserTreeBuilder
     }
 
     private static EsmBrowserNode BuildGlobalDataNode(
-        SaveFile save, uint[] formIdArray, FormIdResolver? resolver)
+        SaveFile save, uint[] formIdArray, FormIdResolver? resolver, IStringCatalog words)
     {
         var globalNode = new EsmBrowserNode
         {
@@ -536,7 +548,10 @@ internal static class SaveBrowserTreeBuilder
 
             globalNode.Children.Add(new EsmBrowserNode
             {
-                DisplayName = $"Statistics ({save.Statistics.Count})",
+                DisplayName = "Statistics",
+                Count = save.Statistics.Count,
+                CountText = RecordUseWords.CountText(save.Statistics.Count, words),
+                CountWords = RecordUseWords.CountWords(save.Statistics.Count, TreeCountNoun.Entries, words),
                 IconGlyph = "\uE9D9", // BarChart
                 NodeType = "Record",
                 Properties = statProps
@@ -560,7 +575,10 @@ internal static class SaveBrowserTreeBuilder
 
             globalNode.Children.Add(new EsmBrowserNode
             {
-                DisplayName = $"Global Variables ({save.GlobalVariables.Count:N0})",
+                DisplayName = "Global Variables",
+                Count = save.GlobalVariables.Count,
+                CountText = RecordUseWords.CountText(save.GlobalVariables.Count, words),
+                CountWords = RecordUseWords.CountWords(save.GlobalVariables.Count, TreeCountNoun.Entries, words),
                 IconGlyph = "\uE8AB", // Clock/variable
                 NodeType = "Record",
                 Properties = gvarProps
@@ -580,7 +598,10 @@ internal static class SaveBrowserTreeBuilder
 
             globalNode.Children.Add(new EsmBrowserNode
             {
-                DisplayName = $"Visited Worldspaces ({save.VisitedWorldspaces.Count})",
+                DisplayName = "Visited Worldspaces",
+                Count = save.VisitedWorldspaces.Count,
+                CountText = RecordUseWords.CountText(save.VisitedWorldspaces.Count, words),
+                CountWords = RecordUseWords.CountWords(save.VisitedWorldspaces.Count, TreeCountNoun.Entries, words),
                 IconGlyph = "\uE909", // Globe
                 NodeType = "Record",
                 Properties = wsProps

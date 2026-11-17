@@ -25,6 +25,35 @@ public sealed class EsmBrowserNode
     public string? ParentIconGlyph { get; init; }
 
     public string? Detail { get; init; }
+
+    /// <summary>
+    ///     The identity part of <see cref="Detail" /> (an editor ID, a form ID, a Morrowind response's topic name),
+    ///     without the placement and use words: what the Records search reads (BrowserSearchMatch), or null.
+    /// </summary>
+    public string? Identity { get; init; }
+
+    /// <summary>True when <see cref="Identity" /> is another record's name (a Morrowind response's topic).</summary>
+    public bool IdentityNamesAnotherRecord { get; init; }
+
+    /// <summary>
+    ///     The number the row's count column shows (records under a category or type, topics under a quest or speaker,
+    ///     responses of a topic), or null for a row that counts nothing. Names no longer carry the count.
+    /// </summary>
+    public int? Count { get; init; }
+
+    /// <summary>
+    ///     The count column's digits, grouped by the display culture (RecordUseWords.CountText), or null.
+    /// </summary>
+    public string? CountText { get; init; }
+
+    /// <summary>The count in words for a screen reader, "3 responses" (RecordUseWords.CountWords), or null.</summary>
+    public string? CountWords { get; init; }
+
+    /// <summary>
+    ///     The icon's tooltip on a record type row: its record signature ("Record type: DIAL"), else null.
+    /// </summary>
+    public string? TypeTooltip { get; init; }
+
     public object? DataObject { get; init; }
     public long? FileOffset { get; init; }
     public ObservableCollection<EsmBrowserNode> Children { get; } = [];
@@ -52,9 +81,10 @@ public sealed class EsmBrowserNode
     }
 
     /// <summary>
-    ///     The row's accessible name in the record and dialogue trees: the display name, then the detail text the row
-    ///     shows beside it. Without it a TreeView row announced "BethesdaMultitool.EsmBrowserNode" (measured
-    ///     2026-11-16).
+    ///     The row's accessible name in the record and dialogue trees: the display name, the detail text the row shows
+    ///     beside it, then its count in words ("Topics, 1 record"; the column's digits when no words were made), joined
+    ///     as columns. The count column itself is raw to UI Automation, so the count is said once, here. Without a
+    ///     ToString a TreeView row announced "BethesdaMultitool.EsmBrowserNode" (measured 2026-11-16).
     /// </summary>
-    public override string ToString() => RowAccessibleName.NameAndDetail(DisplayName, Detail);
+    public override string ToString() => RowAccessibleName.Columns(DisplayName, Detail, CountWords ?? CountText);
 }

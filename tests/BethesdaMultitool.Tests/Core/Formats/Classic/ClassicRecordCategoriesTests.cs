@@ -1,14 +1,18 @@
 using System.Collections;
 using System.Reflection;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 
 /// <summary>
-///     Daggerfall's record category table and the function the record tree takes its groups through. The tree
+///     Daggerfall's and Morrowind's record category tables and the function the record tree takes its groups through
+///     (Morrowind's response rows also name their topic through Tes3RecordCategories.TopicNamesByResponse). The tree
 ///     builder itself is App code no test compiles, so these pin what it calls: each of the ten synthesized types
 ///     under its category and label, consumed from the builder's by-type map, and every other game untouched.
 ///     Every fixture type has a different count, so a row that names the wrong type shows as a wrong count.
@@ -111,6 +115,41 @@ public sealed class ClassicRecordCategoriesTests
         "DXYZ"
     ];
 
+    // The categories whose EsmBrowserTreeBuilder line calls Synthesized (:99, :146, :178, :189).
+    private static readonly string[] SynthesizedCategories =
+    [
+        "Quests & Dialogue",
+        "World Objects",
+        "Graphics",
+        "Audio"
+    ];
+
+    private static readonly ClassicRecordCategoryRow[] ExpectedMorrowindRows =
+    [
+        new("DIAL", "Quests & Dialogue", "Topics", "Quests & Dialogue"),
+        new("INFO", "Quests & Dialogue", "Responses", "Quests & Dialogue"),
+        new("SSCR", "Quests & Dialogue", "Start Scripts", "Quests & Dialogue"),
+        new("CELL", "World Objects", "Cells", "World"),
+        new("LAND", "World Objects", "Landscape", "World"),
+        new("PGRD", "World Objects", "Path Grids", "World")
+    ];
+
+    private static readonly (string Name, int Count)[] ExpectedMorrowindDialogue =
+    [
+        ("Topics", 2),
+        ("Responses", 5)
+    ];
+
+    private static readonly (string Name, int Count)[] ExpectedMorrowindWorld =
+    [
+        ("Path Grids", 3)
+    ];
+
+    private static readonly string[] MorrowindLeftOver =
+    [
+        "STAT"
+    ];
+
     [Fact]
     public void EveryDaggerfallRecordTypeHasExactlyOneRow()
     {
@@ -192,9 +231,77 @@ public sealed class ClassicRecordCategoriesTests
         Assert.Empty(byType);
     }
 
+    /// <summary>
+    ///     Morrowind's six rows (design P3 section 3.4), in order, each in a category whose builder line calls
+    ///     Synthesized (Quests &amp; Dialogue, World Objects, Graphics, Audio: EsmBrowserTreeBuilder.cs:99, :146,
+    ///     :178, :189) and under an existing stats heading. Near misses: a row in Characters or Game Data (the builder
+    ///     never asks those categories, so the type would stay in Other Records), a wrong label, a missing type.
+    /// </summary>
+    [Fact]
+    public void Morrowind_PlacesItsSixUnpickedTypes()
+    {
+        Assert.Same(Tes3RecordCategories.Rows, ClassicRecordCategories.RowsFor(BethesdaGame.Morrowind));
+        Assert.Equal(ExpectedMorrowindRows, Tes3RecordCategories.Rows.ToArray());
+        foreach (var row in Tes3RecordCategories.Rows)
+        {
+            Assert.Contains(row.TreeCategory, SynthesizedCategories);
+            Assert.Contains(row.StatsCategory, StatsHeadings);
+        }
+    }
+
+    /// <summary>
+    ///     The tree takes Morrowind's topics, responses and path grids (a TES3 load has no generic CELL or LAND) and
+    ///     leaves a type no table names. Near miss: the Daggerfall table applied to Morrowind, which takes nothing.
+    /// </summary>
+    [Fact]
+    public void TakeTreeGroups_Morrowind_PlacesTopicsResponsesAndPathGrids()
+    {
+        var byType = ByType(("DIAL", 2), ("INFO", 5), ("PGRD", 3), ("STAT", 4));
+
+        var dialogue = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Morrowind, "Quests & Dialogue", byType);
+        var world = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Morrowind, "World Objects", byType);
+
+        Assert.Equal(ExpectedMorrowindDialogue, Project(dialogue));
+        Assert.Equal(ExpectedMorrowindWorld, Project(world));
+        Assert.Equal(MorrowindLeftOver, byType.Keys.ToArray());
+    }
+
+    /// <summary>
+    ///     A Morrowind response row names its topic: the typed response's topic FormID, then the topic's editor id.
+    ///     Near misses: the response's own INAM id, a response whose topic is missing (left out, not empty), and any
+    ///     collection that is not Morrowind's (empty).
+    /// </summary>
+    [Fact]
+    public void TopicNamesByResponse_NamesEachResponsesTopic()
+    {
+        var records = new RecordCollection
+        {
+            IsTes3 = true,
+            Game = BethesdaGame.Morrowind,
+            DialogTopics =
+            [
+                new DialogTopicRecord { FormId = 10, EditorId = "latest rumors" },
+                new DialogTopicRecord { FormId = 11, EditorId = "Greeting 5" }
+            ],
+            Dialogues =
+            [
+                new DialogueRecord { FormId = 100, TopicFormId = 10, EditorId = "1234567890123456789" },
+                new DialogueRecord { FormId = 101, TopicFormId = 11 },
+                new DialogueRecord { FormId = 102, TopicFormId = 99 },
+                new DialogueRecord { FormId = 103 }
+            ]
+        };
+
+        var names = Tes3RecordCategories.TopicNamesByResponse(records);
+
+        Assert.Equal(2, names.Count);
+        Assert.Equal("latest rumors", names[100]);
+        Assert.Equal("Greeting 5", names[101]);
+        Assert.Empty(Tes3RecordCategories.TopicNamesByResponse(records with { IsTes3 = false }));
+    }
+
     [Theory]
     [InlineData(BethesdaGame.Dawnstar)]
-    [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Arena)]
     [InlineData(BethesdaGame.Unknown)]
     public void TakeTreeGroups_OtherGamesTakeNothing(BethesdaGame game)
