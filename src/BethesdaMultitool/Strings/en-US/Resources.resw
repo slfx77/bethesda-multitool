@@ -270,6 +270,23 @@
   <data name="NpcBrowser_SelectedSourceUnavailable" xml:space="preserve">
     <value>The selected plugin records are unavailable. Actor preparation cannot continue.</value>
   </data>
+  <data name="NpcBrowser_MorrowindNotDrawn" xml:space="preserve"><value>Not drawn: {0}.</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_WeaponAtRest" xml:space="preserve"><value>weapons at rest ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_Light" xml:space="preserve"><value>carried lights ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_LeveledList" xml:space="preserve"><value>random items, not rolled ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_BeastCannotWear" xml:space="preserve"><value>what its race cannot wear ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_NotChosen" xml:space="preserve"><value>spare clothing and armor ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_CreatureEquipment" xml:space="preserve"><value>its weapons and armor ({0})</value></data>
+  <data name="NpcBrowser_MorrowindNotDrawn_MissingParts" xml:space="preserve"><value>missing parts ({0})</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_None" xml:space="preserve"><value>No reason was given.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_ActorNotFound" xml:space="preserve"><value>The actor is not in the records.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_RaceNotFound" xml:space="preserve"><value>Its race {0} is not in the records.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_CreatureModelMissing" xml:space="preserve"><value>The creature names no model.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_SkeletonNotFound" xml:space="preserve"><value>Its skeleton {0} is not in the archives.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_PartModelNotFound" xml:space="preserve"><value>Its model {0} is not in the archives.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_NoPartDrawable" xml:space="preserve"><value>None of its {0} parts could be drawn.</value></data>
+  <data name="NpcBrowser_MorrowindRefusal_CreatureNothingDrawable" xml:space="preserve"><value>Its model holds nothing to draw.</value></data>
+  <data name="NpcBrowser_MorrowindUnavailable" xml:space="preserve"><value>Not available for Morrowind actors yet: sprites, batches, level and inventory.</value></data>
   <data name="Status_BuildingDataBrowserTree" xml:space="preserve">
     <value>Building records tree...</value>
   </data>
@@ -3031,6 +3048,17 @@ Creature type: {3}</value></data>
   <data name="Cli_NpcPreviewActorUnavailable" xml:space="preserve"><value>The selected NPC cannot be resolved from the inventory preview's plugin source.</value></data>
   <data name="Cli_NpcPreviewGenerated" xml:space="preserve"><value>Generated inventory preview: seed {0}, player level {1}, {2} concrete inventory rows. This preview does not evaluate scripts, game runtime randomness, or actor-level scaling.</value></data>
   <data name="Cli_NpcPreviewIncomplete" xml:space="preserve"><value>Inventory preview is incomplete; rendering only known generated items. Reasons: {0}</value></data>
+  <data name="Cli_RenderNpc_MorrowindGpuOnly" xml:space="preserve"><value>Morrowind actors are drawn only with --gpu, by the live viewer's native capture; the sprite renderer does not compose them.</value></data>
+  <data name="Cli_RenderNpc_MorrowindOptionsUnsupported" xml:space="preserve"><value>Morrowind actors are drawn whole in the skeleton's stored pose: --portrait, --head-only, --bind-pose, --no-equip, --no-weapon, --no-egm, --no-egt, --load-order, --allow-missing-masters, --level, --seed, --anim and the animation and Havok options are not supported.</value></data>
+  <data name="Cli_RenderNpc_MorrowindNeedsActors" xml:space="preserve"><value>Name the Morrowind actors to draw with --npc or --npc-file (a NAME id or a 0x FormID).</value></data>
+  <data name="Cli_RenderNpc_MorrowindNotTes3" xml:space="preserve"><value>The plugin reads as Morrowind's, but its records did not load as Morrowind records.</value></data>
+  <data name="Cli_RenderNpc_MorrowindNoMeshes" xml:space="preserve"><value>No mesh archive was opened for the Morrowind actors.</value></data>
+  <data name="Cli_RenderNpc_MorrowindActorNotFound" xml:space="preserve"><value>No NPC or creature '{0}' was found in the Morrowind plugin.</value></data>
+  <data name="Cli_RenderNpc_MorrowindNotDrawn" xml:space="preserve"><value>{0}: not drawn: {1}.</value></data>
+  <data name="Cli_RenderNpc_MorrowindSkipped" xml:space="preserve"><value>{0}: left out: {1}.</value></data>
+  <data name="Cli_RenderNpc_MorrowindRefused" xml:space="preserve"><value>{0}: not drawn. {1}</value></data>
+  <data name="Cli_RenderNpc_MorrowindWritten" xml:space="preserve"><value>{0}: written {1}</value></data>
+  <data name="Cli_ExportNpc_MorrowindUnsupported" xml:space="preserve"><value>export npc does not compose Morrowind actors; draw them with render npc --gpu, or open the plugin's Actors tab and use Export GLB.</value></data>
   <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV or original Skyrim LE actor at one explicit --time using witnessed defaults; Skyrim requires its cataloged FUZ in --source. Requires Windows, --npc, ordered --master and --output</value></data>
   <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part and interval options are not supported</value></data>
   <data name="Cli_WorldPreview_Help" xml:space="preserve"><value>Render a bounded 2D terrain PNG without a window or GPU, including engine-default planes; transparent gaps, no objects or 3D material capture</value></data>

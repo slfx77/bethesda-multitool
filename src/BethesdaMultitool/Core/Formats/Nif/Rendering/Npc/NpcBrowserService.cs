@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -14,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
@@ -53,6 +55,10 @@ internal sealed partial class NpcBrowserService : IDisposable
     private readonly NpcRenderCaches _renderCaches = new();
 
     private readonly NpcAppearanceResolver _resolver;
+
+    // MW-ACTORS-VIEW: a Morrowind source's actors come from its TES3 records (null for every other source); its
+    // resolver is then empty, so no TES4-family member of this service finds a Morrowind actor.
+    private readonly MorrowindActorSource? _morrowind;
     private readonly NifTextureResolver _textureResolver;
     private readonly string[] _textureSourcePaths;
     private RetiredResourceDisposal? _retiredResources;
@@ -84,9 +90,11 @@ internal sealed partial class NpcBrowserService : IDisposable
         string[] textureSourcePaths,
         string pluginName,
         Dictionary<uint, NpcAppearance>? dmpAppearances = null,
-        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null)
+        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null,
+        MorrowindActorSource? morrowind = null)
     {
         _resolver = resolver;
+        _morrowind = morrowind;
         _meshArchives = meshArchives;
         _textureResolver = textureResolver;
         _textureSourcePaths = (string[])textureSourcePaths.Clone();
@@ -96,8 +104,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         _originalSkyrimMultiplier = originalSkyrimMultiplier;
     }
 
-    public int NpcCount => _dmpAppearances?.Count ?? _resolver.NpcCount;
-    public int CreatureCount => _resolver.CreatureCount;
+    public int NpcCount => _morrowind?.NpcCount ?? _dmpAppearances?.Count ?? _resolver.NpcCount;
+    public int CreatureCount => _morrowind?.CreatureCount ?? _resolver.CreatureCount;
     public int RaceCount => _resolver.RaceCount;
     public bool IsDmpMode => _dmpAppearances != null;
 
@@ -242,6 +250,32 @@ internal sealed partial class NpcBrowserService : IDisposable
             "selected-load-order", cancellationToken, multiplier);
     }
 
+    /// <summary>
+    ///     Creates the Actors service of a Morrowind record collection (TES3) and its archives (MW-ACTORS-VIEW): the
+    ///     actors are composed from the TES3 records by <see cref="MorrowindActorSource" />, never through the
+    ///     TES4-family appearance index, whose resolver stays empty. Null when no archive holds meshes.
+    /// </summary>
+    /// <exception cref="ArgumentException">The collection is not a TES3 collection.</exception>
+    internal static NpcBrowserService? TryCreateMorrowind(
+        RecordCollection records,
+        string primaryPath,
+        BsaDiscoveryResult bsaPaths,
+        IProgress<NpcBrowserLoadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(bsaPaths);
+        if (!records.IsTes3)
+        {
+            throw new ArgumentException("A Morrowind actor source needs TES3 records.", nameof(records));
+        }
+
+        if (!bsaPaths.HasMeshes) { return null; }
+        return TryCreateCore(() => NpcAppearanceResolver.Empty(BethesdaGame.Morrowind), primaryPath, bsaPaths,
+            progress, "morrowind-records", cancellationToken,
+            morrowindFactory: () => new MorrowindActorSource(records));
+    }
+
     private static NpcBrowserService? TryCreateCore(
         Func<NpcAppearanceResolver> resolverFactory,
         string esmPath,
@@ -249,7 +283,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         IProgress<NpcBrowserLoadProgress>? progress,
         string recordSource,
         CancellationToken cancellationToken,
-        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null)
+        OriginalSkyrimWeaponAdjustmentMultiplierResolution? originalSkyrimMultiplier = null,
+        Func<MorrowindActorSource>? morrowindFactory = null)
     {
         var totalTimer = Stopwatch.StartNew();
         Log.Info(
@@ -304,7 +339,8 @@ internal sealed partial class NpcBrowserService : IDisposable
                 meshArchives,
                 textureResolver,
                 (bsaPaths.TexturePlan?.Mounts.Select(m => m.Path) ?? bsaPaths.TexturesBsaPaths).ToArray(),
-                Path.GetFileName(esmPath), originalSkyrimMultiplier: originalSkyrimMultiplier);
+                Path.GetFileName(esmPath), originalSkyrimMultiplier: originalSkyrimMultiplier,
+                morrowind: morrowindFactory?.Invoke());
             textureResolver = null;
 
             totalTimer.Stop();
@@ -514,6 +550,11 @@ internal sealed partial class NpcBrowserService : IDisposable
     {
         using var operation = _operationGate.Enter();
 
+        if (_morrowind is not null)
+        {
+            return _morrowind.GetActorList(namedOnly);
+        }
+
         if (_dmpAppearances != null)
         {
             return GetNpcListFromDmp(namedOnly);
@@ -594,6 +635,11 @@ internal sealed partial class NpcBrowserService : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
+        if (_morrowind is not null)
+        {
+            // Morrowind has no separate head, morph or pose option: the plan is the whole actor (MW-ACTORS-VIEW).
+            return BuildMorrowindScene(npcFormId, creature: false, cancellationToken);
+        }
 
         ClearSelectedCompositionCaches();
         using var meshReads = _meshArchives.Selection.CaptureReads();
@@ -682,6 +728,10 @@ internal sealed partial class NpcBrowserService : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
         cancellationToken.ThrowIfCancellationRequested();
+        if (_morrowind is not null)
+        {
+            return BuildMorrowindScene(creatureFormId, creature: true, cancellationToken);
+        }
 
         using var meshReads = _meshArchives.Selection.CaptureReads();
         using var textureReads = _textureResolver.AssetSelection?.CaptureReads();
@@ -757,6 +807,49 @@ internal sealed partial class NpcBrowserService : IDisposable
             _compositionCaches.SkeletonPlans.Clear();
             _textureResolver.ReleaseDecodedTextures();
         }
+    }
+
+    /// <summary>
+    ///     The last refusal of a Morrowind actor (MW-ACTORS-VIEW), for the view's one plain sentence; null for a drawn
+    ///     actor, an actor never asked, or a source that is not Morrowind's.
+    /// </summary>
+    internal MorrowindActorRefusalReport? MorrowindRefusal(uint formId) => _morrowind?.LastRefusal(formId);
+
+    /// <summary>
+    ///     The "not drawn" line of a Morrowind actor's last build (MW-ACTORS-VIEW): its plan notes and its skipped
+    ///     parts by kind, items by their display names; empty for a source that is not Morrowind's.
+    /// </summary>
+    internal IReadOnlyList<MorrowindNotDrawnGroup> MorrowindNotDrawn(uint formId) =>
+        _morrowind?.LastNotDrawn(formId) ?? [];
+
+    /// <summary>
+    ///     The parts and shapes a Morrowind actor's last build left out (MW-ACTORS-VIEW), for the command line; empty
+    ///     for a source that is not Morrowind's.
+    /// </summary>
+    internal IReadOnlyList<MorrowindSceneSkip> MorrowindSkips(uint formId) => _morrowind?.LastSkips(formId) ?? [];
+
+    /// <summary>The display name of a Morrowind item id (its FNAM), else the id (MW-ACTORS-VIEW).</summary>
+    internal string MorrowindItemName(string id) => _morrowind?.ItemName(id) ?? id;
+
+    /// <summary>
+    ///     A Morrowind actor's scene from its plan, carrying the same read receipts and asset uses the TES4-family
+    ///     scenes carry, so a later tile can state its inputs. Called under the operation gate.
+    /// </summary>
+    private BethesdaViewerScene? BuildMorrowindScene(uint formId, bool creature, CancellationToken cancellationToken)
+    {
+        using var meshReads = _meshArchives.Selection.CaptureReads();
+        using var textureReads = _textureResolver.AssetSelection?.CaptureReads();
+        var scene = _morrowind!.BuildScene(formId, creature, _meshArchives, _textureSourcePaths, cancellationToken);
+        if (scene is null)
+        {
+            return null;
+        }
+
+        scene.TexturePlan = _textureResolver.AssetSelection?.Plan;
+        scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
+        scene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(
+            scene.AssetUses, _textureResolver, scene.AssetReadReceipts).Bind(scene.AssetReadReceipts);
+        return scene;
     }
 
     /// <summary>

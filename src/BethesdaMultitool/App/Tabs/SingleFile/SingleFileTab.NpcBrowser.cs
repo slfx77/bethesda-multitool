@@ -7,6 +7,7 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Assets;
@@ -271,7 +272,15 @@ public sealed partial class SingleFileTab
 
             NpcBrowserService? service;
 
-            if (isDmp)
+            // MW-ACTORS-VIEW: a Morrowind plugin's actors come from its parsed TES3 records (the semantic parse above
+            // runs for it: its scan game is Unknown), never through the TES4-family appearance scan.
+            var tes3Records = isDmp ? null : _session.EffectiveRecords;
+            if (tes3Records is { IsTes3: true })
+            {
+                service = await NpcBrowserWorkflowService.CreateMorrowindAsync(
+                    tes3Records, esmPath, bsaPaths, loadProgress, cancellationToken);
+            }
+            else if (isDmp)
             {
                 service = await PopulateFromDmpAsync(bsaPaths);
             }
@@ -559,6 +568,12 @@ public sealed partial class SingleFileTab
         NpcBatchHelpText.Text = actorKind == NpcActorKind.Creature
             ? "Batch operations are currently available for NPCs only"
             : "Uses display and render settings above";
+        if (_npcBrowserService?.Game == Core.Games.BethesdaGame.Morrowind)
+        {
+            // MW-ACTORS-VIEW: the one line saying why a Morrowind source's sprite, batch, level and inventory
+            // controls are off.
+            NpcBatchHelpText.Text = Strings.Get("NpcBrowser_MorrowindUnavailable");
+        }
         RefreshNpcInteractionState();
     }
 
@@ -713,10 +728,15 @@ public sealed partial class SingleFileTab
             !IsActorInventoryPreviewBlocked &&
             _npcRenderOptionDebounce is null &&
             _npcViewerLoadTask is not { IsCompleted: false };
+        // MW-ACTORS-VIEW: a Morrowind actor is drawn whole in the skeleton's stored pose; every control that does
+        // nothing for it is off (the head-only, equipment, weapon and pose switches, the sprite render, the batches and
+        // their selection, the player level and the inventory preview), and NpcBatchHelpText says so once. Export GLB
+        // and Capture Native PNG take the drawn scene.
+        var morrowindSource = _npcBrowserService?.Game == Core.Games.BethesdaGame.Morrowind;
         var npcBatchSelectionAvailable =
             interactionAvailable &&
             _npcBrowser.ActorKind == NpcActorKind.Npc &&
-            _npcBrowser.FilteredList.Count > 0;
+            _npcBrowser.FilteredList.Count > 0 && !morrowindSource;
 
         NpcActorKindTabView.IsEnabled = interactionAvailable;
         NpcSearchBox.IsEnabled = interactionAvailable;
@@ -728,24 +748,24 @@ public sealed partial class SingleFileTab
         NpcSelectAllButton.IsEnabled = npcBatchSelectionAvailable;
         NpcDeselectAllButton.IsEnabled = npcBatchSelectionAvailable;
 
-        NpcFullBodyCheckBox.IsEnabled =
-            interactionAvailable && _npcBrowserService is not null && _npcSelectionState.CanToggleHumanoidOptions;
-        NpcArmorCheckBox.IsEnabled =
-            interactionAvailable && _npcBrowserService is not null && _npcSelectionState.CanToggleHumanoidOptions;
-        NpcWeaponCheckBox.IsEnabled =
-            interactionAvailable && _npcBrowserService is not null && _npcSelectionState.CanToggleHumanoidOptions;
-        NpcIdlePoseCheckBox.IsEnabled =
-            interactionAvailable && _npcBrowserService is not null && _npcSelectionState.CanToggleHumanoidOptions;
+        var humanoidOptionsAvailable = interactionAvailable && _npcBrowserService is not null &&
+                                       _npcSelectionState.CanToggleHumanoidOptions && !morrowindSource;
+        NpcFullBodyCheckBox.IsEnabled = humanoidOptionsAvailable;
+        NpcArmorCheckBox.IsEnabled = humanoidOptionsAvailable;
+        NpcWeaponCheckBox.IsEnabled = humanoidOptionsAvailable;
+        NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable;
         NpcPreviewPlayerLevelNumberBox.IsEnabled =
-            interactionAvailable && NpcListView.SelectedItem is NpcListItem;
+            interactionAvailable && NpcListView.SelectedItem is NpcListItem && !morrowindSource;
         if (ActorInventoryGenerateButton is not null)
         {
-            ActorInventoryGenerateButton.IsEnabled = interactionAvailable && CanGenerateActorInventory();
+            ActorInventoryGenerateButton.IsEnabled =
+                interactionAvailable && CanGenerateActorInventory() && !morrowindSource;
             ActorInventorySeedNumberBox.IsEnabled = ActorInventoryGenerateButton.IsEnabled;
-            ActorInventoryAuthoredButton.IsEnabled = interactionAvailable && HasActorInventoryPreviewIntent;
+            ActorInventoryAuthoredButton.IsEnabled =
+                interactionAvailable && HasActorInventoryPreviewIntent && !morrowindSource;
         }
 
-        var softwareRenderAvailable = actorFileActionsAvailable && _npcSelectionState.CanRenderPng;
+        var softwareRenderAvailable = actorFileActionsAvailable && _npcSelectionState.CanRenderPng && !morrowindSource;
         NpcPerspectiveComboBox.IsEnabled = softwareRenderAvailable;
         NpcElevationSlider.IsEnabled = softwareRenderAvailable;
         NpcSizeNumberBox.IsEnabled = softwareRenderAvailable;
@@ -756,7 +776,7 @@ public sealed partial class SingleFileTab
             _npcSelectionState.CanCaptureNative &&
             _npcViewerScene is not null &&
             NpcSceneViewer.RenderState == BethesdaSceneViewerRenderState.Ready;
-        SetNpcBatchButtonsEnabled(actorFileActionsAvailable);
+        SetNpcBatchButtonsEnabled(actorFileActionsAvailable && !morrowindSource);
     }
 
     private bool IsActorInCurrentFamily(NpcListItem npc)
@@ -876,6 +896,14 @@ public sealed partial class SingleFileTab
                 {
                     throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
                 }
+                if (service.MorrowindRefusal(npc.FormId) is { } morrowindRefusal)
+                {
+                    // MW-ACTORS-VIEW: a Morrowind actor that cannot be drawn says why in one plain sentence.
+                    _npcViewerScene = null;
+                    NpcSceneViewer.ClearScene();
+                    await SetNpcViewerFallbackStatusAsync(FormatMorrowindRefusal(morrowindRefusal));
+                    return;
+                }
                 var label = npc.IsCreature ? "creature" : "NPC";
                 _npcViewerScene = null;
                 NpcSceneViewer.ClearScene();
@@ -913,6 +941,14 @@ public sealed partial class SingleFileTab
                     "NPC Browser actor idle formId=0x{0:X8} outcome={1} source={2} following={3} still={4}.",
                     npc.FormId, idleReport.Outcome, idleReport.SourcePath ?? "(none)",
                     idleReport.FollowingRigidPartCount, idleReport.StillRigidPartCount);
+            }
+
+            // MW-ACTORS-VIEW: a Morrowind actor shows, on the viewer's status line, the one plain line of what it
+            // carries and the view does not draw (no idle plays for Morrowind, so the line is free).
+            if (service.Game == Core.Games.BethesdaGame.Morrowind &&
+                FormatMorrowindNotDrawn(service.MorrowindNotDrawn(npc.FormId)) is { } morrowindNotDrawn)
+            {
+                actorIdleStatus = morrowindNotDrawn;
             }
 
             if (!request.ChangesSelection && (!_npcViewerNativeReady || options.HasHavokSelection))
@@ -1250,6 +1286,11 @@ public sealed partial class SingleFileTab
             {
                 await File.WriteAllBytesAsync(file.Path, glbBytes);
                 workflowStatus?.SetStatus($"Exported: {file.Name}");
+            }
+            else if (service.MorrowindRefusal(npc.FormId) is { } morrowindRefusal)
+            {
+                // MW-ACTORS-VIEW: a refused Morrowind actor's export says the preview's one sentence.
+                workflowStatus?.SetStatus(FormatMorrowindRefusal(morrowindRefusal));
             }
             else
             {
@@ -1856,6 +1897,25 @@ public sealed partial class SingleFileTab
         return lines.Length == 0
             ? null
             : string.Join(" ", lines.Select(static line => Strings.GetFormat(line.ResourceKey, line.Arguments)));
+    }
+
+    /// <summary>
+    ///     MW-ACTORS-VIEW: the one plain line of what a Morrowind actor carries and the view does not draw, and of the
+    ///     parts it could not draw, one phrase per kind (<see cref="MorrowindNotDrawnLine" />); null when nothing is
+    ///     left out.
+    /// </summary>
+    private static string? FormatMorrowindNotDrawn(IReadOnlyList<MorrowindNotDrawnGroup> groups)
+    {
+        return groups.Count == 0
+            ? null
+            : Strings.GetFormat("NpcBrowser_MorrowindNotDrawn", string.Join("; ", groups.Select(static group =>
+                Strings.GetFormat(MorrowindNotDrawnLine.ResourceKey(group.Kind), group.NamesText))));
+    }
+
+    /// <summary>MW-ACTORS-VIEW: why a Morrowind actor is not drawn, in one plain sentence.</summary>
+    private static string FormatMorrowindRefusal(MorrowindActorRefusalReport refusal)
+    {
+        return Strings.GetFormat(MorrowindNotDrawnLine.RefusalResourceKey(refusal.Kind), refusal.Subject ?? "");
     }
 
     /// <summary>Consumes a publication's automatic-play request once, after its current native scene is ready.</summary>
