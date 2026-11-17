@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Vfs;
@@ -137,7 +138,8 @@ internal static class AssetImageDecoding
                 decoded.Frames.Select(frame => frame.PaletteSource ?? decoded.PaletteSource).ToArray(),
                 decoded.PaletteChoices)
             {
-                Animation = decoded.Animation
+                Animation = decoded.Animation,
+                TextureDraws = decoded.TextureDraws
             };
         }
         catch (FileNotFoundException missing) when (atlasFolder is not null && missing.FileName is { } sheetName)
@@ -182,6 +184,9 @@ internal static class AssetImageDecoding
 
         /// <summary>What the preview plays (SpriteRenderPipeline's), or null.</summary>
         internal SpriteAnimation? Animation { get; init; }
+
+        /// <summary>How the game draws each frame of a Daggerfall TEXTURE.nnn (the pipeline's), or null.</summary>
+        internal IReadOnlyList<DaggerfallTextureDraw>? TextureDraws { get; init; }
     }
 
     /// <summary>Whether a texture name takes the DDS decoder (<c>.dds</c> or Xbox <c>.ddx</c>) rather than the sprite pipeline.</summary>

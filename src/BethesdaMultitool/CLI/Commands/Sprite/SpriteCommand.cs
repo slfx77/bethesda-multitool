@@ -1,5 +1,6 @@
 using System.CommandLine;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Media.Sprite;
 using Spectre.Console;
 
@@ -181,6 +182,15 @@ public static class SpriteCommand
                         AnsiConsole.MarkupLine("[grey]{0}[/]", Markup.Escape(line));
                     }
                 }
+
+                if (DescribeIndexZero(parseResult.GetValue(inputArg)!, parseResult.GetValue(entryOption),
+                        ParseGame(parseResult.GetValue(gameOption)!)) is { } indexZero)
+                {
+                    foreach (var line in indexZero)
+                    {
+                        AnsiConsole.MarkupLine("[grey]{0}[/]", Markup.Escape(line));
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
@@ -221,6 +231,73 @@ public static class SpriteCommand
         }
 
         return PlaybackLines(animation);
+    }
+
+    /// <summary>
+    ///     What index 0 is for a Daggerfall TEXTURE.nnn, through the decode `sprite render` takes: one line per
+    ///     distinct draw of its frames in first-appearance order (the frame count, then the words of the preview's
+    ///     line, <see cref="SpriteIndexZeroText" />); null for any other file (decided by its name, before any decode,
+    ///     so `sprite info` decodes no other file a third time), or when that decode fails.
+    /// </summary>
+    /// <param name="input">The loose file or the archive.</param>
+    /// <param name="entry">The entry inside the archive, or null for a loose file.</param>
+    /// <param name="game">The game the decoders apply.</param>
+    /// <returns>The lines, or null.</returns>
+    internal static string[]? DescribeIndexZero(string input, string? entry, ClassicSpriteGame game)
+    {
+        if (!NamesATextureSet(input, entry))
+        {
+            return null;
+        }
+
+        IReadOnlyList<DaggerfallTextureDraw>? draws;
+        try
+        {
+            draws = SpriteRenderPipeline.Decode(input, entry, null, game).TextureDraws;
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
+
+        if (draws is null)
+        {
+            return null;
+        }
+
+        var order = new List<DaggerfallTextureDraw>();
+        var counts = new Dictionary<DaggerfallTextureDraw, int>();
+        foreach (var draw in draws)
+        {
+            if (counts.TryGetValue(draw, out var count))
+            {
+                counts[draw] = count + 1;
+            }
+            else
+            {
+                counts[draw] = 1;
+                order.Add(draw);
+            }
+        }
+
+        return
+        [
+            .. order.Select(draw => CliText.Format("Cli_SpriteInfo_IndexZero", counts[draw],
+                CliText.Get(SpriteIndexZeroText.Key(draw))))
+        ];
+    }
+
+    /// <summary>
+    ///     Whether the file `sprite info` describes is named TEXTURE.nnn: the entry's own name inside an archive, else
+    ///     the loose file's name. <see cref="DescribeIndexZero" /> decodes nothing for any other name.
+    /// </summary>
+    /// <param name="input">The loose file or the archive.</param>
+    /// <param name="entry">The entry inside the archive, or null for a loose file.</param>
+    /// <returns>Whether the described file is a TEXTURE.nnn by name.</returns>
+    internal static bool NamesATextureSet(string input, string? entry)
+    {
+        var name = Path.GetFileName((entry ?? input).Replace('\\', '/'));
+        return DaggerfallTextureFile.IsTextureFileName(name);
     }
 
     /// <summary>The summary line and one line per distinct rate, in first-appearance order.</summary>

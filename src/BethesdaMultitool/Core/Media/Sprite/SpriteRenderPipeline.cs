@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
@@ -125,7 +126,9 @@ internal static class SpriteRenderPipeline
             candidates => ResolvePalette(palettePath, candidates, sourceDir, archivePath,
                 resolvedGame == ClassicSpriteGame.Arena),
             name => ReadCompanion(name, sourceDir, archivePath),
-            animation, hasExplicitPalette: palettePath is not null);
+            animation, hasExplicitPalette: palettePath is not null,
+            daggerfallEvidence: DaggerfallTextureFile.IsTextureFileName(logicalName) &&
+                                (game == ClassicSpriteGame.Daggerfall || IsDaggerfallDataRoot(sourceDir)));
     }
 
     /// <summary>
@@ -184,9 +187,18 @@ internal static class SpriteRenderPipeline
             candidates => ResolveViaLookup(Read, arenaPaletteSource is null ? candidates : [arenaPaletteSource]),
             Read,
             hasExplicitPalette: arenaPaletteSource is not null,
-            paletteChoices: includePaletteChoices ? () => AvailableArenaPalettes(Read) : null);
+            paletteChoices: includePaletteChoices ? () => AvailableArenaPalettes(Read) : null,
+            daggerfallEvidence: game == ClassicSpriteGame.Daggerfall || sourceGame == ClassicSpriteGame.Daggerfall);
     }
 
+    /// <summary>
+    ///     The shared RGBA route. <paramref name="daggerfallEvidence" /> is the caller's own positive evidence that a
+    ///     TEXTURE.nnn is Daggerfall's, which the FALL.EXE table (<see cref="DaggerfallTextureDraws" />) needs on top
+    ///     of the resolved game: a Daggerfall profile (Explore), an explicit Daggerfall game (<c>-g daggerfall</c>), or
+    ///     the file's folder being a Daggerfall data root (<see cref="IsDaggerfallDataRoot" />). The resolution alone
+    ///     is not enough: it names Daggerfall wherever ART_PAL.COL sits beside a file, and Redguard's 3dart folder
+    ///     holds one beside its own TEXTURE.nnn sets.
+    /// </summary>
     private static DecodedFrames DecodeCore(
         byte[] bytes,
         string logicalName,
@@ -195,7 +207,8 @@ internal static class SpriteRenderPipeline
         Func<string, byte[]?> readCompanion,
         string? animation = null,
         bool hasExplicitPalette = false,
-        Func<IReadOnlyList<string>>? paletteChoices = null)
+        Func<IReadOnlyList<string>>? paletteChoices = null,
+        bool daggerfallEvidence = false)
     {
         // A PNG is already true colour and carries its own palette inside the file, so it skips
         // the whole companion-palette resolution below. The three J2ME TES Travels titles ship
@@ -319,6 +332,21 @@ internal static class SpriteRenderPipeline
             paletteSource += adjustment.Note;
         }
 
+        // A Daggerfall TEXTURE frame the game draws as a flat or a 2D picture skips index 0 (DaggerfallTextureDraws):
+        // the one place that decides it for the preview, the tile, playback and `sprite render` alike. The table is
+        // FALL.EXE's: it applies only to a source resolved as Daggerfall AND carrying the caller's positive evidence.
+        IReadOnlyList<DaggerfallTextureDraw>? textureDraws = null;
+        if (daggerfallEvidence && resolvedGame == ClassicSpriteGame.Daggerfall)
+        {
+            textureDraws = decoded.TextureDraws;
+        }
+
+        Palette? seeThrough = null;
+        if (palette is not null && textureDraws is not null)
+        {
+            seeThrough = palette.WithTransparentIndex(0);
+        }
+
         // Daggerfall texture sets are all named TEXTURE.nnn — the digits ARE the identity, so
         // stripping them as an "extension" would collide every set onto one base name.
         var baseName = DaggerfallTextureFile.IsTextureFileName(logicalName)
@@ -337,7 +365,13 @@ internal static class SpriteRenderPipeline
             var unlabelled = frames.Count == 1 ? string.Empty : $"f{i:D2}";
             var label = decoded.Labels is not null ? decoded.Labels[i] : unlabelled;
 
-            var texture = frame.ToDecodedTexture(decoded.PalettePerFrame?[i] ?? routedPerFrame?[i].Palette ?? palette!);
+            var framePalette = decoded.PalettePerFrame?[i] ?? routedPerFrame?[i].Palette ?? palette!;
+            if (seeThrough is not null && DaggerfallTextureDraws.SkipsIndexZero(textureDraws![i]))
+            {
+                framePalette = seeThrough;
+            }
+
+            var texture = frame.ToDecodedTexture(framePalette);
             result.Add(new DecodedFrame(label, texture, frame.XOffset, frame.YOffset,
                 routedPerFrame?[i].Source ?? paletteSource));
         }
@@ -354,8 +388,32 @@ internal static class SpriteRenderPipeline
         return new DecodedFrames(result, paletteSource, resolvedGame, baseName, choices)
         {
             Animation = SpriteAnimation.TryCreate(decoded.Sequences, decoded.Rate, decoded.Placement,
-                result.Select(static frame => (frame.XOffset, frame.YOffset)).ToArray())
+                result.Select(static frame => (frame.XOffset, frame.YOffset)).ToArray()),
+            TextureDraws = textureDraws
         };
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="directory" /> is a Daggerfall data root by <see cref="ClassicGameLocator" />'s rule:
+    ///     its parent is detected as a Daggerfall install (ARENA2\ARCH3D.BSA or ARENA2\PACKED.DAT, and
+    ///     ARENA2\MAPS.BSA) and the directory is that install's loose root
+    ///     (<see cref="GameProfile.ClassicLooseRoot" />, ARENA2). Redguard's 3dart folder fails it (its parent is a
+    ///     Redguard install), as does a copy of the files anywhere else.
+    /// </summary>
+    /// <param name="directory">The file's own folder (for an archive entry, the archive's folder).</param>
+    /// <returns>Whether the folder is a Daggerfall install's ARENA2.</returns>
+    private static bool IsDaggerfallDataRoot(string directory)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var parent = Path.GetDirectoryName(full);
+        if (parent is null || ClassicGameLocator.DetectFromDirectory(parent) is not { } profile ||
+            profile.Game != BethesdaGame.Daggerfall)
+        {
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return string.Equals(Path.GetFileName(full), profile.ClassicLooseRoot, comparison);
     }
 
     /// <summary>Decodes a loose image or archive entry and publishes each complete PNG frame.</summary>
@@ -1263,13 +1321,15 @@ internal static class SpriteRenderPipeline
         }
 
         // Daggerfall's TEXTURE.nnn sets are named by convention, not extension, and are
-        // unambiguous whichever game was resolved.
+        // unambiguous whichever game was resolved. Index 0 of a frame follows the game's draw of its record
+        // (TextureDrawsOf): see-through where FALL.EXE draws it as a flat or a 2D picture, a color on a model face.
         if (DaggerfallTextureFile.IsTextureFileName(logicalName))
         {
             var texture = DaggerfallTextureFile.Parse(bytes, logicalName);
             var (images, labels, keys) = Flatten(texture.Records.Select(r => (r.Index, r.Frames)));
             return new Decoded(images, labels, null, ["ART_PAL.COL"], false,
-                Sequences: TextureRecordSequences(texture, keys), Rate: SpriteAnimation.OursUnread);
+                Sequences: TextureRecordSequences(texture, keys), Rate: SpriteAnimation.OursUnread,
+                TextureDraws: TextureDrawsOf(logicalName, keys));
         }
 
         return game == ClassicSpriteGame.Daggerfall
@@ -1613,6 +1673,31 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
+    ///     Each frame's draw in FALL.EXE by its record (<see cref="DaggerfallTextureDraws" />), keyed by the frame's
+    ///     record, never its frame index; null for a name with no three-digit set number. Whether the draws apply is
+    ///     decided in <see cref="DecodeCore" /> alone (a Daggerfall source with the caller's evidence): Redguard's
+    ///     3dart sets share the name, and the table is Daggerfall's program read, not Redguard's.
+    /// </summary>
+    /// <param name="logicalName">The file name.</param>
+    /// <param name="keys">Each frame's sequence key, whose index is its record.</param>
+    /// <returns>One draw per frame, or null.</returns>
+    private static DaggerfallTextureDraw[]? TextureDrawsOf(string logicalName, List<SpriteSequenceKey> keys)
+    {
+        if (!DaggerfallTextureDraws.TryParseArchive(logicalName, out var archive))
+        {
+            return null;
+        }
+
+        var draws = new DaggerfallTextureDraw[keys.Count];
+        for (var i = 0; i < draws.Length; i++)
+        {
+            draws[i] = DaggerfallTextureDraws.Of(archive, keys[i].Index);
+        }
+
+        return draws;
+    }
+
+    /// <summary>
     ///     Record-major flattening with <c>rNN</c> / <c>rNN_fMM</c> labels, and each frame's record as its playback
     ///     sequence key.
     /// </summary>
@@ -1894,6 +1979,9 @@ internal static class SpriteRenderPipeline
     ///     time-of-day palettes); it overrides every other palette source for those frames.
     ///     <see cref="Sequences" />, <see cref="Rate" /> and <see cref="Placement" /> say what Explore &gt; Assets
     ///     plays (<see cref="SpriteAnimation" />); a format whose frames are not one animation leaves them null.
+    ///     <see cref="TextureDraws" /> is set for a TEXTURE.nnn only: one draw per frame by FALL.EXE's table, which
+    ///     <see cref="DecodeCore" /> applies to a Daggerfall source with the caller's evidence alone and drops
+    ///     otherwise (<see cref="DaggerfallTextureDraws.SkipsIndexZero" /> then decides a frame's index 0).
     /// </summary>
     private sealed record Decoded(
         IReadOnlyList<IndexedBitmap> Frames,
@@ -1905,7 +1993,8 @@ internal static class SpriteRenderPipeline
         PaletteAdjustment? Adjustment = null,
         IReadOnlyList<SpriteSequence>? Sequences = null,
         SpriteFrameRate? Rate = null,
-        SpriteFramePlacement Placement = SpriteFramePlacement.StoredOffsets);
+        SpriteFramePlacement Placement = SpriteFramePlacement.StoredOffsets,
+        IReadOnlyList<DaggerfallTextureDraw>? TextureDraws = null);
 
     /// <summary>
     ///     A last rewrite of the resolved palette for texels that are not plain colors, and the
@@ -1935,6 +2024,13 @@ internal static class SpriteRenderPipeline
     {
         /// <summary>What Explore &gt; Assets plays, or null.</summary>
         internal SpriteAnimation? Animation { get; init; }
+
+        /// <summary>
+        ///     How FALL.EXE draws each frame's record, one per frame, for a Daggerfall TEXTURE.nnn; null for every
+        ///     other format. A frame drawn as a flat or a picture has index 0 with alpha 0, its palette entry's RGB
+        ///     kept.
+        /// </summary>
+        internal IReadOnlyList<DaggerfallTextureDraw>? TextureDraws { get; init; }
     }
 
     /// <summary>One row of <c>sprite info</c>: what a format calls a frame, and its geometry.</summary>

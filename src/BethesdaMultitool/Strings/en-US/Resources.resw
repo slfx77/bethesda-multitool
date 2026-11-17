@@ -1461,6 +1461,12 @@ Type: {2}
   <data name="AssetPreview_SpriteRateTimerNotRead" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game divides a timer (measured at about 800 units a second, not read) by a period stored per image; which field of this file holds it is not established</value></data>
   <data name="AssetPreview_SpritePlacementStored" xml:space="preserve"><value>frames placed at their stored offsets</value></data>
   <data name="AssetPreview_SpritePlacementBottomCenter" xml:space="preserve"><value>frames bottom-centered, their stored offsets not applied (ours)</value></data>
+  <data name="AssetPreview_IndexZeroFlat" xml:space="preserve"><value>Index 0 is see-through: the game draws this set as flat figures, which skip it.</value></data>
+  <data name="AssetPreview_IndexZeroPicture" xml:space="preserve"><value>Index 0 is see-through: the game skips it when it draws these pictures on screen.</value></data>
+  <data name="AssetPreview_IndexZeroFlatAndFace" xml:space="preserve"><value>Index 0 is see-through, as on the game's flat; on its sign model the game draws it as a color, palette entry 0.</value></data>
+  <data name="AssetPreview_IndexZeroFace" xml:space="preserve"><value>Index 0 is palette entry 0: the game draws this set on model faces or the ground.</value></data>
+  <data name="AssetPreview_IndexZeroNoUseRead" xml:space="preserve"><value>Index 0 is shown as palette entry 0: no draw of this set by the game was read.</value></data>
+  <data name="AssetPreview_IndexZeroMixed" xml:space="preserve"><value>Index 0 differs by record here: turn Sprite sheet off and select a frame to see which.</value></data>
   <data name="AssetPreview_SpriteSequenceWhole" xml:space="preserve"><value>all frames</value></data>
   <data name="AssetPreview_SpriteSequenceDirection" xml:space="preserve"><value>direction {0:N0}</value></data>
   <data name="AssetPreview_SpriteSequenceRecord" xml:space="preserve"><value>record {0:N0}</value></data>
@@ -2909,6 +2915,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SpriteInfo_Playback" xml:space="preserve"><value>Playback in Explore &gt; Assets: {0:N0} sequence(s) of two or more frames, looping; {1}</value></data>
   <data name="Cli_SpriteInfo_PlaybackRate" xml:space="preserve"><value>{0:N0} sequence(s) at {1}</value></data>
   <data name="Cli_SpriteInfo_NoPlayback" xml:space="preserve"><value>Playback in Explore &gt; Assets: none (no sequence of two or more frames that this format plays)</value></data>
+  <data name="Cli_SpriteInfo_IndexZero" xml:space="preserve"><value>{0:N0} frame(s): {1}</value></data>
   <data name="Cli_VersionExtractCommand_Create_command_Help" xml:space="preserve"><value>Extract snapshot from a single ESM or DMP file</value></data>
   <data name="Cli_VersionExtractCommand_Create_fileArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_VersionExtractCommand_Create_outputOpt_Help" xml:space="preserve"><value>Snapshot output path (default: auto-named in cache dir)</value></data>
