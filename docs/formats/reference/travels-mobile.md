@@ -57,7 +57,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   Travels record synthesis (measured 2026-09-05): Stormhold 440 (S* — classes, races, skills,
 #   items, spells, monsters, sprite families, drops, dungeons, NPC strings), Dawnstar 482 (D*, the
 #   SAME table readers over its .lmp lumps plus helptext), Oblivion mobile 616 (OMAP levels, OATL
-#   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since `f6c85d836`),
+#   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since `f6c85d836`; 1,186 with the
+#   definition block records since `893bb1412`),
 #   Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
@@ -786,8 +787,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
 
 - **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
   install marker is the text table each build's loader opens: lang_0.txt (2006-7-14), lang_0.dat (2007-9-20) or
-  lang.dat (2007-9-10). Records: 636, 636, 678 (maps 17/17/18, atlases 21/21/31, scripts 32, text 546/546/574,
-  actor templates 20/20/23 since `f6c85d836`);
+  lang.dat (2007-9-10). Records: 1,186, 1,186, 1,229 (maps 17/17/18, atlases 21/21/31, scripts 32, text
+  546/546/574, actor templates 20/20/23 since `f6c85d836`, definition blocks 550/550/551 since `893bb1412`);
   2007-9-20 is the 2006 data set (32 scripts, 17 maps byte-identical) with Chinese tables and re-cut sheets. A .dat
   table: big-endian u16 count, then per record s16 id, u16 byte length, Java modified UTF-8 (not Encoding.UTF8).
   ⚠ lang_N.dat is looked up by STORED id, base table then overlay, as lang_N.txt; lang.dat by record POSITION,
@@ -827,7 +828,7 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   whose name starts with the string, and the 2007-9-10 interpreter reads the string and does nothing; an OMSC record's
   Images field lists those strings. DIALOG (15) is SPAWN: it creates the actor in a slot from an actor template at x, y,
   the text being its display name; no dialog opens. SPRPOS (17) is MOVETO, a walk target (TELEPORT, 36, places at once).
-  SHOP (47) is GENLEVEL, a random level from a level-parameters row (the shop is SHOPSAVEMENU, 45). TILE (16), TILECLR
+  SHOP (47) is GENLEVEL, a random level from a level generator row (the shop is SHOPSAVEMENU, 45). TILE (16), TILECLR
   (27), TILERECT (50) and TILERECTCLR (51) are TRIGCELL, TRIGCELLCLR, TRIGRECT and TRIGRECTCLR: they set or clear a
   cell's three script-trigger labels (enter, leave, action key; enter and leave Inferred from the run loop) and never a
   tile (SETTILE, 18, does). Five more names were vague or wrong: SETMODE (10) is SPLASH, a frame of the interface sprite
@@ -848,8 +849,11 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   it (the loader for label 1; CALL; BINDKEY; the enter, leave and action labels of TRIGCELL and TRIGRECT; ONDEATH;
   GENLEVEL; "not named by any operand of this script"; "no RET at its end"), then one line per instruction: the
   absolute decimal offset right-aligned in 7 columns, the mnemonic in 13, the operands as `name=value` joined by
-  ", ", then `; ` and its notes. A definition block line gives its offset, kind, row (the last key-0 value) and fields
-  (`block at 4: kind 0 (ActorTemplate), row 3: key 0=3, Level=5, Speed=300`; a kind-7 block its byte pairs).
+  ", ", then `; ` and its notes. A definition block line gives its offset, kind and display name, then the fields the
+  block records show (section "Oblivion mobile: definition blocks", since `893bb1412`), joined by "; "
+  (`block at 4: kind 0 (Actor Template): Slot=3; Level=5; Speed=300 (world units per second)`); after the last block,
+  a line for the script's one pickup list and one for any definition bytes the game never reads. Several values
+  hold "; " themselves, so a block line cannot be split back into fields; the block records keep them apart.
   Instructions after a label's first RET are marked unreachable (only l04_4b.scr label 6 has them: 5 dead bytes,
   Measured in 2006-7-14 and 2007-9-10; they decode as 4 instructions, Inferred from the reader's widths and pinned by
   the Bucket B listing test). The reader's decode is the only decode: no width is decided by the listing, and there is
@@ -909,8 +913,9 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   rule, not one per instruction; Measured, in file order: in no build does a lang reference stand in label 1 before
   that label's first LOADLANG (a walk through label 1's CALLs was not counted). The world layers' overlay rule
   (Explore > Maps) was not compared with the record's. L3: a value's meaning prints only where a reading gives it.
-  L4: definition block keys print by number, except kind 0's template names, under BMT's kind names (the renames of a
-  later block reading are not applied). L5: no hex column. GENLEVEL's labels print without the trigger rules (0, 254,
+  L4: since `893bb1412` definition block keys print under the audited labels in PascalCase and the kinds under the
+  audit's names (before, by number under BMT's kind names). L5: no hex column. GENLEVEL's labels print without the
+  trigger rules (0, 254,
   255, above 127), which are Read for TRIGCELL and TRIGRECT only; PLACELOOT's pickup is glossed by the level-start
   rule (this script's kind-6 row: gold, else armor, weapon, potion), with item names through startup.scr's text.
 - Measured (the main session's independent decoder of the same bytes, 2026-11-16): COMBATAI and SETWINGS 12, 12 and
@@ -918,6 +923,143 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   2006-7-14 and 2007-9-20, 0 to 3 in 2007-9-10 (6 of kind 3). Not compared: no listing was checked against a running
   game. Bucket B: OblivionMobileScriptListingRetailTests (one instruction line per instruction in every script of the
   three builds, those counts, the worked examples of startup.scr and end_16.scr).
+
+## Oblivion mobile: definition blocks
+
+- **Every definition block but the actor templates is a record of its own, its keys named** (`893bb1412`, the decoder
+  part `e8d6f39ba`; the game's ten block readers Read in the three builds' javap listings as a behavior oracle by
+  the audit of 2026-11-13 and again for fifteen questions and six contradictions on 2026-11-16; counts Measured). A
+  .scr starts with blocks `1E kind ... 1F`; each fills one row of a game table, which the scripts and the menus read.
+  Nine record types (FormID 0x4E, index bit 22 set and bit 23 clear, a 22-bit hash of `script|kind|row|ordinal`, the
+  row "-" for kind 7 and for a keyed block without key 0): kind 1 Armor `OMAR`, 2 Potion `OMPO`, 4 Weapon `OMWE`, 5
+  Player Class `OMCL`, 6 Pickup `OMPK`, 7 Shop Stock `OMSH`, 8 Spell `OMSP`, 9 Level Generator `OMLG`, 10 Loot Drop
+  `OMLD`. Kind 0 (Actor Template) stays the OMAC records; kind 3 has no reader. EditorID: the script's stem, the kind
+  and the row in two digits (`startup_Weapon01`, `l01_1_LevelGenerator01`), `_none` for a keyed block without key 0,
+  the ordinal for kind 7 (`l12_12_ShopStock1`), `_2` and up for a second block of one kind and row. FULL name: the
+  item's resolved name (kinds 1, 2, 4, 5, 8), what a pickup gives (kind 6). Retail: 550, 550 and 551 block records
+  in 2006-7-14, 2007-9-20 and 2007-9-10 (Measured, the main session's bounded decoder of the unpacked builds,
+  2026-11-16), by type 41 OMAR, 10 OMPO, 36 OMWE, 8 OMCL, 248 OMPK, 13 or 14 OMSH, 9 OMSP, 13 OMLG, 172 OMLD (the block
+  censuses OblivionMobileScriptRetailTests and OblivionMobileChinaScriptRetailTests pin), 1,186, 1,186 and 1,229
+  records in all; no two identities share a 22-bit hash in any build (Measured, the same decoder). `stats` counts
+  the nine types, `list <JAR> -t OMWE` lists one, `show <JAR> startup_Weapon01` prints its fields; the OMSC
+  `Listing` prints the same fields on each block line (`block at 21: kind 4 (Weapon): Row=1; Name="Iron Sword"; ...`),
+  replacing the `key N=value` form, and
+  adds a line for the script's one pickup list and one for definition bytes the game never reads. Nobody has looked at
+  the records in the app.
+- Fields, in this order: `Script`, `Offset`, `Length`, `Kind` ("4 (Weapon)"); the marks (below); one field per key the
+  block names, ascending, under its FIELD KEY: the audit's label with its words joined and capitalized and its
+  punctuation dropped (the labels verbatim in the table below), a key no build reads as `KeyN` with "(not read by any
+  build)"; the derived fields of the kind (`Use` on potions, `CharacterSheetName` on classes, `Gives` on pickups,
+  `Ranks` on spells, `Reached` on loot rows, `PairCount` and `CategoryItem` on shop lists); `AuditConfidence`, naming
+  every key whose label the audit holds at medium confidence. A value needing no gloss is an int, anything else text:
+  prices "40 gold (sells for 10)" (price >> 2, Read), item rows "1 (Iron Sword)" through startup.scr's table and text,
+  a weapon row 0 "0 (none: the game gives nothing for weapon row 0)" (Read in the English give and class apply; that
+  nothing enters the inventory Inferred), attributes "10 (shown as 30)" (the game shows them times 3, Read), unit
+  glosses where a reading gives the unit. Keys a block does not name are 0 in the game and are not shown, except a
+  missing key 0, shown as "0 (the block names no row; the game copies it over row 0)". A pickup's weapon, armor or
+  potion key of 0 prints "0 (not set)": the game skips it and tries the next key.
+- The key table (field key, the audited label, the audit's confidence: H high, M medium, U read by no build). Kind 0
+  (listing only): 0 Slot; 1 SpriteSet (Sprite Set); 2 Level; 3 Strength; 4 Intelligence; 5 Willpower; 6 Agility; 7
+  Speed; 8 Endurance; 9 Personality; 10 Weapon; 11 Armor; 12 Key12 (U); 13 Team; 14 DetectionRange (Detection Range);
+  15 AttackRange (Attack Range); 16 Key16 (U); 17 GrowthProfile (Growth Profile); 18 CombatStyle (Combat Style, M);
+  19 Spell; 20 AttackInterval (Attack Interval). Kind 1: 0 Row; 1 Name; 2 ArmorType (Armor Type); 3 BodySlot (Body
+  Slot); 4 ArmorRating (Armor Rating); 5 to 8 Key5 to Key8 (U); 9 Price. Kind 2: 0 Slot; 1 Name; 2 RestoreHealth
+  (Restore Health); 3 Magicka; 4 CuresPoison (Cures Poison); 5 Duration; 6 AttackBonus (Attack Bonus); 7 ArmorBonus
+  (Armor Bonus); 8 DefenseBonus (Defense Bonus); 9 Key9 (U); 10 DamageBonus (Damage Bonus); 11 StrengthBonus
+  (Strength Bonus, M); 12 Key12 (U); 13 Price. Kind 4: 0 Row; 1 Name; 2 WeaponType (Weapon Type); 3 AttackRating
+  (Attack Rating); 4 to 6 Key4 to Key6 (U); 7 Price. Kind 5: 0 Slot; 1 Name; 2 Skills; 3 Spells; 4 StartingWeapon
+  (Starting Weapon); 5 StartingArmor (Starting Armor); 6 Speed; 7 Strength; 8 Intelligence; 9 Willpower; 10 Agility;
+  11 Endurance; 12 Personality; 13 AttackRange (Attack Range); 14 DetectionRange (Detection Range, M). Kind 6: 0
+  Slot; 1 Key1 (U); 2 Gold; 3 Weapon; 4 Armor; 5 Potion; 6 Key6 (U). Kind 7: byte pairs, Category and Item (H), shown
+  together as CategoryItem. Kind 8: 0 Slot; 1 Name; 2 Effect; 3 NoviceMagnitude (Novice Magnitude); 4
+  JourneymanMagnitude (Journeyman Magnitude); 5 MasterMagnitude (Master Magnitude); 6 Duration; 7 TargetHelpText
+  (Target (Help Text)); 8 NoviceLevelHelpText (Novice Level (Help Text)); 9 JourneymanLevel (Journeyman Level); 10
+  MasterLevel (Master Level); 11 NoviceCost (Novice Cost); 12 JourneymanCost (Journeyman Cost); 13 MasterCost (Master
+  Cost); 14 Range. Kind 9: 0 Slot; 1 Rows; 2 Columns; 3 WallTile (Wall Tile); 4 FloorTile (Floor Tile); 5
+  EdgeTileNEWallOnS1 (Edge Tile NE (wall on s - 1)); 6 EdgeTileSWWallOnS1 (Edge Tile SW (wall on s + 1)); 7
+  EdgeTileSEWallOnF1 (Edge Tile SE (wall on f + 1)); 8 EdgeTileNWWallOnF1 (Edge Tile NW (wall on f - 1)); 9
+  CornerTileNWallsOnS1AndF1 (Corner Tile N (walls on s - 1 and f - 1)); 10 CornerTileEWallsOnS1AndF1 (Corner Tile E
+  (walls on s - 1 and f + 1)); 11 CornerTileWWallsOnS1AndF1 (Corner Tile W (walls on s + 1 and f - 1)); 12
+  CornerTileSWallsOnS1AndF1 (Corner Tile S (walls on s + 1 and f + 1)); keys 5 to 12 M for their compass words, the
+  wall-side rule H; 13 EntranceAndExitTile (Entrance and Exit Tile); 14 CorridorWidth (Corridor Width); 15
+  BranchLimit (Branch Limit); 16 BranchChance1InN (Branch Chance (1 in N)); 17 SpawnTemplate (Spawn Template); 18
+  SpawnCoordinateLimit (Spawn Coordinate Limit); 19 SpawnChance1InN (Spawn Chance (1 in N)); 20 ScriptPickupList
+  (Script Pickup List). Kind 10: 0 Slot; 1 Pickup; 2 RollDivisor (Roll Divisor); 3 Stock. Every key not marked is H; a
+  key whose label is the field key itself is not repeated. Note: the rule drops the sign of "s - 1" and "s + 1" in
+  the kind 9 keys; the label keeps it.
+- Engine rules the records show (Read in the audit unless said otherwise): a block REPLACES its whole row at its 0x1F
+  and the LAST key 0, read as a signed byte, selects the row (key 0 prints that signed value); a keyed block with no
+  key 0 is copied over row 0 (Read in the kind 9 and 10 readers, the others from the audit's tables); a repeated
+  non-list key keeps its last value. Kinds 0, 1, 2, 4, 5, 6, 8 and 9 keep their rows across a script load; 7 and 10
+  are emptied at every load. Kind 9 key 20 entries join ONE list per script (10 entries; the counter restarts only at
+  a script load), so the OMSC record carries `ScriptPickupList` and each generator says which entries it appends.
+  Kind 5 keys 2 and 3 and every kind-7 byte are signed bytes (the reader reads them so since `e8d6f39ba`; no
+  retail value moves). A block of a kind no reader handles (3, 11 and up) ends the block section: it and every later
+  block stay unread; the OMSC record then carries `UnreadBlockKind` and `UnreadDefinitionBytes`, the listing an
+  "unread from" line (none in retail). Kind 6 tries gold, then ARMOR, then the weapon, then the potion; only the first
+  set key gives anything. Kind 7 categories are the shop's numbering (0 weapon, 1 armor, 2 potion).
+- Marks (none on any retail block, Measured): `LoadError`, a row negative or past its table (25, 42, 11, 37, 9, 25,
+  10, 10, 30 rows for kinds 0, 1, 2, 4, 5, 6, 8, 9, 10: the loader throws, Read); `StringLoadError`, a block string of
+  128 bytes or more (the game reads its length as a signed byte and its load fails, Read; BMT reads and shows it);
+  `ShopStockLoadError`, a kind-7 block of more than 98 data bytes (the game's list holds 98 with its -1 terminator,
+  Read; that writing the terminator then fails the load is Inferred from the array size; this reader's own bound stays
+  100, and since it reads whole pairs only 100 can occur, Inferred from the reader; above 100 the reader still
+  throws); `RewrittenBy`, a later block of the same kind and row; `ReplacesShopList`, a second kind-7 block (each
+  restarts the list, Read in English); `RepeatedKeys`.
+- What the answers of 2026-11-16 changed in the audit (RESULT is TestOutput/mobile-20261111/OBL-BLOCKS/RESULT.md;
+  ANSWERS and CHECK are OM-BLOCKS/spec/ANSWERS.md and CHECK.md): (1) spell Duration is also read for effect 2, which
+  falls into effect 4's loop (RESULT 205; ANSWERS Q3; CHECK point 1, ANSWERS right); (2) combat style 2 vanishes and
+  reappears near the player under a timer (visible again only after the timer has fallen 1000 below 0; a successful
+  reappearance restarts it at 2000 to 3999), not "every 2 to 4 s" (RESULT 85; ANSWERS Q7; CHECK point 2, ANSWERS
+  right); (3) a projectile's damage is read again at the hit from the caster's readied spell, by the caster's level
+  then, halved for a non-player caster (RESULT 202, incomplete; ANSWERS Q2; CHECK point 3); (4) an 11th entry of a
+  script's level list fails in the script loader, and separately the generator can read past ten non-zero entries if
+  an eleventh spawn point is placed (the audit's re/kinds-levels.md 307; ANSWERS Q9; CHECK point 4, both partly);
+  (5) a row lookup past a table walks on to the later tables, kind-9 rows 25 to 29 included (RESULT 333, incomplete;
+  ANSWERS Q11; CHECK point 5); (6) a class's detection range of 0 becomes 300 by the template apply's default at the
+  player's first spawn, not as a class value (RESULT 117; ANSWERS Q15; CHECK point 6, both partly, the spawn order
+  Read by CHECK); (7) weapon row 0 is an engine rule (RESULT 319, 450; ANSWERS Q8; one reader); (8) the two shifted
+  instructions of the 2007-9-10 cast are its two `ldc_w` loads (RESULT 431; ANSWERS section 2 item 6; one reader).
+  The records print CHECK's sentence where CHECK and ANSWERS differ.
+- The loot roll (Inferred, never printed on a record): one unbounded `nextInt()` per death of an actor with the loot
+  flag (Read); rows are tested from slot 1, a row with Pickup 0 ends the walk, a row is taken when the number is a
+  multiple of its divisor and its stock is above 0 (Read, all three builds). Assuming a uniform draw over 2^32 values
+  (the handset's Random is not in the JAR: Open), the first live row of divisor N is taken with probability 1/N to
+  within 1 part in 2^32 (exactly 1/4 for N = 4; for N = 3, 1,431,655,765 of 4,294,967,296); a later row k when N_k
+  divides the draw and no live earlier divisor does, for pairwise coprime divisors (1/N_k) times the product of
+  (1 - 1/N_j) over the live earlier rows (7, 5, 3 give 1/7, 6/35, 8/35); a row whose divisor equals, or is a multiple
+  of, an earlier live row's is never taken while that row has stock. A row with divisor 0 makes the game divide by
+  zero when it is tested (Read); `Reached` says so for a later row. Retail divisors: 3, 4, 5, 6, 7 on 25, 22, 32, 33
+  and 60 rows of each build, none 0, every loot block with a divisor (Measured).
+- Measured on the three builds (the decoder above; measure-out.txt and measure2-out.txt under
+  TestOutput/mobile-20261111/OM-BLOCKS/measure/): kinds 1, 2, 4, 5 and 8 only in startup.scr; no block names key 0
+  twice or lacks it, repeats a key, rewrites a row, or shares a script with a second shop list; level lists of 2, 4 or
+  6 entries in seven scripts (l01_1, l01_1b, l01_1c, l01_1r 1, 2; l04_4r 1, 2, 1, 2; l06_a and l06_b 1, 2, 3, 4, 3, 4);
+  shop lists of 50 bytes, 52 in l10_10_cr, l11_11_cr and l12_12; combat styles 0, 1, 2, 3 on 6, 3, 3, 4 templates
+  (2007-9-10: 6, 4, 3, 5); potion durations 120000 and 300000 twice each (the Help page shows 120 and 300 seconds; the
+  16-bit store holds -11072 and -27680, so the potion's own expiry never fires, Read in English); spell durations 15000
+  once and 30000 three times; no potion key 11 and no class key 14; no block string of 128 bytes or more and no row
+  outside its table. 2007-9-10 inserts template row 5, so each of its 13 generators names a template one higher.
+- Limits. The level start and the listing's PLACELOOT gloss still choose a pickup row by the FIRST key 0; the records
+  use the LAST (no retail block has two). A record shows the block as written; what the game holds at a moment also
+  depends on SETLEVEL, SETATTR, RESETTMPL and rows earlier scripts left (a reference across scripts says so). Kind-0
+  blocks have no record of their own (OMAC holds the startup.scr rows; the listing shows each block). Answers read in
+  one build or by one reader carry that limit: the potion duration path and the weapon row 0 rule were read in English
+  only; the China give, expiry and hit routines were not read. Still Open: whether the handset's Random follows the
+  documented generator; whether a dead actor hit again within its last 250 ms rolls twice; what the effect pool kinds
+  0, 8, 9, 10 draw; the 2007-9-20 hit routine and the China hit routines above their line 694; the unit of the
+  elapsed time (so "ms" and "seconds" are Inferred); whether anything recomputes maximum magicka after a potion
+  expiry; combat style 2's timer at construction, whether a hidden actor keeps attacking, what its casts do from far
+  away and what the two tested layers are; the scamp's team under effect 2's poison; whether the game recovers from a
+  loader failure; whether a level can place an eleventh spawn point; the China generators; what callers do with a
+  foreign or missing row; how a .cml stores frame ids of 128 or more; what follows two negative map sizes; the readers
+  of kinds 0, 1, 2, 4, 5, 6, 8 for a repeated key and a missing key 0 (taken from the audit's tables); whether a
+  template row passed to a spawn can be missing; whether another lang id holds a text equal to lang 158's (a potion
+  whose name does is used at once in the instant path; for a timed potion the record says Open).
+- Tests: OblivionMobileBlockFieldsTests (default suite, every value worked from synthetic bytes), the block-line pins
+  of OblivionMobileScriptListingTests, two synthetic facts of OblivionMobileRecordSourceTests; Bucket B:
+  OblivionMobileBlockRecordRetailTests (the counts and values above in the three builds),
+  OblivionMobileRecordSourceRetailTests and OblivionMobileChinaRecordSourceRetailTests (the totals).
 
 ## Oblivion mobile: what the scripts place at level start
 
@@ -931,7 +1073,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   reads signed bytes, so only 1..127 run (0, 254 and 255 never). A world position (x, y) is cell (x >> 7, y >> 7)
   and map point ((x - y) >> 3, (x + y) >> 4). Slot 0's SPAWN re-places the existing player (name and template only
   on a new game). Templates and their .cml names live only in startup.scr; a pickup is a row of the script's own
-  kind-6 table (key 2 gold, else 4 armor, 3 weapon, 5 potion). A walk that runs GENLEVEL places nothing on the .jtm.
+  kind-6 table (key 2 gold, else 4 armor, 3 weapon, 5 potion; the OMPK records since `893bb1412`). A walk that runs
+  GENLEVEL places nothing on the .jtm.
   One checklist layer per script that places something, shown at open only when it is the level's only one (the
   owner's rulings of 2026-11-13 and 2026-11-15; nothing is stored); actors are dots where they are placed, a later
   walk target is a fact (the sprite anchor is not read). Retail, the 2006 and 2007-9-20 builds: 26 layers on 14
@@ -1040,7 +1183,7 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   (since `c0dcd9ce7`; "(unnamed)" before), the six
   attributes (keys 3, 4, 5, 6, 8, 9) as "30 (90 in the game)" (the game shows them times 3; which six keys, Inferred
   from the row's layout) and a range of 0 as the game's default ("0 (300 in the game)", "0 (200 in the game)").
-  Records: 636, 636, 678 (20, 20, 23 OMAC).
+  Records: 636, 636, 678 (20, 20, 23 OMAC); with the definition block records (since `893bb1412`) 1,186, 1,186, 1,229.
 - The picture is the FOUR standing facings: the first frame of sprites 1 to 4 (facing f, animation 0: sprite id
   f + 0), each over the first frame of sprite 200, the shadow, side by side, the actors' points on one row, at the
   largest whole scale up to 4 that fits. A spawned actor faces 2 (Read, all three builds: the actor constructor
