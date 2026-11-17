@@ -18,7 +18,7 @@ public sealed class NifBrowserSiblingMeshArchiveTests
     [InlineData(true)]
     public void CreateFromBsa_CrossArchiveStarfieldGeometry_ResolvesEveryReferenceOpenedFirst(bool explicitExport)
     {
-        var tempRoot = Directory.CreateTempSubdirectory("nifbrowser_crossarchive_").FullName;
+        var (outerRoot, tempRoot) = CreateIsolatedRoot("nifbrowser_crossarchive_");
         try
         {
             var primaryArchive = Path.Combine(tempRoot, "Starfield - Meshes01.ba2");
@@ -87,7 +87,7 @@ public sealed class NifBrowserSiblingMeshArchiveTests
         }
         finally
         {
-            Directory.Delete(tempRoot, true);
+            Directory.Delete(outerRoot, true);
         }
     }
 
@@ -96,7 +96,7 @@ public sealed class NifBrowserSiblingMeshArchiveTests
     [InlineData(true)]
     public void BuildGlbWithDiagnostics_PartialExternalGeometry_IsNotReportedComplete(bool explicitExport)
     {
-        var tempRoot = Directory.CreateTempSubdirectory("nifbrowser_partialgeometry_").FullName;
+        var (outerRoot, tempRoot) = CreateIsolatedRoot("nifbrowser_partialgeometry_");
         try
         {
             var primaryArchive = Path.Combine(tempRoot, "Starfield - Meshes01.ba2");
@@ -136,14 +136,14 @@ public sealed class NifBrowserSiblingMeshArchiveTests
         }
         finally
         {
-            Directory.Delete(tempRoot, true);
+            Directory.Delete(outerRoot, true);
         }
     }
 
     [Fact]
     public void BuildViewerScene_SiblingArchiveFamily_SnapshotsProvenanceWithoutRetainingHandles()
     {
-        var tempRoot = Directory.CreateTempSubdirectory("nifbrowser_archive_animation_family_").FullName;
+        var (outerRoot, tempRoot) = CreateIsolatedRoot("nifbrowser_archive_animation_family_");
         try
         {
             var primaryArchive = Path.Combine(tempRoot, "Starfield - Meshes01.ba2");
@@ -196,7 +196,7 @@ public sealed class NifBrowserSiblingMeshArchiveTests
         }
         finally
         {
-            Directory.Delete(tempRoot, true);
+            Directory.Delete(outerRoot, true);
         }
     }
 
@@ -205,7 +205,7 @@ public sealed class NifBrowserSiblingMeshArchiveTests
     [InlineData(true)]
     public void PreparationIdentityTracksExternalBytesDespiteUnchangedSizeAndDate(bool archived)
     {
-        var root = Directory.CreateTempSubdirectory("nif-preparation-inputs-").FullName;
+        var (outerRoot, root) = CreateIsolatedRoot("nif-preparation-inputs-");
         try
         {
             var primary = Path.Combine(root, "Starfield - Meshes01.ba2");
@@ -251,7 +251,19 @@ public sealed class NifBrowserSiblingMeshArchiveTests
             Assert.False(missing.ExternalGeometry.IsComplete);
             Assert.Null(missing.PreparationSha256);
         }
-        finally { Directory.Delete(root, true); }
+        finally { Directory.Delete(outerRoot, true); }
+    }
+
+    /// <summary>
+    ///     A root one level below a folder of the test's own. A directory source discovers the archives of its
+    ///     root and of the root's parent, so a root made directly in the machine's temporary folder would see the
+    ///     archives other tests create and delete there; here the parent is the test's own empty folder. Deleting
+    ///     the outer folder removes both.
+    /// </summary>
+    private static (string Outer, string Root) CreateIsolatedRoot(string prefix)
+    {
+        var outer = Directory.CreateTempSubdirectory(prefix).FullName;
+        return (outer, Directory.CreateDirectory(Path.Combine(outer, "root")).FullName);
     }
 
     private static byte[] BuildGnrlBa2(params (string Path, byte[] Data)[] files)
