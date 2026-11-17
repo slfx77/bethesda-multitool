@@ -104,9 +104,9 @@ file before touching its subject, and do not re-derive what it records.
   actor is refused. FULL is an lstring only under TES4 flag 0x80. HKX binds bones by name; never apply the HKX
   scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
   the last pair's blend.
-- `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules. Do not get wrong: Specular is never on
-  for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is
-  drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
+- `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules; Morrowind actors drawn from their body
+  parts. Do not get wrong: Specular is never on for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried
+  first. No shape under a RootCollisionNode is drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
   image space; Fallout 4 precombined geometry; Fallout 4 mesh detail steps; Fallout 76 terrain LOD; Fallout 76 terrain
@@ -203,7 +203,7 @@ classic actors export <Stormhold, Dawnstar or Oblivion mobile JAR|its folder> -o
 render <path> -o <dir>                     # Render single NIF to PNG
 render <dir> -o <dir>                      # Batch render all NIFs in directory
 render <prefix> --bsa <bsa> -o <dir>       # Batch render NIFs from BSA by prefix
-render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites; --gpu is native capture on original Skyrim, Oblivion, FO3 and NV
+render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites; --gpu is native capture on original Skyrim, Oblivion, FO3, NV and Morrowind
 generate-actor-thumbnails <install-or-Data> -o <dir> [--filter F] [--limit N] [--size N] [--force]  # Equipped actor portraits of an installed game, one PNG each (Windows build only)
 render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
 render classic-model <archive-or-folder> --asset <id-or-name> -o <new.png>  # A classic mesh as its Assets tile
