@@ -31,26 +31,35 @@ public sealed class OblivionPspRecordSourceTests
     // Entry count, RenderWare payloads, and per-language .sdb string databases. The June 2006 demo
     // has none of the latter — the localisation set arrives with the November build, and it ships a
     // single "String.db" instead — so the count has to be per build rather than a constant.
+    // From the same packs, one OPST string record per key of the read string database: 1,059 in the June 2006
+    // String.db (TestOutput/mobile-20261111/PSP-SDB/measure/j1-j3.txt, J1|2006-6-9|String.db), 1,167 and 1,894 in the
+    // English__United_States_.sdb of 2006-11-21 and 2007-4-27 (the same folder, NOTES.md lines 21 and 25).
     [Theory]
-    [InlineData("2006-6-9", 64, 14, 0)]
-    [InlineData("2006-11-21", 126, 115, 6)]
-    [InlineData("2007-4-27", 87, 74, 6)]
+    [InlineData("2006-6-9", 64, 14, 0, 1059)]
+    [InlineData("2006-11-21", 126, 115, 6, 1167)]
+    [InlineData("2007-4-27", 87, 74, 6, 1894)]
     public async Task AStagedBuildSynthesizesOneRecordPerPackEntryWithUniqueIds(
-        string build, int expected, int renderWareEntries, int stringDatabases)
+        string build, int expected, int renderWareEntries, int stringDatabases, int strings)
     {
         var root = BuildRoot(build);
 
         var result = await ClassicGameAnalyzer.LoadAsync(root, TestContext.Current.CancellationToken);
 
         Assert.Equal(BethesdaGame.OblivionPsp, result.Records.Game);
-        var records = result.Records.GenericRecords;
+        var all = result.Records.GenericRecords;
+        var records = all.Where(r => r.RecordType == OblivionPspRecordSource.PackEntryRecordType).ToList();
+        var texts = all.Where(r => r.RecordType == OblivionPspRecordSource.StringRecordType).ToList();
         Assert.Equal(expected, records.Count);
-        Assert.All(records, r => Assert.Equal(OblivionPspRecordSource.PackEntryRecordType, r.RecordType));
+        Assert.Equal(strings, texts.Count);
+
+        // No third record type: every record is a pack entry or a string.
+        Assert.Equal(all.Count, records.Count + texts.Count);
 
         // A hash keyed on the name can collide; the source is required to fail loudly rather than
-        // renumber, so uniqueness over what it actually produced is the guard that proves it did not.
-        Assert.Equal(records.Count, records.Select(r => r.FormId).Distinct().Count());
+        // renumber, so uniqueness over everything it produced is the guard that proves it did not.
+        Assert.Equal(all.Count, all.Select(r => r.FormId).Distinct().Count());
         Assert.All(records, r => Assert.Equal(OblivionPspRecordSource.Domain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(texts, r => Assert.Equal(OblivionPspRecordSource.StringDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
 
         // The payload-kind census, measured per build. The June 2006 demo is deliberately in this
         // set: it is 43 JPEG against 14 RenderWare, the reverse of every later build, so a test
@@ -71,7 +80,12 @@ public sealed class OblivionPspRecordSourceTests
         // A prison/crypt slideshow build: 43 of its 64 entries are JPEG stills and only 14 are
         // RenderWare. Worth pinning, because it is the single clearest sign that this pack predates
         // the game proper rather than being a subset of it.
-        var records = (await ClassicGameAnalyzer.LoadAsync(BuildRoot("2006-6-9"), TestContext.Current.CancellationToken)).Records.GenericRecords;
+        var all = (await ClassicGameAnalyzer.LoadAsync(BuildRoot("2006-6-9"), TestContext.Current.CancellationToken)).Records.GenericRecords;
+        var records = all.Where(r => r.RecordType == OblivionPspRecordSource.PackEntryRecordType).ToList();
+
+        // Its String.db is read too: one OPST string record per key (TestOutput/mobile-20261111/PSP-SDB/measure/
+        // j1-j3.txt, J1|2006-6-9|String.db: keys=1059).
+        Assert.Equal(1059, all.Count(r => r.RecordType == OblivionPspRecordSource.StringRecordType));
 
         Assert.Equal(43, records.Count(r => (string?)r.Fields["Kind"] == "jpeg"));
         Assert.Equal(14, records.Count(r => (string?)r.Fields["Kind"] == "renderware"));
