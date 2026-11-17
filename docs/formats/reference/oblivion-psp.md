@@ -158,6 +158,17 @@ another reference file (the table in CLAUDE.md lists them).
 #     first). Lit only with the GEOMETRY's 0x20, by the
 #     lights with flags & 1, point lights by sphere overlap. Hub_1's 5 NaN normals read via
 #     RwClumpNormalPolicy.AllowNonfinite. 2007-1-31: 1,448 placements, 3,814 atomics, 128 emitters.
+#   Oblivion PSP GR.ARC MEMBERS cataloged (`0f7fe0f02`, OblivionPspMemberCatalog): a member's resources are listed by
+#     ORDINAL, the index among its 0x0716 chunks, the same under the flat and the strict walks (member census M11:
+#     equal wrapper counts in all six builds). A model (a CLUMP, or an RWS whose top level holds a 0x10 CLUMP, the
+#     first) has the address <member>/<NNNN>.clump|rws, four digits (the most resources in one member is 201, census
+#     M3); ordinals are NOT comparable across builds. Labels: the wrapper name, else the
+#     authoring stem, else the attaching entity's name, else the role and ordinal; a label that repeats within a member
+#     gets ' (resource N)' (among models: one member in 2006-11-21, one in 2007-4-27, census M4L). A member that is one
+#     whole 0x16 chunk is a loose dictionary (2006-6-9's five NAME.txd); every other member is read strictly, and the
+#     members it refuses are exactly those named .jpg, .jpeg, .png, .xml, .sdb, .log or .db (50 / 11 / 11 / 11 / 11 /
+#     13; OblivionPspMemberCatalogRetailTests asserts it by name). Bounds: 64 MiB a member, 1,024 resources. The census
+#     is the explicit Tool test OblivionPspMemberCensusTool (RUN_BUCKET_B=1, --explicit on; output under %TEMP%).
 ```
 
 ## Notes that followed `classic map` in the command list
