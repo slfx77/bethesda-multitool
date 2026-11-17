@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     Synthesizes browsable records from an Oblivion mobile (2006, J2ME, Vir2L) install — the
 ///     MIDlet JAR itself, or the directory it was unpacked into, reached through the mounted
-///     <see cref="IGameFileSystem" />. Five families over the three reserved
+///     <see cref="IGameFileSystem" />. Six families over the three reserved
 ///     <see cref="ClassicFormIdScheme" /> domains <c>0x4C-0x4E</c>:
 ///     <list type="table">
 ///         <item>
@@ -48,9 +48,20 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///                 templates").
 ///             </description>
 ///         </item>
+///         <item>
+///             <term><c>OMAR</c>, <c>OMPO</c>, <c>OMWE</c>, <c>OMCL</c>, <c>OMPK</c>, <c>OMSH</c>, <c>OMSP</c>, <c>OMLG</c>,
+///             <c>OMLD</c> (0x4E, index bit 22 set)</term>
+///             <description>
+///                 one per definition block of kinds 1, 2, 4, 5, 6, 7, 8, 9 and 10 (armor, potion, weapon, player class,
+///                 pickup, shop stock, spell, level generator, loot drop), its keys named from the audited labels in
+///                 PascalCase (<see cref="OblivionMobileBlockFields" />): 550 in the English and China 2007-9-20 builds,
+///                 551 in the China 2007-9-10 build (docs/formats/reference/travels-mobile.md, "Oblivion mobile:
+///                 definition blocks").
+///             </description>
+///         </item>
 ///     </list>
 ///     <para>
-///         <b>Why maps and atlases share a domain.</b> Five families, three domains: geometry is the
+///         <b>Why maps and atlases share a domain.</b> Six families, three domains: geometry is the
 ///         pair that browses together, because an <c>OMAP</c> names the <c>OATL</c> it draws with
 ///         and every tile id it uses resolves there, so <c>show</c> walks map to atlas without
 ///         crossing a domain. Scripts take their own domain (their identity is a whole file name,
@@ -96,8 +107,9 @@ internal static class OblivionMobileRecordSource
     public const byte ScriptDomain = 0x4D;
 
     /// <summary>
-    ///     Domain byte for <c>OMTX</c> lang-string records and, with index bit 23 set, <c>OMAC</c> actor templates (the
-    ///     retail OMTX maximum index is 12,862, far below the bit; a collision is refused by <see cref="Populate" />).
+    ///     Domain byte for <c>OMTX</c> lang-string records, with index bit 23 set <c>OMAC</c> actor templates and, with
+    ///     index bit 22 set and bit 23 clear, the definition block records (the retail OMTX maximum index is 12,862, far
+    ///     below both bits; a collision is refused by <see cref="Populate" />).
     /// </summary>
     public const byte TextDomain = 0x4E;
 
@@ -124,6 +136,43 @@ internal static class OblivionMobileRecordSource
 
     /// <summary>The record signature used for one actor template of <c>startup.scr</c>.</summary>
     public const string ActorTemplateRecordType = "OMAC";
+
+    /// <summary>The record signature used for a kind-1 (armor) definition block.</summary>
+    public const string ArmorRecordType = "OMAR";
+
+    /// <summary>The record signature used for a kind-2 (potion) definition block.</summary>
+    public const string PotionRecordType = "OMPO";
+
+    /// <summary>The record signature used for a kind-4 (weapon) definition block.</summary>
+    public const string WeaponRecordType = "OMWE";
+
+    /// <summary>The record signature used for a kind-5 (player class) definition block.</summary>
+    public const string PlayerClassRecordType = "OMCL";
+
+    /// <summary>The record signature used for a kind-6 (pickup) definition block.</summary>
+    public const string PickupRecordType = "OMPK";
+
+    /// <summary>The record signature used for a kind-7 (shop stock) definition block.</summary>
+    public const string ShopStockRecordType = "OMSH";
+
+    /// <summary>The record signature used for a kind-8 (spell) definition block.</summary>
+    public const string SpellRecordType = "OMSP";
+
+    /// <summary>The record signature used for a kind-9 (level generator) definition block.</summary>
+    public const string LevelGeneratorRecordType = "OMLG";
+
+    /// <summary>The record signature used for a kind-10 (loot drop) definition block.</summary>
+    public const string LootDropRecordType = "OMLD";
+
+    /// <summary>Name-hash width of a definition block record's identity, below <see cref="BlockFamilyBit" />.</summary>
+    public const int BlockHashBits = 22;
+
+    /// <summary>The nine definition block record types, in kind order (1, 2, 4, 5, 6, 7, 8, 9, 10).</summary>
+    public static IReadOnlyList<string> BlockRecordTypes { get; } =
+    [
+        ArmorRecordType, PotionRecordType, WeaponRecordType, PlayerClassRecordType, PickupRecordType,
+        ShopStockRecordType, SpellRecordType, LevelGeneratorRecordType, LootDropRecordType
+    ];
 
     /// <summary>The <c>Atlas</c> field of a template whose sprite set the install holds.</summary>
     public const string AtlasPresent = "in this install";
@@ -156,6 +205,12 @@ internal static class OblivionMobileRecordSource
 
     /// <summary>Set in an <c>OMAC</c> index so that a template never meets an <c>OMTX</c> record in <see cref="TextDomain" />.</summary>
     private const uint TemplateFamilyBit = 1u << 23;
+
+    /// <summary>
+    ///     Set in a definition block record's index in <see cref="TextDomain" />: above every OMTX index (retail at most
+    ///     12,862) and below the OMAC family bit.
+    /// </summary>
+    private const uint BlockFamilyBit = 1u << BlockHashBits;
 
     /// <summary>PNG signature (8) + length (4) + "IHDR" (4) + width (4) + height (4).</summary>
     private const int PngDimensionsLength = 24;
@@ -678,6 +733,10 @@ internal static class OblivionMobileRecordSource
             var context = new OblivionMobileListingContext(interpreter, text,
                 DescribeTables(baseTable, overlay, inForce, singleTable), templates, startup, startupText);
             yield return BuildScriptRecord(name, size, script, inForce, text, context);
+            foreach (var record in BuildBlockRecords(name, script, context))
+            {
+                yield return record;
+            }
         }
     }
 
@@ -693,6 +752,125 @@ internal static class OblivionMobileRecordSource
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     One record per definition block of the script but kind 0 (the OMAC records hold the templates), in file order.
+    ///     Identity: the script's file name, the kind, the row the block fills ("-" for kind 7 and for a keyed block that
+    ///     names no key 0) and the block's ordinal among the script's blocks of that kind and row, hashed to
+    ///     <see cref="BlockHashBits" /> bits under <see cref="BlockFamilyBit" />.
+    /// </summary>
+    private static IEnumerable<GenericEsmRecord> BuildBlockRecords(string fileName, OblivionMobileScript script,
+        OblivionMobileListingContext context)
+    {
+        var occurrences = new Dictionary<(OblivionMobileBlockKind Kind, int? Row), int>();
+        foreach (var block in script.Blocks)
+        {
+            if (BlockRecordType(block.Kind) is not { } recordType)
+            {
+                continue;
+            }
+
+            var row = OblivionMobileBlockFields.HasKeyZero(block) ? OblivionMobileBlockFields.SelectedRow(block) : null;
+            var occurrence = occurrences.GetValueOrDefault((block.Kind, row));
+            occurrences[(block.Kind, row)] = occurrence + 1;
+            yield return BuildBlockRecord(fileName, recordType, script, block, row, occurrence, context);
+        }
+    }
+
+    /// <summary>
+    ///     One block record: <c>Script</c>, <c>Offset</c>, <c>Length</c>, <c>Kind</c>, then the block's fields
+    ///     (<see cref="OblivionMobileBlockFields.Describe" />). EditorID: the script's stem, the kind and the row as two
+    ///     digits (<c>startup_Weapon01</c>), <c>_none</c> for a keyed block without key 0, the ordinal for kind 7
+    ///     (<c>l10_10_cr_ShopStock1</c>), and <c>_n</c> for the n-th block of one kind and row.
+    /// </summary>
+    private static GenericEsmRecord BuildBlockRecord(
+        string fileName,
+        string recordType,
+        OblivionMobileScript script,
+        OblivionMobileScriptBlock block,
+        int? row,
+        int occurrence,
+        OblivionMobileListingContext context)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Script"] = fileName,
+            ["Offset"] = block.Offset,
+            ["Length"] = block.Length,
+            ["Kind"] = string.Create(culture, $"{(int)block.Kind} ({OblivionMobileBlockSchema.DisplayName(block.Kind)})")
+        };
+        var described = OblivionMobileBlockFields.Describe(block, script, context);
+        foreach (var field in described)
+        {
+            fields[field.Name] = field.Value;
+        }
+
+        var rowText = row?.ToString(culture) ?? "-";
+        var identity = string.Create(culture, $"{fileName}|{(int)block.Kind}|{rowText}|{occurrence}");
+        return new GenericEsmRecord
+        {
+            FormId = ClassicFormIdScheme.Compose(TextDomain, BlockFamilyBit | ClassicNameHash.Of(identity, BlockHashBits)),
+            RecordType = recordType,
+            EditorId = ClassicRecordNaming.ToEditorId(
+                StemOf(fileName) + "_" + block.Kind.ToString() + BlockSuffix(block.Kind, row, occurrence)),
+            FullName = BlockFullName(block.Kind, described, context),
+            Fields = fields
+        };
+    }
+
+    private static string BlockSuffix(OblivionMobileBlockKind kind, int? row, int occurrence)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (kind == OblivionMobileBlockKind.ShopStock)
+        {
+            return (occurrence + 1).ToString(culture);
+        }
+
+        var main = row is { } selected ? selected.ToString("D2", culture) : "_none";
+        return occurrence == 0 ? main : main + "_" + (occurrence + 1).ToString(culture);
+    }
+
+    /// <summary>
+    ///     The FULL name of a block record: the resolved <c>Name</c> of an armor, potion, weapon, class or spell (none while
+    ///     its lang id has no text in force), what a pickup gives, else none.
+    /// </summary>
+    private static string? BlockFullName(OblivionMobileBlockKind kind, IReadOnlyList<OblivionMobileBlockField> fields,
+        OblivionMobileListingContext context)
+    {
+        if (kind == OblivionMobileBlockKind.Pickup)
+        {
+            return fields.FirstOrDefault(static field => field.Name == "Gives")?.Value as string;
+        }
+
+        if (kind is not (OblivionMobileBlockKind.Armor or OblivionMobileBlockKind.Potion or OblivionMobileBlockKind.Weapon
+            or OblivionMobileBlockKind.PlayerClass or OblivionMobileBlockKind.Spell))
+        {
+            return null;
+        }
+
+        var name = fields.FirstOrDefault(static field => field.Name == "Name");
+        var text = name?.LangId is { } id ? context.Text(id) : name?.Value as string;
+        return text is null ? null : ClassicRecordNaming.Summarize(text);
+    }
+
+    /// <summary>The record type of a block kind; null for kind 0, whose rows are the OMAC records.</summary>
+    private static string? BlockRecordType(OblivionMobileBlockKind kind)
+    {
+        return kind switch
+        {
+            OblivionMobileBlockKind.Armor => ArmorRecordType,
+            OblivionMobileBlockKind.Potion => PotionRecordType,
+            OblivionMobileBlockKind.Weapon => WeaponRecordType,
+            OblivionMobileBlockKind.PlayerClass => PlayerClassRecordType,
+            OblivionMobileBlockKind.Pickup => PickupRecordType,
+            OblivionMobileBlockKind.ShopStock => ShopStockRecordType,
+            OblivionMobileBlockKind.Spell => SpellRecordType,
+            OblivionMobileBlockKind.LevelGenerator => LevelGeneratorRecordType,
+            OblivionMobileBlockKind.LootDrop => LootDropRecordType,
+            _ => null
+        };
     }
 
     /// <summary>The listing's phrase for the tables a script's lang ids resolve through.</summary>
@@ -747,6 +925,17 @@ internal static class OblivionMobileRecordSource
             ["Images"] = Join(script.Images.Select(FileNameOf)),
             ["LangIds"] = script.LangIds.Count
         };
+
+        if (OblivionMobileBlockFields.ScriptPickupListText(script, context) is { } pickups)
+        {
+            fields[OblivionMobileBlockFields.ScriptPickupListField] = pickups;
+        }
+
+        if (script.UnreadBlockKind is { } unreadKind)
+        {
+            fields["UnreadBlockKind"] = (int)unreadKind;
+            fields["UnreadDefinitionBytes"] = script.UnreadDefinitionBytes;
+        }
 
         AddResolvedText(fields, script, text);
         fields["Listing"] = OblivionMobileScriptListing.Format(script, context);

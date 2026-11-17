@@ -87,12 +87,17 @@ public sealed class OblivionMobileScriptListingTests
         "     13  RET"
     ];
 
-    /// <summary>The three block lines of <c>Blocks_PrintOneLineEach</c>, at 4, 14 and 26.</summary>
+    /// <summary>
+    ///     The three block lines of <c>Blocks_PrintOneLineEach</c>, at 4, 14 and 26: the fields in ascending key order under
+    ///     the audited labels in PascalCase (kind 0 key 7 is Speed, a u16 300; kind 1 key 5 is read by no build, 0xFF0080 =
+    ///     16,711,808); the shop pairs (1, 2) and (3, 4) by the shop's categories (1 armor; 3 throws on the Buy page), with no
+    ///     item name (this context has no startup.scr).
+    /// </summary>
     private static readonly string[] BlockLines =
     [
-        "block at 4: kind 0 (ActorTemplate), row 3: key 0=3, Level=5, Speed=300",
-        "block at 14: kind 1 (Armor), row 2: key 0=2, key 5=0xFF0080, key 1=lang 414 \"Champion\"",
-        "block at 26: kind 7 (ShopStock): pairs=(1,2), (3,4)"
+        "block at 4: kind 0 (Actor Template): Slot=3; Level=5; Speed=300 (world units per second)",
+        "block at 14: kind 1 (Armor): Row=2; Name=lang 414 \"Champion\"; Key5=16711808 (not read by any build)",
+        "block at 26: kind 7 (Shop Stock): PairCount=2; CategoryItem=(1 armor, 2), (3: the Buy page throws, 4)"
     ];
 
     /// <summary>The six PLACELOOT lines of <c>PlaceLoot_SaysWhatEachRowGives</c>, cells (0,0) to (0,5).</summary>
@@ -359,8 +364,8 @@ public sealed class OblivionMobileScriptListingTests
     /// <summary>
     ///     Definition blocks after the 4 header bytes: kind 0 at 4 (1E 00, key 0 = 3, key 2 = 5, key 7 = u16 300, 1F: 10
     ///     bytes), armor at 14 (1E 01, key 0 = 2, key 5 = u24 0xFF0080, key 1 = lang 414, 1F: 12 bytes), raw list at 26
-    ///     (1E 07 01 02 03 04 1F: 7 bytes); label 1 at 33 + 3 = 36, a lone RET. Near misses: kind 0's keys by number;
-    ///     the u24 in decimal; the lang id unresolved; kind 7 printed as key 0 fields.
+    ///     (1E 07 01 02 03 04 1F: 7 bytes); label 1 at 33 + 3 = 36, a lone RET. Near misses: keys by number; the fields
+    ///     in file order (key 5 before key 1); the u24 in hex; the lang id unresolved; kind 7 printed as key 0 fields.
     /// </summary>
     [Fact]
     public void Blocks_PrintOneLineEach()
