@@ -815,7 +815,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   them (oh_emperor's one pair matches no palette entry). 65 (LEVELUP) raises the actor in a slot to a level, adding 1
   to its seven attributes per level; 79 (SETWINGS) draws /wings.png on the actor when its value is 1. Bucket B:
   OblivionMobileChinaRecordSourceRetailTests, OblivionMobileChinaScriptRetailTests, OblivionMobileChinaWorldRetailTests,
-  OblivionMobileChinaRecolorRetailTests.
+  OblivionMobileChinaRecolorRetailTests. What the China builds change in a dialog line or a prompt (the 2007-9-10
+  Akatosh name, the replaced MSG texts) is in "Oblivion mobile: conversations".
 
 ## Oblivion mobile: script opcode names
 
@@ -859,6 +860,27 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   the Bucket B listing test). The reader's decode is the only decode: no width is decided by the listing, and there is
   no hex column (the reader keeps no bytes). A script above 1,048,576 bytes is not listed (the header and one line;
   the largest English retail script is 3,174 bytes).
+- **Every SAY and SAYAT line ends with its speaker note** (`7f5a8f7c2`; the rules are those of "Oblivion mobile:
+  conversations"). After its other notes, every SAY and SAYAT before its label's first RET carries
+  `; speaker: CORE`, or `; speaker by start: start label L: CORE; ...` when the starts that reach it see different
+  speakers (`start label L, reach K: CORE` when one start reaches it twice with different speakers; at most 4
+  entries, then `; and N more`). CORE: a SAY's name before the first colon of its text, `(the text before its first
+  colon)`, or `none (SAY, and the text has no colon)`; a SAYAT's slot name and the SPAWN that placed it (`, as placed
+  at level start` for a slot an event start takes from the level start), `NAME (the player)`, the colon rule for an
+  unnamed actor, `NAME (placed by start label N; depends on play)` for a slot empty at level start that another start
+  fills, `none known: ...` for a slot nothing fills, `not known: ...` after GENLEVEL, `none: the game faults: ...`
+  past slot 24, and `not known: no start of this script reaches this line`. Inside the parentheses, what depends on
+  play: another start that changes the slot, the level start's own change after its first STATE0, the level start's
+  stop, another start's SPAWN of the same slot, and in 2007-9-10 the Akatosh name. Three English lines:
+  `    471  SAYAT        slot=1, icon=2 (sprite 204 over backdrop 202 of the actor's atlas), text=lang 235 "Oh, you're
+  back! Did you find anything?"  ; speaker: Martin (SPAWN at 439)`
+  (l07_7_cr.scr);
+  `   1252  SAYAT        slot=16, icon=0 (none), text=lang 217 "The Dragon Throne is empty, ... Lord Dagon!"  ; speaker:
+  Mankar Camoran (SPAWN at 1009, as placed at level start)`
+  (l05_5.scr, its text shortened here); `    896  SAYAT        slot=1, icon=1 (sprite 203 over backdrop 202 of the
+  actor's atlas), text=lang 77 "Quick! You must help me close this gate!"  ; speaker: Martin (placed by start label 10;
+  depends on play)`
+  (l02_2.scr). No other line changes.
 - **`export scripts <JAR|its folder> -o <dir>` writes the listings as files** (`00700f23e`): one `<EditorID>.txt` per
   OMSC record (`--ext` changes the extension), its content the record's `Listing` field unchanged, UTF-8 without a
   BOM, lines ending in LF. No manifest: each listing's header names the script, the build and the text tables.
@@ -909,7 +931,9 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   listing prints the STORED text, not what a China player sees.
 - Limits. L1: a static listing: the runtime-conditional reads (BINDKEY's second byte, read only for a key of 0 to 4;
   the second byte of COMBATAI and SETWINGS; LOADMAP's second string after a failed first load) are listed as the
-  decoder reads them, with a note where the listing can say one. L2: one overlay for the whole script, the record's
+  decoder reads them, with a note where the listing can say one; the speaker of a line an event start reaches comes
+  from the level start's end state or from another start, and its note says which. L2: one overlay for the whole
+  script, the record's
   rule, not one per instruction; Measured, in file order: in no build does a lang reference stand in label 1 before
   that label's first LOADLANG (a walk through label 1's CALLs was not counted). The world layers' overlay rule
   (Explore > Maps) was not compared with the record's. L3: a value's meaning prints only where a reading gives it.
@@ -923,6 +947,123 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   2006-7-14 and 2007-9-20, 0 to 3 in 2007-9-10 (6 of kind 3). Not compared: no listing was checked against a running
   game. Bucket B: OblivionMobileScriptListingRetailTests (one instruction line per instruction in every script of the
   three builds, those counts, the worked examples of startup.scr and end_16.scr).
+
+## Oblivion mobile: conversations
+
+- **Each start of a script is walked in play order, and every dialog line gets its speaker** (`7f5a8f7c2`; the engine's
+  rules Read in the three builds' interpreters as a behavior oracle; counts Measured by the main session's
+  independent decoder of the same bytes, 2026-11-17). `OblivionMobileConversations.Read` reads a script without
+  running anything: its starts, each start's walk with its text entries (dialog lines, prompts and pages in one
+  list, each in its channel) and the speaker of each dialog line, how each start is armed and whether it can repeat,
+  where each walk ends, the dialog lines no start reaches, and the defects. Today it feeds the listing's speaker
+  notes ("script listings"); it adds no record. Product text and doc comments cite this section.
+- Starts (R1, Read; the fixed point is BMT's). Label 1, which the loader CALLs. Every label named on an instruction
+  that some start's walk executes: the enter and leave labels of TRIGCELL and TRIGRECT, 1 to 127 (0 and 255 none, 254
+  no label; 128 to 253 are a script defect: the game faults when the player enters or leaves those cells); their
+  action label, 1 to 127 (128 to 254 never run); ONDEATH's death label, 1 to 127 (the engine tests the signed byte
+  for 0 or more; a 0 is a defect: the engine CALLs label 0, which no script holds, Inferred); GENLEVEL's action and
+  enter labels, 1 to 127 (Inferred: their ranges were not read; another non-zero value is a defect that says so); the
+  label BINDKEY binds to a key 0 to 4. A label reached only by CALL, or named only by an instruction no walk executes,
+  starts nothing (the listing's label line still names it). An arming its own walk undoes starts nothing and is a
+  defect: every cell of its span written again later on that walk with another label for its kind, or, for a death
+  label, a later SPAWN of its slot (a new actor has no death label, Read). An ONDEATH on slot 25 or more is a defect
+  and arms nothing (the game faults at the array read, before it stores the label, Read). A span whose first corner
+  lies past its second writes no cell and starts nothing (Inferred: the spans are inclusive ranges, first o1..o3 and
+  second o2..o4). Label 1 named by an event operand keeps one walk, the level start's, and says so.
+- The walk (R2 to R6, Read). File order from the start's first instruction; no opcode is a jump or a condition; CALL
+  transfers at once; RET returns after the CALL; the start's own RET ends the walk; a CALL made while 8 labels are
+  open is skipped and reported; a CALL to a missing label stops the walk and is a defect (the engine would read
+  offset 0 and run label 1's code, Inferred; following it would invent a second level start); LOADSCR ends the walk,
+  closes the box and empties every slot. SAY and SAYAT are dialog lines, each held until FIRE; MSG is a prompt on the
+  bottom line (the script does not wait); SCROLLTEXT a page (the script is not stepped until it scrolled out); ENDING
+  the page of lang 547, after which every slot is empty; CREDITS the page of lang 548, while which the script goes on
+  (Inferred). A dialog line after ENDING or CREDITS on the same walk is not drawn (the game waits for FIRE with
+  nothing shown, Read) until a later STATE0 that counts (Inferred), and one on the level start's walk before its first
+  counting STATE0 is not drawn and is a
+  defect (Inferred). The engine's own bottom-line texts (Leave Area, Examine, a picked-up item's name) are never
+  entries: no script instruction writes them. The walk is iterative over an explicit frame stack: at most 100,000
+  instructions, 1,000 text entries and 4,096 armings, slot changes, SPAWNs and defects per walk, one walk per label. It
+  is a second walker beside the level start's
+  (`OblivionMobileLevelStart`); `OblivionMobileConversations.WalkSummary` and the test
+  `Walkers_AgreeOnEveryLabel` keep the two in step (instruction count, end, stop rule) until a later lane merges them.
+- Slots and speakers (R7 to R11, R17, Read unless marked). 25 slots. Slot 0 is the player on every walk (DESPAWN 0
+  leaves it filled; a slot-0 SPAWN re-places the existing player and applies its name only on a new game, so the walk
+  never takes the player's name from a script's own slot-0 SPAWN), except after ENDING, which empties all 25. SPAWN of 1
+  to 24 places an actor with its name (a lang id through the script's text, an inline string, none for
+  a zero word); 25 and up changes nothing; DESPAWN of 1 to 24 empties the slot, of 25 and up is a defect (not read);
+  GENLEVEL empties slot 1 and leaves 2 to 24 to the random level. SAYAT: slot 0 the player; a named actor its name; an
+  unnamed actor the text before its first colon, else no name; after GENLEVEL not known; slot 25 or more faults (no
+  bound test); an empty slot nothing fills is a defect (with icon 0 to 4 the game faults, above 4 it keeps the name
+  and camera of before, both Inferred). SAY: the text before its first colon, else no name; the text keeps its
+  "Name: " prefix, as the game stores and shows it. The name and the text are joined by ": " (Inferred). The player's
+  name: the FIRST SPAWN of slot 0 that label 1's walk of l01_1.scr executes (a new game loads /l01_1.scr): lang 414 in
+  every build: "Champion" in 2006-7-14, U+52C7 U+8005 in the two China builds (a China save carries the same text). An
+  event start is walked from the slot table at the
+  end of the level start's walk (at its stop when it stops, and the note says where).
+- What depends on play is said, never guessed (R8b, R12, R15, R19, R20). A slot empty at level start that other
+  starts fill speaks with the names they place, "placed by start label N; depends on play", and is no defect. A slot
+  an event takes from the level start names every other start that SPAWNs, DESPAWNs or GENLEVELs it, and the level
+  start's own change of it after its first STATE0 (an event can run before that change). An event start can run whole
+  between two lines of another start, from the level start's first counting STATE0 on (an over-approximation while
+  player input is off). A STATE0 while PLEASEWAIT's lock is held does not count; when the level start's walk runs no
+  counting STATE0 every event start never runs (events run in state 0 only; a bound key runs in any state). A death
+  start runs when its actor dies in combat, at most once for that actor (Inferred); the player's death label and the
+  Continue respawn were not read. ONDEATH on a slot that holds no actor as the walk fills the slots faults in the game:
+  a defect that names any start that fills the slot.
+- Whether a start repeats (R14; cells as stored operand pairs, BMT's reading). Per arming instruction, over the cells
+  of its span, the last write on the START's own walk decides: no cell still armed is "once per load of the script";
+  all, "repeatable"; some, "repeatable on K of N cells"; a walk that ends at LOADSCR is once per load whatever the
+  cells (the line of a GENLEVEL label of such a start says so too, in place of "whether it repeats is not known"); a
+  walk that stops makes
+  every line of its start "not known: its walk stops at OFFSET", so that start counts as able to run again. An arming
+  instruction that the walks of several starts execute is one line naming them all; an arming start
+  that can itself run again arms the start again (said on the line). A start can run again when its own lines say so
+  (repeatable, partly repeatable, not computed, generated, the player's death), or when its arming instructions run
+  on the walks of two or more starts or of a start that can itself run again: a fixed point, grown until a pass adds
+  nothing (at most 255 passes for at most 255 starts; a start whose walk ends at LOADSCR never counts). A death label
+  that two or more ONDEATH
+  instructions set on different actors can run once for each of them, and counts as able to run again (none in the
+  two builds read, 2006-7-14 and 2007-9-10). The level start reads "once each time the script is loaded". Any other
+  start's value, in this order: never runs; not known when a repeat test is past its bound (4,096 cells per span,
+  10,000 trigger writes per walk, 1,000,000 cell tests per script) or when the start's walk stops (what the game does
+  after the stop is not walked); once per load of the script when the walk ends at
+  LOADSCR, whatever kind of start it is (every run reaches the LOADSCR, which replaces the script); not known for a
+  generated start and the player's death; yes, or yes on N of M cells; once each time it is armed ("set on the
+  deaths of N actors" for a death label set on two or more actors, else "armed on the walks of N starts" for two or
+  more arming starts, else "start label S can run again" for one; depends on play; a death or key start takes this value
+  by its
+  ONDEATH or BINDKEY instructions in the same way); once per load of the script.
+- China (R16). 2007-9-10 draws a fixed five-character name, U+963F U+5361 U+6258 U+4EC0 U+795E, in place of a slot
+  name "Akatosh" (slot names only; matched in the class bytes, not decoded): the note gives both. Both China builds
+  replace a MSG text equal to "Jump", "Pull Lever", "Talk", "To Goblin Nest", "To Prison Sewers", "To Surface", "Key
+  Acquired" or "To Temple", and 2007-9-10 also "BUY" and "SELL", by a fixed Chinese text at draw time; those Chinese
+  texts were not decoded (Open). The box draw, its close key, CAMFOLLOW, CAMCENTER and the text page were not read in
+  the China builds and are taken as 2006-7-14's. 2007-9-10 has one text table and no overlay.
+- Measured (TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt, M1 to M18, the three builds 2006-7-14,
+  2007-9-20 and 2007-9-10): 75, 75 and 78 starts whose walk reaches a dialog line; 201, 201 and 210 SAY and SAYAT,
+  all outside dead bytes, 199, 199 and 208 of them executed on those walks; 2 no start reaches in each build
+  (l06_6_ba's two SAYAT); no line is reached by two (start, reach) pairs; 18 lines in each build speak for a slot
+  empty at level start, each with one filling start (l02_2's Martin by start 10, l06_a's Rufus, l09_9's Spirit), and
+  none without; one ONDEATH on an empty slot in each build (l01_1 label 12, slot 5; the slot may be filled by a start
+  the seed does not see); the deepest walk 5; no CALL to a missing label, none skipped; no undone arming; no start
+  value out of range; one Akatosh line (2007-9-10 end_16 at 809); at most 20 entries for one start; at most 26
+  armings of one start when each (instruction, arming walk) pair counts (l02_2 label 7, whose Starts field holds 18
+  lines, one per arming instruction).
+- Limits. L1: an event start is walked as if pushed at depth 1 (at run time it pushes onto the current depth). L2:
+  the seed is the level start's end; other starts' changes are named, not applied. L3: a cell is its stored operand
+  pair (the engine's index wraps a second coordinate of H or more). L4: one text rule per script. L5: placeholders,
+  box wrapping and lines per box are not modeled. L6: the China builds differ by R16 only. L7: a colon at position 0
+  names "" (printed `""`). L8: a line after the point where a walk stopped at one of its bounds is reported as "no
+  start of this script reaches this line"; that is true of BMT's walk only. L9: the 2007-9-10 Akatosh note is given
+  for a slot's own name only, not for a name another start places. L10: a start armed in two
+  different ways (one actor's death and a trigger, a key and a death or a trigger, two keys) can run once for each,
+  and reads "once per load of the script"; its value counts arming starts and the actors of its ONDEATH instructions
+  only (no retail label is armed so in the two builds read, 2006-7-14 and 2007-9-10; 2007-9-20 not read). Worst case:
+  1,000 entries of about 4,100 characters each (a 2,000-character text can double
+  when escaped). Not compared: no walk was checked against a running game. Open: whether a death label survives the
+  Continue respawn, and whether a dead actor can die again. Tests: OblivionMobileConversationsTests,
+  OblivionMobileScriptListingTests, OblivionMobileRecordSourceTests.ScriptListing_NamesThePlayerFromTheNewGameScript;
+  Bucket B: OblivionMobileScriptListingRetailTests (the note on every line, the worked lines, the note census).
 
 ## Oblivion mobile: definition blocks
 
