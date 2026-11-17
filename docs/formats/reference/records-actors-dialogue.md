@@ -359,4 +359,29 @@ other classes (default suite); opt-in Tes3RecordsRetailTests on the installed ma
 and the opt-in classes that reach the TES3 parse, the load order and the rebaser, 56 passed, 0 failed, 4 skipped. Built
 and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
-profile was not run. Nobody has looked at the Morrowind views or the Dialogue tab in the app.
+profile was not run.
+
+Looked at in the app on 2026-11-16 by the Bethesda session, four UI Automation looks on its own process started between
+15:07 and 15:40 CST (build 12 at `6d7958b39`, whose TES3 code is that of `2b9b1e0c6`; Morrowind.esm of the Steam install
+opened alone with --file; results and pictures in
+TestOutput/evidence-20261116/looks/out/08-morrowind-records-{npc,items,dialogue,dial-link}-t12). Seen: the record tree,
+nine roots from "Characters (4,209)" to "Other Records (27,246)"; Caius Cosades (NPC\_, 0x0000202C) with
+"Race | Imperial", "Class | Monk (Monk Service)", "Faction | Blades" and both body parts as links, his inventory and
+spells listed as links, the Class link opening the CLAS record Monk and Back returning to him; the rows of Iron Dagger
+("Type | Short Blade One Hand", "Chop | 4-5") and of Netch Leather Boots ("Armor Rating | 5", four Body Parts links, the
+Left Foot link opening the BODY record a_netch_m_boot_f and Back returning); Mudcrab (CREA) with its stats, skills,
+attacks and a random_crab_meat link; the DIAL record murder of Processus Vitellius (0x00006324) with "Responses | 20"
+and its 20 responses as links ("1. Socucius Ergalla (chargen class)"), one of which opened the Dialogue tab on that
+topic. The Dialogue tab listed "Unassigned Topics | (2358)"; the topic showed
+"20 possible responses (game selects based on conditions):" with their speakers (Socucius Ergalla, Thavere Vedrano,
+Foryn Gilnith and others); one response offered the choices "Yes, I found 200 septims on his body." and
+"No, he didn't have anything on him.", the first opened its step (the Player prompt and Socucius Ergalla's answer) and
+Back returned to the topic; Forward showed the step's answer without its Player prompt, which the look did not count as
+the step; Greeting 0 ("28 possible responses (showing first 25):") and MV_DeadTaxman's 14 journal texts were listed.
+Open, seen there: (1) a script reference shows "Script | SpyMasterScript (not found)" without a link: Tes3RecordParser
+takes a record's id from NAME (read from the code), and a SCPT record's id is in its SCHD header (xEdit's TES3 layout),
+so no script reference resolves; (2) a linked list item shows its label only (PropertyPanelBuilder), so the inventory
+counts (Common Belt 1, Moon Sugar 5) and the armor part ids are not on screen; (3) a response's "Record Details" opens
+only on a pointer press and its rows are collapsed out of the UI Automation tree (DialogueTreeRenderer), so no filter,
+condition, result script, Choice or Journal row was read. The look found no list of the topics a line names, and the
+merge with Tribunal and Bloodmoon was not looked at.
