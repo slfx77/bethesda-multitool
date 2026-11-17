@@ -15,8 +15,11 @@ the registrations missed three: the 68-byte PROJ DATA tail, below), Skyrim reads
 1,377/1,377), every other game none; a record with no game (`BethesdaGame.Unknown`) takes New Vegas's overlay
 (Assumed: every production decoder passes the record's game, and a crash dump is pinned to New Vegas). ⛔ On Skyrim
 the New Vegas offsets read WEAP DNAM's On Hit (+36) and CRDT's Effect (+12) little-endian and byte-swapped the weapon
-Flags. Skyrim's other little-endian CANDIDATES (the RE census lists ARMA DNAM, BODT, VMAD, ...) are unmeasured (Open)
-and wait for the Skyrim converter.
+Flags. Skyrim's other little-endian CANDIDATES (the RE census lists ARMA DNAM, BODT, ...) are unmeasured (Open) and wait
+for the Skyrim converter. VMAD is big-endian throughout on the Skyrim Xbox 360 master (16,133 of 16,133; little-endian
+0), read in the record's byte order by its own reader (`de98f8e60`), never through the overlay; its
+quest-stage, perk-index and scene-phase headers are ONE 32-bit word (5,108, 9 and 686 of as many agree with PC by name;
+read field by field, 543 of 5,108 stages).
 
 Alternate textures (MODS, MO2S..MO5S, DMDS) on all three Xbox 360 masters: the COUNT follows the record (big-endian)
 and every entry field (name length, TXST FormID, 3D index) stays LITTLE-endian. Only that reading tiles: Skyrim
