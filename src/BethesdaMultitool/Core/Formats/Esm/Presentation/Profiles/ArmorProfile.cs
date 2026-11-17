@@ -30,6 +30,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         typed resistances are DAMA's (Fallout 76: its stored bytes), and there is no DNAM or BMDT to read. No
 ///         other game reaches that branch.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-WEAP-SHOW, 2026-11-17; <see cref="OblivionItemProfileFields" />):
+///         the armor rating (DATA's stored u16 divided by 100, as xEdit shows it), value, health
+///         and weight, the BMDT flags, the script, the enchantment and its points and the model and icon
+///         paths; no Damage Threshold or Resistance.
+///         No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class ArmorProfile : IRecordProfile
 {
@@ -42,6 +49,11 @@ internal sealed class ArmorProfile : IRecordProfile
         if (Fallout4ProfileFields.Applies(game))
         {
             return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionItemProfileFields.Armor(formId, editorId, displayName, tree, resolver);
         }
 
         var (damageResistance, damageThreshold) = DefenseStats(tree);

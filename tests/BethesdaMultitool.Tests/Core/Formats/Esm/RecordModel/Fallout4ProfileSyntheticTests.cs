@@ -464,12 +464,12 @@ public sealed class Fallout4ProfileSyntheticTests
     public void OtherGames_NeverReachTheFallout4Branch(BethesdaGame game)
     {
         Assert.Equal("0", Row(Quest(Decode(BethesdaGame.Fallout4, "QUST", ("DNAM", QuestDnam)), game), "Priority"));
-        Assert.Equal("0", Row(Weapon(Decode(BethesdaGame.Fallout4, "WEAP",
+        // The Fallout 4 branch would print Damage 18 (WeaponDnam's u16 at +67) and Armor Rating 15 (this FNAM).
+        Assert.NotEqual("18", Row(Weapon(Decode(BethesdaGame.Fallout4, "WEAP",
             ("DNAM", WeaponDnam(0x0001F276, 9))), game), "Damage"));
         var fnam = new byte[8];
         BinaryPrimitives.WriteUInt16LittleEndian(fnam, 15);
-        Assert.Equal("0", Row(Armor(Decode(BethesdaGame.Fallout4, "ARMO", ("FNAM", fnam)), game),
-            "Damage Resistance"));
+        Assert.Null(Row(Armor(Decode(BethesdaGame.Fallout4, "ARMO", ("FNAM", fnam)), game), "Armor Rating"));
         var npc = Npc(Decode(BethesdaGame.Fallout4, "NPC_", ("ACBS", Acbs(0xB3, 1000, 10, 0, 0x0003))), game);
         Assert.Equal("1000", Row(npc, "Level"));
         Assert.Null(Row(npc, "Template Flags"));

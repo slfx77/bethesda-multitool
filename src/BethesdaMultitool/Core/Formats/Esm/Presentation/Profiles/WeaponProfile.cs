@@ -34,6 +34,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         it (type 9 and no ammo, its ammo argument taken to be the DNAM ammo: Inferred). Fallout 76's 170-byte
 ///         DNAM (no executable read) shows its stored schema fields. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-WEAP-SHOW, 2026-11-17; <see cref="OblivionItemProfileFields" />):
+///         its 30-byte DATA by the Oblivion schema's labels (type, speed, reach, the resistance
+///         flag, value, health, weight, damage), the script, the enchantment and its points, and no row of
+///         a field Oblivion does not store.
+///         No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class WeaponProfile : IRecordProfile
 {
@@ -53,6 +60,11 @@ internal sealed class WeaponProfile : IRecordProfile
         if (Fallout4ProfileFields.Applies(game))
         {
             return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionItemProfileFields.Weapon(formId, editorId, displayName, tree, resolver);
         }
 
         var data = TopBySignature(tree, "DATA");
