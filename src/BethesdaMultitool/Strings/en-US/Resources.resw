@@ -2031,13 +2031,14 @@ Creature type: {3}</value></data>
   <data name="Cli_AnalyzeCommand_Create_terrainDiagOpt_Help" xml:space="preserve"><value>Run terrain mesh data quality diagnostic (requires -e)</value></data>
   <data name="Cli_AnalyzeCommand_Create_extractMeshesOpt_Help" xml:space="preserve"><value>Export runtime NIF geometry (NiTriShapeData/NiTriStripsData) to directory</value></data>
   <data name="Cli_AnalyzeCommand_Create_extractTexturesOpt_Help" xml:space="preserve"><value>Export runtime textures (NiPixelData) as DDS files to directory</value></data>
-  <data name="Cli_DiffCommand_Create_command_Help" xml:space="preserve"><value>Compare records between any two supported files (ESM, DMP, ESP)</value></data>
-  <data name="Cli_DiffCommand_Create_fileAArg_Help" xml:space="preserve"><value>First file (ESM, ESP, or DMP)</value></data>
-  <data name="Cli_DiffCommand_Create_fileBArg_Help" xml:space="preserve"><value>Second file (ESM, ESP, or DMP)</value></data>
+  <data name="Cli_DiffCommand_Create_command_Help" xml:space="preserve"><value>Compare records between two plugins, dumps, game programs, install folders or disc images</value></data>
+  <data name="Cli_DiffCommand_Create_fileAArg_Help" xml:space="preserve"><value>First plugin, dump, game program, install folder or disc image</value></data>
+  <data name="Cli_DiffCommand_Create_fileBArg_Help" xml:space="preserve"><value>Second plugin, dump, game program, install folder or disc image</value></data>
   <data name="Cli_DiffCommand_Create_typeOpt_Help" xml:space="preserve"><value>Record type filter (e.g., NPC_, QUST, DIAL)</value></data>
   <data name="Cli_DiffCommand_Create_filterOpt_Help" xml:space="preserve"><value>Filter EditorID or DisplayName (case-insensitive contains)</value></data>
   <data name="Cli_DiffCommand_Create_formIdOpt_Help" xml:space="preserve"><value>Specific FormID to compare (hex, e.g., 0x000F0629)</value></data>
   <data name="Cli_DiffCommand_Create_limitOpt_Help" xml:space="preserve"><value>Max records to show (default: 20)</value></data>
+  <data name="Cli_DiffCommand_PositionalIds" xml:space="preserve"><value>{0} records are numbered by their position in the archive: across builds they pair by position, not by identity.</value></data>
   <data name="Cli_ListCommand_Create_command_Help" xml:space="preserve"><value>Browse parsed records from any supported file</value></data>
   <data name="Cli_ListCommand_Create_fileArg_Help" xml:space="preserve"><value>Plugin, dump, game program, install folder or disc image</value></data>
   <data name="Cli_ListCommand_Create_typeOpt_Help" xml:space="preserve"><value>Record type filter (e.g., NPC_, QUST, DIAL, WEAP, FACT)</value></data>
