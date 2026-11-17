@@ -148,3 +148,18 @@ another reference file (the table in CLAUDE.md lists them).
   saved between sessions). The Bloom state maps to GpuTonemapMode.ClassicSdrBloom (unless a display-operator override is
   set), a stated stand-in (the classic reduction, adaptation and bright pass, then an SDR composite with the bloom
   added), not the games' chain.
+- **Fallout 3 / New Vegas actor pose rotations are normalized** (2026-11-16, `1c054b670`; Read in the
+  New Vegas Xbox 360 MemDebug program of 2010-8-22 by the Bethesda session, from the disassembly, Ghidra 12.0.2
+  headless, read-only; Fallout 3 and Oblivion by inference): the game builds a bone's matrix from the NORMALIZED
+  interpolated rotation. NiQuaternion::Slerp's result goes through 0x82DC1D40, a four-component normalize in place by a
+  reciprocal square root estimate, and NiBlendTransformInterpolator::StoreSingleValue and ::BlendValues pass the
+  rotation through 0x82B19A98, the same normalize refined by one Newton step, before SetRotate; NiQuaternion::ToRotation
+  assumes unit length. That every actor bone passes through the blend interpolator is Inferred. So the app normalizes
+  every pose rotation before use, in the static pose of every Fallout 3, New Vegas and Oblivion actor
+  (NifSceneGraphWalker.ComposePoseOverrideLocal, also NpcSkeletonLoader.ApplyPoseOverride) as in the clip evaluator.
+  Measured: New Vegas mtidle.kf's first Bip01 Spine key (w, x, y, z) = (-0.493619, 0.497989, 0.497678, 0.509897),
+  squared length 0.999331. Stills, tiles and GLB exports made before `1c054b670` built the matrix from
+  the key as stored and differ by up to 0.00068 a matrix element: under a pixel at the gallery tile size and at
+  `generate-actor-thumbnails`' default 512, about 2.7 pixels at `render npc`'s 4096 maximum (arithmetic, not measured).
+  No tile identity or rule version changed: stored tiles and PNGs stay as drawn, and `generate-actor-thumbnails --force`
+  redraws them.

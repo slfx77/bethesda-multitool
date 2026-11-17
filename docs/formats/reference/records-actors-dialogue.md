@@ -263,6 +263,38 @@ Built and tested by the Bethesda session in its own build clone (at `f6c85d836` 
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
 profile was not run.
 
+## Animated actor previews (Oblivion, Fallout 3, New Vegas)
+
+Data > Actors (`1c054b670`) plays the KF the actor's static pose is sampled from
+(BethesdaViewerActorIdleAnimation; the pose is that KF's first key, so time zero is the old still): NPCs
+`_Male\locomotion\mtidle.kf` (Fallout; female skeletons take the male file, no build ships a female KF) or
+`_Male\idle.kf` (Oblivion; `onehandidle.kf` with a shown one-hand melee weapon); creatures the KFFZ idle, the folder
+idle, the skeleton's embedded sequence, then the Fallout fallback idles. OURS, not the game's: the accum root and its
+NonAccum node are held (no root motion), only the base idle plays (the game chooses special idles by IDLE conditions,
+not read), bones a holster layer posed keep their pose, and rigid parts are re-hung under the bone they were placed on
+(head parts `Bip01 Head`, Prn and wrist equipment their node, weapons the holster `prn:` bone or the attachment node); a
+rigid shape inside a skinned NIF and a weapon addon stay still and are counted. Movement clips (`mtforward.kf`) and
+skeleton node controllers are never played. The console archives' idle KFs are the PC files (little-endian, the same
+sizes; measured 2026-11-16 by the package). Tiles, `render npc` without `--idle-time`, GLB export and the speaking head
+keep the static pose. The idle attaches only to an ordinary load (selecting an actor, or the one reload of a tab's first
+actor when the native viewer reports ready) and only while the native viewer is ready, so the WebView compatibility
+fallback shows the static scene; it is published with the scene. An explicit Havok animation choice keeps the
+foundation's scene replacement (`2ca709e39`, the foundation's commit), which the idle sits beside and does not use, and
+Skyrim runs that code untouched. A cancelled or stale load returns before publication and leaves the previous actor,
+camera and playback; a refused idle (no idle file, skeleton node controllers, `mtforward.kf`, an unreadable file, no
+playable track) publishes the static scene and the status line says why (read from the package's code as rebased onto
+`2ca709e39`). Not read: the games' accumulation interpolators (R1; New Vegas's BSRotAccumTransfInterpolator::Update is
+in `tools/GhidraProject/animation_pipeline_decompiled_xenon.txt` from line 7138, not applied) and whether a standing NPC
+with no package plays only its base idle (R2). Open: whether time zero with the idle equals the static still to the
+pixel (the retail test records the maximum); why one bone of Baurus, 'Bip01 L UpperArmTwist', stands 0.00053 apart in
+local rotation at time zero where every other bone is within 2.3e-5 (measured by the package at build 12, before the
+rebase; Inferred by reading: the static first-key reader takes an NiTransformInterpolator's inline transform where the
+clip plays its keys); whether the Oblivion SKIN2000 head and the eyes draw from the animated vertex buffer, and creature
+bodies with rigid shapes under named bones (robots) stand still (not counted across the games). The static pose's
+rotations are normalized since then, as the game does (fallout3-newvegas-engine.md,
+"Fallout 3 / New Vegas actor pose rotations are normalized"). The commit message records the build and the tests. Nobody
+has looked at an idle playing in the app.
+
 ## Fallout 3 and New Vegas armor alternate textures on actors
 
 A worn armor model takes the alternate-texture list authored with it (`cb7c95e9c`): `MODS` with the male biped model
