@@ -74,8 +74,10 @@ internal sealed record ShadowkeySpriteImage(
 ///         ⚠ The two draw paths differ by one pixel per row: a 3D billboard SKIPS each row span's FIRST stored pixel
 ///         (<c>cmp r3, #0; ble</c> at 0x1004F410 and 0x1004F51C; emulated rows of 8, 4, 6 and 8 drew 7, 3, 5 and 7, the
 ///         missing pixel always stored index 0), while the 2D blit starts at offset 0 and draws it. <see cref="ToImage" />
-///         is the 2D form (UI, the Assets preview). BMT draws no Shadowkey sprite as a 3D billboard today; a billboard
-///         path must drop that pixel.
+///         is the 2D form (UI, the Assets preview), and <see cref="ToBlitRgba" /> the same form exact for every sprite;
+///         <see cref="ToBillboardRgba" /> and <see cref="ToBillboardImage" /> are the 3D form. The skip is of the SOURCE
+///         texel at any scale (the billboard reading's claim C35, confirmed by its second reader;
+///         docs/formats/reference/shadowkey.md, BILLBOARDS).
 ///     </para>
 /// </summary>
 internal sealed record ShadowkeySprite(
@@ -243,6 +245,90 @@ internal sealed record ShadowkeySprite(
             transparentIndex,
             unused is null);
     }
+
+    /// <summary>
+    ///     The stored pixels the 3D billboard path leaves out: one per row that holds a stored pixel (a span of length 0,
+    ///     which the parser admits, has no first pixel).
+    /// </summary>
+    public int BillboardSkippedPixelCount => Rows.Count(static row => row.Indices.Length > 0);
+
+    /// <summary>
+    ///     The sprite as the 2D blit shows it, top row first, 4 bytes a pixel (r, g, b, a), exact for every sprite: a pixel
+    ///     outside its row's span and a pixel whose palette ENTRY is 0x0F0F are (0, 0, 0, 0); every other pixel is its
+    ///     entry's three 4-bit channels times 17 with alpha 255. (<see cref="ToImage" /> blanks the pixels of index 255 on a
+    ///     sprite with no free slot.)
+    /// </summary>
+    public byte[] ToBlitRgba()
+    {
+        return Rgba(skipFirst: false);
+    }
+
+    /// <summary>
+    ///     The sprite as 6r51.app's 3D billboard path shows it, top row first, 4 bytes a pixel: a pixel outside its row's
+    ///     span, the span's first stored pixel (column X0) and a pixel whose palette ENTRY is 0x0F0F are (0, 0, 0, 0); every
+    ///     other pixel is its entry's three 4-bit channels times 17 with alpha 255. Exact for every sprite.
+    /// </summary>
+    public byte[] ToBillboardRgba()
+    {
+        return Rgba(skipFirst: true);
+    }
+
+    /// <summary>
+    ///     The 3D form as indices and a palette (<see cref="ToBillboardRgba" /> wherever a pixel shows), or null when no
+    ///     palette slot is free (retail: slots 1 and 154): the free slot <see cref="ToImage" /> would choose fills the
+    ///     transparent pixels and each row's first stored pixel, and no painted pixel is blanked.
+    /// </summary>
+    public ShadowkeySpriteImage? ToBillboardImage()
+    {
+        if (FindUnusedIndex() is not { } free)
+        {
+            return null;
+        }
+
+        var bitmap = ToIndexedBitmap(free);
+        for (var y = 0; y < Rows.Count; y++)
+        {
+            if (Rows[y].Indices.Length > 0)
+            {
+                bitmap.Indices[y * Width + Rows[y].X0] = free;
+            }
+        }
+
+        return new ShadowkeySpriteImage(bitmap, BuildPalette(free), free, false);
+    }
+
+    /// <summary>The RGBA of the 2D blit, or of the 3D billboard path when <paramref name="skipFirst" /> is true.</summary>
+    private byte[] Rgba(bool skipFirst)
+    {
+        var rgba = new byte[checked(Width * Height * 4)];
+        for (var y = 0; y < Rows.Count && y < Height; y++)
+        {
+            var row = Rows[y];
+            var indices = row.Indices.Span;
+            for (var i = skipFirst ? 1 : 0; i < indices.Length; i++)
+            {
+                var x = row.X0 + i;
+                if (x >= Width)
+                {
+                    break;
+                }
+
+                var entry = indices[i] < PaletteEntries.Length ? PaletteEntries[indices[i]] : (ushort)0;
+                if (entry == ShadowkeyMesh.MagentaColourKey)
+                {
+                    continue;
+                }
+
+                var at = (y * Width + x) * 4;
+                rgba[at] = (byte)(((entry >> 8) & 0xF) * 17);
+                rgba[at + 1] = (byte)(((entry >> 4) & 0xF) * 17);
+                rgba[at + 2] = (byte)((entry & 0xF) * 17);
+                rgba[at + 3] = 255;
+            }
+        }
+
+        return rgba;
+    }
 }
 
 /// <summary>
@@ -330,6 +416,13 @@ internal sealed class ShadowkeySpritePack
     {
         RequireIndex(index);
         return _bytes.AsMemory((int)_offsets[index], (int)Sizes[index]);
+    }
+
+    /// <summary>The byte offset of a slot's blob in the pack (after the size table; a reserved slot's blob is empty).</summary>
+    public long GetEntryOffset(int index)
+    {
+        RequireIndex(index);
+        return _offsets[index];
     }
 
     /// <summary>

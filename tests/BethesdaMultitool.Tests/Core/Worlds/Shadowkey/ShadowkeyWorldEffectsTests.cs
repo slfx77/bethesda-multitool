@@ -1,5 +1,6 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Maps;
@@ -19,13 +20,13 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
 public sealed class ShadowkeyWorldEffectsTests
 {
     /// <summary>Drawn: slot 3 is listed, mode 1 is half, 256 and 40 on 16 x 64 give 512 x 1,280.</summary>
-    private const string DrawnCall = "Level.CreateEffect(3, 5, 1, 384, 640, 64, 128, 0, 256, 40);";
+    internal const string DrawnCall = "Level.CreateEffect(3, 5, 1, 384, 640, 64, 128, 0, 256, 40);";
 
     /// <summary>Not resident: slot 1 exists (4 x 4) and the list does not hold it.</summary>
-    private const string UnlistedCall = "Level.CreateEffect(1, 1, 1, 640, 128, 64, 128, 0, 8, 8);";
+    internal const string UnlistedCall = "Level.CreateEffect(1, 1, 1, 640, 128, 64, 128, 0, 8, 8);";
 
     /// <summary>Not drawn: mode 2.</summary>
-    private const string ModeTwoCall = "Level.CreateEffect(7, 7, 2, 128, 128, 0, 128, 0, 8, 8);";
+    internal const string ModeTwoCall = "Level.CreateEffect(7, 7, 2, 128, 128, 0, 128, 0, 8, 8);";
 
     /// <summary>The fixture's EnterZone member, lines 1 to 13 of every level script written here.</summary>
     private static readonly string[] EnterZoneLines =
@@ -146,13 +147,15 @@ public sealed class ShadowkeyWorldEffectsTests
             first.Properties);
         Assert.Contains(Property("Facing", ShadowkeyWorldInspection.EffectFacing), first.Properties);
         Assert.Contains(Property("Blend", "50% in the game (mode 1, level 128: (128 + 31) >> 6 = 2: half the " +
-                                          "sprite's color code plus half the code behind it)"), first.Properties);
+                                          "sprite's color code plus half the code behind it); drawn here as a 50% " +
+                                          "alpha blend in linear light, which is brighter here than in the game"),
+            first.Properties);
         Assert.Contains(Property("Light", "none: the sprite's own colors, unlit and unfogged"), first.Properties);
         Assert.Contains(Property("Animation", "3 frames, looping, one frame every 34.133 dt units (a tick adds " +
                                               "(dt x 15 x 128) >> 8 to the 8.8 frame); the time unit of dt is not " +
                                               "read, so the first frame is shown"), first.Properties);
         Assert.Contains(Property("Lifetime", "none: life 0 makes the effect immortal"), first.Properties);
-        Assert.Contains(Property("Drawn", "on the 2D map only: the 3D view does not draw effects yet"), first.Properties);
+        Assert.Contains(Property("Drawn", "yes"), first.Properties);
         Assert.Contains(Property("Source", "alpha.s line 16 (effect 1 of 3)"), first.Properties);
         Assert.Contains(Property("Element ID", "0x0500000000000000"), first.Properties);
         Assert.DoesNotContain(first.Properties, static p => p.Key == "Extra arguments");
@@ -162,6 +165,9 @@ public sealed class ShadowkeyWorldEffectsTests
                                           "when the effect is created and never draws the effect (whether a slot an " +
                                           "earlier zone or the menu loaded stays loaded is not read)"), second.Properties);
         Assert.Contains(Property("Animation", "one frame"), second.Properties);
+        // A blended effect the game does not draw keeps the game's words alone (catches "drawn here" on every blend).
+        Assert.Contains(Property("Blend", "50% in the game (mode 1, level 128: (128 + 31) >> 6 = 2: half the " +
+                                          "sprite's color code plus half the code behind it)"), second.Properties);
         var third = Describe(presentation, elements, 2);
         Assert.Contains(Property("Drawn", "no: mode 2 is neither 0 (opaque) nor 1 (blend); the game draws nothing for " +
                                           "any other mode"), third.Properties);
@@ -228,14 +234,16 @@ public sealed class ShadowkeyWorldEffectsTests
         Assert.DoesNotContain(map.Document.Layers, static layer => layer.Id == ShadowkeyWorldMapBuilder.EffectsLayerId);
         var effects = await GeometryEffectsAsync(install);
         Assert.StartsWith("1 created at load by alpha.s Init (Level.CreateEffect): 0 shown as markers on the 2D map; " +
-                          "the 3D view does not draw effects yet; 1 is not drawn by the game or not read: line 16: " +
-                          "argument 4 of ten (px) is not a decimal integer literal or a sum or difference of them; " +
-                          "its value is not known; ", effects, StringComparison.Ordinal);
+                          "1 is not drawn by the game or not read: line 16: argument 4 of ten (px) is not a decimal " +
+                          "integer literal or a sum or difference of them; its value is not known; ", effects,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("separate instance", effects, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     The geometry element names the three calls, the one drawn, and why the other two are not (catches calls counted
-    ///     as drawn), then what the game creates only in play.
+    ///     as drawn), the one separate 3D instance and how this view mixes it, then what the game creates only in play;
+    ///     the 2D-only clause is gone (catches the effects drawn in 3D but described as not drawn).
     /// </summary>
     [Fact]
     public async Task TheGeometryElement_NamesTheEffects()
@@ -245,8 +253,11 @@ public sealed class ShadowkeyWorldEffectsTests
         var effects = await GeometryEffectsAsync(install);
 
         Assert.StartsWith("3 created at load by alpha.s Init (Level.CreateEffect): 1 shown as markers on the 2D map; " +
-                          "the 3D view does not draw effects yet; 2 are not drawn by the game or not read: line 17: " +
-                          "alpha_sprites.txt does not list slot 1", effects, StringComparison.Ordinal);
+                          "1 is a separate instance (click one to inspect it) in the layer 'Effects at load', each at " +
+                          "its first frame; " + ShadowkeyBillboardDocuments.MixApproximation + "; 2 are not drawn by " +
+                          "the game or not read: line 17: alpha_sprites.txt does not list slot 1", effects,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("does not draw effects yet", effects, StringComparison.Ordinal);
         Assert.Contains("; line 18: mode 2 is neither 0 (opaque) nor 1 (blend)", effects, StringComparison.Ordinal);
         Assert.EndsWith("; " + ShadowkeyWorldInspection.RuntimeBillboards, effects, StringComparison.Ordinal);
     }
@@ -326,7 +337,7 @@ public sealed class ShadowkeyWorldEffectsTests
     }
 
     /// <summary>The fixture install with global.spr and an alpha.s whose Init holds <paramref name="initLines" />.</summary>
-    private static ShadowkeyWorldTestData.Install EffectsInstall(params string[] initLines)
+    internal static ShadowkeyWorldTestData.Install EffectsInstall(params string[] initLines)
     {
         var install = ShadowkeyWorldTestData.CreateInstall();
         install.Write("global.spr", ShadowkeySpriteTestData.EffectPack());

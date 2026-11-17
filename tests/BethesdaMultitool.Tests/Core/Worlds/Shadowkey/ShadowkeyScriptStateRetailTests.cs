@@ -25,17 +25,20 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
 public sealed class ShadowkeyScriptStateRetailTests
 {
     /// <summary>
-    ///     Per zone: the scene's instances (the zone geometry plus every created resolved row), its distinct model keys (the
-    ///     zone's plus one per (slot, skin, frame)) and the SHA-256 over int32 little-endian (row, slot, skin, s16 scale,
-    ///     the Init's SetName id or -1) of every created resolved row in <c>.ent</c> order (review D-13: the Init's id,
-    ///     not the state's default 14).
+    ///     Per zone: the scene's instances (the zone geometry, every created resolved row and every drawn effect of the
+    ///     level script's Init), its distinct model keys (the zone's, one per (slot, skin, frame) and one per billboard
+    ///     key) and the SHA-256 over int32 little-endian (row, slot, skin, s16 scale, the Init's SetName id or -1) of every
+    ///     created resolved row in <c>.ent</c> order (review D-13: the Init's id, not the state's default 14). The digest
+    ///     covers the placements' script state only, so the effects do not move it.
     /// </summary>
     private static readonly (string Zone, int Instances, int Keys, string Digest)[] Zones =
     [
         ("azra", 281, 33, "3d14a63fd6a49b48e1b0297a779e52c77b3f03b196085fc13c167c34379315f2"),
         ("broken1", 277, 34, "6bf0eb0626f021095f614af3637e369116b45a453af7aea090386b842b622d12"),
         ("broken2", 161, 22, "20dcee9b610a8185ff5aa3bfb93171724e62ac5eee415f8ee1ec1622ba4b753f"),
-        ("crypt1", 437, 64, "fb2fb4ee4353e2e4f8ecfe876178d08525c5150392e05c3f3add736573a6a839"),
+        // Run confirms: 445 = 437 + 8 effect instances (m1.txt M1C|crypt1|1 to 8); 69 = 64 + 5 billboard keys, the five
+        // distinct (hw, hh) of m4.txt M4|crypt1|1 to 8 at slot 181, blend 2. No measure file holds the totals.
+        ("crypt1", 445, 69, "fb2fb4ee4353e2e4f8ecfe876178d08525c5150392e05c3f3add736573a6a839"),
         ("crypt2", 291, 27, "614010583ac830867800531a4e00b34989e5b4ad0e0975b333e552bad09edb7c"),
         ("crypt3", 128, 25, "b952eebb01b485a37a89dfa4d19dd75c8ef69f191bd1e4cda9f92f1e72a42225"),
         ("delfhide", 759, 52, "c6df39bac10d5abb97e2df55f3bb86b1758a09c5b8892d8250caa706aca840db"),
@@ -52,7 +55,9 @@ public sealed class ShadowkeyScriptStateRetailTests
         ("raiders", 1071, 50, "de91799188d2cad42e8d8ddeb93631646f49b48cb00f2c006aed7494e79d5b1a"),
         ("snowline", 107, 24, "f6e2d98aa313385ba5961c1d6e2b039e5e9973ee42988173c08128cfabb98856"),
         ("stouttp", 80, 17, "85384fadd9fe81d9fcfcb14d0b4694edb4cca1757eeabcca25fab4ea60ba910f"),
-        ("twilite", 420, 43, "ee5fa8b490e46b6476d1f5d3d47bdcfbdfcdbcfbd66b582d69d4de9ce47f0e0f")
+        // Run confirms: 425 = 420 + 5 effect instances (m1.txt M1C|twilite|1 to 5); 47 = 43 + 4 billboard keys, the four
+        // distinct (hw, hh) of m4.txt M4|twilite|1 to 5 at slot 193, blend 2.
+        ("twilite", 425, 47, "ee5fa8b490e46b6476d1f5d3d47bdcfbdfcdbcfbd66b582d69d4de9ce47f0e0f")
     ];
 
     /// <summary>The arrivals into each zone (R14).</summary>
@@ -130,8 +135,9 @@ public sealed class ShadowkeyScriptStateRetailTests
 
     /// <summary>
     ///     Every zone's scene: its instance count, its distinct model keys (delfhide's four Init PlayAnimation(8) rows add
-    ///     the frame-116 keys of slots 22 and 23, review D-8; the ten PlayAnimation(0) rows start at frame 0) and the digest
-    ///     of its rows' state; totals 8,237 instances and 707 keys. Every instance id is unique and the zone geometry first.
+    ///     the frame-116 keys of slots 22 and 23, review D-8; the ten PlayAnimation(0) rows start at frame 0; crypt1's 8
+    ///     and twilite's 5 effects add one instance each and one key per distinct billboard) and the digest of its rows'
+    ///     state; totals 8,250 instances and 716 keys. Every instance id is unique and the zone geometry first.
     /// </summary>
     [Fact]
     public async Task EveryZone_PlacesOneInstancePerCreatedRow_WithItsState()
@@ -147,16 +153,18 @@ public sealed class ShadowkeyScriptStateRetailTests
             Assert.NotNull(scene);
             var document = scene.Document;
             Assert.Equal(ShadowkeyWorldLegend.GeometryElement, document.Instances[0].Id);
-            Assert.Equal(expectedInstances, document.Instances.Count);
+            Assert.Equal((zone, expectedInstances), (zone, document.Instances.Count));
             Assert.Equal(document.Instances.Count, document.Instances.Select(static i => i.Id).Distinct().Count());
-            Assert.Equal(expectedKeys, document.Instances.Select(static i => i.ModelKey).Distinct().Count());
+            Assert.Equal((zone, expectedKeys), (zone, document.Instances.Select(static i => i.ModelKey).Distinct().Count()));
             Assert.Equal(digest, Digest(scene.State));
             instances += document.Instances.Count;
             keys += expectedKeys;
         }
 
-        Assert.Equal(8_237, instances);
-        Assert.Equal(707, keys);
+        // Run confirms: 8,250 = 8,237 + 13 effect instances (m1.txt M1T|...|initCreateEffectCalls=13); 716 = 707 + 5 + 4
+        // billboard keys (m4.txt, the distinct (hw, hh) of crypt1 and twilite).
+        Assert.Equal(8_250, instances);
+        Assert.Equal(716, keys);
     }
 
     /// <summary>

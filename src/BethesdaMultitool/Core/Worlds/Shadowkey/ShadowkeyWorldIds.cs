@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
@@ -13,6 +14,12 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <c>shadowkey/slot/&lt;slot&gt;/skin/&lt;skin&gt;[/frame/&lt;f&gt;]</c>), the Placement-shape document the world
 ///         source builds from the install's pack; one spelling per variant (no leading zeros, no frame-0 suffix).
 ///     </para>
+///     <para>
+///         An effect's model key is its billboard (<see cref="Billboard" />,
+///         <c>shadowkey/billboard/&lt;slot&gt;/hw/&lt;hw&gt;/hh/&lt;hh&gt;/blend/&lt;t&gt;</c>): the creation slot of
+///         <c>global.spr</c>, the size rule's two half extents and the blend's number 1 to 4; one spelling (no sign, no
+///         leading zero), so one key per distinct picture, size and blend.
+///     </para>
 ///     The stem is lower-cased, as <c>ShadowkeyRecordSource</c>'s name hash normalizes it: the zone files of one zone share
 ///     one stem whatever case the install spells it in (retail ships every file name in lower case, while the <c>.zmp</c>
 ///     headers spell four zones in mixed case, <c>Crypt3</c>, <c>GhstPass</c>, <c>GlacierCrawl</c> and <c>LothCav</c>).
@@ -24,6 +31,9 @@ internal static class ShadowkeyWorldIds
 
     /// <summary>The prefix of a placement's model key.</summary>
     public const string SlotPrefix = "shadowkey/slot/";
+
+    /// <summary>The prefix of an effect's model key.</summary>
+    public const string BillboardPrefix = "shadowkey/billboard/";
 
     /// <summary>The one root group: every zone.</summary>
     public const string ZonesGroup = "shadowkey.zones";
@@ -101,6 +111,70 @@ internal static class ShadowkeyWorldIds
         }
 
         (slot, skin, frame) = (s, k, f);
+        return true;
+    }
+
+    /// <summary>The model key of an effect's billboard (see the type remarks).</summary>
+    /// <param name="slot">The creation slot of <c>global.spr</c>.</param>
+    /// <param name="halfWidth">The size rule's half width, 1 or more.</param>
+    /// <param name="halfHeight">The size rule's half height, 1 or more.</param>
+    /// <param name="blend">The blend, one that draws (1 to 4).</param>
+    /// <returns>The key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The slot is negative, a half extent is 0 or less, or the blend draws nothing.</exception>
+    public static string Billboard(int slot, int halfWidth, int halfHeight, ShadowkeyBillboardBlend blend)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(halfWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(halfHeight);
+        var number = (int)blend;
+        if (number < (int)ShadowkeyBillboardBlend.Quarter || number > (int)ShadowkeyBillboardBlend.Opaque)
+        {
+            throw new ArgumentOutOfRangeException(nameof(blend), blend, "A billboard key needs a blend that draws.");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{BillboardPrefix}{slot}/hw/{halfWidth}/hh/{halfHeight}/blend/{number}");
+    }
+
+    /// <summary>
+    ///     The slot, half extents and blend a model key names, or false for a key that is not in <see cref="Billboard" />'s
+    ///     one spelling (a leading zero, a sign, a half extent of 0, a blend outside 1 to 4 and any other text are refused).
+    /// </summary>
+    /// <param name="modelKey">A model key.</param>
+    /// <param name="slot">The slot on success.</param>
+    /// <param name="halfWidth">The half width on success.</param>
+    /// <param name="halfHeight">The half height on success.</param>
+    /// <param name="blend">The blend on success.</param>
+    /// <returns>True for a canonical billboard key.</returns>
+    public static bool TryParseBillboard(string modelKey, out int slot, out int halfWidth, out int halfHeight,
+        out ShadowkeyBillboardBlend blend)
+    {
+        ArgumentNullException.ThrowIfNull(modelKey);
+        slot = 0;
+        halfWidth = 0;
+        halfHeight = 0;
+        blend = ShadowkeyBillboardBlend.NotDrawn;
+        if (!modelKey.StartsWith(BillboardPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = modelKey[BillboardPrefix.Length..].Split('/');
+        if (parts.Length != 7 || parts[1] != "hw" || parts[3] != "hh" || parts[5] != "blend" ||
+            !TryNumber(parts[0], out var s) || !TryNumber(parts[2], out var w) || !TryNumber(parts[4], out var h) ||
+            !TryNumber(parts[6], out var t) || w == 0 || h == 0 || t < (int)ShadowkeyBillboardBlend.Quarter ||
+            t > (int)ShadowkeyBillboardBlend.Opaque)
+        {
+            return false;
+        }
+
+        var parsed = (ShadowkeyBillboardBlend)t;
+        if (!string.Equals(Billboard(s, w, h, parsed), modelKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        (slot, halfWidth, halfHeight, blend) = (s, w, h, parsed);
         return true;
     }
 

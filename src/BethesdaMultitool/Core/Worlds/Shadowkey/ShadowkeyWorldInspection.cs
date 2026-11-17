@@ -37,10 +37,12 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         while the source draws palette light programs, the vertex light of <see cref="PaletteLitLight" />), its
 ///         light and faces, its placements, the effects its level script's Init creates (<see cref="EffectsText" />), the
 ///         placement mirror, the walk, the screen background its document declares (the
-///         black frame clear, <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; and one
+///         black frame clear, <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; one
 ///         instance per created placement, carrying the placement's marker identity, described as its marker is (category
-///         "Placement"). Any other identity (a trigger, path, arrival or effect marker carried over from 2D) has no scene
-///         element and no description.
+///         "Placement"); and one instance per drawn effect, carrying the effect's marker identity, described as its marker
+///         is (category "Effect"), with its model key and what the view does not reproduce
+///         (<see cref="ShadowkeyBillboardDocuments.EffectApproximations" />). Any other identity (a trigger, path or arrival
+///         marker carried over from 2D, an effect the game does not draw) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldInspection
@@ -195,7 +197,7 @@ internal static class ShadowkeyWorldInspection
                     AddArrival(properties, state.Arrivals[(int)ordinal]);
                     break;
                 case ShadowkeyWorldLegend.EffectFamily when ordinal < state.Billboards.Count:
-                    AddEffect(properties, zone, state, state.Billboards[(int)ordinal], drawnIn3D: false);
+                    AddEffect(properties, zone, state, state.Billboards[(int)ordinal], drawnIn3D: true);
                     break;
                 case ShadowkeyWorldLegend.PathFamily:
                     AddPathPoint(properties, zone, ordinal);
@@ -216,7 +218,7 @@ internal static class ShadowkeyWorldInspection
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
     /// <param name="paletteLights">Whether its zone terrain is drawn by palette light programs (a publisher is attached).</param>
-    /// <returns>The geometry's or a placement's details, or null.</returns>
+    /// <returns>The geometry's, a placement's or a drawn effect's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, ShadowkeyWorldSceneResult scene,
         ulong elementId, bool paletteLights = false)
     {
@@ -226,6 +228,12 @@ internal static class ShadowkeyWorldInspection
         var state = scene.State;
         if (elementId != ShadowkeyWorldLegend.GeometryElement)
         {
+            if (ShadowkeyWorldLegend.TryDecode(elementId, out var effectFamily, out var effectOrdinal) &&
+                effectFamily == ShadowkeyWorldLegend.EffectFamily)
+            {
+                return DescribeEffect(scene, elementId, effectOrdinal);
+            }
+
             if (!ShadowkeyWorldLegend.TryDecode(elementId, out var family, out var ordinal) ||
                 family != ShadowkeyWorldLegend.PlacementFamily || ordinal >= zone.Placements.Count ||
                 ordinal >= state.Placements.Count || !state.Placements[(int)ordinal].IsComposed)
@@ -256,7 +264,7 @@ internal static class ShadowkeyWorldInspection
                 $"{state.CreatedResolved} placements are separate instances (click one to inspect it); {starts} " +
                 $"entity-id-1 rows are the player start, not entities; {zone.Placements.Count - state.CreatedResolved - starts} " +
                 $"other rows are not drawn (unresolved or uncreated) and stay native rows")),
-            Property("Effects", EffectsText(state, drawnIn3D: false)),
+            Property("Effects", EffectsText(state, drawnIn3D: true)),
             Property("Placement mirror", PlacementMirror),
             Property("Walk", Walk),
             Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
@@ -482,6 +490,10 @@ internal static class ShadowkeyWorldInspection
             {
                 text += "; the 3D view does not draw effects yet";
             }
+            else if (drawn > 0)
+            {
+                text += InstancesText(state, drawn);
+            }
 
             var refused = state.Billboards.Where(static billboard => !billboard.IsDrawn).ToList();
             if (refused.Count > 0)
@@ -559,7 +571,7 @@ internal static class ShadowkeyWorldInspection
         properties.Add(Property("Facing", EffectFacing));
         if (call.HasAllValues)
         {
-            properties.Add(Property("Blend", BlendText(billboard)));
+            properties.Add(Property("Blend", BlendText(billboard, drawnIn3D)));
         }
 
         properties.Add(Property("Light", "none: the sprite's own colors, unlit and unfogged"));
@@ -585,8 +597,64 @@ internal static class ShadowkeyWorldInspection
             $"{script} line {call.Line} (effect {call.Ordinal + 1} of {state.Billboards.Count})")));
     }
 
-    /// <summary>The Blend row: the game's mix of the effect's mode and level, or why it draws nothing.</summary>
-    private static string BlendText(ShadowkeyBillboardPlacement billboard)
+    /// <summary>
+    ///     A drawn effect's scene element (category <see cref="EffectCategory" />): its marker's rows as the 3D view draws
+    ///     it, its model key and what the view does not reproduce; null for an ordinal past the calls or an effect the game
+    ///     does not draw (no instance carries it).
+    /// </summary>
+    private static MapInspectionDetails? DescribeEffect(ShadowkeyWorldSceneResult scene, ulong elementId, long ordinal)
+    {
+        var state = scene.State;
+        if (ordinal >= state.Billboards.Count || !state.Billboards[(int)ordinal].IsDrawn)
+        {
+            return null;
+        }
+
+        var billboard = state.Billboards[(int)ordinal];
+        var properties = new List<KeyValuePair<string, string>>(22) { Property("Category", EffectCategory) };
+        AddEffect(properties, scene.Zone, state, billboard, drawnIn3D: true);
+        properties.Add(Property("3D model", ShadowkeyWorldIds.Billboard(billboard.CreationSlot, billboard.HalfWidth,
+            billboard.HalfHeight, billboard.Blend)));
+        properties.Add(Property("Not reproduced", ShadowkeyBillboardDocuments.EffectApproximations));
+        properties.Add(Property("Element ID", ElementId(elementId)));
+        return new MapInspectionDetails(ShadowkeyWorldMarkers.EffectLabel(billboard.Call), properties);
+    }
+
+    /// <summary>
+    ///     The Effects row's words for the drawn effects in 3D: how many instances, in which layer, at which frame, and,
+    ///     when one of them is blended, how this view mixes it (<see cref="ShadowkeyBillboardDocuments.MixApproximation" />).
+    /// </summary>
+    private static string InstancesText(ShadowkeyWorldZoneState state, int drawn)
+    {
+        var text = drawn == 1
+            ? "; 1 is a separate instance"
+            : string.Create(CultureInfo.InvariantCulture, $"; {drawn} are separate instances");
+        text += " (click one to inspect it) in the layer '" + ShadowkeyBillboardDocuments.LayerSetLabel +
+                "', each at its first frame";
+        if (state.Billboards.Any(static billboard => billboard.IsDrawn &&
+                                                     ShadowkeyBillboardDocuments.MixDrawn(billboard.Blend).Length > 0))
+        {
+            text += "; " + ShadowkeyBillboardDocuments.MixApproximation;
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    ///     The Blend row: the game's mix of the effect's mode and level, or why it draws nothing; for an effect the 3D view
+    ///     draws blended, then how it is drawn here (<see cref="ShadowkeyBillboardDocuments.MixDrawn" />).
+    /// </summary>
+    private static string BlendText(ShadowkeyBillboardPlacement billboard, bool drawnIn3D)
+    {
+        var game = GameBlendText(billboard);
+        var here = drawnIn3D && billboard.IsDrawn
+            ? ShadowkeyBillboardDocuments.MixDrawn(billboard.Blend)
+            : string.Empty;
+        return here.Length > 0 ? game + "; " + here : game;
+    }
+
+    /// <summary>The game's mix of the effect's mode and level, or why it draws nothing.</summary>
+    private static string GameBlendText(ShadowkeyBillboardPlacement billboard)
     {
         var culture = CultureInfo.InvariantCulture;
         var level = billboard.Level;
