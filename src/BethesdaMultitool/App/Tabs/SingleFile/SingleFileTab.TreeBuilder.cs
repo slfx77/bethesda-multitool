@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -17,7 +18,7 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab
 {
-    private const int TreeNodeBatchSize = 200;
+    private const int TreeNodeBatchSize = RecordTreeReveal.RealizationBatchSize;
 
     /// <summary>
     ///     Max batches loaded per scroll settle (look-ahead), one batch per dispatcher tick.
@@ -85,6 +86,9 @@ public sealed partial class SingleFileTab
     {
         if (args.InvokedItem is not TreeViewNode treeNode) return;
         if (treeNode.Content is not EsmBrowserNode browserNode) return;
+
+        // The user's own choice in the tree is the newest request: an older link still waiting never overrides it.
+        _navAuthority.Supersede();
 
         // For Category/RecordType/expandable Record nodes, expand on click (not just chevron)
         if (browserNode.NodeType is "Category" or "RecordType"

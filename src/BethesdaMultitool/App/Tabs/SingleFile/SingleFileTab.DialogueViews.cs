@@ -3,18 +3,27 @@ namespace BethesdaMultitool;
 /// <summary>Connects optional diagram links to the current record browser.</summary>
 public sealed partial class SingleFileTab
 {
-    /// <summary>Navigates a selected sidecar reference only when it exists in the opened record set.</summary>
-    private void DialogueViews_ReferenceRequested(object? sender, uint formId)
+    /// <summary>
+    ///     Navigates a selected sidecar reference only when its record exists in the opened record set: in the dialogue
+    ///     index, or in the record browser's FormID index once that is built. A name map alone never admits a
+    ///     reference (it holds the synthetic PlayerRef and runtime EditorIDs without records, and misses records with
+    ///     no name); a reference to no record keeps the tab and the history and shows the sidecar's notice.
+    /// </summary>
+#pragma warning disable S3168 // async void is required for UI event handlers
+    private async void DialogueViews_ReferenceRequested(object? sender, uint formId)
+#pragma warning restore S3168
     {
-        if (_session.EffectiveRecords?.FormIdToDisplayName.ContainsKey(formId) == true ||
-            _session.EffectiveRecords?.FormIdToEditorId.ContainsKey(formId) == true ||
-            _session.DialogueFormIdIndex?.ContainsKey(formId) == true)
+        try
         {
-            NavigateToFormId(formId);
+            await NavigateToFormIdAsync(formId, pushHistory: !_isNavigating, requireExistingRecord: true);
         }
-        else
+        catch (OperationCanceledException)
         {
-            DialogueViewsSidecar.ShowUnresolvedReference(formId);
+            // A cancelled stage is no failure: this navigation publishes nothing more.
+        }
+        catch (Exception exception)
+        {
+            LogNavigationFailure(exception);
         }
     }
 }

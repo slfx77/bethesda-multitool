@@ -497,6 +497,8 @@ public sealed partial class SingleFileTab
         DataBrowserPlaceholder.Visibility = Visibility.Visible;
         DataBrowserContent.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(ParseStatusText, "Empty_RunAnalysisForEsm");
+        ParseProgressBar.Visibility = Visibility.Collapsed;
+        ParseProgressBar.IsIndeterminate = false;
         EsmTreeView.RootNodes.Clear();
         _flatListBuilt = false;
         _esmBrowserTree = null;
