@@ -67,8 +67,8 @@ another reference file (the table in CLAUDE.md lists them).
 #     no image holds; and no image beside it failed to open), in OpenSource_FloppySetIncomplete; every other failure (a
 #     set that does not parse, a volume or an image beside it that could not be read) gets
 #     OpenSource_FloppySetUnreadable, which names no volume, and the cause goes to the log at Debug
-#     ("Archive probe: <anchor>: the Arena floppy set did not open as its installer: <cause>"). Explore does not show
-#     these sentences (commands-general.md: the resolution's sentence is not shown there).
+#     ("Archive probe: <anchor>: the Arena floppy set did not open as its installer: <cause>"). Since `005a27486`
+#     Explore shows these sentences in its status bar (commands-general.md).
 #   The eight retail images (the design's read of them): BPB 512/1/1/2/224/2880/0xF0/9, signature 55AA, no subdirectory,
 #     no long name, 43 files in all (9 + 6 x 2 + 22), each byte-identical to the extracted disks;
 #     ArenaFloppySetRetailTests asserts the 43 files and Disk 1's 106 files and 11,093,746 bytes. `archive list`, `info`
@@ -112,6 +112,39 @@ another reference file (the table in CLAUDE.md lists them).
 #     shared-path rule on a real set: Read; not run), extraction time and memory are not measured, and no set has been
 #     opened in Explore. The Knights of the Nine disc holds eight self-extracting installers, each embedding "ISc(" at
 #     0x1C229, and the v1.1 patch (measured by the package's review); none of them is read.
+#   CONTAINERS IN A FOLDER'S TREE (`005a27486`): a container in an opened folder opens from Explore's asset
+#     tree, selected and Open archive or a double-click on its row. Containers are decided by NAME, no file is read:
+#     BSA, BA2, the classic archives, .cab, JAR, disc images (.iso, .chd, .cue, .xiso), floppy images (.ima), an
+#     InstallShield set's header (<stem>1.hdr, such as data1.hdr) and the Arena floppy installer's ARENA.H1
+#     (AssetTreeBuilder). An InstallShield set opens from its header or from any of its .cab volumes, each the whole
+#     set: the volumes are containers as before, the header one more (the probe finds the header from a volume). A CUE's
+#     .bin tracks, the Arena installer's other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS, and any
+#     other .hdr are plain files. The container then IS the source (search, the type filter, previews, thumbnails and
+#     export as in any archive), and Back, shown only then, reopens what was open before with the container selected;
+#     Back is named for the folder the tree showed ("Back to {0}": "Back to Data" after a program's game, whose tree is
+#     its Data folder; read for UI Automation as "Back to the folder {0}"). An archive that plans the same tree again (a
+#     classic game's declared archive such as Daggerfall's MAPS.BSA) adds no way back. Only an opening that replaces the
+#     source drops the way back; one that fails, or a program that opens nothing, keeps it. A container inside an opened
+#     archive or disc image does not open (it is no loose file). A container that does not open leaves the folder open
+#     and shows the opening's error (the FAILING CONTAINER block). Tested by ExploreArchiveTrailTests,
+#     AssetTreeBuilderContainerTests and ExploreSourceNoticeTests (default suite); built and tested in the Bethesda
+#     session's commit build 23 with the package: 0 errors and no diagnostic on a touched line, the opt-in
+#     AssetBrowse namespace with 0 failed, and the default suite with three failures in timing tests outside this
+#     package that pass when run alone; the trial build's suite had none (build-23.log,
+#     touched-23.txt, tests-23-summary.txt). Nobody has looked at it in the app window; a
+#     person has done neither a double-click on a container nor a drop (UI Automation cannot do either).
+#   FAILING CONTAINER (`005a27486`; the words are the archive reader's, not this package's): the probe chain's
+#     last answer is the BSA reader's "Invalid BSA magic: expected 'BSA\0', got '<the first four bytes>'" (bytes over
+#     0x7F shown as ?; BsaParser.ReadHeaderCore): "got 'FILE'" for a .cue whose .bin is missing and whose sheet starts
+#     with its FILE line; the file's first four bytes for a .ima that is not a floppy (a FAT boot sector EB 3C 90 4D
+#     shows "got '?<?M'"), a damaged .chd whose header fails ("got 'MCom'") or a dropped .lnk ("got 'L'" and three NUL
+#     characters); a .chd whose header passes reports the CHD reader's own error (read from the code).
+#   The _InstallShield FOLDER of a set's listing holds the installer's own files, not the game's: a file whose file
+#     group targets anything but <TARGETDIR> (<SUPPORTDIR>\{guid}, <COMMONFILES>\InstallShield\..., <WINSYSDIR>,
+#     <DISK1TARGET>, <ENGINEDIR>, <ENGINECOMMONDIR>) lists under _InstallShield\<TOKEN>\..., a file in no group under
+#     _InstallShield\Ungrouped (InstallShieldSet.SetupFolderName, UngroupedFolderName). On Morrowind's set the game is
+#     the 5,918 files under <TARGETDIR>, the rest setup support files, scripts and DLLs, and no file is in no group (the
+#     InstallShield lane's design, 3.9).
 #   CD images too: .iso (ISO9660), .cue + .bin (redump raw 2352). Data files list under their
 #   ISO9660 paths; Redbook tracks list as audio/trackNN.wav and extract as 44.1 kHz stereo WAV.
 #   ⚠ ISO 9660 extents are checked against the image (the sector source's SectorCount; an extent ending ON the last
