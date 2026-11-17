@@ -14,9 +14,6 @@ internal enum BethesdaViewerActorIdleReason
     /// <summary>A _female skeleton folder took the _male file.</summary>
     MaleSkeletonFallback,
 
-    /// <summary>Oblivion one-hand melee shown: onehandidle.kf.</summary>
-    WeaponStanceIdle,
-
     /// <summary>--anim (CLI) or a creature animation override.</summary>
     ExplicitAnimation,
 
@@ -287,7 +284,6 @@ internal static class BethesdaViewerActorIdleAnimation
     private static string ReasonKey(BethesdaViewerActorIdleReason? reason) => reason switch
     {
         BethesdaViewerActorIdleReason.MaleSkeletonFallback => "Viewer_ActorIdleReason_MaleFallback",
-        BethesdaViewerActorIdleReason.WeaponStanceIdle => "Viewer_ActorIdleReason_WeaponStance",
         BethesdaViewerActorIdleReason.ExplicitAnimation => "Viewer_ActorIdleReason_Explicit",
         BethesdaViewerActorIdleReason.RecordAnimationList => "Viewer_ActorIdleReason_Record",
         BethesdaViewerActorIdleReason.SkeletonSequence => "Viewer_ActorIdleReason_Embedded",

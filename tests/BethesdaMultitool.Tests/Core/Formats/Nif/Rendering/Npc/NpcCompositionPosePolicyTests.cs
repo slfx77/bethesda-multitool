@@ -8,8 +8,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
 public sealed class NpcCompositionPosePolicyTests
 {
+    /// <summary>
+    ///     An Oblivion actor that is not in combat stands sheathed: its one-hand weapon's drawn idle (onehandidle.kf)
+    ///     never poses the body, which keeps the skeleton folder's plain idle (null).
+    /// </summary>
     [Fact]
-    public void Tes4OneHandAttachmentPose_DrivesActorBodyPose()
+    public void Tes4OneHandWeapon_KeepsThePlainBodyIdle()
     {
         var appearance = BuildAppearance(BethesdaGame.Oblivion, WeaponType.OneHandMelee, "onehandidle.kf");
 
@@ -17,7 +21,7 @@ public sealed class NpcCompositionPosePolicyTests
             appearance,
             new NpcCompositionOptions());
 
-        Assert.Equal("onehandidle.kf", bodyPose);
+        Assert.Null(bodyPose);
     }
 
     [Theory]

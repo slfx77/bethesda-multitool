@@ -34,4 +34,21 @@ internal sealed class NpcWeaponCompositionPlan
     public bool UseSkinnedMainWeaponWhenPossible { get; init; }
 
     public IReadOnlyList<WeaponAddonVisual> AddonMeshes { get; init; } = [];
+
+    /// <summary>
+    ///     True for an Oblivion weapon placed as the game's standing actor shows it, sheathed
+    ///     (OblivionSheathedWeaponAttachment): <see cref="MainAttachmentTransform" /> takes the
+    ///     extracted model, its own root included, to its place, no model compensation applies, and the scabbard is
+    ///     its own piece on the same node.
+    /// </summary>
+    public bool IsOblivionSheathed { get; init; }
+
+    /// <summary>Oblivion: the shapes of the model's "Scb" object, drawn as their own piece (null when none).</summary>
+    public HashSet<int>? ScabbardShapeIndices { get; init; }
+
+    /// <summary>Oblivion: places the extracted scabbard shapes on <see cref="AttachmentNodeName" />.</summary>
+    public Matrix4x4? ScabbardAttachmentTransform { get; init; }
+
+    /// <summary>The skeleton node the drawn weapon parts follow during an idle; null keeps the holster rule.</summary>
+    public string? FollowBoneName { get; init; }
 }
