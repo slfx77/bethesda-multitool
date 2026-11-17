@@ -116,6 +116,10 @@ another reference file (the table in CLAUDE.md lists them).
 #   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v1, the light, the code identity and a SHA-256
 #   of the drawn scene (parts with their node transforms, positions, normals, UVs, triangles, texture paths and emissive
 #   flags; generated textures with size and pixels; notes), so a palette, companion, light or reader change misses.
+#   A change to a mesh's UVs misses by itself (the stored identity hashes the drawn scene's UVs): after
+#   `1369cde27` the tiles of 779 Daggerfall records draw again, no revision bump: the 766 whose plane
+#   gradient FALL.EXE wraps, and 13 more below id 905 whose only change is the former unfold (12 invisible corner-0
+#   shifts, and record 130; daggerfall.md).
 #   Preparation runs on every lookup (a hit skips only the capture). Stored only from the admitted capture profile, not
 #   over the stated backdrop, with texture reads complete and EMPTY: a classic scene is handed an empty texture plan,
 #   and the looks below logged "Classic mesh tile stored" for the meshes they opened, so the capture reported an empty
