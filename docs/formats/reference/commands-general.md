@@ -192,6 +192,20 @@ trial build's suite had none (build-23.log, touched-23.txt,
 tests-23-summary.txt). Nobody has looked at it in the app window; a person has done neither a double-click
 on a container nor a drop (UI Automation cannot do either).
 
+`stats` on a Morrowind plugin (`b2ae0291c`): the generic SSCR records print under "Quests & Dialogue" and PGRD under
+"World", in Tes3RecordCategories' order (read through ClassicRecordCategories.RowsFor, chosen by game), each right after
+the last line of its heading, so no heading prints twice; before, every generic type of a Morrowind plugin printed under
+"Other". DIAL and INFO print once, from the typed topics and responses: a table type that a typed line already printed
+is not printed again. CELL and LAND never reach the generic records of a TES3 load (Tes3RecordParser builds typed cells
+and terrain), so the table's two World rows for them place nothing; in a real load only DIAL, INFO, SSCR and PGRD are
+concerned. A type no table names stays under "Other". The grouping is ours; Morrowind.exe has no record categories.
+Daggerfall's output is unchanged (pinned by StatsCommandClassicCategoryTests). Tested by StatsCommandMorrowindTests
+(default suite). Built and tested in the Bethesda session's commit build 28 with the package, together with
+FO76-BATCH-REBUILD and three test files of the Foundation session (neither committed from that build): 0 errors and no
+diagnostic on a touched line; the default suite 44,441 tests, 34,443 passed, 0 failed, 9,998 skipped, and the fifteen
+opt-in groups 0 failed (build-28.log, touched-28.txt, tests-28-summary.txt). The record tree's side:
+records-actors-dialogue.md. Nobody has looked at it in the app window.
+
 ## Notes that followed `dmp to-esm` in the command list
 
 ```text
