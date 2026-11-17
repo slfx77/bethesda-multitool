@@ -498,10 +498,10 @@ RecordNavigationAuthorityWiringSourceContractTests (default suite). Nobody has l
 
 ## Animated actor previews (Oblivion, Fallout 3, New Vegas)
 
-Data > Actors (`1c054b670`) plays the KF the actor's static pose is sampled from
-(BethesdaViewerActorIdleAnimation; the pose is that KF's first key, so time zero is the old still): NPCs
-`_Male\locomotion\mtidle.kf` (Fallout; female skeletons take the male file, no build ships a female KF) or
-`_Male\idle.kf` (Oblivion; `onehandidle.kf` with a shown one-hand melee weapon); creatures the KFFZ idle, the folder
+Data > Actors (`1c054b670`) plays the KF the actor's static pose is sampled from (BethesdaViewerActorIdleAnimation; the
+pose is that KF's first key, so time zero is the old still): NPCs `_Male\locomotion\mtidle.kf` (Fallout; female
+skeletons take the male file, no build ships a female KF) or `_Male\idle.kf` (Oblivion, every actor: the weapon stands
+sheathed on its Prn node and follows that node; oblivion-engine.md); creatures the KFFZ idle, the folder
 idle, the skeleton's embedded sequence, then the Fallout fallback idles. OURS, not the game's: the accum root and its
 NonAccum node are held (no root motion), only the base idle plays (the game chooses special idles by IDLE conditions,
 not read), bones a holster layer posed keep their pose, and rigid parts are re-hung under the bone they were placed on

@@ -104,11 +104,12 @@ another reference file (the table in CLAUDE.md lists them).
   or an iMaxArrowsInQuiver GMST other than 20, or a skinned, controller-bearing or 0x200 ammunition model, REFUSES the
   actor (NpcCompositionExportAdapter); a bow with no AMMO draws no quiver. Pinned: Faendal 00013480, his clothes' swap
   (ARMA 0006C1D4), hunting bow 00013985 and steel arrows 0001397F (OriginalSkyrimBowRetailTests). Actor tiles redraw
-  (ActorThumbnailRecipe revision 15, `4a3a14b99`; 16 since `c5c423b5b`, 17 since `b8f8ecebf`). Hair, brows and hairlines
-  that BLEND with no alpha test draw ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer
-  turns coverage off for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: leveled
-  outfits and templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates;
-  WEAP MODS swaps are not read.
+  (ActorThumbnailRecipe revision 15, `4a3a14b99`; 16 since `c5c423b5b`, 17 since `b8f8ecebf`; 18 since
+  `66046e482`: Oblivion's sheathed weapons; every game's stored actor tile is drawn again once, only
+  Oblivion's pictures change). Hair, brows and hairlines that BLEND with no alpha test draw ordinary blending, not
+  alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested batches;
+  NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: leveled outfits and templates, overlapping outfit
+  slots, other template flags (generated equipment withheld), LVLN templates; WEAP MODS swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", LE
   layouts 04 01 00 01 (32-bit, the original release's) and 08 01 00 01 (64-bit, Special Edition's: the animation and

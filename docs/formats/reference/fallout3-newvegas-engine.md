@@ -24,7 +24,8 @@ another reference file (the table in CLAUDE.md lists them).
   10): `Toggles.z` (c27.z) is the material's `m_fShine` (NiMaterialProperty +0x38), 30 without a material; the ordinary
   directional `LightColors` (c3) is light diffuse x dimmer x forced darkness x LOD dimmer, with no material specular
   RGB. Tiles stored before `1488957c8` miss: the actor tile recipe was revision 14 (15 since `4a3a14b99`, 16 since
-  `c5c423b5b`, 17 since `b8f8ecebf`) and the model tile rule v3.
+  `c5c423b5b`, 17 since `b8f8ecebf`; 18 since `66046e482`: Oblivion's sheathed weapons; every game's
+  stored actor tile is drawn again once, only Oblivion's pictures change) and the model tile rule v3.
 - **Fallout 3 / New Vegas moon and fog by blend class** (2026-10-28, `8415f3437`;
   docs/formats/fnv-moon-and-fog-by-blend-class-20261028.md; Read in the X360 2010-8-22 MemDebug, the FNV PC 1.4 runtime
   image and Fallout3_PC.exe, the pixel math Emulated over 48 shader packages). The moon is one +-iMasserSize quad (GMST
