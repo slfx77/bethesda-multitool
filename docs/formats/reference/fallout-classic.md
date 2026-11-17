@@ -33,10 +33,20 @@ another reference file (the table in CLAUDE.md lists them).
 #     Directions sharing artwork share an offset, so only distinct runs render (labelled dN_fMM).
 #     Version is 4 on all 4,928 retail sprites but ART\INVEN\OKNIFE.FRM, which says 3 and is laid
 #     out identically - do NOT dispatch on the version word.
-#     PLAYBACK: fps 0 asks for the engine's default, which is not read: 1,698 of the 6,232 multi-frame FRMs in Fallout
-#     2's critter.dat store 0 and 3,802 store 10 (measured by the playback design's script, not pinned). Since
-#     `fd09d435e` Explore > Assets plays each direction run at the stored fps, and an fps-0 FRM at our 10 frames per
-#     second, saying so; its frames are bottom-centered on the direction's canvas, their stored offsets not applied
+#     PLAYBACK: fps 0 is the game's 10, READ in both programs (fallout2.exe 0x41976F, FALLOUTW.EXE 0x418F43:
+#     `mov eax, 0xa`), and the game waits 1000 / fps WHOLE milliseconds a frame (0x418825 / 0x41815D:
+#     `mov eax, 0x3e8; div esi`), so 15 plays 66 ms frames (15.15 a second) and 12 plays 83 ms. Read in the installs'
+#     FALLOUTW.EXE (1,243,136 bytes, SHA-256 444257e5fe91e6c333261aecadacb1f46dbba0319fa0b187de89f36914f32272) and
+#     fallout2.exe (1,189,888 bytes, SHA-256 581c09c20fee70edc09ec412ee034e62e89cdefa13092e534ddd17d23f8163cb), both
+#     installs modded (a runtime patch is not read); other releases' executables are not read. A stored fps above 1,000
+#     gives a 0 ms delay whose handling is not read: such a file plays ours, saying the game's is not read (no retail
+#     FRM is known to store one; not counted). The combat_speed preference the game adds to animation 1 (bit 0 of a
+#     global flag) is not applied. 1,698 of the 6,232 multi-frame FRMs in Fallout 2's critter.dat store 0 and 3,802
+#     store 10 (measured by the playback design's script, not pinned). Since `fd09d435e` Explore > Assets plays each
+#     direction run, since `9126463ba` waiting the game's delay
+#     ("N frames per second, the file's own rate, played as the game's M ms a frame";
+#     "10 frames per second, the game's default for a stored 0 (100 ms a frame)"); its frames are bottom-centered on the
+#     direction's canvas, their stored offsets not applied
 #     (ours; Fallout's use of them is not read). HANPWRAB.FRM (fps 10, runs of 8) and HANPWRBD.FRM (fps 0, runs of 22)
 #     are pinned against their header bytes (SpriteAnimationRetailTests). A run whose frames the game picks one at a
 #     time (the talking heads' mouth shapes, the world map dial: per the format's community documentation, not read from
