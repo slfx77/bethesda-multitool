@@ -39,6 +39,8 @@ nonzero word of the three). Until `95be4c767` the conversion schema read rotatio
 three fields are now registered little-endian (`SubrecordItemSchemas.cs`, DATA/PROJ/68), so the overlay marks +16, +20,
 +36, +40, +56, +60 and +64 for Fallout 3 and New Vegas (ProjectileShortDataSchemaTests; opt-in
 ConsoleListOrderRetailTests reads the links on the Fallout 3 Xbox 360 and Steam masters).
+Since `a15c6671a` the model leaves Rotation X/Y/Z and Bouncy Mult absent for a 68-byte DATA instead of
+reading 0.0 (records-actors-dialogue.md).
 
 List order. The Xbox 360 and PS3 masters of Fallout 3 and New Vegas store most NPC and creature inventories (CNTO with
 its COED), faction lists (SNAM), spell lists (SPLO), head parts (PNAM), container inventories, ALOC, CDCK CARD, HDPT
