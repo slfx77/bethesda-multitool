@@ -336,6 +336,9 @@ internal static class RealAssetPaths
     /// </summary>
     public static class Classics
     {
+        /// <summary>The corpus name of the TES Arena v1.04 floppy build (Sample/Builds and ../Media alike).</summary>
+        private const string ArenaFloppyBuild = "The Elder Scrolls - Arena (1994-3-9, PC Floppy - v1.04)";
+
         /// <summary>Arena's data root — game files and saves share one directory.</summary>
         public static string? Arena()
         {
@@ -582,7 +585,22 @@ internal static class RealAssetPaths
         /// </summary>
         public static string? ArenaFloppyDisks()
         {
-            return SampleDirectory(@"Builds\The Elder Scrolls - Arena (PC Floppy - v1.04)\Disks");
+            // The corpus names the build with its date; the undated spelling resolves only through the corpus
+            // profile's aliases (SampleCorpus), which a checkout without the private profile does not have.
+            return SampleDirectory($@"Builds\{ArenaFloppyBuild}\Disks")
+                   ?? SampleDirectory(@"Builds\The Elder Scrolls - Arena (PC Floppy - v1.04)\Disks");
+        }
+
+        /// <summary>
+        ///     The retail floppy image of disk <paramref name="disk" /> (1 to 8) of the TES Arena v1.04 release, as
+        ///     the shared <c>../Media</c> tree stores it (the eight 1,474,560-byte <c>.ima</c> files the
+        ///     <see cref="ArenaFloppyDisks" /> folders were extracted from).
+        /// </summary>
+        public static string? ArenaFloppyImage(int disk)
+        {
+            return DiscMedia(ArenaFloppyBuild,
+                "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) " +
+                $"(Disk {disk}) [!].ima");
         }
 
         /// <summary>

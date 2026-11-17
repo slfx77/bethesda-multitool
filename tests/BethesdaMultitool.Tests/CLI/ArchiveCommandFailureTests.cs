@@ -546,6 +546,33 @@ public sealed class ArchiveCommandFailureTests : IDisposable
         Assert.False(File.Exists(Path.Combine(output, "bad.txt")), "The member that failed was written.");
     }
 
+    /// <summary>
+    ///     A file name holding square brackets, as the retail Arena floppy images' "(Disk 1) [!].ima" do, is printed as
+    ///     text: list, info and extract exit 0 and print the name (extract also an output path with brackets). Against
+    ///     HEAD cfa1c38e5 each of the three fails: the name went to Spectre as markup, "[!]" is no style, and the
+    ///     command printed its Error line and exited 1. Near miss: an escape at one of the sites only.
+    /// </summary>
+    [Theory]
+    [InlineData("list")]
+    [InlineData("info")]
+    [InlineData("extract")]
+    public async Task ABracketedFileName_IsPrintedAsText_AndExitsZero(string subcommand)
+    {
+        var lump = Write("help (Disk 1) [!].lmp", HelpLump());
+        var output = Path.Combine(_work, "out [!]");
+        string[] arguments = subcommand == "extract" ? ["extract", lump, "-o", output] : [subcommand, lump];
+
+        var (exitCode, text) = await RunAsync(arguments);
+
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Error", text, StringComparison.Ordinal);
+        Assert.Contains("help (Disk 1) [!].lmp", text, StringComparison.Ordinal);
+        if (subcommand == "extract")
+        {
+            Assert.Equal("TWO", await ReadAsciiAsync(Path.Combine(output, "2.h")));
+        }
+    }
+
     /// <summary><c>help.lmp</c> (see the class remarks).</summary>
     private static byte[] HelpLump()
     {

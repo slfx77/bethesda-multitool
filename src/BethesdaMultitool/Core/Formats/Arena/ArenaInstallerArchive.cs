@@ -31,6 +31,16 @@ internal sealed record ArenaInstallerEntry(
     IReadOnlyList<ArenaInstallerBlock> Blocks);
 
 /// <summary>
+///     One part of a release (a header volume, a data volume or <c>ARENA.TDS</c>), read only when the parse reaches it,
+///     so a release that fails on its directory never reads its data volumes (the path route's reading order).
+/// </summary>
+/// <param name="Label">
+///     What the part is called: its path, or <c>&lt;image file name&gt;/ARENA.H1</c> for a part inside a floppy image.
+/// </param>
+/// <param name="Read">Reads the part's bytes; called once, in the order the parse needs the parts.</param>
+internal sealed record ArenaInstallerVolume(string Label, Func<byte[]> Read);
+
+/// <summary>
 ///     The floppy installer container of TES Arena v1.04 — "Bethesda Softworks Install Utility
 ///     V2.31" (its <c>INSTALL.EXE</c> also carries the format strings <c>%s*.h1</c> and <c>*.tds</c>).
 ///     A release is three parts, spread across the disks:
@@ -70,6 +80,10 @@ internal sealed record ArenaInstallerEntry(
 ///         The volumes may sit in one directory or, as a disk-image dump leaves them, in one
 ///         directory per floppy; <see cref="ResolveVolumes" /> looks beside the anchor first and
 ///         then through the sibling directories of the anchor's parent.
+///     </para>
+///     <para>
+///         The volumes may also stay inside the eight floppy images: <c>ArenaFloppySet</c> finds them there and hands
+///         them to <see cref="TryReadVolumes" />, the same parse the files take.
 ///     </para>
 /// </summary>
 internal sealed class ArenaInstallerArchive
@@ -365,7 +379,8 @@ internal sealed class ArenaInstallerArchive
     /// <summary>
     ///     Resolves the volumes, parses the split directory and walks the whole block stream.
     ///     Returns null on success and the reason otherwise, so the probe and the parser share one
-    ///     implementation and can never disagree about what is acceptable.
+    ///     implementation and can never disagree about what is acceptable. The parts are files here;
+    ///     <see cref="TryReadVolumes" /> reads them in the order this method always read them.
     /// </summary>
     private static string? TryRead(string path, out ArenaInstallerArchive? archive)
     {
@@ -376,7 +391,42 @@ internal sealed class ArenaInstallerArchive
             return reason;
         }
 
-        var totalSizeBytes = File.ReadAllBytes(totalSizePath);
+        return TryReadVolumes(path, headerVolumes.ConvertAll(FileVolume), dataVolumes.ConvertAll(FileVolume),
+            FileVolume(totalSizePath), out archive, out _);
+    }
+
+    /// <summary>
+    ///     Parses the split directory and walks the whole block stream of a release whose parts are already
+    ///     found, wherever they are stored: files (<see cref="TryRead" />) or entries of the floppy images
+    ///     (<c>ArenaFloppySet</c>). Reads <paramref name="totalSize" /> first, then every header volume, and the data
+    ///     volumes only once the directory has passed; each part is read once. Returns null on success and the
+    ///     reason otherwise.
+    /// </summary>
+    /// <param name="anchor">What the release was opened by (<see cref="FilePath" />).</param>
+    /// <param name="headerVolumes">The <c>ARENA.Hn</c> volumes, in disk order.</param>
+    /// <param name="dataVolumes">The <c>ARENA.n</c> volumes, in disk order.</param>
+    /// <param name="totalSize">The <c>ARENA.TDS</c> part.</param>
+    /// <param name="archive">The release, or null with a reason.</param>
+    /// <param name="directoryShort">
+    ///     True only when the parse failed at the size check because the file records found sum to LESS than
+    ///     <c>ARENA.TDS</c> declares (volumes holding records are missing); false on success and on every other reason.
+    /// </param>
+    /// <returns>Null on success, else why the parts are no release.</returns>
+    internal static string? TryReadVolumes(
+        string anchor,
+        IReadOnlyList<ArenaInstallerVolume> headerVolumes,
+        IReadOnlyList<ArenaInstallerVolume> dataVolumes,
+        ArenaInstallerVolume totalSize,
+        out ArenaInstallerArchive? archive,
+        out bool directoryShort)
+    {
+        ArgumentNullException.ThrowIfNull(anchor);
+        ArgumentNullException.ThrowIfNull(headerVolumes);
+        ArgumentNullException.ThrowIfNull(dataVolumes);
+        ArgumentNullException.ThrowIfNull(totalSize);
+        archive = null;
+        directoryShort = false;
+        var totalSizeBytes = totalSize.Read();
         if (totalSizeBytes.Length != 4)
         {
             return $"ARENA.TDS is {totalSizeBytes.Length} bytes, not the single dword the installer writes.";
@@ -455,6 +505,7 @@ internal sealed class ArenaInstallerArchive
 
         if (sum != declaredTotal)
         {
+            directoryShort = sum < declaredTotal;
             return $"the {names.Count} file records sum to {sum} bytes; ARENA.TDS declares {declaredTotal}.";
         }
 
@@ -547,9 +598,26 @@ internal sealed class ArenaInstallerArchive
         }
 
         archive = new ArenaInstallerArchive(
-            path, headerVolumes, dataVolumes, totalSizePath, declaredTotal, rootDirectory,
+            anchor, Labels(headerVolumes), Labels(dataVolumes), totalSize.Label, declaredTotal, rootDirectory,
             entries, data, directory.LongLength, blockCount, storedBlocks, emptyBlocks);
         return null;
+    }
+
+    /// <summary>A file part: its path is its label, and its bytes are the whole file.</summary>
+    private static ArenaInstallerVolume FileVolume(string path)
+    {
+        return new ArenaInstallerVolume(path, () => File.ReadAllBytes(path));
+    }
+
+    private static List<string> Labels(IReadOnlyList<ArenaInstallerVolume> volumes)
+    {
+        var labels = new List<string>(volumes.Count);
+        foreach (var volume in volumes)
+        {
+            labels.Add(volume.Label);
+        }
+
+        return labels;
     }
 
     private static string? FindInRoots(IEnumerable<string> roots, string fileName)
@@ -566,13 +634,13 @@ internal sealed class ArenaInstallerArchive
         return null;
     }
 
-    private static byte[] Concatenate(List<string> volumes)
+    private static byte[] Concatenate(IReadOnlyList<ArenaInstallerVolume> volumes)
     {
         long total = 0;
         var parts = new byte[volumes.Count][];
         for (var i = 0; i < volumes.Count; i++)
         {
-            parts[i] = File.ReadAllBytes(volumes[i]);
+            parts[i] = volumes[i].Read();
             total += parts[i].Length;
         }
 

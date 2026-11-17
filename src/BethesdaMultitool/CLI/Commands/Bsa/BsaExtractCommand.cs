@@ -74,8 +74,8 @@ internal static class BsaExtractCommand
             using var reader = ArchiveReader.Open(input);
 
             AnsiConsole.MarkupLine("[cyan]{0}:[/] {1} ([yellow]{2}[/])",
-                reader.FormatName, Path.GetFileName(input), reader.PlatformLabel);
-            AnsiConsole.MarkupLine("[cyan]Output:[/] {0}", output);
+                reader.FormatName, Markup.Escape(Path.GetFileName(input)), reader.PlatformLabel);
+            AnsiConsole.MarkupLine("[cyan]Output:[/] {0}", Markup.Escape(output));
 
             var predicate = BuildPredicate(filter, folder);
             var entries = reader.ListFiles().Where(predicate).ToList();

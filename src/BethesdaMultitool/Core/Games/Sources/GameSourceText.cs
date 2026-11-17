@@ -43,7 +43,9 @@ internal static class GameSourceText
 
     /// <summary>
     ///     The one sentence for an input that opens as no game (SeveralGames, DiscImage, Unknown), or null for a placed
-    ///     source and for a plain file.
+    ///     source and for a plain file. An Unknown image that names a game is Disk 1 of the Arena v1.04 floppy set
+    ///     whose set did not open (GameSourceResolver.ResolveDiscImage): with what was looked for, the names no floppy
+    ///     image beside it holds; without, its images could not be read as the installer.
     /// </summary>
     /// <param name="resolution">The resolution.</param>
     /// <param name="catalog">The display catalog.</param>
@@ -68,6 +70,10 @@ internal static class GameSourceText
                     GameSourceInput.Executable =>
                         catalog.Format("OpenSource_NoGameBesideProgramPlain", ProgramName(resolution)),
                     GameSourceInput.Folder => catalog.GetString("OpenSource_NoGameFolder"),
+                    GameSourceInput.DiscImage when resolution.LookedFor.Count > 0 =>
+                        catalog.Format("OpenSource_FloppySetIncomplete", string.Join(", ", resolution.LookedFor)),
+                    GameSourceInput.DiscImage when resolution.Game != BethesdaGame.Unknown =>
+                        catalog.GetString("OpenSource_FloppySetUnreadable"),
                     GameSourceInput.DiscImage => catalog.GetString("OpenSource_NoGameImage"),
                     _ => null
                 };

@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Modeling.Scene;
@@ -99,8 +100,9 @@ internal static class ExploreSourcePlanner
     ///     or classic root. A program the data does not confirm opens NOTHING new: it keeps today's archive plan (the
     ///     opening then fails as before) and carries the resolution, whose sentence says what was looked for. This
     ///     replaces the design's D6 (open the program's own folder as plain files), which made Explore walk a whole
-    ///     drive or Downloads folder for a stray setup.exe (main session's ruling, 2026-11-16). A disc image keeps
-    ///     today's archive plan with what the resolver names; anything else stays today's archive plan.
+    ///     drive or Downloads folder for a stray setup.exe (main session's ruling, 2026-11-16). A disc image, or a
+    ///     floppy image (a .ima of a standard floppy length), keeps today's archive plan with what the resolver names;
+    ///     anything else stays today's archive plan.
     /// </summary>
     private static ExploreSourcePlan PlanUnknownFile(string fullPath, CancellationToken cancellationToken)
     {
@@ -118,7 +120,9 @@ internal static class ExploreSourcePlanner
                 null, AnalysisFileType.Unknown, [], program);
         }
 
-        var disc = SceneDiscImage.IsDiscImage(fullPath)
+        // A floppy image is named by the same resolver from the same one listing: the archive probe decides whether
+        // it is FAT12 and whether it is Disk 1 of the Arena floppy set (SceneDiscImage does not accept a .ima).
+        var disc = SceneDiscImage.IsDiscImage(fullPath) || FloppyImage.IsCandidate(fullPath)
             ? GameSourceResolver.ResolveDiscImage(fullPath, cancellationToken)
             : null;
         return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Archive,

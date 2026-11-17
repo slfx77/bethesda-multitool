@@ -74,6 +74,26 @@ internal static class ArchiveProbe
             return DiscImageBackend.Open(path);
         }
 
+        // 3b-ter. Exact arithmetic, then Shared's reader: a FAT12 floppy image. Only a .ima (never .img, Arena's and
+        //     Daggerfall's picture format) of a standard floppy length is tried, and only the reader's documented
+        //     refusal (InvalidDataException: no complete FAT12 volume) lets the chain go on, to the steps that follow
+        //     in OpenAfterFloppy; an I/O error on the file is reported. Disk 1 of the Arena v1.04 floppies opens as the
+        //     installer its eight images hold (the step 5e release, read from the images); any other floppy lists its
+        //     own files.
+        return FatImageBackend.TryOpen(path) ?? OpenAfterFloppy(path);
+    }
+
+    /// <summary>
+    ///     The steps of <see cref="Open" /> after the floppy step (3b-ter), in the chain's order, from the Steam .sim
+    ///     manifest (3b-bis) to the BSA fallback. They are their own method only so that the floppy step can be
+    ///     <see cref="Open" />'s last statement: that step hands on the backend it opened or nothing, and returned as
+    ///     one expression the backend is never held in a local, which is how the analyzer sees its ownership pass to
+    ///     the caller. Each step reads only <paramref name="path" />.
+    /// </summary>
+    /// <param name="path">The file the probe chain was given.</param>
+    /// <returns>The backend of the first step that claims the file, else the BSA fallback's.</returns>
+    private static IArchiveBackend OpenAfterFloppy(string path)
+    {
         // 3b-bis. Strong magic: a Steam retail disc's .sim manifest (0x3FD04C1F), whose sibling
         //     .sid parts carry the encrypted payload. Anchored on the manifest rather than on a
         //     .sid because only the manifest says which file owns which bytes — a .sid alone is a
