@@ -8,9 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 ///     script outputs (design/scripts/exe_arrays_dump.txt and exe_tables_after.txt, named beside each table) and
 ///     compared with them by MW-ACTORS-PLAN's design/scripts/mw_compare_slot_tables.py.
 ///     <para>
-///         How the program USES these tables is not read (the design's reads R1 and R5): that a part for slot s
-///         hangs from node NodeNames[SlotNodeIndex[s]], and that the race skin fills the slots of the skin rows, is
-///         Inferred. BMT uses them as its slot map until those reads.
+///         Their use is read (A R1.1 node per slot, A R1.4 and R1.7 sides, A R5.3 skin rows); X5's side column is
+///         never read (A R5.3). Read for the Steam executable only; the Xbox executable is not read.
 ///     </para>
 /// </summary>
 internal static class MorrowindSlotTable
@@ -101,20 +100,40 @@ internal static class MorrowindSlotTable
     ];
 
     /// <summary>
-    ///     The skeleton's own helper shapes, drawn by no slot. Morrowind.exe names them as strings (file 0x389910
-    ///     "Tri Bip", 0x389918 "Tri Bounding Box", 0x38992c "Tri Shadow", 0x3a8bb0 "Tri EditorMarker": the design's
-    ///     exe_strings_mw.json); that it hides them by name is Inferred (read R8).
+    ///     The program's part names by BYDT part 0..14 (VA 0x79267c, measured: A-verify section 2); the shape a
+    ///     skinned part's slot searches is "Tri " + side + this name (A R2.3).
     /// </summary>
-    private static readonly string[] HelperShapePrefixes =
+    internal static readonly string[] PartNames =
     [
-        "Tri Shadow",
-        "Tri Bip",
-        "Tri Bounding Box",
-        "Tri EditorMarker"
+        "Head",
+        "Hair",
+        "Neck",
+        "Chest",
+        "Groin",
+        "Hand",
+        "Wrist",
+        "Forearm",
+        "Upper Arm",
+        "Foot",
+        "Ankle",
+        "Knee",
+        "Upper Leg",
+        "Clavicle",
+        "Tail"
     ];
 
     /// <summary>
-    ///     The skeleton node a part for <paramref name="slot" /> hangs from (the table's map; its use Inferred).
+    ///     The creature shape prefixes the program hides by name (read, B rule 5: B R8-3, R8-5), compared ignoring
+    ///     case.
+    /// </summary>
+    private static readonly string[] HiddenCreatureShapePrefixes =
+    [
+        "Tri Shadow",
+        "Tri Bip"
+    ];
+
+    /// <summary>
+    ///     The skeleton node a part for <paramref name="slot" /> hangs from (X2 o X3; read, A R1.1).
     /// </summary>
     internal static string NodeName(MorrowindPartSlot slot)
     {
@@ -127,47 +146,40 @@ internal static class MorrowindSlotTable
         return NodeSide[SlotNodeIndex[(int)slot]];
     }
 
-    /// <summary>"Tri " + the slot node's name: the name a skinned part's shapes carry for this slot (M10).</summary>
-    internal static string ShapeName(MorrowindPartSlot slot)
-    {
-        return ShapePrefix + NodeName(slot);
-    }
-
     /// <summary>
-    ///     Whether a shape name names any slot node: "Tri " + one of <see cref="NodeNames" />, optionally followed by
-    ///     a space and digits, compared ordinal-ignore-case.
+    ///     A R2.3: "Tri " + ("Right " for node side 0, "Left " for side 1, "" for side -1 of the slot's node) +
+    ///     <see cref="PartNames" />[bodyPart]; "" for a part outside 0..14. The suffixes " 0", " 1", ... are the
+    ///     view's walk (A R2.5).
     /// </summary>
-    internal static bool IsSlotShapeName(string? shapeName)
+    internal static string ShapeBaseName(MorrowindPartSlot slot, int bodyPart)
     {
-        foreach (var nodeName in NodeNames)
+        if (bodyPart < 0 || bodyPart >= PartNames.Length)
         {
-            if (NamesNode(shapeName, nodeName))
-            {
-                return true;
-            }
+            return "";
         }
 
-        return false;
+        var side = Side(slot) switch
+        {
+            0 => "Right ",
+            1 => "Left ",
+            _ => ""
+        };
+        return ShapePrefix + side + PartNames[bodyPart];
     }
 
     /// <summary>
-    ///     Whether <paramref name="shapeName" /> is <see cref="ShapeName" />(slot), optionally followed by a space
-    ///     and digits ("Tri Left Hand 2"), ordinal-ignore-case.
+    ///     B rule 5 (B R8-3, R8-5): a creature model's geometry named "Tri Shadow..." or "Tri Bip..." (prefix,
+    ///     ignoring case) is not drawn; a null name and "Tri Bounding Box" are drawn. The "Tri EditorMa" rule of
+    ///     models with an "MRK" string extra data is the view's (it needs the extra data).
     /// </summary>
-    internal static bool IsShapeForSlot(string? shapeName, MorrowindPartSlot slot)
-    {
-        return NamesNode(shapeName, NodeName(slot));
-    }
-
-    /// <summary>Whether a shape is one of the skeleton's helper shapes (prefix match, ordinal-ignore-case).</summary>
-    internal static bool IsHelperShapeName(string? shapeName)
+    internal static bool IsCreatureShapeHiddenByName(string? shapeName)
     {
         if (shapeName is null)
         {
             return false;
         }
 
-        foreach (var prefix in HelperShapePrefixes)
+        foreach (var prefix in HiddenCreatureShapePrefixes)
         {
             if (shapeName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -176,40 +188,5 @@ internal static class MorrowindSlotTable
         }
 
         return false;
-    }
-
-    private static bool NamesNode(string? shapeName, string nodeName)
-    {
-        if (shapeName is null || !shapeName.StartsWith(ShapePrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var rest = shapeName.AsSpan(ShapePrefix.Length);
-        if (!rest.StartsWith(nodeName, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var suffix = rest[nodeName.Length..];
-        if (suffix.IsEmpty)
-        {
-            return true;
-        }
-
-        if (suffix.Length < 2 || suffix[0] != ' ')
-        {
-            return false;
-        }
-
-        foreach (var c in suffix[1..])
-        {
-            if (!char.IsAsciiDigit(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

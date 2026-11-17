@@ -12,11 +12,27 @@ internal enum MorrowindPartSource
     /// <summary>A skin BODY part of the NPC's race and sex.</summary>
     RaceSkin,
 
-    /// <summary>A part a worn CLOT names.</summary>
+    /// <summary>A part an equipped CLOT names.</summary>
     Clothing,
 
-    /// <summary>A part a worn ARMO names.</summary>
-    Armor
+    /// <summary>A part an equipped ARMO names.</summary>
+    Armor,
+
+    /// <summary>An equipped light (only through owner decision O4; the record walk equips none).</summary>
+    Light
+}
+
+/// <summary>The program's three part layers per slot, numbered as the BODY's BYDT type (A R3.1).</summary>
+internal enum MorrowindPartLayer
+{
+    /// <summary>BYDT type 0: the race skin, head and hair.</summary>
+    Skin = 0,
+
+    /// <summary>BYDT type 1: clothing parts.</summary>
+    Clothing = 1,
+
+    /// <summary>BYDT type 2: armor parts (and an equipped light, B R9-8).</summary>
+    Armor = 2
 }
 
 /// <summary>Why an actor is not composed; <see cref="None" /> for a composed actor.</summary>
@@ -28,97 +44,192 @@ internal enum MorrowindActorRefusal
     /// <summary>No NPC_ or CREA definition has the FormID (or it is deleted).</summary>
     ActorNotFound,
 
-    /// <summary>The NPC's RNAM names no RACE with a RADT the reader understood.</summary>
+    /// <summary>The NPC's RNAM names no RACE (ours: the program's behavior for it is not read).</summary>
     RaceNotFound,
 
-    /// <summary>The NPC's BNAM names no BODY with a model.</summary>
-    HeadNotFound,
+    /// <summary>A creature with an empty MODL (ours).</summary>
+    CreatureModelMissing,
 
-    /// <summary>The NPC's KNAM names no BODY with a model.</summary>
-    HairNotFound,
-
-    /// <summary>
-    ///     The race has no skin BODY of the actor's sex for a skin row (a woman falls back to the man's part); the
-    ///     tail row is skipped for a race with no tail part in either sex.
-    /// </summary>
-    RaceSkinPartNotFound,
-
-    /// <summary>A worn item's part names a BODY that is missing or has no model.</summary>
-    ItemBodyPartNotFound,
-
-    /// <summary>The skeleton NIF is not in the archives (set by the scene package, MW-ACTORS-VIEW).</summary>
+    /// <summary>The skeleton NIF is not in the archives (reserved for the view package, MW-ACTORS-VIEW).</summary>
     SkeletonNotFound,
 
-    /// <summary>A part's NIF is not in the archives, or a creature has no MODL.</summary>
-    PartModelNotFound,
-
-    /// <summary>The skeleton has no node a planned part hangs from (set by the scene package).</summary>
-    SlotNodeNotFound
+    /// <summary>A part's NIF is not in the archives (reserved for the view package).</summary>
+    PartModelNotFound
 }
 
-/// <summary>What a composed plan leaves out or decides by a rule of ours, stated rather than hidden.</summary>
+/// <summary>What a composed plan leaves out or decides, with the source of each rule.</summary>
 internal enum MorrowindActorNoteKind
 {
-    /// <summary>A leveled list (LEVI): not drawn, no entry chosen (ours, owner decision O1).</summary>
-    LeveledListNotChosen,
+    /// <summary>
+    ///     A leveled list: not rolled, not worn (ours, owner decision O1; A R3.15: the program rolls them).
+    /// </summary>
+    LeveledListNotRolled,
 
-    /// <summary>A weapon: not drawn (ours: a still with the weapon away, owner decision O2).</summary>
-    WeaponNotDrawn,
+    /// <summary>A weapon: not drawn at rest (read, B R9-4, R9-6).</summary>
+    WeaponNotDrawnAtRest,
 
-    /// <summary>A light (a torch): not drawn (ours).</summary>
-    LightNotDrawn,
+    /// <summary>A light: the record walk equips none (inferred, design 4.1.3; owner decision O4).</summary>
+    LightNotEquippedByRecordWalk,
 
-    /// <summary>A worn item that names no body part (rings, amulets, belts), or a part INDX outside 0..26.</summary>
-    ItemWithoutParts,
-
-    /// <summary>Boots or shoes on a beast race: skipped (ours, read R6).</summary>
-    BeastCannotWear,
-
-    /// <summary>A slot another item holds by our precedence (subject "item@slot").</summary>
-    SlotTakenByEarlierItem,
-
-    /// <summary>An item part naming no BODY: the slot is covered with nothing (Inferred, read R3).</summary>
-    SlotCoveredWithoutPart,
+    /// <summary>A CLOT or ARMO the auto-equip does not choose (read, A R3.16, R3.17).</summary>
+    NotChosenByAutoEquip,
 
     /// <summary>
-    ///     Reserved: an inventory id that no ARMO, CLOT, WEAP, LIGH or LEVI defines is silent today (misc items,
-    ///     ingredients, keys).
+    ///     An equipped item removed by a later one (read, A R3.18); subject "&lt;evicted&gt; by &lt;new&gt;".
     /// </summary>
-    ItemNotFound,
+    EvictedByLaterItem,
 
-    /// <summary>A creature's weapon or armor: a creature is its one NIF.</summary>
-    CreatureEquipmentNotDrawn,
+    /// <summary>An item a beast race cannot wear, by its INDX (read, A R6.2, R6.3).</summary>
+    BeastCannotWear,
 
-    /// <summary>A female slot drawn with the male part (ours, read R4 and R5).</summary>
-    FemalePartFromMale
+    /// <summary>An equipped item placing no part: a belt, ring or amulet, or no INDX (read, A R3.11).</summary>
+    ItemWithoutParts,
+
+    /// <summary>A part dropped on a Covered entry of its layer (read, A R3.4); subject "item@slot".</summary>
+    PartRefusedByCover,
+
+    /// <summary>An ARMO part of INDX 0 emptied the hair (read, A R3.13); subject the item.</summary>
+    HairRemovedByHelmet,
+
+    /// <summary>A non-empty BNAM or CNAM naming no BODY (inferred, A open 5); subject "item@slot:id".</summary>
+    BodyPartNotFound,
+
+    /// <summary>A BNAM or KNAM naming no BODY: nothing placed (inferred); subject the id.</summary>
+    HeadOrHairNotFound,
+
+    /// <summary>An INDX above 26: skipped (ours: the program has no bound, A R3.12); subject "item@index".</summary>
+    PartIndexOutOfRange,
+
+    /// <summary>A part after the first seven: ignored (read, A R3.12); subject "item@slot".</summary>
+    PartBeyondSeventhIgnored,
+
+    /// <summary>An item or BODY whose data has an unreadable length (ours); subject the item or BODY id.</summary>
+    ItemDataMissing,
+
+    /// <summary>A female slot drawn with the male part (read, A R4.1, R4.4); subject the slot name.</summary>
+    FemalePartFromMale,
+
+    /// <summary>
+    ///     An autocalculated NPC's armor rated with assumed skills (ours, A open 2; owner decision O5); subject the
+    ///     actor id.
+    /// </summary>
+    AutoCalculatedSkillsAssumed,
+
+    /// <summary>
+    ///     A game setting missing, of another kind or 0 took its default (ours, design D4); subject the setting.
+    /// </summary>
+    GameSettingDefaulted,
+
+    /// <summary>A creature's weapon or armor: a creature is its one NIF (ours).</summary>
+    CreatureEquipmentNotDrawn
 }
 
-/// <summary>One part of a composed actor: the slot, the skeleton node it hangs from and the BODY drawn there.</summary>
+/// <summary>What one layer of one slot holds (the program's slot entry, A R3.1).</summary>
+internal enum MorrowindSlotEntryState
+{
+    /// <summary>Nothing.</summary>
+    Empty,
+
+    /// <summary>The program's -1: refuses a later part of its layer and draws nothing (A R3.4, R3.5).</summary>
+    Covered,
+
+    /// <summary>A BODY part.</summary>
+    BodyPart,
+
+    /// <summary>An equipped light (B R9-8).</summary>
+    Light
+}
+
+/// <summary>One layer entry of one slot.</summary>
+/// <param name="State">What the entry holds.</param>
+/// <param name="BodyPartId">The BODY id as the referring field stores it; null unless a BODY part.</param>
+/// <param name="BodyPartIndex">The BODY's BYDT part (0 head .. 14 tail); -1 for a light or no part.</param>
+/// <param name="ModelPath">The stored model (the BODY's MODL, or the light's); null when none.</param>
+/// <param name="Source">Where the entry comes from; null for Empty and Covered.</param>
+/// <param name="ItemId">The equipped item's id; null for the skin, head, hair, Empty and Covered.</param>
+internal sealed record MorrowindSlotEntry(MorrowindSlotEntryState State, string? BodyPartId, int BodyPartIndex,
+    string? ModelPath, MorrowindPartSource? Source, string? ItemId)
+{
+    /// <summary>The empty entry.</summary>
+    internal static readonly MorrowindSlotEntry Empty =
+        new(MorrowindSlotEntryState.Empty, null, -1, null, null, null);
+
+    /// <summary>The program's -1 entry.</summary>
+    internal static readonly MorrowindSlotEntry Covered =
+        new(MorrowindSlotEntryState.Covered, null, -1, null, null, null);
+}
+
+/// <summary>One slot of a composed NPC: its three layers (index = layer) and the layer drawn (null: none).</summary>
+/// <param name="Slot">The INDX slot.</param>
+/// <param name="Layers">Three entries, indexed by <see cref="MorrowindPartLayer" />.</param>
+/// <param name="DrawnLayer">The layer the slot draws (A rule 6); null when no layer holds a part.</param>
+internal sealed record MorrowindSlotState(MorrowindPartSlot Slot, IReadOnlyList<MorrowindSlotEntry> Layers,
+    MorrowindPartLayer? DrawnLayer);
+
+/// <summary>The record type of an equipped item.</summary>
+internal enum MorrowindEquipmentKind
+{
+    /// <summary>CLOT.</summary>
+    Clothing,
+
+    /// <summary>ARMO.</summary>
+    Armor,
+
+    /// <summary>LIGH.</summary>
+    Light
+}
+
+/// <summary>One equipped item, in the program's equipment order (A R3.7, R3.8).</summary>
+/// <param name="ItemId">The item's id as the inventory stores it.</param>
+/// <param name="FormId">The item record's FormID.</param>
+/// <param name="Kind">CLOT, ARMO or LIGH.</param>
+/// <param name="Type">The CTDT or AODT type; -1 for a light.</param>
+internal sealed record MorrowindEquippedItem(string ItemId, uint FormId, MorrowindEquipmentKind Kind, int Type);
+
+/// <summary>The race scale (read, B R10-1, R10-2): the RADT floats and their offsets for the actor's sex.</summary>
+/// <param name="Width">RADT weight of the sex (+128 male, +132 female): the X and Y scale.</param>
+/// <param name="Height">RADT height of the sex (+120 male, +124 female): the Z scale.</param>
+/// <param name="WidthOffset">The RADT offset of <paramref name="Width" />.</param>
+/// <param name="HeightOffset">The RADT offset of <paramref name="Height" />.</param>
+internal readonly record struct MorrowindRaceScale(float Width, float Height, int WidthOffset, int HeightOffset);
+
+/// <summary>One drawn part of a composed actor: the slot, its node and the entry its drawn layer holds.</summary>
 /// <param name="Slot">The INDX slot.</param>
 /// <param name="NodeName">The skeleton node of the slot (<see cref="MorrowindSlotTable.NodeName" />).</param>
 /// <param name="Side">-1 none, 0 right, 1 left (<see cref="MorrowindSlotTable.Side" />).</param>
-/// <param name="BodyPartId">The BODY id as the referring field stores it.</param>
-/// <param name="ModelPath">The BODY's model as a "meshes\" virtual path.</param>
+/// <param name="Layer">The drawn layer.</param>
+/// <param name="BodyPartId">The BODY id as the referring field stores it; "" for a light.</param>
+/// <param name="BodyPartIndex">The BODY's BYDT part; -1 for a light.</param>
+/// <param name="ModelPath">The model as a "meshes\" virtual path.</param>
+/// <param name="ShapeName">
+///     The skinned-shape base name the program searches (<see cref="MorrowindSlotTable.ShapeBaseName" />, A R2.3);
+///     "" for a light.
+/// </param>
 /// <param name="Source">Where the part comes from.</param>
-/// <param name="ItemId">The worn item's id for a clothing or armor part; null otherwise.</param>
+/// <param name="ItemId">The equipped item's id for an item part or a light; null otherwise.</param>
 internal sealed record MorrowindPlannedPart(
     MorrowindPartSlot Slot,
     string NodeName,
     int Side,
+    MorrowindPartLayer Layer,
     string BodyPartId,
+    int BodyPartIndex,
     string ModelPath,
+    string ShapeName,
     MorrowindPartSource Source,
     string? ItemId);
 
 /// <summary>One note of a plan.</summary>
 /// <param name="Kind">What the note says.</param>
-/// <param name="Subject">The item, slot or "item@slot" it is about.</param>
+/// <param name="Subject">The item, slot, setting or "item@slot" it is about.</param>
 internal sealed record MorrowindActorNote(MorrowindActorNoteKind Kind, string Subject);
 
 /// <summary>
-///     The composition of one Morrowind actor (NPC_ or CREA): its skeleton, the BODY part on each slot and why,
-///     and what was left out. Built by <see cref="MorrowindActorComposer" />; a refused plan keeps the parts found
-///     before the refusal, and callers draw nothing for it.
+///     The composition of one Morrowind actor (NPC_ or CREA) as the program composes it from its records: the
+///     skeleton, the worn set, the three layers of every slot, the part each slot draws, the race scale, and what was
+///     left out. Built by <see cref="MorrowindActorComposer" />. Every rule is read from the Steam executable of
+///     2026-6-15 unless labeled otherwise; none is read for the Xbox executable (the Xbox row inherits them as
+///     inferred), and nothing branches on the platform.
 /// </summary>
 internal sealed record MorrowindActorPlan
 {
@@ -146,7 +257,21 @@ internal sealed record MorrowindActorPlan
     /// <summary>The skeleton (or creature) NIF as a "meshes\" virtual path; null when refused before it.</summary>
     public string? SkeletonPath { get; init; }
 
-    /// <summary>The planned parts, by slot number, then source.</summary>
+    /// <summary>
+    ///     The skeleton files to try in order: the x file first, then the plain one (ours, B R7-8 partly).
+    /// </summary>
+    public IReadOnlyList<string> SkeletonFiles { get; init; } = [];
+
+    /// <summary>The race scale of the NPC's sex; null for a creature or a RADT that was not 140 bytes.</summary>
+    public MorrowindRaceScale? RaceScale { get; init; }
+
+    /// <summary>The worn set in equipment order (A R3.7, R3.8).</summary>
+    public IReadOnlyList<MorrowindEquippedItem> Equipment { get; init; } = [];
+
+    /// <summary>The 27 slots with their three layers for a composed NPC; empty otherwise.</summary>
+    public IReadOnlyList<MorrowindSlotState> Slots { get; init; } = [];
+
+    /// <summary>The drawn entries, by slot number.</summary>
     public IReadOnlyList<MorrowindPlannedPart> Parts { get; init; } = [];
 
     /// <summary>The notes in the order the composition met them.</summary>
@@ -155,6 +280,6 @@ internal sealed record MorrowindActorPlan
     /// <summary>Why the actor is not composed; <see cref="MorrowindActorRefusal.None" /> when it is.</summary>
     public MorrowindActorRefusal Refusal { get; init; }
 
-    /// <summary>The id, path or "race/part" the refusal names.</summary>
+    /// <summary>The id or path the refusal names.</summary>
     public string? RefusalSubject { get; init; }
 }

@@ -119,21 +119,27 @@ public sealed class MorrowindSlotTableTests
         Assert.Equal(4, rows.Count(row => MorrowindSlotTable.Side(row.Slot) < 0));
     }
 
-    /// <summary>Near miss: a substring match ("Tri Left Hand" inside "Tri Left Handle").</summary>
+    /// <summary>
+    ///     A R2.3: "Tri " + the side of the slot's node + the BODY's part name: the shield slot (Shield Bone, side 0)
+    ///     with a part-6 BODY searches "Tri Right Wrist", the hair slot with a hair BODY "Tri Hair", the left pauldron
+    ///     (Left Clavicle, side 1) with a part-13 BODY "Tri Left Clavicle"; a part outside 0..14 has no name. B rule
+    ///     5: creature shapes "Tri Shadow..." and "Tri Bip..." are hidden, "Tri Bounding Box", "Tri EditorMarker" and
+    ///     a null name are not. Near misses: the slot node's name ("Tri Shield Bone", "Tri Head" for the hair);
+    ///     MW-ACTORS-PLAN's helper list hiding "Tri Bounding Box".
+    /// </summary>
     [Fact]
     public void ShapeNamesMatchWithOrWithoutIndex()
     {
-        Assert.True(MorrowindSlotTable.IsShapeForSlot("Tri Left Hand 2", MorrowindPartSlot.LeftHand));
-        Assert.True(MorrowindSlotTable.IsShapeForSlot("tri chest", MorrowindPartSlot.Chest));
-        Assert.False(MorrowindSlotTable.IsShapeForSlot("Tri Left Hand", MorrowindPartSlot.RightHand));
-        Assert.False(MorrowindSlotTable.IsShapeForSlot("Tri Left Handle", MorrowindPartSlot.LeftHand));
-        Assert.False(MorrowindSlotTable.IsShapeForSlot("Tri Left Hand ", MorrowindPartSlot.LeftHand));
-        Assert.True(MorrowindSlotTable.IsSlotShapeName("Tri Tail"));
-        Assert.False(MorrowindSlotTable.IsSlotShapeName("Tri B_N_Breton_M_Foot 0"));
-        Assert.False(MorrowindSlotTable.IsSlotShapeName(null));
-        Assert.Equal("Tri Groin", MorrowindSlotTable.ShapeName(MorrowindPartSlot.Skirt));
-        Assert.True(MorrowindSlotTable.IsHelperShapeName("Tri ShadowCavemudcrab"));
-        Assert.True(MorrowindSlotTable.IsHelperShapeName("tri bip01"));
-        Assert.False(MorrowindSlotTable.IsHelperShapeName("Tri Chest"));
+        Assert.Equal("Tri Right Wrist", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.Shield, 6));
+        Assert.Equal("Tri Hair", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.Hair, 1));
+        Assert.Equal("Tri Left Hand", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.LeftHand, 5));
+        Assert.Equal("Tri Chest", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.Chest, 3));
+        Assert.Equal("Tri Left Clavicle", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.LeftPauldron, 13));
+        Assert.Equal("", MorrowindSlotTable.ShapeBaseName(MorrowindPartSlot.Head, 15));
+        Assert.True(MorrowindSlotTable.IsCreatureShapeHiddenByName("Tri ShadowCavemudcrab"));
+        Assert.True(MorrowindSlotTable.IsCreatureShapeHiddenByName("tri bip01"));
+        Assert.False(MorrowindSlotTable.IsCreatureShapeHiddenByName("Tri Bounding Box"));
+        Assert.False(MorrowindSlotTable.IsCreatureShapeHiddenByName(null));
+        Assert.False(MorrowindSlotTable.IsCreatureShapeHiddenByName("Tri EditorMarker"));
     }
 }

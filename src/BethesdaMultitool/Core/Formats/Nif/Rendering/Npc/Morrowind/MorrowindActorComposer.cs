@@ -5,38 +5,50 @@ using BethesdaMultitool.Core.Formats.Tes3;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 
 /// <summary>
-///     Composes a Morrowind actor from the TES3 record data (<see cref="Tes3RecordData" />): an NPC is its skeleton,
-///     its BNAM head and KNAM hair, its race's skin BODY parts and the BODY parts its worn ARMO and CLOT name per INDX
-///     slot; a creature is its one NIF. Morrowind never goes through a TES4-family planner, and no TES4 actor comes
-///     here. Each rule carries its label in a comment: Measured (from the files or the program's data), Inferred, or
-///     Ours (BMT's rule until Morrowind.exe is read; the design's reads R1 to R11). The same labels are printed in
-///     the JSON's "rules" object (<see cref="MorrowindActorPlanJsonWriter" />).
+///     Composes a Morrowind actor from the TES3 record data (<see cref="Tes3RecordData" />) in the program's order:
+///     the worn set by the auto-equip (<see cref="MorrowindAutoEquip" />), then the three layers per slot
+///     (<see cref="MorrowindSlotLayers" />): the race skin, the head and hair, then the equipment with its covers,
+///     pre-covers and the helmet's hair removal; per slot the highest layer holding a part is drawn. A missing part
+///     leaves a slot empty and never refuses. A creature is its one NIF. Morrowind never goes through a TES4-family
+///     planner, and no TES4 actor comes here.
+///     <para>
+///         Each rule names its source: a read of Morrowind.exe (claim ids "A R3.6", "B R7-3": the investigators'
+///         reads, confirmed by independent readers), inferred from those reads, or ours (BMT's rule, with the read
+///         that would settle it). Every read is of the Steam executable of 2026-6-15; none is read for the Xbox
+///         executable, whose row inherits these rules as inferred, and nothing here branches on the platform. The
+///         same labels are printed in the JSON's "rules" object (<see cref="MorrowindActorPlanJsonWriter" />).
+///     </para>
 /// </summary>
 internal static class MorrowindActorComposer
 {
-    /// <summary>The skeleton of an NPC with an empty MODL (Inferred: Morrowind.exe holds the name, read R7).</summary>
-    internal const string DefaultSkeletonPath = @"meshes\base_anim.nif";
-
     private const string MeshesPrefix = @"meshes\";
     private const string CreatureType = "CREA";
     private const string ArmorType = "ARMO";
-    private const string LeveledItemType = "LEVI";
     private const string WeaponType = "WEAP";
-    private const string LightType = "LIGH";
+    private const string BeastSkeleton = "base_animKnA.nif";
+    private const string FemaleSkeleton = "base_anim_female.nif";
+    private const string DefaultSkeleton = "base_anim.nif";
     private const uint FemaleFlag = 0x1;
-    private const uint BootsArmorType = 5;
-    private const int ShoesClothingType = 1;
-    private const int RobeClothingType = 4;
-    private const int SkirtClothingType = 7;
-    private const int TailBodyPart = 14;
-    private const int RobeAndSkirtRank = 3;
-    private const int ArmorRank = 2;
-    private const int ClothingRank = 1;
+    private const int PartsPlaced = 7;
+    private const int NoPartIndex = 0xFF;
+    private const int BodyPartDataLength = 4;
+    private const int RaceDataLength = 140;
+    private const int HeightMaleOffset = 120;
+    private const int HeightFemaleOffset = 124;
+    private const int WeightMaleOffset = 128;
+    private const int WeightFemaleOffset = 132;
+    private const int BeltClothingType = 3;
+    private const int RingClothingType = 8;
+    private const int AmuletClothingType = 9;
 
     /// <summary>
-    ///     The record types an inventory id is looked up in (a subset of the NPCO targets, wbDefinitionsTES3.pas:793).
+    ///     The record types a creature's inventory id is looked up in (a subset of the NPCO targets,
+    ///     wbDefinitionsTES3.pas:793).
     /// </summary>
-    private static readonly string[] InventoryTypes = [ArmorType, "CLOT", WeaponType, LightType, LeveledItemType];
+    private static readonly string[] InventoryTypes = [ArmorType, "CLOT", WeaponType, "LIGH", "LEVI"];
+
+    /// <summary>The stored skeleton names the program treats as empty (read, B R7-2).</summary>
+    private static readonly string[] ClearedSkeletonNames = ["man_size_test.nif", DefaultSkeleton, FemaleSkeleton];
 
     /// <summary>
     ///     Resolves a NAME id (NPC_ or CREA, the last loaded definition, case-insensitive) or "0x" + hex FormID of an
@@ -62,7 +74,7 @@ internal static class MorrowindActorComposer
         var index = MorrowindRaceSkinIndex.For(records);
         var record = index.Record(formId);
 
-        // Step 1: the NPC_ or CREA definition of the FormID, not deleted.
+        // The NPC_ or CREA definition of the FormID, not deleted.
         if (record is null || record.Tes3 is not { Deleted: false, Actor: { } actor })
         {
             return new MorrowindActorPlan
@@ -85,7 +97,7 @@ internal static class MorrowindActorComposer
         var ids = Tes3IdIndex.For(records);
         return plan.IsCreature
             ? ComposeCreature(plan, actor, ids)
-            : ComposeNpc(plan, actor, ids, index);
+            : ComposeNpc(plan, actor, records, ids, index);
     }
 
     /// <summary>"meshes\" + a stored model path with '/' turned to '\'.</summary>
@@ -96,8 +108,105 @@ internal static class MorrowindActorComposer
     }
 
     /// <summary>
-    ///     Step 2: a creature is its MODL (Measured: every CREA of Morrowind.esm names one, census_mw.json
-    ///     creaModelTop); its weapons and armor are notes, never parts.
+    ///     B rules 1 and 2 (design 4.3): the file name the program's GetModel gives. A MODL that is absent or equals,
+    ///     ignoring case, "man_size_test.nif", "base_anim.nif" or "base_anim_female.nif" counts as empty (read,
+    ///     B R7-2); a non-empty MODL is that file; else a beast race (RADT flags 0x2) takes "base_animKnA.nif" for
+    ///     either sex, a woman (FLAG 0x1) "base_anim_female.nif", anyone else "base_anim.nif" (read, B R7-3 to R7-5).
+    /// </summary>
+    internal static string SkeletonFile(Tes3ActorData actor, Tes3RaceData race)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(race);
+        var model = actor.Model ?? "";
+        if (Array.Exists(ClearedSkeletonNames,
+                name => string.Equals(model, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            model = "";
+        }
+
+        if (model.Length > 0)
+        {
+            return model;
+        }
+
+        if (race.IsBeast)
+        {
+            return BeastSkeleton;
+        }
+
+        return (actor.Flags.GetValueOrDefault() & FemaleFlag) != 0 ? FemaleSkeleton : DefaultSkeleton;
+    }
+
+    /// <summary>
+    ///     "meshes\" + the path with "x" inserted after its last backslash ("meshes\xbase_anim.nif",
+    ///     "meshes\r\xfoo.nif"): the x file the plan lists first (ours, B R7-8 partly, B rule 3). The program writes
+    ///     an upper-case X and cuts the extension (B R7-7); the archive lookup ignores case, so the plan writes "x".
+    /// </summary>
+    internal static string XMeshPath(string storedModel)
+    {
+        var path = MeshPath(storedModel);
+        var cut = path.LastIndexOf('\\') + 1;
+        return string.Concat(path.AsSpan(0, cut), "x", path.AsSpan(cut));
+    }
+
+    /// <summary>
+    ///     Design 4.2 step 5 (read, A R3.6): places the equipment, head to tail, into the layers. A belt, ring or
+    ///     amulet places nothing (A R3.11); a robe or a skirt pre-covers first (A R3.9, R3.10); then the first seven
+    ///     parts (A R3.12) in stored order, an ARMO part of INDX 0 emptying the hair first (A R3.13); a part with a
+    ///     BODY goes into its BYDT type's layer unless that entry is Covered (A R3.4); a part without one covers its
+    ///     slot (A R3.5). An equipped light is written at layer 2 of the Shield slot (B R9-8).
+    /// </summary>
+    internal static void PlaceEquipment(MorrowindSlotLayers layers, IReadOnlyList<MorrowindEquippedItem> equipment,
+        bool isFemale, Tes3IdIndex ids, MorrowindRaceSkinIndex index, List<MorrowindActorNote> notes)
+    {
+        ArgumentNullException.ThrowIfNull(layers);
+        ArgumentNullException.ThrowIfNull(equipment);
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(index);
+        ArgumentNullException.ThrowIfNull(notes);
+        foreach (var item in equipment)
+        {
+            var record = index.Record(item.FormId);
+            if (item.Kind == MorrowindEquipmentKind.Light)
+            {
+                // Read, B R9-8: 0x47394b..0x473960 writes layer 2, slot 10 with flag 1 (unconditionally). Reached
+                // only through owner decision O4 (b); the record walk equips no light.
+                layers.Set(MorrowindPartLayer.Armor, MorrowindPartSlot.Shield,
+                    new MorrowindSlotEntry(MorrowindSlotEntryState.Light, null, -1, record?.ModelPath,
+                        MorrowindPartSource.Light, item.ItemId));
+                continue;
+            }
+
+            var isArmor = item.Kind == MorrowindEquipmentKind.Armor;
+            if (!isArmor && item.Type is BeltClothingType or RingClothingType or AmuletClothingType)
+            {
+                // Read, A R3.11: a belt, a ring and an amulet place nothing.
+                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemWithoutParts, item.ItemId));
+                continue;
+            }
+
+            if (!isArmor)
+            {
+                layers.PreCover(item.Type);
+            }
+
+            var parts = (isArmor ? record?.Tes3?.Armor?.Parts : record?.Tes3?.Clothing?.Parts) ?? [];
+            if (parts.Count == 0)
+            {
+                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemWithoutParts, item.ItemId));
+                continue;
+            }
+
+            for (var i = 0; i < parts.Count; i++)
+            {
+                PlacePart(layers, item, parts[i], i, isFemale, ids, index, notes);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A creature is its MODL (ours: creature skeleton files are not part of the reads; its equipment is a note,
+    ///     XSCL not applied); an empty MODL is refused (ours).
     /// </summary>
     private static MorrowindActorPlan ComposeCreature(MorrowindActorPlan plan, Tes3ActorData actor, Tes3IdIndex ids)
     {
@@ -123,119 +232,87 @@ internal static class MorrowindActorComposer
             return plan with
             {
                 Notes = notes,
-                Refusal = MorrowindActorRefusal.PartModelNotFound,
+                Refusal = MorrowindActorRefusal.CreatureModelMissing,
                 RefusalSubject = ""
             };
         }
 
-        return plan with { SkeletonPath = MeshPath(actor.Model), Notes = notes };
+        var model = MeshPath(actor.Model);
+        return plan with { SkeletonPath = model, SkeletonFiles = [model], Notes = notes };
     }
 
-    private static MorrowindActorPlan ComposeNpc(MorrowindActorPlan plan, Tes3ActorData actor, Tes3IdIndex ids,
-        MorrowindRaceSkinIndex index)
+    private static MorrowindActorPlan ComposeNpc(MorrowindActorPlan plan, Tes3ActorData actor,
+        RecordCollection records, Tes3IdIndex ids, MorrowindRaceSkinIndex index)
     {
-        var parts = new List<MorrowindPlannedPart>();
         var notes = new List<MorrowindActorNote>();
 
-        // Step 3: the race (Measured: every NPC's RNAM names one of the 10 races) and the skeleton. The skeleton is
-        // the NPC's MODL as stored (Measured: every beast NPC names base_animKnA.nif, census_mw.json npcModelSetTop);
-        // an empty MODL takes base_anim.nif (Inferred, read R7), for women too (ours: base_anim_female.nif holds no
-        // Idle group, read R7). XSCL and the race height and weight are not applied (ours, read R10).
+        // The race through its RNAM; an NPC whose RNAM names no race is refused (ours).
         var raceId = actor.Race ?? "";
         var race = ids.Resolve(raceId, Tes3ReferenceFields.Races).FormId is { } raceFormId
             ? index.Record(raceFormId)?.Tes3?.Race
             : null;
         if (race is null)
         {
-            return Refuse(plan, parts, notes, MorrowindActorRefusal.RaceNotFound, raceId);
+            return plan with { Refusal = MorrowindActorRefusal.RaceNotFound, RefusalSubject = raceId };
         }
 
         var isFemale = (actor.Flags.GetValueOrDefault() & FemaleFlag) != 0;
+        var skeleton = SkeletonFile(actor, race);
         plan = plan with
         {
             RaceId = actor.Race,
             IsFemale = isFemale,
             IsBeast = race.IsBeast,
-            SkeletonPath = string.IsNullOrEmpty(actor.Model) ? DefaultSkeletonPath : MeshPath(actor.Model)
+            SkeletonPath = MeshPath(skeleton),
+            SkeletonFiles = [XMeshPath(skeleton), MeshPath(skeleton)],
+            RaceScale = ScaleOf(race, isFemale)
         };
 
-        // Step 4: the worn items claim their slots (ours, read R3).
-        var claims = ClaimSlots(actor, ids, index, plan.IsBeast, notes);
+        // Design 4.1: the worn set.
+        var equipment = MorrowindAutoEquip.Choose(plan.ActorId, actor, race.IsBeast, ids, index,
+            MorrowindGameSettings.For(records), notes);
 
-        // Step 5: the BODY of each claimed slot.
-        var femaleFromMale = new List<MorrowindPartSlot>();
-        foreach (var (slot, claim) in claims.OrderBy(pair => pair.Key))
+        // Design 4.2 steps 1 and 2: layer 0 cleared, then the race skin rows (read, A R5.1 to R5.5, R4.4).
+        var layers = new MorrowindSlotLayers();
+        layers.ClearLayer(MorrowindPartLayer.Skin);
+        PlaceRaceSkin(layers, raceId, isFemale, index, notes);
+
+        // Step 3 (read, A R3.6): BNAM into the head slot, KNAM into the hair slot, each in its BYDT type's layer.
+        PlaceHeadOrHair(layers, MorrowindPartSlot.Head, actor.HeadBodyPart, MorrowindPartSource.Head, ids, index,
+            notes);
+        PlaceHeadOrHair(layers, MorrowindPartSlot.Hair, actor.HairBodyPart, MorrowindPartSource.Hair, ids, index,
+            notes);
+
+        // Steps 4 and 5 (read, A R3.6): layers 1 and 2 cleared, then the equipment head to tail.
+        layers.ClearLayer(MorrowindPartLayer.Clothing);
+        layers.ClearLayer(MorrowindPartLayer.Armor);
+        PlaceEquipment(layers, equipment, isFemale, ids, index, notes);
+
+        // Step 6 (read, A R3.2, B R9-1, A rule 6): per slot the highest layer holding a part is drawn.
+        var slots = layers.Snapshot();
+        return plan with
         {
-            var part = claim.Part;
+            Equipment = equipment,
+            Slots = slots,
+            Parts = DrawnParts(slots),
+            Notes = notes
+        };
+    }
 
-            // A female takes CNAM, and the BNAM when CNAM is empty (ours, read R4; Measured: ARMO CNAM is empty on
-            // 457 of 457 parts with a BNAM, census_mw.json itemPartResolution).
-            var bodyId = isFemale && !string.IsNullOrEmpty(part.Female) ? part.Female : part.Male;
-            if (isFemale && string.IsNullOrEmpty(part.Female) && !string.IsNullOrEmpty(part.Male))
-            {
-                femaleFromMale.Add(slot);
-            }
-
-            // An INDX naming no BODY covers its slot with nothing: the race skin is not drawn there (Inferred from
-            // the data, read R3).
-            if (string.IsNullOrEmpty(bodyId))
-            {
-                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.SlotCoveredWithoutPart,
-                    Subject(claim.ItemId, slot)));
-                continue;
-            }
-
-            if (BodyModel(ids, index, bodyId) is not { } model)
-            {
-                return Refuse(plan, parts, notes, MorrowindActorRefusal.ItemBodyPartNotFound, bodyId);
-            }
-
-            parts.Add(Part(slot, bodyId, model,
-                claim.IsArmor ? MorrowindPartSource.Armor : MorrowindPartSource.Clothing, claim.ItemId));
-        }
-
-        if (femaleFromMale.Count > 0)
-        {
-            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.FemalePartFromMale,
-                string.Join(", ", femaleFromMale)));
-        }
-
-        // Step 6: head and hair from BNAM and KNAM unless an item holds their slot (Measured: every NPC's BNAM is a
-        // part-0 and KNAM a part-1 BODY of its own race and sex, 2,675 of 2,675).
-        if (!claims.ContainsKey(MorrowindPartSlot.Head))
-        {
-            if (actor.HeadBodyPart is not { Length: > 0 } headId || BodyModel(ids, index, headId) is not { } head)
-            {
-                return Refuse(plan, parts, notes, MorrowindActorRefusal.HeadNotFound, actor.HeadBodyPart ?? "");
-            }
-
-            parts.Add(Part(MorrowindPartSlot.Head, headId, head, MorrowindPartSource.Head, null));
-        }
-
-        if (!claims.ContainsKey(MorrowindPartSlot.Hair))
-        {
-            if (actor.HairBodyPart is not { Length: > 0 } hairId || BodyModel(ids, index, hairId) is not { } hair)
-            {
-                return Refuse(plan, parts, notes, MorrowindActorRefusal.HairNotFound, actor.HairBodyPart ?? "");
-            }
-
-            parts.Add(Part(MorrowindPartSlot.Hair, hairId, hair, MorrowindPartSource.Hair, null));
-        }
-
-        // Step 7: the race skin on every skin-row slot no item holds. The rows are Morrowind.exe's table (Measured,
-        // program data; its use Inferred, read R5); the candidate selection is ours (read R5).
+    /// <summary>
+    ///     Design 4.2 step 2 (read, A R5.1 to R5.5, R4.4): for each of the 20 skin rows in order, the race's skin
+    ///     BODY of the actor's sex, else the man's (a woman's fallback says so); found, it is placed in layer 0;
+    ///     none, the slot stays empty, without a refusal or a note (A R5.5). A row whose node the skeleton lacks is
+    ///     skipped by the program (A R5.4); the plan lists it and the view drops it (design D3).
+    /// </summary>
+    private static void PlaceRaceSkin(MorrowindSlotLayers layers, string raceId, bool isFemale,
+        MorrowindRaceSkinIndex index, List<MorrowindActorNote> notes)
+    {
         foreach (var row in MorrowindSlotTable.SkinRows)
         {
-            if (claims.ContainsKey(row.Slot))
-            {
-                continue;
-            }
-
             var skin = index.Find(raceId, isFemale, row.BodyPart);
             if (skin is null && isFemale)
             {
-                // A female slot without a female part takes the male part (ours, read R5; Measured: the Argonian
-                // woman has no forearm, census_mw.json skinPartsByRaceSexPart).
                 skin = index.Find(raceId, false, row.BodyPart);
                 if (skin is not null)
                 {
@@ -244,170 +321,217 @@ internal static class MorrowindActorComposer
                 }
             }
 
-            if (skin is not { } found)
+            if (skin is { } found)
             {
-                // A race with no tail part in either sex has no tail (ours, read R5: the table's tail row has no
-                // race condition; only Argonian and Khajiit store part 14, census_mw.json). Any other missing part
-                // refuses the actor.
-                if (row.BodyPart == TailBodyPart && index.Find(raceId, !isFemale, row.BodyPart) is null)
-                {
-                    continue;
-                }
-
-                return Refuse(plan, parts, notes, MorrowindActorRefusal.RaceSkinPartNotFound,
-                    string.Create(CultureInfo.InvariantCulture, $"{raceId}/{row.BodyPart}"));
+                layers.PlaceBodyPart(MorrowindPartLayer.Skin, row.Slot,
+                    new MorrowindSlotEntry(MorrowindSlotEntryState.BodyPart, found.BodyPartId, row.BodyPart,
+                        found.Model, MorrowindPartSource.RaceSkin, null));
             }
-
-            parts.Add(Part(row.Slot, found.BodyPartId, found.Model, MorrowindPartSource.RaceSkin, null));
         }
-
-        // Step 8: parts by slot number, then source.
-        return plan with { Parts = Ordered(parts), Notes = notes };
     }
 
     /// <summary>
-    ///     Step 4 (ours, read R3; measured: the worn items of 992 of 2,675 NPCs claim one INDX twice, the design's
-    ///     precedence_mw.json): the inventory
-    ///     in stored order (count non-zero, either sign). A leveled list, a weapon and a light are notes (ours, owner
-    ///     decisions O1 and O2); an id no ARMO, CLOT, WEAP, LIGH or LEVI defines is silent; an item without parts
-    ///     is a note; boots (ARMO type 5) and shoes (CLOT type 1) on a beast race are skipped (ours, read R6). Ranks:
-    ///     robe and skirt 3, armor 2, other clothing 1; a slot held by a higher rank, or by an equal rank from an
-    ///     earlier item, stays; a higher rank replaces a lower one, and the loser of a slot gets a note either way.
+    ///     Design 4.2 step 3: a BNAM or KNAM BODY placed in its BYDT type's layer (read, A R3.6); one naming no BODY
+    ///     places nothing and says so (inferred from A R3.5, R5.5; the text to BODY resolution is A open 5).
     /// </summary>
-    private static Dictionary<MorrowindPartSlot, SlotClaim> ClaimSlots(Tes3ActorData actor, Tes3IdIndex ids,
-        MorrowindRaceSkinIndex index, bool isBeast, List<MorrowindActorNote> notes)
+    private static void PlaceHeadOrHair(MorrowindSlotLayers layers, MorrowindPartSlot slot, string? bodyId,
+        MorrowindPartSource source, Tes3IdIndex ids, MorrowindRaceSkinIndex index, List<MorrowindActorNote> notes)
     {
-        var claims = new Dictionary<MorrowindPartSlot, SlotClaim>();
-        var itemOrder = 0;
-        foreach (var entry in actor.Inventory)
+        if (string.IsNullOrEmpty(bodyId) || Body(ids, index, bodyId) is not { } body)
         {
-            if (entry.Count == 0 ||
-                ids.Resolve(entry.Item, InventoryTypes) is not { FormId: { } itemFormId } resolved)
-            {
-                continue;
-            }
-
-            var noteKind = NotDrawnKind(resolved.RecordType);
-            if (noteKind is { } kind)
-            {
-                notes.Add(new MorrowindActorNote(kind, entry.Item));
-                continue;
-            }
-
-            var data = index.Record(itemFormId)?.Tes3;
-            var isArmor = resolved.RecordType == ArmorType;
-            var itemParts = isArmor ? data?.Armor?.Parts : data?.Clothing?.Parts;
-            if (itemParts is not { Count: > 0 })
-            {
-                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemWithoutParts, entry.Item));
-                continue;
-            }
-
-            if (isBeast && IsFootwear(isArmor, data))
-            {
-                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.BeastCannotWear, entry.Item));
-                continue;
-            }
-
-            var rank = Rank(isArmor, data);
-            var order = itemOrder++;
-            foreach (var part in itemParts)
-            {
-                if (part.BodyPart is < 0 or >= MorrowindSlotTable.SlotCount)
-                {
-                    notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemWithoutParts,
-                        string.Create(CultureInfo.InvariantCulture, $"{entry.Item}@{part.BodyPart}")));
-                    continue;
-                }
-
-                var slot = (MorrowindPartSlot)part.BodyPart;
-                if (claims.TryGetValue(slot, out var held))
-                {
-                    // One item naming a slot twice keeps its first part there (ours).
-                    if (held.Order == order)
-                    {
-                        continue;
-                    }
-
-                    if (held.Rank >= rank)
-                    {
-                        notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.SlotTakenByEarlierItem,
-                            Subject(entry.Item, slot)));
-                        continue;
-                    }
-
-                    notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.SlotTakenByEarlierItem,
-                        Subject(held.ItemId, slot)));
-                }
-
-                claims[slot] = new SlotClaim(order, rank, entry.Item, isArmor, part);
-            }
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.HeadOrHairNotFound, bodyId ?? ""));
+            return;
         }
 
-        return claims;
-    }
-
-    private static MorrowindActorNoteKind? NotDrawnKind(string? recordType)
-    {
-        return recordType switch
+        if (Layer(body) is not { } layer)
         {
-            LeveledItemType => MorrowindActorNoteKind.LeveledListNotChosen,
-            WeaponType => MorrowindActorNoteKind.WeaponNotDrawn,
-            LightType => MorrowindActorNoteKind.LightNotDrawn,
-            _ => null
-        };
-    }
-
-    private static bool IsFootwear(bool isArmor, Tes3RecordData? data)
-    {
-        return isArmor
-            ? data?.Armor?.Type == BootsArmorType
-            : data?.Clothing?.Type == ShoesClothingType;
-    }
-
-    private static int Rank(bool isArmor, Tes3RecordData? data)
-    {
-        if (isArmor)
-        {
-            return ArmorRank;
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemDataMissing, bodyId));
+            return;
         }
 
-        return data?.Clothing?.Type is RobeClothingType or SkirtClothingType ? RobeAndSkirtRank : ClothingRank;
+        layers.PlaceBodyPart(layer, slot, BodyEntry(bodyId, body, source, null));
     }
 
-    /// <summary>The model of the BODY <paramref name="bodyId" /> names (the last loaded definition), or null.</summary>
-    private static string? BodyModel(Tes3IdIndex ids, MorrowindRaceSkinIndex index, string bodyId)
+    /// <summary>
+    ///     One part of an equipped CLOT or ARMO (design 4.2 step 5). Only the first seven parts are placed (read,
+    ///     A R3.12); an INDX of 0xFF is no part (read); an INDX above 26 is skipped (ours: the program has no bound).
+    ///     The BODY is the female one when the NPC is female and CNAM names a BODY, else BNAM's (read, A R4.1, R4.2;
+    ///     the program's CLOT-only -1 test has no record form, so CLOT and ARMO are treated alike: inferred from
+    ///     A open 5). A non-empty BNAM or CNAM naming no BODY counts as no BODY (inferred, A open 5).
+    /// </summary>
+    private static void PlacePart(MorrowindSlotLayers layers, MorrowindEquippedItem item, Tes3ArmorPart part,
+        int position, bool isFemale, Tes3IdIndex ids, MorrowindRaceSkinIndex index, List<MorrowindActorNote> notes)
     {
-        var model = ids.Resolve(bodyId, Tes3ReferenceFields.BodyParts).FormId is { } bodyFormId
-            ? index.Record(bodyFormId)?.Tes3?.BodyPart?.Model
+        if (position >= PartsPlaced)
+        {
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.PartBeyondSeventhIgnored,
+                item.ItemId + "@" + IndexName(part.BodyPart)));
+            return;
+        }
+
+        if (part.BodyPart == NoPartIndex)
+        {
+            return;
+        }
+
+        if (part.BodyPart is < 0 or >= MorrowindSlotTable.SlotCount)
+        {
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.PartIndexOutOfRange,
+                string.Create(CultureInfo.InvariantCulture, $"{item.ItemId}@{part.BodyPart}")));
+            return;
+        }
+
+        var slot = (MorrowindPartSlot)part.BodyPart;
+        var isArmor = item.Kind == MorrowindEquipmentKind.Armor;
+        if (isArmor && slot == MorrowindPartSlot.Head)
+        {
+            // Read, A R3.13: an ARMO part of INDX 0 first empties the hair in layer 0 (a CLOT's does not).
+            if (layers.Get(MorrowindPartLayer.Skin, MorrowindPartSlot.Hair).State == MorrowindSlotEntryState.BodyPart)
+            {
+                notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.HairRemovedByHelmet, item.ItemId));
+            }
+
+            layers.Set(MorrowindPartLayer.Skin, MorrowindPartSlot.Hair, MorrowindSlotEntry.Empty);
+        }
+
+        var (bodyId, body) = ItemBody(item, slot, part, isFemale, ids, index, notes);
+        if (body is null || bodyId is null)
+        {
+            // Read, A R3.5: a part without a BODY covers its slot.
+            layers.CoverWithoutBodyPart(slot, item.Kind, item.Type);
+            return;
+        }
+
+        if (Layer(body) is not { } layer)
+        {
+            // Ours: a BODY whose BYDT is not 4 bytes (or names no layer 0..2) has no layer; none on retail.
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.ItemDataMissing, bodyId));
+            return;
+        }
+
+        var source = isArmor ? MorrowindPartSource.Armor : MorrowindPartSource.Clothing;
+        if (!layers.PlaceBodyPart(layer, slot, BodyEntry(bodyId, body, source, item.ItemId)))
+        {
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.PartRefusedByCover, item.ItemId + "@" + slot));
+        }
+    }
+
+    /// <summary>
+    ///     The BODY of an item part for the NPC's sex (read, A R4.1, R4.2): CNAM's when the NPC is female and it
+    ///     names a BODY, else BNAM's; a woman taking BNAM because CNAM is empty says so (A R4.1, R4.4). A non-empty
+    ///     id naming no BODY says so (inferred, A open 5; none on retail).
+    /// </summary>
+    private static (string? BodyId, Tes3BodyPartData? Body) ItemBody(MorrowindEquippedItem item,
+        MorrowindPartSlot slot, Tes3ArmorPart part, bool isFemale, Tes3IdIndex ids, MorrowindRaceSkinIndex index,
+        List<MorrowindActorNote> notes)
+    {
+        if (isFemale && !string.IsNullOrEmpty(part.Female))
+        {
+            if (Body(ids, index, part.Female) is { } female)
+            {
+                return (part.Female, female);
+            }
+
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.BodyPartNotFound,
+                item.ItemId + "@" + slot + ":" + part.Female));
+        }
+
+        if (string.IsNullOrEmpty(part.Male))
+        {
+            return (null, null);
+        }
+
+        if (Body(ids, index, part.Male) is not { } male)
+        {
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.BodyPartNotFound,
+                item.ItemId + "@" + slot + ":" + part.Male));
+            return (null, null);
+        }
+
+        if (isFemale && string.IsNullOrEmpty(part.Female))
+        {
+            notes.Add(new MorrowindActorNote(MorrowindActorNoteKind.FemalePartFromMale, slot.ToString()));
+        }
+
+        return (part.Male, male);
+    }
+
+    /// <summary>The BODY data of the winning definition of <paramref name="bodyId" />, or null.</summary>
+    private static Tes3BodyPartData? Body(Tes3IdIndex ids, MorrowindRaceSkinIndex index, string bodyId)
+    {
+        return ids.Resolve(bodyId, Tes3ReferenceFields.BodyParts).FormId is { } bodyFormId
+            ? index.Record(bodyFormId)?.Tes3?.BodyPart
             : null;
-        return string.IsNullOrEmpty(model) ? null : model;
     }
 
-    private static MorrowindPlannedPart Part(MorrowindPartSlot slot, string bodyId, string model,
-        MorrowindPartSource source, string? itemId)
+    /// <summary>The layer of a BODY: its BYDT type (read, A R3.1); null when BYDT is not 4 bytes or not 0..2.</summary>
+    private static MorrowindPartLayer? Layer(Tes3BodyPartData body)
     {
-        return new MorrowindPlannedPart(slot, MorrowindSlotTable.NodeName(slot), MorrowindSlotTable.Side(slot), bodyId,
-            MeshPath(model), source, itemId);
+        return body.DataLength == BodyPartDataLength && body.PartType is >= 0 and <= (int)MorrowindPartLayer.Armor
+            ? (MorrowindPartLayer)body.PartType.GetValueOrDefault()
+            : null;
     }
 
-    private static string Subject(string itemId, MorrowindPartSlot slot)
+    private static MorrowindSlotEntry BodyEntry(string bodyId, Tes3BodyPartData body, MorrowindPartSource source,
+        string? itemId)
     {
-        return itemId + "@" + slot;
+        return new MorrowindSlotEntry(MorrowindSlotEntryState.BodyPart, bodyId, body.Part ?? -1, body.Model, source,
+            itemId);
     }
 
-    private static List<MorrowindPlannedPart> Ordered(List<MorrowindPlannedPart> parts)
+    /// <summary>
+    ///     The race scale (read, B R10-1, R10-2): width = RADT +128 (male) or +132 (female), height = +120 (male) or
+    ///     +124 (female); null when the RADT was not 140 bytes. The view applies it (B R10-3, R10-5).
+    /// </summary>
+    private static MorrowindRaceScale? ScaleOf(Tes3RaceData race, bool isFemale)
     {
-        return [.. parts.OrderBy(part => part.Slot).ThenBy(part => part.Source)];
+        if (race.DataLength != RaceDataLength)
+        {
+            return null;
+        }
+
+        return isFemale
+            ? new MorrowindRaceScale(race.WeightFemale.GetValueOrDefault(), race.HeightFemale.GetValueOrDefault(),
+                WeightFemaleOffset, HeightFemaleOffset)
+            : new MorrowindRaceScale(race.WeightMale.GetValueOrDefault(), race.HeightMale.GetValueOrDefault(),
+                WeightMaleOffset, HeightMaleOffset);
     }
 
-    /// <summary>Step 8: a refusal keeps the parts and notes found so far; callers draw nothing for it.</summary>
-    private static MorrowindActorPlan Refuse(MorrowindActorPlan plan, List<MorrowindPlannedPart> parts,
-        List<MorrowindActorNote> notes, MorrowindActorRefusal refusal, string subject)
+    /// <summary>The drawn entry of every slot that draws one, by slot number (design 4.4).</summary>
+    private static List<MorrowindPlannedPart> DrawnParts(IReadOnlyList<MorrowindSlotState> slots)
     {
-        return plan with { Parts = Ordered(parts), Notes = notes, Refusal = refusal, RefusalSubject = subject };
+        var parts = new List<MorrowindPlannedPart>();
+        foreach (var state in slots)
+        {
+            if (state.DrawnLayer is not { } layer)
+            {
+                continue;
+            }
+
+            var entry = state.Layers[(int)layer];
+            var model = string.IsNullOrEmpty(entry.ModelPath) ? "" : MeshPath(entry.ModelPath);
+            var isLight = entry.State == MorrowindSlotEntryState.Light;
+            parts.Add(new MorrowindPlannedPart(
+                state.Slot,
+                MorrowindSlotTable.NodeName(state.Slot),
+                MorrowindSlotTable.Side(state.Slot),
+                layer,
+                isLight ? "" : entry.BodyPartId ?? "",
+                isLight ? -1 : entry.BodyPartIndex,
+                model,
+                isLight ? "" : MorrowindSlotTable.ShapeBaseName(state.Slot, entry.BodyPartIndex),
+                entry.Source ?? MorrowindPartSource.RaceSkin,
+                entry.ItemId));
+        }
+
+        return parts;
     }
 
-    /// <summary>One slot's holder: the item's claim order, its rank, its id and the part it names.</summary>
-    private readonly record struct SlotClaim(int Order, int Rank, string ItemId, bool IsArmor, Tes3ArmorPart Part);
+    /// <summary>The slot name of an INDX in 0..26, else the number.</summary>
+    private static string IndexName(int bodyPart)
+    {
+        return bodyPart is >= 0 and < MorrowindSlotTable.SlotCount
+            ? ((MorrowindPartSlot)bodyPart).ToString()
+            : bodyPart.ToString(CultureInfo.InvariantCulture);
+    }
 }

@@ -15,18 +15,20 @@ internal readonly record struct MorrowindRaceSkin(string BodyPartId, string Mode
 ///     <see cref="RecordCollection" /> instance and cached with it (as <see cref="Tes3IdIndex.For" /> is): the race
 ///     skin BODY of each (race, sex, part), and every TES3 record by FormID.
 ///     <para>
-///         A skin candidate is a BODY with BYDT part type 0 (skin), not the vampire variant, whose id does not end
-///         ".1st" (the first-person hands), whose FNAM names the race and whose female flag gives the sex; deleted
-///         definitions and definitions their id's later definition replaces are left out. Of several candidates for
-///         one key the highest FormID (the last loaded) wins, as <see cref="Tes3IdIndex" /> picks. Measured to give
-///         exactly one candidate per key on Morrowind.esm (the design's census_mw.json skinPartsByRaceSexPart); the
-///         selection rule itself is ours until Morrowind.exe is read (read R5).
+///         A skin candidate (read, A R5.1, R5.2) is a BODY, not deleted, with BYDT part type 0 (skin), whose id does
+///         NOT contain ".1st" (an ordinal, case-sensitive substring test), whose FNAM names the race ignoring case,
+///         keyed by (BYDT female flag, BYDT part); only the vampire byte 0 is asked (A R5.3, with the clamp of
+///         R5.2: a non-zero vampire byte is never a candidate). The "playable" flag is not tested (A R5.7). A later
+///         object overwrites; which object is later is ours (the highest FormID, the last loaded, as
+///         <see cref="Tes3IdIndex" /> picks; A R5.6 not reached; one candidate per key on Morrowind.esm). Ours too,
+///         kept from MW-ACTORS-PLAN (A open 4; none on retail): a definition its id's later definition replaces is
+///         not a candidate, nor a BODY with an empty id or MODL. Read for the Steam executable only.
 ///     </para>
 /// </summary>
 internal sealed class MorrowindRaceSkinIndex
 {
     private const string BodyType = "BODY";
-    private const string FirstPersonSuffix = ".1st";
+    private const string FirstPersonId = ".1st";
     private const int SkinPartType = 0;
 
     private static readonly ConditionalWeakTable<RecordCollection, MorrowindRaceSkinIndex> Cache = new();
@@ -51,7 +53,7 @@ internal sealed class MorrowindRaceSkinIndex
                 body.PartType != SkinPartType || body.Vampire || body.Part is not { } part ||
                 string.IsNullOrEmpty(body.SkinRace) || string.IsNullOrEmpty(body.Model) ||
                 string.IsNullOrEmpty(record.EditorId) ||
-                record.EditorId.EndsWith(FirstPersonSuffix, StringComparison.OrdinalIgnoreCase) ||
+                record.EditorId.Contains(FirstPersonId, StringComparison.Ordinal) ||
                 ids.Resolve(record.EditorId, Tes3ReferenceFields.BodyParts).FormId != record.FormId)
             {
                 continue;
