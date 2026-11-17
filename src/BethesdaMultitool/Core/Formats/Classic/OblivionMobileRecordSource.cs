@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     Synthesizes browsable records from an Oblivion mobile (2006, J2ME, Vir2L) install — the
 ///     MIDlet JAR itself, or the directory it was unpacked into, reached through the mounted
-///     <see cref="IGameFileSystem" />. Six families over the three reserved
+///     <see cref="IGameFileSystem" />. Seven families over the three reserved
 ///     <see cref="ClassicFormIdScheme" /> domains <c>0x4C-0x4E</c>:
 ///     <list type="table">
 ///         <item>
@@ -59,9 +59,18 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///                 definition blocks").
 ///             </description>
 ///         </item>
+///         <item>
+///             <term><c>OMCV</c> (0x4E, index bits 23 and 22 set)</term>
+///             <description>
+///                 one per conversation, a start of a script whose walk reaches a dialog line: 75 in the English and
+///                 China 2007-9-20 builds, 78 in the China 2007-9-10 build, with how it starts, whether it repeats, its
+///                 speakers and its lines in play order (docs/formats/reference/travels-mobile.md, "Oblivion mobile:
+///                 conversations").
+///             </description>
+///         </item>
 ///     </list>
 ///     <para>
-///         <b>Why maps and atlases share a domain.</b> Six families, three domains: geometry is the
+///         <b>Why maps and atlases share a domain.</b> Seven families, three domains: geometry is the
 ///         pair that browses together, because an <c>OMAP</c> names the <c>OATL</c> it draws with
 ///         and every tile id it uses resolves there, so <c>show</c> walks map to atlas without
 ///         crossing a domain. Scripts take their own domain (their identity is a whole file name,
@@ -107,9 +116,10 @@ internal static class OblivionMobileRecordSource
     public const byte ScriptDomain = 0x4D;
 
     /// <summary>
-    ///     Domain byte for <c>OMTX</c> lang-string records, with index bit 23 set <c>OMAC</c> actor templates and, with
-    ///     index bit 22 set and bit 23 clear, the definition block records (the retail OMTX maximum index is 12,862, far
-    ///     below both bits; a collision is refused by <see cref="Populate" />).
+    ///     Domain byte for <c>OMTX</c> lang-string records, with index bit 23 set and bit 22 clear <c>OMAC</c> actor
+    ///     templates, with index bit 22 set and bit 23 clear the definition block records and, with both bits set, the
+    ///     <c>OMCV</c> conversation records (the retail OMTX maximum index is 12,862, far below both bits; a collision is
+    ///     refused by <see cref="Populate(IGameFileSystem, RecordCollection, CancellationToken)" />).
     /// </summary>
     public const byte TextDomain = 0x4E;
 
@@ -164,6 +174,25 @@ internal static class OblivionMobileRecordSource
     /// <summary>The record signature used for a kind-10 (loot drop) definition block.</summary>
     public const string LootDropRecordType = "OMLD";
 
+    /// <summary>
+    ///     The record signature used for one conversation: a start of a script whose walk reaches a dialog line
+    ///     (docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations").
+    /// </summary>
+    public const string ConversationRecordType = "OMCV";
+
+    /// <summary>Name-hash width of a conversation record's identity, below <see cref="ConversationFamilyBits" />.</summary>
+    public const int ConversationHashBits = 22;
+
+    /// <summary>
+    ///     Characters the kept <c>Lines</c> texts of one script's conversation records may hold together, taken in start
+    ///     label order: a conversation whose text would pass it keeps, in place of that text, one sentence of under 200
+    ///     characters with its length, its entry count and this budget (the sentence is not counted), and its script
+    ///     record's <c>ConversationDefects</c> names it. No retail record holds more than 20 entries, and none more than
+    ///     1,291 characters of game text (two different records); no measurement gives a script's total, so the budget is
+    ///     2^20 (docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations").
+    /// </summary>
+    public const int MaximumScriptLinesCharacters = 1 << 20;
+
     /// <summary>Name-hash width of a definition block record's identity, below <see cref="BlockFamilyBit" />.</summary>
     public const int BlockHashBits = 22;
 
@@ -212,6 +241,13 @@ internal static class OblivionMobileRecordSource
     /// </summary>
     private const uint BlockFamilyBit = 1u << BlockHashBits;
 
+    /// <summary>
+    ///     Set in a conversation record's index in <see cref="TextDomain" />: index bits 23 and 22 both, so that an
+    ///     <c>OMCV</c> record meets no OMTX index (retail at most 12,862), no OMAC index (bit 23 alone) and no definition
+    ///     block index (bit 22 alone).
+    /// </summary>
+    private const uint ConversationFamilyBits = TemplateFamilyBit | BlockFamilyBit;
+
     /// <summary>PNG signature (8) + length (4) + "IHDR" (4) + width (4) + height (4).</summary>
     private const int PngDimensionsLength = 24;
 
@@ -247,6 +283,21 @@ internal static class OblivionMobileRecordSource
     }
 
     /// <summary>
+    ///     The FormID of a conversation's <c>OMCV</c> record: the 22-bit name hash of <c>{fileName}|{startLabel}</c> (the
+    ///     label in decimal) under index bits 23 and 22 in <see cref="TextDomain" />.
+    /// </summary>
+    /// <param name="fileName">The script's file name (the hash ignores case).</param>
+    /// <param name="startLabel">The start label.</param>
+    /// <returns>The FormID.</returns>
+    public static uint ConversationFormId(string fileName, byte startLabel)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        var identity = string.Create(CultureInfo.InvariantCulture, $"{fileName}|{startLabel}");
+        return ClassicFormIdScheme.Compose(TextDomain,
+            ConversationFamilyBits | ClassicNameHash.Of(identity, ConversationHashBits));
+    }
+
+    /// <summary>
     ///     Reads the mounted install and appends every synthesized record. A family whose files are
     ///     absent simply contributes nothing — the analyzer runs on whatever the install ships, and
     ///     every staged JAR names resources it does not ship (<c>/4.png</c> in each build's
@@ -255,8 +306,21 @@ internal static class OblivionMobileRecordSource
     public static void Populate(IGameFileSystem install, RecordCollection records,
         CancellationToken cancellationToken = default)
     {
+        Populate(install, records, MaximumScriptLinesCharacters, cancellationToken);
+    }
+
+    /// <summary>
+    ///     <see cref="Populate(IGameFileSystem, RecordCollection, CancellationToken)" /> with
+    ///     <paramref name="maximumScriptLinesCharacters" /> in place of <see cref="MaximumScriptLinesCharacters" />: the
+    ///     characters the <c>Lines</c> fields of one script's conversation records may hold together (for tests of the
+    ///     budget's edge).
+    /// </summary>
+    internal static void Populate(IGameFileSystem install, RecordCollection records, int maximumScriptLinesCharacters,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(records);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumScriptLinesCharacters);
         cancellationToken.ThrowIfCancellationRequested();
 
         var assets = IndexAssets(install);
@@ -268,7 +332,7 @@ internal static class OblivionMobileRecordSource
         var built = new List<GenericEsmRecord>();
         built.AddRange(BuildTileMapRecords(maps, atlases, scripts));
         built.AddRange(BuildAtlasRecords(install, assets, atlases, scripts));
-        built.AddRange(BuildScriptRecords(scripts, langs));
+        built.AddRange(BuildScriptRecords(scripts, langs, maximumScriptLinesCharacters));
         built.AddRange(BuildActorTemplateRecords(scripts, atlases, langs));
         built.AddRange(BuildTextRecords(langs));
 
@@ -695,7 +759,8 @@ internal static class OblivionMobileRecordSource
 
     private static IEnumerable<GenericEsmRecord> BuildScriptRecords(
         List<(string Name, int Size, OblivionMobileScript Script)> scripts,
-        List<OblivionMobileLang> langs)
+        List<OblivionMobileLang> langs,
+        int maximumScriptLinesCharacters)
     {
         var overlays = ResolveOverlays(scripts);
         var byIndex = langs.ToDictionary(t => t.Index);
@@ -739,8 +804,19 @@ internal static class OblivionMobileRecordSource
             {
                 PlayerName = playerName
             };
-            yield return BuildScriptRecord(name, size, script, inForce, text, context);
+            // One reading of the script's conversations serves its listing's speaker notes, its own conversation fields
+            // and its OMCV records; the records are built first, so that the script record names the starts whose Lines
+            // text the budget did not keep.
+            var talk = OblivionMobileConversations.Read(script, context);
+            var cut = new List<string>();
+            var conversations = BuildConversationRecords(name, talk, interpreter, maximumScriptLinesCharacters, cut);
+            yield return BuildScriptRecord(name, size, script, inForce, text, context, talk, cut);
             foreach (var record in BuildBlockRecords(name, script, context))
+            {
+                yield return record;
+            }
+
+            foreach (var record in conversations)
             {
                 yield return record;
             }
@@ -898,6 +974,130 @@ internal static class OblivionMobileRecordSource
         };
     }
 
+    /// <summary>
+    ///     One <c>OMCV</c> record per conversation of the script, ascending by start label (the conversations
+    ///     <see cref="OblivionMobileConversations.Read" /> gives). The <c>Lines</c> texts are kept in that order while
+    ///     their sum stays within <paramref name="maximumScriptLinesCharacters" />; a conversation whose text would pass
+    ///     it keeps, in place of the text, one sentence with its length, its entry count and the budget, and every other
+    ///     field as it is, and <paramref name="cut" /> gains the line its script record names it by. Only the kept texts
+    ///     count against the budget.
+    /// </summary>
+    private static List<GenericEsmRecord> BuildConversationRecords(string fileName,
+        OblivionMobileScriptConversations conversations, OblivionMobileInterpreter interpreter,
+        int maximumScriptLinesCharacters, List<string> cut)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var records = new List<GenericEsmRecord>(conversations.Conversations.Count);
+        long kept = 0;
+        foreach (var conversation in conversations.Conversations)
+        {
+            var lines = OblivionMobileConversations.LinesText(conversation);
+            if (kept + lines.Length > maximumScriptLinesCharacters)
+            {
+                var entries = conversation.DialogLineCount + conversation.PromptCount + conversation.PageCount;
+                cut.Add(string.Create(culture,
+                    $"start label {conversation.StartLabel} ({ConversationEditorId(fileName, conversation.StartLabel)}): its Lines text is not kept: {lines.Length} characters (entry count {entries}) would take this script's Lines fields past their budget of {maximumScriptLinesCharacters} characters"));
+                lines = string.Create(culture,
+                    $"not kept: this conversation's Lines text ({lines.Length} characters, entry count {entries}) would take its script's Lines fields past their budget of {maximumScriptLinesCharacters} characters");
+            }
+            else
+            {
+                kept += lines.Length;
+            }
+
+            records.Add(BuildConversationRecord(fileName, conversation, interpreter, lines));
+        }
+
+        return records;
+    }
+
+    /// <summary>
+    ///     One conversation record (docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations"):
+    ///     <c>Script</c>, <c>StartLabel</c>, <c>Starts</c>, <c>Repeatable</c>, <c>DialogLines</c>, <c>Prompts</c>,
+    ///     <c>Pages</c>, <c>Speakers</c>, <c>Lines</c> (<paramref name="lines" />: the conversation reader's text, or the
+    ///     budget's sentence), <c>Labels</c>, <c>End</c>, <c>BetweenLines</c>, <c>Defects</c> (one per line, only when it
+    ///     has any) and <c>AuditConfidence</c>, each the conversation reader's own text. EditorID: the script's stem,
+    ///     <c>_Conversation</c> and the start label in two digits (<c>l01_1_Conversation25</c>); FULL name: its first
+    ///     dialog line as the game shows it, shortened as the other classic FULL names are.
+    /// </summary>
+    private static GenericEsmRecord BuildConversationRecord(string fileName, OblivionMobileConversation conversation,
+        OblivionMobileInterpreter interpreter, string lines)
+    {
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Script"] = fileName,
+            ["StartLabel"] = (int)conversation.StartLabel,
+            ["Starts"] = OblivionMobileConversations.StartsText(conversation),
+            ["Repeatable"] = OblivionMobileConversations.RepeatableText(conversation),
+            ["DialogLines"] = conversation.DialogLineCount,
+            ["Prompts"] = conversation.PromptCount,
+            ["Pages"] = conversation.PageCount,
+            ["Speakers"] = OblivionMobileConversations.SpeakersText(conversation),
+            ["Lines"] = lines,
+            ["Labels"] = OblivionMobileConversations.LabelsText(conversation),
+            ["End"] = conversation.End,
+            ["BetweenLines"] = conversation.BetweenLines
+        };
+
+        if (conversation.Defects.Count > 0)
+        {
+            fields["Defects"] = string.Join("\n", conversation.Defects);
+        }
+
+        fields["AuditConfidence"] = OblivionMobileConversations.AuditConfidence(interpreter);
+        var shown = OblivionMobileConversations.ShownFirstLine(conversation);
+        return new GenericEsmRecord
+        {
+            FormId = ConversationFormId(fileName, conversation.StartLabel),
+            RecordType = ConversationRecordType,
+            EditorId = ConversationEditorId(fileName, conversation.StartLabel),
+            FullName = shown is null ? null : ClassicRecordNaming.Summarize(shown),
+            Fields = fields
+        };
+    }
+
+    /// <summary>A conversation record's EditorID: the script's stem, <c>_Conversation</c> and the start label in two digits.</summary>
+    private static string ConversationEditorId(string fileName, byte startLabel)
+    {
+        return ClassicRecordNaming.ToEditorId(
+            StemOf(fileName) + "_Conversation" + startLabel.ToString("D2", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    ///     A script record's conversation fields, after its definition-block fields and before its <c>Lang{id}</c>
+    ///     fields: <c>Conversations</c> (the EditorIDs of its OMCV records, "(none)", or for a script above the listing's
+    ///     size limit that it was not read), then <c>UnreachedDialogLines</c> (one label per line) and
+    ///     <c>ConversationDefects</c> (the defects of the walks that make no record, each after its start, the script's
+    ///     own, then the starts whose Lines text the budget did not keep), each only when it holds any.
+    /// </summary>
+    private static void AddConversationFields(Dictionary<string, object?> fields, string fileName,
+        OblivionMobileScriptConversations talk, List<string> cut)
+    {
+        if (ReferenceEquals(talk, OblivionMobileScriptConversations.Empty))
+        {
+            fields["Conversations"] = "(not read: the script is above the listing's size limit)";
+        }
+        else if (talk.Conversations.Count == 0)
+        {
+            fields["Conversations"] = "(none)";
+        }
+        else
+        {
+            fields["Conversations"] = string.Join(", ", talk.Conversations.Select(conversation =>
+                ConversationEditorId(fileName, conversation.StartLabel)));
+        }
+
+        if (talk.UnreachedDialogLines.Count > 0)
+        {
+            fields["UnreachedDialogLines"] = string.Join("\n", talk.UnreachedDialogLines);
+        }
+
+        if (talk.ScriptDefects.Count > 0 || cut.Count > 0)
+        {
+            fields["ConversationDefects"] = string.Join("\n", talk.ScriptDefects.Concat(cut));
+        }
+    }
+
     /// <summary>The listing's phrase for the tables a script's lang ids resolve through.</summary>
     private static string DescribeTables(
         OblivionMobileLang? baseTable, OblivionMobileLang? overlay, int? inForce, bool singleTable)
@@ -928,7 +1128,9 @@ internal static class OblivionMobileRecordSource
         OblivionMobileScript script,
         int? overlayInForce,
         Func<int, string?> text,
-        OblivionMobileListingContext context)
+        OblivionMobileListingContext context,
+        OblivionMobileScriptConversations talk,
+        List<string> cut)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -962,8 +1164,9 @@ internal static class OblivionMobileRecordSource
             fields["UnreadDefinitionBytes"] = script.UnreadDefinitionBytes;
         }
 
+        AddConversationFields(fields, fileName, talk, cut);
         AddResolvedText(fields, script, text);
-        fields["Listing"] = OblivionMobileScriptListing.Format(script, context);
+        fields["Listing"] = OblivionMobileScriptListing.Format(script, context, talk);
 
         return new GenericEsmRecord
         {

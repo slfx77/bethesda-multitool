@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -55,6 +56,179 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         "      7  MSG          text=lang 11 \"Base\", seconds=0, color=0 (black), position=0 (bottom line, centered)",
         "     13  MSG          text=lang 42 \"Overlay line\", seconds=0, color=0 (black), position=0 (bottom line, centered)",
         "     19  RET"
+    ];
+
+    /// <summary>A line break, for the multi-line fields of the conversation records.</summary>
+    private const char LineBreak = (char)10;
+
+    /// <summary>The Starts field of a level start.</summary>
+    private const string LevelStartLine =
+        "level start: the loader CALLs label 1; always, once each time the script is loaded";
+
+    /// <summary>The AuditConfidence field of a conversation record of the 2006-7-14 build.</summary>
+    private const string EnglishAudit =
+        """Read (docs/formats/reference/travels-mobile.md, Oblivion mobile: conversations): no jump or condition exists, so these lines come in this order whenever the start runs; SAY and SAYAT wait for FIRE, MSG does not; the speaker rules of SAY and SAYAT. Inferred: that one start's lines are one exchange; a speaker taken from level start or from another start (play decides which runs first); the join ": " between a name and its text.""";
+
+    /// <summary>The OMCV records of the conversation install, in ordinal order.</summary>
+    private static readonly string[] ConversationEditorIds =
+        ["a_Conversation01", "a_Conversation02", "b_Conversation02", "b_Conversation03"];
+
+    /// <summary>The scripts of the miniature install that reach no dialog line.</summary>
+    private static readonly string[] ScriptsWithoutConversations = ["startup", "child", "demo"];
+
+    /// <summary>
+    ///     a.scr: label 1 at 10: SPAWN lang 10 slot 1 at 10, TRIGRECT (2,3)..(4,5) enter 0 leave 0 action 2 at 19, SPAWN
+    ///     lang 11 slot 1 at 27, STATE0 36, SAYAT 1 icon 0 lang 1 at 37, RET 42; label 2 at 46: SAYAT 1 icon 0 lang 7 at
+    ///     46, RET 51 (52 bytes). The span is 9 cells and label 2 writes none.
+    /// </summary>
+    private static readonly byte[] ConversationScriptA = OblivionMobileScriptBytes.Build(
+    [
+        OblivionMobileScriptBytes.Chunk(1,
+        [
+            .. OblivionMobileScriptBytes.Spawn(0xF00A, 1, 1, 0, 0), 0x32, 0x02, 0x03, 0x04, 0x05, 0x00, 0x00, 0x02,
+            .. OblivionMobileScriptBytes.Spawn(0xF00B, 1, 1, 0, 0), 0x0C, 0x35, 0x01, 0x00, 0xF0, 0x01, 0x02
+        ]),
+        OblivionMobileScriptBytes.Chunk(2, 0x35, 0x01, 0x00, 0xF0, 0x07, 0x02)
+    ]);
+
+    /// <summary>
+    ///     b.scr: label 1 at 13: TRIGRECT (6,8)..(7,10) action 2 at 13, TRIGRECT (1,1)..(1,1) action 3 at 21, STATE0 29,
+    ///     RET 30; label 2 at 34: TRIGRECTCLR (6,9)..(7,10) at 34, SAY lang 4 at 39, RET 42; label 3 at 46: TRIGCELLCLR
+    ///     (1,1) at 46, TRIGRECTCLR (6,8)..(7,8) at 49, SAY lang 5 at 54, RET 57 (58 bytes). Label 2's own walk clears 4 of
+    ///     its 6 cells, (6,8) and (7,8) stay; label 3's clears its one cell.
+    /// </summary>
+    private static readonly byte[] ConversationScriptB = OblivionMobileScriptBytes.Build(
+    [
+        OblivionMobileScriptBytes.Chunk(1, 0x32, 0x06, 0x08, 0x07, 0x0A, 0x00, 0x00, 0x02, 0x32, 0x01, 0x01, 0x01, 0x01,
+            0x00, 0x00, 0x03, 0x0C, 0x02),
+        OblivionMobileScriptBytes.Chunk(2, 0x33, 0x06, 0x09, 0x07, 0x0A, 0x03, 0xF0, 0x04, 0x02),
+        OblivionMobileScriptBytes.Chunk(3, 0x1B, 0x01, 0x01, 0x33, 0x06, 0x08, 0x07, 0x08, 0x03, 0xF0, 0x05, 0x02)
+    ]);
+
+    /// <summary>
+    ///     c.scr's code, one label at 7: STATE0 7, SPAWN lang 10 slot 1 at 8, DESPAWN 1 at 17, SAYAT 1 icon 0 lang 1 at 19,
+    ///     SAYAT 3 icon 5 lang 1 at 24, RET 29.
+    /// </summary>
+    private static readonly byte[] EmptySlotCode =
+    [
+        0x0C, .. OblivionMobileScriptBytes.Spawn(0xF00A, 1, 1, 0, 0), 0x14, 0x01, 0x35, 0x01, 0x00, 0xF0, 0x01, 0x35,
+        0x03, 0x05, 0xF0, 0x01, 0x02
+    ];
+
+    /// <summary>d.scr's code, one label at 7: STATE0 7, SAY lang 7 at 8, CALL 5 at 11, SAY lang 1 at 13, RET 16.</summary>
+    private static readonly byte[] MissingCallCode = [0x0C, 0x03, 0xF0, 0x07, 0x17, 0x05, 0x03, 0xF0, 0x01, 0x02];
+
+    /// <summary>e.scr's code, one label at 7: CALL 5 at 7, RET 9.</summary>
+    private static readonly byte[] MissingCallOnlyCode = [0x17, 0x05, 0x02];
+
+    /// <summary>a's level start's Lines: the STATE0 marker (a has another start), then Jauffre, placed at 27, says lang 1.</summary>
+    private static readonly string LinesOfLevelStartOfA =
+        "   (STATE0 at 36, label 1: from here on another start of this script can run whole between two lines)"
+        + LineBreak + """1. Jauffre: "First"  [SAYAT at 37, label 1, lang 1; slot 1 (SPAWN at 27)]""";
+
+    /// <summary>a's start 2's Lines: the slot as the level start left it (Jauffre, not Martin of the arming time).</summary>
+    private const string LinesOfActionStartOfA =
+        """1. Jauffre: "Second"  [SAYAT at 46, label 2, lang 7; slot 1 as placed at level start (SPAWN at 27)]""";
+
+    /// <summary>a's level start: the STATE0 marker (a has another start), then Jauffre, placed at 27, says lang 1.</summary>
+    private static readonly (string Key, object Value)[] LevelStartOfA =
+    [
+        ("Script", "a.scr"),
+        ("StartLabel", 1),
+        ("Starts", LevelStartLine),
+        ("Repeatable", "once each time the script is loaded"),
+        ("DialogLines", 1),
+        ("Prompts", 0),
+        ("Pages", 0),
+        ("Speakers", "Jauffre"),
+        ("Lines", LinesOfLevelStartOfA),
+        ("Labels", "1"),
+        ("End", "returns: RET at 42 (label 1)"),
+        ("BetweenLines",
+            "before STATE0 at 36 (label 1) nothing; after it, another start of this script can run whole between two lines (depends on play)"),
+        ("AuditConfidence", EnglishAudit)
+    ];
+
+    /// <summary>a's start 2: the slot as the level start left it (Jauffre, not Martin of the arming time).</summary>
+    private static readonly (string Key, object Value)[] ActionStartOfA =
+    [
+        ("Script", "a.scr"),
+        ("StartLabel", 2),
+        ("Starts",
+            "the action key on cells (2,3)..(4,5): action label of TRIGRECT at 19 (label 1), set on the level start's walk; each time the player presses the action key while on these cells; repeatable: its walk leaves its 9 cells set (another start may clear them: depends on play)"),
+        ("Repeatable", "yes"),
+        ("DialogLines", 1),
+        ("Prompts", 0),
+        ("Pages", 0),
+        ("Speakers", "Jauffre"),
+        ("Lines", LinesOfActionStartOfA),
+        ("Labels", "2"),
+        ("End", "returns: RET at 51 (label 2)"),
+        ("BetweenLines", "nothing: this script sets no other event start"),
+        ("AuditConfidence", EnglishAudit)
+    ];
+
+    /// <summary>b's start 2: its own walk clears 4 of its 6 cells.</summary>
+    private static readonly (string Key, object Value)[] PartlyRepeatableStartOfB =
+    [
+        ("Script", "b.scr"),
+        ("StartLabel", 2),
+        ("Starts",
+            "the action key on cells (6,8)..(7,10): action label of TRIGRECT at 13 (label 1), set on the level start's walk; each time the player presses the action key while on these cells; repeatable on 2 of 6 cells, (6,8), (7,8): its walk clears the others (TRIGRECTCLR at 34)"),
+        ("Repeatable", "yes, on 2 of 6 cells"),
+        ("DialogLines", 1),
+        ("Prompts", 0),
+        ("Pages", 0),
+        ("Speakers", "Wesley"),
+        ("Lines", """1. Wesley: "Wesley: Hi"  [SAY at 39, label 2, lang 4; the text before its first colon]"""),
+        ("Labels", "2"),
+        ("End", "returns: RET at 42 (label 2)"),
+        ("BetweenLines", "another start of this script can run whole between two of these lines (depends on play)"),
+        ("AuditConfidence", EnglishAudit)
+    ];
+
+    /// <summary>b's start 3: its own walk clears its one cell, and its SAY has no colon.</summary>
+    private static readonly (string Key, object Value)[] OnceStartOfB =
+    [
+        ("Script", "b.scr"),
+        ("StartLabel", 3),
+        ("Starts",
+            "the action key on cell (1,1): action label of TRIGRECT at 21 (label 1), set on the level start's walk; each time the player presses the action key while on this cell; once per load of the script: its walk clears its cell (TRIGCELLCLR at 46)"),
+        ("Repeatable", "once per load of the script"),
+        ("DialogLines", 1),
+        ("Prompts", 0),
+        ("Pages", 0),
+        ("Speakers", "(none)"),
+        ("Lines", """1. (no name): "Bye"  [SAY at 54, label 3, lang 5; SAY with no colon in the text]"""),
+        ("Labels", "3"),
+        ("End", "returns: RET at 57 (label 3)"),
+        ("BetweenLines", "another start of this script can run whole between two of these lines (depends on play)"),
+        ("AuditConfidence", EnglishAudit)
+    ];
+
+    /// <summary>c's level start: two SAYAT on empty slots, two defects, the Defects field before AuditConfidence.</summary>
+    private static readonly (string Key, object Value)[] EmptySlotStartOfC =
+    [
+        ("Script", "c.scr"),
+        ("StartLabel", 1),
+        ("Starts", LevelStartLine),
+        ("Repeatable", "once each time the script is loaded"),
+        ("DialogLines", 2),
+        ("Prompts", 0),
+        ("Pages", 0),
+        ("Speakers", "(none)"),
+        ("Lines",
+            """1. (not known): "First"  [SAYAT at 19, label 1, lang 1; slot 1: emptied by DESPAWN at 17, nothing fills it again on this walk (the game would fault here, Inferred)]"""
+            + LineBreak
+            + """2. (not known): "First"  [SAYAT at 24, label 1, lang 1; slot 3: nothing on this walk fills it (with icon 5 the game keeps the name and camera of before, Inferred)]"""),
+        ("Labels", "1"),
+        ("End", "returns: RET at 29 (label 1)"),
+        ("BetweenLines", "nothing: this script sets no other start"),
+        ("Defects",
+            "SAYAT at 19 (label 1) on slot 1, which DESPAWN at 17 emptied and nothing on this walk fills again"
+            + LineBreak
+            + "SAYAT at 24 (label 1) on slot 3, which nothing on this walk fills, and no other start fills"),
+        ("AuditConfidence", EnglishAudit)
     ];
 
     private readonly List<string> _roots = [];
@@ -860,6 +1034,217 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         Assert.Equal("6 Gold", pickups[1].FullName);
     }
 
+    /// <summary>
+    ///     One OMCV record per start whose walk reaches a dialog line, on the text-table install (the 2006-7-14 build) with
+    ///     lang_0.txt holding 1 "First", 2 "Guard: Halt!", 4 "Wesley: Hi", 5 "Bye", 7 "Second", 10 "Martin", 11
+    ///     "Jauffre" and 414 "Champion", plus a.scr and b.scr (their bytes beside <see cref="ConversationScriptA" /> and
+    ///     <see cref="ConversationScriptB" />): four records, each field the conversation reader's own text, in its order;
+    ///     b's label 1 and startup, child and demo make none (no dialog line on their walks). Wrong implementations
+    ///     caught: a record for a start without a dialog line (b's label 1; child's prompt-only walk); a FormID without
+    ///     index bit 23 or 22 (it could meet an OMAC, block or OMTX index); an identity other than "a.scr|1"; a China
+    ///     sentence in the English AuditConfidence; the script's listing built without its conversations (the line at 37
+    ///     loses its speaker note); the script's conversation fields placed after its Lang fields; those fields on a
+    ///     script with no conversation. The 24-bit hashes of a.scr and b.scr and the four 22-bit identity hashes were not
+    ///     computed by hand: should two records of this install meet, Populate throws naming both.
+    /// </summary>
+    [Fact]
+    public void Conversations_BecomeOneRecordEach()
+    {
+        var records = Populate(ConversationInstall());
+        var conversations = records.GenericRecords
+            .Where(static record => record.RecordType == OblivionMobileRecordSource.ConversationRecordType)
+            .ToDictionary(static record => record.EditorId!, StringComparer.Ordinal);
+
+        Assert.Equal(ConversationEditorIds, conversations.Keys.Order(StringComparer.Ordinal));
+        Assert.All(conversations.Values, static record =>
+        {
+            Assert.Equal(OblivionMobileRecordSource.TextDomain, ClassicFormIdScheme.DomainOf(record.FormId));
+            Assert.Equal(0xC00000u, record.FormId & 0xC00000u);
+        });
+        Assert.Equal(0x4EC00000u | ClassicNameHash.Of("a.scr|1", 22), conversations["a_Conversation01"].FormId);
+        Assert.Equal(OblivionMobileRecordSource.ConversationFormId("b.scr", 3), conversations["b_Conversation03"].FormId);
+        AssertFields(conversations["a_Conversation01"], LevelStartOfA);
+        AssertFields(conversations["a_Conversation02"], ActionStartOfA);
+        AssertFields(conversations["b_Conversation02"], PartlyRepeatableStartOfB);
+        AssertFields(conversations["b_Conversation03"], OnceStartOfB);
+        Assert.Equal("Jauffre: First", conversations["a_Conversation01"].FullName);
+        Assert.Equal("Jauffre: Second", conversations["a_Conversation02"].FullName);
+        Assert.Equal("Wesley: Hi", conversations["b_Conversation02"].FullName);
+        Assert.Equal("Bye", conversations["b_Conversation03"].FullName);
+
+        var scripts = ScriptRecords(records);
+        Assert.Equal("a_Conversation01, a_Conversation02", Field<string>(scripts["a"], "Conversations"));
+        Assert.Equal("b_Conversation02, b_Conversation03", Field<string>(scripts["b"], "Conversations"));
+        foreach (var name in ScriptsWithoutConversations)
+        {
+            Assert.Equal("(none)", Field<string>(scripts[name], "Conversations"));
+            Assert.False(scripts[name].Fields.ContainsKey("UnreachedDialogLines"));
+            Assert.False(scripts[name].Fields.ContainsKey("ConversationDefects"));
+        }
+
+        var keys = scripts["a"].Fields.Keys.ToList();
+        var at = keys.IndexOf("Conversations");
+        Assert.True(at > 0, "a: no Conversations field.");
+        Assert.Equal("LangIds", keys[at - 1]);
+        Assert.StartsWith("Lang", keys[at + 1], StringComparison.Ordinal);
+        Assert.NotEqual("LangIds", keys[at + 1]);
+        Assert.Equal("Listing", keys[^1]);
+        Assert.Contains(
+            """     37  SAYAT        slot=1, icon=0 (none), text=lang 1 "First"  ; speaker: Jauffre (SPAWN at 27)""",
+            Field<string>(scripts["a"], "Listing").Split(LineBreak));
+    }
+
+    /// <summary>
+    ///     Defects are fields, never exceptions, on the conversation install plus c.scr, d.scr and e.scr (their code beside
+    ///     <see cref="EmptySlotCode" />, <see cref="MissingCallCode" /> and <see cref="MissingCallOnlyCode" />): c's
+    ///     record carries its two defects in a Defects field before AuditConfidence; d's record ends at its CALL to a
+    ///     missing label and says so, and d's script record names the line no start reaches; e's walk reaches no dialog
+    ///     line, so e makes no record and its script record carries the walk's defect after its start. Wrong
+    ///     implementations caught: a throw out of Populate; a walk's defect dropped with the record it does not make; the
+    ///     unreached line left off the script record; two defects joined without a line break.
+    /// </summary>
+    [Fact]
+    public void ConversationDefects_AreFieldsOnTheRecords()
+    {
+        var root = ConversationInstall();
+        File.WriteAllBytes(Path.Combine(root, "c.scr"), ScriptBytes(EmptySlotCode));
+        File.WriteAllBytes(Path.Combine(root, "d.scr"), ScriptBytes(MissingCallCode));
+        File.WriteAllBytes(Path.Combine(root, "e.scr"), ScriptBytes(MissingCallOnlyCode));
+
+        var records = Populate(root);
+        var conversations = records.GenericRecords
+            .Where(static record => record.RecordType == OblivionMobileRecordSource.ConversationRecordType)
+            .ToDictionary(static record => record.EditorId!, StringComparer.Ordinal);
+
+        AssertFields(conversations["c_Conversation01"], EmptySlotStartOfC);
+        var stopped = conversations["d_Conversation01"];
+        Assert.Equal("stopped: CALL at 11 (label 1) to label 5, which the script lacks", Field<string>(stopped, "End"));
+        Assert.Equal(
+            "CALL at 11 (label 1) to label 5, which the script lacks: the engine reads offset 0 and runs label 1's code (Inferred); the walk stops here",
+            Field<string>(stopped, "Defects"));
+        Assert.False(conversations.ContainsKey("e_Conversation01"));
+
+        var scripts = ScriptRecords(records);
+        Assert.Equal("d_Conversation01", Field<string>(scripts["d"], "Conversations"));
+        Assert.Equal("label 1: SAY at 13", Field<string>(scripts["d"], "UnreachedDialogLines"));
+        Assert.False(scripts["d"].Fields.ContainsKey("ConversationDefects"));
+        Assert.Equal("(none)", Field<string>(scripts["e"], "Conversations"));
+        Assert.Equal(
+            "start label 1 (level start): CALL at 7 (label 1) to label 5, which the script lacks: the engine reads offset 0 and runs label 1's code (Inferred); the walk stops here",
+            Field<string>(scripts["e"], "ConversationDefects"));
+        Assert.False(scripts["e"].Fields.ContainsKey("UnreachedDialogLines"));
+        Assert.False(scripts["c"].Fields.ContainsKey("UnreachedDialogLines"));
+        Assert.False(scripts["c"].Fields.ContainsKey("ConversationDefects"));
+        var unreachedKeys = scripts["d"].Fields.Keys.ToList();
+        Assert.Equal(unreachedKeys.IndexOf("Conversations") + 1, unreachedKeys.IndexOf("UnreachedDialogLines"));
+        var defectKeys = scripts["e"].Fields.Keys.ToList();
+        Assert.Equal(defectKeys.IndexOf("Conversations") + 1, defectKeys.IndexOf("ConversationDefects"));
+    }
+
+    /// <summary>
+    ///     The budget of one script's Lines fields, at its edge, on the conversation install: a's two
+    ///     records hold the Lines texts <see cref="LinesOfLevelStartOfA" /> and <see cref="LinesOfActionStartOfA" />,
+    ///     needed characters in all. With a budget of exactly that, both texts are whole and a's script record carries no
+    ///     ConversationDefects; with one character less, start 1's text is whole (kept first, in start label order),
+    ///     start 2's is replaced by the budget's sentence with its length, its entry count 1 and the budget, every other
+    ///     field of that record is unchanged, the record count is the same, and a's script record names start 2. b's two
+    ///     shorter texts stay whole under both budgets: the budget is each script's own. Wrong implementations caught: no
+    ///     budget; a budget off by one (the text that fills it exactly cut, or one character more kept); the cut start
+    ///     left unnamed; the record dropped or another of its fields changed; a budget for the whole install (b's start 3
+    ///     would be cut).
+    /// </summary>
+    [Fact]
+    public void ConversationLinesBudget_KeepsWholeTextsUpToItsEdge()
+    {
+        var root = ConversationInstall();
+        var needed = LinesOfLevelStartOfA.Length + LinesOfActionStartOfA.Length;
+
+        var atEdge = Populate(root, needed);
+        var whole = ConversationRecords(atEdge);
+        Assert.Equal(LinesOfLevelStartOfA, Field<string>(whole["a_Conversation01"], "Lines"));
+        Assert.Equal(LinesOfActionStartOfA, Field<string>(whole["a_Conversation02"], "Lines"));
+        Assert.False(ScriptRecords(atEdge)["a"].Fields.ContainsKey("ConversationDefects"));
+
+        var underEdge = Populate(root, needed - 1);
+        var cut = ConversationRecords(underEdge);
+        Assert.Equal(atEdge.GenericRecords.Count, underEdge.GenericRecords.Count);
+        Assert.Equal(LinesOfLevelStartOfA, Field<string>(cut["a_Conversation01"], "Lines"));
+        var length = LinesOfActionStartOfA.Length.ToString(CultureInfo.InvariantCulture);
+        var budget = (needed - 1).ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(
+            "not kept: this conversation's Lines text (" + length + " characters, entry count 1) would take its script's Lines fields past their budget of "
+            + budget + " characters",
+            Field<string>(cut["a_Conversation02"], "Lines"));
+        Assert.Equal(
+            "start label 2 (a_Conversation02): its Lines text is not kept: " + length + " characters (entry count 1) would take this script's Lines fields past their budget of "
+            + budget + " characters",
+            Field<string>(ScriptRecords(underEdge)["a"], "ConversationDefects"));
+        Assert.Equal(ActionStartOfA.Select(static field => field.Key), cut["a_Conversation02"].Fields.Keys);
+        foreach (var (key, value) in ActionStartOfA)
+        {
+            if (key != "Lines")
+            {
+                Assert.Equal(value, cut["a_Conversation02"].Fields[key]);
+            }
+        }
+
+        Assert.Equal(whole["a_Conversation02"].FormId, cut["a_Conversation02"].FormId);
+        Assert.Equal("Jauffre: Second", cut["a_Conversation02"].FullName);
+        AssertFields(cut["b_Conversation02"], PartlyRepeatableStartOfB);
+        AssertFields(cut["b_Conversation03"], OnceStartOfB);
+        Assert.False(ScriptRecords(underEdge)["b"].Fields.ContainsKey("ConversationDefects"));
+    }
+
+    /// <summary>The conversation records by EditorID.</summary>
+    private static Dictionary<string, GenericEsmRecord> ConversationRecords(RecordCollection records)
+    {
+        return records.GenericRecords
+            .Where(static record => record.RecordType == OblivionMobileRecordSource.ConversationRecordType)
+            .ToDictionary(static record => record.EditorId!, StringComparer.Ordinal);
+    }
+
+    /// <summary>The install's records with a budget for one script's Lines fields other than the record source's.</summary>
+    private static RecordCollection Populate(string root, int maximumScriptLinesCharacters)
+    {
+        var records = new RecordCollection();
+        using var install = new LooseFileSystem(root);
+        OblivionMobileRecordSource.Populate(install, records, maximumScriptLinesCharacters,
+            TestContext.Current.CancellationToken);
+        return records;
+    }
+
+    /// <summary>
+    ///     The miniature install with lang_0.txt holding the conversation tests' texts, and a.scr and b.scr beside its
+    ///     three scripts.
+    /// </summary>
+    private string ConversationInstall()
+    {
+        var root = BuildInstall();
+        File.WriteAllBytes(Path.Combine(root, "lang_0.txt"), LangBytes(("1", "First"), ("2", "Guard: Halt!"),
+            ("4", "Wesley: Hi"), ("5", "Bye"), ("7", "Second"), ("10", "Martin"), ("11", "Jauffre"), ("414", "Champion")));
+        File.WriteAllBytes(Path.Combine(root, "a.scr"), ConversationScriptA);
+        File.WriteAllBytes(Path.Combine(root, "b.scr"), ConversationScriptB);
+        return root;
+    }
+
+    /// <summary>The script records by EditorID.</summary>
+    private static Dictionary<string, GenericEsmRecord> ScriptRecords(RecordCollection records)
+    {
+        return records.GenericRecords
+            .Where(static record => record.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(static record => record.EditorId!, StringComparer.Ordinal);
+    }
+
+    /// <summary>The record's fields are exactly these keys, in this order, with these values.</summary>
+    private static void AssertFields(GenericEsmRecord record, (string Key, object Value)[] expected)
+    {
+        Assert.Equal(expected.Select(static field => field.Key), record.Fields.Keys);
+        foreach (var (key, value) in expected)
+        {
+            Assert.Equal(value, record.Fields[key]);
+        }
+    }
+
     private static int Count(RecordCollection records, string recordType)
     {
         return records.GenericRecords.Count(r => r.RecordType == recordType);
@@ -1034,8 +1419,8 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
 /// <summary>
 ///     Opt-in checks of <see cref="OblivionMobileRecordSource" /> against the retail Oblivion mobile
 ///     MIDlet JAR (<c>RUN_BUCKET_B=1</c>). The JAR is a fixed fixture, so every count here is exact:
-///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c>, 546 <c>OMTX</c>, 20 <c>OMAC</c> and 550 definition block records,
-///     1,186 records in all.
+///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c>, 546 <c>OMTX</c>, 20 <c>OMAC</c>, 550 definition block records and
+///     75 <c>OMCV</c> conversation records, 1,261 records in all.
 ///     <para>
 ///         The counts are what make this worth having. A record source over a game with no plugin
 ///         file is only as good as the joins it performs, and each of these numbers moves if one
@@ -1120,8 +1505,10 @@ public sealed class OblivionMobileRecordSourceRetailTests
     }
 
     /// <summary>
-    ///     17 maps, 21 atlases, 32 scripts, 546 lang records, 20 actor templates and 550 definition block records (570 blocks
-    ///     less the 20 of kind 0; TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt line 3), and nothing else.
+    ///     17 maps, 21 atlases, 32 scripts, 546 lang records, 20 actor templates, 550 definition block records (570 blocks
+    ///     less the 20 of kind 0; TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt line 3) and 75 conversation
+    ///     records (TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt line 133), and nothing else. Near
+    ///     miss: a record for a start whose walk reaches no dialog line (the conversation count rises).
     /// </summary>
     [Fact]
     public void RetailJar_EmitsTheFullRecordCensus()
@@ -1136,11 +1523,12 @@ public sealed class OblivionMobileRecordSourceRetailTests
         Assert.Equal(20, OfType(records, OblivionMobileRecordSource.ActorTemplateRecordType).Count);
         Assert.Equal(550, records.GenericRecords.Count(static record =>
             OblivionMobileRecordSource.BlockRecordTypes.Contains(record.RecordType)));
-        Assert.Equal(1186, records.GenericRecords.Count);
+        Assert.Equal(75, OfType(records, OblivionMobileRecordSource.ConversationRecordType).Count);
+        Assert.Equal(1261, records.GenericRecords.Count);
     }
 
     /// <summary>
-    ///     No two of the 1,186 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
+    ///     No two of the 1,261 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
     ///     23/24-bit fold, so this is the check that says the fold is wide enough for this corpus.
     /// </summary>
     [Fact]
