@@ -530,11 +530,55 @@ public class NewTopLevelEncoderTests
     [Fact]
     public void ProjEncoder_EncodeNew_DataIs84Bytes()
     {
-        var proj = new ProjectileRecord { FormId = 0x800, EditorId = "Bullet" };
+        // The rotations and bounce multiplier are stored (as 0.0), so the 84-byte layout holds them.
+        var proj = new ProjectileRecord
+        {
+            FormId = 0x800,
+            EditorId = "Bullet",
+            RotationX = 0f,
+            RotationY = 0f,
+            RotationZ = 0f,
+            BounceMultiplier = 0f
+        };
         var encoded = ProjEncoder.EncodeNew(proj);
 
         var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA");
         Assert.Equal(84, data.Bytes.Length);
+        Assert.All(data.Bytes, b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public void ProjEncoder_EncodeNew_WithoutRotationAndBounce_Writes68Bytes()
+    {
+        // A record read from a 68-byte DATA (every Fallout 3 projectile) holds none of the four fields: the writer
+        // writes the 68-byte layout, never 16 zero bytes at +68..+83 the source did not hold.
+        var proj = new ProjectileRecord
+        {
+            FormId = 0x800,
+            EditorId = "MineFragProjectile",
+            Flags = 0x0066,
+            ProjectileType = 0x0002,
+            Gravity = 1.5f,
+            Speed = 900.0f,
+            ImpactForce = 2.0f,
+            CountdownSound = 0x00040D4Fu,
+            DeactivateSound = 0x0007E91Fu,
+            DefaultWeaponSource = 0x0000433Cu
+        };
+        var expected = new byte[68];
+        BinaryPrimitives.WriteUInt16LittleEndian(expected.AsSpan(0, 2), 0x0066);
+        BinaryPrimitives.WriteUInt16LittleEndian(expected.AsSpan(2, 2), 0x0002);
+        BinaryPrimitives.WriteSingleLittleEndian(expected.AsSpan(4, 4), 1.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(expected.AsSpan(8, 4), 900.0f);
+        BinaryPrimitives.WriteSingleLittleEndian(expected.AsSpan(52, 4), 2.0f);
+        BinaryPrimitives.WriteUInt32LittleEndian(expected.AsSpan(56, 4), 0x00040D4Fu);
+        BinaryPrimitives.WriteUInt32LittleEndian(expected.AsSpan(60, 4), 0x0007E91Fu);
+        BinaryPrimitives.WriteUInt32LittleEndian(expected.AsSpan(64, 4), 0x0000433Cu);
+
+        var encoded = ProjEncoder.EncodeNew(proj);
+
+        var data = Assert.Single(encoded.Subrecords, s => s.Signature == "DATA").Bytes;
+        Assert.Equal(expected, data);
     }
 
     [Fact]

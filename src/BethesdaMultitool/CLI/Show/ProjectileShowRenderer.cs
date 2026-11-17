@@ -33,6 +33,28 @@ internal sealed class ProjectileShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Impact Force:[/] {proj.ImpactForce:F1}");
         }
 
+        // Only what the stored DATA holds: the 68-byte DATA (every Fallout 3 projectile) has no rotation and no
+        // bounce multiplier, so no line is printed for them; an 84-byte DATA prints them, a stored 0.0 included.
+        if (proj.RotationX is { } rotationX)
+        {
+            lines.Add($"[cyan]Rotation X:[/]  {rotationX:F2}");
+        }
+
+        if (proj.RotationY is { } rotationY)
+        {
+            lines.Add($"[cyan]Rotation Y:[/]  {rotationY:F2}");
+        }
+
+        if (proj.RotationZ is { } rotationZ)
+        {
+            lines.Add($"[cyan]Rotation Z:[/]  {rotationZ:F2}");
+        }
+
+        if (proj.BounceMultiplier is { } bounceMultiplier)
+        {
+            lines.Add($"[cyan]Bouncy Mult:[/] {bounceMultiplier:F2}");
+        }
+
         if (proj.TracerChance > 0)
         {
             lines.Add($"[cyan]Tracer %:[/]    {proj.TracerChance * 100:F0}%");

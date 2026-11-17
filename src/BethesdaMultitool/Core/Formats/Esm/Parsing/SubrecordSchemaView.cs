@@ -110,6 +110,15 @@ public sealed class SubrecordSchemaView
         return SubrecordDataReader.GetFloat(Raw, name, def);
     }
 
+    /// <summary>
+    ///     The float a field holds, or null when the layout this view was read with (chosen by the subrecord's stored
+    ///     length) has no such field. Unlike <see cref="Float" />, a field the stored bytes do not hold never reads 0.
+    /// </summary>
+    public float? OptionalFloat(string name)
+    {
+        return HasField(name) ? Float(name) : null;
+    }
+
     public string? String(string name)
     {
         return SubrecordDataReader.GetString(Raw, name);

@@ -138,10 +138,11 @@ internal sealed class WeaponProjectileEnricher(RecordParserContext context)
                                     NullIfZero(v.UInt32("SoundDisable")),
                                 DefaultWeaponSourceFormId =
                                     NullIfZero(v.UInt32("DefaultWeaponSource")),
-                                RotationX = v.Float("RotationX"),
-                                RotationY = v.Float("RotationY"),
-                                RotationZ = v.Float("RotationZ"),
-                                BounceMultiplier = v.Float("BouncyMult")
+                                    // Null when the stored DATA is the 68-byte block, which does not hold them.
+                                    RotationX = v.OptionalFloat("RotationX"),
+                                    RotationY = v.OptionalFloat("RotationY"),
+                                    RotationZ = v.OptionalFloat("RotationZ"),
+                                    BounceMultiplier = v.OptionalFloat("BouncyMult")
                             };
                         }
 

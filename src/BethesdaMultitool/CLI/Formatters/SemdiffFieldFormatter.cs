@@ -227,9 +227,13 @@ internal static class SemdiffFieldFormatter
         // Both have data - decode fields
         if (schema != null && schema.Fields.Length > 0)
         {
-            // Schema-based field-by-field comparison
-            var fieldsA = DecodeSchemaFields(diff.DataA!, schema, diff.BigEndianA);
-            var fieldsB = DecodeSchemaFields(diff.DataB!, schema, diff.BigEndianB);
+            // Schema-based field-by-field comparison. Both sides are read with A's layout, or with B's when B is
+            // longer and its layout extends A's (a 68-byte PROJ DATA is the 84-byte layout without Rotation X/Y/Z
+            // and Bouncy Mult), so a field only the longer side holds is a row with no value on the shorter side,
+            // whichever side comes first.
+            var layout = ExtendingLayout(diff, schema);
+            var fieldsA = DecodeSchemaFields(diff.DataA!, layout, diff.BigEndianA);
+            var fieldsB = DecodeSchemaFields(diff.DataB!, layout, diff.BigEndianB);
 
             var allFields = fieldsA.Keys.Union(fieldsB.Keys).OrderBy(k => k).ToList();
             foreach (var fieldName in allFields)
@@ -258,6 +262,32 @@ internal static class SemdiffFieldFormatter
         }
 
         return rows;
+    }
+
+    /// <summary>
+    ///     The layout both sides of a two-sided difference are decoded with: <paramref name="schemaA" /> (the
+    ///     layout A's length selects), unless B is longer and the layout B's length selects begins with every field
+    ///     of A's, in which case B's. The shorter side's decode stops at its own end, so the fields it does not
+    ///     store have no value, whichever file is named first. The rule is generic: it applies to every subrecord with
+    ///     such a pair of registered layouts (PROJ DATA 68/84, XCLC 8/12, CTDA 20/24/28, XCLL 36/40/92 and others).
+    ///     Both layouts come from the one lookup for this record's own type and signature
+    ///     (<see cref="SubrecordSchemaRegistry.GetSchema" />), so a layout registered for another record type is
+    ///     never paired; a type-specific layout can pair with a layout registered for any type, which is what that
+    ///     length decodes with on its own.
+    /// </summary>
+    private static SubrecordSchema ExtendingLayout(SemdiffTypes.FieldDiff diff, SubrecordSchema schemaA)
+    {
+        var lengthB = diff.DataB!.Length;
+        if (lengthB <= diff.DataA!.Length)
+        {
+            return schemaA;
+        }
+
+        var schemaB = SubrecordSchemaRegistry.GetSchema(diff.Signature, diff.RecordType, lengthB);
+        return schemaB != null && schemaB.Fields.Length > schemaA.Fields.Length &&
+               schemaB.Fields.Take(schemaA.Fields.Length).SequenceEqual(schemaA.Fields)
+            ? schemaB
+            : schemaA;
     }
 
     private static void DisplayFieldDiff(Table table, SemdiffTypes.FieldDiff diff)
