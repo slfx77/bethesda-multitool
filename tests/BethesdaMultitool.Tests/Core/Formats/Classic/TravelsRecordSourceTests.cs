@@ -41,6 +41,26 @@ public sealed class TravelsRecordSourceTests : IDisposable
         "Light Armor", "Long Blade", "Perception", "Restoration", "Security", "Short Blade", "Speechcraft"
     ];
 
+    /// <summary>
+    ///     monstersin.dat's 17 record fields in column order, as TestOutput/mobile-20261111/TRV-ACTORS/spec/COLUMNS.md
+    ///     names them (the Q1 table).
+    /// </summary>
+    private static readonly string[] MonsterFields =
+    [
+        "Id", "Family", "SkillAdvantageCap", "AttackChance", "AttackRank", "Damage", "DefenseChance", "DefenseRank",
+        "Armor", "MagicResistChance", "MagicRank", "Affliction", "Column12", "Column13", "HitPoints", "DropChance",
+        "LootRolls"
+    ];
+
+    /// <summary>
+    ///     The Rat's row as <see cref="MonsterTable" /> writes it: column 0 the id (1), column 1 the monster + 1 (1),
+    ///     15 = 40, 16 = 2, every other column its own index.
+    /// </summary>
+    private static readonly int[] RatValues = [1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 40, 2];
+
+    /// <summary>The Wolf's record keys: its ailment 4 has a name, which follows the Affliction field.</summary>
+    private static readonly string[] WolfFields = [.. MonsterFields[..12], "AfflictionName", .. MonsterFields[12..]];
+
     /// <summary>The 37 names of the synthetic class literal: "Hub Hall", then "Room 2" to "Room 37".</summary>
     private static readonly string[] Names37 =
         ["Hub Hall", .. Enumerable.Range(2, 36).Select(static id => "Room " + id.ToString(CultureInfo.InvariantCulture))];
@@ -118,6 +138,18 @@ public sealed class TravelsRecordSourceTests : IDisposable
         Assert.Equal(100, ironAxe.Fields["Value"]);
         Assert.True((bool)ironAxe.Fields["Equippable"]!);
 
+        // The power byte is named by the item's type NUMBER (1: a weapon). Stormhold never reads columns D and E, so
+        // they keep their neutral names.
+        Assert.Equal(10, ironAxe.Fields["WeaponValue"]);
+        Assert.Equal(35, ironAxe.Fields["Value35"]);
+        Assert.DoesNotContain("Power", ironAxe.Fields.Keys, StringComparer.Ordinal);
+        Assert.DoesNotContain("BuyPrice", ironAxe.Fields.Keys, StringComparer.Ordinal);
+
+        // Type number 2 is a weapon too, whatever the fixture calls the type ("Shield").
+        var roundShield = Single(records, StormholdRecordSource.ItemRecordType, "ITEM_Round_Shield");
+        Assert.Equal(20, roundShield.Fields["WeaponValue"]);
+        Assert.DoesNotContain("ArmorValue", roundShield.Fields.Keys, StringComparer.Ordinal);
+
         var spell = Single(records, StormholdRecordSource.SpellRecordType, "SPELL_Fireball");
         Assert.Equal(0x4005_0000u, spell.FormId);
 
@@ -130,8 +162,15 @@ public sealed class TravelsRecordSourceTests : IDisposable
         Assert.Equal(1, rat.Fields["Family"]);
         Assert.Equal(14, rat.Fields["HitPoints"]);
 
-        // Columns 2..13 are undecoded, so they survive verbatim rather than as invented fields.
-        Assert.Equal("1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 40, 2", rat.Fields["Stats"]);
+        // One field per monstersin.dat column, in file order, and nothing else: no packed field, and no ailment name
+        // (the Rat's column 11 is 11, which names none).
+        Assert.Equal(MonsterFields, rat.Fields.Keys);
+        Assert.Equal(RatValues, MonsterFields.Select(field => (int)rat.Fields[field]!));
+
+        // The Wolf's ailment 4 has Stormhold's own name, right after the number it names.
+        var wolf = Single(records, StormholdRecordSource.MonsterRecordType, "MONSTER_Wolf");
+        Assert.Equal("Vampirism", wolf.Fields["AfflictionName"]);
+        Assert.Equal(WolfFields, wolf.Fields.Keys);
 
         var lootRow = Single(records, StormholdRecordSource.DropRecordType, "LOOTROW00");
         Assert.Equal(0x4007_0000u, lootRow.FormId);
@@ -187,6 +226,18 @@ public sealed class TravelsRecordSourceTests : IDisposable
 
         var barbarian = Single(records, DawnstarRecordSource.ClassRecordType, "CLASS_Barbarian");
         Assert.Equal(0x4401_0000u, barbarian.FormId);
+
+        // Dawnstar reads columns D and E as its buy and sell prices; the power byte is named by the type number.
+        var ironAxe = Single(records, DawnstarRecordSource.ItemRecordType, "ITEM_Iron_Axe");
+        Assert.Equal(10, ironAxe.Fields["WeaponValue"]);
+        Assert.Equal(100, ironAxe.Fields["BuyPrice"]);
+        Assert.Equal(35, ironAxe.Fields["SellPrice"]);
+        Assert.DoesNotContain("Value", ironAxe.Fields.Keys, StringComparer.Ordinal);
+        Assert.DoesNotContain("Value35", ironAxe.Fields.Keys, StringComparer.Ordinal);
+
+        // The Wolf's ailment 4 has Dawnstar's own name.
+        Assert.Equal("Troll Thirst", Single(records, DawnstarRecordSource.MonsterRecordType, "MONSTER_Wolf")
+            .Fields["AfflictionName"]);
 
         var help = Single(records, DawnstarRecordSource.HelpRecordType, "HELP01");
         Assert.Equal(0x4409_0001u, help.FormId);
@@ -442,6 +493,7 @@ public sealed class TravelsRecordSourceTests : IDisposable
                 bytes.Add(column switch
                 {
                     1 => (byte)(monster + 1),
+                    11 => (byte)(monster == 1 ? 4 : 11),
                     15 => 40,
                     16 => 2,
                     _ => (byte)column

@@ -7,47 +7,67 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 /// <summary>
 ///     Projecting Travels monster records into the classic actor list.
 ///     <para>
-///         The claim worth testing is that the projection does NOT name what the reader declined to
-///         name. The monster table has 17 columns and only four have established meanings; the rest
-///         are carried verbatim. A projection that quietly labelled them would launder a hypothesis
-///         into the UI, where it would outlive the note explaining it — and a list of plausibly
-///         named stats is indistinguishable from a correct one at a glance.
+///         The claim worth testing: the stats are every monstersin.dat column in FILE order under the record's field
+///         names, and exactly the four columns no code of either game reads (0, 1, 12 and 13) are marked. The names
+///         and that set are copied from TestOutput/mobile-20261111/TRV-ACTORS/spec/COLUMNS.md (its Q1 table), not
+///         taken from the code under test.
 ///     </para>
 /// </summary>
 public sealed class TravelsActorListBuilderTests
 {
     private const string Signature = "SMON";
 
-    /// <summary>The five columns the monster reader is willing to name, in display order.</summary>
-    private static readonly string[] NamedColumns = ["Id", "Family", "HitPoints", "DropChance", "LootRolls"];
+    /// <summary>monstersin.dat's 17 field names in column order.</summary>
+    private static readonly string[] ColumnFields =
+    [
+        "Id", "Family", "SkillAdvantageCap", "AttackChance", "AttackRank", "Damage", "DefenseChance", "DefenseRank",
+        "Armor", "MagicResistChance", "MagicRank", "Affliction", "Column12", "Column13", "HitPoints", "DropChance",
+        "LootRolls"
+    ];
 
-    /// <summary>The ordinal labels the three unnamed columns of the fixture receive.</summary>
-    private static readonly string[] OrdinalLabels = ["Stat 0", "Stat 1", "Stat 2"];
+    /// <summary>The fixture's stats as text: column c holds c (column 0 the id, 1); ailment 4 shows its name.</summary>
+    private static readonly string[] ColumnValues =
+        ["1", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "4 (Troll Thirst)", "12", "13", "14", "15", "16"];
 
-    /// <summary>Those columns' verbatim values.</summary>
-    private static readonly string[] OrdinalValues = ["7", "8", "9"];
+    /// <summary>The columns no code of either game reads.</summary>
+    private static readonly string[] NotReadFields = ["Id", "Family", "Column12", "Column13"];
 
     /// <summary>The two fixture monsters, in source order.</summary>
     private static readonly string[] FixtureNames = ["Skelos", "Gryphon"];
 
+    /// <summary>
+    ///     A monster record as the synthesizer writes it: one field per column, column c valued c (column 0 the id),
+    ///     except the ailment, 4, with its name beside it. The fields are added in REVERSE column order, so a projection
+    ///     that follows the record's own field order lists them backwards; <paramref name="packedStats" /> adds the
+    ///     packed field the records carried before.
+    /// </summary>
     private static GenericEsmRecord Monster(
-        uint id, string name, string? stats = "7, 8, 9", string signature = Signature)
+        uint id, string name, string? packedStats = null, string signature = Signature)
     {
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (packedStats is not null)
+        {
+            fields["Stats"] = packedStats;
+        }
+
+        fields["AfflictionName"] = "Troll Thirst";
+        for (var column = ColumnFields.Length - 1; column >= 0; column--)
+        {
+            fields[ColumnFields[column]] = column switch
+            {
+                0 => (int)id,
+                11 => 4,
+                _ => column
+            };
+        }
+
         return new GenericEsmRecord
         {
             FormId = 0x52000000 | id,
             RecordType = signature,
             EditorId = "MONSTER_" + name,
             FullName = name,
-            Fields = new Dictionary<string, object?>(StringComparer.Ordinal)
-            {
-                ["Id"] = (int)id,
-                ["Family"] = 2,
-                ["HitPoints"] = 40,
-                ["DropChance"] = 15,
-                ["LootRolls"] = 1,
-                ["Stats"] = stats
-            }
+            Fields = fields
         };
     }
 
@@ -65,34 +85,31 @@ public sealed class TravelsActorListBuilderTests
     }
 
     /// <summary>
-    ///     ⚠ The four established columns are named; the rest keep ordinal labels and are flagged
-    ///     unnamed. This is the assertion the whole projection exists to protect.
+    ///     Every column in file order under its field name, the ailment with its name beside its number. Near misses:
+    ///     the old order (the named columns first); the record's own field order (reversed in the fixture); the ailment
+    ///     without its name ("4").
     /// </summary>
     [Fact]
-    public void UnnamedStatColumnsKeepOrdinalLabelsAndAreFlagged()
+    public void StatsFollowTheFilesColumnOrder()
     {
         var actor = Assert.Single(
             TravelsActorListBuilder.Build([Monster(1, "Skelos")], Signature, "Stormhold").Actors);
 
-        var named = actor.Stats.Where(s => s.IsNamed).Select(s => s.Name).ToArray();
-        Assert.Equal(NamedColumns, named);
-
-        var unnamed = actor.Stats.Where(s => !s.IsNamed).ToArray();
-        Assert.Equal(OrdinalLabels, unnamed.Select(s => s.Name));
-        Assert.Equal(OrdinalValues, unnamed.Select(s => s.Value));
+        Assert.Equal(ColumnFields, actor.Stats.Select(s => s.Name));
+        Assert.Equal(ColumnValues, actor.Stats.Select(s => s.Value));
     }
 
-    /// <summary>Named columns come first, so a list view's columns do not shuffle between rows.</summary>
+    /// <summary>
+    ///     Exactly the four columns no code of either game reads are marked. Near misses: every column marked read;
+    ///     Family marked read; Id and Family marked read as the old named fields were.
+    /// </summary>
     [Fact]
-    public void NamedColumnsPrecedeUnnamedOnes()
+    public void ColumnsTheGameNeverReadsAreMarked()
     {
         var actor = Assert.Single(
             TravelsActorListBuilder.Build([Monster(1, "Skelos")], Signature, "Stormhold").Actors);
 
-        var firstUnnamed = actor.Stats.ToList().FindIndex(s => !s.IsNamed);
-        var lastNamed = actor.Stats.ToList().FindLastIndex(s => s.IsNamed);
-
-        Assert.True(lastNamed < firstUnnamed, "A named column appeared after an unnamed one.");
+        Assert.Equal(NotReadFields, actor.Stats.Where(s => !s.IsNamed).Select(s => s.Name));
     }
 
     [Fact]
@@ -101,7 +118,8 @@ public sealed class TravelsActorListBuilderTests
         var actor = Assert.Single(
             TravelsActorListBuilder.Build([Monster(3, "Rat")], Signature, "Stormhold").Actors);
 
-        Assert.Equal("40", actor.Stats.Single(s => s.Name == "HitPoints").Value);
+        Assert.Equal("14", actor.Stats.Single(s => s.Name == "HitPoints").Value);
+        Assert.Equal("3", actor.Stats.Single(s => s.Name == "Id").Value);
     }
 
     [Fact]
@@ -113,17 +131,38 @@ public sealed class TravelsActorListBuilderTests
         Assert.Equal("Kept", Assert.Single(list.Actors).Name);
     }
 
-    /// <summary>A monster with no unnamed columns still lists its named ones.</summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void AMonsterWithoutPackedStatsStillListsItsNamedColumns(string? stats)
+    /// <summary>
+    ///     The packed field the records carried before is no column: a record that still holds it lists the 17 columns
+    ///     and nothing else. The old projection added "Stat 0" to "Stat 2" for it.
+    /// </summary>
+    [Fact]
+    public void ThePackedStatsFieldIsNotListed()
     {
         var actor = Assert.Single(
-            TravelsActorListBuilder.Build([Monster(1, "Skelos", stats)], Signature, "Stormhold").Actors);
+            TravelsActorListBuilder.Build([Monster(1, "Skelos", "7, 8, 9")], Signature, "Stormhold").Actors);
 
-        Assert.Equal(5, actor.Stats.Count);
-        Assert.All(actor.Stats, s => Assert.True(s.IsNamed));
+        Assert.Equal(ColumnFields, actor.Stats.Select(s => s.Name));
+    }
+
+    /// <summary>An ailment of 0 has no name in the record: the stat shows the number alone, marked read.</summary>
+    [Fact]
+    public void AnAilmentWithoutANameShowsItsNumber()
+    {
+        var record = new GenericEsmRecord
+        {
+            FormId = 2,
+            RecordType = Signature,
+            EditorId = "MONSTER_Calm",
+            FullName = "Calm",
+            Fields = new Dictionary<string, object?>(StringComparer.Ordinal) { ["Affliction"] = 0 }
+        };
+
+        var actor = Assert.Single(TravelsActorListBuilder.Build([record], Signature, "Stormhold").Actors);
+
+        var stat = Assert.Single(actor.Stats);
+        Assert.Equal("Affliction", stat.Name);
+        Assert.Equal("0", stat.Value);
+        Assert.True(stat.IsNamed);
     }
 
     /// <summary>A record missing a named field omits that column rather than inventing a zero.</summary>

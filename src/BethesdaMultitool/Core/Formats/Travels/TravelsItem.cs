@@ -17,17 +17,21 @@ namespace BethesdaMultitool.Core.Formats.Travels;
 ///     are never rolled for (Scroll, Special, Magic Weapon).
 /// </param>
 /// <param name="Power">
-///     Column C, read UNSIGNED (retail spans −106..126 as a signed byte, so the signed reading is
-///     wrong). Meaning is type-dependent: weapon or armour value for the equippable types, four
-///     packed 2-bit appreciation levels for a Gift Item, the crystal effect id 1..13 for a Filled
-///     Crystal, pick strength for a Lock Pick, capacity for a Hollow Crystal, 0 otherwise.
+///     Column C, kept here as stored (0 to 255); both games read it as a SIGNED byte. Its meaning is by item type number:
+///     types 1 to 4 (weapons) the raw damage of the equipped weapon in every melee blow; types 5 to 10 (armor and shield)
+///     a value weighted into the armor rating (body 4, boots 2, gloves 2, helmet 1, shield 1, the sum divided by 10);
+///     type 11 (Gift Item) four 2-bit appreciation levels, one per receiving person, the first in the highest bits;
+///     Stormhold's type 15 (Hollow Crystal) an amount subtracted from a counter of the person who receives it, whose
+///     meaning is not known. No code of either game reads it for any other type.
 /// </param>
-/// <param name="Value">Column D: base value (retail 0..6,580).</param>
+/// <param name="Value">
+///     Column D: in Dawnstar the buy price, the gold a merchant takes for the item and shows beside its name; Stormhold
+///     never reads it (retail 0..6,580).
+/// </param>
 /// <param name="Value35">
-///     Column E: exactly <c>floor(Value * 7 / 20)</c> on all 109 Stormhold rows and 100 of
-///     Dawnstar's 101 (Troll War Axe 2209 -&gt; 683, not the 773 the ratio predicts). The 35 %
-///     relation is measured; that it means a sell price is a hypothesis — only a debug listing
-///     reads either column.
+///     Column E: in Dawnstar the sell price, the gold the player receives and the shop shows; Stormhold never reads it.
+///     Exactly <c>floor(Value * 7 / 20)</c> on all 109 Stormhold rows and 100 of Dawnstar's 101 (Troll War Axe
+///     2209 -&gt; 683, not the 773 the ratio predicts).
 /// </param>
 /// <param name="Slot">
 ///     Column F: equipment slot, a pure function of the type — weapon hand 0, body 1, boots 2,
