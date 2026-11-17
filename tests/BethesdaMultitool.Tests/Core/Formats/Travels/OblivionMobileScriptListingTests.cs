@@ -29,7 +29,7 @@ public sealed class OblivionMobileScriptListingTests
         "     27  MSG          text=lang 414 \"Champion\", seconds=3, color=1 (white), position=0 (bottom line, centered)",
         "     33  RET",
         "label 3 at 37, 11 bytes; action label of TRIGRECT at 13",
-        "     37  SAYAT        slot=1, icon=0 (none), text=\"Hi\"",
+        "     37  SAYAT        slot=1, icon=0 (none), text=\"Hi\"  ; speaker: none known: nothing on its walk or at level start fills slot 1 (the game would fault here, Inferred)",
         "     44  WAIT         ms=2000",
         "     47  RET"
     ];
@@ -148,6 +148,9 @@ public sealed class OblivionMobileScriptListingTests
     private static readonly string[] MixedTables = ["lang_0.dat", "lang.dat"];
 
     private static readonly string[] SingleTable = ["lang.dat"];
+
+    /// <summary>The STATE0, the two SPAWNs and the RET of <c>SpeakerNotes_OnlyOnSayAndSayAt</c>'s script.</summary>
+    private static readonly int[] NoteFreeOffsets = [7, 8, 17, 41];
 
     private static OblivionMobileListingContext Context(
         OblivionMobileInterpreter interpreter = OblivionMobileInterpreter.English20060714,
@@ -312,10 +315,92 @@ public sealed class OblivionMobileScriptListingTests
         var script = OneLabel([0x03, 0x00, 0x00, .. OblivionMobileScriptBytes.Spawn(0, 0, 1, 0, 0), 0x02]);
         var context = Context(startup: OblivionMobileScriptBytes.Startup());
 
-        Assert.Equal("      7  SAY          text=\"\"", At(script, context, 7));
+        Assert.Equal("      7  SAY          text=\"\"  ; speaker: none (SAY, and the text has no colon)", At(script, context, 7));
         Assert.Equal("     10  SPAWN        name=(none), slot=0 (player), template=1 (/oh_pc.cml), x=0, y=0",
             At(script, context, 10));
         Assert.DoesNotContain("(none)", At(script, context, 7), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A SAYAT line reached by two starts that see two occupants. Header 1 + 3 x 4 = 13, so label 1 at 16: SPAWN lang 10
+    ///     slot 1 at 16 (9 bytes), TRIGCELL (0,0) enter 2 at 25, TRIGCELL (0,1) enter 3 at 31, STATE0 37, RET 38; label 2 at
+    ///     42: SPAWN lang 11 slot 1 at 42, CALL 4 at 51, RET 53; label 3 at 57: CALL 4 at 57, RET 59; label 4 at 63 (reached
+    ///     by CALL only): SAYAT 1 icon 0 lang 1 at 63, RET 68. Start 2 places Jauffre on its own walk; start 3 sees label
+    ///     1's Martin, a slot start 2 also changes (and fills with Jauffre). Near misses: one note for both starts (the
+    ///     seed's Martin everywhere, or start 2's Jauffre applied to start 3); start 2's change of the slot left unsaid.
+    /// </summary>
+    [Fact]
+    public void SpeakerByStart_NamesEachStartsOccupant()
+    {
+        var script = OblivionMobileScript.Parse(OblivionMobileScriptBytes.Build(
+        [
+            OblivionMobileScriptBytes.Chunk(1,
+            [
+                .. OblivionMobileScriptBytes.Spawn(0xF00A, 1, 1, 0, 0), 0x10, 0x00, 0x00, 0x02, 0x00, 0x00,
+                0x10, 0x00, 0x01, 0x03, 0x00, 0x00, 0x0C, 0x02
+            ]),
+            OblivionMobileScriptBytes.Chunk(2, [.. OblivionMobileScriptBytes.Spawn(0xF00B, 1, 1, 0, 0), 0x17, 0x04, 0x02]),
+            OblivionMobileScriptBytes.Chunk(3, 0x17, 0x04, 0x02),
+            OblivionMobileScriptBytes.Chunk(4, 0x35, 0x01, 0x00, 0xF0, 0x01, 0x02)
+        ]), "starts.scr");
+
+        Assert.Equal(
+            "     63  SAYAT        slot=1, icon=0 (none), text=lang 1 \"First\"  ; speaker by start: start label 2: Jauffre "
+            + "(SPAWN at 42); start label 3: Martin (SPAWN at 16, as placed at level start; start label 2 also changes slot 1: "
+            + "depends on play; or Jauffre (placed by start label 2): depends on play)",
+            At(script, Context(text: DialogText), 63));
+    }
+
+    /// <summary>
+    ///     The note is on SAY and SAYAT lines only, with the exact prefix. One label at 7: STATE0 7, SPAWN lang 10 slot 1 at
+    ///     8, SPAWN word 0 slot 2 at 17, SAYAT 1 lang 2 at 26, SAYAT 2 lang 2 at 31, SAYAT 2 lang 1 at 36, RET 41 (lang 2 is
+    ///     "Guard: Halt!"): the named slot keeps its name, the unnamed one takes the colon rule or none. Then a SAYAT of
+    ///     slot 0 (35 00 04 F1 9E at 7) in a context with no player name. Near misses: a note on a SPAWN line; the colon
+    ///     rule on the named slot; a stale "Champion" when no new-game SPAWN names the player.
+    /// </summary>
+    [Fact]
+    public void SpeakerNotes_OnlyOnSayAndSayAt()
+    {
+        var script = OneLabel(
+        [
+            0x0C, .. OblivionMobileScriptBytes.Spawn(0xF00A, 1, 1, 0, 0), .. OblivionMobileScriptBytes.Spawn(0, 2, 1, 0, 0),
+            0x35, 0x01, 0x00, 0xF0, 0x02, 0x35, 0x02, 0x00, 0xF0, 0x02, 0x35, 0x02, 0x00, 0xF0, 0x01, 0x02
+        ]);
+        var context = Context(text: DialogText);
+
+        Assert.Equal("     26  SAYAT        slot=1, icon=0 (none), text=lang 2 \"Guard: Halt!\"  ; speaker: Martin (SPAWN at 8)",
+            At(script, context, 26));
+        Assert.EndsWith("  ; speaker: Guard (slot 2 holds an unnamed actor; the text before its first colon)",
+            At(script, context, 31), StringComparison.Ordinal);
+        Assert.EndsWith("  ; speaker: none (slot 2 holds an unnamed actor; the text has no colon)", At(script, context, 36),
+            StringComparison.Ordinal);
+        foreach (var offset in NoteFreeOffsets)
+        {
+            Assert.DoesNotContain("  ; speaker", At(script, context, offset), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(3, OblivionMobileScriptListing.Lines(script, context)
+            .Count(static line => line.Text.Contains("  ; speaker: ", StringComparison.Ordinal)));
+
+        var player = OneLabel(0x35, 0x00, 0x04, 0xF1, 0x9E, 0x02);
+        Assert.Equal(
+            "      7  SAYAT        slot=0 (player), icon=4 (backdrop 202 only), text=lang 414 \"Champion\"  ; speaker: the "
+            + "player (no new-game SPAWN names it in this install)",
+            At(player, Context(), 7));
+    }
+
+    /// <summary>The speaker tests' text table: 1 "First", 2 "Guard: Halt!", 10 "Martin", 11 "Jauffre", 414 "Champion".</summary>
+    private static string? DialogText(int id)
+    {
+        return id switch
+        {
+            1 => "First",
+            2 => "Guard: Halt!",
+            10 => "Martin",
+            11 => "Jauffre",
+            414 => "Champion",
+            _ => null
+        };
     }
 
     /// <summary>

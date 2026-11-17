@@ -23,6 +23,17 @@ public sealed class OblivionMobileScriptListingRetailTests
 {
     private const string English = "2006-7-14";
 
+    /// <summary>The prefix of a speaker note with one core.</summary>
+    private const string SpeakerNote = "  ; speaker: ";
+
+    /// <summary>The prefix of a speaker note with one entry per start.</summary>
+    private const string SpeakerByStartNote = "  ; speaker by start: ";
+
+    /// <summary>The 2007-9-10 name in place of Akatosh, from its code points U+963F U+5361 U+6258 U+4EC0 U+795E.</summary>
+    private static readonly char[] AkatoshChars = [(char)0x963F, (char)0x5361, (char)0x6258, (char)0x4EC0, (char)0x795E];
+
+    private static readonly string Akatosh0910 = new(AkatoshChars);
+
     /// <summary>
     ///     English startup.scr label 1 after its label line, as the byte offset past the label's start and the rest of the
     ///     line (DESIGN.md worked example 1, from the mnemonics and operand values of OBL-OPNAMES/design/measure/
@@ -302,6 +313,128 @@ public sealed class OblivionMobileScriptListingRetailTests
         var lines = ListingOf(records, "l02_2.scr");
         Assert.Contains(lines, static line => line.Contains(
             "TRIGRECT     cells=(10,10)..(10,12), enter=label 6, leave=label 7, action=label 12", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     L1, each build: the SAY and SAYAT instruction lines of all listings, 201, 201 and 210, which is every SAY and
+    ///     SAYAT outside dead bytes (Measured: TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt, M1 lines
+    ///     133, 210 and 287), each carry exactly one speaker note, and no other instruction line carries one. Near misses:
+    ///     a note on a SPAWN line; a SAY without its note; two notes on one line.
+    /// </summary>
+    [Theory]
+    [InlineData(English, 201)]
+    [InlineData("2007-9-20", 201)]
+    [InlineData("2007-9-10", 210)]
+    public void EverySayAndSayAt_CarriesOneSpeakerNote(string build, int expected)
+    {
+        var (records, _) = Load(build);
+        var instructions = ListingLines(records).Where(IsInstruction).ToList();
+        var dialog = instructions.Where(static line => MnemonicOf(line) is "SAY" or "SAYAT").ToList();
+
+        Assert.Equal(expected, dialog.Count);
+        Assert.All(dialog, static line => Assert.Equal(1, NoteCount(line)));
+        Assert.DoesNotContain(instructions,
+            static line => MnemonicOf(line) is not ("SAY" or "SAYAT") && NoteCount(line) > 0);
+    }
+
+    /// <summary>
+    ///     L2, English: three worked lines (l07_7_cr 471 from the level start's own SPAWN at
+    ///     439; l05_5 1252 from the level start's SPAWN at 1009, seen by start 8; l02_2 896, slot 1 empty at level start and
+    ///     filled by start label 10 only: Measured, measure-out-3.txt M17 line 695), the colon rule of l01_1's SAY at 1050
+    ///     and the player of its SAYAT at 1991 (lang 414 "Champion", M11 line 591). The before-texts are those of
+    ///     TestOutput/mobile-20261111/OM-LISTING/look/export-en-001 (l07_7_cr.txt:59, l05_5.txt:201, l02_2.txt:142). Near
+    ///     misses: Mankar Camoran without "as placed at level start"; l02_2's line as an empty slot; the colon rule on a
+    ///     slot-0 line.
+    /// </summary>
+    [Fact]
+    public void English_WorkedLines_NameTheirSpeakers()
+    {
+        var (records, _) = Load(English);
+
+        Assert.Contains(
+            "    471  SAYAT        slot=1, icon=2 (sprite 204 over backdrop 202 of the actor's atlas), text=lang 235 "
+            + "\"Oh, you're back! Did you find anything?\"  ; speaker: Martin (SPAWN at 439)",
+            ListingOf(records, "l07_7_cr.scr"));
+        Assert.Contains(
+            "   1252  SAYAT        slot=16, icon=0 (none), text=lang 217 \"The Dragon Throne is empty, and we hold the Amulet "
+            + "of Kings!  Praise be to your brothers and sisters who preceded you to Paradise in service to Lord Dagon!\"  ; "
+            + "speaker: Mankar Camoran (SPAWN at 1009, as placed at level start)",
+            ListingOf(records, "l05_5.scr"));
+        Assert.Contains(
+            "    896  SAYAT        slot=1, icon=1 (sprite 203 over backdrop 202 of the actor's atlas), text=lang 77 "
+            + "\"Quick! You must help me close this gate!\"  ; speaker: Martin (placed by start label 10; depends on play)",
+            ListingOf(records, "l02_2.scr"));
+
+        var l01 = ListingOf(records, "l01_1.scr");
+        Assert.Contains(l01, static line => line.StartsWith("   1050  SAY ", StringComparison.Ordinal)
+                                            && line.EndsWith(SpeakerNote + "Champion (the text before its first colon)",
+                                                StringComparison.Ordinal));
+        Assert.Contains(l01, static line => line.StartsWith("   1991  SAYAT ", StringComparison.Ordinal)
+                                            && line.EndsWith(SpeakerNote + "Champion (the player)", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     L3, 2007-9-10: end_16's SAYAT at 809 speaks for slot 2, which the level start's SPAWN at 609 fills with "Akatosh"
+    ///     (Measured, measure-out-3.txt M10 line 580); the note names the stored name and the five characters the build
+    ///     draws in its place. Near misses: the swap missing in 2007-9-10; the stored name replaced in the note.
+    /// </summary>
+    [Fact]
+    public void China0910_AkatoshLine_NamesTheReplacingName()
+    {
+        var (records, _) = Load("2007-9-10");
+
+        var line = Assert.Single(ListingOf(records, "end_16.scr"),
+            static candidate => candidate.StartsWith("    809  SAYAT ", StringComparison.Ordinal));
+        Assert.Contains(SpeakerNote + "Akatosh (SPAWN at 609, as placed at level start", line, StringComparison.Ordinal);
+        Assert.EndsWith("; 2007-9-10 shows " + Akatosh0910 + " in its place, Inferred)", line, StringComparison.Ordinal);
+
+        // Read in the 2007-9-10 listing export, TestOutput/mobile-20261111/OM-LISTING/look/export-cn0910-001/end_16.txt
+        // (lines 12, 18-20, 40, 43, 127): PLEASEWAIT at 115, UNLOCKSTATE at 160, the counting STATE0 at 161, then CALL
+        // 3, 4 and 6 to the SPAWN "Akatosh" at 609, so the level start changes slot 2 after its STATE0.
+        Assert.Contains("; the level start changes slot 2 after STATE0 at 161: depends on play", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     L4, each build: notes of a slot nothing fills 0 (measure-out-3.txt M17 lines 693, 713, 733: every empty-at-level
+    ///     start line has a filling start; M3 lines 376, 396, 416); notes by start 0 (M4 lines 436, 455, 474 and M16 lines
+    ///     690 to 692: no line is reached by two (start, reach) pairs); lines no start reaches 2 (M2 lines 367, 370, 373:
+    ///     l06_6_ba's two SAYAT); lines placed by another start 18 (M17 lines 693, 713, 733). Near misses: the Empty speaker
+    ///     for a slot another start fills (18 "none known"); unreached lines given a speaker.
+    /// </summary>
+    [Theory]
+    [InlineData(English)]
+    [InlineData("2007-9-20")]
+    [InlineData("2007-9-10")]
+    public void SpeakerNoteCensus(string build)
+    {
+        var (records, _) = Load(build);
+        var lines = ListingLines(records).Where(IsInstruction).ToList();
+
+        Assert.Equal(0, lines.Count(static line => line.Contains(SpeakerNote + "none known: ", StringComparison.Ordinal)));
+        Assert.Equal(0, lines.Count(static line => line.Contains(SpeakerByStartNote, StringComparison.Ordinal)));
+        Assert.Equal(2, lines.Count(static line =>
+            line.Contains("no start of this script reaches this line", StringComparison.Ordinal)));
+        Assert.Equal(18, lines.Count(static line => line.Contains(SpeakerNote, StringComparison.Ordinal)
+                                                    && line.Contains("(placed by start label ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>How many speaker notes a line carries, of either prefix.</summary>
+    private static int NoteCount(string line)
+    {
+        return Occurrences(line, SpeakerNote) + Occurrences(line, SpeakerByStartNote);
+    }
+
+    /// <summary>How many times <paramref name="part" /> occurs; bound: each pass moves past one match.</summary>
+    private static int Occurrences(string text, string part)
+    {
+        var count = 0;
+        for (var at = text.IndexOf(part, StringComparison.Ordinal); at >= 0;
+             at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
     }
 
     private static (RecordCollection Records, List<OblivionMobileScript> Scripts) Load(string build)

@@ -32,7 +32,14 @@ internal sealed record OblivionMobileListingContext(
     string TextTables,
     IReadOnlyList<OblivionMobileActorTemplate> Templates,
     OblivionMobileScript? Startup,
-    Func<int, string?> StartupText);
+    Func<int, string?> StartupText)
+{
+    /// <summary>
+    ///     The player's name by the new-game rule (docs/formats/reference/travels-mobile.md, "Oblivion mobile:
+    ///     conversations"); null when no new-game SPAWN names it in this install.
+    /// </summary>
+    public string? PlayerName { get; init; }
+}
 
 /// <summary>What one listing line is about.</summary>
 internal enum OblivionMobileListingLineKind
@@ -68,7 +75,9 @@ internal sealed record OblivionMobileListingLine(OblivionMobileListingLineKind K
 ///         Bounds: one line per header line (five, six for a script above <see cref="MaximumScriptBytes" />, which is not
 ///         listed), block, label and instruction, and at most two more after the blocks (the script's pickup list, its
 ///         unread bytes); a resolved text is cut at <see cref="MaximumTextChars" /> source
-///         characters; every printed string is escaped onto one line (<see cref="Escape" />).
+///         characters; every printed string is escaped onto one line (<see cref="Escape" />). A SAY or SAYAT line
+///         before its label's first RET ends with its speaker note (<see cref="OblivionMobileConversations" />;
+///         docs/formats/reference/travels-mobile.md, "Oblivion mobile: conversations").
 ///     </para>
 /// </summary>
 internal static class OblivionMobileScriptListing
@@ -137,7 +146,7 @@ internal static class OblivionMobileScriptListing
         (5, OblivionMobileBlockKind.Potion, "potion")
     ];
 
-    /// <summary>The listing's lines.</summary>
+    /// <summary>The listing's lines, each SAY and SAYAT with its speaker note.</summary>
     /// <param name="script">The parsed script.</param>
     /// <param name="context">What the listing resolves through.</param>
     /// <returns>The lines, in order.</returns>
@@ -146,6 +155,20 @@ internal static class OblivionMobileScriptListing
     {
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(context);
+        return Lines(script, context, OblivionMobileConversations.Read(script, context));
+    }
+
+    /// <summary>The listing's lines, with the speaker notes of the script's conversations already read.</summary>
+    /// <param name="script">The parsed script.</param>
+    /// <param name="context">What the listing resolves through.</param>
+    /// <param name="conversations">What <see cref="OblivionMobileConversations.Read" /> gives for this script and context.</param>
+    /// <returns>The lines, in order.</returns>
+    public static IReadOnlyList<OblivionMobileListingLine> Lines(OblivionMobileScript script,
+        OblivionMobileListingContext context, OblivionMobileScriptConversations conversations)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(conversations);
 
         var lines = new List<OblivionMobileListingLine>();
         AddHeader(lines, script, context);
@@ -188,7 +211,8 @@ internal static class OblivionMobileScriptListing
             foreach (var instruction in chunk.Instructions)
             {
                 lines.Add(new OblivionMobileListingLine(OblivionMobileListingLineKind.Instruction, instruction.Offset,
-                    chunk.Label, InstructionText(script, instruction, instruction.Offset >= deadFrom, labels, context)));
+                    chunk.Label, InstructionText(script, instruction, instruction.Offset >= deadFrom, labels, context,
+                        conversations.SpeakerNotes.GetValueOrDefault(instruction.Offset))));
             }
         }
 
@@ -202,6 +226,17 @@ internal static class OblivionMobileScriptListing
     public static string Format(OblivionMobileScript script, OblivionMobileListingContext context)
     {
         return string.Join("\n", Lines(script, context).Select(static line => line.Text)) + "\n";
+    }
+
+    /// <summary>The lines' text joined by "\n", with a final "\n", from conversations already read.</summary>
+    /// <param name="script">The parsed script.</param>
+    /// <param name="context">What the listing resolves through.</param>
+    /// <param name="conversations">What <see cref="OblivionMobileConversations.Read" /> gives for this script and context.</param>
+    /// <returns>The listing.</returns>
+    public static string Format(OblivionMobileScript script, OblivionMobileListingContext context,
+        OblivionMobileScriptConversations conversations)
+    {
+        return string.Join("\n", Lines(script, context, conversations).Select(static line => line.Text)) + "\n";
     }
 
     /// <summary>
@@ -269,6 +304,30 @@ internal static class OblivionMobileScriptListing
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>MSG's color operand in the listing's words: 0 to 5 black, white, red, blue, yellow, green; any other value black.</summary>
+    /// <param name="value">The color operand.</param>
+    /// <returns>The word.</returns>
+    public static string MessageColorWord(int value)
+    {
+        return value >= 0 && value < Colors.Length ? Colors[value] : "black";
+    }
+
+    /// <summary>MSG's position operand in the listing's words; any value past the four is the left edge.</summary>
+    /// <param name="value">The position operand.</param>
+    /// <returns>The words.</returns>
+    public static string MessagePositionWord(int value)
+    {
+        return value >= 0 && value < Positions.Length ? Positions[value] : "bottom line, left edge";
+    }
+
+    /// <summary>BINDKEY's key 0 to 4 as the MIDP game action the listing names; any other key as its number.</summary>
+    /// <param name="key">The key byte.</param>
+    /// <returns>The words.</returns>
+    public static string ActionKeyWord(int key)
+    {
+        return key is >= 0 and <= LastKeyWithLabel ? ActionKeys[key] : key.ToString(Invariant);
     }
 
     private static void AddHeader(List<OblivionMobileListingLine> lines, OblivionMobileScript script,
@@ -428,7 +487,7 @@ internal static class OblivionMobileScriptListing
     }
 
     private static string InstructionText(OblivionMobileScript script, OblivionMobileScriptInstruction instruction,
-        bool unreachable, HashSet<byte> labels, OblivionMobileListingContext context)
+        bool unreachable, HashSet<byte> labels, OblivionMobileListingContext context, string? speakerNote)
     {
         var meanings = OblivionMobileScriptOperandMeanings.Of(instruction.Opcode);
         var parts = new List<string>();
@@ -452,6 +511,11 @@ internal static class OblivionMobileScriptListing
         if (OblivionMobileScriptOperandMeanings.BuildNote(instruction, context.Interpreter) is { } buildNote)
         {
             notes.Add(buildNote);
+        }
+
+        if (speakerNote is not null)
+        {
+            notes.Add(speakerNote);
         }
 
         if (unreachable)
@@ -568,7 +632,9 @@ internal static class OblivionMobileScriptListing
     }
 
     /// <summary>A resolved text: quoted and escaped, cut after <see cref="MaximumTextChars" /> source characters.</summary>
-    private static string QuoteResolved(string text)
+    /// <param name="text">The text.</param>
+    /// <returns>The quoted text, with the cut marker when it was cut.</returns>
+    public static string QuoteResolved(string text)
     {
         if (text.Length <= MaximumTextChars)
         {
