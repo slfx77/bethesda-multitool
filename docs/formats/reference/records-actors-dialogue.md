@@ -261,7 +261,9 @@ named "Record Details" (its visible label), ClassName PropertyRowExpander, the E
 are still built with the conversation and only shown or hidden. A left click on the glyph, the gap or the label toggles
 it, on release. One tab stop per panel: a topic shows at most 25 responses, so at most 25 response panels. A detail row
 with a link and no value (a Morrowind response's Keywords and found Added Topics) draws its label as the link (OURS,
-LinkedSubItemValueRule.LabelIsLink).
+LinkedSubItemValueRule.LabelIsLink). Since `ffd8b963b` the conversation pane has no Record Details toggle
+and no cap of 25 responses: a selected row's one Details expander holds its records ("The Dialogue tab: steps and the
+conversation pane").
 
 A record-panel list item whose name is a link draws its value beside the link since `f0f2efef0`, in the value
 column as an unlinked item's value: a Morrowind inventory count, a body part id, a DIAL response's text, a faction rank,
@@ -417,6 +419,85 @@ line (TestOutput/evidence-20261116/19-evening-cli/out-b20, proj-*): `show` of a 
 "Rotation X:  0.00" to "Bouncy Mult: 1.00", of a Fallout 3 one none of them, and `esm semdiff` with the Fallout 3 side
 first lists BouncyMult and RotationX/Y/Z with - against New Vegas's 1, 0, 0 and 0. Nobody has looked at it in the app.
 
+## The Dialogue tab: steps and the conversation pane
+
+**A step in the Dialogue tab** (`ffd8b963b`): every place the tab shows is a `DialogueStep`
+(Core/EsmView/Dialogue/DialogueStep.cs): the topic, the prompt its entry point computed, the INFO it came from, the
+selected response, the filters and the entry (picker, record link, reply, topic button). The navigation history holds
+the step, so Back and Forward restore the player's line and the selection. The player's line follows
+`DialogueStepRules.Draw`: Skyrim keeps its authored-wording rule; Morrowind draws a line for a Regular Topic and for
+every Choice step, whatever its parent's type (DIAL type, not the folded TopicType); Oblivion, Fallout 3 and New Vegas
+draw none for DATA kinds 2, 4, 5, 6, 7 and a GREETING, and keep the line for kind 0 and for kinds 1 and 3 (not read:
+kind 1 holds INFOGENERAL and GOODBYE), except that a step entered through a reply from a player-side topic (kind 0 or a
+greeting) is the player's line whatever the target's kind (replies into Combat, Detection and Radio topics come only
+from topics of the same kind in the masters); which kinds the player picks is measured from the masters' topic names and
+reply links, not read from a program; Fallout 4, Fallout 76 and Starfield keep the line (kind not read). A step whose
+topic no longer resolves says "This step is no longer in the loaded file." and never draws the old topic. A record link
+into the tab pushes one history entry (the link's origin). Selecting a response keeps the step's line. On a real
+Morrowind plugin the step's Morrowind arm (a greeting has no player's line) is not reached yet: a TES3 load carries no
+game (DialogueGame is the records' Game, Unknown), so a Morrowind greeting still shows its topic's name as the player's
+line ("Player: Greeting 5"); the MW-GAME-IDENTITY design corrects that at the loader (not committed).
+
+**The conversation pane** (`ffd8b963b`): the Dialogue tab is picker | conversation | speech. The
+conversation draws a topic's responses as rows of a virtualized list with no cap (ResponseRowPlan, planned in the
+background; every row of Hello's 3,260 and New Vegas GREETING's 5,300 is reachable). A collapsed row shows its number,
+speaker, at most three lines of what is said, and ONE short condition line (ConditionShortForm, OUR mechanical rule,
+said once in the count's Info tooltip: the condition the fewest shown rows hold, ties to the first stored; an OR group
+by its first member and "or n others"; a Morrowind journal line without its entry; then "and n more"; no line when no
+condition is named in words). Selecting a row opens it, lightly: its text whole, one Play button where the tab plays
+voice, its replies and topics, and one collapsed Details expander with everything else (emotion and flag words, the full
+When list with its states and the legend, follow-ups, the stored rows; no More flyouts). The count reads "N responses";
+the order is named in its Info tooltip where it is ours (merged, the dump's, the file's chain), never for one plugin. A
+mark or a When line every row shares is said once in the header ("Every response: ..."). The speech column (Fallout 3,
+New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,236) holds the speaker head and lip
+sync player. Morrowind rows say when they are said from what the INFO stores (Tes3ResponseWhen): the filters as xEdit's
+labeled pairs, journal conditions with the entry's text, Dead and Item counts, `Choice n: "..."` (every text stored for
+the number: OUR reading of R2), xEdit's function names; the operator characters follow the measured table (R1 not read)
+and every such line's tooltip says so; Not ID to Not Local stay in script terms. The CLI (`dialogue topic`) passes no
+Morrowind context and prints what it printed. A Skyrim INFO's DNAM is read as its Shared INFO
+(DialogueRecord.SharedInfoFormId); its row says its lines are stored in another response. Rows hold no selectable text:
+a row menu copies the line (exactly as stored) or the response (with the full When lines), and Ctrl+C copies the
+selected line. The picker's search says under its box how many topic rows match ("N topics match "rumor""), counting a
+topic once under each quest, or each speaker when browsing by NPC, as the tree shows it; when none matches it says so
+where the rows would be ("No topics match "zzz". Check the spelling or try fewer letters."), and an empty box shows
+neither. F1 lists a "Record and dialogue trees" group: Ctrl+C copies the selected row's name, letters go to the next row
+whose name starts with them, Shift+F10 opens the row's menu.
+
+Since the fix pass after look 27, selecting a row refills two rows, the one closed and the one opened
+(DialogueSelectionPlan.RowsToRefill), and the footer under the list is redrawn only when its state changes (the pick
+row, the end); what does not depend on the selection (the chain's replies, the parent topic's replies, the loop-back
+topic list with its buttons) is read once per step. Before it every selection rebuilt the footer, for a Morrowind
+greeting row the whole loop-back topic list, and on Morrowind's Greeting 5 (1,409 responses) opening a row took 17 ms at
+steps 4 and 5 and 6,701 ms at step 40 (look 27, chain v5, on trial build 31t's program;
+TestOutput/evidence-20261116/looks/out/27-conversation-morrowind-v5). The app's log says "[Dialogue] Footer <end> (pick
+row <bool>) drawn in <ms> ms" each time the footer is drawn. The picker is 340 px wide (280 at least), the conversation
+at least 520 px. Details says each stored fact once: "This response" shows its lead rows only when its stored rows do
+not say them, "This step" only the rows the response's do not hold, and no Offset row when the load carries no offset.
+
+⛔ The GUI passes Morrowind's dialogue to DialogueResponseWhen.CreateContext; the CLI must not, or `dialogue topic`
+output changes. ⛔ The short line's rule counts EQUAL lines (ResponseListLayout.LineKey), never ranks by meaning. ⛔ A
+Morrowind topic's kind is its DIAL type (`Tes3DialogType`): TopicType folds Greeting, Voice and Journal onto 0.
+
+Not looked at by a person, and not with the display on. On build 35's program, the committed one, our scripted UI
+Automation looks read it with the display off, readings only, no picture as evidence
+(TestOutput/evidence-20261116/looks/out/27-conversation-{morrowind,newvegas,oblivion,widths,keyboard}-v9): Morrowind's
+Greeting 5, "1409 responses", 40 steps down opened in 11 to 17 ms from the eleventh step on but once 37 ms (step 19),
+the footer drawn four times, and the app closed in 1.4 s; New Vegas's GREETING with the header line "Every response:
+Hard Luck Blues is running" and row 6 opened with its replies and its Details (the When lines and the legend);
+Oblivion's Heirloom, "3 responses", no speech column, its first row's Details holding "Anger 100"; the speech column
+beside the conversation in windows of 1,920 and 1,366 px and none at 1,150; the keyboard: the "Play this response"
+button, the list's three F1 rows, Details Collapsed, then Expanded.
+
+Open: on a 400-step run down Morrowind's Greeting 5 on trial build 34t's program (the same package but one line:
+DialogueSelectionPlan.Footer's conditional became a switch expression; display off; 27-conversation-morrowind-long-v8b)
+the time UI Automation measured to open a row rose from 18 ms at step 50 to 70 ms at step 300, with spikes of 202 to 717
+ms from step 350 on, while the app's own log shows the footer drawn 102 times (the first 585 ms, the others at most 157
+ms), and the program had not exited 30 s after its window closed. A second run (-v8c), whose script releases its
+references every 50 steps, read the same: 15 ms at step 50, 65 ms at step 300, at most 814 ms, 102 footer draws (the
+first 553 ms, the others at most 159 ms), and the program exited 28.8 s after its window closed, the UI dispatcher's
+shutdown taking all of it. After the 40-step run on build 35's program the app closed in 1.4 s. A follow-up package
+measures from inside the app.
+
 ## When a response is said (Oblivion, Fallout 3, New Vegas)
 
 Each response card of the Dialogue tab shows WHEN it is said (`f4d95153f`): its conditions as plain lines,
@@ -468,7 +549,9 @@ two lines play decides) and each of the three responses
 "Not said at a new game. Not true at a new game: Newheim's Flagon is running." (the reason line
 Dialogue_NewGame_ReasonFalse, "Not true at a new game: {0}.";
 TestOutput/evidence-20261116/19-evening-cli/out-b20/dlg-oblivion.out.txt; the retail test asserts the three marks and
-reasons).
+reasons). Since `ffd8b963b` the Dialogue tab says a block every shown response shares in the header's one
+short line "Every response: ..." and lists it whole in a selected row's Details, with the row's own lines;
+`dialogue topic` prints as before.
 
 No order among responses is claimed. The responses stand in stored order: since `f4d95153f` a stable sort
 on InfoIndex alone (DialogueInfoOrder), equal keys in the parse order; before it, Fallout 3 and New Vegas topics with
