@@ -134,6 +134,27 @@ file and exact-root checks take no token. Measured by the integrator on the Stea
 START from `list -t AINF -f START -l 1` and `show START` AINF 0x01C6D725, the output identical but for the heading;
 exit 0, empty stderr.
 
+Since `28c207c3d` `diff` resolves each of its two sides on its own through the same
+CliHelpers.ResolveAnalysisInput (DiffCommand.RunDiffAsync), so a side may be a plugin, a dump, a game's program, an
+install folder or a disc image, and a folder may face a file; each heading names its side by CliHelpers.InputLabel, and
+two equal labels (two builds' GR.ARC) each gain the name of the nearest folder above them where the two paths differ. A
+side the resolver refuses prints its sentence ("File not found", "Unsupported analysis directory") and `diff` exits 1
+before anything is analyzed; a malformed `--formid` is parsed after both sides and prints "Error: <message>" with exit
+1. Before, `diff` refused every folder with "File not found". What is compared is unchanged (records by FormID;
+EditorID, FULL name and type). Some classic record sources number a type by its POSITION (an archive listing or a file
+order), not by an identity the game keeps: Daggerfall's DVID, DMUS, DBLK and DMSH, Battlespire's BLVL, BMSH and BTXT,
+and Brotherhood of Steel's BOSD (each source's PositionNumberedTypes, read by game through ClassicPositionalIds). Across
+two builds those pair by position: one entry added moves every later id, and the later records read Changed. `diff` then
+prints one line before the summary,
+"<types> records are numbered by their position in the archive: across builds they pair by position, not by identity."
+(Cli_DiffCommand_PositionalIds, the union of both sides' types), unless both sides are the same loaded source (the same
+FilePath); the exit code is unchanged and the records are not re-paired. Every other classic type (Arena, Redguard,
+Fallout 1 and 2, Tactics, the Travels titles, Shadowkey, Oblivion mobile, Oblivion PSP) is keyed by a number, name or
+key the game keeps. Measured before this change by the Mobile session on the two GR.ARC files of the Oblivion PSP
+prototypes 2007-2-1 and 2007-4-27 with `-t OPST` (`290982c06`'s message): 1,250 identical, 10 only in the first, 408
+only in the second, 236 changed. Tests: DiffCommandFolderTests (default suite) and DiffCommandOblivionPspRetailTests
+(RUN_BUCKET_B). No run of the folder pair is recorded here.
+
 Since `7abd1b072` `stats`, `list` and `show` also take a game's program (FalloutNV.exe, default.xex,
 Morrowind.xbe, EBOOT.BIN, FALL.EXE, A.EXE ...) or its install folder. The program is recognized by its first bytes (MZ,
 XBEH, XEX2, SCE\0, \x7FELF, the Symbian UID 79 00 00 10), never by its name; the game is then confirmed by its master
