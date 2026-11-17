@@ -140,15 +140,36 @@ first ("Fallout: New Vegas (PC), install at <folder>") and exit 0, and FALL.EXE 
 holding one game's master and its DLCs loads that master (the refusal of a folder with plugins above no longer applies
 to it); plugins without a master, and two games' masters, stay an error. Explore uses the same resolver: a game's
 program opens as its game (the data folder with the game's master selected, or the classic install); a program its data
-does not confirm opens nothing new, its archive open failing as before ("Invalid BSA magic ..."), and Explore does not
-show the resolution's sentence. A disc image of a plugin game opens as an archive (its readers need an installed
-folder); a classic game's image its readers refuse is an archive with no record source; an Explore opening mounts a disc
-image four times, one more than before (read from the code; the time on a large image is not measured). Nobody has
-looked at it in the app.
+does not confirm opens nothing (since `005a27486` the source that was open stays and Explore shows the
+resolution's sentence, below; before, its archive open failed with "Invalid BSA magic ..."). A disc image of a plugin
+game opens as an archive (its readers need an installed folder); a classic game's image its readers refuse is an archive
+with no record source; an Explore opening mounts a disc image four times, one more than before (read from the code; the
+time on a large image is not measured). Nobody has looked at it in the app.
 
 Since `6f5e16dca` a .ima floppy image is such a disc image: Disk 1 of the Arena v1.04 floppies resolves as Arena
 on the PC, whose records are read from an installed folder, and opens as the installer's archive
 (archives-and-disc-images.md); `stats` on an image is unchanged (exit 1). Nobody has looked at it in the app.
+
+Explore opens through the same planner as the command line (`005a27486`): Open file, Open folder, a file or
+folder dropped on Explore, `--file` and `--asset-source`, Open archive, a double-click on a container in the asset tree,
+Back and Reload all go through ExploreSourcePlanner.Create. What the opening found shows above the source path, in the
+record summary line: the found line ("{0} ({1}), install at {2}", for example
+"Fallout: New Vegas (PC), install at <folder>") where the planner placed a game, else the primary's file name as before.
+An opening that places no game shows the resolution's one sentence in the status bar instead, for example
+"No game data was found beside {0}.",
+"This disc image holds {0}, whose records are read from an installed folder; its files are shown in Assets.",
+"This folder holds {0}. Open one game's folder to load its records." or
+"No game was found here; its files are shown in Assets."; a placed source shows no status. A program whose game the data
+does not confirm opens nothing: the source that was open stays, and the sentence says what was looked for. A drop takes
+the first item only and is refused while an opening or a record load runs, as the Open button is; an item with no path
+on disk (a file inside a zip folder, a library item) says "Only a file or folder on disk can be opened by dropping it."
+Windows refuses a drop from Explorer into a window that runs elevated (Windows' rule, not tried here). Containers in a
+folder's tree and Back: archives-and-disc-images.md. Built and tested in the Bethesda session's commit build
+23 with the package: 0 errors and no diagnostic on a touched line, the opt-in AssetBrowse namespace with 0
+failed, and the default suite with three failures in timing tests outside this package that pass when run alone; the
+trial build's suite had none (build-23.log, touched-23.txt,
+tests-23-summary.txt). Nobody has looked at it in the app window; a person has done neither a double-click
+on a container nor a drop (UI Automation cannot do either).
 
 ## Notes that followed `dmp to-esm` in the command list
 
