@@ -324,6 +324,14 @@ for the NPC's own sex is non-empty for 143, 149 and 142. 49, 56 and 32 of them c
 read in the engine), while BMT draws their own CNTO when it is non-empty (NpcInventoryResolver), so BMT shows these
 armors, and their swap, on them, a difference from the game that predates `cb7c95e9c`.
 
+The Actors view binds its inventory inspector when the semantic parse completes after the browser was published from the
+structural index (`d20295072`, ActorInspectorBinding.NeedsBinding,
+SingleFileTab.ActorDetails.BindActorInspectorToParsedRecords). Before, a Fallout 3 or New Vegas file opened on the
+Actors view listed no inventory for any actor (seen by UI Automation on November 16 on Bright Follower and Dr. Zimmer)
+and, read from the code, no statistics. Every other classified game but Skyrim takes the same route (Oblivion,
+Morrowind, Fallout 4, Fallout 76 and Starfield: read from the code, not looked at). Nobody has looked at the bound list
+in the app. The commit message records the build and the tests.
+
 Tests: FalloutArmorAlternateTexturePolicyTests, FalloutHandToHandWeaponAddonTests and the changed scanner, resolver and
 selection tests (default suite); opt-in FalloutArmorAlternateTextureRetailTests with NpcEquipmentResolverTests, 29 of
 29. The commit was built and tested by the Bethesda session in its own build clone (at `15f240509` with the Shared pin
