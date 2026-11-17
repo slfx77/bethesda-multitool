@@ -58,7 +58,7 @@ another reference file (the table in CLAUDE.md lists them).
 #   items, spells, monsters, sprite families, drops, dungeons, NPC strings), Dawnstar 482 (D*, the
 #   SAME table readers over its .lmp lumps plus helptext), Oblivion mobile 616 (OMAP levels, OATL
 #   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since `f6c85d836`; 1,186 with the
-#   definition block records since `893bb1412`),
+#   definition block records since `893bb1412`; 1,261 with the OMCV conversation records since `041ab6557`),
 #   Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
@@ -787,8 +787,9 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
 
 - **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
   install marker is the text table each build's loader opens: lang_0.txt (2006-7-14), lang_0.dat (2007-9-20) or
-  lang.dat (2007-9-10). Records: 1,186, 1,186, 1,229 (maps 17/17/18, atlases 21/21/31, scripts 32, text
-  546/546/574, actor templates 20/20/23 since `f6c85d836`, definition blocks 550/550/551 since `893bb1412`);
+  lang.dat (2007-9-10). Records: 1,261, 1,261, 1,307 (maps 17/17/18, atlases 21/21/31, scripts 32, text
+  546/546/574, actor templates 20/20/23 since `f6c85d836`, definition blocks 550/550/551 since `893bb1412`,
+  conversations 75/75/78 since `041ab6557`);
   2007-9-20 is the 2006 data set (32 scripts, 17 maps byte-identical) with Chinese tables and re-cut sheets. A .dat
   table: big-endian u16 count, then per record s16 id, u16 byte length, Java modified UTF-8 (not Encoding.UTF8).
   ⚠ lang_N.dat is looked up by STORED id, base table then overlay, as lang_N.txt; lang.dat by record POSITION,
@@ -956,7 +957,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   running anything: its starts, each start's walk with its text entries (dialog lines, prompts and pages in one
   list, each in its channel) and the speaker of each dialog line, how each start is armed and whether it can repeat,
   where each walk ends, the dialog lines no start reaches, and the defects. Today it feeds the listing's speaker
-  notes ("script listings"); it adds no record. Product text and doc comments cite this section.
+  notes ("script listings") and, since `041ab6557`, one OMCV record per conversation (the bullet "One OMCV record per
+  conversation" below). Product text and doc comments cite this section.
 - Starts (R1, Read; the fixed point is BMT's). Label 1, which the loader CALLs. Every label named on an instruction
   that some start's walk executes: the enter and leave labels of TRIGCELL and TRIGRECT, 1 to 127 (0 and 255 none, 254
   no label; 128 to 253 are a script defect: the game faults when the player enters or leaves those cells); their
@@ -1039,6 +1041,54 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   Acquired" or "To Temple", and 2007-9-10 also "BUY" and "SELL", by a fixed Chinese text at draw time; those Chinese
   texts were not decoded (Open). The box draw, its close key, CAMFOLLOW, CAMCENTER and the text page were not read in
   the China builds and are taken as 2006-7-14's. 2007-9-10 has one text table and no overlay.
+- **One OMCV record per conversation** (`041ab6557`; the record's form is BMT's). A start whose walk reaches at least
+  one dialog line is one record: 75, 75 and 78 in 2006-7-14, 2007-9-20 and 2007-9-10, their walks holding 199, 199
+  and 208 dialog lines (Measured, measure-out-3.txt M1 lines 133, 210, 287). A start whose walk holds prompts or
+  pages but no dialog line gets none (l12_12's ENDING start in 2006-7-14). FormID: domain 0x4E with index bits 23
+  and 22 both set (an OMTX index sets neither, an OMAC index bit 23 alone, a definition block index bit 22 alone),
+  under them the 22-bit name hash of `script|start label` (the script's file name, the label in decimal); no two
+  identities share a hash in any build (Measured, M6 lines 496-498), and the record source refuses a collision by
+  name. EditorID: the script's stem, `_Conversation` and the start label in two digits (`l01_1_Conversation25`); two
+  stems that differ only in characters the EditorID rule turns into `_` would give one EditorID (no retail name does;
+  the record source checks FormIDs, not EditorIDs). FULL name: the first dialog line as the game shows it ("Name:
+  text"; "(the player): text" when no new-game SPAWN names the player; the text alone for a SAY or a speaker without a
+  name), shortened to 60 characters. Fields, in this order, each the conversation reader's own text: `Script`,
+  `StartLabel`, `Starts` (one line per arming instruction, at most 32, then "and N more armings"), `Repeatable`,
+  `DialogLines`, `Prompts`, `Pages`, `Speakers` (the names shown, in first-line order, joined by "; ", or "(none)"),
+  `Lines` (one line per entry: `N. NAME: "TEXT"  [MN at O, label L, lang I; speaker note]`, `N. (prompt) "TEXT"  [...]`,
+  `N. (page) "TEXT"  [...]`, and in a level start's lines the marker of its first counting STATE0 when the script has
+  another start), `Labels`, `End`, `BetweenLines`, `Defects` (only when it has any, one per line) and
+  `AuditConfidence` (the 2006-7-14 sentence; the China builds add what was not read in them). The script record
+  (OMSC) gains, after its definition-block fields and before its `Lang{id}` fields, `Conversations` (the EditorIDs of
+  its records, "(none)", or "(not read: the script is above the listing's size limit)"), then `UnreachedDialogLines`
+  and `ConversationDefects` (each only when it holds any; the defect of a walk that makes no record names its start).
+  Retail: no record carries `Defects`; only l06_6_ba names unreached lines (two SAYAT); only l01_1 carries a
+  conversation defect, the ONDEATH on slot 5 on the walk of start 12 (Measured: M2 lines 367-375, M7 lines 499-507,
+  M17 lines 693, 713, 733; no DESPAWN names a slot past 24: the listings hold 5 DESPAWN lines in 2006-7-14 and 9 in
+  2007-9-10, every slot 1 to 17). Size: the records of one script print up to 255 starts of 1,000 entries each, an
+  entry holding its text (cut at 2,000 source characters, longer when escaped) and its speaker's name (not cut), so
+  the record source bounds their sum: the `Lines` texts kept for one script's records hold at most 1,048,576
+  characters together, taken in start label order, and a conversation whose text would pass that keeps in its place
+  one sentence of under 200 characters (not counted) with its length, its entry count and the budget, its other
+  fields as they are, and its script record's
+  `ConversationDefects` names it (BMT's bound, 2^20 because no measurement gives a script's total; retail: at most 20
+  entries and 1,291 text characters in one record, Measured, M15 lines 684-689). `stats` counts the type OMCV,
+  `list <JAR|its folder> -t OMCV` lists the records and `show <JAR|its folder> l07_7_cr_Conversation01` prints one
+  (with `--full`, the multi-line `Starts`, `Lines` and `Defects` print as verbatim blocks after the panel). Worked
+  example, 2006-7-14, `l02_2_Conversation13`: Starts `entering cells (22,19)..(24,19): enter label of TRIGRECT at 685
+  (label 5), set on the level start's walk and on the walk of start label 36 (the death of slot 1); each time the
+  player steps onto these cells from a cell with another enter label; once per load of the script: its walk clears
+  all 3 cells (TRIGRECTCLR at 866); armed again each time start label 36 (the death of slot 1) runs (depends on
+  play)` (the one instruction on two walks Measured, M18 line 781; start 36 able to run again Inferred from M18 line
+  779 and the fixed point), Repeatable `once each time it is armed: armed on the walks of 2 starts (depends on
+  play)` (M18 line 800 measures the value), Speakers `Champion; Martin`, Martin's lines `slot 1, empty at level start:
+  placed by start label 10 (the action key on cells (23,13)..(25,13)), SPAWN at 779 (depends on play)`. Not looked
+  at: nobody has looked at the records in the app, and no view steps through a record's lines. Tests:
+  OblivionMobileRecordSourceTests (`Conversations_BecomeOneRecordEach`, `ConversationDefects_AreFieldsOnTheRecords`,
+  `ConversationLinesBudget_KeepsWholeTextsUpToItsEdge`); Bucket B: OblivionMobileConversationRecordRetailTests (the M1
+  census of every build, the four worked examples, the measured repeat values, the speakers other starts place, the
+  defect census, the China notes, the player's name and the build's AuditConfidence, and a census of the repeat
+  values, the longest fields and the largest script total pinned from its first run).
 - Measured (TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt, M1 to M18, the three builds 2006-7-14,
   2007-9-20 and 2007-9-10): 75, 75 and 78 starts whose walk reaches a dialog line; 201, 201 and 210 SAY and SAYAT,
   all outside dead bytes, 199, 199 and 208 of them executed on those walks; 2 no start reaches in each build
@@ -1081,7 +1131,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   in 2006-7-14, 2007-9-20 and 2007-9-10 (Measured, the main session's bounded decoder of the unpacked builds,
   2026-11-16), by type 41 OMAR, 10 OMPO, 36 OMWE, 8 OMCL, 248 OMPK, 13 or 14 OMSH, 9 OMSP, 13 OMLG, 172 OMLD (the block
   censuses OblivionMobileScriptRetailTests and OblivionMobileChinaScriptRetailTests pin), 1,186, 1,186 and 1,229
-  records in all; no two identities share a 22-bit hash in any build (Measured, the same decoder). `stats` counts
+  records in all (1,261, 1,261 and 1,307 with the conversation records since `041ab6557`); no two identities share a
+  22-bit hash in any build (Measured, the same decoder). `stats` counts
   the nine types, `list <JAR> -t OMWE` lists one, `show <JAR> startup_Weapon01` prints its fields; the OMSC
   `Listing` prints the same fields on each block line (`block at 21: kind 4 (Weapon): Row=1; Name="Iron Sword"; ...`),
   replacing the `key N=value` form, and
@@ -1324,7 +1375,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   (since `c0dcd9ce7`; "(unnamed)" before), the six
   attributes (keys 3, 4, 5, 6, 8, 9) as "30 (90 in the game)" (the game shows them times 3; which six keys, Inferred
   from the row's layout) and a range of 0 as the game's default ("0 (300 in the game)", "0 (200 in the game)").
-  Records: 636, 636, 678 (20, 20, 23 OMAC); with the definition block records (since `893bb1412`) 1,186, 1,186, 1,229.
+  Records: 636, 636, 678 (20, 20, 23 OMAC); with the definition block records (since `893bb1412`) 1,186, 1,186, 1,229;
+  with the conversation records (since `041ab6557`) 1,261, 1,261, 1,307.
 - The picture is the FOUR standing facings: the first frame of sprites 1 to 4 (facing f, animation 0: sprite id
   f + 0), each over the first frame of sprite 200, the shadow, side by side, the actors' points on one row, at the
   largest whole scale up to 4 that fits. A spawned actor faces 2 (Read, all three builds: the actor constructor
