@@ -37,7 +37,9 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <see cref="ShadowkeyWorldZoneState" /> (its rows' Init state, its start, the arrivals into it and the loads its
 ///         trigger labels reach) is built once, on the zone's first map or scene load, from the install's scripts
 ///         (<see cref="ShadowkeyWorldScripts" />), its pack and <c>stringtable.eng</c>, and kept for the source's
-///         generation: a reloaded install is a new source, so a new state (review D-3).
+///         generation: a reloaded install is a new source, so a new state (review D-3). The state also holds the effects
+///         the zone's level script's Init creates; the install's <c>global.spr</c> is read for them once, and only when a
+///         zone's Init holds a call that runs (<see cref="SpritePackRead" />).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -78,6 +80,9 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     private bool _packRead;
     private ShadowkeyStringTable? _strings;
     private bool _stringsRead;
+    private ShadowkeySpritePack? _sprites;
+    private bool _spritesRead;
+    private string? _spritesUnavailable;
 
     private ShadowkeyWorldSource(string root, long generation)
     {
@@ -106,6 +111,12 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ShadowkeyWorldCatalogResult? CatalogResult => _catalog;
+
+    /// <summary>
+    ///     Whether the install's <c>global.spr</c> has been asked for: only a zone whose level script's Init holds a call
+    ///     that runs reads it.
+    /// </summary>
+    internal bool SpritePackRead => _spritesRead;
 
     /// <summary>Opens a source over a Shadowkey application directory; nothing is read until the catalog loads.</summary>
     /// <param name="root">The directory holding <c>6R51.APP</c>, the zone files and the packs.</param>
@@ -279,7 +290,8 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         var pack = Pack(install);
         var strings = Strings(install);
         var notes = _installNotes.Concat(install.ScriptNotes).Concat(_scripts.Notes).ToList().AsReadOnly();
-        var state = ShadowkeyWorldZoneState.Build(zone, pack, _scripts, strings, notes, cancellationToken);
+        var state = ShadowkeyWorldZoneState.Build(zone, pack, _scripts, strings, notes, () => Sprites(install),
+            cancellationToken);
         _states[zone.Key] = state;
         return state;
     }
@@ -353,6 +365,38 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         }
 
         return _strings;
+    }
+
+    /// <summary>
+    ///     The install's <c>global.spr</c>, parsed once on first need, or null with why (absent, or it does not read); the
+    ///     reason goes to the effects it leaves unresolved, not to the install notes.
+    /// </summary>
+    private (ShadowkeySpritePack? Pack, string? Unavailable) Sprites(ShadowkeyWorldInstall install)
+    {
+        if (_spritesRead)
+        {
+            return (_sprites, _spritesUnavailable);
+        }
+
+        _spritesRead = true;
+        try
+        {
+            if (install.Read(ShadowkeyWorldInstall.SpritePackFileName) is { } bytes)
+            {
+                _sprites = ShadowkeySpritePack.Parse(bytes, ShadowkeyWorldInstall.SpritePackFileName);
+            }
+            else
+            {
+                _spritesUnavailable = "the install holds no " + ShadowkeyWorldInstall.SpritePackFileName;
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            _sprites = null;
+            _spritesUnavailable = ShadowkeyWorldInstall.SpritePackFileName + " does not read: " + error.Message;
+        }
+
+        return (_sprites, _spritesUnavailable);
     }
 
     /// <summary>The cached Placement-shape document of a slot key, or null (see <see cref="LoadModelAsync" />).</summary>

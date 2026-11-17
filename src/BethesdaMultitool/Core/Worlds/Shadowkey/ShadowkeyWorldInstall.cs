@@ -49,6 +49,12 @@ internal sealed class ShadowkeyWorldInstall
     /// <summary>The suffix of a zone's sprite list (<c>&lt;stem&gt;_sprites.txt</c>, one <c>global.spr</c> slot per line).</summary>
     public const string SpriteListSuffix = "_sprites.txt";
 
+    /// <summary>
+    ///     The install-wide sprite pack: the slots a zone's sprite list loads, and the slots a level script's
+    ///     Level.CreateEffect names directly.
+    /// </summary>
+    public const string SpritePackFileName = "global.spr";
+
     private readonly Dictionary<string, string> _files;
     private Dictionary<string, (string RelativePath, string FullPath)>? _scripts;
     private IReadOnlyList<string> _scriptNotes = [];

@@ -29,7 +29,8 @@ internal sealed record ShadowkeyWorldExit(int TriggerIndex, ShadowkeyLevelLoad L
 
 /// <summary>
 ///     What the scripts give one zone of an install (docs/formats/shadowkey-6r51-script-state-20261028.md): every row's
-///     effective state, the start the scene opens at, the arrivals into the zone and the loads its trigger rectangles reach.
+///     effective state, the start the scene opens at, the arrivals into the zone, the loads its trigger rectangles reach and
+///     the effects its level script's Init creates (docs/formats/reference/shadowkey.md, BILLBOARDS).
 ///     Built once per zone on its first map or scene load by the world source, which keeps it for the source's generation
 ///     (a reload opens a new source, so a new state).
 /// </summary>
@@ -40,6 +41,8 @@ internal sealed record ShadowkeyWorldExit(int TriggerIndex, ShadowkeyLevelLoad L
 /// <param name="Exits">The loads the zone's trigger labels reach, by trigger then line.</param>
 /// <param name="LevelScript">The zone's level script's install spelling, or null when the install holds none.</param>
 /// <param name="Notes">What the build noted (shadowed spellings, arrivals left out, an unreadable string table).</param>
+/// <param name="Effects">The Level.CreateEffect calls the zone's level script's Init holds, and what was named and not read.</param>
+/// <param name="Billboards">One placement per call of <paramref name="Effects" />, in its order: drawn, or why not.</param>
 internal sealed record ShadowkeyWorldZoneState(
     IReadOnlyList<ShadowkeyPlacementState> Placements,
     IReadOnlyList<Bounds3?> LocalBounds,
@@ -47,7 +50,9 @@ internal sealed record ShadowkeyWorldZoneState(
     IReadOnlyList<ShadowkeyArrival> Arrivals,
     IReadOnlyList<ShadowkeyWorldExit> Exits,
     string? LevelScript,
-    IReadOnlyList<string> Notes)
+    IReadOnlyList<string> Notes,
+    ShadowkeyLevelEffects Effects,
+    IReadOnlyList<ShadowkeyBillboardPlacement> Billboards)
 {
     /// <summary>The rows the scene places as instances: created and resolved.</summary>
     public int CreatedResolved => Placements.Count(static state => state.IsComposed);
@@ -55,23 +60,29 @@ internal sealed record ShadowkeyWorldZoneState(
     /// <summary>
     ///     Builds a zone's state: each row through <see cref="ShadowkeyPlacementState.Resolve(int, ShadowkeyEntity, int?, bool, ShadowkeyModelTable?, ShadowkeyModelPack?, ShadowkeyScriptStatus, string?, ShadowkeyInitState?, ShadowkeyStringTable?)" />
     ///     over the zone's own chain (the residency test is the zone reader's: resident, in the pack, not empty), the start,
-    ///     the arrivals and the exits.
+    ///     the arrivals, the exits, and the effects the level script's Init creates (<see cref="ShadowkeyLevelEffects" />,
+    ///     each resolved by <see cref="ShadowkeyBillboardPlacement.Resolve" /> against the zone's sprite list).
     /// </summary>
     /// <param name="zone">The zone, which shows a map.</param>
     /// <param name="pack">The install's model pack, or null when it has none or it does not read.</param>
     /// <param name="scripts">The install's scripts.</param>
     /// <param name="strings">The install's string table, or null.</param>
     /// <param name="notes">Notes the caller adds (an unreadable string table).</param>
+    /// <param name="sprites">
+    ///     Reads the install's <c>global.spr</c>: the pack, or null with why. Called only when the level script's Init holds
+    ///     a call that runs, so a zone without one never reads the pack.
+    /// </param>
     /// <param name="cancellationToken">Cancels between rows.</param>
     /// <returns>The state.</returns>
     /// <exception cref="ArgumentException">The zone shows no map.</exception>
     public static ShadowkeyWorldZoneState Build(ShadowkeyWorldZone zone, ShadowkeyModelPack? pack,
         ShadowkeyWorldScripts scripts, ShadowkeyStringTable? strings, IReadOnlyList<string> notes,
-        CancellationToken cancellationToken)
+        Func<(ShadowkeySpritePack? Pack, string? Unavailable)> sprites, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentNullException.ThrowIfNull(notes);
+        ArgumentNullException.ThrowIfNull(sprites);
         if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
         {
             throw new ArgumentException("The zone shows no map: " + zone.Refusal, nameof(zone));
@@ -125,10 +136,22 @@ internal sealed record ShadowkeyWorldZoneState(
             }
         }
 
+        var effects = level is null
+            ? ShadowkeyLevelEffects.Absent(zone.Stem)
+            : ShadowkeyLevelEffects.FromScript(level, scripts.Spelling(levelKey));
+        ShadowkeySpritePack? spritePack = null;
+        string? spritesUnavailable = null;
+        if (effects.Calls.Any(static call => call.Status == ShadowkeyEffectCallStatus.Read))
+        {
+            (spritePack, spritesUnavailable) = sprites();
+        }
+
+        var billboards = ShadowkeyBillboardPlacement.Resolve(effects, spritePack, spritesUnavailable, zone.SpriteSlots,
+            zone.Stem, cancellationToken);
         var start = ShadowkeyWorldSceneBuilder.Start(zone, map, prototypes);
         return new ShadowkeyWorldZoneState(states.AsReadOnly(), bounds.AsReadOnly(), start,
             scripts.ArrivalsInto(zone.Key, cancellationToken), exits.AsReadOnly(),
-            level is null ? null : scripts.Spelling(levelKey), notes);
+            level is null ? null : scripts.Spelling(levelKey), notes, effects, billboards);
     }
 
     /// <summary>The loads trigger <paramref name="trigger" />'s label reaches.</summary>
