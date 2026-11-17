@@ -1627,7 +1627,11 @@ public sealed partial class SingleFileTab
     private int ParentReplyCount(TopicDialogueNode topic) =>
         _dialogueParentReplyCount ??= ParentReplies(topic).Choices.Count;
 
-    /// <summary>Morrowind: the topics the shown lines name, as topic buttons (our whole-word match).</summary>
+    /// <summary>
+    ///     Morrowind: the topics the shown lines name, as topic buttons: the names Morrowind.exe marks in them
+    ///     (Tes3TopicMarks, Morrowind rule 21) that have a response. The label's tooltip says that the game links
+    ///     one only when the speaker has a response to it (rule 22).
+    /// </summary>
     private void AddTes3KeywordTopics(StackPanel panel, List<InfoDialogueNode> chain)
     {
         if (_session.DialogueTes3 is null)
@@ -1641,8 +1645,12 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-            DialogueStrings.GetString("Dialogue_Tes3KeywordTopics"), new Thickness(0, 8, 0, 2)));
+        var label = DialogueTreeRenderer.CreateSecondaryLabel(
+            DialogueStrings.GetString("Dialogue_Tes3KeywordTopics"), new Thickness(0, 8, 0, 2));
+        var note = DialogueStrings.GetString("Dialogue_Tes3KeywordTopics_Note");
+        ToolTipService.SetToolTip(label, note);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(label, note);
+        panel.Children.Add(label);
         foreach (var keyword in keywords)
         {
             panel.Children.Add(CreateTopicListChoice(keyword));

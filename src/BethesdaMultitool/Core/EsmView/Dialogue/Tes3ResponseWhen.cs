@@ -13,9 +13,11 @@ internal sealed record Tes3WhenContext(Tes3DialogueContext Dialogue, IStringCata
 /// <summary>
 ///     When a Morrowind response is said, as DATA (QUEST-DIALOGUE-UI P3-1, design 2.6): the INFO's stored filters as
 ///     labeled pairs (xEdit's labels; no comparison implied) and each SCVR condition as a line, every line without a
-///     state (no Morrowind rules are applied). The operator characters, the Choice reading and the function names are
-///     not read in Morrowind.exe (R1, R2): each such line's tooltip says so. Conditions of types 7 to C (Not ID, Not
-///     Faction, Not Class, Not Race, Not Cell, Not Local) stay in script terms (raw parts, drawn last).
+///     state (no Morrowind rules are applied). The operator characters, which replies a Choice number reaches and the
+///     function names are not read in Morrowind.exe (R1, R2): each such line's tooltip says so; the Choice answers'
+///     words are read by Morrowind rule 27 (Tes3ChoiceArgument), as the Choice tooltip says. Conditions of types 7
+///     to C (Not ID, Not Faction, Not Class, Not Race, Not Cell, Not Local) stay in script terms (raw parts, drawn
+///     last).
 /// </summary>
 internal static class Tes3ResponseWhen
 {
@@ -183,8 +185,9 @@ internal static class Tes3ResponseWhen
     }
 
     /// <summary>
-    ///     <c>Choice 1: "text"</c>: every distinct text the topic's INFOs offer for number n in their result texts,
-    ///     joined by " or ", else "Choice n". Our reading (R2): the tooltip says so.
+    ///     <c>Choice 1: "text"</c>: every distinct text the topic's INFOs offer for number n in their result texts
+    ///     (each read by Morrowind rule 27), joined by " or ", else "Choice n". The tooltip says which part is read
+    ///     in Morrowind.exe and which is ours (R2, the replies a number reaches).
     /// </summary>
     private static ConditionLine ChoiceLine(int number, TopicDialogueNode? topic, Tes3WhenContext context,
         string operatorNote)

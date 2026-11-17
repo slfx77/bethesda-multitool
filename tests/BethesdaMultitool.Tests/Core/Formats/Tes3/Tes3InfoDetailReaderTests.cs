@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Tes3;
 /// <summary>
 ///     A Morrowind INFO's stored fields (<see cref="Tes3InfoDetailReader" />): the two DATA layouts, SCVR conditions
 ///     with the INTV or FLTV after each and their text (<see cref="Tes3RecordLabels.FormatCondition" />), and the
-///     commands of the result text by the package's grammar (ours).
+///     commands of the result text by the package's grammar (ours, except the Choice argument: Morrowind rule 27,
+///     <see cref="Tes3ChoiceArgumentTests" />).
 /// </summary>
 public sealed class Tes3InfoDetailReaderTests
 {
@@ -125,26 +126,44 @@ public sealed class Tes3InfoDetailReaderTests
     }
 
     /// <summary>
-    ///     The grammar reads one command per line: a second Choice on the same line is the token "Choice", which
-    ///     pairs with "B", no number, so the line ends after the first pair (ours).
+    ///     One command is read per line, and the Choice argument is the rest of the line (Morrowind rule 27): a second
+    ///     "Choice" there is text outside quotes, which the next opening quote discards, so both answers are read.
+    ///     Changed by MW-CHOICE-LINKS; near miss: the old pairs rule stopped at "Choice" and read only ("A", 1).
     /// </summary>
     [Fact]
-    public void OnlyTheFirstCommandOfALineIsRead()
+    public void ASecondChoiceOnALineIsTextInTheFirstArgument()
     {
-        var choice = Assert.Single(Tes3InfoDetailReader.ReadResult("Choice \"A\" 1 Choice \"B\" 2").Choices);
+        var choices = Tes3InfoDetailReader.ReadResult("Choice \"A\" 1 Choice \"B\" 2").Choices;
 
-        Assert.Equal(1, choice.Number);
-        Assert.Equal("A", choice.Text);
+        Assert.Equal(2, choices.Count);
+        Assert.Equal(("A", 1), (choices[0].Text, choices[0].Number));
+        Assert.Equal(("B", 2), (choices[1].Text, choices[1].Number));
     }
 
     /// <summary>
-    ///     A quote inside a quoted text closes it (no escape exists in the grammar): the rest of the word becomes a
-    ///     token that is no number, so the choice is not read (ours).
+    ///     A quote inside a quoted text closes it (no escape exists), "no" is then text outside quotes, and the next
+    ///     quote OPENS a new answer and throws "He said no" away, so the number gets " yes" (Morrowind rule 27).
+    ///     Changed by MW-CHOICE-LINKS; near miss: the old rule read no answer. (Ending the line with the quote, with
+    ///     nothing appended after it, is the stated difference of Tes3ChoiceArgument: not pinned.)
     /// </summary>
     [Fact]
-    public void AQuoteInsideAChoiceTextEndsIt()
+    public void AnInnerQuoteOpensANewAnswerThatDropsTheTextBefore()
     {
-        Assert.Empty(Tes3InfoDetailReader.ReadResult("Choice \"He said \"no\"\" 1").Choices);
+        var choice = Assert.Single(Tes3InfoDetailReader.ReadResult("Choice \"He said \"no\" yes\" 1").Choices);
+
+        Assert.Equal((" yes", 1), (choice.Text, choice.Number));
+    }
+
+    /// <summary>
+    ///     The trailing colon is stripped from Choice alone (the evidence is 161 <c>Choice:</c> lines): a
+    ///     <c>Journal:</c> line is no Journal command. Near miss: stripping it from every command reads (X, 10).
+    /// </summary>
+    [Fact]
+    public void AColonEndsOnlyAChoiceCommandWord()
+    {
+        Assert.Empty(Tes3InfoDetailReader.ReadResult("Journal: X 10").Journal);
+        Assert.Single(Tes3InfoDetailReader.ReadResult("Journal X 10").Journal);
+        Assert.Single(Tes3InfoDetailReader.ReadResult("CHOICE: \"A\" 1").Choices);
     }
 
     [Fact]

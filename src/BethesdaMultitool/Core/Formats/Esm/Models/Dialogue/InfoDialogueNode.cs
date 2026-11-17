@@ -20,8 +20,8 @@ public record InfoDialogueNode : IReflectedEsmModel
     public List<InfoDialogueNode> FollowUpInfos { get; init; } = [];
 
     /// <summary>
-    ///     Morrowind: regular topics this line's text names (Tes3DialogueTreeBuilder; our whole-word match). Empty for
-    ///     other games.
+    ///     Morrowind: the topics Morrowind.exe marks in this line's text (Tes3TopicMarks, Morrowind rule 21) that
+    ///     have a response (rule 22), each once, in text order. Empty for other games.
     /// </summary>
     public List<TopicDialogueNode> KeywordTopics { get; init; } = [];
 }

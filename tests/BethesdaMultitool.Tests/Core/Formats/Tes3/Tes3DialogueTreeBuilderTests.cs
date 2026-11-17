@@ -17,6 +17,7 @@ public sealed class Tes3DialogueTreeBuilderTests
 {
     private static readonly string[] MergedIds = ["c", "b"];
     private static readonly uint[] MergedFormIds = [0x01000002, 0x01000003];
+    private static readonly string[] ChatKeywords = ["latest rumors", "background", "chat"];
 
     /// <summary>
     ///     Two plugins share "background". Plugin 0: a (PNAM empty), b (PNAM a). Plugin 1: c (PNAM a), b2 (id b,
@@ -89,11 +90,13 @@ public sealed class Tes3DialogueTreeBuilderTests
     }
 
     /// <summary>
-    ///     Near miss: "rumors" too (an overlap inside "latest rumors"), or "background" inside "backgrounds", or the
-    ///     line's own topic.
+    ///     The line's keywords are Morrowind.exe's marks (rule 21), each topic once, in text order: "latest rumors"
+    ///     (loaded first, so "rumors" inside it is not marked), "background" inside "backgrounds" (no word end), and
+    ///     the line's own topic "chat". Near miss: the rule before MW-CHOICE-LINKS (whole words, longest first, never
+    ///     the own topic) gave "latest rumors" alone.
     /// </summary>
     [Fact]
-    public void KeywordsAreWholeWordsLongestFirstWithoutOverlap()
+    public void KeywordsAreTheProgramsMarksInTextOrder()
     {
         var view = Tes3DialogueTreeBuilder.Build(
             [
@@ -114,9 +117,73 @@ public sealed class Tes3DialogueTreeBuilderTests
             ]);
 
         var line = view.FindTopic("chat")!.InfoChain[0];
-        var keyword = Assert.Single(line.KeywordTopics);
-        Assert.Equal("latest rumors", keyword.TopicName);
+        Assert.Equal(ChatKeywords, line.KeywordTopics.Select(topic => topic.TopicName ?? ""));
         Assert.Equal("rumors", Assert.Single(view.FindTopic("latest rumors")!.InfoChain[0].KeywordTopics).TopicName);
+    }
+
+    /// <summary>
+    ///     A marked topic with no response in the merged chain is not listed (rule 22: no speaker can answer it);
+    ///     the same topic with one response is. Near miss: every mark listed, as the package first did.
+    /// </summary>
+    [Fact]
+    public void AMarkedTopicWithNoResponseIsNotListed()
+    {
+        var talk = Info(0x00000091, 0x00000090, new Tes3InfoDetail { Id = "t", Response = "Listen to my tale." });
+
+        var without = Tes3DialogueTreeBuilder.Build([Topic(0x00000090, "talk"), Topic(0x00000092, "my tale")],
+            [talk]);
+        var with = Tes3DialogueTreeBuilder.Build([Topic(0x00000090, "talk"), Topic(0x00000092, "my tale")],
+        [
+            talk,
+            Info(0x00000093, 0x00000092, new Tes3InfoDetail { Id = "m", Response = "Once upon a time." })
+        ]);
+
+        Assert.Empty(without.FindTopic("talk")!.InfoChain[0].KeywordTopics);
+        Assert.Equal("my tale", Assert.Single(with.FindTopic("talk")!.InfoChain[0].KeywordTopics).TopicName);
+    }
+
+    /// <summary>
+    ///     The program marks no quest-name INFO (QSTN) and no Voice INFO; the same words in a plain journal INFO are
+    ///     marked (the control). Near miss: every INFO marked, as BMT did before.
+    /// </summary>
+    [Fact]
+    public void QuestNameAndVoiceInfosAreNotMarked()
+    {
+        var view = Tes3DialogueTreeBuilder.Build(
+            [
+                Topic(0x00000070, "background"),
+                Topic(0x00000071, "A1_Quest", Tes3DialogType.Journal),
+                Topic(0x00000072, "Hello", Tes3DialogType.Voice)
+            ],
+            [
+                Info(0x00000080, 0x00000070, new Tes3InfoDetail { Id = "b", Response = "Mine." }),
+                Info(0x00000081, 0x00000071, new Tes3InfoDetail
+                {
+                    Id = "n",
+                    DialogType = Tes3DialogType.Journal,
+                    QuestNamed = true,
+                    Response = "A background check"
+                }),
+                Info(0x00000082, 0x00000071, new Tes3InfoDetail
+                {
+                    Id = "e",
+                    PreviousId = "n",
+                    DialogType = Tes3DialogType.Journal,
+                    DispositionOrIndex = 10,
+                    Response = "I asked about my background."
+                }),
+                Info(0x00000083, 0x00000072, new Tes3InfoDetail
+                {
+                    Id = "v",
+                    DialogType = Tes3DialogType.Voice,
+                    Response = "My background? Hello."
+                })
+            ]);
+
+        var journal = view.FindTopic("A1_Quest")!.InfoChain;
+        Assert.Empty(journal[0].KeywordTopics);
+        Assert.Equal("background", Assert.Single(journal[1].KeywordTopics).TopicName);
+        Assert.Empty(view.FindTopic("Hello")!.InfoChain[0].KeywordTopics);
     }
 
     /// <summary>

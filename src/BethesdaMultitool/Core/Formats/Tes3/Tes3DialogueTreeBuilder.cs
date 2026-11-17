@@ -28,10 +28,13 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///             (the exterior worldspace 0xFF000000, the weather 0xFF00D000 to 0xFF00DFFF).
 ///         </item>
 ///         <item>
-///             A line's keywords are the regular topics with at least one INFO whose name its text holds, compared
-///             ignoring case, starting and ending at a letter-or-digit boundary, the longest name first at each
-///             position, without overlap, in text order, not the line's own topic (ours; Morrowind.exe not read:
-///             whether the game also tests what the player knows is open, R3).
+///             A line's keywords are the topics Morrowind.exe marks in its text (Morrowind rule 21, read in
+///             Morrowind.exe and confirmed by a second reader; <see cref="Tes3TopicMarks" />): every topic that is
+///             not Voice, in the order topics were first loaded, at a word start, ASCII case ignored, with no word
+///             end required, the line's own topic included; quest-name and Voice INFOs are not marked. Each marked
+///             topic is listed once, in text order. The game makes a mark a link only when the speaker has a
+///             response to it (rule 22): applied only to a topic with no response at all, which is left out; every
+///             other marked topic is listed.
 ///         </item>
 ///     </list>
 ///     Greetings 0 to 9 stay ten stored topics: how the game walks them is not modeled. Each node's speaker, faction
@@ -325,105 +328,42 @@ internal static class Tes3DialogueTreeBuilder
         }
     }
 
-    /// <summary>The regular topics each line names (D12; ours).</summary>
+    /// <summary>
+    ///     The topics each line names: the marks Morrowind.exe makes in it (<see cref="Tes3TopicMarks" />,
+    ///     Morrowind rule 21) over the merged topics in first-seen order, in every response part of every INFO the
+    ///     program marks (<see cref="Tes3TopicMarks.IsMarked" />), each topic once, in text order. A marked topic
+    ///     whose merged chain holds no response is left out: the game links a mark only when the speaker has a
+    ///     response to it (rule 22), and such a topic has none for any speaker (the masters: "my tale", 15 texts,
+    ///     measured). The general case, a speaker without a passing response, is MW-CHOOSE's: every other marked
+    ///     topic is kept.
+    /// </summary>
     private static void AddKeywords(List<TopicDialogueNode> nodes)
     {
-        // Bucketed by the run of letters and digits that starts the name, each bucket longest name first.
-        var buckets = new Dictionary<string, List<TopicDialogueNode>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in nodes)
+        var marker = Tes3TopicMarks.Prepare(nodes);
+        foreach (var infoNode in nodes.SelectMany(node => node.InfoChain))
         {
-            if (node.Topic?.Tes3DialogType != Tes3DialogType.RegularTopic || node.InfoChain.Count == 0 ||
-                node.TopicName is not { Length: > 0 } name)
+            if (infoNode.Info.Tes3 is not { } detail || !Tes3TopicMarks.IsMarked(detail))
             {
                 continue;
             }
 
-            var lead = LeadingWord(name);
-            if (lead.Length == 0)
+            foreach (var response in infoNode.Info.Responses)
             {
-                continue;
-            }
-
-            if (!buckets.TryGetValue(lead, out var bucket))
-            {
-                bucket = [];
-                buckets.Add(lead, bucket);
-            }
-
-            bucket.Add(node);
-        }
-
-        foreach (var bucket in buckets.Values)
-        {
-            bucket.Sort((a, b) => b.TopicName!.Length.CompareTo(a.TopicName!.Length));
-        }
-
-        foreach (var node in nodes)
-        {
-            foreach (var infoNode in node.InfoChain)
-            {
-                var text = infoNode.Info.Responses.Count > 0 ? infoNode.Info.Responses[0].Text : null;
-                if (!string.IsNullOrEmpty(text))
+                if (string.IsNullOrEmpty(response.Text))
                 {
-                    AddKeywords(infoNode, node, text, buckets);
+                    continue;
+                }
+
+                foreach (var (_, _, topic) in marker.Mark(response.Text))
+                {
+                    // Rule 22: a topic with no response at all is never a link, whoever speaks.
+                    if (topic.InfoChain.Count > 0 &&
+                        !infoNode.KeywordTopics.Exists(existing => ReferenceEquals(existing, topic)))
+                    {
+                        infoNode.KeywordTopics.Add(topic);
+                    }
                 }
             }
         }
-    }
-
-    private static void AddKeywords(InfoDialogueNode infoNode, TopicDialogueNode ownTopic, string text,
-        Dictionary<string, List<TopicDialogueNode>> buckets)
-    {
-        var position = 0;
-        while (position < text.Length)
-        {
-            if (!char.IsLetterOrDigit(text[position]) || (position > 0 && char.IsLetterOrDigit(text[position - 1])))
-            {
-                position++;
-                continue;
-            }
-
-            var wordEnd = position;
-            while (wordEnd < text.Length && char.IsLetterOrDigit(text[wordEnd]))
-            {
-                wordEnd++;
-            }
-
-            var matched = buckets.TryGetValue(text[position..wordEnd], out var bucket)
-                ? bucket.Find(candidate => MatchesAt(text, position, candidate.TopicName!))
-                : null;
-            if (matched is null)
-            {
-                position = wordEnd;
-                continue;
-            }
-
-            if (!ReferenceEquals(matched, ownTopic) &&
-                !infoNode.KeywordTopics.Exists(existing => ReferenceEquals(existing, matched)))
-            {
-                infoNode.KeywordTopics.Add(matched);
-            }
-
-            position += matched.TopicName!.Length;
-        }
-    }
-
-    private static bool MatchesAt(string text, int position, string name)
-    {
-        var end = position + name.Length;
-        return end <= text.Length &&
-               text.AsSpan(position, name.Length).Equals(name, StringComparison.OrdinalIgnoreCase) &&
-               (end == text.Length || !char.IsLetterOrDigit(text[end]));
-    }
-
-    private static string LeadingWord(string name)
-    {
-        var end = 0;
-        while (end < name.Length && char.IsLetterOrDigit(name[end]))
-        {
-            end++;
-        }
-
-        return name[..end];
     }
 }

@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 
 /// <summary>
 ///     Reads a Morrowind INFO's stored subrecords into a <see cref="Tes3InfoDetail" /> (wbDefinitionsTES3.pas:
-///     1360-1380), and the commands its result text names (<see cref="ReadResult" />, ours).
+///     1360-1380), and the commands its result text names (<see cref="ReadResult" />: ours, except the Choice
+///     argument, read by Morrowind rule 27 in <see cref="Tes3ChoiceArgument" />).
 /// </summary>
 internal static class Tes3InfoDetailReader
 {
@@ -144,12 +145,17 @@ internal static class Tes3InfoDetailReader
     /// <summary>
     ///     The commands a result text names (ours: the stored source only; the game compiles it, and nothing here
     ///     evaluates it, so commands inside <c>if</c> blocks are read too). Lines split on '\n' ('\r' dropped); a ';'
-    ///     outside double quotes ends a line. Tokens: a double-quoted run is one token without its quotes (an
-    ///     unclosed quote takes the rest of the line); otherwise a run ending at whitespace or ','; whitespace and ','
-    ///     separate. The first token, after its last "->" when it has one, names the command, compared ignoring case:
-    ///     <c>choice</c> reads (text, number) pairs while the number parses (the first bad pair ends the line),
-    ///     <c>journal</c> its id and index, <c>addtopic</c> its topic name, <c>goodbye</c> sets the flag. Only a
-    ///     line's first command is read.
+    ///     outside double quotes ends a line (ours: how the game's script compiler treats a ';' is not read, Morrowind
+    ///     rule 27). Tokens: a double-quoted run is one token without its quotes (an unclosed quote takes the rest of
+    ///     the line); otherwise a run ending at whitespace or ','; whitespace and ',' separate. The first token, after
+    ///     its last "->" when it has one, names the command, compared ignoring case; <c>choice:</c> with one
+    ///     trailing ':' is Choice too (inferred for Choice alone from 161 shipped <c>Choice:</c> lines, VERIFY B23; the
+    ///     compiler is not read; the colon is not stripped from any other command, and no <c>Journal:</c>,
+    ///     <c>AddTopic:</c> or <c>Goodbye:</c> line is in the three masters, measured). <c>choice</c> gives the rest
+    ///     of the line, from the end of that token to the line's end, to
+    ///     <see cref="Tes3ChoiceArgument.Parse" /> (Morrowind rule 27, read in Morrowind.exe and confirmed by a second
+    ///     reader); <c>journal</c> reads its id and index, <c>addtopic</c> its topic name, <c>goodbye</c> sets the
+    ///     flag. Only a line's first command is read.
     /// </summary>
     internal static (IReadOnlyList<Tes3InfoChoice> Choices, IReadOnlyList<Tes3JournalUpdate> Journal,
         IReadOnlyList<string> AddedTopics, bool HasGoodbye) ReadResult(string? text)
@@ -165,25 +171,17 @@ internal static class Tes3InfoDetailReader
 
         foreach (var line in text.Split('\n'))
         {
-            var tokens = Tokens(line.Replace("\r", "", StringComparison.Ordinal));
+            var clean = line.Replace("\r", "", StringComparison.Ordinal);
+            var tokens = Tokens(clean, out var commandEnd, out var lineEnd);
             if (tokens.Count == 0)
             {
                 continue;
             }
 
-            var command = tokens[0];
-            var arrow = command.LastIndexOf("->", StringComparison.Ordinal);
-            if (arrow >= 0)
-            {
-                command = command[(arrow + 2)..];
-            }
-
+            var command = CommandName(tokens[0]);
             if (Is(command, "choice"))
             {
-                for (var i = 1; i + 1 < tokens.Count && TryNumber(tokens[i + 1], out var number); i += 2)
-                {
-                    choices.Add(new Tes3InfoChoice { Number = number, Text = tokens[i] });
-                }
+                choices.AddRange(Tes3ChoiceArgument.Parse(clean[commandEnd..lineEnd]));
             }
             else if (Is(command, "journal"))
             {
@@ -272,9 +270,26 @@ internal static class Tes3InfoDetailReader
         return conditions.Count > 0 && conditions[^1].IntValue is null && conditions[^1].FloatValue is null;
     }
 
-    private static List<string> Tokens(string line)
+    /// <summary>
+    ///     The command's name in its token: after the last "->"; "choice:" (case ignored) is "choice" (inferred for
+    ///     Choice alone, see <see cref="ReadResult" />).
+    /// </summary>
+    private static string CommandName(string token)
+    {
+        var arrow = token.LastIndexOf("->", StringComparison.Ordinal);
+        var command = arrow >= 0 ? token[(arrow + 2)..] : token;
+        return Is(command, "choice:") ? command[..^1] : command;
+    }
+
+    /// <summary>
+    ///     The line's tokens; <paramref name="firstEnd" /> is where the first token ends (after its closing quote
+    ///     when quoted), <paramref name="lineEnd" /> where the line ends: at a ';' outside quotes, else its length.
+    /// </summary>
+    private static List<string> Tokens(string line, out int firstEnd, out int lineEnd)
     {
         var tokens = new List<string>();
+        firstEnd = line.Length;
+        lineEnd = line.Length;
         var i = 0;
         while (i < line.Length)
         {
@@ -287,6 +302,7 @@ internal static class Tes3InfoDetailReader
 
             if (c == ';')
             {
+                lineEnd = i;
                 break;
             }
 
@@ -301,6 +317,11 @@ internal static class Tes3InfoDetailReader
 
                 tokens.Add(line[(i + 1)..end]);
                 i = end + 1;
+                if (tokens.Count == 1)
+                {
+                    firstEnd = i;
+                }
+
                 continue;
             }
 
@@ -311,6 +332,10 @@ internal static class Tes3InfoDetailReader
             }
 
             tokens.Add(line[start..i]);
+            if (tokens.Count == 1)
+            {
+                firstEnd = i;
+            }
         }
 
         return tokens;
