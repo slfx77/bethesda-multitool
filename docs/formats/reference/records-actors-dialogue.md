@@ -298,6 +298,33 @@ AutomationProperties.Name. A Windows App SDK update must compare the new generic
 copy and carry the ten edits over (BrowserTreeItemStyleSourceContractTests pins them). Nobody has looked at it in the
 app.
 
+The record and dialogue trees (`b2ae0291c`): a row of the Records tab's record tree and of the Dialogue tab's picker
+tree is a name, a detail and a count in a right-hand column of its own (digits grouped by the display culture; a save
+file's rows too), never the count or the editor ID inside the name (before, "Quests & Dialogue (2,358)" and
+"(VES34Vault) [Use 32]"). The name takes twice the detail's share of the row, the detail at most 288 px, and the full
+name is a tooltip only while the name is trimmed. A record's detail is its identity (its editor ID, or its form ID where
+the row shows one), then "Placed n" (the placed references the loaded file holds) and "Used n" (the records that name
+it), joined by " · ". A row's accessible name is its name, detail and count in words joined as columns
+("Quests & Dialogue, 2,358 records"); the count column itself is Raw to UI Automation, so the count is said once. Under
+a speaker's kind row the Dialogue tree's topic rows no longer repeat the kind. Morrowind: a plugin's topics, responses,
+start scripts and path grids leave Other Records for type rows of their own (Quests & Dialogue > Topics, Responses,
+Start Scripts; World Objects > Path Grids; Tes3RecordCategories, our grouping, through ClassicRecordCategories), and a
+response row's detail is its topic's name in place of its id; `stats`: commands-general.md. The Records search reads a
+row's name, editor ID, form ID and identity, never the "Placed" and "Used" words and never a Morrowind response's topic
+name (so a topic's name finds the topic row; BrowserSearchMatch); it says what it found under its box (for example: 2
+records match "latest rumors") or, when nothing matches, in the tree's place, and no longer on the window's status line;
+it shows at most 200 matches and then says that the first 200 are shown; a search cleared while its index is still built
+is dropped. Both trees: a row menu (right-click, Shift+F10 or the context key on the focused row) with Copy name, Copy
+editor ID and Copy form ID where the row has one (no form ID for Morrowind), Ctrl+C for the selected row's name, and
+type-ahead (case ignored, the typed prefix reset after 1 s without a key, a repeated letter cycling, the loading row
+skipped, the records of an open group that are not loaded reached). Tested by TreeTypeAheadTests, RecordUseWordsTests,
+BrowserSearchStatusTests, RecordKindNamesTests, ClassicRecordCategoriesTests, StatsCommandMorrowindTests,
+AppRowAccessibleNameTests and BrowserTreeItemStyleSourceContractTests (default suite). Built and tested in the Bethesda
+session's commit build 28 with the package, together with FO76-BATCH-REBUILD and three test files of the Foundation
+session (neither committed from that build): 0 errors and no diagnostic on a touched line; the default suite 44,441
+tests, 34,443 passed, 0 failed, 9,998 skipped, and the fifteen opt-in groups 0 failed (build-28.log, touched-28.txt,
+tests-28-summary.txt). Nobody has looked at it in the app window.
+
 ## Accessible names of list and tree rows
 
 Explore and the other tabs (`6a0430820`): a ListView, GridView or TreeView row whose item template has a panel
