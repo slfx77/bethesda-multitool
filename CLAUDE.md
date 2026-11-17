@@ -197,6 +197,7 @@ classic map export <J2ME JAR|its folder> --world-entry oblivion-mobile/level/<st
 classic map export <Shadowkey application folder> --world-entry shadowkey/zone/<name> -o <dir>  # Shadowkey: a zone's lit floor plan (--colors diagnostic: three diagnostic PNGs)
 classic map export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeons -o <dir>  # Stormhold, Dawnstar: the area layout with generated floor plans (travels/dungeon/<n>: one area)
 classic screen export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeon/<n> --cell x,y --facing n|e|s|w [--no-objects] -o <dir>  # Stormhold, Dawnstar: the view area of the game's screen (176 x 156) with its objects, and its report
+classic actors export <Stormhold, Dawnstar or Oblivion mobile JAR|its folder> -o <dir> [-e <EditorID>]  # Each actor's pictures as PNG files, its text and an index (new files only)
 
 # Render commands (output: PNG sprites)
 render <path> -o <dir>                     # Render single NIF to PNG
