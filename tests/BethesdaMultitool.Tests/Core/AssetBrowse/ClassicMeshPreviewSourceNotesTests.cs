@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Tests.Helpers;
@@ -108,6 +109,8 @@ public sealed class ClassicMeshPreviewSourceNotesTests : IDisposable
 
         var scene = ClassicMeshPreviewSource.TryLoad(session, animated, CancellationToken.None);
         Assert.NotNull(scene);
+        // One classic model on a plain background: the purpose whose live clear is the viewer's navy.
+        Assert.Equal(BethesdaViewerScenePurpose.ClassicMesh, scene.Purpose);
         var part = Assert.Single(scene.MeshParts);
         Assert.Null(part.Submesh.DiffuseTexturePath);
         Assert.Equal(0, scene.GeneratedTextures.Count);

@@ -34,6 +34,8 @@ public sealed class BethesdaViewerPresentationPolicyTests
     [InlineData((int)BethesdaViewerScenePurpose.Unspecified)]
     [InlineData((int)BethesdaViewerScenePurpose.RawNif)]
     [InlineData((int)BethesdaViewerScenePurpose.WorldReference)]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicMesh)]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicLevel)]
     public void NonActorSceneRetainsThreeQuarterDefault(int purposeValue)
     {
         var orbit = BethesdaViewerPresentationPolicy.ResolveInitialOrbit(
@@ -100,6 +102,22 @@ public sealed class BethesdaViewerPresentationPolicyTests
         Assert.Equal(new Vector2(7f, 3.5f), degrees);
     }
 
+    /// <summary>
+    ///     A classic level orbits like a classic model (the purpose is a defined value). Near miss: an enum value the
+    ///     pointer policy does not know returns no orbit at all.
+    /// </summary>
+    [Theory]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicMesh)]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicLevel)]
+    public void ClassicPointerOrbitRetainsInspectionDirection(int purposeValue)
+    {
+        Assert.Equal(
+            new Vector2(7f, 3.5f),
+            BethesdaViewerPresentationPolicy.OrbitDegreesForPointerDelta(
+                new Vector2(20f, 10f),
+                (BethesdaViewerScenePurpose)purposeValue));
+    }
+
     [Theory]
     [InlineData(float.NaN, 1f)]
     [InlineData(1f, float.PositiveInfinity)]
@@ -123,9 +141,11 @@ public sealed class BethesdaViewerPresentationPolicyTests
     }
 
     [Theory]
+    [InlineData((int)BethesdaViewerScenePurpose.RawNif)]
     [InlineData((int)BethesdaViewerScenePurpose.NpcAppearance)]
     [InlineData((int)BethesdaViewerScenePurpose.CreatureAppearance)]
-    public void ActorSceneClearTonemapsToLegacyPurpleNavyBackground(int purposeValue)
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicMesh)]
+    public void ModelAndActorSceneClearTonemapsToLegacyPurpleNavyBackground(int purposeValue)
     {
         var sceneClear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
             (BethesdaViewerScenePurpose)purposeValue);
@@ -140,13 +160,41 @@ public sealed class BethesdaViewerPresentationPolicyTests
         Assert.Equal(1f, sceneClear.W);
     }
 
-    [Fact]
-    public void RawMeshSceneClearRetainsNeutralInspectionBackground()
+    /// <summary>
+    ///     The Model Tools viewer and the Explore > Assets preview (a raw NIF or one classic model) take the actor
+    ///     viewer's navy by its one name. Near miss: the raw-NIF or classic-model branch left on the near-black (the
+    ///     owner's "black"), or a second constant that drifts from the actor value.
+    /// </summary>
+    [Theory]
+    [InlineData((int)BethesdaViewerScenePurpose.RawNif)]
+    [InlineData((int)BethesdaViewerScenePurpose.NpcAppearance)]
+    [InlineData((int)BethesdaViewerScenePurpose.CreatureAppearance)]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicMesh)]
+    public void ModelAndActorSceneClearIsTheNamedNavy(int purposeValue)
+    {
+        Assert.Equal(
+            BethesdaViewerPresentationPolicy.NavySceneClearColor,
+            BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
+                (BethesdaViewerScenePurpose)purposeValue));
+        Assert.Equal(
+            new Vector4(0.14683776f, 0.14683776f, 0.21248831f, 1f),
+            BethesdaViewerPresentationPolicy.NavySceneClearColor);
+    }
+
+    /// <summary>
+    ///     Classic levels (worlds) keep their backdrop; the purposes no live view produces keep it too. Near miss: a
+    ///     navy returned for every purpose, or the level left on the single model's purpose.
+    /// </summary>
+    [Theory]
+    [InlineData((int)BethesdaViewerScenePurpose.Unspecified)]
+    [InlineData((int)BethesdaViewerScenePurpose.WorldReference)]
+    [InlineData((int)BethesdaViewerScenePurpose.ClassicLevel)]
+    public void OtherSceneClearRetainsNeutralBackground(int purposeValue)
     {
         Assert.Equal(
             new Vector4(0.025f, 0.03f, 0.04f, 1f),
             BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
-                BethesdaViewerScenePurpose.RawNif));
+                (BethesdaViewerScenePurpose)purposeValue));
     }
 
     private static float ApplyGammaAces(float gammaEncodedSceneValue)

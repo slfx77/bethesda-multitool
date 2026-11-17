@@ -177,7 +177,7 @@ internal static class ClassicLevelPreviewSource
             var stem = Path.GetFileNameWithoutExtension(node.Name).ToUpperInvariant();
             var scene = XnGineViewerSceneAdapter.ToViewerScene(stem, instances, textureFor, frame);
             var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
-                scene, stem, BethesdaViewerScenePurpose.ClassicMesh);
+                scene, stem, BethesdaViewerScenePurpose.ClassicLevel);
             foreach (var (path, texture) in generated)
             {
                 viewerScene.AddGeneratedTexture(path, texture);
