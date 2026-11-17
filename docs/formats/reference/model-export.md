@@ -55,6 +55,13 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   bytes nif.xml does not describe (other version); materials are CE2 layered
                                             #   materials in the .cdb (no .mat file ships): one neutral placeholder per shader
                                             #   Name; skins bind by name outside the file and stay unbound.
+                                            #   Oblivion PSP member models (`bf6d96b30`): bmt.oblivionpsp.clump reads
+                                            #   a CLUMP, or an RWS's first CLUMP, of a GR.ARC member only through
+                                            #   OblivionPspMemberSource (GR.ARC, the build folder with -e, the UMD
+                                            #   image;
+                                            #   -e <member>/<NNNN>.clump|rws). It declares no pixel-free inspection, so
+                                            #   info and validate resolve fidelity and dump reads as Conversion for it;
+                                            #   `mesh census` skips it (oblivion-psp.md, the zone scene paragraph).
 ```
 
 ## Lit classic exports (`1ff9b2dd2`)

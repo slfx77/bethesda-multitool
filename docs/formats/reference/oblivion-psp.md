@@ -56,6 +56,22 @@ another reference file (the table in CLAUDE.md lists them).
 #     Shared's affine lowering (pin a0aa6aec) clears the validator's NODE_MATRIX_NON_TRS errors on the non-TRS
 #     placement matrices, and OblivionPspZoneSceneRetailTests.Validator_AcceptsConvertedOriginalZones asserts no
 #     error on rhalta_7, Rhalta_2 and Hub_3 of 2007-1-31.
+#     `mesh info|validate|fidelity|dump|package|convert` read a pack MEMBER's model (`bf6d96b30`;
+#     OblivionPspClumpModelReader, bmt.oblivionpsp.clump) from GR.ARC, the extracted build folder (only with --entry)
+#     or the UMD image, with --entry <member>/<NNNN>.clump|rws (the ebony arrow: Weapons/0039.clump of 2007-4-27);
+#     `mesh convert <GR.ARC>` without --entry converts every member model (56 / 449 / 481 / 510 / 510 / 147 a build,
+#     census M1T); the 1 / 6 / 2 / 2 / 2 / 3 emitter-only models (census M6) hold no mesh and the GLB writer skips
+#     them ("No drawable geometry is selected.").
+#     OblivionPspMemberSource serves a CLUMP resource's payload, or an RWS resource's FIRST CLUMP chunk
+#     (no retail RWS holds two: census M6R), under its own media type, which the probe requires besides the 0x10
+#     chunk header (no other mesh reader claims a member model's bytes: census M9). The reader decodes rasters while
+#     it places the model, so for a member `mesh info|validate` resolve fidelity and `mesh dump` reads with the
+#     Conversion purpose (the zone reader's form); `mesh census` does not cover members. A path is probed for a pack
+#     once per call (a disc image is mounted once to look for PSP_GAME/USRDIR/GR.ARC); a member model takes no
+#     companion source (its textures bind through the pack). A texture name the model's context misses names the
+#     other members holding it from an index built on the first such name by reading every RenderWare member once
+#     (13 to 216 MB a pack); loose NAME.txd members are not in that index. An Oblivion PSP image or pack that cannot
+#     be opened is treated as no pack: with --entry the user gets the archive refusal, not the reason.
 #     ⚑ `815afdca7` (docs/formats/oblivion-psp-zone-instances-20261028.md): the 2D map's default picture is the
 #     TOP VIEW of the 3D scene (OblivionPspTopView over WorldTopDown, lazily tiled; 64 px a unit halved while the finest
 #     level passes 8,192^2 samples: 2007-1-31 40 zones at 64, 28 at 32, 4 at 16), scene.editor and scene.ceilings
