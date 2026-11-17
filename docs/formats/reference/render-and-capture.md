@@ -221,7 +221,8 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   default), --pose x y z yaw pitch, --profile <game>, --faithful (point-
                                             #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
                                             #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
-                                            #   set off). Exit 2 = unsupported.
+                                            #   set off), --fill-view (since `079aea7e1`: fill the output even when the
+                                            #   scene states a view shape; travels-mobile.md). Exit 2 = unsupported.
                                             #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
                                             #   as the presenter does, restoring each model's palette light streams
                                             #   after the source lowering (WorldScenePaletteLightStreams.Restore) and
@@ -282,7 +283,7 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
 render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's
                                             #   comparer (B15; every build, no GPU): receipts must match (entry, inputs
                                             #   by SHA-256, budgets, display settings, request, adapter, lighting) or it
-                                            #   REFUSES (exit 2). ⚑ Capture receipts are
+                                            #   REFUSES (exit 2). ⚑ Capture receipts were
                                             #   bmt-classic-world-native-capture-v2 since `c5ccfcdfc`: a paletteLight
                                             #   object (route revision, programmed materials, each environment's id,
                                             #   digest and the state the eye selects); the lighting facts are (none) for
@@ -290,6 +291,36 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   refuses against a v1 baseline (category lighting) until a new baseline
                                             #   is accepted (gate entries redguard-start, arena-start, battlespire-l1
                                             #   and shadowkey-azra);
+                                            #   ⚑ Effective framing (`906fe97da`, the foundation's commit; read in its
+                                            #   code): capture receipts are bmt-classic-world-native-capture-v3 since
+                                            #   then. The receipt's request records framingPolicy, "source-aspect" when
+                                            #   the scene states a preferred aspect and the picture is contained in it,
+                                            #   "fill" when the picture fills the output (--fill-view, or a scene that
+                                            #   states none); preferredAspectRatio (the scene's, null for fill); and
+                                            #   aspectRatio, the camera aspect after the integer viewport fit. A v3
+                                            #   receipt lacking framingPolicy or preferredAspectRatio is malformed, and
+                                            #   every receipt needs a finite positive aspectRatio
+                                            #   (ClassicCaptureReceipt.ReadFraming). The three are request facts, so two
+                                            #   captures that differ in framing refuse in category request ("The capture
+                                            #   requests differ (size, framing, alpha, clip policy or explicit pose).")
+                                            #   and the verdict is Refused whatever their pixels score. Older receipts:
+                                            #   a v1 or v2 receipt without preferredAspectRatio reads as fill (its
+                                            #   captures filled the output); a v2 receipt with a positive
+                                            #   preferredAspectRatio (the source framing of `079aea7e1`, before v3)
+                                            #   reads as source-aspect; a framingPolicy a receipt does record must agree
+                                            #   with its preferred aspect. Replay: the gate passes --fill-view for a
+                                            #   receipt that reads as fill (Get-ReceiptFillView), a baseline entry list
+                                            #   may set "FillView" (a boolean, false when absent), and the gate's own
+                                            #   receipt records request.fillView. The foundation's record: full
+                                            #   production targets and the profiler compiled at `2699b12a1`, then, in
+                                            #   its words, "the corrected test-only Full build passed with 0 errors. All
+                                            #   117 focused and 10 original structural cases pass, zero skips. Both
+                                            #   1920x1080 native fill/contained controls were viewed and replay
+                                            #   exactly." (spacing normalized), with the two IDE0011 fixture brace
+                                            #   corrections made after that compilation ("not a fresh zero-diagnostic
+                                            #   build claim"); "No historical baseline is reaccepted and no
+                                            #   original-game pixel fidelity is claimed." Nothing of it was run by the
+                                            #   Bethesda session.
                                             #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
                                             #   ⚠ The control: the accepted image against its own horizontal MIRROR must
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
@@ -304,7 +335,8 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   gets no CPU while the E-cores are busy): not counted against the timeout,
                                             #   and past -StarvedLimitMinutes (120) the entry is capture-starved, never
                                             #   failed as hung. Receipt bmt-classic-capture-gate-v3 (v3: each candidate's
-                                            #   palette light summary; accepted sets may hold v1 or v2 capture receipts).
+                                            #   palette light summary; accepted sets may hold v1, v2 or v3 capture
+                                            #   receipts).
                                             #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
                                             #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
 ```
