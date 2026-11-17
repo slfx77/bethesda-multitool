@@ -270,3 +270,40 @@ another reference file (the table in CLAUDE.md lists them).
                                             #   included) makes builds from before this change draw without storage
                                             #   until 512 MiB is set again. GUI acceptance is open.
 ```
+
+## Include subfolders
+
+Include subfolders (the box in the gallery's status row, beside the count; on by default, remembered as
+`Browser.Assets.Images.Recursive`, written only when the user changes it; `eb0cf139e`): a folder lists
+its own files, then each subfolder's, depth first in tree order; off is the folder's own files, always the first rows of
+the on list. Folders are never items. A container (an archive, a disc image, an installer set) and a plugin are one item
+each; their contents are listed only when opened, and an install's archives are layers, so an install's root lists every
+asset (Fallout 3 Steam: 159,163). Search, the type filter's counts and the Details sort work on what is listed. The
+Details Folder column (the file's source-relative folder; the root's files sort first ascending) shows while subfolders
+are included and the source root has a subfolder. Toggling lists the open folder again and keeps the tree selection and
+the preview. A search or Details sort of a listing above 10,000 rows (AssetGalleryRequest.SynchronousRows) runs off the
+UI thread: the click returns at once, the list keeps what it showed until the new order is published, and the newest
+request wins (an older result is never published). The sort's keys are read once per listing (AssetGalleryOrderIndex:
+each compared text a dense natural rank, sizes and dates as numbers, the made tiles' decoded sizes and durations passed
+with each request), and the result is exactly the order of the synchronous comparison sort, which a listing of at most
+10,000 rows still uses. The search is Shared's own match over the listing, in parallel parts above 32,768 rows. Each
+finished request logs "Gallery order made (search|sort): rows; ms to start, ms off the UI thread, ms to publish"
+(Debug). The count line's first number is what the list shows, so it never disagrees with the list during a request, and
+the line is a polite live region. The stock GridView's automation peer exposes the realized items only (look
+19-gallery-peers, 2026-11-17: 114 children of 50,000 listed), so a UI Automation walk makes no extra tiles.
+
+November 17, 2026, trial build 30t, the main session's machine (20 logical processors), the order-index benchmark
+(AssetGalleryOrderBenchmarkTests, 505,630 synthetic rows shaped like Fallout 4's root): index build (keys and ranks)
+530.6 ms; first sort (Name ascending) order 3.3 ms, 533.8 ms with the build; Name descending 4.3 ms; Type 287.4 ms; Size
+descending 132.7 ms; the old comparison sort, Name ascending, 811.3 ms.
+
+The gate, read with the display on by our scripted look on build 35's program, which carried the package before its
+commit (TestOutput/evidence-20261116/looks/out/24-asset-recursive-fallout4-x1; no build process ran): Fallout 4's Data
+with the box on, 505,630 files prepared in 18.6 s; the Type sort laid out 363 ms after the click, the Name sort 98 ms, a
+one-letter search 251 ms (8,000 rows), each under the limit of 1,000 ms, and each click returned within 100 ms (4, 1 and
+69 ms).
+Seen in the app's window on build 36's program with the display on (November 17, look 24 fallout4, chain x6): with
+Include subfolders on, Fallout 4's Data root lists 505,630 files, and a click on the Type column, a click on the Name
+column and a one-letter search held the window for 5, 4 and 10 ms and were laid out after 394, 99 and 168 ms, with no
+build process running; the same look seven minutes earlier (chain x4) read a search that held the window for 102 ms,
+over the gate's 100 ms, and ended inconclusive; the owner has not seen it.
