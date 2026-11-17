@@ -92,6 +92,17 @@ internal static class BosRecordSource
     /// <summary>Record type for one authored string — dialogue and UI text.</summary>
     public const string TextRecordType = "BOST";
 
+    /// <summary>
+    ///     The types whose FormID is the record's position, not an identity the game keeps: <c>BOSD</c>, numbered by
+    ///     the definition's place in the master table's directory (<c>BosDataRecord.Index</c>). One definition added
+    ///     moves every later id, so two builds pair these by position (<see cref="ClassicPositionalIds" />). Levels
+    ///     and texts are keyed by name hashes.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PositionNumberedTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        DefinitionRecordType
+    };
+
     /// <summary>The master table every per-level file draws its records from, on the PS2 disc.</summary>
     public const string MasterPath = @"DATA\ALL.DDF";
 

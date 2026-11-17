@@ -33,6 +33,20 @@ internal static class BattlespireRecordSource
     /// <summary>The record signature used for a level.</summary>
     public const string LevelRecordType = "BLVL";
 
+    /// <summary>
+    ///     The types whose FormID is the record's position, not an identity the game keeps: <c>BLVL</c> (the entry's
+    ///     place in BS6.BSA, <see cref="BuildLevelRecord" />), <c>BMSH</c> (its place in 3D.BSA, then the loose
+    ///     <c>.3D</c> files by name, <see cref="BuildMeshRecord" />) and <c>BTXT</c> (its place in TXT.BSA,
+    ///     <see cref="BuildTextRecord" />). One entry added to an archive moves every later id, so two builds pair
+    ///     these by position (<see cref="ClassicPositionalIds" />).
+    /// </summary>
+    public static readonly IReadOnlySet<string> PositionNumberedTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        LevelRecordType,
+        MeshRecordType,
+        TextRecordType
+    };
+
     private const string MeshArchiveName = "3D.BSA";
     private const string TextArchiveName = "TXT.BSA";
     private const string LevelArchiveName = "BS6.BSA";

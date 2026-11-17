@@ -84,6 +84,20 @@ internal static class DaggerfallRecordSource
     /// <summary>The record signature used for a movie.</summary>
     public const string VideoRecordType = "DVID";
 
+    /// <summary>
+    ///     The types whose FormID is the record's position, not an identity the game keeps: <c>DVID</c> (the .VID
+    ///     files in name order), <c>DMUS</c> (the MIDI.BSA listing), <c>DBLK</c> (the BLOCKS.BSA index) and
+    ///     <c>DMSH</c> (the ARCH3D.BSA index). One entry added moves every later id, so two builds pair these by
+    ///     position (<see cref="ClassicPositionalIds" />). Every other type is keyed by the game's own number or name.
+    /// </summary>
+    public static readonly IReadOnlySet<string> PositionNumberedTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        VideoRecordType,
+        MusicRecordType,
+        BlockRecordType,
+        MeshRecordType
+    };
+
     private const string MusicArchiveName = "MIDI.BSA";
 
     private const string MapsArchiveName = "MAPS.BSA";
