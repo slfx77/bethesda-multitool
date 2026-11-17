@@ -76,6 +76,7 @@ public sealed partial class SingleFileTab
             case LoadOrderDialogAction.Cancel:
                 return;
             case LoadOrderDialogAction.ClearAll:
+                _navAuthority.RenewSource();
                 _pendingLoadOrderEntries = null;
                 _pendingSubtitleCsvPath = null;
                 DialogueAudioPanel.ResetResponse();
@@ -89,6 +90,7 @@ public sealed partial class SingleFileTab
         var hasCsv = !string.IsNullOrEmpty(csvPath) && File.Exists(csvPath);
         if (!hasEntries && !hasCsv)
         {
+            _navAuthority.RenewSource();
             _pendingLoadOrderEntries = null;
             _pendingSubtitleCsvPath = null;
             DialogueAudioPanel.ResetResponse();
@@ -99,6 +101,10 @@ public sealed partial class SingleFileTab
 
         try
         {
+            // Retire every waiting navigation, but keep the source current: the load order is replaced only at the end
+            // of a successful apply, and OnLoadOrderChanged then renews the source before its first wait. A failed or
+            // cancelled apply changes nothing, so history, a populate in flight and a reveal's rows stay valid.
+            _navAuthority.Supersede();
             SetPipelinePhase(AnalysisPipelinePhase.Parsing);
             workflowStatus?.SetStatus("Loading load order data...");
             AnalysisProgressBar.IsIndeterminate = true;
@@ -220,6 +226,8 @@ public sealed partial class SingleFileTab
         // First, before the drain below awaits an in-flight populate: a Morrowind dialogue merge that started under
         // the previous load order sees a new generation after its merge and drops its result.
         _session.DialogueLoadOrderGeneration++;
+        // Likewise every record navigation still waiting: its ticket names the selection being replaced.
+        _navAuthority.RenewSource();
         DialogueAudioPanel.ResetResponse();
         // Retire old-source publishers before clearing their UI and starting the new selection.
         await _tasks.CancelAllAndDrainAsync();

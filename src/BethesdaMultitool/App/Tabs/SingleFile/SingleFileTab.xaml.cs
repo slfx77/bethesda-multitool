@@ -99,6 +99,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         _deferredRawFileList = null;
         _statusOwner?.Retire();
+        // The document is closing: every navigation still waiting loses its authority before the first wait below.
+        _navAuthority.RenewSource();
         List<Exception>? failures = null;
         try { _worldPanelCollapse?.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
@@ -842,6 +844,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // Explore owns shutdown and source replacement; presentation changes must retain its document.
         if (_exploreHost) return;
         _deferredRawFileList = null;
+        _navAuthority.RenewSource();
         // Quiesce background populates before tearing down the session state they read from.
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();
@@ -898,6 +901,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (string.IsNullOrEmpty(filePath)) return;
         cancellationToken.ThrowIfCancellationRequested();
         _statusOwner?.RenewSource();
+        // Every navigation of the outgoing source loses its authority before the drain below yields.
+        _navAuthority.RenewSource();
         var workflowStatus = CaptureStatus();
         try
         {

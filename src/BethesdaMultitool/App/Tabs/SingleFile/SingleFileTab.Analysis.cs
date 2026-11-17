@@ -183,6 +183,8 @@ public sealed partial class SingleFileTab
         // Prevent double-population
         if (DataBrowserContent.Visibility == Visibility.Visible) return;
 
+        // The source this build belongs to: a replacement during the build retires it (NAV-AUTHORITY).
+        var sourceGeneration = _navAuthority.SourceGeneration;
         ParseProgressBar.Visibility = Visibility.Visible;
         ParseProgressBar.IsIndeterminate = true;
         RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "Building save records tree...");
@@ -197,6 +199,10 @@ public sealed partial class SingleFileTab
 
             // Build tree on background thread (with optional enrichment from supplementary data)
             var tree = await Task.Run(() => SaveBrowserTreeBuilder.BuildTree(save, decodedForms, resolver, subtitles));
+            if (sourceGeneration != _navAuthority.SourceGeneration)
+            {
+                return; // another source replaced this one during the build: publish nothing
+            }
 
             _esmBrowserTree = tree;
             _placementIndex = null;
@@ -234,10 +240,14 @@ public sealed partial class SingleFileTab
         }
         finally
         {
-            ParseProgressBar.Visibility = Visibility.Collapsed;
-            ParseProgressBar.IsIndeterminate = false;
-            RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
-            workflowStatus?.SetStatus("");
+            // A replaced source's placeholder and status belong to the new source (ResetDataBrowser reset them).
+            if (sourceGeneration == _navAuthority.SourceGeneration)
+            {
+                ParseProgressBar.Visibility = Visibility.Collapsed;
+                ParseProgressBar.IsIndeterminate = false;
+                RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
+                workflowStatus?.SetStatus("");
+            }
         }
     }
 
@@ -447,11 +457,18 @@ public sealed partial class SingleFileTab
     {
         var workflowStatus = CaptureStatus();
         if (_session.SemanticResult != null) return;
-        if (_semanticLoadTask == null) return;
+        if (_semanticLoadTask is not { } loadTask) return;
 
         try
         {
-            var loaded = await _semanticLoadTask;
+            var loaded = await loadTask;
+            // A source replaced during the wait retired this task (ResetSubTabs): never adopt the old source's
+            // records into the session the new source reopened.
+            if (!ReferenceEquals(loadTask, _semanticLoadTask))
+            {
+                return;
+            }
+
             if (_session.SemanticResult == null)
             {
                 _session.AdoptSemanticSession(loaded);
@@ -464,8 +481,12 @@ public sealed partial class SingleFileTab
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync(Strings.Dialog_ParseFailed_Title,
-                $"{ex.GetType().Name}: {ex.Message}", true);
+            // A retired source's failure is not this document's to report (nothing is shown for a superseded wait).
+            if (ReferenceEquals(loadTask, _semanticLoadTask))
+            {
+                await ShowDialogAsync(Strings.Dialog_ParseFailed_Title,
+                    $"{ex.GetType().Name}: {ex.Message}", true);
+            }
         }
     }
 
@@ -497,6 +518,8 @@ public sealed partial class SingleFileTab
         var workflowStatus = CaptureStatus();
         if (_session.SemanticResult == null) return;
 
+        // The source this build belongs to: a replacement during the build retires it (NAV-AUTHORITY).
+        var sourceGeneration = _navAuthority.SourceGeneration;
         ParseProgressBar.Visibility = Visibility.Visible;
         ParseProgressBar.IsIndeterminate = true;
         RuntimeLocalization.SetText(ParseStatusText, "Status_BuildingDataBrowserTree");
@@ -508,6 +531,10 @@ public sealed partial class SingleFileTab
         {
             var primaryResult = _session.SemanticResult;
             var selectedView = await GetSelectedLoadOrderViewAsync();
+            if (sourceGeneration != _navAuthority.SourceGeneration)
+            {
+                return; // another source replaced this one: publish nothing
+            }
 
             // Snapshot UI-thread-owned state HERE: LoadOrder.Entries is a UI-mutated
             // ObservableCollection and the resolver getter enumerates it, so neither may be touched
@@ -540,6 +567,12 @@ public sealed partial class SingleFileTab
             var progress = new Progress<string>(status =>
                 DispatcherQueue.TryEnqueue(() =>
                 {
+                    // A replaced source's worker never writes into the new source's placeholder (NAV-AUTHORITY).
+                    if (sourceGeneration != _navAuthority.SourceGeneration)
+                    {
+                        return;
+                    }
+
                     RuntimeLocalization.SetText(ParseStatusText, status);
                     workflowStatus?.SetStatusResource(status);
                 }));
@@ -602,6 +635,11 @@ public sealed partial class SingleFileTab
                     return (builtTree, placementIndex, formUsageIndex, factionIndex, races, merged);
                 });
 
+            if (sourceGeneration != _navAuthority.SourceGeneration)
+            {
+                return; // another source replaced this one during the build: publish nothing
+            }
+
             Core.Diagnostics.Logger.Instance.Debug("[Records] worker returned; building tree view");
             _esmBrowserTree = tree;
             _placementIndex = placements;
@@ -655,13 +693,18 @@ public sealed partial class SingleFileTab
         }
         finally
         {
-            ParseProgressBar.Visibility = Visibility.Collapsed;
-            ParseProgressBar.IsIndeterminate = false;
-            RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, populateError ?? "");
+            // A replaced source's placeholder belongs to the new source (ResetDataBrowser reset it).
+            if (sourceGeneration == _navAuthority.SourceGeneration)
+            {
+                ParseProgressBar.Visibility = Visibility.Collapsed;
+                ParseProgressBar.IsIndeterminate = false;
+                RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, populateError ?? "");
+            }
+
             // The background nav-index build owns its captured status reporter past this method's end (it sets
             // "Building navigation indexâ€¦" above and clears it itself when done) â€” blanket-clearing
             // here erased that status instantly, leaving the long index wait with no feedback.
-            if (_formIdBuildTask is null or { IsCompleted: true })
+            if (sourceGeneration == _navAuthority.SourceGeneration && _formIdBuildTask is null or { IsCompleted: true })
             {
                 workflowStatus?.SetStatus("");
             }

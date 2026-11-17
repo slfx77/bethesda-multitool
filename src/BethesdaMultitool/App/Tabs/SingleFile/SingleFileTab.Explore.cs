@@ -140,6 +140,7 @@ public sealed partial class SingleFileTab
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
         _statusOwner?.RenewSource();
+        _navAuthority.RenewSource();
         await DialogueAudioPanel.ClearAsync();
         await MusicRecordPanel.ClearAsync();
         // The quest page's preparation reads this source: cancel and drain every run (new ones are refused meanwhile)

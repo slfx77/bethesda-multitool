@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Workflows;
 
 namespace BethesdaMultitool;
 
@@ -48,24 +49,28 @@ internal readonly record struct FormIdNodeEntry(
     EsmBrowserNode Type);
 
 /// <summary>
-///     Navigation: unified back/forward history across all tabs, and FormID link navigation.
+///     Navigation: unified back/forward history across all tabs, and FormID link navigation. The sequencing (every
+///     wait, the ticket checks, the commit-point history push) is Core's <see cref="RecordLinkNavigation" /> and
+///     <see cref="RecordTreeReveal" />; this file supplies their WinUI steps.
 /// </summary>
 public sealed partial class SingleFileTab
 {
-    private const int UnifiedNavStackLimit = 100;
+    /// <summary>Publication authority of this document's navigations (NAV-AUTHORITY).</summary>
+    private readonly RecordNavigationAuthority _navAuthority = new();
 
     /// <summary>
-    ///     Realize-to-target ceiling for <see cref="SelectAndScrollToNodeAsync" />: ~2k node
-    ///     Adds stay comfortably sub-second; past it the WinUI flat-list resync cost is user-visible and
-    ///     growing, so deeper targets take the filtered-tree jump instead.
+    ///     The unified Back and Forward history; each entry carries the source generation it was made under.
     /// </summary>
-    private const int MaxRealizedPrefixNodes = 2_000;
+    private readonly RecordNavigationHistory<UnifiedNavLocation> _navHistory = new();
 
-    private readonly Stack<UnifiedNavLocation> _unifiedBackStack = new();
-    private readonly Stack<UnifiedNavLocation> _unifiedForwardStack = new();
     private Task? _formIdBuildTask;
     private Dictionary<uint, FormIdNodeEntry>? _formIdNodeIndex;
     private HashSet<uint> _ambiguousPlacementFormIds = [];
+
+    /// <summary>
+    ///     True only while a navigation publishes synchronously (the record panel, a restored location), so the
+    ///     selection, dialogue and world map handlers it triggers push no history entry of their own.
+    /// </summary>
     private bool _isNavigating;
 
     /// <summary>
@@ -194,97 +199,150 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        if (_unifiedBackStack.Count >= UnifiedNavStackLimit)
-        {
-            // Trim oldest entry
-            var items = _unifiedBackStack.Reverse().Skip(1).ToArray();
-            _unifiedBackStack.Clear();
-            foreach (var item in items)
-            {
-                _unifiedBackStack.Push(item);
-            }
-        }
-
-        _unifiedBackStack.Push(location);
-        _unifiedForwardStack.Clear();
+        _navHistory.Push(location, _navAuthority.SourceGeneration);
         UpdateUnifiedNavButtons();
     }
 
     internal async void UnifiedBack_Click(object _, RoutedEventArgs _e)
     {
-        if (_unifiedBackStack.Count == 0)
+        var latest = _navAuthority.Latest;
+        if (!_navHistory.CanGoBack(latest))
         {
             return;
         }
 
+        // A link still waiting answers Back with its own origin (the old push at the click); else the newest entry.
         var current = CaptureCurrentLocation();
-        if (current != null)
+        if (!_navHistory.TryReturnToPending(current, latest, out var target) &&
+            !_navHistory.TryBack(current, _navAuthority.SourceGeneration, out target))
         {
-            _unifiedForwardStack.Push(current);
+            // Only entries of a replaced source were left; they were dropped, never restored.
+            UpdateUnifiedNavButtons();
+            return;
         }
 
-        var target = _unifiedBackStack.Pop();
-        await RestoreNavLocationAsync(target);
-        UpdateUnifiedNavButtons();
+        try
+        {
+            await RestoreNavLocationAsync(target, _navAuthority.Begin());
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled stage is no failure: this move publishes nothing more.
+        }
+        catch (Exception exception)
+        {
+            LogNavigationFailure(exception);
+        }
+        finally
+        {
+            // The history already moved: the buttons show it as it stands, also after a failed restore.
+            UpdateUnifiedNavButtons();
+        }
     }
 
     internal async void UnifiedForward_Click(object _, RoutedEventArgs _e)
     {
-        if (_unifiedForwardStack.Count == 0)
+        if (!_navHistory.CanGoForward(_navAuthority.Latest))
         {
             return;
         }
 
-        var current = CaptureCurrentLocation();
-        if (current != null)
+        if (!_navHistory.TryForward(CaptureCurrentLocation(), _navAuthority.SourceGeneration, out var target))
         {
-            _unifiedBackStack.Push(current);
+            UpdateUnifiedNavButtons();
+            return;
         }
 
-        var target = _unifiedForwardStack.Pop();
-        await RestoreNavLocationAsync(target);
-        UpdateUnifiedNavButtons();
+        try
+        {
+            await RestoreNavLocationAsync(target, _navAuthority.Begin());
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled stage is no failure: this move publishes nothing more.
+        }
+        catch (Exception exception)
+        {
+            LogNavigationFailure(exception);
+        }
+        finally
+        {
+            UpdateUnifiedNavButtons();
+        }
     }
 
-    private async Task RestoreNavLocationAsync(UnifiedNavLocation location)
+    /// <summary>
+    ///     Logs a navigation whose stage failed; nothing more is published, and the history and the selection stay as
+    ///     the sequence left them. The handlers that await a navigation are async void: an exception reaching one
+    ///     would end the process.
+    /// </summary>
+    private static void LogNavigationFailure(Exception exception) =>
+        Core.Diagnostics.Logger.Instance.Warn("[Records] Navigation failed: {0}", exception);
+
+    /// <summary>
+    ///     Restores a history location: its tab and state synchronously (with the navigation flag set), then, for a
+    ///     record, the tree reveal under <paramref name="ticket" />.
+    /// </summary>
+    private async Task RestoreNavLocationAsync(UnifiedNavLocation location, RecordNavigationTicket ticket)
     {
-        _isNavigating = true;
         switch (location)
         {
             case DataBrowserNavLocation db:
-                TrySelectSubTab(AnalysisSubTab.Records);
-                _questDetails?.PrepareRestore(db.Node, db.Quest);
-                await SelectAndScrollToNodeAsync(db.Node);
+                PublishAsNavigation(() =>
+                {
+                    TrySelectSubTab(AnalysisSubTab.Records);
+                    _questDetails?.PrepareRestore(db.Node, db.Quest);
+                });
+                await RevealRecordAsync(db.Node, ticket);
                 break;
 
             case WorldMapNavLocation wm:
-                TrySelectSubTab(AnalysisSubTab.World);
-                WorldMapControl.RestoreNavState(wm.State);
+                PublishAsNavigation(() =>
+                {
+                    TrySelectSubTab(AnalysisSubTab.World);
+                    WorldMapControl.RestoreNavState(wm.State);
+                });
                 break;
 
             case DialogueNavLocation dl:
-                TrySelectSubTab(AnalysisSubTab.Dialogue);
-                _dialogueQuestFilter = dl.QuestFilter;
-                _dialogueSpeakerFilter = dl.SpeakerFilter;
-                if (_session.DialogueFormIdIndex?.TryGetValue(dl.TopicFormId, out var topic) == true)
+                PublishAsNavigation(() =>
                 {
-                    NavigateToDialogueTopic(topic, pushToStack: false);
-                    DialogueConversationScroller.ChangeView(null, dl.ScrollPosition, null,
-                        disableAnimation: true);
-                }
-
+                    TrySelectSubTab(AnalysisSubTab.Dialogue);
+                    _dialogueQuestFilter = dl.QuestFilter;
+                    _dialogueSpeakerFilter = dl.SpeakerFilter;
+                    if (_session.DialogueFormIdIndex?.TryGetValue(dl.TopicFormId, out var topic) == true)
+                    {
+                        NavigateToDialogueTopic(topic, pushToStack: false);
+                        DialogueConversationScroller.ChangeView(null, dl.ScrollPosition, null,
+                            disableAnimation: true);
+                    }
+                });
                 break;
         }
+    }
 
-        _isNavigating = false;
+    /// <summary>Runs a synchronous publication with the navigation flag set, restoring the flag afterwards.</summary>
+    private void PublishAsNavigation(Action publish)
+    {
+        var previous = _isNavigating;
+        _isNavigating = true;
+        try
+        {
+            publish();
+        }
+        finally
+        {
+            _isNavigating = previous;
+        }
     }
 
     /// <summary>Projects this document's history only when its owning pane has navigation authority.</summary>
     internal void UpdateUnifiedNavButtons()
     {
+        var latest = _navAuthority.Latest;
         MainWindow.Instance?.SetNavButtonStates(this,
-            _unifiedBackStack.Count > 0,
-            _unifiedForwardStack.Count > 0);
+            _navHistory.CanGoBack(latest),
+            _navHistory.CanGoForward(latest));
     }
 
     /// <summary>Called by WorldMapControl.BeforeNavigate to push unified nav state.</summary>
@@ -305,120 +363,46 @@ public sealed partial class SingleFileTab
     private async void NavigateToFormId(uint formId)
 #pragma warning restore S3168
     {
-        await NavigateToFormIdAsync(formId, pushHistory: !_isNavigating);
+        try
+        {
+            await NavigateToFormIdAsync(formId, pushHistory: !_isNavigating);
+        }
+        catch (OperationCanceledException)
+        {
+            // A cancelled stage is no failure: this navigation publishes nothing more.
+        }
+        catch (Exception exception)
+        {
+            LogNavigationFailure(exception);
+        }
     }
 
     /// <summary>
-    ///     Navigates to the record with the given FormID, updating the detail panel and tree selection; first pushes
-    ///     the current location onto the unified history when <paramref name="pushHistory" /> is set (the way back to a
-    ///     quest page navigates without a push).
+    ///     Navigates to the record with the given FormID, updating the detail panel and tree selection; pushes the
+    ///     location of the click onto the unified history when <paramref name="pushHistory" /> is set (the way back to
+    ///     a quest page navigates without a push), at the commit point only. With
+    ///     <paramref name="requireExistingRecord" /> (Dialogue Views) the tab and the history stay as they are until
+    ///     the record is found, and a reference to no record shows the sidecar's own notice.
     /// </summary>
-    private async Task NavigateToFormIdAsync(uint formId, bool pushHistory)
+    private async Task NavigateToFormIdAsync(uint formId, bool pushHistory, bool requireExistingRecord = false)
     {
-        var workflowStatus = CaptureStatus();
-        // Push current location before navigating
-        if (pushHistory)
-        {
-            PushUnifiedNav();
-        }
-
-        // Dialogue records (DIAL/INFO) are only meaningfully viewable in the Dialogue tab —
-        // route there before falling through to the Records tree.
-        if (TryNavigateToDialogueRecord(formId))
-        {
-            return;
-        }
-
-        // Switch to Records tab FIRST so progress bar is visible during loading
-        if (!ReferenceEquals(SubTabView.SelectedItem, DataBrowserTab))
-        {
-            TrySelectSubTab(AnalysisSubTab.Records);
-        }
-
-        // Ensure Records tree is populated before FormID lookup.
-        // The tree lazily initializes on first tab visit via SelectionChanged,
-        // but that handler is fire-and-forget — we must await it here.
-        if (_esmBrowserTree == null && _session.HasBrowsableRecords)
-        {
-            await EnsureSemanticParseAsync();
-            if (_session.SemanticResult != null)
-            {
-                await PopulateDataBrowserAsync();
-            }
-        }
-
-        if (_formIdNodeIndex == null)
-        {
-            // Wait for the background index build WITH visible feedback: on a huge merged tree the
-            // build walks every record and this wait is long — it used to read as a hang because the
-            // populate's finally block had just cleared the status text the build set.
-            if (_formIdBuildTask != null)
-            {
-                ParseProgressBar.Visibility = Visibility.Visible;
-                ParseProgressBar.IsIndeterminate = true;
-                RuntimeLocalization.SetText(ParseStatusText, "Status_BuildingNavIndex");
-                workflowStatus?.SetStatusResource("Status_BuildingNavIndex");
-                try
-                {
-                    await _formIdBuildTask;
-                }
-                finally
-                {
-                    ParseProgressBar.Visibility = Visibility.Collapsed;
-                    ParseProgressBar.IsIndeterminate = false;
-                    RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
-                    workflowStatus?.SetStatus("");
-                }
-            }
-
-            // Fallback: build synchronously if background didn't run. Safe to evaluate
-            // _session.EffectiveResolver here — this path runs on the UI thread.
-            if (_formIdNodeIndex == null && _esmBrowserTree is { } currentTree)
-            {
-                BuildFormIdNodeIndex(
-                    currentTree,
-                    _session.EffectiveRecords,
-                    _session.EffectiveResolver,
-                    _placementIndex,
-                    _usageIndex,
-                    _raceLookup,
-                    _factionMembersIndex,
-                    Volatile.Read(ref _navIndexGeneration));
-            }
-        }
-
-        if (_ambiguousPlacementFormIds.Contains(formId))
-        {
-            // A FormID link cannot choose between physical occurrences. Present the existing
-            // searchable list with source/offset labels instead of silently selecting the first.
-            _suppressSearchTextChanged = true;
-            EsmSearchBox.Text = $"{formId:X8}";
-            _suppressSearchTextChanged = false;
-            _currentSearchQuery = EsmSearchBox.Text;
-            FilterAndRebuildTreeView(_currentSearchQuery);
-            _selectedBrowserNode = null;
-            _questDetails?.Leave();
-            MusicRecordPanel.Leave();
-            PropertyPanel.Children.Clear();
-            GoToOffsetButton.Visibility = Visibility.Collapsed;
-            ViewWorldspaceButton.Visibility = Visibility.Collapsed;
-            ViewInWorldButton.Visibility = Visibility.Collapsed;
-            ViewNpcButton.Visibility = Visibility.Collapsed;
-            RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, $"Choose an occurrence of 0x{formId:X8}");
-            return;
-        }
-
-        if (_formIdNodeIndex == null || !_formIdNodeIndex.TryGetValue(formId, out var entry))
-        {
-            // Show brief status for records not in the data browser tree
-            RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, $"Record 0x{formId:X8} is not available in Records");
-            return;
-        }
-
-        _isNavigating = true;
-        await SelectAndScrollToNodeAsync(entry.Node);
-        _isNavigating = false;
+        var host = new RecordLinkHost(this, CaptureStatus());
+        var origin = pushHistory ? CaptureCurrentLocation() : null;
+        await RecordLinkNavigation.NavigateAsync(
+            host,
+            _navAuthority,
+            _navHistory,
+            new RecordLinkRequest<UnifiedNavLocation>(formId, origin, requireExistingRecord),
+            UpdateUnifiedNavButtons,
+            RevealRecordAsync);
     }
+
+    /// <summary>
+    ///     Reveals a record of the current tree under <paramref name="ticket" /> (Core's sequence, WinUI steps).
+    /// </summary>
+    private Task<RecordNavigationOutcome> RevealRecordAsync(EsmBrowserNode target, RecordNavigationTicket ticket) =>
+        RecordTreeReveal.RevealAsync(new RecordTreeSurface(this), RecordNavigationPause.Default, _navAuthority, ticket,
+            target);
 
     /// <summary>
     ///     Returns true if the FormID resolves to a known record in the browser tree
@@ -442,7 +426,7 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     Resets navigation state (called from ResetSubTabs).
+    ///     Resets navigation state (called from ResetSubTabs and OnLoadOrderChanged).
     /// </summary>
     private void ResetNavigation()
     {
@@ -450,234 +434,13 @@ public sealed partial class SingleFileTab
         // task keeps running (we can't await it here), but the generation mismatch stops it from
         // publishing a stale _formIdNodeIndex/_flatListBuilt over the next load's tree.
         Interlocked.Increment(ref _navIndexGeneration);
-        _unifiedBackStack.Clear();
-        _unifiedForwardStack.Clear();
+        // Every navigation still waiting belongs to the state this reset tears down: retire its ticket.
+        _navAuthority.RenewSource();
+        _navHistory.Clear();
         _formIdNodeIndex = null;
         _ambiguousPlacementFormIds = [];
         _formIdBuildTask = null;
         UpdateUnifiedNavButtons();
-    }
-
-    /// <summary>
-    ///     Selects a node in the detail panel and scrolls the tree to make it visible.
-    ///     Async to allow TreeView layout between expansion steps.
-    /// </summary>
-    private async Task SelectAndScrollToNodeAsync(EsmBrowserNode target)
-    {
-        // Update the detail panel
-        SelectBrowserNode(target);
-
-        // Clear any active search filter that might hide the target
-        if (!string.IsNullOrEmpty(_currentSearchQuery))
-        {
-            _currentSearchQuery = "";
-            EsmSearchBox.Text = "";
-            RebuildTreeViewFromSource();
-        }
-
-        // Find the target's parent chain: O(1) via the FormID index when available (the index build
-        // captured Category/Type alongside each node) — the fallback full scan re-walked EVERY type
-        // group's children on the UI thread per navigation.
-        if (_esmBrowserTree == null) return;
-
-        EsmBrowserNode? parentCategory = null;
-        EsmBrowserNode? parentType = null;
-        if (target.FormIdHex != null &&
-            uint.TryParse(target.FormIdHex.AsSpan(2), System.Globalization.NumberStyles.HexNumber, null,
-                out var targetFormId) &&
-            _formIdNodeIndex?.TryGetValue(targetFormId, out var indexEntry) == true &&
-            ReferenceEquals(indexEntry.Node, target))
-        {
-            parentCategory = indexEntry.Category;
-            parentType = indexEntry.Type;
-        }
-
-        if (parentCategory == null || parentType == null)
-        {
-            // Snapshot each level under its collection lock — the background _formIdBuildTask
-            // (and the search pre-load) populate these same ObservableCollections concurrently;
-            // a lock-free enumeration/Contains during their Adds is a torn-read GC hole.
-#pragma warning disable S3267 // Nested loop with break - LINQ impractical here
-            foreach (var category in _esmBrowserTree)
-            {
-                List<EsmBrowserNode> typeNodes;
-                lock (category.Children)
-                {
-                    typeNodes = [.. category.Children];
-                }
-
-                foreach (var typeNode in typeNodes)
-#pragma warning restore S3267
-                {
-                    bool containsTarget;
-                    lock (typeNode.Children)
-                    {
-                        containsTarget = typeNode.Children.Contains(target);
-                    }
-
-                    if (containsTarget)
-                    {
-                        parentCategory = category;
-                        parentType = typeNode;
-                        break;
-                    }
-                }
-
-                if (parentCategory != null) break;
-            }
-        }
-
-        if (parentCategory == null || parentType == null) return;
-
-        // Walk TreeView nodes to find matching category
-        TreeViewNode? categoryTreeNode = null;
-        foreach (var rootNode in EsmTreeView.RootNodes)
-        {
-            if (rootNode.Content == parentCategory)
-            {
-                categoryTreeNode = rootNode;
-                break;
-            }
-        }
-
-        if (categoryTreeNode == null) return;
-
-        // Expand category (triggers EsmTreeView_Expanding which creates type children)
-        if (!categoryTreeNode.IsExpanded)
-        {
-            categoryTreeNode.IsExpanded = true;
-            await Task.Delay(50); // Let TreeView create children
-        }
-
-        // Find the type TreeViewNode
-        TreeViewNode? typeTreeNode = null;
-        foreach (var child in categoryTreeNode.Children)
-        {
-            if (child.Content == parentType)
-            {
-                typeTreeNode = child;
-                break;
-            }
-        }
-
-        if (typeTreeNode == null) return;
-
-        // Expand the type node (triggers progressive loading of record children)
-        if (!typeTreeNode.IsExpanded)
-        {
-            typeTreeNode.IsExpanded = true;
-            await Task.Delay(50); // Let TreeView create children
-        }
-
-        // Realize children up to the target's position so its TreeViewNode exists. For a record deep in a
-        // large type group (e.g. STAT with tens of thousands of merged FO3+FNV records) this can be many
-        // thousands of nodes, so realize them in YIELDING batches: each Task.Yield lets the dispatcher pump
-        // input + layout between batches, so the snap stays responsive instead of freezing the UI thread.
-        if (_pendingTreeLoads.TryGetValue(typeTreeNode, out var pending))
-        {
-            // Take ownership of this node's pending realization so the scroll-based loader
-            // (LoadNextPendingBatches) can't double-add to it while we yield between batches.
-            _pendingTreeLoads.Remove(typeTreeNode);
-            var (allChildren, loadedCount) = pending;
-            var targetDataIndex = allChildren.IndexOf(target);
-
-            // Deep target: realizing tens of thousands of prefix TreeViewNodes into an expanded
-            // WinUI TreeView effectively freezes the app for the duration (every Add resyncs the
-            // control's flat list, and Task.Yield only pumps between batches). Jump via the
-            // existing search filter instead — the target renders immediately in a ≤200-node
-            // filtered tree; clearing the search box restores the full tree.
-            if (targetDataIndex > MaxRealizedPrefixNodes && target.FormIdHex is { } formIdHex)
-            {
-                JumpToNodeViaFilter(target, formIdHex);
-                return;
-            }
-
-            var loadUntil = targetDataIndex >= 0
-                ? Math.Min(targetDataIndex + 50, allChildren.Count)
-                : allChildren.Count;
-
-            for (var i = loadedCount; i < loadUntil; i++)
-            {
-                var child = allChildren[i];
-                typeTreeNode.Children.Add(new TreeViewNode
-                {
-                    Content = child,
-                    HasUnrealizedChildren = child.HasUnrealizedChildren ||
-                                            child.NodeType is "Category" or "RecordType"
-                });
-
-                if ((i - loadedCount + 1) % TreeNodeBatchSize == 0)
-                {
-                    await Task.Yield();
-                }
-            }
-
-            // Re-register the remainder (if the target wasn't near the end) for scroll-based loading.
-            if (loadUntil < allChildren.Count)
-            {
-                _pendingTreeLoads[typeTreeNode] = (allChildren, loadUntil);
-            }
-        }
-
-        // Force layout so containers are realized for the newly added children
-        EsmTreeView.UpdateLayout();
-
-        // Find the record TreeViewNode and its index within the type
-        TreeViewNode? recordTreeNode = null;
-        var recordIndex = 0;
-        for (var i = 0; i < typeTreeNode.Children.Count; i++)
-        {
-            if (typeTreeNode.Children[i].Content == target)
-            {
-                recordTreeNode = typeTreeNode.Children[i];
-                recordIndex = i;
-                break;
-            }
-        }
-
-        if (recordTreeNode == null) return;
-
-        // Select the node
-        EsmTreeView.SelectedNode = recordTreeNode;
-
-        // Scroll the TreeView's internal ScrollViewer to the approximate position
-        // so the virtualized container for this node gets realized
-        EnsureTreeScrollViewerHooked();
-        if (_treeScrollViewer != null)
-        {
-            var flatIndex = ComputeFlatNodeIndex(categoryTreeNode, typeTreeNode, recordIndex);
-
-            // Measure actual row height from a realized container; fall back to 32px
-            var rowHeight = 32.0;
-            foreach (var root in EsmTreeView.RootNodes)
-            {
-                if (EsmTreeView.ContainerFromNode(root) is FrameworkElement { ActualHeight: > 0 } measured)
-                {
-                    rowHeight = measured.ActualHeight;
-                    break;
-                }
-            }
-
-            var estimatedOffset = flatIndex * rowHeight;
-            var centeredOffset = Math.Max(0, estimatedOffset - _treeScrollViewer.ViewportHeight / 2);
-            _treeScrollViewer.ChangeView(null, centeredOffset, null, disableAnimation: true);
-            await Task.Delay(50);
-            EsmTreeView.UpdateLayout();
-        }
-
-        // Retry ContainerFromNode after scrolling near the target
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            var container = EsmTreeView.ContainerFromNode(recordTreeNode) as UIElement;
-            if (container != null)
-            {
-                container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
-                return;
-            }
-
-            await Task.Delay(100);
-            EsmTreeView.UpdateLayout();
-        }
     }
 
     /// <summary>
@@ -767,5 +530,349 @@ public sealed partial class SingleFileTab
         }
 
         return index;
+    }
+
+    /// <summary>
+    ///     The record browser's steps of a link navigation (the bodies of the old NavigateToFormIdAsync).
+    /// </summary>
+    private sealed class RecordLinkHost(SingleFileTab tab, WorkflowStatusReporter? workflowStatus)
+        : IRecordLinkHost<EsmBrowserNode>
+    {
+        /// <summary>The decision of TryNavigateToDialogueRecord, without its publication.</summary>
+        public bool RoutesToDialogue(uint formId) => tab._session.DialogueFormIdIndex is { } index
+            ? index.ContainsKey(formId)
+            : tab.IsUnpopulatedTes3DialogueRecord(formId);
+
+        public void RouteToDialogue(uint formId) => _ = tab.TryNavigateToDialogueRecord(formId);
+
+        public void SelectRecordsTab()
+        {
+            // Switch to Records tab FIRST so progress bar is visible during loading
+            if (!ReferenceEquals(tab.SubTabView.SelectedItem, tab.DataBrowserTab))
+            {
+                tab.TrySelectSubTab(AnalysisSubTab.Records);
+            }
+        }
+
+        // Ensure Records tree is populated before FormID lookup. The tree lazily initializes on first tab visit via
+        // SelectionChanged, but that handler is fire-and-forget; the navigation awaits it here.
+        public bool TreeMissing => tab._esmBrowserTree == null && tab._session.HasBrowsableRecords;
+
+        public Task PrepareRecordsAsync() => tab.EnsureSemanticParseAsync();
+
+        public bool RecordsPrepared => tab._session.SemanticResult != null;
+
+        public Task PopulateTreeAsync() => tab.PopulateDataBrowserAsync();
+
+        public bool IndexReady => tab._formIdNodeIndex != null;
+
+        public Task? IndexBuild => tab._formIdBuildTask;
+
+        public void BeginIndexWait()
+        {
+            // Wait for the background index build WITH visible feedback: on a huge merged tree the
+            // build walks every record and this wait is long; it used to read as a hang because the
+            // populate's finally block had just cleared the status text the build set.
+            tab.ParseProgressBar.Visibility = Visibility.Visible;
+            tab.ParseProgressBar.IsIndeterminate = true;
+            RuntimeLocalization.SetText(tab.ParseStatusText, "Status_BuildingNavIndex");
+            workflowStatus?.SetStatusResource("Status_BuildingNavIndex");
+        }
+
+        public void EndIndexWait()
+        {
+            tab.ParseProgressBar.Visibility = Visibility.Collapsed;
+            tab.ParseProgressBar.IsIndeterminate = false;
+            RuntimeLocalization.SetRaw(tab.ParseStatusText, TextBlock.TextProperty, "");
+            workflowStatus?.SetStatus("");
+        }
+
+        public void BuildIndexNow()
+        {
+            // Fallback: build synchronously if background didn't run. Safe to evaluate
+            // _session.EffectiveResolver here; this path runs on the UI thread.
+            if (tab._esmBrowserTree is { } currentTree)
+            {
+                tab.BuildFormIdNodeIndex(
+                    currentTree,
+                    tab._session.EffectiveRecords,
+                    tab._session.EffectiveResolver,
+                    tab._placementIndex,
+                    tab._usageIndex,
+                    tab._raceLookup,
+                    tab._factionMembersIndex,
+                    Volatile.Read(ref tab._navIndexGeneration));
+            }
+        }
+
+        public bool IsAmbiguous(uint formId) => tab._ambiguousPlacementFormIds.Contains(formId);
+
+        public EsmBrowserNode? Find(uint formId) =>
+            tab._formIdNodeIndex is { } index && index.TryGetValue(formId, out var entry) ? entry.Node : null;
+
+        public void ShowOccurrences(uint formId)
+        {
+            // A FormID link cannot choose between physical occurrences. Present the existing
+            // searchable list with source/offset labels instead of silently selecting the first.
+            tab._suppressSearchTextChanged = true;
+            tab.EsmSearchBox.Text = $"{formId:X8}";
+            tab._suppressSearchTextChanged = false;
+            tab._currentSearchQuery = tab.EsmSearchBox.Text;
+            tab.FilterAndRebuildTreeView(tab._currentSearchQuery);
+            tab._selectedBrowserNode = null;
+            tab._questDetails?.Leave();
+            tab.MusicRecordPanel.Leave();
+            tab.PropertyPanel.Children.Clear();
+            tab.GoToOffsetButton.Visibility = Visibility.Collapsed;
+            tab.ViewWorldspaceButton.Visibility = Visibility.Collapsed;
+            tab.ViewInWorldButton.Visibility = Visibility.Collapsed;
+            tab.ViewNpcButton.Visibility = Visibility.Collapsed;
+            RuntimeLocalization.SetRaw(tab.SelectedRecordTitle, TextBlock.TextProperty,
+                $"Choose an occurrence of 0x{formId:X8}");
+        }
+
+        // Show brief status for records not in the data browser tree
+        public void ShowUnavailable(uint formId) =>
+            RuntimeLocalization.SetRaw(tab.SelectedRecordTitle, TextBlock.TextProperty,
+                $"Record 0x{formId:X8} is not available in Records");
+
+        public void ShowUnresolved(uint formId) => tab.DialogueViewsSidecar.ShowUnresolvedReference(formId);
+    }
+
+    /// <summary>The record tree's steps of a reveal (the bodies of this file's former reveal method).</summary>
+    private sealed class RecordTreeSurface(SingleFileTab tab) : IRecordTreeSurface<EsmBrowserNode, TreeViewNode>
+    {
+        // Update the detail panel; the selection's own history push is suppressed while a navigation publishes.
+        public void ShowRecord(EsmBrowserNode record) => tab.PublishAsNavigation(() => tab.SelectBrowserNode(record));
+
+        public void ClearSearchFilter()
+        {
+            // Clear any active search filter that might hide the target
+            if (!string.IsNullOrEmpty(tab._currentSearchQuery))
+            {
+                tab._currentSearchQuery = "";
+                tab.EsmSearchBox.Text = "";
+                tab.RebuildTreeViewFromSource();
+            }
+        }
+
+        public bool HasTree => tab._esmBrowserTree != null;
+
+        public bool TryFindParents(EsmBrowserNode record, out EsmBrowserNode? category, out EsmBrowserNode? type)
+        {
+            // Find the target's parent chain: O(1) via the FormID index when available (the index build
+            // captured Category/Type alongside each node); the fallback full scan re-walks EVERY type
+            // group's children on the UI thread.
+            category = null;
+            type = null;
+            if (record.FormIdHex != null &&
+                uint.TryParse(record.FormIdHex.AsSpan(2), System.Globalization.NumberStyles.HexNumber, null,
+                    out var targetFormId) &&
+                tab._formIdNodeIndex?.TryGetValue(targetFormId, out var indexEntry) == true &&
+                ReferenceEquals(indexEntry.Node, record))
+            {
+                category = indexEntry.Category;
+                type = indexEntry.Type;
+                return true;
+            }
+
+            if (tab._esmBrowserTree is not { } tree)
+            {
+                return false;
+            }
+
+            // Snapshot each level under its collection lock; the background _formIdBuildTask
+            // (and the search pre-load) populate these same ObservableCollections concurrently;
+            // a lock-free enumeration/Contains during their Adds is a torn-read GC hole.
+            foreach (var candidateCategory in tree)
+            {
+                List<EsmBrowserNode> typeNodes;
+                lock (candidateCategory.Children)
+                {
+                    typeNodes = [.. candidateCategory.Children];
+                }
+
+                foreach (var typeNode in typeNodes)
+                {
+                    bool containsTarget;
+                    lock (typeNode.Children)
+                    {
+                        containsTarget = typeNode.Children.Contains(record);
+                    }
+
+                    if (containsTarget)
+                    {
+                        category = candidateCategory;
+                        type = typeNode;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public TreeViewNode? FindRoot(EsmBrowserNode category)
+        {
+            // Walk TreeView nodes to find matching category
+            foreach (var rootNode in tab.EsmTreeView.RootNodes)
+            {
+                if (rootNode.Content == category)
+                {
+                    return rootNode;
+                }
+            }
+
+            return null;
+        }
+
+        public TreeViewNode? FindChild(TreeViewNode parent, EsmBrowserNode content)
+        {
+            foreach (var child in parent.Children)
+            {
+                if (child.Content == content)
+                {
+                    return child;
+                }
+            }
+
+            return null;
+        }
+
+        // Expanding a category triggers EsmTreeView_Expanding, which creates its type children; expanding a type
+        // starts the progressive loading of its records.
+        public bool ExpandNow(TreeViewNode item)
+        {
+            if (item.IsExpanded)
+            {
+                return false;
+            }
+
+            item.IsExpanded = true;
+            return true;
+        }
+
+        public IRecordRealization? TakePendingRealization(TreeViewNode typeItem, EsmBrowserNode target)
+        {
+            // Take ownership of this node's pending realization so the scroll-based loader
+            // (LoadNextPendingBatches) can't double-add to it while the reveal yields between batches.
+            if (!tab._pendingTreeLoads.TryGetValue(typeItem, out var pending))
+            {
+                return null;
+            }
+
+            tab._pendingTreeLoads.Remove(typeItem);
+            return new PendingRealization(tab, typeItem, pending.AllChildren, pending.LoadedCount,
+                pending.AllChildren.IndexOf(target));
+        }
+
+        // Deep target: realizing tens of thousands of prefix TreeViewNodes into an expanded WinUI TreeView
+        // effectively freezes the app (every Add resyncs the control's flat list). Jump via the existing search
+        // filter instead; the target renders immediately in a ≤200-node filtered tree.
+        public bool TryJumpViaFilter(EsmBrowserNode target)
+        {
+            if (target.FormIdHex is not { } formIdHex)
+            {
+                return false;
+            }
+
+            tab.JumpToNodeViaFilter(target, formIdHex);
+            return true;
+        }
+
+        // Force layout so containers are realized for the newly added children
+        public void UpdateLayout() => tab.EsmTreeView.UpdateLayout();
+
+        public TreeViewNode? FindRecordItem(TreeViewNode typeItem, EsmBrowserNode target, out int index)
+        {
+            for (var i = 0; i < typeItem.Children.Count; i++)
+            {
+                if (typeItem.Children[i].Content == target)
+                {
+                    index = i;
+                    return typeItem.Children[i];
+                }
+            }
+
+            index = 0;
+            return null;
+        }
+
+        public void SelectItem(TreeViewNode item) => tab.EsmTreeView.SelectedNode = item;
+
+        public bool ScrollNear(TreeViewNode categoryItem, TreeViewNode typeItem, int recordIndex)
+        {
+            // Scroll the TreeView's internal ScrollViewer to the approximate position
+            // so the virtualized container for this node gets realized
+            tab.EnsureTreeScrollViewerHooked();
+            if (tab._treeScrollViewer is not { } scrollViewer)
+            {
+                return false;
+            }
+
+            var flatIndex = tab.ComputeFlatNodeIndex(categoryItem, typeItem, recordIndex);
+
+            // Measure actual row height from a realized container; fall back to 32px
+            var rowHeight = 32.0;
+            foreach (var root in tab.EsmTreeView.RootNodes)
+            {
+                if (tab.EsmTreeView.ContainerFromNode(root) is FrameworkElement { ActualHeight: > 0 } measured)
+                {
+                    rowHeight = measured.ActualHeight;
+                    break;
+                }
+            }
+
+            var estimatedOffset = flatIndex * rowHeight;
+            var centeredOffset = Math.Max(0, estimatedOffset - scrollViewer.ViewportHeight / 2);
+            scrollViewer.ChangeView(null, centeredOffset, null, disableAnimation: true);
+            return true;
+        }
+
+        public bool TryBringIntoView(TreeViewNode item)
+        {
+            if (tab.EsmTreeView.ContainerFromNode(item) is not UIElement container)
+            {
+                return false;
+            }
+
+            container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+            return true;
+        }
+    }
+
+    /// <summary>A type group's pending rows taken over by a reveal (the old realization loop's state).</summary>
+    private sealed class PendingRealization(
+        SingleFileTab tab,
+        TreeViewNode typeItem,
+        ObservableCollection<EsmBrowserNode> allChildren,
+        int loaded,
+        int targetIndex) : IRecordRealization
+    {
+        public int Loaded => loaded;
+
+        public int Count => allChildren.Count;
+
+        public int TargetIndex => targetIndex;
+
+        public void Realize(int index)
+        {
+            var child = allChildren[index];
+            typeItem.Children.Add(new TreeViewNode
+            {
+                Content = child,
+                HasUnrealizedChildren = child.HasUnrealizedChildren ||
+                                        child.NodeType is "Category" or "RecordType"
+            });
+        }
+
+        // Re-register the remainder (if the target wasn't near the end) for scroll-based loading.
+        public void ReturnRemainder(int realizedUntil)
+        {
+            if (realizedUntil < allChildren.Count)
+            {
+                tab._pendingTreeLoads[typeItem] = (allChildren, realizedUntil);
+            }
+        }
     }
 }
