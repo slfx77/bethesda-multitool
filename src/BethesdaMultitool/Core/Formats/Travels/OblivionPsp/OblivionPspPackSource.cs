@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 
@@ -21,24 +22,44 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 ///         The pack itself is never mounted as an archive here: <c>OblivionPspArchiveBackend</c> maps a host file, and
 ///         the readers need only the tables and the entries they read.
 ///     </para>
+///     <para>
+///         An install opened by <see cref="OpenInstall" /> also serves its boot file (<see cref="ReadBootFile()" />) as
+///         bytes, for the string databases' name search: nothing here decodes them, and the program is not read.
+///     </para>
 /// </remarks>
 internal sealed class OblivionPspPackSource : IDisposable
 {
     /// <summary>The pack's path in a UMD tree and in its image, as the install markers name it.</summary>
     public const string InstallPath = "PSP_GAME/USRDIR/GR.ARC";
 
+    /// <summary>The boot file's path in a UMD tree and in its image; the 2007-1-11 build ships the second name.</summary>
+    public const string BootPath = "PSP_GAME/SYSDIR/EBOOT.BIN";
+
+    /// <summary>The boot file's path when there is no <see cref="BootPath" /> (the 2007-1-11 build).</summary>
+    public const string AlternateBootPath = "PSP_GAME/SYSDIR/BOOT.BIN";
+
+    /// <summary>The largest retail boot file is 4,672,212 bytes (2007-4-27); the reader stops at 16 MiB.</summary>
+    public const int MaximumBootFileBytes = 16 * 1024 * 1024;
+
+    private const string PackEnginePath = @"PSP_GAME\USRDIR\GR.ARC";
+    private const string BootEnginePath = @"PSP_GAME\SYSDIR\EBOOT.BIN";
+    private const string AlternateBootEnginePath = @"PSP_GAME\SYSDIR\BOOT.BIN";
+
     private readonly ArchiveHandle? _image;
     private readonly Lock _imageLock = new();
     private readonly Stream? _imageStream;
+    private readonly string? _installRoot;
     private bool _disposed;
 
     private OblivionPspPackSource(OblivionPspArchive archive, string packPath, ArchiveHandle? image,
-        Stream? imageStream)
+        Stream? imageStream, string hostFilePath, string? installRoot)
     {
         Archive = archive;
         PackPath = packPath;
         _image = image;
         _imageStream = imageStream;
+        HostFilePath = hostFilePath;
+        _installRoot = installRoot;
     }
 
     /// <summary>The parsed pack.</summary>
@@ -51,6 +72,12 @@ internal sealed class OblivionPspPackSource : IDisposable
     /// </summary>
     public string PackPath { get; }
 
+    /// <summary>The host file the pack's bytes are read from: the pack's own file, or the image's file.</summary>
+    public string HostFilePath { get; }
+
+    /// <summary>The pack's length in bytes: its name table ends the pack.</summary>
+    public long Length => Archive.NameTableOffset + Archive.NameTableSize;
+
     /// <summary>Opens the pack's file and parses its tables.</summary>
     /// <param name="path">The pack's file.</param>
     /// <returns>The pack, which the caller disposes.</returns>
@@ -59,7 +86,7 @@ internal sealed class OblivionPspPackSource : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var full = Path.GetFullPath(path);
-        return new OblivionPspPackSource(OblivionPspArchive.Parse(full), full, null, null);
+        return new OblivionPspPackSource(OblivionPspArchive.Parse(full), full, null, null, full, null);
     }
 
     /// <summary>
@@ -83,7 +110,8 @@ internal sealed class OblivionPspPackSource : IDisposable
                 stream = image.Backend.OpenRead(entry);
                 var packPath = full + Path.DirectorySeparatorChar +
                                entry.FullPath.Replace('/', Path.DirectorySeparatorChar);
-                return new OblivionPspPackSource(OblivionPspArchive.Parse(stream, packPath), packPath, image, stream);
+                return new OblivionPspPackSource(OblivionPspArchive.Parse(stream, packPath), packPath, image, stream,
+                    full, null);
             }
         }
         catch
@@ -95,6 +123,113 @@ internal sealed class OblivionPspPackSource : IDisposable
 
         image.Dispose();
         return null;
+    }
+
+    /// <summary>
+    ///     Opens the pack of an install, in the world install's order: a directory's <c>PSP_GAME\USRDIR\GR.ARC</c> (names
+    ///     matched without regard to case, <see cref="HostPath" />), keeping the directory so that
+    ///     <see cref="ReadBootFile()" /> reads the install's boot file; a file that is a pack itself, opened by
+    ///     <see cref="OpenFile" /> and tried FIRST (the archive opener claims a pack file too, and no
+    ///     <see cref="InstallPath" /> lies inside it), with no install around it; any other file as a disc image
+    ///     (<see cref="TryOpenInImage" />).
+    /// </summary>
+    /// <param name="archiveOpener">The opener an image is mounted with.</param>
+    /// <param name="installRoot">The install: a tree's directory, a <c>GR.ARC</c> file or a UMD image.</param>
+    /// <returns>The pack, which the caller disposes; or null when the root does not exist or holds no pack.</returns>
+    /// <exception cref="InvalidDataException">The pack's file is not a pack (or the image does not mount).</exception>
+    public static OblivionPspPackSource? OpenInstall(IArchiveOpener archiveOpener, string installRoot)
+    {
+        ArgumentNullException.ThrowIfNull(archiveOpener);
+        ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
+        if (Directory.Exists(installRoot))
+        {
+            var pack = HostPath.TryResolveExisting(installRoot, PackEnginePath);
+            if (pack is null || !File.Exists(pack))
+            {
+                return null;
+            }
+
+            var full = Path.GetFullPath(pack);
+            return new OblivionPspPackSource(OblivionPspArchive.Parse(full), full, null, null, full,
+                Path.GetFullPath(installRoot));
+        }
+
+        if (!File.Exists(installRoot))
+        {
+            return null;
+        }
+
+        return OblivionPspArchive.TryProbe(installRoot)
+            ? OpenFile(installRoot)
+            : TryOpenInImage(archiveOpener, installRoot);
+    }
+
+    /// <summary>
+    ///     The install's boot file as bytes: <see cref="BootPath" />, else <see cref="AlternateBootPath" />, exact paths
+    ///     (never a search by file name: every build also holds <c>PSP_GAME/SYSDIR/UPDATE/EBOOT.BIN</c>, the firmware
+    ///     updater); or why it was not read: the pack was opened by itself (<see cref="OpenFile" />), the install holds
+    ///     neither file, or the file is larger than <see cref="MaximumBootFileBytes" />. The bytes are data: nothing here
+    ///     decodes them.
+    /// </summary>
+    /// <returns>The boot file.</returns>
+    /// <exception cref="IOException">The file could not be read.</exception>
+    /// <exception cref="InvalidDataException">An image refuses its boot entry (its extent runs past the image).</exception>
+    /// <exception cref="ObjectDisposedException">The source is disposed.</exception>
+    public OblivionPspBootFile ReadBootFile()
+    {
+        return ReadBootFile(MaximumBootFileBytes);
+    }
+
+    /// <summary><see cref="ReadBootFile()" /> with the size bound given (tests).</summary>
+    /// <param name="maximumBytes">The size bound.</param>
+    /// <returns>The boot file.</returns>
+    internal OblivionPspBootFile ReadBootFile(long maximumBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumBytes, (long)int.MaxValue);
+        if (_image is not null)
+        {
+            lock (_imageLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                var entry = _image.FindEntry(BootPath) ?? _image.FindEntry(AlternateBootPath);
+                if (entry is null)
+                {
+                    return new OblivionPspBootFile(OblivionPspBootFileState.Absent, null, 0, null);
+                }
+
+                if (entry.Size > maximumBytes)
+                {
+                    return new OblivionPspBootFile(OblivionPspBootFileState.TooLarge, entry.Name, entry.Size, null);
+                }
+
+                var bytes = _image.ExtractBounded(entry, maximumBytes);
+                return new OblivionPspBootFile(OblivionPspBootFileState.Read, entry.Name, bytes.LongLength, bytes);
+            }
+        }
+
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_installRoot is null)
+        {
+            return new OblivionPspBootFile(OblivionPspBootFileState.NoInstall, null, 0, null);
+        }
+
+        var path = ExistingFile(_installRoot, BootEnginePath) ?? ExistingFile(_installRoot, AlternateBootEnginePath);
+        if (path is null)
+        {
+            return new OblivionPspBootFile(OblivionPspBootFileState.Absent, null, 0, null);
+        }
+
+        var name = Path.GetFileName(path);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length > maximumBytes)
+        {
+            return new OblivionPspBootFile(OblivionPspBootFileState.TooLarge, name, file.Length, null);
+        }
+
+        var content = new byte[file.Length];
+        file.ReadExactly(content);
+        return new OblivionPspBootFile(OblivionPspBootFileState.Read, name, content.LongLength, content);
     }
 
     /// <summary>
@@ -138,5 +273,11 @@ internal sealed class OblivionPspPackSource : IDisposable
             _imageStream?.Dispose();
             _image?.Dispose();
         }
+    }
+
+    /// <summary>The host path of the FILE an engine path names under <paramref name="root" />, or null.</summary>
+    private static string? ExistingFile(string root, string enginePath)
+    {
+        return HostPath.TryResolveExisting(root, enginePath) is { } path && File.Exists(path) ? path : null;
     }
 }
