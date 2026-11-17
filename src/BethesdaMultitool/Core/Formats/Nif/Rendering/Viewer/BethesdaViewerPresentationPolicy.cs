@@ -26,15 +26,20 @@ internal static class BethesdaViewerPresentationPolicy
     private const float ActorFrontElevationDegrees = 0f;
     private const float OrbitDegreesPerPixel = 0.35f;
 
-    private static readonly Vector4 DefaultAssetSceneClearColor =
+    /// <summary>
+    ///     The near-black clear of the scenes that keep their earlier backdrop: classic levels (a level is a world)
+    ///     and the purposes no live view produces.
+    /// </summary>
+    private static readonly Vector4 NeutralSceneClearColor =
         new(0.025f, 0.03f, 0.04f, 1f);
 
     /// <summary>
-    ///     Scene-clear input that GammaAces maps to the legacy WebView's <c>#1a1a2e</c> display
-    ///     background. The native scene target is HDR and is tonemapped before presentation, so
-    ///     clearing it directly to 26/255, 26/255, 46/255 would make the final backdrop too dark.
+    ///     The viewer's navy: the scene-clear input that GammaAces maps to the compatibility WebView's
+    ///     <c>#1a1a2e</c> display background (App/Assets/npc-viewer.html), shown as 26, 26, 46 of 255. The native
+    ///     scene target is HDR and is tonemapped before presentation, so clearing it directly to 26/255, 26/255,
+    ///     46/255 would make the final backdrop too dark. The live viewer only: no capture or tile reads it.
     /// </summary>
-    private static readonly Vector4 ActorGammaAcesSceneClearColor =
+    internal static readonly Vector4 NavySceneClearColor =
         new(0.14683776f, 0.14683776f, 0.21248831f, 1f);
 
     /// <summary>
@@ -58,14 +63,17 @@ internal static class BethesdaViewerPresentationPolicy
         tonemapPassOn && settings == GpuTonemapSettings.GammaAcesDefaults;
 
     /// <summary>
-    ///     Keeps the actor viewer's established purple/navy presentation without changing the raw
-    ///     mesh viewer's existing neutral inspection backdrop.
+    ///     The live viewer's frame clear. A raw NIF (Model Tools > Viewer and the Explore > Assets preview), one
+    ///     classic model (the Assets preview pane) and an actor take the one navy, in the light and the dark theme
+    ///     alike; a classic level and every other purpose keep the neutral near-black. Ours, not a game's: a
+    ///     standalone model has no cell, sky or weather behind it.
     /// </summary>
     internal static Vector4 ResolveSceneClearColor(BethesdaViewerScenePurpose purpose)
     {
-        return IsActorAppearance(purpose)
-            ? ActorGammaAcesSceneClearColor
-            : DefaultAssetSceneClearColor;
+        return purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.ClassicMesh ||
+               IsActorAppearance(purpose)
+            ? NavySceneClearColor
+            : NeutralSceneClearColor;
     }
 
     /// <summary>Resolves the initial orbit without inferring actor identity from asset names.</summary>

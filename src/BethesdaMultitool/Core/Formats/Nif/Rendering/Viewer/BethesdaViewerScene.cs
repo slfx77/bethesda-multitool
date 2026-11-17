@@ -22,9 +22,16 @@ internal enum BethesdaViewerScenePurpose
     /// <summary>
     ///     A single mesh from one of the classic pre-plugin-era games, assembled without a NIF.
     ///     Deliberately distinct from <see cref="RawNif" />: that value opts a scene into the
-    ///     native sky pass, which a classic mesh must not get.
+    ///     native sky pass, which a classic mesh must not get. Its live view clears to the viewer's navy.
     /// </summary>
-    ClassicMesh
+    ClassicMesh,
+
+    /// <summary>
+    ///     A whole classic LEVEL, many placed meshes (Explore > Assets' classic level 3D view). Treated exactly as
+    ///     <see cref="ClassicMesh" /> by every reader (no sky pass, the neutral light, the three-quarter orbit)
+    ///     except the frame clear: a level is a world and keeps the neutral near-black.
+    /// </summary>
+    ClassicLevel
 }
 
 /// <summary>The semantic role of a node in a native Bethesda viewer scene.</summary>

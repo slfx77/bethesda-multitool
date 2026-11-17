@@ -74,15 +74,16 @@ public sealed class BethesdaViewerPreviewLightPolicyTests
     }
 
     /// <summary>
-    ///     Creatures, world references, classic meshes, unspecified scenes and unqualified actors keep the earlier
-    ///     neutral rig. Near miss: the new rig applied to every purpose would change stored creature tiles under
-    ///     unchanged keys.
+    ///     Creatures, world references, classic meshes, classic levels, unspecified scenes and unqualified actors keep
+    ///     the earlier neutral rig. Near miss: the new rig applied to every purpose would change stored creature tiles
+    ///     under unchanged keys.
     /// </summary>
     /// <param name="purpose">A purpose other than a raw NIF.</param>
     [Theory]
     [InlineData(BethesdaViewerScenePurpose.CreatureAppearance)]
     [InlineData(BethesdaViewerScenePurpose.WorldReference)]
     [InlineData(BethesdaViewerScenePurpose.ClassicMesh)]
+    [InlineData(BethesdaViewerScenePurpose.ClassicLevel)]
     [InlineData(BethesdaViewerScenePurpose.Unspecified)]
     [InlineData(BethesdaViewerScenePurpose.NpcAppearance)]
     internal void OtherPurposesKeepTheirRigs(BethesdaViewerScenePurpose purpose)

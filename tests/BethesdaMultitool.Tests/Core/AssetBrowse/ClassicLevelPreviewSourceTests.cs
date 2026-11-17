@@ -72,6 +72,9 @@ public sealed class ClassicLevelPreviewSourceTests
 
             scenes++;
             parts += scene.MeshParts.Count;
+
+            // A level is a world: it keeps the neutral clear, never the single classic model's navy.
+            Assert.Equal(BethesdaViewerScenePurpose.ClassicLevel, scene.Purpose);
         }
 
         // ⚠ 45 of the 47 entries are levels — ADR.TXT and an entry called "C" are not — so this
