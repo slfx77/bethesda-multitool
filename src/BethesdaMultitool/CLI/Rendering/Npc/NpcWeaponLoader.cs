@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
@@ -359,6 +360,33 @@ internal static class NpcWeaponLoader
         if (weaponRaw == null)
         {
             Log.Warn("Weapon NIF failed to load: {0}", weaponVisual.MeshPath);
+            return;
+        }
+
+        if (weaponPlan.IsOblivionSheathed)
+        {
+            var (blade, scabbard) = OblivionSheathedWeaponAttachment.ExtractPlacedModels(weaponPlan,
+                weaponRaw.Value.Data, weaponRaw.Value.Info, textureResolver);
+            Log.Debug("Weapon '{0}': node '{1}'{2}, scabbard {3}",
+                weaponVisual.MeshPath,
+                weaponPlan.AttachmentNodeName ?? "?",
+                weaponPlan.AttachmentSourceLabel ?? string.Empty,
+                scabbard != null ? "split onto the same node" : "none");
+            foreach (var model in new[] { blade, scabbard })
+            {
+                if (model == null)
+                {
+                    continue;
+                }
+
+                foreach (var sub in model.Submeshes)
+                {
+                    sub.RenderOrder = 6;
+                    bodyModel.Submeshes.Add(sub);
+                    bodyModel.ExpandBounds(sub.Positions);
+                }
+            }
+
             return;
         }
 

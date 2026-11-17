@@ -3272,7 +3272,6 @@ SHA-256 {4}</value></data>
   <data name="Viewer_AnimationDiscoveryUnavailable" xml:space="preserve"><value>No discovered animations available.</value></data>
   <data name="Viewer_ActorIdleReason_SkeletonFolder" xml:space="preserve"><value>Playing {0}, the base idle.</value></data>
   <data name="Viewer_ActorIdleReason_MaleFallback" xml:space="preserve"><value>Playing {0}: the male idle (the female folder has none).</value></data>
-  <data name="Viewer_ActorIdleReason_WeaponStance" xml:space="preserve"><value>Playing {0}, the one-hand stance idle.</value></data>
   <data name="Viewer_ActorIdleReason_Explicit" xml:space="preserve"><value>Playing {0}.</value></data>
   <data name="Viewer_ActorIdleReason_Record" xml:space="preserve"><value>Playing {0}, from the creature's animation list.</value></data>
   <data name="Viewer_ActorIdleReason_Embedded" xml:space="preserve"><value>Playing the sequence stored in {0}.</value></data>

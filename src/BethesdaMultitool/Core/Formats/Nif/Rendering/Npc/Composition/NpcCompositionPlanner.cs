@@ -10,7 +10,6 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -176,11 +175,7 @@ internal static class NpcCompositionPlanner
             PoseDeltas = cached.PoseDeltas,
             AnimationOverrides = cached.AnimationOverrides,
             BodyPoseKfPath = cached.BodyPoseKfPath,
-            // A body-pose KF without an explicit animation can only be ResolveBodyPoseKfPath's one-hand stance rule.
-            IdlePose = cached.IdlePose is { Reason: BethesdaViewerActorIdleReason.ExplicitAnimation } pose &&
-                       string.IsNullOrWhiteSpace(options.AnimOverride)
-                ? pose with { Reason = BethesdaViewerActorIdleReason.WeaponStanceIdle }
-                : cached.IdlePose
+            IdlePose = cached.IdlePose
         };
     }
 
@@ -632,7 +627,7 @@ internal static class NpcCompositionPlanner
         }
     }
 
-    private static NpcWeaponCompositionPlan? BuildWeaponPlan(
+    internal static NpcWeaponCompositionPlan? BuildWeaponPlan(
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NpcSkeletonComposition? skeleton,
@@ -649,6 +644,15 @@ internal static class NpcCompositionPlanner
         {
             return OriginalSkyrimWeaponAttachment.CreatePlan(weaponVisual, skeleton);
         }
+
+        if (OblivionSheathedWeaponAttachment.AppliesTo(npc.Game))
+        {
+            // The weapon sheathed at its model's Prn node, as the game's standing actor shows it; no holster KF.
+            return skeleton?.WeaponAttachmentBones is { } oblivionBones && weaponVisual.MeshPath != null
+                ? OblivionSheathedWeaponAttachment.CreatePlan(weaponVisual, oblivionBones, meshArchives)
+                : new NpcWeaponCompositionPlan { WeaponVisual = weaponVisual, IsOblivionSheathed = true };
+        }
+
         var plan = new NpcWeaponCompositionPlan
         {
             WeaponVisual = weaponVisual,
@@ -844,39 +848,23 @@ internal static class NpcCompositionPlanner
     }
 
     /// <summary>
-    ///     TES4's one-hand attachment anchor is authored in onehandidle.kf. Use that
-    ///     same pose for the visible body unless the caller explicitly requested a
-    ///     bind pose or another animation. Other weapon families retain their current
-    ///     behavior until their body-pose parity is independently validated.
+    ///     The KF the body is posed with: null (the skeleton folder's base idle) unless the caller asked for another
+    ///     animation; a bind pose has none. No weapon chooses the body's idle: an Oblivion actor that is not in combat
+    ///     stands with its weapon sheathed and plays the plain idle (Oblivion.exe 005E5690 adds a weapon prefix only
+    ///     while the weapon is drawn or wanted drawn); Fallout 3 and New Vegas pose the body with mtidle.kf.
     /// </summary>
     internal static string? ResolveBodyPoseKfPath(
         NpcAppearance npc,
         NpcCompositionOptions options)
     {
+        ArgumentNullException.ThrowIfNull(npc);
+        ArgumentNullException.ThrowIfNull(options);
         if (options.BindPose)
         {
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.AnimOverride))
-        {
-            return options.AnimOverride;
-        }
-
-        var weapon = npc.WeaponVisual;
-        if (!options.IncludeWeapon ||
-            npc.Game != BethesdaGame.Oblivion ||
-            weapon?.IsVisible != true ||
-            weapon.WeaponType != WeaponType.OneHandMelee ||
-            string.IsNullOrWhiteSpace(weapon.AttachmentPoseKfPath))
-        {
-            return null;
-        }
-
-        var normalizedPath = weapon.AttachmentPoseKfPath.Replace('/', '\\');
-        return normalizedPath.EndsWith("onehandidle.kf", StringComparison.OrdinalIgnoreCase)
-            ? weapon.AttachmentPoseKfPath
-            : null;
+        return string.IsNullOrWhiteSpace(options.AnimOverride) ? null : options.AnimOverride;
     }
 
     private static string BuildSkeletonCacheKey(

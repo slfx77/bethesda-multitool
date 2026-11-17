@@ -1,6 +1,9 @@
 using System.Numerics;
+using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -21,6 +24,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
 {
     private const float TimeZeroTolerance = 1e-3f;
+
+    /// <summary>How far the weapon's centre in SideWeapon's frame may sit from its model-space centre.</summary>
+    private const float SheathFrameTolerance = 1e-2f;
 
     /// <summary>The main session's test-output folder; the tables are also written there when it is set.</summary>
     private const string OutputDirectoryVariable = "BETHESDA_TEST_OUTPUT_DIR";
@@ -72,7 +78,12 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
         Assert.True(Difference(worlds[accumRoot], storedWorlds[accumRoot]) <= 1e-4f, "Bip01 is held in place.");
     }
 
-    /// <summary>Baurus without his weapon plays the male folder idle; the bear plays its own folder idle.</summary>
+    /// <summary>
+    ///     Baurus WITH his sheathed sword plays the male folder idle; the sword and its scabbard are two pieces on
+    ///     SideWeapon at his hip, following it: expressed in SideWeapon's frame, their vertex centre is the model-space
+    ///     centre of the same NIF (its root and Scb are at the identity, measured), and the two pieces split the
+    ///     model's shapes between them. The bear plays its own folder idle.
+    /// </summary>
     [Fact]
     public async Task OblivionBaurusAndBearPlayTheirFolderIdles()
     {
@@ -85,15 +96,43 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
         var baurus = resolver.GetAllNpcs().Single(entry =>
             string.Equals(entry.Value.EditorId, "Baurus", StringComparison.OrdinalIgnoreCase)).Key;
 
-        var npcScene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(baurus, false, false, true,
+        var npcScene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(baurus, false, false, false,
             cancellationToken: token));
         var npcStored = npcScene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        var weaponParts = npcScene.MeshParts
+            .Where(static part => part.Submesh.SourceNifPath?.Contains(@"weapons\", StringComparison.OrdinalIgnoreCase)
+                                  == true)
+            .ToArray();
+        Assert.NotEmpty(weaponParts);
+        Assert.Contains(weaponParts, static part =>
+            part.Submesh.SourceNifPath!.EndsWith(":Scb", StringComparison.Ordinal));
+        Assert.All(weaponParts, static part => Assert.Equal("SideWeapon", part.FollowBoneName));
+        Assert.True(npcScene.TryGetNodeIndex("SideWeapon", out var sideWeapon));
+        Assert.True(npcScene.TryGetNodeIndex("Weapon", out var handWeapon));
+        var centre = Centroid(weaponParts);
+        var toSide = Vector3.Distance(centre, npcStored[sideWeapon].Translation);
+        var toHand = Vector3.Distance(centre, npcStored[handWeapon].Translation);
+        Write($"Baurus: weapon centre {centre}; {toSide:G6} from SideWeapon, {toHand:G6} from Weapon.");
+        var blade = weaponParts.Where(static part =>
+            !part.Submesh.SourceNifPath!.EndsWith(":Scb", StringComparison.Ordinal)).ToArray();
+        var scabbard = weaponParts.Except(blade).ToArray();
+        var model = LoadWholeModel(archives, blade[0].Submesh.SourceNifPath!);
+        Assert.True(Matrix4x4.Invert(npcStored[sideWeapon], out var inverseSide));
+        var inSideFrame = Vector3.Transform(centre, inverseSide);
+        var modelCentre = Centroid(model.Submeshes.Select(static submesh => submesh.Positions));
+        Write($"Baurus: centre in SideWeapon's frame {inSideFrame}; model-space centre {modelCentre}.");
         var npcReport = service.AttachAuthoredIdleAnimation(npcScene, token);
         var npcMaximum = WriteTimeZeroTable("Baurus", npcScene, npcStored);
 
         Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, npcReport.Outcome);
         Assert.Equal(@"meshes\characters\_male\idle.kf", npcReport.SourcePath, ignoreCase: true);
         Assert.Equal(BethesdaViewerActorIdleReason.SkeletonFolderIdle, npcReport.Reason);
+        Assert.True(Vector3.Distance(inSideFrame, modelCentre) <= SheathFrameTolerance,
+            $"In SideWeapon's frame the sword's centre is {inSideFrame}; the model's own centre is {modelCentre}.");
+        var bladeShapes = blade.Select(static part => part.Submesh.SourceBlockIndex).ToHashSet();
+        Assert.DoesNotContain(scabbard, part => bladeShapes.Contains(part.Submesh.SourceBlockIndex));
+        Assert.Equal(model.Submeshes.Sum(static submesh => submesh.Positions.Length),
+            weaponParts.Sum(static part => part.Submesh.Positions.Length));
 
         var bear = resolver.GetAllCreatures()
             .Where(static entry => entry.Value.SkeletonPath?.Replace('/', '\\')
@@ -300,6 +339,38 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
 
         var path = Path.Combine(folder, $"actor-idle-time-zero-{stem}.txt");
         await File.WriteAllLinesAsync(path, _lines, token);
+    }
+
+    /// <summary>The mean of the parts' vertices, which a static scene stores in world space.</summary>
+    private static Vector3 Centroid(BethesdaViewerMeshPart[] parts) =>
+        Centroid(parts.Select(static part => part.Submesh.Positions));
+
+    /// <summary>The whole weapon model as the extractor returns it, in model space (root transform included).</summary>
+    private static NifRenderableModel LoadWholeModel(BsaDiscoveryResult archives, string meshPath)
+    {
+        using var meshes = archives.MeshPlan is { } plan
+            ? MeshArchiveSet.Open(plan)
+            : MeshArchiveSet.Open(archives.MeshesBsaPaths[0], archives.MeshesBsaPaths.Skip(1).ToArray());
+        var raw = NpcMeshHelpers.LoadNifRawFromBsa(meshPath, meshes);
+        Assert.True(raw.HasValue, $"The weapon model {meshPath} must load.");
+        return Assert.IsType<NifRenderableModel>(NifGeometryExtractor.Extract(raw.Value.Data, raw.Value.Info));
+    }
+
+    /// <summary>The mean of a set of position arrays (x, y, z triples).</summary>
+    private static Vector3 Centroid(IEnumerable<float[]> positionArrays)
+    {
+        var sum = Vector3.Zero;
+        var count = 0;
+        foreach (var positions in positionArrays)
+        {
+            for (var offset = 0; offset + 2 < positions.Length; offset += 3)
+            {
+                sum += new Vector3(positions[offset], positions[offset + 1], positions[offset + 2]);
+                count++;
+            }
+        }
+
+        return count == 0 ? new Vector3(float.NaN) : sum / count;
     }
 
     private static float RotationDifference(Matrix4x4 left, Matrix4x4 right)

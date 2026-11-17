@@ -408,6 +408,26 @@ internal static class NpcExportBodyAssembler
             return;
         }
 
+        if (weaponPlan.IsOblivionSheathed)
+        {
+            // The blade and the scabbard are two pieces on the same node; both follow it during the idle.
+            var (blade, scabbard) = OblivionSheathedWeaponAttachment.ExtractPlacedModels(weaponPlan,
+                weaponRaw.Value.Data, weaponRaw.Value.Info, textureResolver);
+            if (blade != null)
+            {
+                NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, blade, weaponPlan.FollowBoneName);
+            }
+
+            if (scabbard != null)
+            {
+                NpcExportSceneBuilder.AddRigidModel(scene,
+                    weaponVisual.MeshPath + ":" + OblivionSheathedWeaponAttachment.ScabbardName, scabbard,
+                    weaponPlan.FollowBoneName);
+            }
+
+            return;
+        }
+
         if (weaponPlan.UseSkinnedMainWeaponWhenPossible &&
             plan.Skeleton != null)
         {

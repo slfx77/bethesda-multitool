@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 using System.Text;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
@@ -7,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -15,6 +15,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NpcAppearancePluginFramingTests
 {
     private const uint NpcFormId = 0x00123456;
@@ -140,7 +141,7 @@ public sealed class NpcAppearancePluginFramingTests
 
     [Fact]
     [Trait("Category", TestCategories.BucketB)]
-    public void RetailOblivion_Mazoga_UsesPlayerLevelTierAndCoherentOneHandPose()
+    public void RetailOblivion_Mazoga_UsesPlayerLevelTierAndStandsSheathed()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var esmPath = RealAssetPaths.Masters.Oblivion();
@@ -218,65 +219,44 @@ public sealed class NpcAppearancePluginFramingTests
             new NpcCompositionOptions());
         Assert.NotNull(defaultIdleSkeleton);
         Assert.NotNull(skeleton);
-        Assert.Equal(2, skeletonCaches.SkeletonPlans.Count);
+        // Sheathed (Oblivion.exe 005E5690): the weapon never chooses the body's idle, so both actors share one
+        // cached plain-idle skeleton and the same right hand.
+        Assert.Single(skeletonCaches.SkeletonPlans);
         Assert.Null(defaultIdleSkeleton.BodyPoseKfPath);
-        Assert.Equal("onehandidle.kf", skeleton.BodyPoseKfPath);
+        Assert.Null(skeleton.BodyPoseKfPath);
         Assert.Same(skeleton.BodySkinningBones, skeleton.WeaponAttachmentBones);
-        Assert.NotEqual(
-            Assert.Contains("Bip01 R Hand", defaultIdleSkeleton.BodySkinningBones!).Translation,
-            Assert.Contains("Bip01 R Hand", skeleton.BodySkinningBones!).Translation);
-
-        var pose = NpcWeaponAttachmentResolver.LoadWeaponHolsterPose(
-            appearance.SkeletonNifPath,
-            meshArchives,
-            weapon.HolsterProfileKey!,
-            false,
-            weapon.AttachmentPoseKfPath);
-
-        Assert.NotNull(pose);
-        Assert.Contains("Weapon", pose.WorldTransforms.Keys);
-        Assert.Contains("Bip01 R Hand", pose.WorldTransforms.Keys);
-        Assert.Contains("Bip01 L Forearm", pose.WorldTransforms.Keys);
         var bodyRightHand = Assert.Contains("Bip01 R Hand", skeleton.BodySkinningBones!);
-        var attachmentRightHand = Assert.Contains("Bip01 R Hand", pose.WorldTransforms);
-        Assert.InRange(
-            Vector3.Distance(bodyRightHand.Translation, attachmentRightHand.Translation),
-            0f,
-            0.01f);
+        Assert.Equal(
+            Assert.Contains("Bip01 R Hand", defaultIdleSkeleton.BodySkinningBones!).Translation,
+            bodyRightHand.Translation);
+
         var shieldSource = NpcMeshHelpers.LoadNifRawFromBsa(shield.MeshPath, meshArchives);
         Assert.NotNull(shieldSource);
         Assert.True(NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
             shield,
             shieldSource.Value.Data,
             shieldSource.Value.Info,
-            pose.WorldTransforms,
+            skeleton.BodySkinningBones!,
             out var shieldNode,
             out var shieldTransform,
             out var shieldOmitReason), shieldOmitReason);
         Assert.Equal("Bip01 L ForearmTwist", shieldNode);
-        Assert.Equal(pose.WorldTransforms["Bip01 L ForearmTwist"], shieldTransform);
-        Assert.True(NpcWeaponAttachmentResolver.TryResolveEquipmentAttachmentTransform(
-            shield,
-            shieldSource.Value.Data,
-            shieldSource.Value.Info,
-            defaultIdleSkeleton.BodySkinningBones!,
-            out var defaultShieldNode,
-            out var defaultShieldTransform,
-            out var defaultShieldReason), defaultShieldReason);
-        Assert.Equal("Bip01 L ForearmTwist", defaultShieldNode);
-        Assert.Equal(defaultIdleSkeleton.BodySkinningBones![defaultShieldNode], defaultShieldTransform);
-        Assert.NotEqual(defaultIdleSkeleton.BodySkinningBones["Bip01 L Forearm"], defaultShieldTransform);
+        Assert.Equal(skeleton.BodySkinningBones![shieldNode], shieldTransform);
+        Assert.NotEqual(skeleton.BodySkinningBones["Bip01 L Forearm"], shieldTransform);
         Assert.True(shieldTransform.Translation.LengthSquared() > 1f);
 
-        var weaponTransform = NpcWeaponAttachmentResolver.ResolveWeaponHolsterAttachmentTransform(
-            pose,
-            "Weapon");
-        Assert.True(weaponTransform.HasValue);
-        Assert.True(weaponTransform.Value.Translation.LengthSquared() > 1f);
-        Assert.InRange(
-            Vector3.Distance(bodyRightHand.Translation, weaponTransform.Value.Translation),
-            5f,
-            8f);
+        // The one-hand sword hangs sheathed from its model's Prn node, not from "Weapon" in the right hand. Measured
+        // (measure/weapon-census.out, 2026-11-17): meshes/weapons/elven/longsword.nif has Prn SideWeapon and a node
+        // named Scb, and every shipped weapon root is at the identity, so the root lands exactly on SideWeapon.
+        var weaponPlan = OblivionSheathedWeaponAttachment.CreatePlan(weapon, skeleton.WeaponAttachmentBones!,
+            meshArchives);
+        Assert.Null(weaponPlan.AttachmentOmitReason);
+        Assert.Equal("SideWeapon", weaponPlan.AttachmentNodeName);
+        Assert.Equal("SideWeapon", weaponPlan.FollowBoneName);
+        Assert.NotEmpty(weaponPlan.ScabbardShapeIndices ?? []);
+        Assert.True(weaponPlan.MainAttachmentTransform.HasValue);
+        MatrixAssert.Equal(Assert.Contains("SideWeapon", skeleton.WeaponAttachmentBones!),
+            weaponPlan.MainAttachmentTransform.Value);
     }
 
     [Fact]
