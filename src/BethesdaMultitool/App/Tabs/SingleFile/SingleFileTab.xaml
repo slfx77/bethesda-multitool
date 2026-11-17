@@ -325,12 +325,13 @@
 
               <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
 
-              <!--  Left: search + sort + tree  -->
+              <!--  Left: search + status + sort + tree  -->
               <Border Grid.Column="0"
                       Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
                       AutomationProperties.AutomationId="Records.TreePanel">
                 <Grid>
                   <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -342,8 +343,20 @@
                            Margin="0,0,0,8"
                            TextChanged="EsmSearchBox_TextChanged" />
 
+                  <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
+                        collapsed while the box is empty; never the window's status line.  -->
+                  <TextBlock x:Name="EsmSearchStatus"
+                             Grid.Row="1"
+                             Margin="0,-4,0,8"
+                             Style="{StaticResource CaptionTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Records.SearchStatus" />
+
                   <!--  Sort controls  -->
-                  <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8"
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8"
                               Margin="0,0,0,8">
                     <TextBlock live:RuntimeLocalization.Uid="Label_Sort" VerticalAlignment="Center" FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -358,37 +371,83 @@
                     </ComboBox>
                   </StackPanel>
 
-                  <!--  Tree view (shown when no search)  -->
+                  <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
+                  <TextBlock x:Name="EsmSearchEmptyText"
+                             Grid.Row="3"
+                             Margin="0,8,0,0"
+                             Style="{StaticResource BodyTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Records.SearchEmpty" />
+
+                  <!--  Tree view. A row: icon (its record type in the tooltip on a type row), name in Body (2*),
+                        detail in Caption (*, at most 288), and a right column of the count's digits (Auto, at least
+                        56), raw to UI Automation because the row's name says the count in words
+                        (EsmBrowserNode.ToString). Type-ahead, the row menu and Ctrl+C are SingleFileTab.TreeBuilder's.
+                        -->
                   <TreeView x:Name="EsmTreeView"
-                            Grid.Row="2"
+                            Grid.Row="3"
                             ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
-                            AutomationProperties.Name="Record browser tree"
+                            live:RuntimeLocalization.Uid="Records_Tree"
                             CanDragItems="False"
                             CanReorderItems="False"
                             Expanding="EsmTreeView_Expanding"
                             ItemInvoked="EsmTreeView_ItemInvoked"
+                            CharacterReceived="BrowserTree_CharacterReceived"
+                            ContextRequested="BrowserTree_ContextRequested"
                             SelectionMode="Single">
+                    <TreeView.KeyboardAccelerators>
+                      <KeyboardAccelerator Key="C" Modifiers="Control"
+                                           ScopeOwner="{x:Bind EsmTreeView}"
+                                           Invoked="BrowserTree_CopyInvoked" />
+                    </TreeView.KeyboardAccelerators>
                     <TreeView.ItemTemplate>
                       <DataTemplate>
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="*" MaxWidth="288" />
+                            <ColumnDefinition Width="Auto" MinWidth="56" />
                           </Grid.ColumnDefinitions>
-                          <FontIcon Grid.Column="0" FontSize="12"
+                          <FontIcon Grid.Column="0" FontSize="16"
                                     Glyph="{Binding Content.IconGlyph}"
-                                    Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="1" FontSize="12"
+                                    ToolTipService.ToolTip="{Binding Content.TypeTooltip}"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,8,0" />
+                          <TextBlock Grid.Column="1"
+                                     Style="{StaticResource BodyTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
                                      Text="{Binding Content.DisplayName}"
                                      TextTrimming="CharacterEllipsis"
-                                     Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" FontSize="11"
+                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
+                                     Margin="0,0,8,0">
+                            <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
+                            <ToolTipService.ToolTip>
+                              <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
+                            </ToolTipService.ToolTip>
+                          </TextBlock>
+                          <TextBlock Grid.Column="2"
+                                     Style="{StaticResource CaptionTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
                                      HorizontalAlignment="Left"
                                      Margin="0,0,8,0"
                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      Text="{Binding Content.Detail}"
                                      TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="3"
+                                     Style="{StaticResource CaptionTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
+                                     HorizontalAlignment="Right"
+                                     Margin="0,0,12,0"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{Binding Content.CountText}"
+                                     AutomationProperties.AccessibilityView="Raw" />
                         </Grid>
                       </DataTemplate>
                     </TreeView.ItemTemplate>
@@ -507,6 +566,7 @@
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                   </Grid.RowDefinitions>
 
@@ -517,10 +577,23 @@
                            AutomationProperties.Name="Dialogue search"
                            TextChanged="DialogueSearchBox_TextChanged" />
 
+                  <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
+                        collapsed while the box is empty; never the window's status line.  -->
+                  <TextBlock x:Name="DialogueSearchStatus"
+                             Grid.Row="1"
+                             Margin="0,-4,8,8"
+                             Style="{StaticResource CaptionTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Dialogue.SearchStatus" />
+
                   <!--  Browse mode toggle  -->
-                  <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8"
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8"
                               Margin="0,0,8,8">
-                    <TextBlock Text="Browse by:" VerticalAlignment="Center" FontSize="12"
+                    <TextBlock live:RuntimeLocalization.Uid="Dialogue_BrowseBy" VerticalAlignment="Center"
+                               FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <ComboBox x:Name="DialogueBrowseMode"
                               MinWidth="120" SelectedIndex="0"
@@ -536,36 +609,80 @@
                               MinWidth="0" VerticalAlignment="Center" />
                   </StackPanel>
 
-                  <!--  Picker tree  -->
+                  <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
+                  <TextBlock x:Name="DialogueSearchEmptyText"
+                             Grid.Row="3"
+                             Margin="0,8,8,0"
+                             Style="{StaticResource BodyTextBlockStyle}"
+                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Dialogue.SearchEmpty" />
+
+                  <!--  Picker tree: the Records tree's row (icon, name in Body, detail in Caption, the count's digits
+                        in the right column, raw to UI Automation), with the same type-ahead, row menu and Ctrl+C
+                        (SingleFileTab.TreeBuilder).  -->
                   <TreeView x:Name="DialoguePickerTree"
-                            Grid.Row="2" Margin="0,0,8,0"
+                            Grid.Row="3" Margin="0,0,8,0"
                             ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
-                            AutomationProperties.Name="Dialogue topic tree"
+                            live:RuntimeLocalization.Uid="Dialogue_Tree"
                             CanDragItems="False" CanReorderItems="False"
                             SelectionMode="Single"
                             Expanding="DialoguePickerTree_Expanding"
-                            ItemInvoked="DialoguePickerTree_ItemInvoked">
+                            ItemInvoked="DialoguePickerTree_ItemInvoked"
+                            CharacterReceived="BrowserTree_CharacterReceived"
+                            ContextRequested="BrowserTree_ContextRequested">
+                    <TreeView.KeyboardAccelerators>
+                      <KeyboardAccelerator Key="C" Modifiers="Control"
+                                           ScopeOwner="{x:Bind DialoguePickerTree}"
+                                           Invoked="BrowserTree_CopyInvoked" />
+                    </TreeView.KeyboardAccelerators>
                     <TreeView.ItemTemplate>
                       <DataTemplate>
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="*" MaxWidth="288" />
+                            <ColumnDefinition Width="Auto" MinWidth="56" />
                           </Grid.ColumnDefinitions>
-                          <FontIcon Grid.Column="0" FontSize="12"
+                          <FontIcon Grid.Column="0" FontSize="16"
                                     Glyph="{Binding Content.IconGlyph}"
-                                    Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="1" FontSize="12"
+                                    ToolTipService.ToolTip="{Binding Content.TypeTooltip}"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,8,0" />
+                          <TextBlock Grid.Column="1"
+                                     Style="{StaticResource BodyTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
                                      Text="{Binding Content.DisplayName}"
                                      TextTrimming="CharacterEllipsis"
-                                     Margin="0,0,6,0" />
-                          <TextBlock Grid.Column="2" FontSize="11"
+                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
+                                     Margin="0,0,8,0">
+                            <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
+                            <ToolTipService.ToolTip>
+                              <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
+                            </ToolTipService.ToolTip>
+                          </TextBlock>
+                          <TextBlock Grid.Column="2"
+                                     Style="{StaticResource CaptionTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
                                      HorizontalAlignment="Left"
-                                     Margin="8,0,8,0"
+                                     Margin="0,0,8,0"
                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      Text="{Binding Content.Detail}"
                                      TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="3"
+                                     Style="{StaticResource CaptionTextBlockStyle}"
+                                     TextWrapping="NoWrap"
+                                     VerticalAlignment="Center"
+                                     HorizontalAlignment="Right"
+                                     Margin="0,0,12,0"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{Binding Content.CountText}"
+                                     AutomationProperties.AccessibilityView="Raw" />
                         </Grid>
                       </DataTemplate>
                     </TreeView.ItemTemplate>

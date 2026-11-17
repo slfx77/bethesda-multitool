@@ -18,7 +18,10 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Recovery;
+using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -278,10 +281,13 @@ internal static class EsmBrowserTreeBuilder
         FormIdResolver? resolver)
     {
         var entry = source.Entry;
+        var placementDetail =
+            $"{Path.GetFileName(entry.SourcePath)} @ 0x{entry.Offset:X} \u00B7 {entry.SelectionStatus}";
         return new EsmBrowserNode
         {
             DisplayName = entry.EditorId ?? $"0x{entry.FormId:X8}",
-            Detail = $"{Path.GetFileName(entry.SourcePath)} @ 0x{entry.Offset:X} · {entry.SelectionStatus}",
+            Detail = placementDetail,
+            Identity = placementDetail,
             FormIdHex = $"0x{entry.FormId:X8}", EditorId = entry.EditorId, NodeType = "Record",
             ParentTypeName = typeNode.ParentTypeName, IconGlyph = typeNode.IconGlyph,
             ParentIconGlyph = typeNode.IconGlyph, DataObject = entry,
@@ -326,9 +332,14 @@ internal static class EsmBrowserTreeBuilder
             return;
         }
 
+        // The count sits in the row's own column (RecordUseWords), never in the name.
+        var words = Words();
         var categoryNode = new EsmBrowserNode
         {
-            DisplayName = $"{categoryName} ({totalCount:N0})",
+            DisplayName = categoryName,
+            Count = totalCount,
+            CountText = RecordUseWords.CountText(totalCount, words),
+            CountWords = RecordUseWords.CountWords(totalCount, TreeCountNoun.Records, words),
             NodeType = "Category",
             IconGlyph = iconGlyph,
             HasUnrealizedChildren = true,
@@ -341,7 +352,12 @@ internal static class EsmBrowserTreeBuilder
     /// <summary>
     ///     Populates children for a category node (record type sub-nodes).
     /// </summary>
-    public static void LoadCategoryChildren(EsmBrowserNode categoryNode)
+    /// <param name="categoryNode">The category node.</param>
+    /// <param name="words">
+    ///     The display language, resolved by the caller on the UI thread (DisplayLanguage.Catalog, an immutable
+    ///     snapshot); null reads the snapshot here.
+    /// </param>
+    public static void LoadCategoryChildren(EsmBrowserNode categoryNode, IStringCatalog? words = null)
     {
         if (categoryNode.DataObject is not (string Name, IList Records)[] recordTypes)
         {
@@ -361,6 +377,7 @@ internal static class EsmBrowserTreeBuilder
             }
         }
 
+        words ??= Words();
         var typeNodes = new List<EsmBrowserNode>(recordTypes.Length);
         foreach (var (name, records) in recordTypes)
         {
@@ -372,7 +389,11 @@ internal static class EsmBrowserTreeBuilder
             var typeIcon = EsmPropertyFormatter.SubCategoryIcons.GetValueOrDefault(name, categoryNode.IconGlyph);
             typeNodes.Add(new EsmBrowserNode
             {
-                DisplayName = $"{name} ({records.Count:N0})",
+                DisplayName = name,
+                Count = records.Count,
+                CountText = RecordUseWords.CountText(records.Count, words),
+                CountWords = RecordUseWords.CountWords(records.Count, TreeCountNoun.Records, words),
+                TypeTooltip = RecordUseWords.TypeTooltip(SignaturesOf(records), words),
                 NodeType = "RecordType",
                 IconGlyph = typeIcon,
                 ParentIconGlyph = typeIcon,
@@ -408,7 +429,8 @@ internal static class EsmBrowserTreeBuilder
         Dictionary<uint, List<WorldPlacement>>? placementIndex = null,
         FormUsageIndex? usageIndex = null,
         IReadOnlyDictionary<uint, RaceRecord>? raceLookup = null,
-        Dictionary<uint, List<(uint FormId, string? Name)>>? factionMembersIndex = null)
+        Dictionary<uint, List<(uint FormId, string? Name)>>? factionMembersIndex = null,
+        IStringCatalog? words = null)
     {
         if (typeNode.DataObject is not IList records)
         {
@@ -427,6 +449,17 @@ internal static class EsmBrowserTreeBuilder
 
         // Build all nodes first (outside of lock for better performance)
         var recordNodes = new List<EsmBrowserNode>(records.Count);
+        words ??= Words();
+
+        // A Morrowind response's detail is its topic's name, not its 20-digit INAM id (Tes3RecordCategories).
+        var topicNames = allRecords != null && records.Count > 0 &&
+                         records[0] is GenericEsmRecord
+                         {
+                             Tes3: not null,
+                             RecordType: Tes3RecordCategories.ResponseRecordType
+                         }
+            ? Tes3RecordCategories.TopicNamesByResponse(allRecords)
+            : null;
 
         foreach (var record in records)
         {
@@ -454,67 +487,59 @@ internal static class EsmBrowserTreeBuilder
 
             var useCount = usageIndex?.GetUseCount(formId) ?? 0;
 
-            // Build display name and detail (shown as secondary text in tree)
+            // Build display name and the identity beside it (the detail, shown as secondary text in tree); the
+            // detail's own column needs no parentheses.
             string displayName;
-            string? detail;
+            string? identity;
 
             if (record is DialogueRecord dialogue)
             {
                 // Dialogue records: show response text with quest/topic context
                 displayName = EsmPropertyFormatter.BuildDialogueDisplayName(dialogue, formIdHex, resolver);
-                detail = EsmPropertyFormatter.BuildDialogueDetail(dialogue, formIdHex, resolver);
+                identity = EsmPropertyFormatter.BuildDialogueDetail(dialogue, formIdHex, resolver);
             }
             else if (record is PackageRecord pkg)
             {
-                // AI Packages: show EditorId with type name in parens
+                // AI Packages: show EditorId with the package's type name beside it
                 displayName = pkg.EditorId ?? formIdHex;
-                detail = $"({pkg.TypeName})";
+                identity = pkg.TypeName;
             }
             else if (!string.IsNullOrEmpty(fullName) && !string.IsNullOrEmpty(editorId))
             {
                 displayName = fullName;
-                detail = $"({editorId})";
+                identity = editorId;
             }
             else if (!string.IsNullOrEmpty(fullName))
             {
                 displayName = fullName;
-                detail = formIdHex;
+                identity = formIdHex;
             }
             else if (!string.IsNullOrEmpty(editorId))
             {
                 displayName = editorId;
-                detail = formIdHex;
+                identity = formIdHex;
             }
             else
             {
                 displayName = formIdHex;
-                detail = null;
+                identity = null;
             }
 
-            // Append Count/Use summary to detail text
-            if (placementCount > 0 || useCount > 0)
-            {
-                var countParts = new List<string>();
-                if (placementCount > 0)
-                {
-                    countParts.Add($"Count {placementCount}");
-                }
+            // A Morrowind response names its topic in place of its INAM id, whatever branch named it (one whose text
+            // is empty included); the search does not read it (BrowserSearchMatch).
+            var topicName = topicNames?.GetValueOrDefault(formId);
+            identity = topicName ?? identity;
 
-                if (useCount > 0)
-                {
-                    countParts.Add($"Use {useCount}");
-                }
-
-                var summary = $"[{string.Join(", ", countParts)}]";
-                detail = detail != null
-                    ? $"{detail} {summary}"
-                    : summary;
-            }
+            // The placement and use words after the identity, joined by the detail separator: the editor ID, then
+            // "Placed n", then "Used n" (RecordUseWords.Detail; resources Tree_Detail_*).
+            var detail = RecordUseWords.Detail(identity, placementCount, useCount, words);
 
             var recordNode = new EsmBrowserNode
             {
                 DisplayName = displayName,
                 Detail = detail,
+                Identity = identity,
+                IdentityNamesAnotherRecord = topicName != null,
                 FormIdHex = formIdHex,
                 EditorId = editorId,
                 NodeType = "Record",
@@ -558,6 +583,45 @@ internal static class EsmBrowserTreeBuilder
         }
     }
 
+    /// <summary>
+    ///     The display language the tree's words are made in when no caller resolved it: the window's current catalog
+    ///     (DisplayLanguage.Catalog, an immutable snapshot, so a worker may read it), else the UI culture's. Used by
+    ///     BuildTree, whose caller (SingleFileTab.Analysis) runs it on a worker, and by SaveBrowserTreeBuilder.
+    /// </summary>
+    internal static IStringCatalog Words()
+    {
+        return MainWindow.Instance?.DisplayLanguage.Catalog ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+    }
+
+    /// <summary>
+    ///     The record signatures under a type node, for its tooltip: every generic record's own type (the builder's
+    ///     "Tools" holds three), a placed reference group's type, else the typed list's signature; none when unknown.
+    /// </summary>
+    private static string[] SignaturesOf(IList records)
+    {
+        if (records.Count == 0 || records[0] is not { } first)
+        {
+            return [];
+        }
+
+        if (first is GenericEsmRecord)
+        {
+            return [.. records.OfType<GenericEsmRecord>().Select(r => r.RecordType).Distinct(StringComparer.Ordinal)];
+        }
+
+        if (first is PlacementNodeSource placement)
+        {
+            return [placement.Entry.RecordType];
+        }
+
+        if (EsmPropertyFormatter.RecordTypeSignatures.TryGetValue(first.GetType(), out var signature))
+        {
+            return [signature];
+        }
+
+        return [];
+    }
+
     private static EsmBrowserNode BuildRecoverableGapNode(
         DmpGapRecoveryCandidate candidate,
         EsmBrowserNode typeNode)
@@ -572,10 +636,12 @@ internal static class EsmBrowserTreeBuilder
             ? $"{candidate.RecordType} {formIdHex ?? ""} @ 0x{candidate.FileOffset:X8}".Trim()
             : $"{candidate.ClassName ?? candidate.Kind.ToString()} @ 0x{candidate.FileOffset:X8}";
 
+        var gapDetail = $"{candidate.Disposition}; confidence {candidate.Confidence}; {address}";
         return new EsmBrowserNode
         {
             DisplayName = displayName,
-            Detail = $"{candidate.Disposition}; confidence {candidate.Confidence}; {address}",
+            Detail = gapDetail,
+            Identity = gapDetail,
             FormIdHex = formIdHex,
             NodeType = "Record",
             IconGlyph = typeNode.IconGlyph,

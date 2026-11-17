@@ -1239,6 +1239,11 @@
   <data name="Dialogue_NewGame_MarkName" xml:space="preserve"><value>{0}. {1}</value></data>
   <data name="Dialogue_Cli_When" xml:space="preserve"><value>When</value></data>
   <data name="Dialogue_Cli_NewGame" xml:space="preserve"><value>At a new game</value></data>
+  <data name="Dialogue_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Dialogue topic tree</value></data>
+  <data name="Dialogue_BrowseBy.Text" xml:space="preserve"><value>Browse by:</value></data>
+  <data name="Dialogue_SearchMatches" xml:space="preserve"><value>{0:N0} topics match "{1}"</value></data>
+  <data name="Dialogue_SearchMatchOne" xml:space="preserve"><value>1 topic matches "{0}"</value></data>
+  <data name="Dialogue_SearchNone" xml:space="preserve"><value>No topics match "{0}". Check the spelling or try fewer letters.</value></data>
   <data name="ActorInventory_Seed.Header" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Seed.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Generate.Content" xml:space="preserve"><value>Generate preview</value></data>
@@ -1807,6 +1812,27 @@ Creature type: {3}</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>
+  <data name="Records_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record browser tree</value></data>
+  <data name="Records_SearchMatches" xml:space="preserve"><value>{0:N0} records match "{1}"</value></data>
+  <data name="Records_SearchMatchOne" xml:space="preserve"><value>1 record matches "{0}"</value></data>
+  <data name="Records_SearchMatchesFirst" xml:space="preserve"><value>The first {0:N0} records that match "{1}" are shown. Type more to narrow the search.</value></data>
+  <data name="Records_SearchNone" xml:space="preserve"><value>No records match "{0}". Check the spelling, or search by editor ID or form ID.</value></data>
+  <data name="Tree_Detail_Placed" xml:space="preserve"><value>Placed {0:N0}</value></data>
+  <data name="Tree_Detail_Used" xml:space="preserve"><value>Used {0:N0}</value></data>
+  <data name="Tree_Detail_Join" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Tree_CountWords" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Tree_Noun_Record" xml:space="preserve"><value>record</value></data>
+  <data name="Tree_Noun_Records" xml:space="preserve"><value>records</value></data>
+  <data name="Tree_Noun_Topic" xml:space="preserve"><value>topic</value></data>
+  <data name="Tree_Noun_Topics" xml:space="preserve"><value>topics</value></data>
+  <data name="Tree_Noun_Response" xml:space="preserve"><value>response</value></data>
+  <data name="Tree_Noun_Responses" xml:space="preserve"><value>responses</value></data>
+  <data name="Tree_Noun_Entry" xml:space="preserve"><value>entry</value></data>
+  <data name="Tree_Noun_Entries" xml:space="preserve"><value>entries</value></data>
+  <data name="Tree_TypeTooltip" xml:space="preserve"><value>Record type: {0}</value></data>
+  <data name="Tree_CopyName" xml:space="preserve"><value>Copy name</value></data>
+  <data name="Tree_CopyEditorId" xml:space="preserve"><value>Copy editor ID</value></data>
+  <data name="Tree_CopyFormId" xml:space="preserve"><value>Copy form ID</value></data>
   <data name="Assets_QuestReturn.Content" xml:space="preserve"><value>Back to the quest</value></data>
   <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to the quest page</value></data>
   <data name="Assets_QuestReturn.AutomationProperties.HelpText" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>

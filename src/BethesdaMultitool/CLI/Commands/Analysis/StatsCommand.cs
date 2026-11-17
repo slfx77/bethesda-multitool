@@ -187,13 +187,29 @@ public static class StatsCommand
             .GroupBy(r => string.IsNullOrEmpty(r.RecordType) ? "Generic" : r.RecordType, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
-        // A classic game's own table (ClassicRecordCategories; Daggerfall today) prints its synthesized types under
-        // these headings, in the table's order; every type it does not name stays under "Other".
+        // A game's own table (ClassicRecordCategories: Daggerfall's synthesized types, Morrowind's topics, responses,
+        // start scripts and path grids) prints its types under these headings, in the table's order, each right after
+        // the last line of its heading (at the end when the heading has none), so a heading is never printed twice. A
+        // type a typed line already printed (Morrowind's typed topics and responses: DIAL, INFO) is not printed again.
+        // Every type the table does not name stays under "Other".
+        var typedTypes = categories.Select(c => c.Type).ToHashSet(StringComparer.Ordinal);
         foreach (var row in ClassicRecordCategories.RowsFor(records.Game))
         {
-            if (genericCounts.Remove(row.RecordType, out var count))
+            if (!genericCounts.Remove(row.RecordType, out var count) || count <= 0 ||
+                typedTypes.Contains(row.RecordType))
             {
-                AddIfNonZero(categories, row.StatsCategory, row.RecordType, count);
+                continue;
+            }
+
+            var last = categories.FindLastIndex(c => string.Equals(c.Category, row.StatsCategory,
+                StringComparison.Ordinal));
+            if (last < 0)
+            {
+                categories.Add((row.StatsCategory, row.RecordType, count));
+            }
+            else
+            {
+                categories.Insert(last + 1, (row.StatsCategory, row.RecordType, count));
             }
         }
 

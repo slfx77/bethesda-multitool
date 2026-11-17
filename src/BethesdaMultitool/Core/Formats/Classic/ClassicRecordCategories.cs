@@ -1,14 +1,16 @@
 using System.Collections;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
 /// <summary>
-///     The per-game tables that place a classic game's synthesized record types (<see cref="ClassicGameAnalyzer" />)
-///     into the category vocabulary of the record tree and <c>stats</c>. Only Daggerfall has a table
-///     (<see cref="DaggerfallRecordCategories" />); every other game gets none, so its types stay where they were:
-///     the tree's "Other Records" and <c>stats</c>' "Other". A table is chosen by GAME, never by a signature prefix
-///     (Dawnstar's types also begin with D).
+///     The per-game tables that place a game's record types the record tree's builder does not name into the category
+///     vocabulary of the record tree and <c>stats</c>: a classic game's synthesized types
+///     (<see cref="ClassicGameAnalyzer" />, Daggerfall's <see cref="DaggerfallRecordCategories" />) and Morrowind's
+///     topics, responses, start scripts, cells, landscape and path grids (<see cref="Tes3RecordCategories" />). Every
+///     other game gets none, so its types stay where they were: the tree's "Other Records" and <c>stats</c>' "Other".
+///     A table is chosen by GAME, never by a signature prefix (Dawnstar's types also begin with D).
 /// </summary>
 internal static class ClassicRecordCategories
 {
@@ -18,6 +20,7 @@ internal static class ClassicRecordCategories
         return game switch
         {
             BethesdaGame.Daggerfall => DaggerfallRecordCategories.Rows,
+            BethesdaGame.Morrowind => Tes3RecordCategories.Rows,
             _ => []
         };
     }
