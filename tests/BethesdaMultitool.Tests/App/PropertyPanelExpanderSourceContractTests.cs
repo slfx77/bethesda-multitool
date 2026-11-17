@@ -47,4 +47,30 @@ public sealed class PropertyPanelExpanderSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("Click += (_, _) => SetExpanded(!_state.IsExpanded);",
             expander);
     }
+
+    /// <summary>
+    ///     A heading that folds its list (PropertySectionLayout's HeadingList) is the same keyboard expander, named
+    ///     "title, count items" (or "title, 1 item") from the catalog and spanning the row; every section heading is a
+    ///     level 3 heading, its background and title taking no pointer so the expander behind them receives the
+    ///     click. The section and
+    ///     banding rules themselves are tested for real in PropertySectionLayoutTests and PropertyRowBandingTests.
+    /// </summary>
+    [Fact]
+    public void List_headings_are_keyboard_expanders()
+    {
+        var panel = SourceContract.ReadAppSource("PropertyPanelBuilder.cs");
+
+        var listSection = SourceContract.Extract(panel, "private static void AddListSection(",
+            "private static void AddExpandableRow(");
+        SourceContract.AssertContainsIgnoringWhitespace("new PropertyRowExpander(expansion,", listSection);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "Strings.GetFormat(PropertySectionLayout.HeadingNameKey(itemCount), title, count)", listSection);
+        SourceContract.AssertContainsIgnoringWhitespace("Grid.SetColumnSpan(expander, 5);", listSection);
+        SourceContract.AssertContainsIgnoringWhitespace("bands.Apply();", listSection);
+
+        var heading = SourceContract.Extract(panel, "private static TextBlock AddCategoryHeader(",
+            "private static Border AddRowBand(");
+        SourceContract.AssertContainsIgnoringWhitespace("AutomationHeadingLevel.Level3", heading);
+        Assert.Equal(2, SourceContract.CountOccurrences(heading, "IsHitTestVisible = false"));
+    }
 }

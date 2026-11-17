@@ -1,0 +1,109 @@
+using System.Xml.Linq;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.App;
+
+/// <summary>
+///     The two record browsers' item style (TabStyles.xaml's BrowserTreeViewItemStyle): WinUI 2.3.6's TreeViewItem
+///     template with the selection fill and outline moved onto a Border placed at the row's indentation and kept 16 px
+///     clear of the scroll bar, the row's click area unchanged. A source contract because XAML markup and a control
+///     template cannot run headless (App/** is compiled by no test). It pins the ten edits made to the copied
+///     template, not the whole template, so that an update of the copy from a newer Windows App SDK keeps them.
+/// </summary>
+public sealed class BrowserTreeItemStyleSourceContractTests
+{
+    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    /// <summary>The x:Name of the Records tab's tree and of the Dialogue tab's tree.</summary>
+    private static readonly string[] TreeNames = ["EsmTreeView", "DialoguePickerTree"];
+
+    private const string IndentationBinding =
+        "{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TreeViewItemTemplateSettings.Indentation}";
+
+    /// <summary>
+    ///     The ten edits: (1) the key and TargetType; (2) the template's TargetType; (3) the root grid is Transparent
+    ///     (hit-testable) and keeps the original margin, so the click area is the original's; (4) its Padding is 0;
+    ///     (5) it has no border of its own; (6) a SelectionVisuals grid keeps 12 px clear on the right (16 with the
+    ///     root's 4) and holds (7) the SelectionBackground Border at the indentation, with the templated fill, outline
+    ///     and corner, and (8) the selection pill at the indentation; (9) MultiSelectGrid takes the old presenter
+    ///     padding and the same right inset, its Padding binding kept; (10) every Background and BorderBrush setter of
+    ///     the states targets SelectionBackground (seven each), none the root.
+    /// </summary>
+    [Fact]
+    public void Selection_fill_and_outline_start_at_the_indentation_and_stop_before_the_scroll_bar()
+    {
+        var style = XDocument.Parse(SourceContract.ReadAppSource("TabStyles.xaml")).Descendants()
+            .Single(element => element.Name.LocalName == "Style" &&
+                               (string?)element.Attribute(Xaml + "Key") == "BrowserTreeViewItemStyle");
+        Assert.Equal("TreeViewItem", Attribute(style, "TargetType"));
+        Assert.Equal("{StaticResource DefaultListViewItemStyle}", Attribute(style, "BasedOn"));
+
+        var template = Assert.Single(style.Descendants(), element => element.Name.LocalName == "ControlTemplate");
+        Assert.Equal("TreeViewItem", Attribute(template, "TargetType"));
+
+        var outer = Named(template, "ContentPresenterGrid");
+        Assert.Equal("Transparent", Attribute(outer, "Background"));
+        Assert.Equal("{ThemeResource TreeViewItemPresenterMargin}", Attribute(outer, "Margin"));
+        Assert.Equal("0", Attribute(outer, "Padding"));
+        Assert.Null(Attribute(outer, "BorderBrush"));
+        Assert.Null(Attribute(outer, "BorderThickness"));
+
+        var visuals = Named(template, "SelectionVisuals");
+        Assert.Equal("0,0,12,0", Attribute(visuals, "Margin"));
+        Assert.Same(outer, visuals.Parent);
+
+        var fill = Named(template, "SelectionBackground");
+        Assert.Equal("Border", fill.Name.LocalName);
+        Assert.Same(visuals, fill.Parent);
+        Assert.Equal(IndentationBinding, Attribute(fill, "Margin"));
+        Assert.Equal("{TemplateBinding Background}", Attribute(fill, "Background"));
+        Assert.Equal("{TemplateBinding BorderBrush}", Attribute(fill, "BorderBrush"));
+        Assert.Equal("{TemplateBinding BorderThickness}", Attribute(fill, "BorderThickness"));
+
+        var pill = Named(template, "SelectionIndicator");
+        Assert.Same(visuals, pill.Parent);
+        Assert.Equal(IndentationBinding, Attribute(pill, "Margin"));
+
+        var content = Named(template, "MultiSelectGrid");
+        Assert.Equal("0,3,12,5", Attribute(content, "Margin"));
+        Assert.Equal(IndentationBinding, Attribute(content, "Padding"));
+
+        var targets = template.Descendants().Where(element => element.Name.LocalName == "Setter")
+            .Select(setter => Attribute(setter, "Target")).ToList();
+        Assert.DoesNotContain("ContentPresenterGrid.Background", targets);
+        Assert.DoesNotContain("ContentPresenterGrid.BorderBrush", targets);
+        Assert.Equal(7, targets.Count(target => target == "SelectionBackground.Background"));
+        Assert.Equal(7, targets.Count(target => target == "SelectionBackground.BorderBrush"));
+    }
+
+    /// <summary>
+    ///     Both browser trees take the style, and each item template's count (its Detail text) keeps 8 px from the
+    ///     row's right end.
+    /// </summary>
+    [Fact]
+    public void Both_trees_use_the_style_and_pad_their_count()
+    {
+        var page = XDocument.Parse(SourceContract.ReadAppSource("SingleFileTab.xaml"));
+        foreach (var name in TreeNames)
+        {
+            var tree = page.Descendants().Single(element => element.Name.LocalName == "TreeView" &&
+                (string?)element.Attribute(Xaml + "Name") == name);
+            Assert.Equal("{StaticResource BrowserTreeViewItemStyle}", Attribute(tree, "ItemContainerStyle"));
+
+            var detail = tree.Descendants().Single(element => element.Name.LocalName == "TextBlock" &&
+                Attribute(element, "Text") == "{Binding Content.Detail}");
+            var margin = Attribute(detail, "Margin");
+            Assert.NotNull(margin);
+            Assert.EndsWith(",8,0", margin, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The one element under <paramref name="owner" /> whose x:Name is <paramref name="name" />.</summary>
+    private static XElement Named(XElement owner, string name) =>
+        owner.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name);
+
+    /// <summary>An attribute's value by local name, whatever XML namespace its prefix maps to, or null.</summary>
+    private static string? Attribute(XElement element, string localName) =>
+        element.Attributes().SingleOrDefault(attribute => attribute.Name.LocalName == localName)?.Value;
+}
