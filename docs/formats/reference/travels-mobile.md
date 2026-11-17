@@ -323,7 +323,8 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   sides (above and below in a narrower view), and the switch "Game's frame" under the View choice of the side panel's
   Settings (shown while 3D is chosen) fills the view instead, for the app's run; `render classic-world` frames the
   same way unless `--fill-view` (its receipt's `request.aspectRatio` is the framed rectangle's, 1218 / 1080 at the
-  default 1920 x 1080, and `request.preferredAspectRatio` the scene's 176 / 156, or null). A scene of any other game
+  default 1920 x 1080, and `request.preferredAspectRatio` the scene's 176 / 156, or null; since `906fe97da` also
+  `request.framingPolicy`, source-aspect or fill: render-and-capture.md). A scene of any other game
   states no shape and fills the view. The frame is the game's shape; the picture inside it is derived. Unframed, a
   wide window shows more to the sides than the game's 176 columns. Nobody has looked at the frame in the app window.
 - Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
