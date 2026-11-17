@@ -10,17 +10,28 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Opaque where (else alpha 0).</b> <c>wallsi.png</c>: x 0-35, y 10-140 except (5, 50), and x 36-71,
-///         y 20-110. <c>wallsr.png</c>: x 0-35, y 10-142, and x 36-71, y 22-111. <c>gate.png</c>: x 0-35, y 2-129.
-///         <c>newwallsnok.png</c>: x 0-17, y 0-175; x 18-35, y 9-147 except (35, 147); x 36-53, y 16-118. The floors:
-///         every pixel.
+///         <b>Opaque where (else alpha 0).</b> <c>wallsi.png</c>: x 0-35, y 10-140 except (5, 50); x 36-71,
+///         y 20-110; x 72-89, y 30-93. <c>wallsr.png</c>: x 0-35, y 10-142; x 36-71, y 22-111; x 72, y 30-94;
+///         x 73-89, y 31-94. <c>gate.png</c>: x 0-35, y 2-129. <c>newwallsnok.png</c>: x 0-17, y 0-175; x 18-35,
+///         y 9-147 except (35, 147); x 36-52, y 16-118; x 53-70, y 30-94; x 71, y 40-60. The floors: every pixel.
+///     </para>
+///     <para>
+///         <b>The far walls</b> (D9, rulings 1 and 18). Dawnstar's x 72-89 is the face four cells ahead (piece 3) as
+///         the game cuts it; on <c>wallsr.png</c> x 72's row 30 is a stray row, as retail brick's row 24, which the
+///         far-wall rule leaves out. Stormhold's block x 53-70 stands one column left of the game's cut x 54-71,
+///         whose last column x 71 is a foreign column opaque only in rows 40-60, as the side kite's column of the
+///         retail sheet. Piece 2's rows stay 16-118 (x 36-52) and 20-110 or 22-111, so the eye and the horizon do
+///         not move.
 ///     </para>
 ///     <para>
 ///         <b>Named pixels</b> (the default): a wall sheet's or the gate's pixel (x, y) is (x, y, id, alpha); a floor's
 ///         is (x, Band(y, T, B), id, 255), with (T, B) = (10, 140) for <c>floorIce.png</c>, (10, 142) for Dawnstar's
 ///         <c>floor3.png</c> and (9, 147) for Stormhold's. Ids: floor3 1, floorIce 2, wallsr 3, wallsi 4, gate 5,
 ///         newwallsnok 6. <b>Plain pixels</b>, which compress small enough for a test lump: walls and gate
-///         (60 + 20 id, 60, 60, alpha), floors (90, Band, 90, 255).
+///         (60 + 20 id, 60, 60, alpha), darker in a wall sheet's far pieces so that each piece's brightness against
+///         the reference tile is known by hand: piece 2's columns (Dawnstar x 36-71, Stormhold x 36-52) four fifths,
+///         ((60 + 20 id) x 4 / 5, 48, 48), piece 3's (Dawnstar x 72-89, Stormhold x 53-71) one half,
+///         ((60 + 20 id) / 2, 30, 30); floors (90, Band, 90, 255).
 ///     </para>
 ///     <para>
 ///         <b>Why not the view tests' pictures.</b> Those make a pixel transparent wherever (u + 2v) % 7 is 3, in every
@@ -164,7 +175,35 @@ internal static class TravelsSceneTestPictures
             return ((byte)x, (byte)y, id, alpha);
         }
 
-        return ((byte)(60 + 20 * id), 60, 60, alpha);
+        var red = 60 + 20 * id;
+        var piece = PlainPiece(name, x);
+        if (piece == 3)
+        {
+            return ((byte)(red / 2), 30, 30, alpha);
+        }
+
+        if (piece == 2)
+        {
+            return ((byte)(red * 4 / 5), 48, 48, alpha);
+        }
+
+        return ((byte)red, 60, 60, alpha);
+    }
+
+    /// <summary>
+    ///     Which piece's shade a wall sheet's plain pixel takes (see the type remarks): 3 in piece 3's columns, 2 in
+    ///     piece 2's, else 1.
+    /// </summary>
+    private static int PlainPiece(string name, int x)
+    {
+        return name switch
+        {
+            "wallsi.png" or "wallsr.png" when x is >= 72 and <= 89 => 3,
+            "wallsi.png" or "wallsr.png" when x is >= 36 and <= 71 => 2,
+            "newwallsnok.png" when x is >= 53 and <= 71 => 3,
+            "newwallsnok.png" when x is >= 36 and <= 52 => 2,
+            _ => 1
+        };
     }
 
     /// <summary>Whether a picture is a floor.</summary>
@@ -210,12 +249,18 @@ internal static class TravelsSceneTestPictures
         return name switch
         {
             "wallsi.png" => (x <= 35 && y is >= 10 and <= 140 && !(x == 5 && y == 50)) ||
-                            (x is >= 36 and <= 71 && y is >= 20 and <= 110),
-            "wallsr.png" => (x <= 35 && y is >= 10 and <= 142) || (x is >= 36 and <= 71 && y is >= 22 and <= 111),
+                            (x is >= 36 and <= 71 && y is >= 20 and <= 110) ||
+                            (x is >= 72 and <= 89 && y is >= 30 and <= 93),
+            "wallsr.png" => (x <= 35 && y is >= 10 and <= 142) ||
+                            (x is >= 36 and <= 71 && y is >= 22 and <= 111) ||
+                            (x == 72 && y is >= 30 and <= 94) ||
+                            (x is >= 73 and <= 89 && y is >= 31 and <= 94),
             "gate.png" => x <= 35 && y is >= 2 and <= 129,
             "newwallsnok.png" => (x <= 17 && y <= 175) ||
                                  (x is >= 18 and <= 35 && y is >= 9 and <= 147 && !(x == 35 && y == 147)) ||
-                                 (x is >= 36 and <= 53 && y is >= 16 and <= 118),
+                                 (x is >= 36 and <= 52 && y is >= 16 and <= 118) ||
+                                 (x is >= 53 and <= 70 && y is >= 30 and <= 94) ||
+                                 (x == 71 && y is >= 40 and <= 60),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Not a wall sheet or gate.")
         };
     }

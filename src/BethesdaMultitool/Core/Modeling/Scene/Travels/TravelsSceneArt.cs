@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 
@@ -38,7 +39,7 @@ internal readonly record struct TravelsSceneColor(byte R, byte G, byte B);
 
 /// <summary>The numbers the geometry of a map takes from its art.</summary>
 /// <param name="WallHeight">The wall height in units.</param>
-/// <param name="WallTileWidth">The wall tile's width in texels (a wall's repeat does not depend on it).</param>
+/// <param name="WallTileWidth">The wall face's width in texels (a wall's repeat does not depend on it).</param>
 /// <param name="ClosingTileWidth">The closing face picture's width in texels.</param>
 /// <param name="HasGate">Whether the game has a gate picture.</param>
 /// <param name="GateBottom">The gate's lowest Y in units, 0 without a gate.</param>
@@ -83,6 +84,17 @@ internal sealed record TravelsSceneMetrics(
 ///         hand, so this is a linear fit, not a value of the games).
 ///     </para>
 ///     <para>
+///         <b>The wall face</b> (D9). A wall face draws one picture repeated
+///         <see cref="TravelsSceneLook.WallTileRepeat" /> times a cell, decided per game in
+///         <see cref="WallFacePieceOf" />: Dawnstar the game's far wall, the front face four cells ahead (piece 3,
+///         S6 6.1), its own drawing; Stormhold the reference tile, whose far strip draws the same four brick
+///         courses (measured). The far wall is the 18 columns of piece 3 (S6 6.2) in the rows every column fills,
+///         where most of those columns are opaque on exactly those rows; else, for Stormhold only, the same run one
+///         column to the left, where its sheet holds the block its cut overlaps (S6 6.2: the cut's last column is
+///         the side kite's); else refused (<see cref="FarWall" />). Everything else stays the reference tile's: the
+///         wall height, the eye, the horizon, the closing face, the gate's columns and the floor and ceiling tiles.
+///     </para>
+///     <para>
 ///         <b>The gate</b> (Dawnstar) is cut from the same columns of the gate picture by the same rule; the game draws
 ///         it 8 rows lower than a wall (S6 7.2, 8 items 3 and 4), so screen row r of it covers Y from B - r to
 ///         B + 1 - r, B being the reference tile's last row.
@@ -118,6 +130,12 @@ internal sealed class TravelsSceneArt
     /// <summary>The piece of the front face three cells ahead.</summary>
     public const int FarPiece = 2; // S6 6.1: front, three cells ahead
 
+    /// <summary>The piece of the front face four cells ahead, the game's far wall.</summary>
+    public const int FarWallPiece = 3; // S6 6.1: front, four cells ahead
+
+    /// <summary>The rule of the picture a wall face draws.</summary>
+    public const string WallFaceRule = "bmt.travels.wall-face/1";
+
     /// <summary>The recipe of every cut image.</summary>
     public const string CutRecipe = "bmt.travels.picture-cut/1";
 
@@ -133,11 +151,13 @@ internal sealed class TravelsSceneArt
     private TravelsSceneArt(TravelsViewGame game, int viewerMapId, TravelsSceneCut wall, TravelsSceneCut? gate,
         TravelsSceneCut closing, (int First, int Last) far, string floorPicture, (int First, int Last) floorRows,
         TravelsSceneColor ceiling, TravelsSceneColor floor, float eyeHeight, float gateBottom, float gateTop,
-        (TravelsSceneTile Floor, TravelsSceneTile Ceiling) tiles)
+        (TravelsSceneTile Floor, TravelsSceneTile Ceiling) tiles, TravelsSceneCut wallFace, int wallFacePiece)
     {
         Game = game;
         ViewerMapId = viewerMapId;
         Wall = wall;
+        WallFace = wallFace;
+        WallFacePiece = wallFacePiece;
         Gate = gate;
         Closing = closing;
         FarFirstRow = far.First;
@@ -154,8 +174,8 @@ internal sealed class TravelsSceneArt
         Horizon = tiles.Floor.Horizon;
         FloorTile = tiles.Floor;
         CeilingTile = tiles.Ceiling;
-        Metrics = new TravelsSceneMetrics(WallHeight, wall.Width, closing.Width, gate is not null, gateBottom, gateTop,
-            gate?.Width ?? 0);
+        Metrics = new TravelsSceneMetrics(WallHeight, wallFace.Width, closing.Width, gate is not null, gateBottom,
+            gateTop, gate?.Width ?? 0);
     }
 
     /// <summary>The game.</summary>
@@ -166,6 +186,18 @@ internal sealed class TravelsSceneArt
 
     /// <summary>The reference wall tile.</summary>
     public TravelsSceneCut Wall { get; }
+
+    /// <summary>
+    ///     The picture a wall face draws (D9): the far wall (Dawnstar) or the reference tile itself (Stormhold), as
+    ///     <see cref="WallFacePieceOf" /> decides.
+    /// </summary>
+    public TravelsSceneCut WallFace { get; }
+
+    /// <summary>
+    ///     The piece <see cref="WallFace" /> was cut from: <see cref="FarWallPiece" /> or
+    ///     <see cref="ReferencePiece" />.
+    /// </summary>
+    public int WallFacePiece { get; }
 
     /// <summary>The gate tile, or null when the game has no gate picture.</summary>
     public TravelsSceneCut? Gate { get; }
@@ -298,11 +330,15 @@ internal sealed class TravelsSceneArt
             }
         }
 
+        // D9 ruling 1: the picture a wall face draws, decided per game; cut after every older refusal.
+        var wallFacePiece = WallFacePieceOf(game);
+        var wallFace = wallFacePiece == ReferencePiece ? wall : FarWall(wallSheet, game);
+
         // TravelsSceneLook: the background's rows unprojected about the horizon row, top + H a / (a + b).
         var tiles = (TravelsSceneLook.FloorTile(floor, top, wall.Height, a, b),
             TravelsSceneLook.CeilingTile(floor, top, wall.Height, a, b));
         return new TravelsSceneArt(game, viewerMapId, wall, gate, closing, far, floorName, (floorFirst, floorLast),
-            ceiling, floorColor, eyeHeight, gateBottom, gateTop, tiles);
+            ceiling, floorColor, eyeHeight, gateBottom, gateTop, tiles, wallFace, wallFacePiece);
     }
 
     /// <summary>The first and the last row in which any pixel of a run of columns is opaque.</summary>
@@ -363,6 +399,174 @@ internal sealed class TravelsSceneArt
         return new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
             $"{picture.Name} is {picture.Width} pixels wide; {title}'s {role} needs columns {start} to " +
             $"{start + width - 1}."));
+    }
+
+    /// <summary>The piece a game's wall face draws (D9 ruling 1): the one place per game that decides it.</summary>
+    /// <remarks>
+    ///     Dawnstar draws its far wall, a drawing of its own (measured: on ice it correlates 0.28 with the tile two
+    ///     cells ahead shrunk). Stormhold keeps its strip two cells ahead: its far strip draws the same four brick
+    ///     courses (measured: correlation 0.70), so the strip two cells ahead already is the far wall's design at full
+    ///     size. Whether Stormhold should draw its far block (<see cref="FarWall" />) is a question for the owner; the
+    ///     answer changes the Stormhold arm only.
+    /// </remarks>
+    /// <param name="game">Stormhold or Dawnstar.</param>
+    /// <returns><see cref="FarWallPiece" /> or <see cref="ReferencePiece" />.</returns>
+    /// <exception cref="ArgumentNullException">The game is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Another game.</exception>
+    public static int WallFacePieceOf(TravelsViewGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        return game.Game switch
+        {
+            BethesdaGame.Dawnstar => FarWallPiece,
+            BethesdaGame.Stormhold => ReferencePiece,
+            _ => throw new ArgumentOutOfRangeException(nameof(game), game.Game,
+                "Only Stormhold and Dawnstar share this engine.")
+        };
+    }
+
+    /// <summary>
+    ///     The face four cells ahead as one block of 18 columns (see the type remarks): the 18 columns of piece 3 where
+    ///     most of them are opaque on exactly the rows every one of them fills, else, for Stormhold only, the same
+    ///     run one column to the left; the block's rows are those full rows, every pixel as it is.
+    /// </summary>
+    /// <remarks>
+    ///     The run one column to the left is tried only where the front pieces are single 18-column strips
+    ///     (<see cref="TravelsViewGame.SplitsFrontTiles" /> false: Stormhold, whose far art stands one column left of
+    ///     the game's cut, S6 6.2). On a Dawnstar sheet that run would take piece 2's last column and leave piece 3's
+    ///     last column out, a face that mixes two pieces, so Dawnstar's far wall is the game's cut or a refusal
+    ///     (D9 ADDENDUM 6). The retail Dawnstar sheets take the game's cut (measured).
+    /// </remarks>
+    /// <param name="sheet">The wall sheet.</param>
+    /// <param name="game">The game, which places piece 3 on its sheet.</param>
+    /// <returns>The block.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="InvalidDataException">The sheet is too narrow, or no run tried holds.</exception>
+    public static TravelsSceneCut FarWall(TravelsPicture sheet, TravelsViewGame game)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(game);
+        var start = game.WallSource(FarWallPiece, false).Start;
+        var width = TravelsViewTable.ColumnWidth; // S6 6.2: piece 3 is one 18-pixel strip in both games
+        if (start + width > sheet.Width)
+        {
+            throw NarrowPicture(sheet, start, width, game.Title, "face four cells ahead");
+        }
+
+        // D9 ADDENDUM 6 (S6 6.2): one column left only for Stormhold's single strips; on Dawnstar it would take
+        // piece 2's last column, so its far wall is the game's cut or a refusal.
+        int[] candidates = [start];
+        if (!game.SplitsFrontTiles)
+        {
+            candidates = [start, start - 1];
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (candidate >= 0 && FaceRows(sheet, candidate, width) is { } rows)
+            {
+                return Crop(sheet, candidate, rows.First, width, rows.Last - rows.First + 1);
+            }
+        }
+
+        if (game.SplitsFrontTiles)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"{sheet.Name} holds no face four cells ahead in columns {start} to {start + width - 1}: most of " +
+                $"its columns do not stand opaque over exactly the rows every column fills."));
+        }
+
+        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+            $"{sheet.Name} holds no face four cells ahead in columns {start} to {start + width - 1} or " +
+            $"{start - 1} to {start + width - 2}: in neither run do most columns stand opaque over exactly the rows " +
+            $"every column fills."));
+    }
+
+    /// <summary>
+    ///     The rows of a run of columns in which every column is opaque, when they are one block and more than half of
+    ///     the columns are opaque on exactly those rows and transparent on every other row of the sheet; else null.
+    /// </summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="start">The run's first column.</param>
+    /// <param name="width">The run's columns.</param>
+    /// <returns>The first and the last full row, or null.</returns>
+    private static (int First, int Last)? FaceRows(TravelsPicture sheet, int start, int width)
+    {
+        var first = -1;
+        var last = -1;
+        for (var y = 0; y < sheet.Height; y++)
+        {
+            var full = true;
+            for (var x = start; x < start + width; x++)
+            {
+                if (sheet.IsTransparent(x, y))
+                {
+                    full = false;
+                    break;
+                }
+            }
+
+            if (!full)
+            {
+                continue;
+            }
+
+            if (first >= 0 && last != y - 1)
+            {
+                return null; // a full row after a gap: the full rows are not one block
+            }
+
+            if (first < 0)
+            {
+                first = y;
+            }
+
+            last = y;
+        }
+
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var matching = 0;
+        for (var x = start; x < start + width; x++)
+        {
+            if (ColumnMatches(sheet, x, first, last))
+            {
+                matching++;
+            }
+        }
+
+        if (2 * matching > width)
+        {
+            return (first, last);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Whether a column is opaque on exactly the rows first to last and transparent on every other row of the
+    ///     sheet.
+    /// </summary>
+    /// <param name="sheet">The sheet.</param>
+    /// <param name="x">The column.</param>
+    /// <param name="first">The first row.</param>
+    /// <param name="last">The last row.</param>
+    /// <returns>True when the column stands on exactly those rows.</returns>
+    private static bool ColumnMatches(TravelsPicture sheet, int x, int first, int last)
+    {
+        for (var y = 0; y < sheet.Height; y++)
+        {
+            var inside = y >= first && y <= last;
+            if (sheet.IsTransparent(x, y) == inside)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Copies a rectangle of a picture, every pixel as it is.</summary>

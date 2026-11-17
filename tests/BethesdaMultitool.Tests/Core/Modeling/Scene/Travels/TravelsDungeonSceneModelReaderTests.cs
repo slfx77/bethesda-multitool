@@ -170,7 +170,7 @@ public sealed class TravelsDungeonSceneModelReaderTests : IDisposable
             Token);
         Assert.Equal(ModelInfoStatus.Completed, town.Status);
         Assert.NotNull(town.Document);
-        Assert.Equal("wall tile (wallsr.png x 0-35, y 10-142)", town.Document.Textures[0].Name);
+        Assert.Equal("wall tile (wallsr.png x 72-89, y 31-94)", town.Document.Textures[0].Name);
         Assert.NotNull(town.Coverage);
         Assert.Equal(362, town.Coverage.TotalCount);
     }

@@ -35,7 +35,7 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
 {
     private const float H = 131;
 
-    private const string WallMaterial = "wall tile (wallsi.png x 0-35, y 10-140)";
+    private const string WallMaterial = "wall tile (wallsi.png x 72-89, y 30-93)";
 
     private const string ClosingMaterial = "closing face (floorIce.png x 0-35, y 10-140)";
 

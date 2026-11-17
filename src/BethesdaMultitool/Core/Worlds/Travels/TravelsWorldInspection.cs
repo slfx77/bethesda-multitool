@@ -123,6 +123,10 @@ internal static class TravelsWorldInspection
             Property("Wall height", string.Create(culture,
                 $"{art.WallHeight:0.###} units: rows {wall.Y} to {wall.LastRow} of {wall.Picture} columns " +
                 $"{wall.X} to {wall.LastColumn} (derived)")),
+            Property("Wall picture", string.Create(culture,
+                $"{art.WallFace.Picture} columns {art.WallFace.X} to {art.WallFace.LastColumn}, rows " +
+                $"{art.WallFace.Y} to {art.WallFace.LastRow}: the front face {art.WallFacePiece + 1} cells ahead, " +
+                $"repeated {TravelsSceneLook.WallTileRepeat} times a cell (derived, {TravelsSceneArt.WallFaceRule})")),
             Property("Eye height", string.Create(culture,
                 $"{art.EyeHeight:0.###} units (derived from the faces two and three cells ahead)")),
             Property("Start", string.Create(culture,

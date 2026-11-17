@@ -82,8 +82,9 @@ internal static class TravelsDungeonSceneFormat
     public static ModelStaticAdmissionRule DerivedRule { get; } = new("bmt.travels.generated.derived", "every map",
         "the mesh is not evidence that the game's art was polygonal: the cell size, the wall and eye heights, the " +
         "floor and ceiling tiles (unprojected from the background picture, bmt.travels.background-unprojected/1) " +
-        "and the closing faces are derived, 2 m a cell is assumed, the wall tile's four repeats a face are derived " +
-        "and approximate (bmt.travels.wall-repeat/1, the game's count four cells ahead), the object cards' size, " +
+        "and the closing faces are derived, 2 m a cell is assumed, the wall picture (Dawnstar's far wall, " +
+        "bmt.travels.wall-face/1) and its four repeats a face are derived and approximate " +
+        "(bmt.travels.wall-repeat/1, the game's count four cells ahead), the object cards' size, " +
         "place and facing are derived, and bags and items are not modeled");
 
     /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>
