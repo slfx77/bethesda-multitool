@@ -606,6 +606,96 @@ counts (3 of 3 passed on the Bethesda session's build 20): Oblivion 19,278 INFOs
 depending on play; New Vegas 23,247 INFOs, 8,603 said, 4,431 not said, 10,213 depending on play. Nobody has looked at it
 in the app.
 
+## A response's stored flags (all games; read in New Vegas only)
+
+Every surface that reads a response's (INFO's) flags reads them through ONE accessor, `StoredInfoFlags.For(info, game)`
+(Core/EsmView/Dialogue, since `b2f859e7c`): the Dialogue tab (the row's words, the Goodbye end line, the
+reply lists' and the footer's Goodbye tests, the speech challenge banner, a reply button's goodbye mark), the Details
+Flags and Extended Flags rows, the CLI (`dialogue npc`'s line suffix and, new, `dialogue topic`'s Flags row),
+dialogue.csv (InfoFlags and FlagsDescription), dialogue_report.txt, dialogue_tree.txt, the structured dialogue report
+(`dmp compare`, `report validate`) and version tracking's snapshot (SnapshotMapper; SnapshotCache.SchemaVersion 3).
+
+ONE word list (`StoredInfoFlags.Words(game)`): every set bit of Flags 1, then of Flags 2, in bit order, by the Fallout 3
+or New Vegas generated schema's name, read in ONE place (DialogueInfoDetailBuilder.FlagNames, which `show`'s FormatFlags
+uses too for Fallout 3 and New Vegas DATA). Fallout 3 takes Fallout3Schema's names, New Vegas FalloutNvSchema's, every
+other game New Vegas's, which name the bits its extractor sets in the model (Oblivion 0x01 to 0x40; Skyrim 0x01, 0x02,
+0x04, 0x20; Fallout 4 and Fallout 76 0x02, 0x04, 0x20; Morrowind 0x01; none sets the second byte). For those games
+`show` prints the model's flags as hex only (it has no table for them), while the tab's Details, the CLI and the reports
+print the names. A bit the table does not name prints as its hex value ("0x10"; `show` printed "bit 4" before). Every
+surface prints that list in its own slot and separator; a speech challenge's difficulty, when one is stored (Difficulty
+above 0), is printed beside it where the surface has no other slot for it (`dialogue npc` "; Difficulty: <name>", the
+text report's `Difficulty:` line, the tree's `[Difficulty: <name>]`, the structured report's `Difficulty` field). The
+structured report also keeps both stored bytes as hex under the old key `InfoFlags` ("0x23 0x01"). ⚠ dialogue.csv's
+InfoFlags column holds Flags 1 ONLY while its FlagsDescription names both bytes: INFO 0x0015FB61 reads
+`0x00,Say Once a Day` (the 32 columns are kept). ⚠ THE ONE EXCEPTION: the conversation row up front shows only "Goodbye"
+and "Say once" (its localized words; the owner's word of November 17: minimal up front, the details expandable); the
+Details rows hold the whole list. dialogue_report.txt names the flags twice, in the same words (its `Data:` line and its
+`Flags:` line).
+
+Where the flags are read, per game and per source:
+
+| Game | Plugin | Memory dump |
+| --- | --- | --- |
+| Fallout 3, New Vegas | INFO DATA as stored (SerializedInfoData): Flags 1 is DATA byte 2, Flags 2 byte 3 | the runtime INFO's flags (InfoFlags, InfoFlagsExt), where no DATA was carved |
+| Oblivion, Skyrim, Fallout 4, Fallout 76, Morrowind | the model's InfoFlags, which each extractor sets (Skyrim remapped onto this layout; Morrowind only Goodbye) | the same |
+
+A DATA byte that is missing (a Fallout 3 DATA of three bytes has no Flags 2) is taken from the model's flags, byte by
+byte. ⚠ The plugin parser still never sets InfoFlags (InfoSerializedData's comment: those drive `dmp to-esm`), and the
+converter's readers stay on InfoFlags ON PURPOSE: DialogGrupBuilder.IsGoodbyeInfo (the `dmp to-esm` output's goodbye
+test), DialogueCombinePlanner and InfoEncoder. Before NV-INFO-FLAGS every Fallout 3 and New Vegas plugin response read
+flags 0 on every surface but `show` and the report's `Data:` line (DialogueInfoDetailBuilder, which read DATA already),
+and `version-track` stored 0 for every plugin INFO (a flag change against every dump build). A record that carries both
+a carved DATA and runtime flags (a dump merged with ESM bytes) reads DATA: read right, they are the same bytes of the
+same record (the runtime TESTopicInfo's +0x35 and +0x36).
+
+Open: `ResponseRowPlan.Build` and `Row` take the game as an OPTIONAL last parameter (Unknown: the model's flags); it
+becomes required when NV-CHOOSE-CORE changes those signatures. A Fallout 3 / New Vegas-format source whose game is
+detected as Unknown shows no plugin flags (the accessor reads the model for Unknown); rare, not changed. On the
+default-game routes (RecordTextFormatter.cs:71 calls BuildDialogueReport with no game; a dump is labeled New Vegas at
+MinidumpAnalyzer.cs:123) a FALLOUT 3 response's second-byte bits 0x10 and 0x20 would read as New Vegas's Intelligence
+names; no retail Fallout 3 INFO carries them (measured: only 0x01 and 0x02); the fix is to pass the records' game there,
+outside this package.
+
+The bits. New Vegas: READ in the game's Xbox 360 program of August 22, 2010 and checked by a second reader
+(DIALOGUE-SYSTEM-RE L1-NV VERIFY.md, X-1 and rules 5, 8, 12, 13). Every NAME is the editor's (xEdit, the generated
+FalloutNvSchema); "Read" says the program was read testing the bit, with what it does:
+
+| Byte | Bit | Name | New Vegas |
+| --- | --- | --- | --- |
+| Flags 1 | 0x01 | Goodbye | Read: a Goodbye greeting ends the menu (rule 12) |
+| Flags 1 | 0x02 | Random | Read: a passing response joins the random pool (rule 8) |
+| Flags 1 | 0x04 | Say Once | Read: refused once said (CheckCondition; X-1) |
+| Flags 1 | 0x08 | Run Immediately | Read: not marked said again at the response's end (rule 13) |
+| Flags 1 | 0x10 | Info Refusal | Read: never marked said (SetSaidOnce; X-1) |
+| Flags 1 | 0x20 | Random End | Read: ends the walk (GetMatchingInfo; X-1) |
+| Flags 1 | 0x40 | Run for Rumors | Read: not marked said when picked (rule 13); the name's "Rumors" not read |
+| Flags 1 | 0x80 | Speech Challenge | not read |
+| Flags 2 | 0x01 | Say Once a Day | Read: skipped while on the speaker's dated list (rules 5, 13) |
+| Flags 2 | 0x02 | Always Darken | not read |
+| Flags 2 | 0x10, 0x20 | Low, High Intelligence | Read: tested against the player's Intelligence (rule 5) |
+
+⚠ PDB_Runtime_Structures.md's old note "RandomEnd 0x04, SayOnce 0x10" was wrong for this byte (corrected by 0ecbb6bb8).
+Fallout 3: NOTHING was read in its program; its bits are the generated Fallout3Schema's labels, the same layout (it
+names Flags 2 0x01 and 0x02 only); never state a New Vegas reading for Fallout 3.
+
+Measured Tuesday November 17, 2026 (NV-INFO-FLAGS scripts/measure_info_flags.py, a flat read of the file):
+
+| Master | INFO | DATA lengths | Flags 1 | Flags 2 |
+| --- | --- | --- | --- | --- |
+| installed FalloutNV.esm, 245,650,747 bytes | 23,247 | 4 bytes: all | 0x01 8,275; 0x02 6,656; 0x04 3,498; 0x08 554; 0x10 48; 0x20 860; 0x80 3 | 0x01 105; 0x02 6; 0x10 28; 0x20 20 |
+| installed Fallout3.esm (GOTY), 288,771,262 bytes | 22,327 | 3 bytes: 634; 4 bytes: 21,693 | 0x01 4,716; 0x02 9,163; 0x04 1,640; 0x08 1,436; 0x10 406; 0x20 1,473; 0x80 263 | 0x01 1,033; 0x02 46 |
+
+The New Vegas counts equal the dialogue readers' (L1-NV A/out/flag_counts.txt, A-verify/out/measure.txt); the opt-in
+StoredInfoFlagsRetailTests pins them through the accessor (Goodbye 8,275, Random 6,656, Say Once 3,498, Info Refusal 48,
+Random End 860, Say Once a Day 105; InfoFlags 0 on every response). Fallout 3 pins no count. Default suite:
+StoredInfoFlagsTests (each bit against the old mapping, a dump, a three-byte DATA, the other games),
+StoredInfoFlagsTabTests (the row's two words and the Details rows), DialogueFlagsCliTests, DialogueFlagsReportTests (the
+dialogue.csv row) and SnapshotMapperFlagsTests.
+Seen in the app's window on build 36's program with the display on (November 17, look 27 newvegas-flags, chain x4): in
+Chris Haversam's GREETING the third response ends with "Ends the conversation (Goodbye flag)" and shows "Goodbye" at the
+top of its Details, the fourth shows "Say once" there, and neither word stands in the row's own line; Fallout 3 was not
+looked at, and the owner has not seen it.
+
 ## Record navigation
 
 Record navigation (`5c7e40d83`): links, Back and Forward, the quest page's way back and Dialogue Views
