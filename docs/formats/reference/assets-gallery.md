@@ -57,7 +57,17 @@ another reference file (the table in CLAUDE.md lists them).
 #   override, or FALLOUT_VIEWER_HDR=0 (no tonemap pass: the gray would show as 108), the model keeps its refusal. Limit,
 #   ours: over the backdrop the destination alpha is the clear's 1, so a DEST_ALPHA or INV_DEST_ALPHA factor (8/9) reads
 #   that value of ours; no count was taken of shipped models that use them. The preview pane and Model Tools keep their
-#   own backdrop. PREVIEW LIGHT (ours, not a game's: a standalone model has no cell or weather; `067a93b88`): every raw
+#   own backdrop. VIEWER BACKDROP (ours, not a game's: a standalone model has no cell, sky or weather behind it;
+#   `f98b6758c`): the live viewer clears a raw NIF (Model Tools > Viewer, the Assets preview), one
+#   classic model in the Assets preview pane (purpose ClassicMesh) and an actor to one navy,
+#   BethesdaViewerPresentationPolicy.NavySceneClearColor, the scene value chosen so that GammaAces shows #1a1a2e (26,
+#   26, 46), the background of the compatibility page npc-viewer.html (the shown pixels are not measured), in the light
+#   and the dark theme alike; a classic level (its own purpose, ClassicLevel, read like ClassicMesh everywhere else)
+#   keeps the near-black. No capture or tile clears to it: `render model` and `render classic-model` wrote
+#   byte-identical PNGs before and after (build 16 of the Bethesda session: an opaque and an adding Fallout 3 model and
+#   Daggerfall's model 21818, each run twice; TestOutput/evidence-20261116/16-viewer-backdrop-cli); only Capture Native
+#   PNG, a picture of the window, shows it. Nobody has looked at it in the app. PREVIEW LIGHT (ours, not a game's: a
+#   standalone model has no cell or weather; `067a93b88`): every raw
 #   NIF, in the preview, Model Tools, the tiles and render model, takes one rig for every game, key toward
 #   normalize(-0.35, 0.6, 1) at 0.6 with ambient 0.7 (BethesdaViewerPreviewLightPolicy), so that a mid-gray texel shows
 #   at or above its own value on every face the default views see (Arithmetic, BethesdaViewerPreviewLightPolicyTests:
