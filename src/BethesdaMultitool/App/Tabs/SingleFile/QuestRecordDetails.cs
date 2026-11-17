@@ -1,7 +1,9 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -14,12 +16,25 @@ namespace BethesdaMultitool;
 internal sealed record QuestRecordParts(SelectorBar Selector, SelectorBarItem QuestItem, SelectorBarItem FieldsItem,
     FrameworkElement FieldsHost, ContentControl PageSlot);
 
+/// <summary>What the Quest view of a QUST record needs from its pane.</summary>
+/// <param name="Build">
+///     The view of a record node's data, or null when the record gets none (another record type, another game, a quest
+///     whose record holds no stage entry and no objective).
+/// </param>
+/// <param name="Strings">The display language.</param>
+/// <param name="OpenInDialogue">Opens a quest's topics in the Dialogue tab, recording the way back.</param>
+internal sealed record QuestSummaryRoutes(Func<object?, QuestSummary?> Build, Func<IStringCatalog> Strings,
+    Action<uint> OpenInDialogue);
+
 /// <summary>
 ///     Explore &gt; Data &gt; Records' Quest | Fields switch for a Daggerfall quest record (DQST): Quest shows the
 ///     quest page, prepared from the record's quest leaf in Explore's source (<see cref="DaggerfallQuestPageHost" />);
-///     Fields shows the record's property list. The choice is sticky for the pane's session, and every other record
-///     shows the property list with no switch and no page. A collaborator of <see cref="SingleFileTab" />, not one of
-///     its partial parts. Use on the UI thread.
+///     Fields shows the record's property list. A QUST record of Oblivion, Fallout 3 or New Vegas gets the same
+///     switch, whose Quest shows its Quest view (<see cref="QuestSummaryView" />, built by QuestSummaryBuilder). The
+///     choice is sticky for the pane's session, and every other record shows the property list with no switch and no
+///     page. Both views share the pane's page slot through one Grid made here (the Daggerfall host owns an inner
+///     slot), so no XAML changes. A collaborator of <see cref="SingleFileTab" />, not one of its partial parts. Use on
+///     the UI thread.
 /// </summary>
 /// <remarks>
 ///     A record link on the page opens through the pane's unified history, which records the page's mode and scroll
@@ -34,7 +49,11 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     private readonly DaggerfallQuestPreviewOwner _previews;
     private readonly Func<bool> _mapsAvailable;
     private readonly DaggerfallQuestPageHost _host;
+    private readonly ContentControl _hostSlot;
+    private readonly QuestSummaryView _summaryView;
+    private readonly QuestSummaryRoutes _summaries;
     private EsmBrowserNode? _node;
+    private QuestSummary? _summary;
     private DaggerfallQuestPageMode _mode = DaggerfallQuestPageMode.Quest;
     private DaggerfallQuestPendingRestore? _restore;
     private bool _updating;
@@ -46,20 +65,37 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     /// <param name="relay">Explore's relay for place and movie links.</param>
     /// <param name="mapsAvailable">Whether Explore &gt; Maps can show the source's world now.</param>
     /// <param name="navigateRecord">The pane's record navigation, which pushes its unified history.</param>
+    /// <param name="summaries">What the Quest view of a QUST record needs.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     internal QuestRecordDetails(QuestRecordParts parts, DaggerfallQuestPreviewOwner previews,
         Func<DaggerfallQuestRelayRequest, DaggerfallQuestRelayOutcome> relay, Func<bool> mapsAvailable,
-        Action<uint> navigateRecord)
+        Action<uint> navigateRecord, QuestSummaryRoutes summaries)
     {
         ArgumentNullException.ThrowIfNull(parts);
         ArgumentNullException.ThrowIfNull(previews);
         ArgumentNullException.ThrowIfNull(relay);
         ArgumentNullException.ThrowIfNull(mapsAvailable);
         ArgumentNullException.ThrowIfNull(navigateRecord);
+        ArgumentNullException.ThrowIfNull(summaries);
         _parts = parts;
         _previews = previews;
         _mapsAvailable = mapsAvailable;
-        _host = new DaggerfallQuestPageHost(DaggerfallQuestPageHostKind.Data, parts.PageSlot, previews,
+        _summaries = summaries;
+        _hostSlot = new ContentControl
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            IsTabStop = false,
+            Visibility = Visibility.Collapsed
+        };
+        _summaryView = new QuestSummaryView { Visibility = Visibility.Collapsed };
+        _summaryView.RecordLinkInvoked += (_, formId) => navigateRecord(formId);
+        _summaryView.OpenInDialogueRequested += (_, quest) => summaries.OpenInDialogue(quest);
+        var pages = new Grid();
+        pages.Children.Add(_hostSlot);
+        pages.Children.Add(_summaryView);
+        parts.PageSlot.Content = pages;
+        _host = new DaggerfallQuestPageHost(DaggerfallQuestPageHostKind.Data, _hostSlot, previews,
             new DaggerfallQuestPageNavigation(() => previews.Current, relay, navigateRecord));
         // SelectorBar has no XAML default selection (the World panel's selector sets its own the same way).
         SelectMode(_mode);
@@ -81,10 +117,17 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
 
         if (DaggerfallQuestAssetLocator.QuestNameOf(node.DataObject) is not { } name)
         {
+            if (_summaries.Build(node.DataObject) is { } summary)
+            {
+                SelectSummary(node, summary);
+                return;
+            }
+
             Leave();
             return;
         }
 
+        HideSummary();
         _node = node;
         DaggerfallQuestPageAnchor? anchor = null;
         if (_restore is { } restore && restore.Matches(node, node.DataObject))
@@ -110,9 +153,11 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         }
 
         _node = null;
+        HideSummary();
         _parts.Selector.Visibility = Visibility.Collapsed;
         _parts.FieldsHost.Visibility = Visibility.Visible;
         _host.Hide();
+        SyncPageSlot();
     }
 
     /// <summary>
@@ -122,7 +167,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     /// <returns>The state, or null.</returns>
     internal DaggerfallQuestPageState? CaptureState(EsmBrowserNode? node)
     {
-        if (node is null || !ReferenceEquals(node, _node))
+        if (node is null || !ReferenceEquals(node, _node) || _summary is not null)
         {
             return null;
         }
@@ -169,11 +214,13 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     ///     refuses new runs until its drain completes).
     /// </summary>
     /// <returns>The reset.</returns>
-    internal Task ResetAsync()
+    internal async Task ResetAsync()
     {
         _node = null;
         _restore = null;
-        return _host.ClearAsync();
+        HideSummary();
+        await _host.ClearAsync();
+        SyncPageSlot();
     }
 
     /// <summary>Detaches the switch and retires the page.</summary>
@@ -196,6 +243,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         {
             _parts.FieldsHost.Visibility = Visibility.Visible;
             _host.Hide();
+            SyncPageSlot();
             return;
         }
 
@@ -204,6 +252,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         if (snapshot?.Source is not BethesdaBrowseSource source || _previews.For(snapshot) is null)
         {
             _host.ShowMessage(snapshot, name, DaggerfallQuestPageStatus.NoSource());
+            SyncPageSlot();
             return;
         }
 
@@ -213,6 +262,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
             _host.ShowMessage(snapshot, name, match.Ambiguous
                 ? DaggerfallQuestPageStatus.AmbiguousQuestFiles(name)
                 : DaggerfallQuestPageStatus.NoQuestFiles(name));
+            SyncPageSlot();
             return;
         }
 
@@ -224,6 +274,66 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         var formId = node.DataObject is GenericEsmRecord record ? record.FormId : 0;
         var policy = DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Data, _mapsAvailable());
         _host.Show(snapshot, leaf, policy, formId, DaggerfallQuestPageMode.Quest);
+        SyncPageSlot();
+    }
+
+    /// <summary>
+    ///     A QUST with a Quest view: the switch shown, then the sticky mode's view. Unlike a DQST, the history records
+    ///     no mode or scroll for it.
+    /// </summary>
+    private void SelectSummary(EsmBrowserNode node, QuestSummary summary)
+    {
+        _restore = null;
+        _node = node;
+        _summary = summary;
+        _host.Hide();
+        _parts.Selector.Visibility = Visibility.Visible;
+        SelectMode(_mode);
+        ShowSummaryMode();
+    }
+
+    /// <summary>Quest: the Quest view in place of the fields; Fields: the property list.</summary>
+    private void ShowSummaryMode()
+    {
+        if (_summary is not { } summary)
+        {
+            return;
+        }
+
+        if (_mode == DaggerfallQuestPageMode.Fields)
+        {
+            _parts.FieldsHost.Visibility = Visibility.Visible;
+            _summaryView.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            _parts.FieldsHost.Visibility = Visibility.Collapsed;
+            _summaryView.Show(summary, _summaries.Strings());
+            _summaryView.Visibility = Visibility.Visible;
+        }
+
+        SyncPageSlot();
+    }
+
+    private void HideSummary()
+    {
+        if (_summary is null)
+        {
+            return;
+        }
+
+        _summary = null;
+        _summaryView.Clear();
+        _summaryView.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The page slot is shown while either view in it is.</summary>
+    private void SyncPageSlot()
+    {
+        _parts.PageSlot.Visibility = _hostSlot.Visibility == Visibility.Visible ||
+                                     _summaryView.Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void OnModeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -243,7 +353,11 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         _mode = ReferenceEquals(sender.SelectedItem, _parts.FieldsItem)
             ? DaggerfallQuestPageMode.Fields
             : DaggerfallQuestPageMode.Quest;
-        if (_node is { } node && DaggerfallQuestAssetLocator.QuestNameOf(node.DataObject) is { } name)
+        if (_summary is not null)
+        {
+            ShowSummaryMode();
+        }
+        else if (_node is { } node && DaggerfallQuestAssetLocator.QuestNameOf(node.DataObject) is { } name)
         {
             ShowMode(node, name, null);
         }

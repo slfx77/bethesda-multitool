@@ -1927,6 +1927,39 @@ Creature type: {3}</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>
+  <data name="Records_QuestSummary.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest</value></data>
+  <data name="Quest_StartGameEnabled" xml:space="preserve"><value>Start game enabled</value></data>
+  <data name="Quest_XEditLabelNote" xml:space="preserve"><value>xEdit's label for the stored flag; the game's program was not read for it.</value></data>
+  <data name="Quest_Priority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Quest_Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Quest_Stages" xml:space="preserve"><value>Stages</value></data>
+  <data name="Quest_Objectives" xml:space="preserve"><value>Objectives</value></data>
+  <data name="Quest_Entry" xml:space="preserve"><value>Entry {0}</value></data>
+  <data name="Quest_NoLogEntry" xml:space="preserve"><value>No log entry</value></data>
+  <data name="Quest_When" xml:space="preserve"><value>When</value></data>
+  <data name="Quest_WhatItDoes" xml:space="preserve"><value>What it does: {0}</value></data>
+  <data name="Quest_ShowsObjective" xml:space="preserve"><value>shows objective {0}</value></data>
+  <data name="Quest_HidesObjective" xml:space="preserve"><value>hides objective {0}</value></data>
+  <data name="Quest_CompletesObjective" xml:space="preserve"><value>completes objective {0}</value></data>
+  <data name="Quest_ReopensObjective" xml:space="preserve"><value>reopens objective {0}</value></data>
+  <data name="Quest_CompletesAllObjectives" xml:space="preserve"><value>completes every objective</value></data>
+  <data name="Quest_SetsStage" xml:space="preserve"><value>sets stage {0}</value></data>
+  <data name="Quest_CompletesQuest" xml:space="preserve"><value>completes the quest</value></data>
+  <data name="Quest_InsideIf" xml:space="preserve"><value>{0} (inside an if block)</value></data>
+  <data name="Quest_ScriptNote" xml:space="preserve"><value>Read from the stage's script source text, not run; the words for what a command does are ours. Only this quest's objective, stage and completion commands are read, and the compiled script can differ.</value></data>
+  <data name="Quest_StageFlag_CompleteQuest" xml:space="preserve"><value>Complete Quest</value></data>
+  <data name="Quest_StageFlag_FailQuest" xml:space="preserve"><value>Fail Quest</value></data>
+  <data name="Quest_StageFlag_Value" xml:space="preserve"><value>Flag {0}</value></data>
+  <data name="Quest_Speakers" xml:space="preserve"><value>Speakers in its dialogue</value></data>
+  <data name="Quest_SpeakersNote" xml:space="preserve"><value>Speakers of this quest's dialogue, gathered by the app.</value></data>
+  <data name="Quest_Dialogue" xml:space="preserve"><value>Dialogue</value></data>
+  <data name="Quest_TopicCount" xml:space="preserve"><value>{0} topics</value></data>
+  <data name="Quest_TopicCountOne" xml:space="preserve"><value>1 topic</value></data>
+  <data name="Quest_OpenInDialogue" xml:space="preserve"><value>Open in the Dialogue tab</value></data>
+  <data name="Quest_RowName_Stage" xml:space="preserve"><value>Stage {0}</value></data>
+  <data name="Quest_RowName_StageEntry" xml:space="preserve"><value>Stage {0}, entry {1}</value></data>
+  <data name="Quest_RowName_Objective" xml:space="preserve"><value>Objective {0}</value></data>
+  <data name="Quest_RowName_When" xml:space="preserve"><value>When: {0}</value></data>
   <data name="Records_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record browser tree</value></data>
   <data name="Records_SearchMatches" xml:space="preserve"><value>{0:N0} records match "{1}"</value></data>
   <data name="Records_SearchMatchOne" xml:space="preserve"><value>1 record matches "{0}"</value></data>
