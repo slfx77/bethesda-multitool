@@ -171,6 +171,7 @@ public sealed partial class SingleFileTab
     {
         if (_session.NpcBrowserPopulated)
         {
+            BindActorInspectorToParsedRecords();
             return;
         }
 

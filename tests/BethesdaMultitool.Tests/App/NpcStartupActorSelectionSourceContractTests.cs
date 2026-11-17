@@ -155,6 +155,35 @@ public sealed class NpcStartupActorSelectionSourceContractTests
             "await AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate);");
     }
 
+    /// <summary>
+    ///     The browser of a classified game other than Skyrim (seen on Fallout 3 and New Vegas), opened on the Actors
+    ///     view, is published from the structural index before the parse, with no inspector; the populate posted after
+    ///     the parse returns early because the browser is published. That early return must bind the inspector to the
+    ///     parsed records and refresh the selected actor, or the Inventory and Statistics lists stay empty. The rule
+    ///     itself is tested in ActorInspectorBindingTests; this pins only the App wiring, which is compiled by no test
+    ///     and cannot run headless.
+    /// </summary>
+    [Fact]
+    public void Populated_browser_binds_the_inspector_to_parsed_records()
+    {
+        var browser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        var earlyReturn = SourceContract.Extract(browser,
+            "private async Task PopulateNpcBrowserAsync(", "var isDmp");
+        SourceContract.AssertOrder(earlyReturn,
+            "if (_session.NpcBrowserPopulated)",
+            "BindActorInspectorToParsedRecords();",
+            "return;");
+
+        var details = SourceContract.ReadAppSource("SingleFileTab.ActorDetails.cs");
+        var bind = SourceContract.Extract(details,
+            "private void BindActorInspectorToParsedRecords()", "private void PopulateActorsWithoutMeshes()");
+        SourceContract.AssertOrder(bind,
+            "if (!ActorInspectorBinding.NeedsBinding(_actorInspector, _session.EffectiveRecords)) return;",
+            "_actorInspector = CreateActorInspector(_session.EffectiveRecords!);",
+            "UpdateActorDetails();",
+            "RefreshNpcInteractionState();");
+    }
+
     [Fact]
     public void Actor_auto_open_resolves_against_complete_list_and_logs_every_outcome()
     {
