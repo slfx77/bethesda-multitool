@@ -85,12 +85,46 @@ internal static class BsaDiscovery
         }
 
         dir = Path.GetFullPath(dir);
-        var allBsaPaths = Directory.GetFiles(dir, "*.bsa")
+        var listedBsaPaths = Directory.GetFiles(dir, "*.bsa")
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var allBa2Paths = Directory.GetFiles(dir, "*.ba2")
+        var listedBa2Paths = Directory.GetFiles(dir, "*.ba2")
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        return DiscoverFromListing(dir, listedBsaPaths, listedBa2Paths, knownArchive);
+    }
+
+    /// <summary>
+    ///     Discovers <paramref name="dir" /> from the archives a caller already listed at its top level, exactly as
+    ///     a directory discovery does after its listing. The seam a test uses to hand discovery a listed name whose
+    ///     file no longer exists: the file system cannot lose a file between the listing and the reading of its
+    ///     size on a test's request.
+    /// </summary>
+    internal static BsaDiscoveryResult DiscoverListedArchives(
+        string dir,
+        IReadOnlyList<string> listedBsaPaths,
+        IReadOnlyList<string> listedBa2Paths)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dir);
+        ArgumentNullException.ThrowIfNull(listedBsaPaths);
+        ArgumentNullException.ThrowIfNull(listedBa2Paths);
+        return DiscoverFromListing(Path.GetFullPath(dir), listedBsaPaths, listedBa2Paths, null);
+    }
+
+    private static BsaDiscoveryResult DiscoverFromListing(
+        string dir,
+        IReadOnlyList<string> listedBsaPaths,
+        IReadOnlyList<string> listedBa2Paths,
+        KnownArchiveClassification? knownArchive)
+    {
+        // A folder can change while it is opened (a download, an extraction, a game being patched, another
+        // program's temporary file): a listed archive that is gone when its size and date are read is treated
+        // as not listed, before the emptiness test below (so a folder whose only archives vanished takes the
+        // same fallbacks as an empty one), in the identity and in the lists classified alike (so the cached
+        // result and its identity agree).
+        var identity = new List<ArchiveFileIdentity>(listedBsaPaths.Count + listedBa2Paths.Count);
+        var allBsaPaths = KeepPresentArchives(listedBsaPaths, identity);
+        var allBa2Paths = KeepPresentArchives(listedBa2Paths, identity);
         IReadOnlyList<string> alternateDataDirectories = [];
         if (allBsaPaths.Length == 0 && allBa2Paths.Length == 0)
         {
@@ -114,21 +148,32 @@ internal static class BsaDiscovery
                 return BsaDiscoveryResult.Empty;
             }
 
-            allBsaPaths = [.. listed.Archives];
+            allBsaPaths = KeepPresentArchives(listed.Archives, identity);
             alternateDataDirectories = listed.AlternateDataFolders;
         }
 
-        var identity = allBsaPaths
-            .Concat(allBa2Paths)
-            .Select(static path =>
-            {
-                var file = new FileInfo(path);
-                return new ArchiveFileIdentity(
-                    Path.GetFullPath(path),
-                    file.Length,
-                    file.LastWriteTimeUtc.Ticks);
-            })
-            .ToArray();
+        return ClassifyListedArchives(
+            dir,
+            alternateDataDirectories,
+            allBsaPaths,
+            allBa2Paths,
+            identity.ToArray(),
+            knownArchive);
+    }
+
+    /// <summary>
+    ///     Returns the cached result while <paramref name="identity" /> (the present archives' paths, sizes and
+    ///     dates) is unchanged for <paramref name="dir" />; otherwise classifies the present archives and caches
+    ///     the result with that identity.
+    /// </summary>
+    private static BsaDiscoveryResult ClassifyListedArchives(
+        string dir,
+        IReadOnlyList<string> alternateDataDirectories,
+        IReadOnlyList<string> bsaPaths,
+        IReadOnlyList<string> ba2Paths,
+        ArchiveFileIdentity[] identity,
+        KnownArchiveClassification? knownArchive)
+    {
         var cacheSlot = GetCacheSlot(dir);
         lock (cacheSlot.Gate)
         {
@@ -139,11 +184,45 @@ internal static class BsaDiscovery
                 return cachedResult;
             }
 
-            var result = ClassifyArchives(dir, alternateDataDirectories, allBsaPaths, allBa2Paths, knownArchive);
+            var result = ClassifyArchives(dir, alternateDataDirectories, bsaPaths, ba2Paths, knownArchive);
             cacheSlot.Identity = identity;
             cacheSlot.Result = result;
             return result;
         }
+    }
+
+    /// <summary>
+    ///     The listed paths whose file still exists, in list order, each with its identity appended to
+    ///     <paramref name="identity" />. The length is read first: it fills the file's attributes once, and the
+    ///     date read after it comes from that same snapshot. Only a missing file is left out; any other failure
+    ///     (access denied, a path too long) propagates as before.
+    /// </summary>
+    private static string[] KeepPresentArchives(
+        IReadOnlyList<string> listedPaths,
+        List<ArchiveFileIdentity> identity)
+    {
+        var present = new List<string>(listedPaths.Count);
+        foreach (var path in listedPaths)
+        {
+            var file = new FileInfo(path);
+            long length;
+            try
+            {
+                length = file.Length;
+            }
+            catch (FileNotFoundException)
+            {
+                continue;
+            }
+
+            identity.Add(new ArchiveFileIdentity(
+                Path.GetFullPath(path),
+                length,
+                file.LastWriteTimeUtc.Ticks));
+            present.Add(path);
+        }
+
+        return present.ToArray();
     }
 
     private static BsaDiscoveryResult ClassifyArchives(

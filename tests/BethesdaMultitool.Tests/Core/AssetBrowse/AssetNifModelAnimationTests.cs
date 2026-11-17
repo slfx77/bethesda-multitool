@@ -12,8 +12,19 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Actual archive/loose reads, transactional binding and catalog identity for Assets animations.</summary>
 public sealed class AssetNifModelAnimationTests : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("bmt-assets-animation-").FullName;
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    // A directory source discovers the archives of its root and of the root's parent: the root sits one level
+    // below a folder of this test's own, so the parent is never the machine's temporary folder, where other tests
+    // create and delete archives. Deleting the outer folder removes both.
+    private readonly string _outer;
+    private readonly string _root;
+
+    public AssetNifModelAnimationTests()
+    {
+        _outer = Directory.CreateTempSubdirectory("bmt-assets-animation-").FullName;
+        _root = Directory.CreateDirectory(Path.Combine(_outer, "root")).FullName;
+    }
+
+    public void Dispose() => Directory.Delete(_outer, recursive: true);
 
     [Theory]
     [InlineData(false)]
