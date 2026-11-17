@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -63,6 +64,13 @@ internal static class EsmBrowserTreeBuilder
             return combined;
         }
 
+        // A classic game's own table (Core: ClassicRecordCategories; Daggerfall today) places its synthesized
+        // types in the categories below, consuming them as Pick does; every other game's table is empty.
+        (string Name, IList Records)[] Synthesized(string category)
+        {
+            return ClassicRecordCategories.TakeTreeGroups(result.Game, category, byType);
+        }
+
         AddCategory(root, "Characters", "\uE77B", [
             ("NPCs", Pick(result.Npcs, "NPC_")),
             ("Creatures", Pick(result.Creatures, "CREA")),
@@ -87,7 +95,8 @@ internal static class EsmBrowserTreeBuilder
             ("Books", Pick(result.Books, "BOOK")),
             ("Terminals", result.Terminals),
             ("Messages", result.Messages),
-            ("Scripts", Pick(result.Scripts, "SCPT"))
+            ("Scripts", Pick(result.Scripts, "SCPT")),
+            .. Synthesized("Quests & Dialogue")
         ]);
 
         AddCategory(root, "Items", "\uE7BF", [
@@ -133,7 +142,8 @@ internal static class EsmBrowserTreeBuilder
             ("Water", result.Water),
             ("Weather", result.Weather),
             ("Nav Meshes", result.NavMeshes),
-            ("Lighting Templates", result.LightingTemplates)
+            ("Lighting Templates", result.LightingTemplates),
+            .. Synthesized("World Objects")
         ]);
 
         AddCategory(root, "Game Data", "\uE8F1", [
@@ -165,6 +175,7 @@ internal static class EsmBrowserTreeBuilder
         graphicsSubs.AddRange(BuildGenericSubcategories(byType,
             ("Camera Shots", "CAMS"),
             ("Effect Shaders", "EFSH")));
+        graphicsSubs.AddRange(Synthesized("Graphics"));
         AddCategory(root, "Graphics", "\uE790", graphicsSubs.ToArray());
 
         var audioSubs = new List<(string Name, IList Records)>();
@@ -175,6 +186,7 @@ internal static class EsmBrowserTreeBuilder
             ("Sound Generators", "SNDG"),
             ("Acoustic Spaces", "ASPC"),
             ("Media Sets", "MSET")));
+        audioSubs.AddRange(Synthesized("Audio"));
         AddCategory(root, "Audio", "\uE767", audioSubs.ToArray());
 
         AddCategory(root, "Misc Data", "\uE71D", BuildGenericSubcategories(byType,
