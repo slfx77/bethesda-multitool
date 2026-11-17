@@ -37,8 +37,8 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
                                   #   ⚠ The generated Skyrim schema reads NPC_ DNAM's two 18-entry skill arrays as Count
                                   #   -1 (to the end): EsmSchemas applies SkyrimNpcSchema (as SkyrimWaterSchema for WATR
                                   #   DNAM), each only while the generated framing matches exactly.
-                                  #   A Morrowind (TES3) plugin (`6ce4d90c2`): the actor's provisional
-                                  #   body-part plan; section "Morrowind records and dialogue".
+                                  #   A Morrowind (TES3) plugin (`6ce4d90c2`): the actor's body-part plan, the
+                                  #   program's rules since `675e7c3d2`; section "Morrowind records and dialogue".
 ```
 
 ## Notes that followed `export scripts` in the command list
@@ -502,15 +502,43 @@ response's "Record Details" opened only on a pointer press and its rows were col
 `f0f2efef0`, the corrected view not read back).
 The look found no list of the topics a line names, and the merge with Tribunal and Bloodmoon was not looked at.
 
-Morrowind actor plan (`6ce4d90c2`), PROVISIONAL.
-`esm actor-details <Morrowind plugin> <NAME id | 0x FormID>` prints as JSON what an actor is made of: an NPC's skeleton,
-its BNAM head and KNAM hair, its race's skin BODY parts and the BODY parts its worn ARMO and CLOT name per INDX slot,
-each with the slot and node it goes on; a creature is its one NIF. A "rules" object labels each rule. --level, --seed,
---engine-profile, --scenario, --load-order and --allow-missing-masters are refused for a Morrowind plugin. The slot,
-node and race skin TABLES are measured from Morrowind.exe's data (MorrowindSlotTable). The RULES that use them (item
-precedence, the female fallbacks, the race skin selection and its tail row, beast footwear, the default skeleton, scale
-not applied, leveled lists, weapons and lights not drawn) are OURS, written before any read of the program: provisional.
-Reads of Morrowind.exe made on November 16 (TestOutput/matrix-plan-20261116/MW-ACTORS-READS/A and B) report that several
-of them differ from the program, and two independent readers confirmed those reports the same evening (A-verify and
-B-verify there). The rules here are still the ones built: nothing the reads report is stated here as the game's
-rule. Nothing is drawn from the plan: no view, tile, render or export uses it.
+Morrowind actor plan (`6ce4d90c2`; the program's rules since `675e7c3d2`).
+`esm actor-details <Morrowind plugin> <NAME id | 0x FormID>` prints as JSON what an actor is made of: an NPC's worn set,
+its skeleton, the three layers of each of its 27 slots and the part each slot draws, with the slot, node, side, layer,
+the skinned-shape name the program searches and the race scale; a creature is its one NIF. A "rules" object labels each
+rule read, inferred or ours. --level, --seed, --engine-profile, --scenario, --load-order and --allow-missing-masters are
+refused for a Morrowind plugin. The rules are read from Morrowind.exe (Steam, 2026-6-15) and checked by independent
+readers (TestOutput/matrix-plan-20261116/MW-ACTORS-READS: A, B, A-verify, B-verify; A-verify: 50 of 54 claims confirmed,
+2 partly, 2 with a part not reached; B-verify: 36 of 40 confirmed, 2 partly, 1 not reached, 1 refuted, R10-6, which no
+rule here cites); none is read for the Xbox executable, whose rows inherit them as inferred.
+
+- Worn set (A R3.15 to R3.19, A rule 1): the program's auto-equip. One CLOT per CTDT type, the strictly higher value
+  (CTDT +8) wins, a tie keeps the earlier; one ARMO per AODT type, the strictly higher rating wins and it must beat the
+  Unarmored floor (u x fUnarmoredBase1) x (u x fUnarmoredBase2); an exact armor tie keeps the earlier item unless the
+  candidate's float rounding lifts it above the held rating (the rounding is inferred; no retail NPC meets the case).
+  Rating (A R3.17): AR when weightless, else AR x skill / iBaseArmorSkill, the skill Light (weight <= iW x fLightMaxMod
+  + 0.0005), Medium (<= iW x fMedMaxMod + 0.0005) or Heavy Armor, iW the type's weight setting; the settings come from
+  the plugin's GMST records. Shoes and boots, gloves and gauntlets or bracers evict each other (A R3.18); skirt and robe
+  go last (A R3.7, R3.8). Weapons are not drawn at rest (B R9-4, R9-6); the record walk equips no light (inferred).
+- Beast races (A R6.1 to R6.3) refuse by INDX: a CLOT naming a foot (15, 16), an ARMO naming the head (0) or a foot.
+- Layers (A R3.1 to R3.13): skin, clothing, armor (the BODY's BYDT type). The race skin rows, then BNAM into the head
+  slot and KNAM into the hair slot, then the equipment: a robe or skirt pre-covers its slots, an ARMO part of INDX 0
+  empties the hair, a part without a BODY covers its slot in the item's layers, a part is dropped on a covered entry;
+  only the first seven parts count. Per slot the highest layer holding a part is drawn. A missing part leaves its slot
+  empty: nothing refuses an actor for it.
+- Female parts (A R4.1 to R4.4): CNAM, else BNAM; the skin part of her sex, else the man's.
+- Race skin (A R5.1 to R5.5): a BODY of type 0 whose id does not contain ".1st" (case-sensitive), FNAM = the race,
+  vampire byte 0.
+- Skeleton (B R7-2 to R7-5): a stored "base_anim.nif", "base_anim_female.nif" or "man_size_test.nif" counts as empty;
+  then a beast race takes base_animKnA.nif, a woman base_anim_female.nif, anyone else base_anim.nif.
+- Shape names (A R2.3): "Tri " + the node's side ("Right ", "Left ") + the BODY's part name: a shield slot with a wrist
+  BODY searches "Tri Right Wrist". Race scale (B R10-1, R10-2): width = RADT weight, height = RADT height of the sex.
+  Both are recorded in the plan; nothing applies them.
+
+OURS until a read settles it: the NPCO stored order as the walk order (A open 1); an autocalculated NPC's armor skills
+(iBaseArmorSkill for the three armor skills, Unarmored 0, so each armor type wears its highest AR: A open 2, an owner
+decision); leveled lists not rolled and not worn (the program rolls them first: A R3.15, an owner decision); the
+defaults of settings no plugin stores (fUnarmoredBase1 0.05 and fUnarmoredBase2 0.1 are the program's table, the others
+Morrowind.esm's); which of two skin candidates is the later (the highest FormID: A R5.6); the x skeleton file listed
+first (B R7-8 partly); a creature is its MODL alone. Nothing is drawn from the plan: no view, tile, render or export
+uses it. The opt-in Morrowind actor group passed 8 of 8 on the Bethesda session's build 16.
