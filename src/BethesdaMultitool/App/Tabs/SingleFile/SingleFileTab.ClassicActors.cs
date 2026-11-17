@@ -4,7 +4,6 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
-using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -113,24 +112,25 @@ public sealed partial class SingleFileTab
                 string.Create(CultureInfo.InvariantCulture, $"{label}: {stat.Value}"));
         }
 
-        // A template whose atlas the install holds is drawn off the UI thread; a newer selection drops the drawing.
+        // An actor's pictures are drawn off the UI thread; a newer selection drops the drawing.
         if (_classicActors.Actors[index].Picture is { } picture && _session.FilePath is { Length: > 0 } root)
         {
-            _ = ShowClassicActorPicturesAsync(root, picture.Atlas);
+            _ = ShowClassicActorPicturesAsync(root, picture);
         }
     }
 
     /// <summary>
-    ///     Draws a template's four standing facings on the thread pool and shows them unless a newer selection replaced
-    ///     this one; a failure that the drawing does not state in its caption is logged. The drawing never disposes its
-    ///     source: the source stays in the field until <see cref="ReleaseClassicActorPictureDrawing" /> or the tab's
-    ///     disposal removes and disposes it. Nothing awaits between the release of the previous source and the store of
-    ///     this one, so a second selection cannot interleave there.
+    ///     Draws an actor's pictures on the thread pool (<see cref="ClassicActorPictureSource.Draw" />) and shows them
+    ///     unless a newer selection replaced this one; a failure that the drawing does not state in its caption is logged.
+    ///     The drawing never disposes its source: the source stays in the field until
+    ///     <see cref="ReleaseClassicActorPictureDrawing" /> or the tab's disposal removes and disposes it. Nothing awaits
+    ///     between the release of the previous source and the store of this one, so a second selection cannot interleave
+    ///     there.
     /// </summary>
     /// <param name="root">The install root: the JAR, or the folder it was unpacked into.</param>
-    /// <param name="atlas">The template's sprite set.</param>
+    /// <param name="picture">The actor's picture description.</param>
     /// <returns>The drawing; it faults only when memory runs out.</returns>
-    private async Task ShowClassicActorPicturesAsync(string root, string atlas)
+    private async Task ShowClassicActorPicturesAsync(string root, ClassicActorPicture picture)
     {
         ReleaseClassicActorPictureDrawing();
         var cancellation = new CancellationTokenSource();
@@ -138,7 +138,7 @@ public sealed partial class SingleFileTab
         var token = cancellation.Token;
         try
         {
-            var pictures = await Task.Run(() => OblivionMobileActorListBuilder.DrawFromInstall(root, atlas), token);
+            var pictures = await Task.Run(() => ClassicActorPictureSource.Draw(root, picture, token), token);
             if (ReferenceEquals(cancellation, _classicActorPictureCancellation))
             {
                 PresentClassicActorPictures(pictures);
@@ -155,17 +155,18 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     Shows the caption and each drawn facing side by side at the largest whole scale, at most 4, at which they fit the
-    ///     stats column's width in device pixels, enlarged point-sampled, their actor points on one row
-    ///     (<see cref="OblivionMobileActorPicture.TopOffsets" />); a facing without a picture is collapsed.
+    ///     Shows the caption and each drawn picture side by side at the largest whole scale, at most 4, at which they fit
+    ///     the stats column's width in device pixels, enlarged point-sampled, each at its own top offset
+    ///     (<see cref="ClassicActorFrame.TopOffset" />) with its accessible name; a frame without a picture is collapsed.
+    ///     The four images serve Oblivion mobile's four facings and the near, middle and far pictures alike, by index.
     /// </summary>
     /// <param name="pictures">The pictures.</param>
-    private void PresentClassicActorPictures(OblivionMobileActorPictures pictures)
+    private void PresentClassicActorPictures(ClassicActorPictureSet pictures)
     {
         ClassicActorPictureCaption.Text = pictures.Caption;
         ClassicActorPictureCaption.Visibility = Visibility.Visible;
 
-        var drawn = pictures.Facings.Where(static facing => facing.Rgba is not null).ToList();
+        var drawn = pictures.Frames.Where(static frame => frame.Rgba is not null).ToList();
         if (drawn.Count == 0)
         {
             ClassicActorPictures.Visibility = Visibility.Collapsed;
@@ -173,29 +174,28 @@ public sealed partial class SingleFileTab
         }
 
         var scale = XamlRoot?.RasterizationScale ?? 1.0;
-        var needed = drawn.Sum(static facing => facing.Width) + 8.0 * (drawn.Count - 1) * scale;
+        var needed = drawn.Sum(static frame => frame.Width) + 8.0 * (drawn.Count - 1) * scale;
         var available = ClassicActorStats.ActualWidth * scale;
         var factor = available > 0 && needed > 0 ? (int)Math.Clamp(Math.Floor(available / needed), 1, 4) : 1;
-        var offsets = OblivionMobileActorPicture.TopOffsets(pictures.Facings);
-        var images = ClassicActorFacingImages();
+        var images = ClassicActorPictureImages();
         for (var i = 0; i < images.Length; i++)
         {
             var image = images[i];
-            if (i >= pictures.Facings.Count || pictures.Facings[i] is not { Rgba: { } rgba } facing)
+            if (i >= pictures.Frames.Count || pictures.Frames[i] is not { Rgba: { } rgba } frame)
             {
                 image.Source = null;
                 image.Visibility = Visibility.Collapsed;
                 continue;
             }
 
-            var width = facing.Width * factor;
-            var height = facing.Height * factor;
-            var scaled = TravelsScreenPlaces.Scale(rgba, facing.Width, facing.Height, factor);
+            var width = frame.Width * factor;
+            var height = frame.Height * factor;
+            var scaled = TravelsScreenPlaces.Scale(rgba, frame.Width, frame.Height, factor);
             image.Source = AssetBitmapFactory.FromPremultipliedBgra(width, height, PremultipliedBgra.FromRgba(scaled));
             image.Width = width / scale;
             image.Height = height / scale;
-            image.Margin = new Thickness(0, offsets[i] * factor / scale, 0, 0);
-            AutomationProperties.SetName(image, OblivionMobileActorPicture.FacingName(facing.Facing));
+            image.Margin = new Thickness(0, frame.TopOffset * factor / scale, 0, 0);
+            AutomationProperties.SetName(image, frame.AccessibleName);
             image.Visibility = Visibility.Visible;
         }
 
@@ -206,7 +206,7 @@ public sealed partial class SingleFileTab
     private void HideClassicActorPictures()
     {
         ReleaseClassicActorPictureDrawing();
-        foreach (var image in ClassicActorFacingImages())
+        foreach (var image in ClassicActorPictureImages())
         {
             image.Source = null;
             image.Visibility = Visibility.Collapsed;
@@ -233,8 +233,8 @@ public sealed partial class SingleFileTab
         _classicActorPictureCancellation = null;
     }
 
-    /// <summary>The four facing images, in facing order.</summary>
-    private Image[] ClassicActorFacingImages()
+    /// <summary>The four picture images, in frame order (the XAML keeps their names <c>ClassicActorFacing1</c> to 4).</summary>
+    private Image[] ClassicActorPictureImages()
     {
         return [ClassicActorFacing1, ClassicActorFacing2, ClassicActorFacing3, ClassicActorFacing4];
     }

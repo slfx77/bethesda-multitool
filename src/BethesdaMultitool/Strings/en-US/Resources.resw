@@ -2042,6 +2042,11 @@ Creature type: {3}</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_facingOption_Help" xml:space="preserve"><value>The facing: n, e, s or w</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG and its report (default TestOutput/classic-screens)</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_noObjectsOption_Help" xml:space="preserve"><value>Leave out the monsters, chests and people the game draws in view (they are drawn by default, where the game's rules put them at the start)</value></data>
+  <data name="Cli_ClassicActorsCommand_Create_command_Help" xml:space="preserve"><value>Write the actors of Stormhold, Dawnstar or Oblivion mobile with their pictures, as the Actors tab lists them</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_command_Help" xml:space="preserve"><value>Write each actor's pictures as PNG files (Stormhold and Dawnstar: the near figure the game composes for the cell straight ahead, alone on a transparent background, and the whole middle and far pictures; Oblivion mobile: a template's four standing facings), a text per actor with its caption and stats, and actors.txt with every actor's picture status. Drawn by the games' written rules from the install's own pictures; not compared with the running game's pixels. Never overwrites a file</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A Stormhold, Dawnstar or Oblivion mobile JAR, or the folder it was unpacked into</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG files, the texts and actors.txt</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_entryOption_Help" xml:space="preserve"><value>Only the actor with this EditorID, such as MONSTER_Sickly_Bandit, PERSON_4 or Template10</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; a single .QBN prints its decoded quest program)</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, or a Redguard .RTX (found by its content)</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive)</value></data>
@@ -2831,6 +2836,13 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
   <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
+  <data name="Cli_RenderNpcCommand_Create_idleTimeOption_Help" xml:space="preserve"><value>Oblivion, Fallout 3 and New Vegas, with --gpu: draw each actor at this many seconds into the idle its standing pose comes from, framed as at time 0 (not with --portrait, --head-only, --bind-pose, --anim or the HKX options)</value></data>
+  <data name="Cli_IdleTimeInvalid" xml:space="preserve"><value>--idle-time must be finite and nonnegative.</value></data>
+  <data name="Cli_IdleTimeOptionsUnsupported" xml:space="preserve"><value>--idle-time requires --gpu and a full actor without --cpu, --portrait, --head-only, --bind-pose, --anim, --havok-animation, --havok-skeleton, --animation-time, --animation-step or --animation-frames.</value></data>
+  <data name="Cli_IdleTimeGameUnsupported" xml:space="preserve"><value>--idle-time is for Oblivion, Fallout 3 and New Vegas actors.</value></data>
+  <data name="Cli_IdleTimeExportUnsupported" xml:space="preserve"><value>--idle-time is supported only by native actor capture, not GLB export.</value></data>
+  <data name="Cli_IdleAnimationUnavailable" xml:space="preserve"><value>No authored idle plays for this actor ({0}, {1}): {2}</value></data>
+  <data name="Cli_IdleAnimationSample" xml:space="preserve"><value>Idle sample: {0}, clip '{1}', {2:0.###} s of {3:0.###} s; {4} rigid part(s) follow a bone, {5} stay still; root held in place (our rule).</value></data>
   <data name="Cli_RenderNpcCommand_Create_animationStepsOption_Help" xml:space="preserve"><value>Repeat for each elapsed update delta in seconds to replay the selected original Skyrim neutral composition before capture. Requires --gpu; keeps actor inputs frozen and stops before any unqualified event. No implicit frame rate or full AI simulation.</value></data>
   <data name="Cli_RenderNpcCommand_Create_animationFramesOption_Help" xml:space="preserve"><value>Save the initial pose and each --animation-step as numbered PNG frames with timeline.csv; requires an empty per-actor output directory.</value></data>
   <data name="Cli_AnimationFramesStepsRequired" xml:space="preserve"><value>--animation-frames requires at least one explicit --animation-step.</value></data>
@@ -3040,6 +3052,21 @@ SHA-256 {4}</value></data>
   <data name="Viewer_AnimationDiscovering" xml:space="preserve"><value>Finding animations…</value></data>
   <data name="Viewer_AnimationNoMatches" xml:space="preserve"><value>No animations found.</value></data>
   <data name="Viewer_AnimationDiscoveryUnavailable" xml:space="preserve"><value>No discovered animations available.</value></data>
+  <data name="Viewer_ActorIdleReason_SkeletonFolder" xml:space="preserve"><value>Playing {0}, the base idle.</value></data>
+  <data name="Viewer_ActorIdleReason_MaleFallback" xml:space="preserve"><value>Playing {0}: the male idle (the female folder has none).</value></data>
+  <data name="Viewer_ActorIdleReason_WeaponStance" xml:space="preserve"><value>Playing {0}, the one-hand stance idle.</value></data>
+  <data name="Viewer_ActorIdleReason_Explicit" xml:space="preserve"><value>Playing {0}.</value></data>
+  <data name="Viewer_ActorIdleReason_Record" xml:space="preserve"><value>Playing {0}, from the creature's animation list.</value></data>
+  <data name="Viewer_ActorIdleReason_Embedded" xml:space="preserve"><value>Playing the sequence stored in {0}.</value></data>
+  <data name="Viewer_ActorIdleReason_Fallback" xml:space="preserve"><value>Playing {0}, our fallback: no base idle was found.</value></data>
+  <data name="Viewer_ActorIdleOurRules" xml:space="preserve"><value>Ours: the root is held in place; special idles are not played.</value></data>
+  <data name="Viewer_ActorIdleStillParts" xml:space="preserve"><value>{0} rigid part(s) stay still.</value></data>
+  <data name="Viewer_ActorIdleHeldBones" xml:space="preserve"><value>{0} bone(s) keep the weapon stance.</value></data>
+  <data name="Viewer_ActorIdleNone" xml:space="preserve"><value>Shown still: no idle file.</value></data>
+  <data name="Viewer_ActorIdleControllers" xml:space="preserve"><value>Shown still: the pose comes from skeleton controllers, which are not played.</value></data>
+  <data name="Viewer_ActorIdleNotAnIdle" xml:space="preserve"><value>Shown still: {0} is a movement clip.</value></data>
+  <data name="Viewer_ActorIdleUnreadable" xml:space="preserve"><value>Shown still: {0} could not be read.</value></data>
+  <data name="Viewer_ActorIdleNoTrack" xml:space="preserve"><value>Shown still: {0} has no playable track ({1}).</value></data>
   <data name="Cli_WorldNative_PrecombinedReadScope" xml:space="preserve"><value>The source-read list excludes paged CSG geometry. CSG discovery includes the selected archives' sibling directories.</value></data>
   <data name="Cli_ActorThumbnails_Description" xml:space="preserve">
     <value>Generate native actor thumbnails from a game installation.</value>

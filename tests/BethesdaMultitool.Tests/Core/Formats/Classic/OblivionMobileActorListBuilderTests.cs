@@ -92,7 +92,7 @@ public sealed class OblivionMobileActorListBuilderTests
             [Template(3, "/oh_a.cml"), Template(5, "/oh_npc.cml", present: false)], "OblivionMobile");
 
         Assert.NotNull(list.Actors[0].Picture);
-        Assert.Equal("/oh_a.cml", list.Actors[0].Picture?.Atlas);
+        Assert.Equal("/oh_a.cml", list.Actors[0].Picture?.Key);
         Assert.Equal(OblivionMobileActorListBuilder.PictureGame, list.Actors[0].Picture?.Game);
         Assert.Null(list.Actors[1].Picture);
     }
@@ -117,10 +117,12 @@ public sealed class OblivionMobileActorListBuilderTests
         var oblivion = ClassicActorLists.For(BethesdaGame.OblivionMobile, records);
 
         Assert.NotNull(stormhold);
-        Assert.Equal("Skelos", Assert.Single(stormhold.Actors).Name);
+        Assert.Equal(7, stormhold.Actors.Count);
+        Assert.Equal("Skelos", stormhold.Actors[0].Name);
         Assert.Equal("Monster", stormhold.Actors[0].Kind);
         Assert.NotNull(dawnstar);
-        Assert.Equal("Imp", Assert.Single(dawnstar.Actors).Name);
+        Assert.Equal(10, dawnstar.Actors.Count);
+        Assert.Equal("Imp", dawnstar.Actors[0].Name);
         Assert.NotNull(oblivion);
         Assert.Equal("oh_a (template 3)", Assert.Single(oblivion.Actors).Name);
         Assert.Equal("OblivionMobile", oblivion.GameName);

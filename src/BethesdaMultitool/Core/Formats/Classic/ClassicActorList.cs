@@ -1,6 +1,8 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
+using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
@@ -28,10 +30,19 @@ internal sealed record ClassicActor(
     public ClassicActorPicture? Picture { get; init; }
 }
 
-/// <summary>The art of a classic actor that a view draws from the install it was read from.</summary>
-/// <param name="Game">The game whose drawing applies: <c>OblivionMobile</c> (<see cref="OblivionMobileActorListBuilder" />).</param>
-/// <param name="Atlas">The sprite set, as the record names it.</param>
-internal sealed record ClassicActorPicture(string Game, string Atlas);
+/// <summary>
+///     The art of a classic actor that a view draws from the install it was read from
+///     (<see cref="ClassicActorPictureSource" />).
+/// </summary>
+/// <param name="Game">
+///     The game whose drawing applies: <c>OblivionMobile</c> (<see cref="OblivionMobileActorListBuilder" />),
+///     <c>Stormhold</c> or <c>Dawnstar</c> (<see cref="TravelsActorPictures" />).
+/// </param>
+/// <param name="Key">
+///     What to draw: Oblivion mobile's sprite set as the record names it; for Stormhold and Dawnstar <c>monster/</c> and
+///     the type, or <c>person/</c> and the row of the game's people table.
+/// </param>
+internal sealed record ClassicActorPicture(string Game, string Key);
 
 /// <summary>A game's actors, ready for a list view.</summary>
 /// <param name="GameName">Label for the list.</param>
@@ -82,15 +93,109 @@ internal static class TravelsActorListBuilder
                 continue;
             }
 
-            actors.Add(new ClassicActor(
-                record.FormId,
-                record.FullName ?? record.EditorId ?? string.Empty,
-                record.EditorId ?? string.Empty,
-                "Monster",
-                ReadStats(record)));
+            actors.Add(Monster(record));
         }
 
         return new ClassicActorList(gameName, actors);
+    }
+
+    /// <summary>
+    ///     Builds a game's whole actor list, as the Actors tab and <c>classic actors export</c> show it: every monster
+    ///     record of the game in record order, each with its picture (<see cref="TravelsActorPictures.MonsterKey" /> of
+    ///     the record's <c>Id</c>, which equals the game's type, the row index plus 1, on every retail row), then the
+    ///     people of the game's code in people-table row order (<see cref="TravelsObjectRules.HubPeople" />, then
+    ///     <see cref="TravelsObjectRules.Champions" />): FormID 0 and no record (no data file holds the people), named
+    ///     "&lt;name&gt; (person)", EditorID <c>PERSON_</c> and the row, kind <c>Person</c>, picture
+    ///     <see cref="TravelsActorPictures.PersonKey" /> of the row.
+    /// </summary>
+    /// <param name="records">The synthesized records; anything else is ignored.</param>
+    /// <param name="game">Stormhold or Dawnstar.</param>
+    /// <returns>The list: 41 monsters and 6 people in Stormhold, 42 and 9 in Dawnstar (retail).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Another game.</exception>
+    public static ClassicActorList Build(IEnumerable<GenericEsmRecord> records, BethesdaGame game)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var prefix = game switch
+        {
+            BethesdaGame.Stormhold => StormholdRecordSource.SignaturePrefix,
+            BethesdaGame.Dawnstar => DawnstarRecordSource.SignaturePrefix,
+            _ => throw new ArgumentOutOfRangeException(nameof(game), game,
+                "Only Stormhold and Dawnstar list monsters and people.")
+        };
+        var gameName = game.ToString();
+        var signature = prefix + TravelsRecordSynthesizer.MonsterCode;
+        var idField = TravelsColumnNames.Monsters[0].Field;
+        var actors = new List<ClassicActor>();
+        foreach (var record in records)
+        {
+            if (!string.Equals(record.RecordType, signature, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var picture = record.Fields.TryGetValue(idField, out var id) && id is int type && type > 0
+                ? new ClassicActorPicture(gameName, TravelsActorPictures.MonsterKey(type))
+                : null;
+            actors.Add(Monster(record) with { Picture = picture });
+        }
+
+        var rules = TravelsObjectRules.For(game);
+        var art = TravelsObjectArt.For(game);
+        foreach (var person in rules.HubPeople.Concat(rules.Champions))
+        {
+            var row = person.Row.ToString(CultureInfo.InvariantCulture);
+            actors.Add(new ClassicActor(0, person.Name + " (person)", "PERSON_" + row, "Person",
+                PersonStats(person, art, game))
+            {
+                Picture = new ClassicActorPicture(gameName, TravelsActorPictures.PersonKey(person.Row))
+            });
+        }
+
+        return new ClassicActorList(gameName, actors);
+    }
+
+    /// <summary>A monster record as an actor, without a picture.</summary>
+    private static ClassicActor Monster(GenericEsmRecord record)
+    {
+        return new ClassicActor(
+            record.FormId,
+            record.FullName ?? record.EditorId ?? string.Empty,
+            record.EditorId ?? string.Empty,
+            "Monster",
+            ReadStats(record));
+    }
+
+    /// <summary>
+    ///     A person's stats, from the game's code: the row, the map, the cell (a champion's is its map's special cell), in
+    ///     Dawnstar the string the game offers to its view slots, how the game composes the person straight ahead, and
+    ///     where the values come from.
+    /// </summary>
+    private static List<ClassicActorStat> PersonStats(TravelsPersonSpec person, TravelsObjectArt art, BethesdaGame game)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var cell = person.X < 0 || person.Y < 0
+            ? "the map's special cell"
+            : string.Create(culture, $"({person.X}, {person.Y})");
+        var drawn = "not drawn";
+        if (art.PersonNotDrawnReason(person.Row) is null && art.PersonAhead(person.Row) is { } ahead)
+        {
+            drawn = string.Create(culture, $"monster type {ahead.Type} with head frame {ahead.Head}");
+        }
+
+        var stats = new List<ClassicActorStat>
+        {
+            new("Row", person.Row.ToString(culture), true),
+            new("Map", person.MapId.ToString(culture), true),
+            new("Cell", cell, true)
+        };
+        if (game == BethesdaGame.Dawnstar)
+        {
+            stats.Add(new ClassicActorStat("Offered as", person.SlotName, true));
+        }
+
+        stats.Add(new ClassicActorStat("Drawn ahead as", drawn, true));
+        stats.Add(new ClassicActorStat("Source", TravelsActorPictures.PeopleSource, true));
+        return stats;
     }
 
     /// <summary>
@@ -143,10 +248,7 @@ internal static class ClassicActorLists
         ArgumentNullException.ThrowIfNull(records);
         return game switch
         {
-            BethesdaGame.Stormhold => TravelsActorListBuilder.Build(records,
-                StormholdRecordSource.SignaturePrefix + TravelsRecordSynthesizer.MonsterCode, game.ToString()),
-            BethesdaGame.Dawnstar => TravelsActorListBuilder.Build(records,
-                DawnstarRecordSource.SignaturePrefix + TravelsRecordSynthesizer.MonsterCode, game.ToString()),
+            BethesdaGame.Stormhold or BethesdaGame.Dawnstar => TravelsActorListBuilder.Build(records, game),
             BethesdaGame.OblivionMobile => OblivionMobileActorListBuilder.Build(records, game.ToString()),
             _ => null
         };

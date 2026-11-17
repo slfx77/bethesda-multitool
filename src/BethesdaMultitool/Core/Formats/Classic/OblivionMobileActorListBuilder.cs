@@ -124,6 +124,36 @@ internal static class OblivionMobileActorListBuilder
     }
 
     /// <summary>
+    ///     The four standing facings of <see cref="DrawFromInstall" /> as the classic actor picture set the Actors tab and
+    ///     <c>classic actors export</c> show: frame keys <c>facing1</c> to <c>facing4</c>, each facing's accessible name,
+    ///     the top offsets that put the actors' points on one row (<see cref="OblivionMobileActorPicture.TopOffsets" />)
+    ///     and the caption as it is. The status is "not drawn: " and the caption when no facing has a picture, else
+    ///     <see cref="ClassicActorPictureSource.StatusOf" />.
+    /// </summary>
+    /// <param name="installRoot">The JAR, or the folder it was unpacked into.</param>
+    /// <param name="spriteSet">The sprite set as the template names it.</param>
+    /// <returns>The set; never throws for a missing or unreadable install, atlas or sheet.</returns>
+    public static ClassicActorPictureSet DrawSet(string installRoot, string spriteSet)
+    {
+        var pictures = DrawFromInstall(installRoot, spriteSet);
+        var offsets = OblivionMobileActorPicture.TopOffsets(pictures.Facings);
+        var frames = new List<ClassicActorFrame>(pictures.Facings.Count);
+        for (var i = 0; i < pictures.Facings.Count; i++)
+        {
+            var facing = pictures.Facings[i];
+            frames.Add(new ClassicActorFrame(
+                string.Create(CultureInfo.InvariantCulture, $"facing{facing.Facing}"),
+                OblivionMobileActorPicture.FacingName(facing.Facing), facing.Rgba, facing.Width, facing.Height, offsets[i],
+                facing.Missing));
+        }
+
+        var status = frames.Exists(static frame => frame.Rgba is not null)
+            ? ClassicActorPictureSource.StatusOf(frames, [], [])
+            : "not drawn: " + pictures.Caption;
+        return new ClassicActorPictureSet(frames, pictures.Caption, status);
+    }
+
+    /// <summary>
     ///     The caption of a template whose atlas the install does not hold (Read for the China 2007-9-10 build's template
     ///     5: the atlas loader fails and the game stops at its error screen).
     /// </summary>

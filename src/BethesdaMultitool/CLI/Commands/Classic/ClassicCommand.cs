@@ -63,6 +63,7 @@ public static class ClassicCommand
         command.Subcommands.Add(CreateLevelCommand());
         command.Subcommands.Add(CreateExeCommand());
         command.Subcommands.Add(TravelsScreenCommand.Create());
+        command.Subcommands.Add(ClassicActorsCommand.Create());
         return command;
     }
 
