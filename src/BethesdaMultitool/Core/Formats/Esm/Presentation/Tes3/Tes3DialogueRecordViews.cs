@@ -43,6 +43,9 @@ internal static class Tes3DialogueRecordViews
 {
     internal const int MaxListedResponses = 200;
 
+    /// <summary>The label of the Responses section's row that counts the responses not listed.</summary>
+    internal const string NotListedLabel = "Not listed";
+
     private const int CutLength = 80;
 
     internal static RecordDetailModel BuildTopic(GenericEsmRecord dial, RecordCollection records)
@@ -57,6 +60,7 @@ internal static class Tes3DialogueRecordViews
             Scalar("Dialog Type", Tes3RecordLabels.DialogType(topic?.Tes3DialogType))
         };
         var responses = new List<RecordDetailListItem>();
+        var unlisted = 0;
         if (node is not null)
         {
             var definitions = context.Dialogue.DefinitionCount(node);
@@ -78,13 +82,39 @@ internal static class Tes3DialogueRecordViews
 
             identity.Add(Scalar("Responses", node.InfoChain.Count.ToString(CultureInfo.InvariantCulture)));
             responses = Responses(node, context);
+            unlisted = Math.Max(0, node.InfoChain.Count - MaxListedResponses);
         }
 
         return Model(dial.RecordType, dial.FormId, dial.EditorId, dial.FullName,
         [
             Section("Identity", identity),
-            ListSection("Responses", responses)
+            ResponsesSection(responses, unlisted)
         ]);
+    }
+
+    /// <summary>
+    ///     The Responses section: the listed responses (at most <see cref="MaxListedResponses" />) as its list, then,
+    ///     when the topic has more, a row of its own saying how many are not listed. The note is not a response, so it
+    ///     is never an item of the list (the record panel's heading counts the list's items).
+    /// </summary>
+    internal static RecordDetailSection ResponsesSection(List<RecordDetailListItem> responses, int unlisted)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+        var section = ListSection("Responses", responses);
+        if (unlisted <= 0)
+        {
+            return section;
+        }
+
+        return section with
+        {
+            Entries =
+            [
+                .. section.Entries,
+                Scalar(NotListedLabel, string.Create(CultureInfo.InvariantCulture,
+                    $"{unlisted} more; open the topic in the Dialogue tab"))
+            ]
+        };
     }
 
     internal static RecordDetailModel BuildInfo(DialogueRecord info, Tes3DialogueContext context)
@@ -242,15 +272,6 @@ internal static class Tes3DialogueRecordViews
                 Label = string.Create(CultureInfo.InvariantCulture, $"{i + 1}. {who}"),
                 Value = Cut(detail?.Response),
                 LinkedFormId = info.FormId
-            });
-        }
-
-        if (node.InfoChain.Count > MaxListedResponses)
-        {
-            items.Add(new RecordDetailListItem
-            {
-                Label = string.Create(CultureInfo.InvariantCulture,
-                    $"({node.InfoChain.Count - MaxListedResponses} more; open the topic in the Dialogue tab)")
             });
         }
 

@@ -361,6 +361,7 @@
                   <!--  Tree view (shown when no search)  -->
                   <TreeView x:Name="EsmTreeView"
                             Grid.Row="2"
+                            ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
                             AutomationProperties.Name="Record browser tree"
                             CanDragItems="False"
                             CanReorderItems="False"
@@ -384,6 +385,7 @@
                                      Margin="0,0,6,0" />
                           <TextBlock Grid.Column="2" FontSize="11"
                                      HorizontalAlignment="Left"
+                                     Margin="0,0,8,0"
                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      Text="{Binding Content.Detail}"
                                      TextTrimming="CharacterEllipsis" />
@@ -537,6 +539,7 @@
                   <!--  Picker tree  -->
                   <TreeView x:Name="DialoguePickerTree"
                             Grid.Row="2" Margin="0,0,8,0"
+                            ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
                             AutomationProperties.Name="Dialogue topic tree"
                             CanDragItems="False" CanReorderItems="False"
                             SelectionMode="Single"
@@ -559,6 +562,7 @@
                                      Margin="0,0,6,0" />
                           <TextBlock Grid.Column="2" FontSize="11"
                                      HorizontalAlignment="Left"
+                                     Margin="8,0,8,0"
                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                      Text="{Binding Content.Detail}"
                                      TextTrimming="CharacterEllipsis" />

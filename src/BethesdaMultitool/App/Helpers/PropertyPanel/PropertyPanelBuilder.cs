@@ -1,8 +1,10 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.UI.Text;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Localization;
 
 namespace BethesdaMultitool;
 
@@ -21,6 +23,15 @@ internal static class PropertyPanelBuilder
     private const int MaxRenderedSubItems = 1000;
 
     /// <summary>
+    ///     The left column of an expandable row's inner rows: column 0 (18) plus the 18 the list's container used to
+    ///     take as its margin, so the inner rows stay where they were.
+    /// </summary>
+    private const double InnerIndent = 36;
+
+    /// <summary>The left column of a heading's list: its items align with the section's names (column 1).</summary>
+    private const double HeadingIndent = 18;
+
+    /// <summary>
     ///     Builds the main property panel Grid from a list of property entries.
     /// </summary>
     internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks)
@@ -34,42 +45,127 @@ internal static class PropertyPanelBuilder
             { Width = new GridLength(1, GridUnitType.Star) }); // value col3
 
         var currentRow = 0;
-        var propertyRowIndex = 0;
-        string? lastCategory = null;
 
         var foregroundBrush = (Microsoft.UI.Xaml.Media.SolidColorBrush)
             Application.Current.Resources["TextFillColorPrimaryBrush"];
         var altRowBrush = CreateAlternatingRowBrush();
 
-        foreach (var prop in properties)
+        foreach (var section in PropertySectionLayout.Build(properties))
         {
-            if (prop.Category != null && prop.Category != lastCategory)
+            var bands = new SectionBands(altRowBrush);
+            if (section.HeadingList is { } headingList)
             {
-                lastCategory = prop.Category;
-                propertyRowIndex = 0;
-                AddCategoryHeader(mainGrid, prop.Category, currentRow, 5, foregroundBrush);
+                AddListSection(mainGrid, section.Title!, headingList, ref currentRow, foregroundBrush, bands,
+                    callbacks);
+            }
+            else if (section.Title != null)
+            {
+                AddCategoryHeader(mainGrid, section.Title, currentRow, 5, foregroundBrush);
                 currentRow++;
             }
 
-            if (prop.IsExpandable && prop.SubItems?.Count > 0)
+            foreach (var prop in section.Rows)
             {
-                AddExpandableRow(mainGrid, prop, ref currentRow, ref propertyRowIndex, altRowBrush, callbacks);
+                if (prop.IsExpandable && prop.SubItems?.Count > 0)
+                {
+                    AddExpandableRow(mainGrid, prop, ref currentRow, bands, callbacks);
+                }
+                else
+                {
+                    AddSimpleRow(mainGrid, prop, ref currentRow, bands, callbacks);
+                }
             }
-            else
-            {
-                AddSimpleRow(mainGrid, prop, ref currentRow, ref propertyRowIndex, altRowBrush, callbacks);
-            }
+
+            bands.Apply();
         }
 
         return mainGrid;
     }
 
+    /// <summary>
+    ///     A section whose list repeated its heading: the heading is the fold control (glyph, title, count), and the
+    ///     list's items stand directly under it, indented as the section's names are.
+    /// </summary>
+    private static void AddListSection(
+        Grid mainGrid, string title, EsmPropertyEntry list, ref int currentRow,
+        Microsoft.UI.Xaml.Media.SolidColorBrush foregroundBrush, SectionBands bands, Callbacks callbacks)
+    {
+        var headingRow = currentRow;
+        var headingText = AddCategoryHeader(mainGrid, title, headingRow, 5, foregroundBrush);
+        // The title starts after the glyph (column 0 is 18 wide); a plain heading keeps its margin of 8.
+        headingText.Margin = new Thickness(22, 5, 0, 7);
+        var expansion = new PropertyRowExpansion(list.IsExpandedByDefault);
+        var itemCount = list.SubItems!.Count;
+        var count = itemCount.ToString("N0", CultureInfo.CurrentCulture);
+        var glyph = new TextBlock
+        {
+            Text = expansion.Glyph,
+            FontSize = 10,
+            Width = 18,
+            Padding = new Thickness(4, 6, 0, 0),
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
+        };
+        Grid.SetRow(glyph, headingRow);
+        Grid.SetColumn(glyph, 0);
+        mainGrid.Children.Add(glyph);
+        var countText = new TextBlock
+        {
+            Text = count,
+            FontSize = 12,
+            Margin = new Thickness(0, 6, 8, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
+        };
+        Grid.SetRow(countText, headingRow);
+        Grid.SetColumn(countText, 4);
+        mainGrid.Children.Add(countText);
+        currentRow++;
+
+        mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var bandEntry = bands.Add(null, list.IsExpandedByDefault);
+        var itemsContainer = new Border
+        {
+            Margin = new Thickness(0, 0, 0, 4),
+            Visibility = list.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed,
+            Child = list.IsExpandedByDefault
+                ? BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands)
+                : null
+        };
+        Grid.SetRow(itemsContainer, currentRow);
+        Grid.SetColumn(itemsContainer, 0);
+        Grid.SetColumnSpan(itemsContainer, 5);
+        mainGrid.Children.Add(itemsContainer);
+        currentRow++;
+
+        var expander = new PropertyRowExpander(expansion,
+            Strings.GetFormat(PropertySectionLayout.HeadingNameKey(itemCount), title, count),
+            (expanded, buildContent) =>
+            {
+                if (buildContent)
+                {
+                    itemsContainer.Child = BuildSubItemsGrid(list, callbacks, HeadingIndent, bandEntry.InnerBands);
+                }
+
+                itemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                glyph.Text = expansion.Glyph;
+                bandEntry.IsExpanded = expanded;
+                bands.Apply();
+            });
+        Grid.SetRow(expander, headingRow);
+        Grid.SetColumn(expander, 0);
+        Grid.SetColumnSpan(expander, 5);
+        // Behind the heading's background and texts (AddCategoryHeader added them, in that order, just before the
+        // glyph), so every click on the heading reaches the expander.
+        mainGrid.Children.Insert(mainGrid.Children.IndexOf(glyph) - 2, expander);
+    }
+
     private static void AddExpandableRow(
-        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, ref int propertyRowIndex,
-        Microsoft.UI.Xaml.Media.SolidColorBrush altRowBrush, Callbacks callbacks)
+        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks)
     {
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddAlternatingRowBackground(mainGrid, currentRow, 5, propertyRowIndex, altRowBrush);
+        var bandEntry = bands.Add(AddRowBand(mainGrid, currentRow, 5), prop.IsExpandedByDefault);
         var headerRow = currentRow;
         var expansion = new PropertyRowExpansion(prop.IsExpandedByDefault);
 
@@ -128,13 +224,16 @@ internal static class PropertyPanelBuilder
         {
             // Bottom margin keeps the last list item from butting against the next category header's
             // colored background — sub-items only contribute 1px bottom padding versus 2px for simple rows.
-            Margin = new Thickness(18, 0, 0, 4),
+            // The container spans the whole row so the inner rows' bands do; InnerIndent keeps their texts in place.
+            Margin = new Thickness(0, 0, 0, 4),
             Visibility = prop.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed,
-            Child = prop.IsExpandedByDefault ? BuildSubItemsGrid(prop, callbacks) : null
+            Child = prop.IsExpandedByDefault
+                ? BuildSubItemsGrid(prop, callbacks, InnerIndent, bandEntry.InnerBands)
+                : null
         };
         Grid.SetRow(subItemsContainer, currentRow);
-        Grid.SetColumn(subItemsContainer, 1);
-        Grid.SetColumnSpan(subItemsContainer, 4);
+        Grid.SetColumn(subItemsContainer, 0);
+        Grid.SetColumnSpan(subItemsContainer, 5);
         mainGrid.Children.Add(subItemsContainer);
         currentRow++;
 
@@ -147,26 +246,25 @@ internal static class PropertyPanelBuilder
             {
                 if (buildContent)
                 {
-                    subItemsContainer.Child = BuildSubItemsGrid(prop, callbacks);
+                    subItemsContainer.Child = BuildSubItemsGrid(prop, callbacks, InnerIndent, bandEntry.InnerBands);
                 }
 
                 subItemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
                 expandIcon.Text = expansion.Glyph;
+                bandEntry.IsExpanded = expanded;
+                bands.Apply();
             });
         Grid.SetRow(expander, headerRow);
         Grid.SetColumn(expander, 0);
         Grid.SetColumnSpan(expander, 5);
         mainGrid.Children.Insert(mainGrid.Children.IndexOf(expandIcon), expander);
-
-        propertyRowIndex++;
     }
 
     private static void AddSimpleRow(
-        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, ref int propertyRowIndex,
-        Microsoft.UI.Xaml.Media.SolidColorBrush altRowBrush, Callbacks callbacks)
+        Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks)
     {
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddAlternatingRowBackground(mainGrid, currentRow, 5, propertyRowIndex, altRowBrush);
+        bands.Add(AddRowBand(mainGrid, currentRow, 5), false);
 
         var spacer = new TextBlock { Width = 18, Padding = new Thickness(4, 3, 0, 2) };
         Grid.SetRow(spacer, currentRow);
@@ -211,15 +309,16 @@ internal static class PropertyPanelBuilder
             mainGrid.Children.Add(valueText);
         }
 
-        propertyRowIndex++;
         currentRow++;
     }
 
-    private static Grid BuildSubItemsGrid(EsmPropertyEntry prop, Callbacks callbacks)
+    private static Grid BuildSubItemsGrid(
+        EsmPropertyEntry prop, Callbacks callbacks, double indent, List<Border> innerBands)
     {
         // Visibility is owned by the wrapping Border (set in AddExpandableRow) — the grid itself is
-        // always visible once built.
+        // always visible once built. Column 0 is the indent; every row's band spans all five columns.
         var subItemsGrid = new Grid();
+        subItemsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(indent) });
         subItemsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         subItemsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         subItemsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -233,6 +332,11 @@ internal static class PropertyPanelBuilder
         {
             var sub = items[subIndex];
             subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var rowBand = new Border();
+            Grid.SetRow(rowBand, subRow);
+            Grid.SetColumnSpan(rowBand, 5);
+            subItemsGrid.Children.Add(rowBand);
+            innerBands.Add(rowBand);
 
             if (sub.Col1 != null || sub.Col2 != null || sub.Col3 != null || sub.Col4 != null)
             {
@@ -246,6 +350,7 @@ internal static class PropertyPanelBuilder
             {
                 var link = callbacks.CreateFormIdLink(sub.Name ?? "", sub.LinkedFormId.Value, 11, true);
                 Grid.SetRow(link, subRow);
+                Grid.SetColumn(link, 1);
                 if (LinkedSubItemValueRule.ShowsValue(sub.Name, sub.Value, sub.LinkedFormId.Value))
                 {
                     // The link where an unlinked item's name is (its padding as margin), the value beside it in the
@@ -273,6 +378,12 @@ internal static class PropertyPanelBuilder
         if (items.Count > renderCount)
         {
             subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // The footer is a row the reader sees: it takes a band and its place in the section's alternation.
+            var footerBand = new Border();
+            Grid.SetRow(footerBand, subRow);
+            Grid.SetColumnSpan(footerBand, 5);
+            subItemsGrid.Children.Add(footerBand);
+            innerBands.Add(footerBand);
             var moreText = new TextBlock
             {
                 Text = $"… and {items.Count - renderCount:N0} more (showing first {renderCount:N0})",
@@ -283,6 +394,7 @@ internal static class PropertyPanelBuilder
                     Application.Current.Resources["TextFillColorSecondaryBrush"]
             };
             Grid.SetRow(moreText, subRow);
+            Grid.SetColumn(moreText, 1);
             Grid.SetColumnSpan(moreText, 4);
             subItemsGrid.Children.Add(moreText);
         }
@@ -317,7 +429,7 @@ internal static class PropertyPanelBuilder
             var capturedCellFormId = sub.CellNavigationFormId.Value;
             cellLink.Click += async (_, _) => await callbacks.NavigateToCellInWorldMap(capturedCellFormId);
             Grid.SetRow(cellLink, row);
-            Grid.SetColumn(cellLink, 0);
+            Grid.SetColumn(cellLink, 1);
             grid.Children.Add(cellLink);
         }
         else if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
@@ -326,7 +438,7 @@ internal static class PropertyPanelBuilder
             col1Link.Margin = new Thickness(0, 0, 12, 0);
             col1Link.MaxWidth = 350;
             Grid.SetRow(col1Link, row);
-            Grid.SetColumn(col1Link, 0);
+            Grid.SetColumn(col1Link, 1);
             grid.Children.Add(col1Link);
         }
         else
@@ -342,7 +454,7 @@ internal static class PropertyPanelBuilder
                 MaxWidth = 350
             };
             Grid.SetRow(col1Text, row);
-            Grid.SetColumn(col1Text, 0);
+            Grid.SetColumn(col1Text, 1);
             grid.Children.Add(col1Text);
         }
 
@@ -355,7 +467,7 @@ internal static class PropertyPanelBuilder
             IsTextSelectionEnabled = true
         };
         Grid.SetRow(col2Text, row);
-        Grid.SetColumn(col2Text, 1);
+        Grid.SetColumn(col2Text, 2);
         grid.Children.Add(col2Text);
 
         // Col3
@@ -364,7 +476,7 @@ internal static class PropertyPanelBuilder
             var col3Link = callbacks.CreateFormIdLink(sub.Col3 ?? "", sub.Col3FormId.Value, 11, true);
             col3Link.Margin = new Thickness(0, 0, 12, 0);
             Grid.SetRow(col3Link, row);
-            Grid.SetColumn(col3Link, 2);
+            Grid.SetColumn(col3Link, 3);
             grid.Children.Add(col3Link);
         }
         else
@@ -378,7 +490,7 @@ internal static class PropertyPanelBuilder
                 IsTextSelectionEnabled = true
             };
             Grid.SetRow(col3Text, row);
-            Grid.SetColumn(col3Text, 2);
+            Grid.SetColumn(col3Text, 3);
             grid.Children.Add(col3Text);
         }
 
@@ -405,7 +517,7 @@ internal static class PropertyPanelBuilder
             var capturedCellFormId = sub.Col4CellNavigationFormId.Value;
             cellLink.Click += async (_, _) => await callbacks.NavigateToCellInWorldMap(capturedCellFormId);
             Grid.SetRow(cellLink, row);
-            Grid.SetColumn(cellLink, 3);
+            Grid.SetColumn(cellLink, 4);
             grid.Children.Add(cellLink);
         }
         else if (sub.Col4FormId is > 0 && callbacks.IsFormIdNavigable(sub.Col4FormId.Value))
@@ -413,7 +525,7 @@ internal static class PropertyPanelBuilder
             var col4Link = callbacks.CreateFormIdLink(sub.Col4 ?? "", sub.Col4FormId.Value, 11, true);
             col4Link.Margin = new Thickness(0, 0, 4, 0);
             Grid.SetRow(col4Link, row);
-            Grid.SetColumn(col4Link, 3);
+            Grid.SetColumn(col4Link, 4);
             grid.Children.Add(col4Link);
         }
         else
@@ -427,7 +539,7 @@ internal static class PropertyPanelBuilder
                 IsTextSelectionEnabled = true
             };
             Grid.SetRow(col4Text, row);
-            Grid.SetColumn(col4Text, 3);
+            Grid.SetColumn(col4Text, 4);
             grid.Children.Add(col4Text);
         }
     }
@@ -461,6 +573,7 @@ internal static class PropertyPanelBuilder
         }
 
         Grid.SetRow(element, row);
+        Grid.SetColumn(element, 1);
         Grid.SetColumnSpan(element, 4);
         grid.Children.Add(element);
     }
@@ -475,13 +588,14 @@ internal static class PropertyPanelBuilder
             IsTextSelectionEnabled = true
         };
         Grid.SetRow(subNameText, row);
+        Grid.SetColumn(subNameText, 1);
         Grid.SetColumnSpan(subNameText, 2);
         grid.Children.Add(subNameText);
 
         AddSubItemValue(grid, sub.Value, row);
     }
 
-    /// <summary>A sub-item's value in the value column (columns 2 and 3), for a plain and for a linked item.</summary>
+    /// <summary>A sub-item's value in the value column (columns 3 and 4), for a plain and for a linked item.</summary>
     private static void AddSubItemValue(Grid grid, string value, int row)
     {
         var valText = new TextBlock
@@ -493,7 +607,7 @@ internal static class PropertyPanelBuilder
             IsTextSelectionEnabled = true
         };
         Grid.SetRow(valText, row);
-        Grid.SetColumn(valText, 2);
+        Grid.SetColumn(valText, 3);
         Grid.SetColumnSpan(valText, 2);
         grid.Children.Add(valText);
     }
@@ -616,14 +730,22 @@ internal static class PropertyPanelBuilder
 
     #region UI Helpers (shared with SingleFileTab.Helpers.cs)
 
-    private static void AddCategoryHeader(
+    /// <summary>
+    ///     A section heading: its background, then its title (a level 3 heading; the record title is level 2). Both
+    ///     take no pointer, so a heading that folds its list passes every click to its expander. Returns the title.
+    /// </summary>
+    private static TextBlock AddCategoryHeader(
         Grid grid, string category, int row, int columnSpan,
         Microsoft.UI.Xaml.Media.SolidColorBrush foregroundBrush)
     {
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var categoryBgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color) { Opacity = 0.12 };
-        var categoryBg = new Border { Background = categoryBgBrush };
+        var categoryBg = new Border
+        {
+            Background = categoryBgBrush,
+            IsHitTestVisible = false
+        };
         Grid.SetRow(categoryBg, row);
         Grid.SetColumnSpan(categoryBg, columnSpan);
         grid.Children.Add(categoryBg);
@@ -635,24 +757,67 @@ internal static class PropertyPanelBuilder
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             Foreground =
                 (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            Margin = new Thickness(8, 5, 0, 7)
+            Margin = new Thickness(8, 5, 0, 7),
+            IsHitTestVisible = false
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(categoryHeader,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         Grid.SetRow(categoryHeader, row);
         Grid.SetColumnSpan(categoryHeader, columnSpan);
         grid.Children.Add(categoryHeader);
+        return categoryHeader;
     }
 
-    private static void AddAlternatingRowBackground(
-        Grid grid, int row, int columnSpan, int propertyRowIndex,
-        Microsoft.UI.Xaml.Media.SolidColorBrush altRowBrush)
+    /// <summary>The band behind one row: a Border whose fill the section's banding sets.</summary>
+    private static Border AddRowBand(Grid grid, int row, int columnSpan)
     {
-        if (propertyRowIndex % 2 == 1)
+        var band = new Border();
+        Grid.SetRow(band, row);
+        Grid.SetColumnSpan(band, columnSpan);
+        grid.Children.Add(band);
+        return band;
+    }
+
+    /// <summary>The bands of one section: a row band (null for a heading's list) and its inner rows' bands.</summary>
+    private sealed class SectionBands(Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+    {
+        private readonly List<BandEntry> _entries = [];
+
+        internal BandEntry Add(Border? rowBand, bool expanded)
         {
-            var bgBorder = new Border { Background = altRowBrush };
-            Grid.SetRow(bgBorder, row);
-            Grid.SetColumnSpan(bgBorder, columnSpan);
-            grid.Children.Add(bgBorder);
+            var entry = new BandEntry(rowBand) { IsExpanded = expanded };
+            _entries.Add(entry);
+            return entry;
         }
+
+        /// <summary>Fills every band of the section from PropertyRowBanding's plan of what shows now.</summary>
+        internal void Apply()
+        {
+            var plan = PropertyRowBanding.Plan(_entries
+                .Select(entry => new BandItem(entry.RowBand != null, entry.VisibleInnerRows)).ToList());
+            for (var i = 0; i < _entries.Count; i++)
+            {
+                if (_entries[i].RowBand is { } rowBand)
+                {
+                    rowBand.Background = plan[i].OwnRowShaded ? brush : null;
+                }
+
+                var inner = _entries[i].InnerBands;
+                for (var k = 0; k < inner.Count; k++)
+                {
+                    inner[k].Background = PropertyRowBanding.IsShaded(plan[i].FirstInnerOrdinal + k) ? brush : null;
+                }
+            }
+        }
+    }
+
+    /// <summary>One section item's bands and whether its inner rows show.</summary>
+    private sealed class BandEntry(Border? rowBand)
+    {
+        internal Border? RowBand { get; } = rowBand;
+        internal List<Border> InnerBands { get; } = [];
+        internal bool IsExpanded { get; set; }
+        internal int VisibleInnerRows => IsExpanded ? InnerBands.Count : 0;
     }
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush CreateAlternatingRowBrush()
