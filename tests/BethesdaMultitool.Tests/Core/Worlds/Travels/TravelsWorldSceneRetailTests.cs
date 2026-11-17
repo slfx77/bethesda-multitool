@@ -34,10 +34,11 @@ public sealed class TravelsWorldSceneRetailTests
 {
     private const string Layout = "travels/dungeons";
 
-    // (78 - horizon) / 288 of the measured art: Stormhold 42 / 288, Dawnstar (78 - 38.667) / 288 (TRAVELS-3D D7).
-    private const double StormholdSlope = 0.1458333;
+    // (78 - horizon) / 267.3103 of the measured art, over the camera's fitted lens: Stormhold 42 / 267.3103, Dawnstar
+    // (78 - 38.667) / 267.3103 (TRAVELS-3D D9; over D7's 288 they were 0.1458333 and 0.1365741).
+    private const double StormholdSlope = 0.1571208;
 
-    private const double DawnstarSlope = 0.1365741;
+    private const double DawnstarSlope = 0.1471449;
 
     private static readonly int[] CheckedMaps = [1, 2, 10, 19, 28, 37];
 
@@ -53,11 +54,12 @@ public sealed class TravelsWorldSceneRetailTests
     /// <summary>
     ///     Every map entry of every staged root offers its scene; the hub starts at the new game's cell and map 2 at its
     ///     return doorway, both facing north, the eye 25 units inside the cell's south edge (47 back from its middle),
-    ///     looking down by (78 - horizon) / 288. Stormhold (eye 112, Measured: rows 8 to 147 and 15 to 119 give
-    ///     140 x 28 / 35; horizon 36, slope 0.1458333): the camp (9, 10) at (1152 + 144 x 9 + 72, 112,
+    ///     turned 0.43 degrees left (the level direction (-0.0074817, -0.9999720)) and looking down by
+    ///     (78 - horizon) / 267.3103. Stormhold (eye 112, Measured: rows 8 to 147 and 15 to 119 give
+    ///     140 x 28 / 35; horizon 36, slope 0.1571208): the camp (9, 10) at (1152 + 144 x 9 + 72, 112,
     ///     1152 + 144 x 10 + 72 + 47) = (2520, 112, 2711), map 2 (17, 34) at (0 + 144 x 17 + 72, 112,
     ///     -5040 + 144 x 34 + 72 + 47) = (2520, 112, -25). Dawnstar (eye 107.333, Measured: rows 8 to 145 and 16 to 117
-    ///     give 138 x 28 / 36; horizon 38.667, slope 0.1365741): the town (9, 9) at (2520, 107.333, 2567), map 2 at
+    ///     give 138 x 28 / 36; horizon 38.667, slope 0.1471449): the town (9, 9) at (2520, 107.333, 2567), map 2 at
     ///     (2520, 107.333, -25). The town's art cuts as the dungeon's (Measured on the retail install).
     /// </summary>
     /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
@@ -232,8 +234,9 @@ public sealed class TravelsWorldSceneRetailTests
     }
 
     /// <summary>
-    ///     The start pose's position (the eye within 1e-3) and its forward direction: north, sloping down by the given
-    ///     slope (1e-6).
+    ///     The start pose's position (the eye within 1e-3) and its forward direction: north turned 0.43 degrees left,
+    ///     its level part (-0.0074817, -0.9999720) as literals worked by hand, never the production turn, sloping
+    ///     down by the given slope (1e-6 each).
     /// </summary>
     private static void AssertPose(WorldSceneDocument document, float x, double eye, float z, double slope)
     {
@@ -244,8 +247,8 @@ public sealed class TravelsWorldSceneRetailTests
         Assert.Equal(z, pose.Position.Z);
         var forward = pose.Forward;
         var flat = MathF.Sqrt(forward.X * forward.X + forward.Z * forward.Z);
-        Assert.Equal(0.0, forward.X / flat, 1e-6);
-        Assert.Equal(-1.0, forward.Z / flat, 1e-6);
+        Assert.Equal(-0.0074817, forward.X / flat, 1e-6);
+        Assert.Equal(-0.9999720, forward.Z / flat, 1e-6);
         Assert.Equal(slope, -forward.Y / flat, 1e-6);
     }
 

@@ -31,12 +31,15 @@ public sealed class TravelsWorldSceneSourceTests
 {
     private const string Layout = "travels/dungeons";
 
-    // The start's slope below level, (78 - 36.028) / 288, of the synthetic Stormhold art (top 9, wall 139, a 7, b 29).
-    private const double StormholdSlope = 0.1457369;
+    // The start's slope below level, (78 - 36.028) / 267.3103, of the synthetic Stormhold art (top 9, wall 139, a 7,
+    // b 29), over the camera's fitted lens (TRAVELS-3D D9).
+    private const double StormholdSlope = 0.1570169;
 
     private const string CameraText =
-        "30.3 degrees from top to bottom; the eye 25 units inside the start cell's back edge, looking 8.3 degrees " +
-        "down, so the horizon falls on row 36.028 of the game's 156 view rows (derived, bmt.travels.matched-camera/1)";
+        "32.5 degrees from top to bottom, a lens of 267.3 pixels a cell fitted from the eye 25 units inside the " +
+        "start cell's back edge; the start turned 0.43 degrees left, so the game's faces center on x = 90 of its " +
+        "176 view columns, and looking 8.9 degrees down, so the horizon falls on row 36.028 of the game's 156 view " +
+        "rows (derived, bmt.travels.matched-camera/2)";
 
     /// <summary>
     ///     A pictured install, for either game as a JAR and as its unpacked directory: the layout entry stays 2D, every
@@ -76,10 +79,11 @@ public sealed class TravelsWorldSceneSourceTests
     ///     (<c>travels/dungeon/1/open/1/1</c>) at (1152, 0, 0), 8 cells north of the camp's layout place; map 3 is
     ///     now described, map 4 is not; the
     ///     start at the return doorway's cell (17, 34) facing north, world (0 + 144 x 17 + 72, 111.972,
-    ///     -5040 + 144 x 34 + 72 + 47) = (2520, 111.972, -25), 25 units inside its south edge, looking north
-    ///     and down by the slope 0.1457369; the Inspection panel names the start's rule, gives the floor and ceiling
-    ///     as derived tiles of bmt.travels.background-unprojected/1 and the camera in words (30.3 degrees, 8.3 degrees
-    ///     down, the horizon on row 36.028 of the synthetic art: top 9, wall 139, a 7, b 29). The camp's scene starts
+    ///     -5040 + 144 x 34 + 72 + 47) = (2520, 111.972, -25), 25 units inside its south edge, looking north turned
+    ///     0.43 degrees left and down by the slope 0.1570169; the Inspection panel names the start's rule, gives the
+    ///     floor and ceiling as derived tiles of bmt.travels.background-unprojected/1 and the camera in words (32.5
+    ///     degrees, the 267.3-pixel lens, the turn, 8.9 degrees down, the horizon on row 36.028 of the synthetic art:
+    ///     top 9, wall 139, a 7, b 29). The camp's scene starts
     ///     at the new game's cell (9, 10), world (1152 + 144 x 9 + 72, 111.972, 1152 + 144 x 10 + 72 + 47) =
     ///     (2520, 111.972, 2711). The layout entry has no scene. Controls that must fail: the committed middle-of-cell
     ///     places (Z -72 and 2664), a level forward and the committed "derived colors" row.
@@ -227,8 +231,9 @@ public sealed class TravelsWorldSceneSourceTests
     }
 
     /// <summary>
-    ///     The start pose's position (the eye 111.972 within 1e-3) and its forward direction: north, sloping down by
-    ///     0.1457369 (1e-6).
+    ///     The start pose's position (the eye 111.972 within 1e-3) and its forward direction: north turned 0.43
+    ///     degrees left, its level part (-0.0074817, -0.9999720), sloping down by 0.1570169 (1e-6 each; literals
+    ///     worked by hand, never the production turn).
     /// </summary>
     private static void AssertPose(WorldSceneDocument document, float x, float z)
     {
@@ -239,8 +244,8 @@ public sealed class TravelsWorldSceneSourceTests
         Assert.Equal(z, pose.Position.Z);
         var forward = pose.Forward;
         var flat = MathF.Sqrt(forward.X * forward.X + forward.Z * forward.Z);
-        Assert.Equal(0.0, forward.X / flat, 1e-6);
-        Assert.Equal(-1.0, forward.Z / flat, 1e-6);
+        Assert.Equal(-0.0074817, forward.X / flat, 1e-6);
+        Assert.Equal(-0.9999720, forward.Z / flat, 1e-6);
         Assert.Equal(StormholdSlope, -forward.Y / flat, 1e-6);
     }
 
