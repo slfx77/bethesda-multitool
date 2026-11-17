@@ -993,7 +993,8 @@
   <data name="Records_ViewWorldspace.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this worldspace in the World tab</value></data>
   <data name="Records_ViewInWorld.Content" xml:space="preserve"><value>View in World</value></data>
   <data name="Records_ViewInWorld.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this record's placement on the World Map</value></data>
-  <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line (our match):</value></data>
+  <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line:</value></data>
+  <data name="Dialogue_Tes3KeywordTopics_Note" xml:space="preserve"><value>The game links a name only where this speaker has a response to it; this list holds every name it marks that has a response, also those it shows as plain text here.</value></data>
   <data name="Dialogue_StaleStep" xml:space="preserve"><value>This step is no longer in the loaded file.</value></data>
   <data name="Dialogue_ConversationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Conversation</value></data>
   <data name="Dialogue_Breadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Where this topic is</value></data>
@@ -1067,7 +1068,7 @@
   <data name="Dialogue_Tes3_Choice" xml:space="preserve"><value>Choice {0}: "{1}"</value></data>
   <data name="Dialogue_Tes3_ChoiceNumber" xml:space="preserve"><value>Choice {0}</value></data>
   <data name="Dialogue_Tes3_ChoiceOr" xml:space="preserve"><value> or "{0}"</value></data>
-  <data name="Dialogue_Tes3_ChoiceNote" xml:space="preserve"><value>Our reading of Choice = {0}: the replies whose result text offers number {0}. Morrowind.exe was not read for it.</value></data>
+  <data name="Dialogue_Tes3_ChoiceNote" xml:space="preserve"><value>Choice {0}: the replies whose result offers number {0}. Their words are read as Morrowind.exe reads them (Morrowind rule 27: read in Morrowind.exe and confirmed by a second reader); that a "Choice:" line is read the same way is inferred, a ";" ends the line by our rule, and which replies the number reaches is our reading.</value></data>
   <data name="Dialogue_Tes3_Function" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="Dialogue_Tes3_Global" xml:space="preserve"><value>{0} (global) {1}</value></data>
   <data name="Dialogue_Tes3_Local" xml:space="preserve"><value>{0} (local) {1}</value></data>
