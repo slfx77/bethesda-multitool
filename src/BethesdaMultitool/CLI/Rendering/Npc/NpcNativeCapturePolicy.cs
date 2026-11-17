@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Shared;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -14,6 +15,7 @@ internal static class NpcNativeCapturePolicy
     {
         ArgumentNullException.ThrowIfNull(settings);
         ValidateAnimationStepsOptions(settings);
+        ValidateIdleTimeOptions(settings);
         if (settings.HavokAnimation is null && settings.HavokSkeleton is null && settings.AnimationTime is null)
         {
             return;
@@ -61,6 +63,33 @@ internal static class NpcNativeCapturePolicy
         }
     }
 
+    /// <summary>
+    ///     Admits an authored-idle sample time only for a full native actor with no other pose source, so the option
+    ///     is never silently ignored or combined with a pose it cannot draw.
+    /// </summary>
+    /// <param name="settings">The render request before opening any source or native resource.</param>
+    /// <exception cref="ArgumentException">The sample time is not finite or is negative.</exception>
+    /// <exception cref="NotSupportedException">The idle sample is combined with another pose route.</exception>
+    internal static void ValidateIdleTimeOptions(NpcRenderSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.IdleAnimationTime is not { } seconds)
+        {
+            return;
+        }
+        if (!float.IsFinite(seconds) || seconds < 0)
+        {
+            throw new ArgumentException(CliText.Get("Cli_IdleTimeInvalid"));
+        }
+        if (!settings.ForceGpu || settings.ForceCpu || settings.HeadOnly || settings.BindPose ||
+            settings.AnimOverride is not null || settings.Portrait || settings.HavokAnimation is not null ||
+            settings.HavokSkeleton is not null || settings.AnimationTime is not null ||
+            settings.AnimationSteps is not null || settings.AnimationFrames)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_IdleTimeOptionsUnsupported"));
+        }
+    }
+
     /// <summary>Rejects unsupported game interpretation before either native or legacy rendering is selected.</summary>
     /// <param name="settings">The already admitted animation options.</param>
     /// <param name="game">The game identified by the loaded original actor source.</param>
@@ -68,6 +97,10 @@ internal static class NpcNativeCapturePolicy
     internal static void ValidateAnimationGame(NpcRenderSettings settings, BethesdaGame game)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (settings.IdleAnimationTime is not null && !BethesdaViewerActorIdleAnimation.AppliesTo(game))
+        {
+            throw new NotSupportedException(CliText.Get("Cli_IdleTimeGameUnsupported"));
+        }
         if (game == BethesdaGame.Skyrim) { return; }
         if (settings.AnimationSteps is not null)
         {

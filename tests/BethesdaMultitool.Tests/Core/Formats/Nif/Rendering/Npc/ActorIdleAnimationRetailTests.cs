@@ -1,0 +1,353 @@
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
+
+/// <summary>
+///     The authored idle on retail Oblivion, Fallout 3 and New Vegas actors. Measured (design census, 2026-11-16): the
+///     New Vegas NPC idle is <c>_male\locomotion\mtidle.kf</c>, one sequence 'Idle' of 4.000 s; Oblivion ships
+///     <c>_male\idle.kf</c>. Established by this test: Boone's follow count, the bear's idle path, the Fallout 3 pick,
+///     and the time-zero agreement of the clip sampler with the static pose (its maximum is written to the output).
+/// </summary>
+/// <param name="output">Receives each actor's ten largest time-zero differences and Boone's maximum.</param>
+[Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
+public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
+{
+    private const float TimeZeroTolerance = 1e-3f;
+
+    /// <summary>The main session's test-output folder; the tables are also written there when it is set.</summary>
+    private const string OutputDirectoryVariable = "BETHESDA_TEST_OUTPUT_DIR";
+
+    private readonly List<string> _lines = [];
+
+    /// <summary>Boone plays mtidle, eyes and hair following, first frame the still, root held.</summary>
+    [Fact]
+    public async Task NewVegasBoonePlaysMtidleFromHisStaticPose()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var (resolver, master, archives) =
+            await LoadAsync(RealAssetPaths.Masters.FalloutNv(), "Installed FalloutNV.esm", token);
+        using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+            master, archives, cancellationToken: token));
+        var scene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(0x00092BD2, false, false, false,
+            cancellationToken: token));
+        var storedWorlds = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
+
+        var report = service.AttachAuthoredIdleAnimation(scene, token);
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
+        Assert.Equal(@"meshes\characters\_male\locomotion\mtidle.kf", report.SourcePath, ignoreCase: true);
+        Assert.Equal("Idle", report.ClipName);
+        Assert.InRange(report.DurationSeconds, 4f - 1e-3f, 4f + 1e-3f);
+        Assert.True(report.FollowingRigidPartCount > 0, "Boone's rigid eyes and hair must follow Bip01 Head.");
+        Write($"Boone: bound {report.BoundTrackCount}, suppressed {report.SuppressedRootTrackCount}, " +
+              $"following {report.FollowingRigidPartCount}, still {report.StillRigidPartCount}.");
+
+        var evaluator = CreateEvaluator(scene);
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+
+        evaluator.EvaluateNodeWorlds(0f, worlds);
+        WriteTimeZeroTable("Boone", scene, worlds, storedWorlds);
+        var (maximum, node) = LargestDifference(worlds, storedWorlds);
+        Write($"t = 0: largest world difference {maximum:G6} at node {node} " +
+              $"'{scene.Nodes[node].LookupName ?? scene.Nodes[node].Name}'.");
+        await WriteTableFileAsync("boone", token);
+        Assert.True(maximum <= TimeZeroTolerance,
+            $"The clip's first frame differs from the static pose by {maximum:G6} at node {node}.");
+
+        evaluator.EvaluateNodeWorlds(2f, worlds);
+        var moved = Enumerable.Range(0, worlds.Length).Count(index =>
+            scene.Nodes[index].Role == BethesdaViewerNodeRole.Skeleton &&
+            Difference(worlds[index], storedWorlds[index]) > TimeZeroTolerance);
+        Assert.True(moved > 0, "At t = 2 the idle must move at least one skeleton node.");
+        Assert.True(scene.TryGetNodeIndex("Bip01", out var accumRoot));
+        Assert.True(Difference(worlds[accumRoot], storedWorlds[accumRoot]) <= 1e-4f, "Bip01 is held in place.");
+    }
+
+    /// <summary>Baurus without his weapon plays the male folder idle; the bear plays its own folder idle.</summary>
+    [Fact]
+    public async Task OblivionBaurusAndBearPlayTheirFolderIdles()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var (resolver, master, archives) =
+            await LoadAsync(RealAssetPaths.Masters.Oblivion(), "Installed Oblivion.esm", token);
+        using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+            master, archives, cancellationToken: token));
+        var baurus = resolver.GetAllNpcs().Single(entry =>
+            string.Equals(entry.Value.EditorId, "Baurus", StringComparison.OrdinalIgnoreCase)).Key;
+
+        var npcScene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(baurus, false, false, true,
+            cancellationToken: token));
+        var npcStored = npcScene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        var npcReport = service.AttachAuthoredIdleAnimation(npcScene, token);
+        var npcMaximum = WriteTimeZeroTable("Baurus", npcScene, npcStored);
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, npcReport.Outcome);
+        Assert.Equal(@"meshes\characters\_male\idle.kf", npcReport.SourcePath, ignoreCase: true);
+        Assert.Equal(BethesdaViewerActorIdleReason.SkeletonFolderIdle, npcReport.Reason);
+
+        var bear = resolver.GetAllCreatures()
+            .Where(static entry => entry.Value.SkeletonPath?.Replace('/', '\\')
+                .EndsWith(@"creatures\bear\skeleton.nif", StringComparison.OrdinalIgnoreCase) == true)
+            .Select(static entry => entry.Key)
+            .Order()
+            .First();
+        var creatureScene = Assert.IsType<BethesdaViewerScene>(service.BuildCreatureViewerScene(bear,
+            cancellationToken: token));
+        var creatureStored = creatureScene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        var creatureReport = service.AttachAuthoredIdleAnimation(creatureScene, token);
+        var creatureMaximum = WriteTimeZeroTable($"Bear 0x{bear:X8}", creatureScene, creatureStored);
+        Write($"Bear 0x{bear:X8}: {creatureReport.Reason}, following {creatureReport.FollowingRigidPartCount}.");
+        await WriteTableFileAsync("oblivion", token);
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, creatureReport.Outcome);
+        Assert.Equal(@"meshes\creatures\bear\idle.kf", creatureReport.SourcePath, ignoreCase: true);
+        Assert.True(npcMaximum <= TimeZeroTolerance,
+            $"Baurus's first frame differs from his static pose by {npcMaximum:G6}.");
+        Assert.True(creatureMaximum <= TimeZeroTolerance,
+            $"The bear's first frame differs from its static pose by {creatureMaximum:G6}.");
+    }
+
+    /// <summary>The first Fallout 3 NPC by FormID with a skinned full body plays the locomotion idle.</summary>
+    [Fact]
+    public async Task Fallout3FirstFullBodyNpcPlaysMtidle()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var (resolver, master, archives) =
+            await LoadAsync(RealAssetPaths.Masters.Fallout3(), "Installed Fallout3.esm", token);
+        using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+            master, archives, cancellationToken: token));
+        BethesdaViewerScene? scene = null;
+        var chosen = 0u;
+        foreach (var formId in resolver.GetAllNpcs().Keys.Order().Take(25))
+        {
+            scene = service.BuildViewerScene(formId, false, false, false, cancellationToken: token);
+            if (scene?.MeshParts.Any(static part => part.Skin is not null) == true)
+            {
+                chosen = formId;
+                break;
+            }
+
+            scene = null;
+        }
+
+        Assert.NotNull(scene);
+        var stored = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
+        var report = service.AttachAuthoredIdleAnimation(scene, token);
+        var maximum = WriteTimeZeroTable($"Fallout 3 NPC 0x{chosen:X8}", scene, stored);
+        Write($"Fallout 3 NPC 0x{chosen:X8}: {report.Outcome} {report.SourcePath}.");
+        await WriteTableFileAsync("fallout3", token);
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
+        Assert.Equal(@"meshes\characters\_male\locomotion\mtidle.kf", report.SourcePath, ignoreCase: true);
+        Assert.True(maximum <= TimeZeroTolerance,
+            $"The Fallout 3 NPC's first frame differs from its static pose by {maximum:G6}.");
+    }
+
+    /// <summary>The installed master's resolver and archives; skipped when the install is absent.</summary>
+    private static async Task<(NpcAppearanceResolver Resolver, string Master, BsaDiscoveryResult Archives)> LoadAsync(
+        string? master, string what, CancellationToken token)
+    {
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage(what));
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage(what + " meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        // The shared cache owns this result and its mapping: never disposed here.
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        Assert.NotNull(loaded.Accessor);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        return (resolver, master!, archives);
+    }
+
+    private static BethesdaViewerAnimationPoseEvaluator CreateEvaluator(BethesdaViewerScene scene) => new(
+        scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
+        scene.Nodes.Select(static node => node.ParentIndex).ToArray(),
+        Assert.Single(scene.AnimationClips));
+
+    /// <summary>
+    ///     Evaluates the bound idle at time zero (when one was bound), writes the tables below and returns the
+    ///     largest world difference (positive infinity when no clip was bound, so an assertion on it fails).
+    /// </summary>
+    private float WriteTimeZeroTable(string label, BethesdaViewerScene scene, Matrix4x4[] storedWorlds)
+    {
+        if (scene.AnimationClips.Count != 1)
+        {
+            Write($"{label}: no idle clip bound; no time-zero table.");
+            return float.PositiveInfinity;
+        }
+
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+        CreateEvaluator(scene).EvaluateNodeWorlds(0f, worlds);
+        WriteTimeZeroTable(label, scene, worlds, storedWorlds);
+        var (maximum, node) = LargestDifference(worlds, storedWorlds);
+        Write($"{label}: t = 0 largest world difference {maximum:G6} at node {node} " +
+              $"'{scene.Nodes[node].LookupName ?? scene.Nodes[node].Name}'.");
+        return maximum;
+    }
+
+    /// <summary>
+    ///     Writes the ten largest time-zero differences (largest absolute matrix element, evaluated against stored)
+    ///     with each node's index, name, role, parent and follow bone. For a rigid part re-hung under a bone it adds
+    ///     the bone's own difference split into translation and rotation, the bone's distance from the origin (the
+    ///     re-hung node's translation difference is about bone translation difference + distance x rotation
+    ///     difference), and the largest displacement of the part's own vertices, the error a viewer would see.
+    /// </summary>
+    private void WriteTimeZeroTable(string label, BethesdaViewerScene scene, Matrix4x4[] worlds,
+        Matrix4x4[] storedWorlds)
+    {
+        var partsByNode = scene.MeshParts
+            .Where(static part => part.NodeIndex is not null)
+            .GroupBy(static part => part.NodeIndex!.Value)
+            .ToDictionary(static group => group.Key, static group => group.ToArray());
+        Write($"{label}: the ten largest time-zero world differences of {worlds.Length} nodes:");
+        var largest = Enumerable.Range(0, worlds.Length)
+            .OrderByDescending(index => Difference(worlds[index], storedWorlds[index]))
+            .Take(10);
+        foreach (var index in largest)
+        {
+            var node = scene.Nodes[index];
+            var parts = partsByNode.GetValueOrDefault(index) ?? [];
+            var follow = parts.Select(static part => part.FollowBoneName)
+                .FirstOrDefault(static name => name is not null) ?? "-";
+            var parent = node.ParentIndex is { } parentIndex ? parentIndex.ToString("D", null) : "-";
+            var line = $"  node {index} '{node.LookupName ?? node.Name}' {node.Role} parent {parent} " +
+                       $"follow {follow}: {Difference(worlds[index], storedWorlds[index]):G6}";
+            if (node.Role == BethesdaViewerNodeRole.Attachment && node.ParentIndex is { } bone && bone > 0)
+            {
+                var boneTranslation = Vector3.Distance(worlds[bone].Translation, storedWorlds[bone].Translation);
+                var boneRotation = RotationDifference(worlds[bone], storedWorlds[bone]);
+                var lever = storedWorlds[bone].Translation.Length();
+                var displacement = parts.Length == 0
+                    ? 0f
+                    : parts.Max(part => LargestDisplacement(part.Submesh.Positions, worlds[index],
+                        storedWorlds[index]));
+                line += $"; bone {bone} translation {boneTranslation:G6}, rotation {boneRotation:G6}, " +
+                        $"distance from origin {lever:G6}; part vertices moved at most {displacement:G6}";
+            }
+
+            Write(line);
+        }
+
+        WriteBoneLocalTable(label, scene, worlds);
+    }
+
+    /// <summary>
+    ///     Writes the ten largest time-zero LOCAL differences among bones (every node that is not a re-hung rigid
+    ///     part): the evaluated local (world x inverse(parent world)) against the stored local, as translation
+    ///     distance and largest rotation-block element, so the bone a difference starts at is visible.
+    /// </summary>
+    private void WriteBoneLocalTable(string label, BethesdaViewerScene scene, Matrix4x4[] worlds)
+    {
+        var rows = new List<(int Index, float Translation, float Rotation)>(worlds.Length);
+        for (var index = 1; index < worlds.Length; index++)
+        {
+            var node = scene.Nodes[index];
+            if (node.Role == BethesdaViewerNodeRole.Attachment)
+            {
+                continue;
+            }
+
+            var evaluatedLocal = worlds[index];
+            if (node.ParentIndex is { } parent && Matrix4x4.Invert(worlds[parent], out var inverseParent))
+            {
+                evaluatedLocal = worlds[index] * inverseParent;
+            }
+
+            rows.Add((index, Vector3.Distance(evaluatedLocal.Translation, node.LocalTransform.Translation),
+                RotationDifference(evaluatedLocal, node.LocalTransform)));
+        }
+
+        Write($"{label}: the ten largest time-zero LOCAL differences among {rows.Count} bones:");
+        foreach (var row in rows.OrderByDescending(static row => MathF.Max(row.Translation, row.Rotation)).Take(10))
+        {
+            var node = scene.Nodes[row.Index];
+            var parent = node.ParentIndex is { } parentIndex ? parentIndex.ToString("D", null) : "-";
+            Write($"  bone {row.Index} '{node.LookupName ?? node.Name}' {node.Role} parent {parent}: " +
+                  $"local translation {row.Translation:G6}, local rotation {row.Rotation:G6}");
+        }
+    }
+
+    private void Write(string line)
+    {
+        output.WriteLine(line);
+        _lines.Add(line);
+    }
+
+    /// <summary>
+    ///     Also writes this test's lines to BETHESDA_TEST_OUTPUT_DIR/actor-idle-time-zero-{stem}.txt when the
+    ///     variable names an existing folder that is not under Sample/Builds, so a passing run's tables can be read.
+    /// </summary>
+    private async Task WriteTableFileAsync(string stem, CancellationToken token)
+    {
+        var folder = Environment.GetEnvironmentVariable(OutputDirectoryVariable);
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder) ||
+            folder.Replace('\\', '/').Contains("Sample/Builds", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var path = Path.Combine(folder, $"actor-idle-time-zero-{stem}.txt");
+        await File.WriteAllLinesAsync(path, _lines, token);
+    }
+
+    private static float RotationDifference(Matrix4x4 left, Matrix4x4 right)
+    {
+        var delta = left - right;
+        return new[]
+        {
+            delta.M11, delta.M12, delta.M13, delta.M21, delta.M22, delta.M23, delta.M31, delta.M32, delta.M33
+        }.Max(MathF.Abs);
+    }
+
+    private static float LargestDisplacement(float[] positions, Matrix4x4 evaluated, Matrix4x4 stored)
+    {
+        var largest = 0f;
+        for (var offset = 0; offset + 2 < positions.Length; offset += 3)
+        {
+            var vertex = new Vector3(positions[offset], positions[offset + 1], positions[offset + 2]);
+            largest = MathF.Max(largest,
+                Vector3.Distance(Vector3.Transform(vertex, evaluated), Vector3.Transform(vertex, stored)));
+        }
+
+        return largest;
+    }
+
+    private static (float Maximum, int Node) LargestDifference(Matrix4x4[] evaluated, Matrix4x4[] stored)
+    {
+        var maximum = 0f;
+        var node = 0;
+        for (var index = 0; index < evaluated.Length; index++)
+        {
+            var difference = Difference(evaluated[index], stored[index]);
+            if (difference > maximum)
+            {
+                maximum = difference;
+                node = index;
+            }
+        }
+
+        return (maximum, node);
+    }
+
+    private static float Difference(Matrix4x4 left, Matrix4x4 right)
+    {
+        var delta = left - right;
+        return new[]
+        {
+            delta.M11, delta.M12, delta.M13, delta.M14, delta.M21, delta.M22, delta.M23, delta.M24,
+            delta.M31, delta.M32, delta.M33, delta.M34, delta.M41, delta.M42, delta.M43, delta.M44
+        }.Max(MathF.Abs);
+    }
+}

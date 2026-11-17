@@ -341,6 +341,23 @@ public sealed partial class BethesdaSceneViewerControl
         InvalidateViewport();
     }
 
+    /// <summary>Shows a source-stated animation line for the exact published scene, as a KF load would.</summary>
+    /// <param name="expectedScene">The scene the line describes; a superseded scene leaves the line unchanged.</param>
+    /// <param name="status">The localized line.</param>
+    internal void SetAnimationStatus(BethesdaViewerScene expectedScene, string status)
+    {
+        VerifyUiThread();
+        ArgumentNullException.ThrowIfNull(expectedScene);
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+        if (_disposed || !ReferenceEquals(expectedScene, _scene))
+        {
+            return;
+        }
+
+        _animationLoadStatus = status;
+        SynchronizeAnimationControls();
+    }
+
     private static async Task<byte[]> ReadBoundedKfAsync(string path)
     {
         await using var stream = new FileStream(

@@ -649,6 +649,8 @@ internal sealed partial class NpcBrowserService : IDisposable
                 viewerScene.AssetUses, _textureResolver, viewerScene.AssetReadReceipts).Bind(viewerScene.AssetReadReceipts);
             viewerScene.ActorPortrait = options.HeadOnly ? null : BethesdaActorPortraitPolicy.Bind(viewerScene, appearance);
             CaptureReferencedGeneratedTextures(viewerScene, appearance);
+            viewerScene.ActorIdlePose =
+                _game == BethesdaGame.Skyrim || options.HeadOnly ? null : plan.Skeleton?.IdlePose;
             NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(viewerScene);
             return viewerScene;
         }
@@ -728,6 +730,7 @@ internal sealed partial class NpcBrowserService : IDisposable
         viewerScene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
         viewerScene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(
                 viewerScene.AssetUses, _textureResolver, viewerScene.AssetReadReceipts).Bind(viewerScene.AssetReadReceipts);
+        viewerScene.ActorIdlePose = plan?.IdlePose;
         NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(viewerScene);
         return viewerScene;
     }
@@ -755,6 +758,25 @@ internal sealed partial class NpcBrowserService : IDisposable
             _textureResolver.ReleaseDecodedTextures();
         }
     }
+
+    /// <summary>
+    ///     Binds the idle an Oblivion, Fallout 3 or New Vegas actor's static pose was sampled from and lets its rigid
+    ///     parts follow their bones. The scene changes only when a clip is accepted; call before publication.
+    /// </summary>
+    internal BethesdaViewerActorIdleReport AttachAuthoredIdleAnimation(BethesdaViewerScene scene,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        using var operation = _operationGate.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
+        return BethesdaViewerActorIdleAnimation.Attach(scene, ReadActorIdleSource, cancellationToken);
+    }
+
+    private byte[]? ReadActorIdleSource(string virtualPath) =>
+        _meshArchives.TryExtractFileBounded(virtualPath, (int)BethesdaViewerKfAnimationBinder.MaximumPayloadBytes,
+            out var data, out _, out _)
+            ? data
+            : null;
 
     /// <summary>
     ///     Serializes a native viewer scene to GLB for compatibility/export callers. Generated

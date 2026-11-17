@@ -261,29 +261,40 @@ internal static class NpcExportSceneBuilder
         }
     }
 
+    /// <summary>Adds one extracted rigid part to the scene.</summary>
+    /// <param name="followBoneName">The skeleton bone the part was placed on, recorded for an animated preview.</param>
     internal static void AddExtractedRigidPart(
         GlbScene scene,
         NifExportExtractor.ExtractedMeshPart part,
         Matrix4x4 worldTransform,
-        string label)
+        string label,
+        string? followBoneName = null)
     {
         var rigidSubmesh = CloneSubmesh(part.Submesh);
         rigidSubmesh.SourceNifPath = label;
         NpcRenderHelpers.TransformSubmesh(rigidSubmesh, worldTransform);
-        AddRigidSubmesh(scene, label, rigidSubmesh);
+        AddRigidSubmesh(scene, label, rigidSubmesh, followBoneName);
     }
 
-    internal static void AddRigidModel(GlbScene scene, string label, NifRenderableModel model)
+    /// <summary>Adds one rigid model to the scene.</summary>
+    /// <param name="followBoneName">The skeleton bone the model was placed on, for an animated preview.</param>
+    internal static void AddRigidModel(GlbScene scene, string label, NifRenderableModel model,
+        string? followBoneName = null)
     {
         foreach (var submesh in model.Submeshes)
         {
             var copy = CloneSubmesh(submesh);
             copy.SourceNifPath = label;
-            AddRigidSubmesh(scene, label, copy);
+            AddRigidSubmesh(scene, label, copy, followBoneName);
         }
     }
 
-    internal static void AddRigidSubmesh(GlbScene scene, string label, RenderableSubmesh submesh)
+    /// <summary>
+    ///     Adds a rigid submesh already baked into world space, hung from its own identity root-level node. The
+    ///     follow bone is metadata only: it changes no node, transform or part order.
+    /// </summary>
+    internal static void AddRigidSubmesh(GlbScene scene, string label, RenderableSubmesh submesh,
+        string? followBoneName = null)
     {
         submesh.SourceNifPath ??= label;
         var nodeIndex = scene.AddNode(
@@ -296,7 +307,8 @@ internal static class NpcExportSceneBuilder
         {
             Name = Path.GetFileNameWithoutExtension(label),
             NodeIndex = nodeIndex,
-            Submesh = submesh
+            Submesh = submesh,
+            FollowBoneName = followBoneName
         });
     }
 

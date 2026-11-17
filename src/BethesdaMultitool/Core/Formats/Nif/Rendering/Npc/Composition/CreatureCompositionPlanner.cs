@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -128,6 +129,8 @@ internal static class CreatureCompositionPlanner
         // Merge weapon holster pose over base idle so arm/hand bones adopt a weapon-holding stance
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? weaponPoseOverrides = null;
         string? holsterParentOverrideBone = null;
+        // Bones whose static pose came from the holster layer: an animated preview keeps them still.
+        string[] heldBoneNames = [];
         if (weaponEntry != null && weaponMeshPath != null)
         {
             var holsterKf = ResolveCreatureWeaponPoseOverrides(
@@ -142,6 +145,7 @@ internal static class CreatureCompositionPlanner
                 {
                     animationOverrides = NpcSkeletonLoader.MergePoseOverrides(
                         animationOverrides, filtered);
+                    heldBoneNames = filtered.Keys.ToArray();
                 }
             }
         }
@@ -156,6 +160,7 @@ internal static class CreatureCompositionPlanner
             .ToArray();
         Matrix4x4? headAttachmentTransform = null;
         Matrix4x4? weaponAttachmentTransform = null;
+        string? weaponFollowBoneName = null;
         if (boneTransforms != null &&
             boneTransforms.TryGetValue("Bip01 Head", out var headBoneTransform))
         {
@@ -167,6 +172,7 @@ internal static class CreatureCompositionPlanner
             if (boneTransforms.TryGetValue("Weapon", out var weaponBoneTransform))
             {
                 weaponAttachmentTransform = weaponBoneTransform;
+                weaponFollowBoneName = "Weapon";
             }
 
             // Honor the holster KF's `prn:` text key by recomputing the Weapon node's
@@ -187,6 +193,7 @@ internal static class CreatureCompositionPlanner
                 if (holsteredWeaponTransform.HasValue)
                 {
                     weaponAttachmentTransform = holsteredWeaponTransform.Value;
+                    weaponFollowBoneName = holsterParentOverrideBone;
                 }
             }
         }
@@ -209,7 +216,17 @@ internal static class CreatureCompositionPlanner
             AnimationSourcePath = animation?.SourcePath,
             HeadAttachmentTransform = headAttachmentTransform,
             WeaponAttachmentTransform = weaponAttachmentTransform,
-            WeaponMeshPath = weaponMeshPath != null ? NormalizeMeshPath(weaponMeshPath) : null
+            WeaponMeshPath = weaponMeshPath != null ? NormalizeMeshPath(weaponMeshPath) : null,
+            IdlePose = animation is null
+                ? null
+                : new BethesdaViewerActorIdlePose(
+                    animation.Reason is BethesdaViewerActorIdleReason.SkeletonSequence or
+                        BethesdaViewerActorIdleReason.SkeletonControllers
+                        ? skeletonNifPath
+                        : animation.SourcePath,
+                    animation.Reason,
+                    heldBoneNames),
+            WeaponFollowBoneName = weaponFollowBoneName
         };
         result.AssetUses = BuildAssetUses(result, null);
         return result;
@@ -251,7 +268,8 @@ internal static class CreatureCompositionPlanner
             var explicitAnimation = TryLoadCreatureAnimation(
                 overridePath,
                 meshArchives,
-                false);
+                false,
+                BethesdaViewerActorIdleReason.ExplicitAnimation);
             if (explicitAnimation != null)
             {
                 return explicitAnimation;
@@ -264,7 +282,8 @@ internal static class CreatureCompositionPlanner
             var recordAnimation = TryLoadCreatureAnimation(
                 kfPath,
                 meshArchives,
-                false);
+                false,
+                BethesdaViewerActorIdleReason.RecordAnimationList);
             if (recordAnimation != null)
             {
                 return recordAnimation;
@@ -279,7 +298,8 @@ internal static class CreatureCompositionPlanner
             var defaultAnimation = TryLoadCreatureAnimation(
                 ResolveSiblingAnimationPath(skeletonNifPath, candidate),
                 meshArchives,
-                true);
+                true,
+                BethesdaViewerActorIdleReason.SkeletonFolderIdle);
             if (defaultAnimation != null)
             {
                 return defaultAnimation;
@@ -293,7 +313,8 @@ internal static class CreatureCompositionPlanner
         {
             return new CreatureAnimationResolution(
                 embeddedSequence,
-                $"{skeletonNifPath}#embedded-sequence");
+                $"{skeletonNifPath}#embedded-sequence",
+                BethesdaViewerActorIdleReason.SkeletonSequence);
         }
 
         var embeddedController = NifNodeControllerPoseReader.Parse(
@@ -303,7 +324,8 @@ internal static class CreatureCompositionPlanner
         {
             return new CreatureAnimationResolution(
                 embeddedController,
-                $"{skeletonNifPath}#embedded-controller");
+                $"{skeletonNifPath}#embedded-controller",
+                BethesdaViewerActorIdleReason.SkeletonControllers);
         }
 
         // Preserve the historical FO3/FNV recovery choices, but never substitute a combat,
@@ -315,7 +337,8 @@ internal static class CreatureCompositionPlanner
                 var lastResort = TryLoadCreatureAnimation(
                     ResolveSiblingAnimationPath(skeletonNifPath, candidate),
                     meshArchives,
-                    true);
+                    true,
+                    ClassifyCreatureFallback(candidate));
                 if (lastResort != null)
                 {
                     return lastResort;
@@ -326,10 +349,20 @@ internal static class CreatureCompositionPlanner
         return null;
     }
 
+    /// <summary>
+    ///     The reason a Fallout creature's last-resort pose source is reported with: the forward walk cycle is a
+    ///     movement clip an animated preview never plays; the others are idles.
+    /// </summary>
+    internal static BethesdaViewerActorIdleReason ClassifyCreatureFallback(string relativeCandidate) =>
+        string.Equals(relativeCandidate, "locomotion\\mtforward.kf", StringComparison.OrdinalIgnoreCase)
+            ? BethesdaViewerActorIdleReason.MovementClip
+            : BethesdaViewerActorIdleReason.CreatureFallbackIdle;
+
     private static CreatureAnimationResolution? TryLoadCreatureAnimation(
         string animationPath,
         MeshArchiveSet meshArchives,
-        bool probeQuietly)
+        bool probeQuietly,
+        BethesdaViewerActorIdleReason reason)
     {
         if (probeQuietly &&
             !meshArchives.TryResolvePath(animationPath, out _, out _))
@@ -350,7 +383,7 @@ internal static class CreatureCompositionPlanner
             raw.Value.Data,
             raw.Value.Info);
         return overrides is { Count: > 0 }
-            ? new CreatureAnimationResolution(overrides, animationPath)
+            ? new CreatureAnimationResolution(overrides, animationPath, reason)
             : null;
     }
 
@@ -471,5 +504,6 @@ internal static class CreatureCompositionPlanner
 
     private sealed record CreatureAnimationResolution(
         Dictionary<string, NifAnimationParser.AnimPoseOverride> Overrides,
-        string SourcePath);
+        string SourcePath,
+        BethesdaViewerActorIdleReason Reason);
 }

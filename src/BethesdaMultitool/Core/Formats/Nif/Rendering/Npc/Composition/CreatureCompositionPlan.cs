@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -33,4 +34,10 @@ internal sealed class CreatureCompositionPlan
     public Matrix4x4? WeaponAttachmentTransform { get; init; }
 
     public string? WeaponMeshPath { get; init; }
+
+    /// <summary>The authored idle <see cref="AnimationOverrides" /> was sampled from, and why.</summary>
+    public BethesdaViewerActorIdlePose? IdlePose { get; init; }
+
+    /// <summary>The skeleton bone the rigid creature weapon was placed on, for an animated preview.</summary>
+    public string? WeaponFollowBoneName { get; init; }
 }

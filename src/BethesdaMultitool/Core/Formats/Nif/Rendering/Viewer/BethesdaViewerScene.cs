@@ -102,6 +102,11 @@ internal sealed class BethesdaViewerMeshPart
     internal required RenderableSubmesh Submesh { get; init; }
 
     internal BethesdaViewerSkinBinding? Skin { get; init; }
+
+    /// <summary>
+    ///     The skeleton bone a rigid part was placed on, for an animated preview; never read by a static draw.
+    /// </summary>
+    internal string? FollowBoneName { get; init; }
 }
 
 /// <summary>
@@ -204,6 +209,11 @@ internal sealed class BethesdaViewerScene
 
     /// <summary>Owned fixed private rigs, retained when the actor's selected animation is replaced.</summary>
     internal IReadOnlyList<BethesdaViewerHavokAnimation> FixedHavokAttachments { get; set; } = [];
+
+    /// <summary>
+    ///     The authored idle this actor's static pose was sampled from; read only by the actor idle binding.
+    /// </summary>
+    internal BethesdaViewerActorIdlePose? ActorIdlePose { get; set; }
 
     /// <summary>
     ///     Plain-text statements of approximations the source's assembler made, one line each, for a host to

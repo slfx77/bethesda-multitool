@@ -40,7 +40,7 @@ internal static class NpcExportBodyAssembler
                         raw.Value.Data,
                         raw.Value.Info,
                         skeletonContext.BoneTransforms,
-                        out _,
+                        out var attachmentNodeName,
                         out var attachmentTransform,
                         out _))
                 {
@@ -65,7 +65,7 @@ internal static class NpcExportBodyAssembler
                                 plan.Appearance,
                                 textureResolver,
                                 plan.EffectiveBodyTextures);
-                            NpcExportSceneBuilder.AddRigidSubmesh(scene, item.MeshPath, submesh);
+                            NpcExportSceneBuilder.AddRigidSubmesh(scene, item.MeshPath, submesh, attachmentNodeName);
                         }
 
                         continue;
@@ -460,7 +460,11 @@ internal static class NpcExportBodyAssembler
             }
 
             NpcRenderHelpers.TransformModel(weaponModel, weaponPlan.MainAttachmentTransform.Value);
-            NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, weaponModel);
+            NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, weaponModel,
+                NpcWeaponAttachmentResolver.ResolveHolsterFollowBoneName(
+                    weaponPlan.HolsterPose?.ParentOverrideBone,
+                    weaponPlan.HolsterPose?.HolsterOverrides,
+                    weaponPlan.AttachmentNodeName));
         }
 
         if (weaponVisual.AttachmentMode != WeaponAttachmentMode.HolsterPose ||
@@ -501,7 +505,11 @@ internal static class NpcExportBodyAssembler
             }
 
             NpcRenderHelpers.TransformModel(groupModel, groupAttachmentTransform.Value);
-            NpcExportSceneBuilder.AddRigidModel(scene, $"{weaponVisual.MeshPath}:{group.SourceNodeName}", groupModel);
+            NpcExportSceneBuilder.AddRigidModel(scene, $"{weaponVisual.MeshPath}:{group.SourceNodeName}", groupModel,
+                NpcWeaponAttachmentResolver.ResolveHolsterFollowBoneName(
+                    weaponPlan.HolsterPose.ParentOverrideBone,
+                    weaponPlan.HolsterPose.HolsterOverrides,
+                    group.BoneName));
         }
     }
 

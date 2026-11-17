@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -88,13 +89,15 @@ internal static class NpcCompositionExportAdapter
                 }
 
                 var rigidTransform = part.ShapeWorldTransform;
+                string? followBoneName = null;
                 if (rigidTransform.Translation.LengthSquared() < 0.01f &&
                     plan.HeadAttachmentTransform.HasValue)
                 {
                     rigidTransform = plan.HeadAttachmentTransform.Value;
+                    followBoneName = BethesdaViewerActorIdleAnimation.HeadFollowBoneName;
                 }
 
-                NpcExportSceneBuilder.AddExtractedRigidPart(scene, part, rigidTransform, bodyPath);
+                NpcExportSceneBuilder.AddExtractedRigidPart(scene, part, rigidTransform, bodyPath, followBoneName);
             }
         }
 
@@ -112,7 +115,8 @@ internal static class NpcCompositionExportAdapter
                     NpcRenderHelpers.TransformSubmesh(
                         weaponSubmesh,
                         plan.WeaponAttachmentTransform.Value * part.ShapeWorldTransform);
-                    NpcExportSceneBuilder.AddRigidSubmesh(scene, plan.WeaponMeshPath, weaponSubmesh);
+                    NpcExportSceneBuilder.AddRigidSubmesh(
+                        scene, plan.WeaponMeshPath, weaponSubmesh, plan.WeaponFollowBoneName);
                 }
             }
         }

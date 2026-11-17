@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
@@ -35,12 +36,13 @@ internal sealed class NpcCompositionCaches
 
     /// <summary>
     ///     A cached resolved skeleton for an NPC: its skeleton NIF path, body skinning bones, pose deltas, and animation
-    ///     overrides.
+    ///     overrides, with the idle file those overrides were sampled from (<paramref name="IdlePose" />).
     /// </summary>
     internal sealed record CachedNpcSkeletonPlan(
         string SkeletonNifPath,
         Dictionary<string, Matrix4x4> BodySkinningBones,
         Dictionary<string, Matrix4x4> PoseDeltas,
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? AnimationOverrides,
-        string? BodyPoseKfPath = null);
+        string? BodyPoseKfPath = null,
+        BethesdaViewerActorIdlePose? IdlePose = null);
 }

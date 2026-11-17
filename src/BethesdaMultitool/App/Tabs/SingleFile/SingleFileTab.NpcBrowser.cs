@@ -44,6 +44,10 @@ public sealed partial class SingleFileTab
     private int _npcViewerNativeOutcomeGeneration;
     private BethesdaViewerScene? _npcViewerNativeOutcomeScene;
     private bool _npcViewerNativeReady;
+    // ACTOR-PREVIEW-ANIM: the scene and actor published without their idle because the native viewer was not yet
+    // ready; the promotion reloads that actor once so its idle attaches before publication.
+    private BethesdaViewerScene? _npcIdleDeferredScene;
+    private NpcListItem? _npcIdleDeferredActor;
     private BethesdaViewerScene? _npcViewerScene;
     private Action? _npcStartAuthoredIdle;
     private Task? _webViewInitializationTask;
@@ -878,6 +882,38 @@ public sealed partial class SingleFileTab
                 return;
             }
 
+            // Oblivion, Fallout 3 and New Vegas play the idle their standing pose comes from (ACTOR-PREVIEW-ANIM).
+            // Bound before publication so the session starts it from the first upload. Only while the native
+            // viewer is ready: the WebView compatibility fallback then serializes exactly the static scene it did
+            // before. A scene published before readiness is remembered, and the promotion reloads it once.
+            string? actorIdleStatus = null;
+            // An explicit animation choice (request.ChangesSelection) keeps the foundation's replacement path.
+            var idleApplies = !request.ChangesSelection &&
+                BethesdaViewerActorIdleAnimation.AppliesTo(service.Game,
+                    !npc.IsCreature && options.HeadOnly, options.BindPose, options.HasHavokSelection);
+            _npcIdleDeferredScene = idleApplies && !_npcViewerNativeReady ? scene : null;
+            _npcIdleDeferredActor = _npcIdleDeferredScene is null ? null : npc;
+            if (idleApplies && _npcViewerNativeReady)
+            {
+                BethesdaViewerActorIdleReport idleReport;
+                using (HoldActorTiles())
+                {
+                    idleReport = await Task.Run(
+                        () => service.AttachAuthoredIdleAnimation(scene, cancellationToken), cancellationToken);
+                }
+
+                if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken))
+                {
+                    return;
+                }
+
+                actorIdleStatus = FormatActorIdleStatus(idleReport);
+                Logger.Instance.Info(
+                    "NPC Browser actor idle formId=0x{0:X8} outcome={1} source={2} following={3} still={4}.",
+                    npc.FormId, idleReport.Outcome, idleReport.SourcePath ?? "(none)",
+                    idleReport.FollowingRigidPartCount, idleReport.StillRigidPartCount);
+            }
+
             if (!request.ChangesSelection && (!_npcViewerNativeReady || options.HasHavokSelection))
             {
                 nativeOutcome = new TaskCompletionSource<BethesdaSceneViewerRenderState>(
@@ -932,6 +968,10 @@ public sealed partial class SingleFileTab
                 NpcSceneViewer.FrameScene("npc-scene-publication");
             }
             NpcSceneViewer.InvalidateViewport();
+            if (actorIdleStatus is not null)
+            {
+                NpcSceneViewer.SetAnimationStatus(scene, actorIdleStatus);
+            }
 
             // Let CompositionTarget produce one real native frame before deciding whether a
             // compatibility process is needed. The fallback serializes this exact assembled scene;
@@ -1808,6 +1848,15 @@ public sealed partial class SingleFileTab
         debounce.Dispose();
     }
 
+    /// <summary>Resolves the Core status sentences of an actor idle binding; null when nothing applies.</summary>
+    private static string? FormatActorIdleStatus(BethesdaViewerActorIdleReport report)
+    {
+        var lines = BethesdaViewerActorIdleAnimation.DescribeForViewer(report);
+        return lines.Length == 0
+            ? null
+            : string.Join(" ", lines.Select(static line => Strings.GetFormat(line.ResourceKey, line.Arguments)));
+    }
+
     /// <summary>Consumes a publication's automatic-play request once, after its current native scene is ready.</summary>
     /// <remarks>Clearing before invocation prevents readiness refreshes or reentrant notifications from restarting a paused actor.</remarks>
     private void TryStartNpcAuthoredIdle()
@@ -1869,6 +1918,72 @@ public sealed partial class SingleFileTab
             NpcSceneViewer.SetScene(_npcViewerScene);
             NpcSceneViewer.FrameScene("npc-native-ready-promotion");
             NpcSceneViewer.InvalidateViewport();
+        }
+
+        // ACTOR-PREVIEW-ANIM: the actor published before readiness got no idle; reload it once (this promotion runs
+        // once per tab, and the reload runs with the viewer ready, so it never defers again).
+        var deferredScene = _npcIdleDeferredScene;
+        var deferredActor = _npcIdleDeferredActor;
+        _npcIdleDeferredScene = null;
+        _npcIdleDeferredActor = null;
+        if (deferredScene is not null && deferredActor is not null &&
+            ReferenceEquals(deferredScene, _npcViewerScene) && _npcBrowserService is { } deferredService)
+        {
+            _ = ReloadNpcForDeferredIdleAsync(deferredService, deferredActor, deferredScene, _npcViewerLoadTask);
+        }
+    }
+
+    /// <summary>
+    ///     Reloads the actor whose scene was published before the native viewer was ready, so its authored idle is
+    ///     attached before publication. Waits for the load that published it to finish, then runs the same load a
+    ///     selection runs only while that actor, its scene and the source are still current and nothing newer started.
+    /// </summary>
+    private async Task ReloadNpcForDeferredIdleAsync(NpcBrowserService service, NpcListItem actor,
+        BethesdaViewerScene publishedScene, Task? publishingLoad)
+    {
+        try
+        {
+            if (publishingLoad is { IsCompleted: false })
+            {
+                await publishingLoad;
+            }
+        }
+        catch (Exception exception)
+        {
+            // The publishing load reports its own failures; a superseded or failed load is never reloaded.
+            Logger.Instance.Info("NPC Viewer: no deferred actor idle reload: {0}", exception.Message);
+            return;
+        }
+
+        if (_npcViewerDisposed ||
+            !ReferenceEquals(_npcViewerLoadTask, publishingLoad) ||
+            !ReferenceEquals(_npcViewerScene, publishedScene) ||
+            !ReferenceEquals(_npcBrowserService, service) ||
+            _npcRenderOptionDebounce is not null ||
+            _npcBatchCts is not null ||
+            _npcFileOperationInProgress ||
+            !IsCurrentNpcSelection(actor))
+        {
+            return;
+        }
+
+        var load = LoadNpcIntoViewerAsync(actor);
+        _npcViewerLoadTask = load;
+        RefreshNpcInteractionState();
+        try
+        {
+            await load;
+        }
+        catch (Exception exception)
+        {
+            Logger.Instance.Warn("NPC Viewer: the deferred actor idle reload ended: {0}", exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_npcViewerLoadTask, load))
+            {
+                RefreshNpcInteractionState();
+            }
         }
     }
 

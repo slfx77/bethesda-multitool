@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -174,7 +175,12 @@ internal static class NpcCompositionPlanner
             WeaponAttachmentBones = weaponBones,
             PoseDeltas = cached.PoseDeltas,
             AnimationOverrides = cached.AnimationOverrides,
-            BodyPoseKfPath = cached.BodyPoseKfPath
+            BodyPoseKfPath = cached.BodyPoseKfPath,
+            // A body-pose KF without an explicit animation can only be ResolveBodyPoseKfPath's one-hand stance rule.
+            IdlePose = cached.IdlePose is { Reason: BethesdaViewerActorIdleReason.ExplicitAnimation } pose &&
+                       string.IsNullOrWhiteSpace(options.AnimOverride)
+                ? pose with { Reason = BethesdaViewerActorIdleReason.WeaponStanceIdle }
+                : cached.IdlePose
         };
     }
 
@@ -191,13 +197,14 @@ internal static class NpcCompositionPlanner
             return null;
         }
 
-        var animationOverrides = bindPose
-            ? null
-            : NpcSkeletonLoader.LoadIdleAnimationOverrides(
+        var idleLoad = bindPose
+            ? default
+            : NpcSkeletonLoader.LoadIdleAnimationOverridesWithSource(
                 skeletonNifPath,
                 meshArchives,
                 skelRaw,
                 bodyPoseKfPath);
+        var animationOverrides = idleLoad.Overrides;
 
         var bodyBones = NifGeometryExtractor.ExtractNamedBoneTransforms(
             skelRaw.Value.Data,
@@ -223,7 +230,8 @@ internal static class NpcCompositionPlanner
             bodyBones,
             poseDeltas,
             animationOverrides,
-            bodyPoseKfPath);
+            bodyPoseKfPath,
+            idleLoad.Pose);
     }
 
     private static NpcHeadCompositionPlan BuildHeadPlan(
