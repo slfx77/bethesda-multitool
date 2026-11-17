@@ -3,6 +3,24 @@ using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
+/// <summary>Where a resolver's names are read, which decides what a name no searched dictionary holds is.</summary>
+internal enum OblivionPspTextureContext
+{
+    /// <summary>
+    ///     A zone's world and its placed and sky atomics: in a complete chain such a name is Unbound, drawn untextured as
+    ///     the game draws it (it rests on a measurement of those atomics; see the remarks of
+    ///     <see cref="OblivionPspZoneTextures" />).
+    /// </summary>
+    Zone,
+
+    /// <summary>
+    ///     A model of a pack member read alone (<see cref="OblivionPspMemberTextureContext" />): no measurement covers it,
+    ///     so such a name is always Unresolved, a warning naming what was searched and the other entries that hold it,
+    ///     never Unbound.
+    /// </summary>
+    Member
+}
+
 /// <summary>
 ///     The texture names of one Oblivion PSP zone resolved to decoded rasters, for its render world and its placed objects
 ///     alike, through the zone's texture chain (<see cref="OblivionPspTextureChain" />), each name compared as the game
@@ -50,18 +68,60 @@ internal sealed class OblivionPspZoneTextures
     private readonly Dictionary<string, OblivionPspMaterialTexture> _cache =
         new(OblivionPspTextureNameComparer.Instance);
 
+    /// <summary>The member miss texts' reason the game may still bind a name.</summary>
+    private const string MemberMaybeLive =
+        "which dictionaries are live when the game reads this stream is not read, so the game may bind it; ";
+
+    /// <summary>How many holders a member miss names before "; and N more".</summary>
+    private const int MemberHoldersListed = 8;
+
+    /// <summary>The export's limit for one diagnostic text: a longer one is omitted whole.</summary>
+    private const int MemberTextLimit = 2048;
+
+    /// <summary>The holders of a resolver that searches no other entry.</summary>
+    private static readonly Func<string, IReadOnlyList<string>> NoHolders = static _ => [];
+
     private readonly OblivionPspTextureChain _chain;
+    private readonly OblivionPspTextureContext _context;
     private readonly Func<string, IReadOnlyList<string>> _elsewhere;
+    private readonly bool _searchesElsewhere;
 
     /// <summary>Creates the resolver of a zone.</summary>
     /// <param name="chain">The zone's texture chain.</param>
     /// <param name="elsewhere">For a missing name, the other zone entries that hold it (may be empty).</param>
     public OblivionPspZoneTextures(OblivionPspTextureChain chain, Func<string, IReadOnlyList<string>> elsewhere)
+        : this(chain, elsewhere, OblivionPspTextureContext.Zone)
+    {
+    }
+
+    /// <summary>
+    ///     Creates a resolver in a context: <see cref="OblivionPspTextureContext.Zone" />, as the two-argument constructor
+    ///     does, or <see cref="OblivionPspTextureContext.Member" />, whose misses are always Unresolved and worded for a
+    ///     member; the zone context's texts are unchanged.
+    /// </summary>
+    /// <param name="chain">The texture chain.</param>
+    /// <param name="elsewhere">
+    ///     For a missing name, the other entries that hold it, in the order to name them; null only in the member context,
+    ///     where it means other entries are not searched here.
+    /// </param>
+    /// <param name="context">The context.</param>
+    public OblivionPspZoneTextures(OblivionPspTextureChain chain, Func<string, IReadOnlyList<string>>? elsewhere,
+        OblivionPspTextureContext context)
     {
         ArgumentNullException.ThrowIfNull(chain);
-        ArgumentNullException.ThrowIfNull(elsewhere);
+        if (context == OblivionPspTextureContext.Zone)
+        {
+            ArgumentNullException.ThrowIfNull(elsewhere);
+        }
+        else if (context != OblivionPspTextureContext.Member)
+        {
+            throw new ArgumentOutOfRangeException(nameof(context), context, "Not a texture context.");
+        }
+
         _chain = chain;
-        _elsewhere = elsewhere;
+        _context = context;
+        _elsewhere = elsewhere ?? NoHolders;
+        _searchesElsewhere = elsewhere is not null;
     }
 
     /// <summary>Every raster of a chain a name matches, as the game compares names, in walk order (the first binds).</summary>
@@ -129,6 +189,11 @@ internal sealed class OblivionPspZoneTextures
     /// <summary>A name no searched dictionary holds (see the type remarks).</summary>
     private OblivionPspMaterialTexture Miss(string name)
     {
+        if (_context == OblivionPspTextureContext.Member)
+        {
+            return MemberMiss(name);
+        }
+
         var others = _elsewhere(name);
         if (_chain.IsComplete)
         {
@@ -204,6 +269,106 @@ internal sealed class OblivionPspZoneTextures
               ")"
             : "only " + string.Join(", ", others) + " hold it (other zones, released and purged before this zone's " +
               "stream loads" + left + ")";
+    }
+
+    /// <summary>
+    ///     A name no searched dictionary holds, in the member context: always Unresolved (a warning) saying what was searched,
+    ///     why the game may still bind it and which other entries hold it; three texts, as the zone context has three
+    ///     branches (complete, read but incomplete, not read).
+    /// </summary>
+    private OblivionPspMaterialTexture MemberMiss(string name)
+    {
+        var holders = MemberHoldersText(name);
+        string text;
+        if (_chain.IsComplete)
+        {
+            text = "texture '" + name + "' is in no dictionary BMT searches for this member (" + MemberSearchedText() +
+                   "); " + MemberMaybeLive + holders;
+        }
+        else if (_chain.IsRead)
+        {
+            text = "texture '" + name + "' is in no dictionary BMT searches for this member (" + MemberSearchedText() +
+                   "), and the chain is incomplete (" + _chain.Reason + "); " + MemberMaybeLive + holders;
+        }
+        else
+        {
+            var loose = _chain.Loose is { } searched ? " or the loose " + searched.EntryName : string.Empty;
+            text = "texture '" + name + "' is not in this member's own dictionaries" + loose + "; this build's " +
+                   "persistent streams are not read (the game also searches them); " + holders;
+        }
+
+        return new OblivionPspMaterialTexture(null, MemberBounded(text))
+        {
+            Outcome = OblivionPspTextureOutcome.Unresolved
+        };
+    }
+
+    /// <summary>A member miss text within <see cref="MemberTextLimit" />: cut, ending "...", when it is longer.</summary>
+    private static string MemberBounded(string text)
+    {
+        return text.Length <= MemberTextLimit
+            ? text
+            : string.Concat(text.AsSpan(0, MemberTextLimit - 3), "...");
+    }
+
+    /// <summary>
+    ///     What a member's chain searched, in words: "its own" only when the chain holds an own dictionary, then the
+    ///     persistent streams newest first, then the loose entry; "nothing" for an empty chain.
+    /// </summary>
+    private string MemberSearchedText()
+    {
+        var parts = new List<string>(3);
+        if (_chain.NewestFirst.Any(static live => live.Role == OblivionPspDictionaryRole.Zone))
+        {
+            parts.Add("its own");
+        }
+
+        var streams = _chain.PersistentStreams;
+        if (streams.Count == 1)
+        {
+            parts.Add("the persistent stream " + streams[0]);
+        }
+        else if (streams.Count > 1)
+        {
+            parts.Add("the persistent streams " + string.Join(", ", streams));
+        }
+
+        if (_chain.Loose is { } loose)
+        {
+            parts.Add("the loose " + loose.EntryName);
+        }
+
+        return parts.Count switch
+        {
+            0 => "nothing",
+            1 => parts[0],
+            2 => parts[0] + " and " + parts[1],
+            _ => parts[0] + ", " + parts[1] + ", and " + parts[2]
+        };
+    }
+
+    /// <summary>
+    ///     The other entries that hold a name a member's chain misses, reported and never bound: at most
+    ///     <see cref="MemberHoldersListed" /> named, in the order given, then how many more.
+    /// </summary>
+    private string MemberHoldersText(string name)
+    {
+        if (!_searchesElsewhere)
+        {
+            return "other entries are not searched here";
+        }
+
+        var others = _elsewhere(name);
+        if (others.Count == 0)
+        {
+            return "no other entry holds it";
+        }
+
+        var text = "held by " + string.Join(", ", others.Take(MemberHoldersListed)) +
+                   ", which this model's context does not load (not used)";
+        return others.Count > MemberHoldersListed
+            ? text + string.Create(CultureInfo.InvariantCulture, $"; and {others.Count - MemberHoldersListed} more")
+            : text;
     }
 
     /// <summary>The warning of a binding found after a part of the walk that does not read.</summary>

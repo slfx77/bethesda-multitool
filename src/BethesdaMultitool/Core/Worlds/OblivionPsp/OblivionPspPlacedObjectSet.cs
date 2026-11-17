@@ -108,6 +108,16 @@ internal sealed record OblivionPspModelHolder(
     OblivionPspPlacedModelKind Kind);
 
 /// <summary>
+///     A model's clump as read from the bytes of the entry that holds its resource
+///     (<see cref="OblivionPspPlacedObjectSet.ReadClumpBytes" />): the RWS top level when the model is one, the clump, or
+///     why it does not read. Nothing is decoded beyond the clump.
+/// </summary>
+/// <param name="Stream">The RWS's top level when the model comes from one and it reads, else null.</param>
+/// <param name="Clump">The clump, or null when the model does not read.</param>
+/// <param name="Refusal">Why the model does not read (the zone path's problem text), or null.</param>
+internal readonly record struct OblivionPspClumpBytes(OblivionPspRwsStream? Stream, RwClump? Clump, string? Refusal);
+
+/// <summary>
 ///     The placed objects of one Oblivion PSP zone (placed-objects verifier VERDICT.txt section 5): every entity of a drawn
 ///     class that attaches a model (<see cref="OblivionPspPlacementRules" />), its clump read (from the CLUMP resource, or
 ///     the first CLUMP chunk of the RWS, <see cref="OblivionPspRwsStream" />), every atomic placed, classed, lit and
@@ -218,6 +228,38 @@ internal sealed class OblivionPspPlacedObjectSet
         // The sky path replaces the dome's root frame by the camera translation (see the type remarks).
         var placement = sky ? Matrix4x4.Identity : OblivionPspPlacementRules.Placement(entity);
         var hidden = sky ? null : OblivionPspPlacementRules.HiddenReason(entity);
+        var read = ReadClumpBytes(model, entryBytes);
+        if (read.Clump is not { } clump)
+        {
+            return Refused(entity, model, placement, hidden, read.Stream, read.Refusal ?? "its model does not read");
+        }
+
+        var (atomics, problem) = PlaceAtomics(clump, placement, textures, sky ? null : lights);
+        return new OblivionPspPlacement
+        {
+            Entity = entity,
+            Model = model,
+            Placement = placement,
+            HiddenReason = hidden,
+            Stream = read.Stream,
+            Clump = clump,
+            Problem = problem,
+            Atomics = atomics
+        };
+    }
+
+    /// <summary>
+    ///     Reads a model's clump from the bytes of the entry that holds its resource, as a placed object's is read: the CLUMP
+    ///     resource's payload, or the first CLUMP chunk (0x10) of the RWS resource's top level, read with nonfinite normals
+    ///     allowed (see the type remarks). No texture is resolved and no raster decoded.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="entryBytes">The bytes of the entry that holds the model's resource.</param>
+    /// <returns>The RWS top level (for an RWS model), the clump, or why the model does not read.</returns>
+    public static OblivionPspClumpBytes ReadClumpBytes(OblivionPspModelChoice model, byte[] entryBytes)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(entryBytes);
         ReadOnlySpan<byte> payload = entryBytes.AsSpan(model.Resource.PayloadOffset, model.Resource.PayloadLength);
         OblivionPspRwsStream? stream = null;
         if (model.Kind == OblivionPspPlacedModelKind.Rws)
@@ -225,7 +267,7 @@ internal sealed class OblivionPspPlacedObjectSet
             stream = OblivionPspRwsStream.TryRead(payload, out var streamError);
             if (stream?.FirstClump is not { } chunk)
             {
-                return Refused(entity, model, placement, hidden, stream, stream is null
+                return new OblivionPspClumpBytes(stream, null, stream is null
                     ? "its RWS does not read: " + streamError
                     : "its RWS holds no CLUMP chunk (0x10), so the game attaches no model");
             }
@@ -234,11 +276,27 @@ internal sealed class OblivionPspPlacedObjectSet
         }
 
         var clump = RwClumpReader.TryRead(payload, RwClumpNormalPolicy.AllowNonfinite, out var error);
-        if (clump is null)
-        {
-            return Refused(entity, model, placement, hidden, stream, "its CLUMP does not read: " + error);
-        }
+        return clump is null
+            ? new OblivionPspClumpBytes(stream, null, "its CLUMP does not read: " + error)
+            : new OblivionPspClumpBytes(stream, clump, null);
+    }
 
+    /// <summary>
+    ///     Places a clump's atomics in clump order under a placement E, as the placed objects are placed: each atomic at Lc
+    ///     (its frames up to, not including, the root), its materials' textures resolved and decoded through
+    ///     <paramref name="textures" />, its draw class and lighting read (see the type remarks). An atomic whose frame chain
+    ///     does not reach the root is not placed, and the problem says so.
+    /// </summary>
+    /// <param name="clump">The clump.</param>
+    /// <param name="placement">E: the placement (the identity for a sky dome and for a model read alone).</param>
+    /// <param name="textures">The resolver the materials' names bind through.</param>
+    /// <param name="lights">The lights the atomics gather, or null to draw every atomic unlit.</param>
+    /// <returns>The placed atomics, in clump order, and the problem, or null.</returns>
+    public static (IReadOnlyList<OblivionPspPlacedAtomic> Atomics, string? Problem) PlaceAtomics(RwClump clump,
+        Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights)
+    {
+        ArgumentNullException.ThrowIfNull(clump);
+        ArgumentNullException.ThrowIfNull(textures);
         var atomics = new List<OblivionPspPlacedAtomic>(clump.Atomics.Count);
         string? problem = null;
         for (var index = 0; index < clump.Atomics.Count; index++)
@@ -251,23 +309,16 @@ internal sealed class OblivionPspPlacedObjectSet
             }
 
             atomics.Add(ReadAtomic(index, atomic, clump.Geometries[atomic.GeometryIndex], below, placement, textures,
-                sky ? null : lights));
+                lights));
         }
 
-        return new OblivionPspPlacement
-        {
-            Entity = entity,
-            Model = model,
-            Placement = placement,
-            HiddenReason = hidden,
-            Stream = stream,
-            Clump = clump,
-            Problem = problem,
-            Atomics = atomics.AsReadOnly()
-        };
+        return (atomics.AsReadOnly(), problem);
     }
 
-    /// <summary>One atomic; null <paramref name="lights" /> draws it unlit (a sky dome's; see the type remarks).</summary>
+    /// <summary>
+    ///     One atomic; null <paramref name="lights" /> draws it unlit (a sky dome's, see the type remarks, and a model read
+    ///     alone's).
+    /// </summary>
     private static OblivionPspPlacedAtomic ReadAtomic(int index, RwClumpAtomic atomic, RwClumpGeometry geometry,
         Matrix4x4 below, Matrix4x4 placement, OblivionPspZoneTextures textures, OblivionPspWorldLights? lights)
     {

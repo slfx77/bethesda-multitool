@@ -258,21 +258,49 @@ internal static class OblivionPspPlacedObjectModel
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(tally);
         tally.Count(placement);
-        if (placement.Clump is null)
-        {
-            return null;
-        }
+        return placement.Clump is null
+            ? null
+            : AppendClump(label, rootTransform, placement.Atomics, placement.IsHidden, content, materials, rules,
+                tally);
+    }
 
-        var drawn = placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+    /// <summary>
+    ///     Adds one model's placed atomics (<see cref="AppendPlacement" /> after counting a placement; a model read alone,
+    ///     <see cref="OblivionPspMemberModel" />, after counting it with <see cref="Tally.CountModel" />): its root node at
+    ///     <paramref name="rootTransform" />, named <paramref name="label" />, and one child node per drawn atomic at Lc with
+    ///     its mesh (see the type remarks), the meshes and materials counted in <paramref name="tally" />. Every node is in
+    ///     the default-off editor set when <paramref name="hidden" />, else the atomics whose stored flags lack
+    ///     rpATOMICRENDER. The vertex colors never read the root transform.
+    /// </summary>
+    /// <param name="label">The root node's name and the prefix of its atomics' node and mesh names.</param>
+    /// <param name="rootTransform">The root node's local transform.</param>
+    /// <param name="atomics">The placed atomics, in clump order.</param>
+    /// <param name="hidden">Whether the game hides the model at load.</param>
+    /// <param name="content">The document's lists.</param>
+    /// <param name="materials">The document's placed materials by identity.</param>
+    /// <param name="rules">The pack's blend table rule.</param>
+    /// <param name="tally">The counts the document's diagnostics report.</param>
+    /// <returns>What was added.</returns>
+    public static OblivionPspPlacementEmission AppendClump(string label, Matrix4x4 rootTransform,
+        IReadOnlyList<OblivionPspPlacedAtomic> atomics, bool hidden, OblivionPspModelContent content,
+        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(atomics);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(tally);
+        var drawn = atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
         var node = content.Nodes.Count;
         content.Nodes.Add(new SceneNode(label, rootTransform, Enumerable.Range(node + 1, drawn.Length)));
-        var hidden = new List<int>();
-        if (placement.IsHidden)
+        var hiddenNodes = new List<int>();
+        if (hidden)
         {
-            hidden.Add(node);
+            hiddenNodes.Add(node);
         }
 
-        var atomics = new List<(int Atomic, OblivionPspAtomicNode Node)>(drawn.Length);
+        var landed = new List<(int Atomic, OblivionPspAtomicNode Node)>(drawn.Length);
         foreach (var atomic in drawn)
         {
             var mesh = Mesh(label, atomic, content, materials, rules, tally);
@@ -285,15 +313,15 @@ internal static class OblivionPspPlacedObjectModel
 
             var atomicNode = content.Nodes.Count;
             content.Nodes.Add(new SceneNode(AtomicLabel(label, atomic), atomic.BelowRoot, meshIndex: meshIndex));
-            atomics.Add((atomic.Index,
+            landed.Add((atomic.Index,
                 new OblivionPspAtomicNode(atomicNode, meshIndex, BlendsInPlace(atomic, mesh, content))));
-            if (placement.IsHidden || !atomic.IsRendered)
+            if (hidden || !atomic.IsRendered)
             {
-                hidden.Add(atomicNode);
+                hiddenNodes.Add(atomicNode);
             }
         }
 
-        return new OblivionPspPlacementEmission(node, hidden.AsReadOnly(), atomics.AsReadOnly());
+        return new OblivionPspPlacementEmission(node, hiddenNodes.AsReadOnly(), landed.AsReadOnly());
     }
 
     /// <summary>
@@ -620,16 +648,35 @@ internal static class OblivionPspPlacedObjectModel
 
         public void Count(OblivionPspPlacement placement)
         {
-            if (placement.Problem is { } problem)
+            CountModel(placement.Label, placement.Problem, placement.IsHidden,
+                OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName), placement.Atomics);
+        }
+
+        /// <summary>
+        ///     Counts one model as a placement is counted: its problem (a model-unread line labeled
+        ///     <paramref name="label" />), whether it is hidden at load or a fog volume, its emitter and unrendered atomics,
+        ///     and the texture problems and warnings of its drawn atomics' materials.
+        /// </summary>
+        /// <param name="label">The model's label.</param>
+        /// <param name="problem">Why the model, or one of its atomics, is not drawn; null for none.</param>
+        /// <param name="hidden">Whether the game hides it at load.</param>
+        /// <param name="fogVolume">Whether it is a fog-volume placement.</param>
+        /// <param name="atomics">Its placed atomics.</param>
+        public void CountModel(string label, string? problem, bool hidden, bool fogVolume,
+            IReadOnlyList<OblivionPspPlacedAtomic> atomics)
+        {
+            ArgumentNullException.ThrowIfNull(label);
+            ArgumentNullException.ThrowIfNull(atomics);
+            if (problem is not null)
             {
-                _refused.Add(placement.Label + ": " + problem);
+                _refused.Add(label + ": " + problem);
             }
 
-            _hidden += placement.IsHidden ? 1 : 0;
-            _fog += OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName) ? 1 : 0;
-            _emitters += placement.Atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh);
-            _unrendered += placement.Atomics.Count(static atomic => atomic.DrawClass.DrawsMesh && !atomic.IsRendered);
-            foreach (var texture in placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh)
+            _hidden += hidden ? 1 : 0;
+            _fog += fogVolume ? 1 : 0;
+            _emitters += atomics.Count(static atomic => !atomic.DrawClass.DrawsMesh);
+            _unrendered += atomics.Count(static atomic => atomic.DrawClass.DrawsMesh && !atomic.IsRendered);
+            foreach (var texture in atomics.Where(static atomic => atomic.DrawClass.DrawsMesh)
                          .SelectMany(static atomic => atomic.Materials)
                          .Select(static material => material.Texture).OfType<OblivionPspMaterialTexture>())
             {
