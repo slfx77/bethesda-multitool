@@ -332,6 +332,23 @@ Built and tested by the Bethesda session in its own build clone (at `f6c85d836` 
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
 profile was not run.
 
+A projectile field its stored DATA does not hold is absent, never 0 (`a15c6671a`): Rotation X/Y/Z and
+Bouncy Mult are null in the model when the PROJ DATA is the 68-byte block (every Fallout 3 projectile; 19 New Vegas 2010
+PC and 17 2022 PC records), decided by the stored length, never the game. The Records view lists no row for them, `show`
+prints them only when stored (an 84-byte DATA storing 0.0 still shows 0.00), the reports never had such a column, and
+ProjEncoder writes a 68-byte DATA for a record without them (before: 84 bytes, 16 zero bytes the source never held).
+`esm semdiff` follows one generic rule: when the shorter side's registered layout is a prefix of the longer side's, the
+longer side's extra fields are listed with `-` on the shorter side, whichever side comes first (before, with the shorter
+side first, they were missing); 26 pairs have such layouts: PROJ DATA 68/84, three CTDA and three XCLL pairs, XCLC,
+XLOC, LGTM DATA, CAMS DATA, IDLE DATA, seven EFSH DATA pairs, NAVM DATA, QUST DATA, ARMO DNAM and BMDT, PACK PKDT and
+PKPT, WEAP VATS (counted by the package's script over the 408 registrations). Tests: ProjectileAbsentFieldsTests,
+PropertyPanelAbsentValueSourceContractTests, NewTopLevelEncoderTests (default suite); ConsoleListOrderRetailTests
+(opt-in: the Fallout 3 Xbox 360 and Steam masters' 52 projectiles hold none of the four, New Vegas Xbox 360's 94 all
+four, asserted and passed on the Bethesda session's build 20, the opt-in group 8 of 8). Measured there with the command
+line (TestOutput/evidence-20261116/19-evening-cli/out-b20, proj-*): `show` of a New Vegas projectile prints
+"Rotation X:  0.00" to "Bouncy Mult: 1.00", of a Fallout 3 one none of them, and `esm semdiff` with the Fallout 3 side
+first lists BouncyMult and RotationX/Y/Z with - against New Vegas's 1, 0, 0 and 0. Nobody has looked at it in the app.
+
 ## Record navigation
 
 Record navigation (`5c7e40d83`): links, Back and Forward, the quest page's way back and Dialogue Views
