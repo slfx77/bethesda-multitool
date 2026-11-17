@@ -58,13 +58,14 @@ internal sealed record TravelsSceneTile(
 ///         picture's shading for its fixed view repeats cell by cell.
 ///     </para>
 ///     <para>
-///         <b>The wall repeat.</b> A wall face repeats its tile <see cref="WallTileRepeat" /> times across a
+///         <b>The wall repeat.</b> A wall face repeats its picture <see cref="WallTileRepeat" /> times across a
 ///         cell in both games: the number of 18-pixel columns a front face fills four cells ahead (S6 5.5). One
 ///         to four cells ahead a front face fills 10, 8, 6 and 4 columns. Stormhold draws one 18-pixel strip a
-///         distance, four strips of its sheet; Dawnstar draws the model's 36-pixel tile one half a column one and
-///         two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four
-///         cells ahead (S6 6.2, 6.3). The count is the game's; the picture repeated is the face two cells
-///         ahead's. Written from the clean-room specification of the games' view code (TRAVELS-3D S6), itself
+///         distance, four strips of its sheet; Dawnstar draws a 36-pixel tile one half a column one and two cells
+///         ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four cells ahead
+///         (S6 6.2, 6.3). The count is the game's four cells ahead; the picture repeated is Dawnstar's strip four
+///         cells ahead, its far wall, and Stormhold's strip two cells ahead (<see cref="TravelsSceneArt.WallFace" />,
+///         D9). Written from the clean-room specification of the games' view code (TRAVELS-3D S6), itself
 ///         read from the games' classes with <c>javap</c> as a behavior oracle; nothing is transliterated.
 ///     </para>
 /// </remarks>

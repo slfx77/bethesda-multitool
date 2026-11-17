@@ -24,9 +24,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///     <para>
 ///         <b>Units.</b> The front face two cells ahead is drawn in screen columns 1 to 8 (S6 5.5, row (0, 2)),
 ///         eight columns of 18 pixels (S6 5.1), one texel a pixel (the games copy their pictures unscaled), so a cell
-///         is 144 units wide and a unit is a screen pixel of that face (DERIVED). A wall repeats its tile
-///         <see cref="TravelsSceneLook.WallTileRepeat" /> times a cell, so Stormhold's 18-texel strip spans 36 units
-///         and Dawnstar's 36-texel tile one unit a texel. About 2 m a cell is the Arena convention,
+///         is 144 units wide and a unit is a screen pixel of that face (DERIVED). A wall repeats its picture
+///         <see cref="TravelsSceneLook.WallTileRepeat" /> times a cell, so an 18-texel strip spans 36 units
+///         (Stormhold's strip two cells ahead, Dawnstar's far wall). About 2 m a cell is the Arena convention,
 ///         not a value of these games (ASSUMED). Written from the clean-room specification of the games' view code
 ///         (TRAVELS-3D S6), itself read from the games' classes with <c>javap</c> as a behavior oracle; nothing is
 ///         transliterated.

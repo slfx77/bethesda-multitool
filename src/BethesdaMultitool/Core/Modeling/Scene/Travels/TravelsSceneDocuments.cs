@@ -51,7 +51,8 @@ internal sealed record TravelsSceneInputs(
 ///         <b>Not the game's geometry.</b> Both games draw their view from pre-drawn wall pictures in ten 18-pixel
 ///         screen columns and hold no 3D data (S6 5.1); the mesh is a presentation of the cells, stated so in the
 ///         document's geometry diagnostic. Decoded: the cells and, cut from the install's own pictures, the wall tile
-///         and the gate. Derived: the cell size, the wall and eye heights, the horizon, the floor and ceiling tiles.
+///         (the far wall in Dawnstar, the face two cells ahead in Stormhold) and the gate. Derived: the cell size,
+///         the wall and eye heights, the horizon, the floor and ceiling tiles.
 ///         Approximate: the wall tile's repeat across a face (<see cref="TravelsSceneLook.WallTileRepeat" />, the
 ///         game's count four cells ahead), the closing faces, the gate's place on the edge.
 ///     </para>
@@ -195,8 +196,7 @@ internal static class TravelsSceneDocuments
 
         var images = new List<SceneImage>
         {
-            TravelsSceneImages.Cut(CutName("wall tile", art.Wall), art.Wall,
-                "the game draws these columns of the sheet as the front face two cells ahead"),
+            TravelsSceneImages.Cut(CutName("wall tile", art.WallFace), art.WallFace, WallReason(art.WallFacePiece)),
             TravelsSceneImages.Cut(CutName("closing face", art.Closing), art.Closing,
                 "the game's background in the rows the face two cells ahead covers"),
             TravelsSceneImages.Tile(TileName("floor", art.FloorTile), art.FloorTile,
@@ -212,7 +212,7 @@ internal static class TravelsSceneDocuments
 
         var materials = new List<SceneMaterial>
         {
-            Material(images[WallImage].Name, WallImage, art.Wall.HasTransparency),
+            Material(images[WallImage].Name, WallImage, art.WallFace.HasTransparency),
             Material(images[ClosingImage].Name, ClosingImage, art.Closing.HasTransparency),
             Material(images[FloorImage].Name, FloorImage, art.FloorTile.HasTransparency),
             Material(images[CeilingImage].Name, CeilingImage, art.CeilingTile.HasTransparency)
@@ -538,6 +538,7 @@ internal static class TravelsSceneDocuments
                 ["farRows"] = new JsonArray(art.FarFirstRow, art.FarLastRow)
             },
             ["wall"] = CutNode(art.Wall),
+            ["wallFace"] = WallFaceNode(art),
             ["closing"] = CutNode(art.Closing),
             ["gate"] = gateNode,
             ["horizon"] = new JsonObject
@@ -594,6 +595,30 @@ internal static class TravelsSceneDocuments
             ["pictureRgbaSha256"] = cut.PictureSha256,
             ["transparent"] = cut.HasTransparency
         };
+    }
+
+    /// <summary>The wall face as a payload object: its cut, the piece it was cut from and its rule.</summary>
+    /// <param name="art">The art.</param>
+    /// <returns>The object.</returns>
+    private static JsonObject WallFaceNode(TravelsSceneArt art)
+    {
+        var node = CutNode(art.WallFace);
+        node["piece"] = art.WallFacePiece;
+        node["rule"] = TravelsSceneArt.WallFaceRule;
+        return node;
+    }
+
+    /// <summary>Why the wall image holds its columns: the front face two or four cells ahead.</summary>
+    /// <param name="piece">The piece the wall face was cut from.</param>
+    /// <returns>The phrase.</returns>
+    private static string WallReason(int piece)
+    {
+        if (piece == TravelsSceneArt.FarWallPiece)
+        {
+            return "the game draws these columns of the sheet as the front face four cells ahead, its far wall";
+        }
+
+        return "the game draws these columns of the sheet as the front face two cells ahead";
     }
 
     /// <summary>A floor or ceiling tile as a payload object.</summary>
@@ -664,6 +689,7 @@ internal static class TravelsSceneDocuments
     {
         var art = inputs.Art;
         var wall = art.Wall;
+        var face = art.WallFace;
         var title = inputs.Game.Title;
 
         // S6 5.1: the view is ten 18-pixel columns of pre-drawn pictures.
@@ -674,8 +700,8 @@ internal static class TravelsSceneDocuments
         // S2 3.3; S6 6.2, 8.
         text += string.Create(CultureInfo.InvariantCulture,
             $"Decoded: the cells (a cell with the rock bit is solid, every other cell is floor) and, cut from " +
-            $"the install's own pictures, the wall tile ({wall.Picture} columns {wall.X} to {wall.LastColumn}, " +
-            $"rows {wall.Y} to {wall.LastRow})");
+            $"the install's own pictures, the wall tile ({face.Picture} columns {face.X} to {face.LastColumn}, " +
+            $"rows {face.Y} to {face.LastRow}, the front face {art.WallFacePiece + 1} cells ahead)");
         if (gate is not null)
         {
             text += string.Create(CultureInfo.InvariantCulture,
@@ -686,10 +712,10 @@ internal static class TravelsSceneDocuments
         text += ". ";
         text += string.Create(CultureInfo.InvariantCulture,
             $"Derived: {TravelsSceneUnits.CellUnits} units a cell (the front face two cells ahead spans eight " +
-            $"18-pixel columns); the wall {art.WallHeight} units high (that tile's opaque rows); the eye " +
-            $"{art.EyeHeight:0.###} units above the floor (where the top and bottom edges of the faces two and " +
-            $"three cells ahead, rows {wall.Y} to {wall.LastRow} and {art.FarFirstRow} to {art.FarLastRow}, would " +
-            $"meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe}). ");
+            $"18-pixel columns); the wall {art.WallHeight} units high (the face two cells ahead's opaque rows); " +
+            $"the eye {art.EyeHeight:0.###} units above the floor (where the top and bottom edges of the faces two " +
+            $"and three cells ahead, rows {wall.Y} to {wall.LastRow} and {art.FarFirstRow} to {art.FarLastRow}, " +
+            $"would meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe}). ");
         text += "Assumed: 2 m a cell. ";
 
         // S5 1.4; S6 5.2, 5.5, 6.2, 6.3, 8 items 4 and 5: the repeat and the gate's place are approximations.

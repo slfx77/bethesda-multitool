@@ -11,6 +11,14 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 /// </summary>
 public sealed class TravelsSceneArtTests
 {
+    private const string NoFaceDawnstar =
+        "wallsi.png holds no face four cells ahead in columns 72 to 89: most of its columns do not stand opaque " +
+        "over exactly the rows every column fills.";
+
+    private const string NoFaceStormhold =
+        "newwallsnok.png holds no face four cells ahead in columns 54 to 71 or 53 to 70: in neither run do most " +
+        "columns stand opaque over exactly the rows every column fills.";
+
     /// <summary>
     ///     Dawnstar map 2: the wall tile is wallsi.png x 0-35, y 10-140 (131 rows; pixel (u, v) = (u, v + 10, 4) with
     ///     alpha 0 only at (5, 40), so it is transparent), the far tile's rows 20 and 110 give a = 10, b = 30 and the eye
@@ -47,7 +55,8 @@ public sealed class TravelsSceneArtTests
         Assert.Equal(new TravelsSceneColor(18, 200, 2), art.Floor);
         Assert.Equal(141, art.FloorFirstRow);
         Assert.Equal(155, art.FloorLastRow);
-        Assert.Equal(new TravelsSceneMetrics(131, 36, 36, true, 3, 131, 36), art.Metrics);
+        // D9: the metrics' wall width is the wall face's, the far wall's 18 columns.
+        Assert.Equal(new TravelsSceneMetrics(131, 18, 36, true, 3, 131, 36), art.Metrics);
     }
 
     /// <summary>
@@ -121,6 +130,193 @@ public sealed class TravelsSceneArtTests
 
         Assert.True(camp.Wall.Rgba.SequenceEqual(dungeon.Wall.Rgba), "Stormhold's maps cut different wall bytes.");
         Assert.True(camp.Closing.Rgba.SequenceEqual(dungeon.Closing.Rgba), "Stormhold's maps cut different closings.");
+    }
+
+    /// <summary>
+    ///     D9 ruling 1: Dawnstar's wall face is the game's far wall. Map 2: wallsi.png x 72-89, y 30-93 (18 x 64, no
+    ///     transparent pixel, pixel (u, v) = (u + 72, v + 30, 4, 255)), piece 3, the metrics' wall width 18, while the
+    ///     reference tile stays x 0-35, y 10-140 with its hole. The town: wallsr.png x 72-89, y 31-94, whose x 72 row
+    ///     30 is a stray row the rule leaves out. Controls that must fail: the town's face from row 30 (the stray row
+    ///     taken); a face cut one column left (X 71); the reference tile as the face (width 36, piece 1).
+    /// </summary>
+    [Fact]
+    public void Dawnstar_TheWallFace_IsTheFarWall()
+    {
+        var pictures = TravelsSceneTestPictures.Dawnstar();
+        var dungeon = TravelsSceneArt.Cut(pictures, 2);
+        var town = TravelsSceneArt.Cut(pictures, 1);
+
+        AssertCut(dungeon.WallFace, "wallsi.png", 72, 30, 18, 64, false);
+        AssertPixels(dungeon.WallFace, static (u, v) => ((byte)(u + 72), (byte)(v + 30), 4, 255));
+        Assert.Equal(3, dungeon.WallFacePiece);
+        Assert.Equal(18, dungeon.Metrics.WallTileWidth);
+        AssertCut(dungeon.Wall, "wallsi.png", 0, 10, 36, 131, true);
+
+        AssertCut(town.WallFace, "wallsr.png", 72, 31, 18, 64, false);
+        AssertPixels(town.WallFace, static (u, v) => ((byte)(u + 72), (byte)(v + 31), 3, 255));
+        Assert.Equal(3, town.WallFacePiece);
+        AssertCut(town.Wall, "wallsr.png", 0, 10, 36, 133, false);
+    }
+
+    /// <summary>
+    ///     D9 ruling 1: Stormhold's wall face stays the reference strip. Maps 1 and 2: the wall face is the wall tile
+    ///     itself (newwallsnok.png x 18-35, y 9-147, 18 x 139, its one transparent texel kept), piece 1, the metrics'
+    ///     wall width 18; <see cref="TravelsSceneArt.WallFacePieceOf" /> gives 1 for Stormhold and 3 for Dawnstar.
+    ///     Control that must fail: Stormhold drawing its far block (piece 3, a cut at x 53, 18 x 65).
+    /// </summary>
+    [Fact]
+    public void Stormhold_TheWallFace_IsTheReferenceStrip()
+    {
+        var pictures = TravelsSceneTestPictures.Stormhold();
+        var camp = TravelsSceneArt.Cut(pictures, 1);
+        var dungeon = TravelsSceneArt.Cut(pictures, 2);
+
+        foreach (var art in new[] { camp, dungeon })
+        {
+            Assert.Same(art.Wall, art.WallFace);
+            AssertCut(art.WallFace, "newwallsnok.png", 18, 9, 18, 139, true);
+            Assert.Equal(1, art.WallFacePiece);
+            Assert.Equal(18, art.Metrics.WallTileWidth);
+        }
+
+        Assert.Equal(1, TravelsSceneArt.WallFacePieceOf(TravelsViewGame.Stormhold));
+        Assert.Equal(3, TravelsSceneArt.WallFacePieceOf(TravelsViewGame.Dawnstar));
+    }
+
+    /// <summary>
+    ///     On a Stormhold sheet the far wall is the block one column left of the game's cut: the cut x 54-71 has full
+    ///     rows 40 to 60 only and one column opaque on exactly them (the foreign x 71), so it fails; x 53-70 has full
+    ///     rows 30 to 94 and all 18 columns on exactly them: X 53, Y 30, 18 x 65, no transparent pixel, pixel (u, v) =
+    ///     (u + 53, v + 30, 6, 255). The control the sheet must hold: the game's cut over those rows has 44
+    ///     transparent texels (x 71 in rows 30 to 39 and 61 to 94), so a rule that took it would fail X 53 and the
+    ///     transparency.
+    /// </summary>
+    [Fact]
+    public void FarWall_OnAStormholdSheet_TakesTheBlockOneColumnLeft()
+    {
+        var sheet = TravelsSceneTestPictures.Stormhold()["newwallsnok.png"];
+
+        var far = TravelsSceneArt.FarWall(sheet, TravelsViewGame.Stormhold);
+
+        AssertCut(far, "newwallsnok.png", 53, 30, 18, 65, false);
+        AssertPixels(far, static (u, v) => ((byte)(u + 53), (byte)(v + 30), 6, 255));
+        var holes = 0;
+        for (var y = 30; y <= 94; y++)
+        {
+            for (var x = 54; x <= 71; x++)
+            {
+                if (sheet.IsTransparent(x, y))
+                {
+                    holes++;
+                }
+            }
+        }
+
+        Assert.Equal(44, holes);
+    }
+
+    /// <summary>
+    ///     On a Dawnstar sheet the far wall is the game's cut: wallsi.png x 72-89, y 30-93, 18 x 64. Control that must
+    ///     fail: the same sheet mirrored left to right (asymmetric: its block lands at x 141-158) holds nothing opaque
+    ///     in x 72-89, so it is refused with the exact text instead of being read from the mirrored block.
+    /// </summary>
+    [Fact]
+    public void FarWall_OnADawnstarSheet_TakesTheGamesCut()
+    {
+        var sheet = TravelsSceneTestPictures.Dawnstar()["wallsi.png"];
+
+        var far = TravelsSceneArt.FarWall(sheet, TravelsViewGame.Dawnstar);
+
+        AssertCut(far, "wallsi.png", 72, 30, 18, 64, false);
+        var mirrored = Mirrored(sheet);
+        Assert.False(mirrored.IsTransparent(150, 60));
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TravelsSceneArt.FarWall(mirrored, TravelsViewGame.Dawnstar));
+        Assert.Equal(NoFaceDawnstar, error.Message);
+    }
+
+    /// <summary>
+    ///     Refused when the game's cut does not hold: wallsi.png with x 80 transparent in rows 50 to 55 has full rows
+    ///     30 to 49 and 56 to 93 in x 72-89, two blocks; Dawnstar tries no other run, so the text names x 72 to 89,
+    ///     and the map's art is refused with it (the far wall is cut after every older rule).
+    ///     Control: the sheet without the hole gives the face
+    ///     (<see cref="FarWall_OnADawnstarSheet_TakesTheGamesCut" />).
+    /// </summary>
+    [Fact]
+    public void FarWall_RefusesWhenNeitherRunHolds()
+    {
+        var pictures = TravelsSceneTestPictures.Dawnstar(change: static (name, x, y) =>
+            Transparent(name == "wallsi.png" && x == 80 && y is >= 50 and <= 55, x, y));
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TravelsSceneArt.FarWall(pictures["wallsi.png"], TravelsViewGame.Dawnstar));
+        Assert.Equal(NoFaceDawnstar, error.Message);
+        var refused = Assert.Throws<InvalidDataException>(() => TravelsSceneArt.Cut(pictures, 2));
+        Assert.Equal(NoFaceDawnstar, refused.Message);
+    }
+
+    /// <summary>
+    ///     Most columns must stand on the full rows: a Stormhold sheet with x 53 transparent everywhere leaves the
+    ///     game's cut x 54-71 with one column on its full rows 40 to 60 (x 71) and x 53-70 with no full row, so both
+    ///     fail and the refusal names x 54 to 71 and 53 to 70. Control: the default sheet, x 53 opaque in rows 30 to
+    ///     94, gives X 53 (<see cref="FarWall_OnAStormholdSheet_TakesTheBlockOneColumnLeft" />).
+    /// </summary>
+    [Fact]
+    public void FarWall_NeedsMostColumnsOnTheFullRows()
+    {
+        var sheet = TravelsSceneTestPictures.Stormhold(change: static (name, x, y) =>
+            Transparent(name == "newwallsnok.png" && x == 53, x, y))["newwallsnok.png"];
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TravelsSceneArt.FarWall(sheet, TravelsViewGame.Stormhold));
+        Assert.Equal(NoFaceStormhold, error.Message);
+    }
+
+    /// <summary>
+    ///     The vote's boundary, 10 of 18 columns: wallsi.png with x 82-89 also opaque in row 10 keeps the full rows 30
+    ///     to 93 in x 72-89 (row 10 is transparent in x 72-81), and x 72-81 stand on exactly them, 10 columns:
+    ///     2 x 10 = 20 &gt; 18, so the face is X 72, Y 30, 18 x 64, no transparent pixel, pixel (u, v) =
+    ///     (u + 72, v + 30, 4, 255). The near miss is <see cref="FarWall_RefusesNineOfEighteenColumns" />.
+    /// </summary>
+    [Fact]
+    public void FarWall_HoldsWithTenOfEighteenColumns()
+    {
+        var far = TravelsSceneArt.FarWall(WallsiOpaqueInRow10From(82), TravelsViewGame.Dawnstar);
+
+        AssertCut(far, "wallsi.png", 72, 30, 18, 64, false);
+        AssertPixels(far, static (u, v) => ((byte)(u + 72), (byte)(v + 30), 4, 255));
+    }
+
+    /// <summary>
+    ///     The near miss of the vote, 9 of 18 columns: wallsi.png with x 81-89 also opaque in row 10 keeps the full
+    ///     rows 30 to 93 in x 72-89 with x 72-80 on exactly them, 2 x 9 = 18, not more than 18, so the game's
+    ///     cut fails and the sheet is refused with the exact text. A rule that accepted half the columns would
+    ///     return X 72.
+    /// </summary>
+    [Fact]
+    public void FarWall_RefusesNineOfEighteenColumns()
+    {
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TravelsSceneArt.FarWall(WallsiOpaqueInRow10From(81), TravelsViewGame.Dawnstar));
+        Assert.Equal(NoFaceDawnstar, error.Message);
+    }
+
+    /// <summary>
+    ///     Dawnstar's far wall is the game's cut or a refusal (see <see cref="TravelsSceneArt.FarWall" />'s remarks):
+    ///     wallsi.png with x 89 transparent in row 60 leaves x 72-89 with full rows 30 to 59 and 61 to 93, two blocks,
+    ///     so it is refused with the exact text. The near miss: x 71-88 has full rows 30 to 93 (x 71 is opaque in rows
+    ///     20 to 110) and x 72-88 on exactly them, 17 columns, 34 &gt; 18, so a rule that stepped one column left on
+    ///     Dawnstar would return X 71: piece 2's last column and 17 columns of piece 3.
+    /// </summary>
+    [Fact]
+    public void FarWall_OnADawnstarSheet_WithColumn89Broken_IsRefused()
+    {
+        var pictures = TravelsSceneTestPictures.Dawnstar(change: static (name, x, y) =>
+            Transparent(name == "wallsi.png" && x == 89 && y == 60, x, y));
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            TravelsSceneArt.FarWall(pictures["wallsi.png"], TravelsViewGame.Dawnstar));
+        Assert.Equal(NoFaceDawnstar, error.Message);
     }
 
     /// <summary>
@@ -222,6 +418,30 @@ public sealed class TravelsSceneArtTests
         }
 
         return ((byte)x, (byte)y, 4, alpha);
+    }
+
+    /// <summary>A picture mirrored left to right: pixel (x, y) is the original's (width - 1 - x, y).</summary>
+    private static TravelsPicture Mirrored(TravelsPicture picture)
+    {
+        var source = picture.Rgba;
+        var rgba = new byte[source.Length];
+        for (var y = 0; y < picture.Height; y++)
+        {
+            for (var x = 0; x < picture.Width; x++)
+            {
+                source.Slice(4 * (y * picture.Width + picture.Width - 1 - x), 4)
+                    .CopyTo(rgba.AsSpan(4 * (y * picture.Width + x)));
+            }
+        }
+
+        return new TravelsPicture(picture.Name, picture.Width, picture.Height, rgba);
+    }
+
+    /// <summary>Dawnstar's wallsi.png with x first to 89 also opaque in row 10.</summary>
+    private static TravelsPicture WallsiOpaqueInRow10From(int first)
+    {
+        return TravelsSceneTestPictures.Dawnstar(change: (name, x, y) =>
+            Opaque(name == "wallsi.png" && x >= first && x <= 89 && y == 10, x, y))["wallsi.png"];
     }
 
     private static byte WallsiAlpha(int u, int v)

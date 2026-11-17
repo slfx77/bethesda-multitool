@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 
 /// <summary>
 ///     The model document of fixture G (<see cref="TravelsSceneGeometryTests" />) as Dawnstar map 2 over the synthetic
-///     pictures (<see cref="TravelsSceneTestPictures" />): wall height 131, every cut 36 texels wide (the
-///     wall's repeat 4 by the rule), the floor and ceiling tiles 36 x 108, the gate from Y 3 to 131.
+///     pictures (<see cref="TravelsSceneTestPictures" />): wall height 131, the wall face the far wall (D9, 18 x 64,
+///     its repeat 4 by the rule), every other cut 36 texels wide, the floor and ceiling tiles 36 x 108, the gate from
+///     Y 3 to 131.
 /// </summary>
 public sealed class TravelsSceneDocumentsTests
 {
@@ -49,7 +50,7 @@ public sealed class TravelsSceneDocumentsTests
 
     private static readonly string[] ImageNames =
     [
-        "wall tile (wallsi.png x 0-35, y 10-140)",
+        "wall tile (wallsi.png x 72-89, y 30-93)",
         "closing face (floorIce.png x 0-35, y 10-140)",
         "floor tile (floorIce.png y 108-140, unprojected)",
         "ceiling tile (floorIce.png y 10-20, unprojected)",
@@ -67,7 +68,7 @@ public sealed class TravelsSceneDocumentsTests
 
     private static readonly SceneAlphaMode[] AlphaModes =
     [
-        SceneAlphaMode.Mask,
+        SceneAlphaMode.Opaque,
         SceneAlphaMode.Opaque,
         SceneAlphaMode.Opaque,
         SceneAlphaMode.Opaque,
@@ -186,11 +187,12 @@ public sealed class TravelsSceneDocumentsTests
 
     /// <summary>
     ///     Five derived images named after their cuts, each with the cut or tile recipe and a PNG payload; the wall
-    ///     payload, decoded by the app's PNG decoder (not this package's code), is 36 x 131 with alpha 0 only at
-    ///     (5, 40) and every opaque pixel (u, v + 10, 4); the floor tile is 36 x 108 with the band's edge row 140 in
-    ///     its last two rows, the ceiling tile with row 10 in its last seven, every pixel (u, green, 2, 255); every
-    ///     material is unlit and double-sided, the wall masked and the others opaque. A cut taken from other rows, a
-    ///     recolored or rescaled payload, or a material that ignores the transparency fails it.
+    ///     payload, decoded by the app's PNG decoder (not this package's code), is the far wall (D9), 18 x 64 with
+    ///     every pixel (u + 72, v + 30, 4, 255); the floor tile is 36 x 108 with the band's edge row 140 in its last
+    ///     two rows, the ceiling tile with row 10 in its last seven, every pixel (u, green, 2, 255); every material is
+    ///     unlit, double-sided and opaque (the far wall has no transparent pixel). A cut taken from other rows or
+    ///     columns (the reference tile, 36 x 131 with its hole), a recolored or rescaled payload, or a wall material
+    ///     left masked fails it.
     /// </summary>
     [Fact]
     public void Images_AreDerivedCutsWithTheirPixels()
@@ -212,22 +214,15 @@ public sealed class TravelsSceneDocumentsTests
         }
 
         var wall = PngImageDecoder.Decode(Payload(document, 0));
-        Assert.Equal(36, wall.Width);
-        Assert.Equal(131, wall.Height);
-        for (var v = 0; v < 131; v++)
+        Assert.Equal(18, wall.Width);
+        Assert.Equal(64, wall.Height);
+        for (var v = 0; v < 64; v++)
         {
-            for (var u = 0; u < 36; u++)
+            for (var u = 0; u < 18; u++)
             {
-                var at = 4 * (v * 36 + u);
-                var alpha = wall.Pixels[at + 3];
-                if (u == 5 && v == 40)
-                {
-                    Assert.Equal(0, alpha);
-                    continue;
-                }
-
-                var actual = (wall.Pixels[at], wall.Pixels[at + 1], wall.Pixels[at + 2], alpha);
-                if (actual != ((byte)u, (byte)(v + 10), (byte)4, (byte)255))
+                var at = 4 * (v * 18 + u);
+                var actual = (wall.Pixels[at], wall.Pixels[at + 1], wall.Pixels[at + 2], wall.Pixels[at + 3]);
+                if (actual != ((byte)(u + 72), (byte)(v + 30), (byte)4, (byte)255))
                 {
                     Assert.Fail($"Wall payload pixel ({u}, {v}) is {actual}.");
                 }
@@ -258,7 +253,10 @@ public sealed class TravelsSceneDocumentsTests
     ///     1 closing face and 1 gate; the floor-and-ceiling text gives the horizon and both row ranges and is 1,019
     ///     characters (990 of its literals, counted by hand, and 29 of these numbers and the picture name). Control:
     ///     an outside that answers rock everywhere gives no gates primitive (only "walls"), four images, a row whose gate
-    ///     is null and a geometry text without the gate.
+    ///     is null and a geometry text without the gate. D9: the payload's wallFace is wallsi.png x 72, y 30, 18 x 64,
+    ///     piece 3, rule bmt.travels.wall-face/1, and the geometry text names it as the front face 4 cells ahead and
+    ///     takes the wall height from the face two cells ahead; control: the payload's wall stays the reference tile
+    ///     (x 0).
     /// </summary>
     [Fact]
     public void NativeRowAndDiagnostics_StateWhatIsDerived()
@@ -295,6 +293,15 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Equal(42.75, payload["horizon"]!["value"]!.GetValue<double>());
         Assert.Equal(4, payload["wallRepeat"]!["value"]!.GetValue<int>());
         Assert.NotNull(payload["gate"]);
+        var wallFace = payload["wallFace"]!;
+        Assert.Equal("wallsi.png", wallFace["picture"]!.GetValue<string>());
+        Assert.Equal(72, wallFace["x"]!.GetValue<int>());
+        Assert.Equal(30, wallFace["y"]!.GetValue<int>());
+        Assert.Equal(18, wallFace["width"]!.GetValue<int>());
+        Assert.Equal(64, wallFace["height"]!.GetValue<int>());
+        Assert.Equal(3, wallFace["piece"]!.GetValue<int>());
+        Assert.Equal("bmt.travels.wall-face/1", wallFace["rule"]!.GetValue<string>());
+        Assert.Equal(0, payload["wall"]!["x"]!.GetValue<int>());
 
         Assert.Equal(DiagnosticCodes, document.Diagnostics.Select(static diagnostic => diagnostic.Code));
         Assert.Contains("Dawnstar map 2 (Dungeon 2), 3 x 3 cells", Text(document, 0), StringComparison.Ordinal);
@@ -306,6 +313,10 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Contains("1 gates stand at the map edge", geometry, StringComparison.Ordinal);
         Assert.Contains("gate.png", geometry, StringComparison.Ordinal);
         Assert.Contains("the wall tile repeats 4 times across a cell face", geometry, StringComparison.Ordinal);
+        Assert.Contains("the wall tile (wallsi.png columns 72 to 89, rows 30 to 93, the front face 4 cells ahead)",
+            geometry, StringComparison.Ordinal);
+        Assert.Contains("the wall 131 units high (the face two cells ahead's opaque rows)", geometry,
+            StringComparison.Ordinal);
         var tiles = Text(document, 2);
         Assert.Contains("the horizon is row 42.75 of floorIce.png", tiles, StringComparison.Ordinal);
         Assert.Contains("the floor from rows 108 to 140, the ceiling from rows 20 to 10", tiles,

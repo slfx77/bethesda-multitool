@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Tests.Helpers;
@@ -36,6 +37,22 @@ public sealed class TravelsSceneRetailTests
 
     private static readonly int[] DawnstarCeilingRows = [18, 16, 14, 11, 8];
 
+    // The lower-case hex SHA-256 of TravelsSceneArt.WallFace.Rgba for Dawnstar's town (wallsr.png x 72-89,
+    // y 25-88). Pinned November 16, 2026 from the first opt-in run of RetailArt_HasTheMeasuredCuts, and equal to a
+    // SHA-256 worked outside this code over the same rectangle of the decoded picture (R, G, B, A a pixel, rows
+    // from the top; no pixel of the rectangle is transparent). The same holds for the two digests below.
+    private const string DawnstarBrickFaceSha256 =
+        "18d00c3243020633a2b42933ecffe4d3d69d0d9f51ead9600985b4ecbfba73a2";
+
+    // The same digest for a Dawnstar dungeon (wallsi.png x 72-89, y 24-87).
+    private const string DawnstarIceFaceSha256 =
+        "e0c2b0d8c8dafd6f9ab90cc68c120de834dd0291a2cc7f2fe7171ebb53309ef0";
+
+    // The lower-case hex SHA-256 of TravelsSceneArt.FarWall(newwallsnok.png, Stormhold).Rgba, the block
+    // x 53-70, y 24-88.
+    private const string StormholdFarBlockSha256 =
+        "a7f786c592e3934bdedbed1a94569b6f07aede809857491669bca03b313a20d4";
+
     /// <summary>
     ///     The measured cuts: Dawnstar's town (map 1) and a dungeon (map 2), Stormhold's map 2; for each the wall tile
     ///     (picture, columns, rows, transparency), the far rows, the eye, the gate, the closing face and the two colors;
@@ -43,7 +60,12 @@ public sealed class TravelsSceneRetailTests
     ///     36 x 108, each sampled row equal to its picture row's columns 0 to 35 (Stormhold floor 110 to 147, ceiling
     ///     17 to 8;
     ///     Dawnstar floor 110 to 145, ceiling 18 to 8, the town's from floor3.png, the dungeon's from floorIce.png).
-    ///     A wrong piece, width, row rule or picture choice fails it.
+    ///     A wrong piece, width, row rule or picture choice fails it. D9: Dawnstar's wall face is the far wall,
+    ///     wallsi.png x 72-89, y 24-87 and wallsr.png x 72-89, y 25-88 (brick row 24 left out), 18 x 64 without a
+    ///     transparent texel, equal to <see cref="TravelsSceneArt.FarWall" />'s cut; Stormhold's wall face is its wall
+    ///     tile, and its far block, cut but not drawn, is x 53-70, y 24-88, 18 x 65 without a transparent texel
+    ///     (Measured: TRAVELS-3D/d9/MEASURE.md section 5, d9/re/READING.md B.2 to B.4); a far wall at the game's cut
+    ///     x 54-71 fails it. The cuts' digests are pinned (the constants above).
     /// </summary>
     /// <param name="dawnstar">The game.</param>
     [Theory]
@@ -56,10 +78,21 @@ public sealed class TravelsSceneRetailTests
             if (dawnstar)
             {
                 var pictures = TravelsPictureStore.Read(TravelsViewGame.Dawnstar, root);
-                AssertDawnstar(TravelsSceneArt.Cut(pictures, 1), pictures, "wallsr.png", "floor3.png",
-                    new TravelsSceneColor(106, 106, 106), new TravelsSceneColor(97, 97, 97), root);
-                AssertDawnstar(TravelsSceneArt.Cut(pictures, 2), pictures, "wallsi.png", "floorIce.png",
-                    new TravelsSceneColor(142, 195, 255), new TravelsSceneColor(116, 182, 255), root);
+                var town = TravelsSceneArt.Cut(pictures, 1);
+                var dungeon = TravelsSceneArt.Cut(pictures, 2);
+                AssertDawnstar(town, pictures, "wallsr.png", "floor3.png", new TravelsSceneColor(106, 106, 106),
+                    new TravelsSceneColor(97, 97, 97), 25, root);
+                AssertDawnstar(dungeon, pictures, "wallsi.png", "floorIce.png", new TravelsSceneColor(142, 195, 255),
+                    new TravelsSceneColor(116, 182, 255), 24, root);
+
+                // The two wall faces' digests (the constants' comments); each failure prints both whole.
+                var townDigest = Digest(town.WallFace);
+                var dungeonDigest = Digest(dungeon.WallFace);
+                var digests = $"town {townDigest}, dungeon {dungeonDigest}";
+                Assert.True(string.Equals(DawnstarBrickFaceSha256, townDigest, StringComparison.Ordinal),
+                    $"wall face digests: {digests}");
+                Assert.True(string.Equals(DawnstarIceFaceSha256, dungeonDigest, StringComparison.Ordinal),
+                    $"wall face digests: {digests}");
                 continue;
             }
 
@@ -89,6 +122,19 @@ public sealed class TravelsSceneRetailTests
             Assert.Equal(36.0, art.Horizon, 1e-9);
             AssertTile(art.FloorTile, stormhold["floor3.png"], 110, 147, StormholdFloorRows, root);
             AssertTile(art.CeilingTile, stormhold["floor3.png"], 17, 8, StormholdCeilingRows, root);
+
+            // D9 ruling 1: Stormhold's wall face stays its wall tile. Measured (TRAVELS-3D/d9/MEASURE.md section 5,
+            // d9/re/READING.md B.3): x 53-70 rows 24..88 in every column, x 71 rows 32..56 only (the side kite's
+            // column, 40 of the cut's 65 rows transparent), so the far block is x 53-70, y 24-88, not the cut x 54-71.
+            Assert.Same(art.Wall, art.WallFace);
+            Assert.Equal(TravelsSceneArt.ReferencePiece, art.WallFacePiece);
+            var far = TravelsSceneArt.FarWall(stormhold["newwallsnok.png"], TravelsViewGame.Stormhold);
+            AssertCut(far, "newwallsnok.png", 53, 24, 18, 65, false, root);
+
+            // The far block's digest (the constant's comment); a failure prints it whole.
+            var farDigest = Digest(far);
+            Assert.True(string.Equals(StormholdFarBlockSha256, farDigest, StringComparison.Ordinal),
+                $"far block digest: {farDigest}");
         }
     }
 
@@ -124,7 +170,7 @@ public sealed class TravelsSceneRetailTests
     }
 
     private static void AssertDawnstar(TravelsSceneArt art, TravelsViewPictures pictures, string wall, string floor,
-        TravelsSceneColor ceiling, TravelsSceneColor floorColor, string root)
+        TravelsSceneColor ceiling, TravelsSceneColor floorColor, int faceY, string root)
     {
         // Measured (strip_rows-result.txt line 6 for wallsi.png, line 122 for wallsr.png): x 0-35 rows 8..145,
         // 138 drawn rows, equal to the span: Measured, no transparent texel in the cut (strip_rows.py line 109
@@ -156,6 +202,13 @@ public sealed class TravelsSceneRetailTests
         Assert.Equal(38.666666666666664, art.Horizon, 1e-9);
         AssertTile(art.FloorTile, pictures[floor], 110, 145, DawnstarFloorRows, root);
         AssertTile(art.CeilingTile, pictures[floor], 18, 8, DawnstarCeilingRows, root);
+
+        // D9 ruling 1. Measured (TRAVELS-3D/d9/MEASURE.md section 5, d9/re/READING.md B.2 and B.4): x 72-89, ice rows
+        // 24..87 in every column; brick x 72 rows 24..88 and x 73-89 rows 25..88, so its row 24 is left out. The wall
+        // face is that block, 18 x 64 without a transparent texel, the far-wall rule's own cut.
+        AssertCut(art.WallFace, wall, 72, faceY, 18, 64, false, root);
+        Assert.Equal(TravelsSceneArt.FarWallPiece, art.WallFacePiece);
+        AssertSameCut(TravelsSceneArt.FarWall(pictures[wall], TravelsViewGame.Dawnstar), art.WallFace, root);
     }
 
     private static void AssertTile(TravelsSceneTile tile, TravelsPicture picture, int far, int near, int[] rows,
@@ -184,6 +237,12 @@ public sealed class TravelsSceneRetailTests
         Assert.True((x, y, width, height) == (cut.X, cut.Y, cut.Width, cut.Height),
             $"{where} is cut at ({cut.X}, {cut.Y}), {cut.Width} x {cut.Height}.");
         Assert.True(transparent == cut.HasTransparency, $"{where}: transparent {cut.HasTransparency}.");
+    }
+
+    /// <summary>The lower-case hex SHA-256 of a cut's pixels.</summary>
+    private static string Digest(TravelsSceneCut cut)
+    {
+        return Convert.ToHexStringLower(SHA256.HashData(cut.Rgba));
     }
 
     private static void AssertNear(TravelsSceneColor expected, TravelsSceneColor actual, string root)
