@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -87,11 +88,43 @@ public sealed class ConsoleListOrderRetailTests
 
         // MineFragProjectile: WPNMineTick, WPNMineDisarm, WeapMineFrag.
         Assert.Equal(52, projectiles.Count);
-        Assert.Equal((0x00040D4Fu, 0x0007E91Fu, 0x0000433Cu, 0f), projectiles[0x000043FA]);
+        Assert.Equal((0x00040D4Fu, 0x0007E91Fu, 0x0000433Cu, 0), projectiles[0x000043FA]);
         Assert.Equal(4, projectiles.Values.Count(projectile => projectile.Countdown != 0));
         Assert.Equal(3, projectiles.Values.Count(projectile => projectile.Disable != 0));
         Assert.Equal(6, projectiles.Values.Count(projectile => projectile.WeaponSource != 0));
-        Assert.All(projectiles.Values, projectile => Assert.Equal(0f, projectile.RotationX));
+
+        // The 68-byte DATA holds no rotation and no bounce multiplier: none of the four is read, not even as 0.0.
+        Assert.All(projectiles.Values, projectile => Assert.Equal(0, projectile.StoredTail));
+    }
+
+    [Fact]
+    public async Task Fallout3PcProjectiles_HoldNoRotationOrBounce()
+    {
+        var pc = (await LoadSnapshotAsync(Fallout3Steam2026)).Projectiles;
+
+        // Predicted from proj_lengths.out.txt (2026-11-16): 52 PROJ, every DATA 68 bytes.
+        Assert.Equal(52, pc.Count);
+        Assert.All(pc.Values, projectile => Assert.Equal(0, projectile.StoredTail));
+    }
+
+    [Fact]
+    public async Task NewVegasProjectiles_HoldTheFourFieldsByTheirStoredBlock()
+    {
+        var console = (await LoadSnapshotAsync(NewVegasX360)).Projectiles;
+        var pc = (await LoadSnapshotAsync(NewVegasDisc2010)).Projectiles;
+
+        // Predicted from proj_lengths.out.txt (2026-11-16): the Xbox 360 master's 94 DATA are all 84 bytes; the
+        // 2010 PC master holds 75 of 84 bytes and 19 of 68. The decision is the stored block, never the game: a New
+        // Vegas record with the 68-byte block lacks the four fields as a Fallout 3 one does.
+        Assert.Equal(94, console.Count);
+        Assert.All(console.Values, projectile => Assert.Equal(4, projectile.StoredTail));
+        Assert.Equal(19, pc.Values.Count(projectile => projectile.StoredTail == 0));
+        Assert.Equal(pc.Count - 19, pc.Values.Count(projectile => projectile.StoredTail == 4));
+
+        // BBProjectile: 68 bytes on the PC master, 84 on the Xbox 360 one. MineFragProjectile: 84 on both.
+        Assert.Equal(0, pc[0x0003BF09].StoredTail);
+        Assert.Equal(4, console[0x0003BF09].StoredTail);
+        Assert.Equal(4, pc[0x000043FA].StoredTail);
     }
 
     [Fact]
@@ -129,9 +162,16 @@ public sealed class ConsoleListOrderRetailTests
     }
 
     private static (uint Countdown, uint Disable, uint WeaponSource) Links(
-        (uint Countdown, uint Disable, uint WeaponSource, float RotationX) projectile)
+        (uint Countdown, uint Disable, uint WeaponSource, int StoredTail) projectile)
     {
         return (projectile.Countdown, projectile.Disable, projectile.WeaponSource);
+    }
+
+    /// <summary>How many of Rotation X/Y/Z and Bouncy Mult the record holds: 0 (a 68-byte DATA) or 4 (84).</summary>
+    private static int StoredTailFields(ProjectileRecord projectile)
+    {
+        return (projectile.RotationX.HasValue ? 1 : 0) + (projectile.RotationY.HasValue ? 1 : 0) +
+               (projectile.RotationZ.HasValue ? 1 : 0) + (projectile.BounceMultiplier.HasValue ? 1 : 0);
     }
 
     /// <summary>
@@ -230,7 +270,7 @@ public sealed class ConsoleListOrderRetailTests
                     Countdown: projectile.CountdownSound,
                     Disable: projectile.DeactivateSound,
                     WeaponSource: projectile.DefaultWeaponSource,
-                    projectile.RotationX)));
+                    StoredTail: StoredTailFields(projectile))));
     }
 
     /// <summary>
@@ -245,5 +285,5 @@ public sealed class ConsoleListOrderRetailTests
     private sealed record Snapshot(
         Dictionary<uint, (uint Item, int Count)[]> Inventories,
         Dictionary<uint, (uint Faction, sbyte Rank)[]> Factions,
-        Dictionary<uint, (uint Countdown, uint Disable, uint WeaponSource, float RotationX)> Projectiles);
+        Dictionary<uint, (uint Countdown, uint Disable, uint WeaponSource, int StoredTail)> Projectiles);
 }

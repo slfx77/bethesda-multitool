@@ -149,7 +149,8 @@ internal sealed class CombatEffectHandler(RecordParserContext context) : RecordH
         float gravity = 0, speed = 0, range = 0;
         float tracerChance = 0, explosionProximity = 0, explosionTimer = 0;
         float muzzleFlashDuration = 0, fadeDuration = 0, impactForce = 0;
-        float rotationX = 0, rotationY = 0, rotationZ = 0, bounceMultiplier = 0;
+        // Null unless the stored DATA holds them: the 68-byte layout ends at Default Weapon Source.
+        float? rotationX = null, rotationY = null, rotationZ = null, bounceMultiplier = null;
         uint light = 0, muzzleFlashLight = 0, explosion = 0, sound = 0;
         uint countdownSound = 0, deactivateSound = 0, defaultWeaponSource = 0;
         uint soundLevel = 0;
@@ -201,10 +202,10 @@ internal sealed class CombatEffectHandler(RecordParserContext context) : RecordH
                         countdownSound = v.UInt32("SoundCountdown");
                         deactivateSound = v.UInt32("SoundDisable");
                         defaultWeaponSource = v.UInt32("DefaultWeaponSource");
-                        rotationX = v.Float("RotationX");
-                        rotationY = v.Float("RotationY");
-                        rotationZ = v.Float("RotationZ");
-                        bounceMultiplier = v.Float("BouncyMult");
+                            rotationX = v.OptionalFloat("RotationX");
+                            rotationY = v.OptionalFloat("RotationY");
+                            rotationZ = v.OptionalFloat("RotationZ");
+                            bounceMultiplier = v.OptionalFloat("BouncyMult");
                     }
 
                     break;

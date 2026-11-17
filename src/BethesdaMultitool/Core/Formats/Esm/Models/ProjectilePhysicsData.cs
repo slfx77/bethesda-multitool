@@ -58,17 +58,20 @@ public record ProjectilePhysicsData : IReflectedEsmModel
     /// <summary>Default weapon source FormID (TESObjectWEAP*).</summary>
     public uint? DefaultWeaponSourceFormId { get; init; }
 
-    /// <summary>Initial X rotation (radians).</summary>
-    public float RotationX { get; init; }
+    /// <summary>
+    ///     Initial X rotation (radians); null when a plugin's stored PROJ DATA is the 68-byte block, which does not
+    ///     hold the rotations or the bounce multiplier. The runtime struct read from a dump always holds them.
+    /// </summary>
+    public float? RotationX { get; init; }
 
-    /// <summary>Initial Y rotation (radians).</summary>
-    public float RotationY { get; init; }
+    /// <summary>Initial Y rotation (radians); null when the stored PROJ DATA does not hold it.</summary>
+    public float? RotationY { get; init; }
 
-    /// <summary>Initial Z rotation (radians).</summary>
-    public float RotationZ { get; init; }
+    /// <summary>Initial Z rotation (radians); null when the stored PROJ DATA does not hold it.</summary>
+    public float? RotationZ { get; init; }
 
-    /// <summary>Bounce multiplier for bouncy projectiles.</summary>
-    public float BounceMultiplier { get; init; }
+    /// <summary>Bounce multiplier for bouncy projectiles; null when the stored PROJ DATA does not hold it.</summary>
+    public float? BounceMultiplier { get; init; }
 
     /// <summary>World model path (NIF) from TESModel.cModel.</summary>
     public string? ModelPath { get; init; }

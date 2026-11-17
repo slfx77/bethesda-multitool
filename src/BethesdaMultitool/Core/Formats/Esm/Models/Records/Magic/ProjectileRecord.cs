@@ -66,17 +66,21 @@ public record ProjectileRecord : IReflectedEsmModel
     /// <summary>Default weapon source FormID from DATA.</summary>
     public uint DefaultWeaponSource { get; init; }
 
-    /// <summary>Initial X rotation (radians) from DATA.</summary>
-    public float RotationX { get; init; }
+    /// <summary>
+    ///     Initial X rotation (radians) from DATA; null when the stored DATA does not hold it. The 68-byte DATA
+    ///     (every Fallout 3 projectile, some New Vegas PC records) ends at Default Weapon Source and holds none of
+    ///     the three rotations or the bounce multiplier; only the 84-byte DATA does. Absent is not 0.0.
+    /// </summary>
+    public float? RotationX { get; init; }
 
-    /// <summary>Initial Y rotation (radians) from DATA.</summary>
-    public float RotationY { get; init; }
+    /// <summary>Initial Y rotation (radians) from DATA; null when the stored DATA does not hold it.</summary>
+    public float? RotationY { get; init; }
 
-    /// <summary>Initial Z rotation (radians) from DATA.</summary>
-    public float RotationZ { get; init; }
+    /// <summary>Initial Z rotation (radians) from DATA; null when the stored DATA does not hold it.</summary>
+    public float? RotationZ { get; init; }
 
-    /// <summary>Bounce multiplier from DATA.</summary>
-    public float BounceMultiplier { get; init; }
+    /// <summary>Bounce multiplier (Bouncy Mult) from DATA; null when the stored DATA does not hold it.</summary>
+    public float? BounceMultiplier { get; init; }
 
     /// <summary>Sound attenuation level from VNAM subrecord.</summary>
     public uint SoundLevel { get; init; }
