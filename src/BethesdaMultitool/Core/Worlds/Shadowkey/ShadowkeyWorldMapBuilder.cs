@@ -34,7 +34,9 @@ internal sealed record ShadowkeyWorldMapResult(MapDocument Document, ShadowkeyWo
 ///     </para>
 ///     <para>
 ///         <b>Layers.</b> The rasters, then the trigger rectangles (filled translucent, their markers hit last), the paths,
-///         the placements (the player start among them), and the arrivals the scripts store, which draw last.
+///         the placements (the player start among them), the effects the level script's Init creates (a layer only in a
+///         zone that has some: one marker per call with a place, disabled where the game would not draw it), and the
+///         arrivals the scripts store, which draw last.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid's rectangle, every marker position (the three delfhide placements parked outside the grid
@@ -78,6 +80,12 @@ internal static class ShadowkeyWorldMapBuilder
 
     /// <summary>The arrival layer (<c>SetCameraStart</c>, 2026-10-28).</summary>
     public const string ArrivalsLayerId = "shadowkey.arrivals";
+
+    /// <summary>The effect layer (Level.CreateEffect in the level script's Init), present only in a zone that has some.</summary>
+    public const string EffectsLayerId = "shadowkey.effects";
+
+    /// <summary>The effect layer's label: the one label of the layer, the legend category and the 3D layer set.</summary>
+    public const string EffectsLabel = ShadowkeyLevelEffects.Label;
 
     /// <summary>The inspection granularity: one target per marker.</summary>
     public const string MarkerGranularity = "shadowkey.marker";
@@ -130,6 +138,16 @@ internal static class ShadowkeyWorldMapBuilder
         SmallFootprintArea = 0,
         LabelMinimumScale = 0.04,
         HitPriority = 0
+    };
+
+    /// <summary>Effects: as the placements, 6-DIP dots labeled above 0.25 DIP per mesh unit, first to be hit.</summary>
+    public static MapMarkerStyle EffectStyle { get; } = new()
+    {
+        Diameter = 6,
+        HitRadius = 10,
+        MinimumHitRadius = 8,
+        LabelMinimumScale = 0.25,
+        HitPriority = 2
     };
 
     /// <summary>Builds the map of a zone.</summary>
@@ -191,6 +209,15 @@ internal static class ShadowkeyWorldMapBuilder
             Markers = markers.Placements,
             MarkerStyle = PlacementStyle
         });
+        if (markers.Effects.Count > 0)
+        {
+            layers.Add(new MapLayer(EffectsLayerId, EffectsLabel, [], [])
+            {
+                Markers = markers.Effects,
+                MarkerStyle = EffectStyle
+            });
+        }
+
         layers.Add(new MapLayer(ArrivalsLayerId, "Arrivals (SetCameraStart)", [], [])
         {
             Markers = markers.Arrivals,

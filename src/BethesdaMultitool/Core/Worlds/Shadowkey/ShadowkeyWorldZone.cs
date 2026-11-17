@@ -99,8 +99,15 @@ internal sealed class ShadowkeyWorldZone
     /// <summary>The model slots the zone's model list loads, or null without a list.</summary>
     public int? Meshes { get; private init; }
 
-    /// <summary>The <c>global.spr</c> slots the zone's sprite list names, or null without a list.</summary>
-    public int? Sprites { get; private init; }
+    /// <summary>The number of <c>global.spr</c> slots the zone's sprite list names, or null without a list.</summary>
+    public int? Sprites => SpriteSlots?.Count;
+
+    /// <summary>
+    ///     The <c>global.spr</c> slots the zone's sprite list names, in file order, or null without a list: a load list (the
+    ///     game loads each listed slot that is not loaded yet; nothing indexes the list), which decides whether an effect's
+    ///     creation slot is resident.
+    /// </summary>
+    public IReadOnlyList<int>? SpriteSlots { get; private init; }
 
     /// <summary>The files present that do not read, as <c>name: message</c>.</summary>
     public IReadOnlyList<string> Unreadable { get; private init; } = [];
@@ -159,8 +166,8 @@ internal sealed class ShadowkeyWorldZone
         var models = TryParse(install, stem + ShadowkeyWorldInstall.ModelListSuffix, unreadable,
             static (bytes, name) => ShadowkeyTextTables.ParseModels(bytes, name));
         var sprites = install.Read(stem + ShadowkeyWorldInstall.SpriteListSuffix) is { } list
-            ? ShadowkeyRecordSource.ParseSpriteList(list).Count
-            : (int?)null;
+            ? ShadowkeyRecordSource.ParseSpriteList(list).AsReadOnly()
+            : null;
         cancellationToken.ThrowIfCancellationRequested();
 
         var placements = entity?.Entities ?? [];
@@ -180,7 +187,7 @@ internal sealed class ShadowkeyWorldZone
             SurfaceRows = surfaces,
             Meshes = models?.ResidentCount,
             Models = models,
-            Sprites = sprites,
+            SpriteSlots = sprites,
             Unreadable = unreadable,
             OpenFrame = FindOpenFrame(map),
             SceneReason = FindSceneReason(install, stem, unreadable, entities is not null, resident)

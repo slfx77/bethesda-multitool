@@ -14,13 +14,17 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     One marker per <c>.ent</c> row, categorized by its <c>entities.txt</c> kind (an id-1 row as the player start).
 /// </param>
 /// <param name="Arrivals">One marker per arrival into the zone (<c>SetCameraStart</c>), at its feet, facing its yaw.</param>
+/// <param name="Effects">
+///     One marker per Level.CreateEffect call of the level script's Init that has a place, drawn or not, at its x and y.
+/// </param>
 internal sealed record ShadowkeyWorldMarkerSet(
     IReadOnlyList<MapMarker> Triggers,
     IReadOnlyList<MapShape> TriggerAreas,
     IReadOnlyList<MapMarker> PathPoints,
     IReadOnlyList<MapShape> PathLines,
     IReadOnlyList<MapMarker> Placements,
-    IReadOnlyList<MapMarker> Arrivals);
+    IReadOnlyList<MapMarker> Arrivals,
+    IReadOnlyList<MapMarker> Effects);
 
 /// <summary>
 ///     Turns a Shadowkey zone's small files into structured map markers (<see cref="ShadowkeyWorldLegend" />) in the zone's
@@ -67,6 +71,13 @@ internal sealed record ShadowkeyWorldMarkerSet(
 ///     <para>
 ///         <b>Paths.</b> Every <c>.pth</c> point at its raw 24.8 position; the points of a path are joined in file order.
 ///         Retail: three UmbraKeth paths in the crypts (23, 31 and 32 points) and four "New Path" rows with no point.
+///     </para>
+///     <para>
+///         <b>Effects</b> (<see cref="ShadowkeyWorldZoneState.Billboards" />). One marker per Level.CreateEffect call of
+///         the zone's level script's Init that has a place (its x and y are decimal integers), drawn or not, at (x, -y):
+///         the call's x and y are zone units in the <c>.ent</c> frame, rows not flipped (only <c>.zon</c> rows are). A
+///         call the game would not draw is <see cref="MapMarkerStates.Disabled" />; the label is
+///         <see cref="EffectLabel" />'s. No heading: a billboard faces the camera.
 ///     </para>
 ///     <para>
 ///         <b>Not placed:</b> the <c>.stn</c> lock rows (they join placements by instance name and are shown in a placement's
@@ -183,7 +194,43 @@ internal static class ShadowkeyWorldMarkers
                 heading: arrival.MapHeading));
         }
 
-        return new ShadowkeyWorldMarkerSet(triggers, areas, points, lines, placements, arrivals);
+        cancellationToken.ThrowIfCancellationRequested();
+        var effects = new List<MapMarker>(state.Billboards.Count);
+        foreach (var billboard in state.Billboards)
+        {
+            var call = billboard.Call;
+            if (!call.HasPlace)
+            {
+                continue;
+            }
+
+            effects.Add(new MapMarker(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.EffectFamily, call.Ordinal),
+                ShadowkeyWorldFrame.FromRaw(call.X, call.Y), EffectLabel(call), ShadowkeyWorldLegend.Effect,
+                flags: billboard.IsDrawn ? MapMarkerStates.None : MapMarkerStates.Disabled));
+        }
+
+        return new ShadowkeyWorldMarkerSet(triggers, areas, points, lines, placements, arrivals, effects);
+    }
+
+    /// <summary>
+    ///     An effect's label: "Effect N (sprites F to L)", N its ordinal plus 1; "Effect N (sprite F)" for one frame (Last
+    ///     equal to or below First); "Effect N (line L)" when its first or last argument is not read as a decimal integer.
+    /// </summary>
+    /// <param name="call">The Level.CreateEffect call.</param>
+    /// <returns>The label.</returns>
+    public static string EffectLabel(ShadowkeyEffectCall call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        var culture = CultureInfo.InvariantCulture;
+        var number = call.Ordinal + 1;
+        if (!call.HasFrames)
+        {
+            return string.Create(culture, $"Effect {number} (line {call.Line})");
+        }
+
+        return call.Last > call.First
+            ? string.Create(culture, $"Effect {number} (sprites {call.First} to {call.Last})")
+            : string.Create(culture, $"Effect {number} (sprite {call.First})");
     }
 
     /// <summary>

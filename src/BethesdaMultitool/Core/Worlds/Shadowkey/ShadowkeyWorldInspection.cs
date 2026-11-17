@@ -26,16 +26,21 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         script loads, its in-game name, skin, scale, model, frame, whether Init hides it, the Init calls read but not
 ///         applied, or for an id-1 row the player start), a trigger the cells the game tests and the loads its label reaches,
 ///         and an arrival its source, guards, feet, eye and yaw (docs/formats/shadowkey-6r51-script-state-20261028.md).
+///         An effect marker (a Level.CreateEffect call of the level script's Init with a place) shows the call and its
+///         line, the place, the cell and the height above the floor, the sprite, the size by the game's rule, the facing,
+///         the blend, the light, the frames, the lifetime and whether it is drawn (docs/formats/reference/shadowkey.md,
+///         BILLBOARDS).
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A Shadowkey scene places the zone's geometry (<see cref="ShadowkeyWorldLegend.GeometryElement" />),
 ///         described by its grid file, how its tiles are drawn (textured as 6r51.app draws them; the light per triangle, or,
 ///         while the source draws palette light programs, the vertex light of <see cref="PaletteLitLight" />), its
-///         light and faces, its placements, the placement mirror, the walk, the screen background its document declares (the
+///         light and faces, its placements, the effects its level script's Init creates (<see cref="EffectsText" />), the
+///         placement mirror, the walk, the screen background its document declares (the
 ///         black frame clear, <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; and one
 ///         instance per created placement, carrying the placement's marker identity, described as its marker is (category
-///         "Placement"). Any other identity (a trigger, path or arrival marker carried over from 2D) has no scene element and
-///         no description.
+///         "Placement"). Any other identity (a trigger, path, arrival or effect marker carried over from 2D) has no scene
+///         element and no description.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldInspection
@@ -93,6 +98,24 @@ internal static class ShadowkeyWorldInspection
     public const string Walk =
         "on the shown geometry (no walk rule of 6r51.app has been read); the eye 650 above the feet, the game's " +
         "standing eye (world+0x1A, posture 1, 0x1001F6F0); speeds, jump and gravity are the shared defaults";
+
+    /// <summary>The category an effect's 3D scene element is described under.</summary>
+    public const string EffectCategory = "Effect";
+
+    /// <summary>How an effect faces the camera in the game.</summary>
+    public const string EffectFacing =
+        "flat to the screen at the depth of its position, upright on the screen, never mirrored (6r51.app's billboard " +
+        "draw offsets the corners in view space and reads no angle of the entity)";
+
+    /// <summary>The billboards the game creates only in play, which no zone holds at load (the geometry's Effects row).</summary>
+    public const string RuntimeBillboards =
+        "billboards 6r51.app creates only while the game runs are not part of a zone at load and are not shown: " +
+        "projectiles, impact explosions, burning, hit sprays, and the pictures AttachEffect and SetSpriteAttach hang on " +
+        "a creature (the other five creating methods, CreateSprite, CreateProjectile, AttachEffect, SetSpriteAttach and " +
+        "DoFireExplosionEffect, occur in none of the retail install's 1,535 scripts)";
+
+    /// <summary>The most effects the geometry's Effects row names one by one among those not drawn.</summary>
+    private const int MaximumNamedEffects = 8;
 
     /// <summary>
     ///     The map presentation of an entry: its document, the materialized marker bridge the host would build itself, and
@@ -171,6 +194,9 @@ internal static class ShadowkeyWorldInspection
                 case ShadowkeyWorldLegend.ArrivalFamily when ordinal < state.Arrivals.Count:
                     AddArrival(properties, state.Arrivals[(int)ordinal]);
                     break;
+                case ShadowkeyWorldLegend.EffectFamily when ordinal < state.Billboards.Count:
+                    AddEffect(properties, zone, state, state.Billboards[(int)ordinal], drawnIn3D: false);
+                    break;
                 case ShadowkeyWorldLegend.PathFamily:
                     AddPathPoint(properties, zone, ordinal);
                     break;
@@ -219,7 +245,7 @@ internal static class ShadowkeyWorldInspection
         var culture = CultureInfo.InvariantCulture;
         var starts = zone.Placements.Count(static entity => entity.EntityId == 1);
         var (tiles, light) = paletteLights ? LightText(ShadowkeyPaletteLightEnvironment.Program) : (TileTexturing, Light);
-        var properties = new List<KeyValuePair<string, string>>(11)
+        var properties = new List<KeyValuePair<string, string>>(12)
         {
             Property("Category", GeometryCategory),
             Property("Zone file", zone.GridFileName ?? zone.Stem),
@@ -230,6 +256,7 @@ internal static class ShadowkeyWorldInspection
                 $"{state.CreatedResolved} placements are separate instances (click one to inspect it); {starts} " +
                 $"entity-id-1 rows are the player start, not entities; {zone.Placements.Count - state.CreatedResolved - starts} " +
                 $"other rows are not drawn (unresolved or uncreated) and stay native rows")),
+            Property("Effects", EffectsText(state, drawnIn3D: false)),
             Property("Placement mirror", PlacementMirror),
             Property("Walk", Walk),
             Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
@@ -414,6 +441,230 @@ internal static class ShadowkeyWorldInspection
         return string.Create(CultureInfo.InvariantCulture,
             $"{settle} (the move clamp's target 0x10001690, the floor 0x1001BD50 + 128, applied only while the mob moves; " +
             $"stored at it: {stored}{deck})");
+    }
+
+    /// <summary>
+    ///     The geometry element's Effects row: how many effects the level script's Init creates, how many the game draws
+    ///     (each a marker on the 2D map), why the others are not drawn (at most eight named), what the game creates only in
+    ///     play, and the reader's notes; or why there is none.
+    /// </summary>
+    /// <param name="state">The zone's script state.</param>
+    /// <param name="drawnIn3D">Whether the 3D view draws the effects.</param>
+    /// <returns>The text.</returns>
+    public static string EffectsText(ShadowkeyWorldZoneState state, bool drawnIn3D)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var culture = CultureInfo.InvariantCulture;
+        var effects = state.Effects;
+        var script = effects.Script ?? "the level script";
+        string text;
+        if (effects.Unread is { } unread)
+        {
+            text = "none read: " + unread + "; " + RuntimeBillboards;
+        }
+        else if (effects.NoInit)
+        {
+            text = "none: " + script + " has no Init member, so it runs nothing when the zone opens (the game creates " +
+                   "billboards at load only in Init); " + RuntimeBillboards;
+        }
+        else if (effects.Calls.Count == 0)
+        {
+            text = "none: " + script + " Init calls no Level.CreateEffect (the game creates billboards at load only " +
+                   "there); " + RuntimeBillboards;
+        }
+        else
+        {
+            var drawn = state.Billboards.Count(static billboard => billboard.IsDrawn);
+            text = string.Create(culture,
+                $"{effects.Calls.Count} created at load by {script} Init (Level.CreateEffect): {drawn} shown as markers " +
+                $"on the 2D map");
+            if (!drawnIn3D)
+            {
+                text += "; the 3D view does not draw effects yet";
+            }
+
+            var refused = state.Billboards.Where(static billboard => !billboard.IsDrawn).ToList();
+            if (refused.Count > 0)
+            {
+                text += refused.Count == 1
+                    ? "; 1 is not drawn by the game or not read: "
+                    : string.Create(culture, $"; {refused.Count} are not drawn by the game or not read: ");
+                text += string.Join("; ", refused.Take(MaximumNamedEffects).Select(static billboard =>
+                    string.Create(CultureInfo.InvariantCulture, $"line {billboard.Call.Line}: {billboard.Reason}")));
+                if (refused.Count > MaximumNamedEffects)
+                {
+                    text += string.Create(culture, $"; and {refused.Count - MaximumNamedEffects} more");
+                }
+            }
+
+            text += "; " + RuntimeBillboards;
+        }
+
+        if (effects.Notes.Count > 0)
+        {
+            text += "; Notes: " + string.Join("; ", effects.Notes);
+        }
+
+        return text;
+    }
+
+    /// <summary>
+    ///     The properties an effect gives (see the type remarks): the call and its line, the place, the cell and the height
+    ///     above the floor, the sprite, the size by the game's rule, the facing, the blend, the light, the frames, the
+    ///     lifetime, whether it is drawn and its source.
+    /// </summary>
+    private static void AddEffect(List<KeyValuePair<string, string>> properties, ShadowkeyWorldZone zone,
+        ShadowkeyWorldZoneState state, ShadowkeyBillboardPlacement billboard, bool drawnIn3D)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var call = billboard.Call;
+        var script = state.Effects.Script ?? zone.Stem + ".s";
+        properties.Add(Property("Created by", string.Create(culture, $"{script} Init, line {call.Line}: {call.Text}")));
+        var unknown = call.HasAllValues
+            ? string.Empty
+            : "; a value that is missing or not read as a decimal integer is shown as 0";
+        properties.Add(Property("Position (x, y, height)", string.Create(culture,
+            $"{call.X}, {call.Y}, {call.Z} (zone units, 256 a tile: the picture's bottom center; a billboard has no " +
+            $"64-unit drop{unknown})")));
+        const double tile = ShadowkeyWorldFrame.UnitsPerTile;
+        properties.Add(Property("Tile position (x, y, height)",
+            Number(call.X / tile) + ", " + Number(call.Y / tile) + ", " + Number(call.Z / tile) +
+            (call.HasAllValues
+                ? string.Empty
+                : " (a value that is missing or not read as a decimal integer is shown as 0)")));
+        properties.Add(Property("Grid cell (column, row)", Cell(zone, (float)(call.X / tile), (float)(call.Y / tile))));
+        if (call.HasAllValues && FloorAt(zone, call.X, call.Y) is { } floor)
+        {
+            properties.Add(Property("Height above the floor", string.Create(culture,
+                $"{call.Z - floor} (the floor here is {floor}: 6r51.app's floor at a point, 0x1001BD50, as " +
+                $"ShadowkeyFloorQuery reads it: the prototype's reference floor, or under cell flag 0x04 the integer " +
+                $"bilinear over its floor corners)")));
+        }
+
+        properties.Add(Property("Sprite", billboard.IsSpriteKnown
+            ? string.Create(culture,
+                $"global.spr slot {billboard.CreationSlot} (the call's first frame; which slot the effect holds right " +
+                $"after creation is not read), {billboard.SpriteWidth} x {billboard.SpriteHeight} pixels; frames " +
+                $"{call.First} to {call.Last} ({billboard.FrameCount})")
+            : billboard.Reason ?? string.Empty));
+        if (billboard.IsSpriteKnown)
+        {
+            properties.Add(Property("Size", string.Create(culture,
+                $"{billboard.Width} x {billboard.Height} zone units ({Number(billboard.Width / tile)} x " +
+                $"{Number(billboard.Height / tile)} tiles): half width (s16({call.FactorX} x {billboard.SpriteWidth}) x " +
+                $"{billboard.SpriteWidth}) >> 8 = {billboard.HalfWidth}, height 2 x ((s16({call.FactorY} x " +
+                $"{billboard.SpriteHeight}) x {billboard.SpriteHeight}) >> 8) = {billboard.Height}; top at {billboard.Top}")));
+        }
+
+        properties.Add(Property("Facing", EffectFacing));
+        if (call.HasAllValues)
+        {
+            properties.Add(Property("Blend", BlendText(billboard)));
+        }
+
+        properties.Add(Property("Light", "none: the sprite's own colors, unlit and unfogged"));
+        if (call.HasAllValues)
+        {
+            properties.Add(Property("Animation", AnimationText(billboard)));
+            properties.Add(Property("Lifetime", billboard.Immortal
+                ? "none: life 0 makes the effect immortal"
+                : string.Create(culture,
+                    $"{call.Life} x 15 = {billboard.LifetimeDt} dt units after the zone's first tick, then removed; the " +
+                    $"removal is not shown: the view is the zone before its first tick")));
+        }
+
+        properties.Add(Property("Drawn", DrawnText(billboard, drawnIn3D)));
+        if (call.ExtraArguments > 0)
+        {
+            properties.Add(Property("Extra arguments", call.ExtraArguments == 1
+                ? "1 argument after the tenth is not taken"
+                : string.Create(culture, $"{call.ExtraArguments} arguments after the tenth are not taken")));
+        }
+
+        properties.Add(Property("Source", string.Create(culture,
+            $"{script} line {call.Line} (effect {call.Ordinal + 1} of {state.Billboards.Count})")));
+    }
+
+    /// <summary>The Blend row: the game's mix of the effect's mode and level, or why it draws nothing.</summary>
+    private static string BlendText(ShadowkeyBillboardPlacement billboard)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var level = billboard.Level;
+        var mode = billboard.Call.Mode;
+        return billboard.Blend switch
+        {
+            ShadowkeyBillboardBlend.Half => string.Create(culture,
+                $"50% in the game (mode 1, level {level}: ({level} + 31) >> 6 = 2: half the sprite's color code plus " +
+                $"half the code behind it)"),
+            ShadowkeyBillboardBlend.Quarter => string.Create(culture,
+                $"25% in the game (mode 1, level {level}: step 1: a quarter of the sprite's color code plus three " +
+                $"quarters of the code behind it)"),
+            ShadowkeyBillboardBlend.ThreeQuarters => string.Create(culture,
+                $"75% in the game (mode 1, level {level}: step 3)"),
+            ShadowkeyBillboardBlend.Opaque when mode == ShadowkeyBillboardRules.OpaqueMode => "opaque (mode 0)",
+            ShadowkeyBillboardBlend.Opaque => string.Create(culture,
+                $"opaque (mode 1, level {level}: step {ShadowkeyBillboardRules.BlendStep(level)})"),
+            _ => mode == ShadowkeyBillboardRules.BlendMode
+                ? ShadowkeyBillboardPlacement.LevelReason(level)
+                : ShadowkeyBillboardPlacement.ModeReason(mode)
+        };
+    }
+
+    /// <summary>The Animation row: the frames and the frame step in dt units; the first frame is shown.</summary>
+    private static string AnimationText(ShadowkeyBillboardPlacement billboard)
+    {
+        if (billboard.FrameCount <= 1)
+        {
+            return "one frame";
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var rate = billboard.Call.Rate;
+        return ShadowkeyBillboardRules.FrameDtUnits(rate) is { } dt
+            ? string.Create(culture,
+                $"{billboard.FrameCount} frames, looping, one frame every {Number(dt)} dt units (a tick adds (dt x 15 x " +
+                $"{rate}) >> 8 to the 8.8 frame); the time unit of dt is not read, so the first frame is shown")
+            : string.Create(culture,
+                $"{billboard.FrameCount} frames; at rate {rate} a tick adds (dt x 15 x {rate}) >> 8, which is not " +
+                $"positive, to the 8.8 frame; what the game does then is not read, so the first frame is shown");
+    }
+
+    /// <summary>The Drawn row: yes, on the 2D map only, or no with the reason.</summary>
+    private static string DrawnText(ShadowkeyBillboardPlacement billboard, bool drawnIn3D)
+    {
+        if (!billboard.IsDrawn)
+        {
+            return "no: " + billboard.Reason;
+        }
+
+        return drawnIn3D ? "yes" : "on the 2D map only: the 3D view does not draw effects yet";
+    }
+
+    /// <summary>
+    ///     The floor height <c>6r51.app</c> reads at a point (<see cref="ShadowkeyFloorQuery.Floor" />), or null off the grid
+    ///     or on a cell whose prototype the zone lacks.
+    /// </summary>
+    private static int? FloorAt(ShadowkeyWorldZone zone, int x, int y)
+    {
+        if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
+        {
+            return null;
+        }
+
+        var column = x >> 8;
+        var row = y >> 8;
+        if (column < 0 || row < 0 || column >= map.Width || row >= map.Height)
+        {
+            return null;
+        }
+
+        var cell = map.Cell(column, row);
+        if (cell.PrototypeIndex >= prototypes.Count)
+        {
+            return null;
+        }
+
+        return ShadowkeyFloorQuery.Floor(cell, prototypes.Records[cell.PrototypeIndex], x, y);
     }
 
     /// <summary>The properties a <c>.zon</c> row gives.</summary>
