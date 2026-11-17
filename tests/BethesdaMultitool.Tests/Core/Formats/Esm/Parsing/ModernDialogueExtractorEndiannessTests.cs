@@ -157,6 +157,32 @@ public sealed class ModernDialogueExtractorEndiannessTests
         Assert.True(info.IsRandomEnd);
     }
 
+    /// <summary>
+    ///     QUEST-DIALOGUE-UI P3-1: Skyrim's DNAM (Shared INFO) is read into SharedInfoFormId in the record's byte
+    ///     order; an INFO without it, or with 0, has none (Skyrim.esm DialogueGenericKnockOverObject 0x000142AE:
+    ///     0x0006AE3B stores DNAM 0x0006AE39 and no NAM1, measured by the design's helper). Near miss: DNAM ignored
+    ///     (the row would read "Response not present in file").
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkyrimBuildInfo_ReadsTheSharedInfo(bool bigEndian)
+    {
+        var context = CreateContext(BethesdaGame.Skyrim);
+
+        var shared = SkyrimDialogueExtractor.Instance.BuildInfo(0x6AE3B, null, null, 0,
+            [new RawSubrecord("DNAM", EncodeUInt32(0x6AE39, bigEndian))], bigEndian, context);
+        var zero = SkyrimDialogueExtractor.Instance.BuildInfo(0x6AE3C, null, null, 0,
+            [new RawSubrecord("DNAM", EncodeUInt32(0, bigEndian))], bigEndian, context);
+        var none = SkyrimDialogueExtractor.Instance.BuildInfo(0x142BA, null, null, 0,
+            [new RawSubrecord("NAM1", Encoding.ASCII.GetBytes("Line\0"))], bigEndian, context);
+
+        Assert.Equal(0x6AE39u, shared.SharedInfoFormId);
+        Assert.Empty(shared.Responses);
+        Assert.Null(zero.SharedInfoFormId);
+        Assert.Null(none.SharedInfoFormId);
+    }
+
     [Theory]
     [InlineData(BethesdaGame.Fallout4, false)]
     [InlineData(BethesdaGame.Fallout4, true)]

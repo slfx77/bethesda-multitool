@@ -31,12 +31,18 @@ internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQue
 /// <summary>A navigation history entry capturing a world map view state.</summary>
 internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) : UnifiedNavLocation;
 
-/// <summary>A navigation history entry for the dialogue viewer: the topic, scroll position, and active filters.</summary>
+/// <summary>
+///     A navigation history entry for the dialogue viewer: the step (its topic, the player's line, where it came from,
+///     the selected response, the filters and how it was entered), the response list's first visible row (the scroll
+///     anchor, QUEST-DIALOGUE-UI P3-1, M7), and the topic node shown with the dialogue tree it belongs to: a restore
+///     uses that node while the tree is the loaded one (a dump's synthetic id-0 topics share one id), else it
+///     resolves the step's ids again.
+/// </summary>
 internal sealed record DialogueNavLocation(
-    uint TopicFormId,
-    double ScrollPosition,
-    uint? QuestFilter,
-    uint? SpeakerFilter) : UnifiedNavLocation;
+    Core.EsmView.Dialogue.DialogueStep Step,
+    int FirstVisibleRow,
+    Core.Formats.Esm.Models.Dialogue.TopicDialogueNode? Node = null,
+    Core.Formats.Esm.Models.Dialogue.DialogueTreeResult? Tree = null) : UnifiedNavLocation;
 
 /// <summary>
 ///     A FormID-indexed record node plus its parent chain, captured while the index build walks the
@@ -180,10 +186,10 @@ public sealed partial class SingleFileTab
 
         if (ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab))
         {
-            return _currentDialogueTopic != null
-                ? new DialogueNavLocation(_currentDialogueTopic.TopicFormId,
-                    DialogueConversationScroller.VerticalOffset,
-                    _dialogueQuestFilter, _dialogueSpeakerFilter)
+            return _currentDialogueStep != null
+                ? new DialogueNavLocation(_currentDialogueStep,
+                    DialogueConversationList.ItemsPanelRoot is ItemsStackPanel panel ? panel.FirstVisibleIndex : 0,
+                    _currentDialogueTopic, _session.DialogueTree)
                 : null;
         }
 
@@ -308,14 +314,12 @@ public sealed partial class SingleFileTab
                 PublishAsNavigation(() =>
                 {
                     TrySelectSubTab(AnalysisSubTab.Dialogue);
-                    _dialogueQuestFilter = dl.QuestFilter;
-                    _dialogueSpeakerFilter = dl.SpeakerFilter;
-                    if (_session.DialogueFormIdIndex?.TryGetValue(dl.TopicFormId, out var topic) == true)
-                    {
-                        NavigateToDialogueTopic(topic, pushToStack: false);
-                        DialogueConversationScroller.ChangeView(null, dl.ScrollPosition, null,
-                            disableAnimation: true);
-                    }
+                    // The step restores its filters, its player line and its selection; a stale step shows its state.
+                    // The list scrolls after its first layout to the selected row, else the first visible row it
+                    // had, and the restored selected row takes the focus (M7, S2).
+                    NavigateToDialogueStep(dl.Step, pushToStack: false,
+                        ReferenceEquals(dl.Tree, _session.DialogueTree) ? dl.Node : null,
+                        anchorRow: dl.FirstVisibleRow, focusList: dl.Step.SelectedResponseFormId is not null);
                 });
                 break;
         }

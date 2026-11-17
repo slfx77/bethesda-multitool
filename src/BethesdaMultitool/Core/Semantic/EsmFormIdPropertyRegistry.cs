@@ -160,6 +160,7 @@ internal static class EsmFormIdPropertyRegistry
         "Script",
         "ScriptFormId",
         "SedimentCurveFormId",
+        "SharedInfoFormId",
         "Sound",
         "Sound1",
         "Sound2",

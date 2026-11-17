@@ -97,6 +97,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
         uint? speakerFactionFormId = null;
         uint? speakerRaceFormId = null;
         uint? speakerVoiceTypeFormId = null;
+        uint? sharedInfoFormId = null;
 
         // Each response is a TRDT (emotion) followed by NAM1 (lstring/inline text); emit on NAM1 using
         // the last TRDT seen.
@@ -132,6 +133,10 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
                     break;
                 case "TCLT" when sub.Data.Length >= 4:
                     linkToTopics.Add(BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian));
+                    break;
+                // DNAM: the Shared INFO whose lines this response uses (xEdit wbDefinitionsTES5 INFO DNAM).
+                case "DNAM" when sub.Data.Length >= 4:
+                    sharedInfoFormId = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
                 case "ANAM" when sub.Data.Length >= 4:
                     var anam = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
@@ -201,6 +206,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
             SpeakerFactionFormId = speakerFactionFormId,
             SpeakerRaceFormId = speakerRaceFormId,
             SpeakerVoiceTypeFormId = speakerVoiceTypeFormId,
+            SharedInfoFormId = sharedInfoFormId is > 0 ? sharedInfoFormId : null,
             IsBigEndian = isBigEndian
         };
     }

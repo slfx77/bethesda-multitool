@@ -381,7 +381,7 @@
     <value>Parsing dialogue data...</value>
   </data>
   <data name="Status_NoDialogueData" xml:space="preserve">
-    <value>No dialogue data found in this file.</value>
+    <value>No dialogue found in this file. Open a plugin (.esm, .esp) or a memory dump that holds dialogue.</value>
   </data>
   <data name="Status_BuildingDialogueViewer" xml:space="preserve">
     <value>Building dialogue...</value>
@@ -390,7 +390,7 @@
     <value>Run analysis on an ESM or DMP file to view dialogues</value>
   </data>
   <data name="Empty_SelectDialogueTopic" xml:space="preserve">
-    <value>Select a topic from the left panel</value>
+    <value>Pick a topic in the list to read its conversation.</value>
   </data>
 
   <!-- World Map -->
@@ -994,6 +994,104 @@
   <data name="Records_ViewInWorld.Content" xml:space="preserve"><value>View in World</value></data>
   <data name="Records_ViewInWorld.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this record's placement on the World Map</value></data>
   <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line (our match):</value></data>
+  <data name="Dialogue_StaleStep" xml:space="preserve"><value>This step is no longer in the loaded file.</value></data>
+  <data name="Dialogue_ConversationList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Dialogue_Breadcrumb.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Where this topic is</value></data>
+  <data name="Dialogue_ResponseCount_One" xml:space="preserve"><value>1 response</value></data>
+  <data name="Dialogue_Order_MergedNote" xml:space="preserve"><value>Our merge of the load order: topics by name, responses by id, each after the response it names. Morrowind.exe was not read for it.</value></data>
+  <data name="Dialogue_Order_DumpNote" xml:space="preserve"><value>The order the game held in memory when the dump was made.</value></data>
+  <data name="Dialogue_SharedBlockHeader" xml:space="preserve"><value>For every response here</value></data>
+  <data name="Dialogue_Legend_True" xml:space="preserve"><value>holds</value></data>
+  <data name="Dialogue_Legend_False" xml:space="preserve"><value>does not</value></data>
+  <data name="Dialogue_Legend_Unknown" xml:space="preserve"><value>play decides</value></data>
+  <data name="Dialogue_Legend_Note" xml:space="preserve"><value>Our evaluation of each line against a new game, from the plugins as stored.</value></data>
+  <data name="Dialogue_PlayerLine_You" xml:space="preserve"><value>You:</value></data>
+  <data name="Dialogue_PlayerLine_Label" xml:space="preserve"><value>Topic: {0}</value></data>
+  <data name="Dialogue_PlayerLine_LabelNote" xml:space="preserve"><value>The topic's label; whether the player says it is not read.</value></data>
+  <data name="Dialogue_When" xml:space="preserve"><value>When</value></data>
+  <data name="Dialogue_SameWordsAs" xml:space="preserve"><value>Same words as {0}</value></data>
+  <data name="Dialogue_More_SharedInfo" xml:space="preserve"><value>Lines stored in</value></data>
+  <data name="Dialogue_More_Prompt" xml:space="preserve"><value>Prompt</value></data>
+  <data name="Dialogue_Copy_Line" xml:space="preserve"><value>Copy line</value></data>
+  <data name="Dialogue_Copy_Response" xml:space="preserve"><value>Copy response</value></data>
+  <data name="Dialogue_Copy_Numbered" xml:space="preserve"><value>{0}. {1}</value></data>
+  <data name="Dialogue_Speaker_Unnamed" xml:space="preserve"><value>Speaker not named</value></data>
+  <data name="Dialogue_Flag_Goodbye" xml:space="preserve"><value>Goodbye</value></data>
+  <data name="Dialogue_Flag_SayOnce" xml:space="preserve"><value>Say once</value></data>
+  <data name="Dialogue_Flag_Speech" xml:space="preserve"><value>Speech: {0}</value></data>
+  <data name="Dialogue_Emotion" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Dialogue_SpeechChallenge" xml:space="preserve"><value>Speech challenge: {0}</value></data>
+  <data name="Dialogue_Choice_Visited" xml:space="preserve"><value>Visited</value></data>
+  <data name="Dialogue_Choice_NoInfo" xml:space="preserve"><value>No INFO</value></data>
+  <data name="Dialogue_Choice_EndsConversation" xml:space="preserve"><value>(ends conversation)</value></data>
+  <data name="Dialogue_Replies_Header" xml:space="preserve"><value>Replies</value></data>
+  <data name="Dialogue_Replies_PickRow" xml:space="preserve"><value>Your replies: select a response to see its replies.</value></data>
+  <data name="Dialogue_UnlockedTopics" xml:space="preserve"><value>Topics this line unlocks</value></data>
+  <data name="Dialogue_End_Goodbye" xml:space="preserve"><value>Ends the conversation (Goodbye flag)</value></data>
+  <data name="Dialogue_End_Script" xml:space="preserve"><value>Runs a result script; no replies stored</value></data>
+  <data name="Dialogue_End_ParentReplies" xml:space="preserve"><value>Replies of {0} (our reading: the conversation goes back to them)</value></data>
+  <data name="Dialogue_End_ToTopicList" xml:space="preserve"><value>No replies stored; the conversation returns to the topic list (our reading)</value></data>
+  <data name="Dialogue_LoopbackHeader" xml:space="preserve"><value>Topics you can pick next (our reading of the topic list)</value></data>
+  <data name="Dialogue_BackToPicker" xml:space="preserve"><value>Back to the topic list</value></data>
+  <data name="Dialogue_NoResponses" xml:space="preserve"><value>This topic has no responses in the file.</value></data>
+  <data name="Dialogue_NavigationFailed" xml:space="preserve"><value>Could not open {0}: {1}.</value></data>
+  <data name="Dialogue_FollowUp_One" xml:space="preserve"><value>Possible follow-up response</value></data>
+  <data name="Dialogue_FollowUp_Many" xml:space="preserve"><value>Possible follow-up responses</value></data>
+  <data name="Dialogue_FollowUp_ShowingOf" xml:space="preserve"><value>Showing {0} of {1} follow-up responses</value></data>
+  <data name="Dialogue_TextMissing" xml:space="preserve"><value>Response not present in file</value></data>
+  <data name="Dialogue_TextFromSubtitles" xml:space="preserve"><value>From the subtitles CSV</value></data>
+  <data name="Dialogue_TextShared" xml:space="preserve"><value>Its lines are stored in another response (shared info)</value></data>
+  <data name="Dialogue_Tes3_Race" xml:space="preserve"><value>Race: {0}</value></data>
+  <data name="Dialogue_Tes3_Class" xml:space="preserve"><value>Class: {0}</value></data>
+  <data name="Dialogue_Tes3_Faction" xml:space="preserve"><value>Faction: {0}</value></data>
+  <data name="Dialogue_Tes3_FactionRank" xml:space="preserve"><value>Faction: {0}, rank {1}</value></data>
+  <data name="Dialogue_Tes3_Sex" xml:space="preserve"><value>Sex: {0}</value></data>
+  <data name="Dialogue_Tes3_Cell" xml:space="preserve"><value>Cell: {0}</value></data>
+  <data name="Dialogue_Tes3_PlayerFaction" xml:space="preserve"><value>Player faction: {0}</value></data>
+  <data name="Dialogue_Tes3_PlayerFactionRank" xml:space="preserve"><value>Player faction: {0}, rank {1}</value></data>
+  <data name="Dialogue_Tes3_Disposition" xml:space="preserve"><value>Disposition: {0}</value></data>
+  <data name="Dialogue_Tes3_JournalAt" xml:space="preserve"><value>Journal {0} is at {1}</value></data>
+  <data name="Dialogue_Tes3_JournalAtOrLater" xml:space="preserve"><value>Journal {0} is at {1} or later</value></data>
+  <data name="Dialogue_Tes3_JournalPast" xml:space="preserve"><value>Journal {0} is past {1}</value></data>
+  <data name="Dialogue_Tes3_JournalBefore" xml:space="preserve"><value>Journal {0} is before {1}</value></data>
+  <data name="Dialogue_Tes3_JournalAtOrEarlier" xml:space="preserve"><value>Journal {0} is at {1} or earlier</value></data>
+  <data name="Dialogue_Tes3_JournalNotAt" xml:space="preserve"><value>Journal {0} is not at {1}</value></data>
+  <data name="Dialogue_Tes3_JournalEntry" xml:space="preserve"><value>{0}: "{1}"</value></data>
+  <data name="Dialogue_Tes3_JournalIndex" xml:space="preserve"><value>Entry {0}</value></data>
+  <data name="Dialogue_Tes3_QuestNamed" xml:space="preserve"><value>Names the quest</value></data>
+  <data name="Dialogue_Tes3_QuestFinished" xml:space="preserve"><value>Finishes the quest</value></data>
+  <data name="Dialogue_Tes3_QuestRestarted" xml:space="preserve"><value>Restarts the quest</value></data>
+  <data name="Dialogue_XEditLabelNote" xml:space="preserve"><value>xEdit's label for the stored flag; the game's program was not read for it.</value></data>
+  <data name="Dialogue_Tes3_Item" xml:space="preserve"><value>Count of {0} {1}</value></data>
+  <data name="Dialogue_Tes3_DeadCount" xml:space="preserve"><value>Dead count of {0} {1}</value></data>
+  <data name="Dialogue_Tes3_Choice" xml:space="preserve"><value>Choice {0}: "{1}"</value></data>
+  <data name="Dialogue_Tes3_ChoiceNumber" xml:space="preserve"><value>Choice {0}</value></data>
+  <data name="Dialogue_Tes3_ChoiceOr" xml:space="preserve"><value> or "{0}"</value></data>
+  <data name="Dialogue_Tes3_ChoiceNote" xml:space="preserve"><value>Our reading of Choice = {0}: the replies whose result text offers number {0}. Morrowind.exe was not read for it.</value></data>
+  <data name="Dialogue_Tes3_Function" xml:space="preserve"><value>{0} {1}</value></data>
+  <data name="Dialogue_Tes3_Global" xml:space="preserve"><value>{0} (global) {1}</value></data>
+  <data name="Dialogue_Tes3_Local" xml:space="preserve"><value>{0} (local) {1}</value></data>
+  <data name="Dialogue_Tes3_FunctionNote" xml:space="preserve"><value>xEdit's function name; three names are our inference.</value></data>
+  <data name="Dialogue_Tes3_OperatorNote" xml:space="preserve"><value>The comparison is read from the stored data; Morrowind.exe was not read for it.</value></data>
+  <data name="Dialogue_NoResponsesFiltered" xml:space="preserve"><value>No responses under this filter.</value></data>
+  <data name="Dialogue_Tes3_Rank" xml:space="preserve"><value>Rank: {0}</value></data>
+  <data name="Dialogue_Order_FileOrderNote" xml:space="preserve"><value>Each response names the one before it; this is that order.</value></data>
+  <data name="Dialogue_More_Stored" xml:space="preserve"><value>Stored in the record</value></data>
+  <data name="Dialogue_ResponseCount_Many" xml:space="preserve"><value>{0} responses</value></data>
+  <data name="Dialogue_Short_More" xml:space="preserve"><value>{0} and {1} more</value></data>
+  <data name="Dialogue_Short_Or" xml:space="preserve"><value>{0} or {1} others</value></data>
+  <data name="Dialogue_Short_OrOne" xml:space="preserve"><value>{0} or 1 other</value></data>
+  <data name="Dialogue_Short_Every" xml:space="preserve"><value>Every response: {0}</value></data>
+  <data name="Dialogue_Short_Note" xml:space="preserve"><value>Ours: a response names the condition the fewest responses here share; one without such a line has its conditions in script terms only, or none. Select a response and open Details for all of them.</value></data>
+  <data name="Dialogue_When_This" xml:space="preserve"><value>This response</value></data>
+  <data name="Dialogue_Speech_Empty.Text" xml:space="preserve"><value>Play a response to hear it and see its speaker.</value></data>
+  <data name="Dialogue_SpeechSplitter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the speech panel</value></data>
+  <data name="Dialogue_Details" xml:space="preserve"><value>Details</value></data>
+  <data name="Dialogue_Details_Step" xml:space="preserve"><value>This step</value></data>
+  <data name="Dialogue_Details_Reply" xml:space="preserve"><value>Reply: {0}</value></data>
+  <data name="Dialogue_Details_FollowUp" xml:space="preserve"><value>Follow-up by {0}</value></data>
+  <data name="Dialogue_Play" xml:space="preserve"><value>Play this response</value></data>
+  <data name="Dialogue_OrderInfo.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>About this list</value></data>
   <data name="PapyrusScripts_ScriptsSection" xml:space="preserve"><value>Papyrus Scripts</value></data>
   <data name="PapyrusScripts_FragmentsSection" xml:space="preserve"><value>Papyrus Fragments</value></data>
   <data name="PapyrusScripts_AliasSection" xml:space="preserve"><value>Papyrus Alias Scripts</value></data>

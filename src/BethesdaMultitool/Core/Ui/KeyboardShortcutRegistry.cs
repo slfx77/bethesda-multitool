@@ -47,6 +47,13 @@ public static class KeyboardShortcutRegistry
     /// </summary>
     public const string FaithfulWalkGroup = "Maps: Faithful walk (Stormhold, Dawnstar)";
 
+    /// <summary>
+    ///     Group heading for the Records tab's record tree and the Dialogue tab's quest and topic tree, which share
+    ///     their handlers (SingleFileTab.TreeBuilder: a KeyboardAccelerator scoped to each tree, CharacterReceived and
+    ///     ContextRequested). Its own group because the Dialogue group's Ctrl+C is the response list's.
+    /// </summary>
+    public const string BrowserTreesGroup = "Record and dialogue trees";
+
     /// <summary>Every shortcut, in display order.</summary>
     public static IReadOnlyList<KeyboardShortcut> All { get; } =
     [
@@ -113,6 +120,21 @@ public static class KeyboardShortcutRegistry
         new(FaithfulWalkGroup, "Right / D", "Turn a quarter right"),
         new(FaithfulWalkGroup, "Q", "Sidestep one cell left"),
         new(FaithfulWalkGroup, "E", "Sidestep one cell right"),
+
+        // The Dialogue tab's response list (DialogueConversationList's KeyboardAccelerator, scoped to the list).
+        new("Dialogue", "Ctrl+C", "Copy the selected response's line"),
+
+        // The list's own selection (platform ListView behavior, a look confirms): the arrows open a row by selecting
+        // it, Ctrl+Space closes the opened one; the opened row's Details expander toggles with Enter or Space.
+        new("Dialogue", "Up / Down", "Open the previous or next response"),
+        new("Dialogue", "Ctrl+Space", "Close the opened response"),
+        new("Dialogue", "Enter or Space", "Open or close Details (when focused)"),
+
+        // Both browser trees (SingleFileTab.TreeBuilder: BrowserTree_CopyInvoked, BrowserTree_CharacterReceived,
+        // BrowserTree_ContextRequested).
+        new(BrowserTreesGroup, "Ctrl+C", "Copy the selected row's name"),
+        new(BrowserTreesGroup, "Letters", "Go to the next row whose name starts with them"),
+        new(BrowserTreesGroup, "Shift+F10", "Open the row's menu: copy name, editor ID or form ID"),
 
         new("Help", "F1", "Show this keyboard shortcuts dialog")
     ];

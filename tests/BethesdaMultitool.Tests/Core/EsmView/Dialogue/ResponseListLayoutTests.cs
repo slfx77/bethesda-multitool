@@ -62,6 +62,62 @@ public sealed class ResponseListLayoutTests
         Assert.Equal(OneCard, ResponseListLayout.Plan(1, 1, 25, false, English()));
     }
 
+    /// <summary>
+    ///     P3-1: SharedLines without include is the shared quest block only (the CLI's rule); with include it also
+    ///     takes a line every response has outside the block, such as a Morrowind step's Choice line, in the first
+    ///     response's order. One response shares nothing. Near miss: the Choice line left on every row, or a line two
+    ///     of three responses have taken as shared.
+    /// </summary>
+    [Fact]
+    public void Shared_lines_take_the_step_choice_line()
+    {
+        var choice = new ConditionLine([new PhrasePart("Choice 1: \"Yes\"")], null);
+        var journal = new ConditionLine([new PhrasePart("Journal MV_DeadTaxman is at 20")], null);
+        var other = new ConditionLine([new PhrasePart("Dead count of Foryn Gilnith is 0")], null);
+        ResponseWhen[] shown =
+        [
+            new([choice, journal], null, null, null, null, null),
+            new([journal, choice, other], null, null, null, null, null),
+            new([choice, journal], null, null, null, null, null)
+        ];
+
+        var shared = ResponseListLayout.SharedLines(shown, include: true);
+
+        Assert.Equal(2, shared.Count);
+        Assert.Same(choice, shared[0]);
+        Assert.Same(journal, shared[1]);
+        Assert.Empty(ResponseListLayout.SharedLines(shown, include: false));
+        Assert.Empty(ResponseListLayout.SharedLines(shown[..1], include: true));
+        Assert.Same(other, Assert.Single(shown[1].WithoutLines(shared).Lines));
+    }
+
+    /// <summary>
+    ///     P3-MINIMAL D.5: LineKey is equal exactly when SameLine is, so the short form's counts and the shared lines
+    ///     agree: lines that differ only by a link, by Raw or by their state differ; a different tooltip does not; a
+    ///     text that looks like two parts joined is not the two parts. Near miss: a key of the plain text only.
+    /// </summary>
+    [Fact]
+    public void Line_key_agrees_with_same_line()
+    {
+        var plain = new ConditionLine([new PhrasePart("Newheim's Flagon"), new PhrasePart(" is running")],
+            ConditionTruth.False);
+        ConditionLine[] lines =
+        [
+            plain,
+            plain with { Tooltip = "another note" },
+            new([new PhrasePart("Newheim's Flagon", 0x2E60), new PhrasePart(" is running")], ConditionTruth.False),
+            new([new PhrasePart("Newheim's Flagon", Raw: true), new PhrasePart(" is running")], ConditionTruth.False),
+            plain with { Truth = ConditionTruth.True },
+            plain with { Truth = null },
+            new([new PhrasePart("Newheim's Flagon is running")], ConditionTruth.False)
+        ];
+
+        // SameLine is defined by LineKey: the expected answers are pinned here, not read from either.
+        Assert.True(ResponseListLayout.SameLine(lines[0], lines[1]));
+        Assert.All(lines[2..], other => Assert.False(ResponseListLayout.SameLine(lines[0], other)));
+        Assert.Equal(6, lines.Select(ResponseListLayout.LineKey).Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static Slfx77.Multitool.Core.Localization.IStringCatalog English() =>
         ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
 }

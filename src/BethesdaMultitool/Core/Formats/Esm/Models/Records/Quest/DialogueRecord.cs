@@ -198,6 +198,12 @@ public record DialogueRecord : IReflectedEsmModel
 
     // ESM linking subrecords
 
+    /// <summary>
+    ///     Skyrim DNAM: the INFO whose lines this response shares (it stores no NAM1 of its own); null when not
+    ///     stored and for every other game (QUEST-DIALOGUE-UI P3-1; xEdit "Shared INFO").
+    /// </summary>
+    public uint? SharedInfoFormId { get; init; }
+
     /// <summary>Topics this INFO links TO (TCLT subrecords — choosing this response leads to these topics).</summary>
     public List<uint> LinkToTopics { get; init; } = [];
 
