@@ -926,6 +926,7 @@
   <data name="OpenSource_NoGameFolder" xml:space="preserve"><value>No game was found here; its files are shown in Assets.</value></data>
   <data name="OpenSource_NoGameImage" xml:space="preserve"><value>No game was found on this disc image; its files are shown in Assets.</value></data>
   <data name="OpenSource_DropCaption" xml:space="preserve"><value>Open</value></data>
+  <data name="OpenSource_DropNoPath" xml:space="preserve"><value>Only a file or folder on disk can be opened by dropping it.</value></data>
   <data name="OpenSource_Platform_Pc" xml:space="preserve"><value>PC</value></data>
   <data name="OpenSource_Platform_Xbox" xml:space="preserve"><value>Xbox</value></data>
   <data name="OpenSource_Platform_Xbox360" xml:space="preserve"><value>Xbox 360</value></data>
@@ -1806,6 +1807,9 @@ Creature type: {3}</value></data>
   <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
   <data name="Assets_QuestReturnNamed" xml:space="preserve"><value>Back to quest {0}</value></data>
   <data name="Assets_QuestReturnNamedName" xml:space="preserve"><value>Back to the quest page of {0}</value></data>
+  <data name="Assets_ArchiveReturn.Content" xml:space="preserve"><value>Back</value></data>
+  <data name="Assets_ArchiveReturnNamed" xml:space="preserve"><value>Back to {0}</value></data>
+  <data name="Assets_ArchiveReturnNamedName" xml:space="preserve"><value>Back to the folder {0}</value></data>
   <data name="AssetMusic_LoopPasses.Header" xml:space="preserve"><value>Loop passes</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop passes for the song's exports</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Passes of the loop the exports play; 1 is once through.</value></data>

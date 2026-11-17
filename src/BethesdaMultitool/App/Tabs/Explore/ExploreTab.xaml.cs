@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,6 +14,7 @@ using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Direct3D12;
 using Slfx77.Multitool.WinUI.Workflows;
+using Windows.ApplicationModel.DataTransfer;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -29,6 +31,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private readonly SemaphoreSlim _sourceGate = new(1, 1);
     private readonly DaggerfallQuestPreviewOwner _questPreviews = new();
     private readonly DaggerfallQuestReturnSlot _questReturn = new();
+    private readonly ExploreArchiveTrail _archiveTrail = new();
     private CancellationTokenSource? _openCancellation;
     private ExploreSourcePlan? _plan;
     private bool _allowLoadNavigation;
@@ -69,6 +72,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         AssetsBrowser.QuestReturnRequested += OnQuestReturnRequested;
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested += OnMapViewRequested;
+        AssetsBrowser.ArchiveReturnRequested += OnArchiveReturnRequested;
         AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
@@ -157,7 +161,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         Loaded -= OnLoaded;
         var path = Program.AutoAssetSource ?? Program.AutoLoadFile;
         if (!string.IsNullOrWhiteSpace(path))
-            await OpenSourceAsync(path, autoOpen: Program.AutoAssetSource is null);
+        {
+            await OpenTrackedAsync(path, ExploreOpeningRoute.Other, autoOpen: Program.AutoAssetSource is null);
+        }
     }
 
     /// <summary>Opens an explicitly selected file through the workspace source planner.</summary>
@@ -166,7 +172,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         picker.FileTypeFilter.Add("*");
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-        if (await picker.PickSingleFileAsync() is { } file) await OpenSourceAsync(file.Path);
+        if (await picker.PickSingleFileAsync() is { } file)
+        {
+            await OpenTrackedAsync(file.Path, ExploreOpeningRoute.Other);
+        }
     }
 
     /// <summary>Opens an explicitly selected folder as the workspace's record and asset source.</summary>
@@ -175,13 +184,84 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         picker.FileTypeFilter.Add("*");
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-        if (await picker.PickSingleFolderAsync() is { } folder) await OpenSourceAsync(folder.Path);
+        if (await picker.PickSingleFolderAsync() is { } folder)
+        {
+            await OpenTrackedAsync(folder.Path, ExploreOpeningRoute.Other);
+        }
     }
 
-    /// <summary>Reopens the current source path so replacement bytes receive a new source generation.</summary>
+    /// <summary>
+    ///     Accepts a file or folder dragged from Explorer as the next source, under the rule the Open button
+    ///     follows: not while an opening or a record load runs (the button is disabled then,
+    ///     <see cref="SetBusy" />).
+    /// </summary>
+    /// <param name="sender">Explore's root.</param>
+    /// <param name="e">The drag.</param>
+    private void Workspace_DragOver(object sender, DragEventArgs e)
+    {
+        if (_disposed || !_openWorkspaceButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.Link;
+        if (e.DragUIOverride is { } overlay)
+        {
+            overlay.Caption = Strings.Get("OpenSource_DropCaption");
+        }
+    }
+
+    /// <summary>
+    ///     Opens the first dropped item through the same planner as Open; further items are ignored. A failure to read
+    ///     the dropped items shows the error as an opening's failure does (<see cref="OpenSourceAsync" />).
+    /// </summary>
+    /// <param name="sender">Explore's root.</param>
+    /// <param name="e">The drop.</param>
+    private async void Workspace_Drop(object sender, DragEventArgs e)
+    {
+        if (_disposed || !_openWorkspaceButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        string? path;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var items = await e.DataView.GetStorageItemsAsync();
+            path = items.Count > 0 ? items[0].Path : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ShowStatus(exception.Message, InfoBarSeverity.Error);
+            return;
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+
+        // An item with no file system path (a file inside a zip folder, a library item) has nothing to open: say so.
+        if (string.IsNullOrEmpty(path))
+        {
+            ShowLocalizedStatus("OpenSource_DropNoPath", InfoBarSeverity.Informational);
+            return;
+        }
+
+        await OpenTrackedAsync(path, ExploreOpeningRoute.Other);
+    }
+
+    /// <summary>
+    ///     Reopens the current source path so replacement bytes receive a new source generation; inside a container
+    ///     opened from a folder's tree the way back stays (the same source is opened again).
+    /// </summary>
     private async void Reload_Click(object sender, RoutedEventArgs e)
     {
-        if (_plan is { } plan) await OpenSourceAsync(plan.SourcePath);
+        if (_plan is { } plan)
+        {
+            await OpenTrackedAsync(plan.SourcePath, ExploreOpeningRoute.Reload);
+        }
     }
 
     /// <summary>Requests cancellation of the current source opening or record selection without closing Recovery.</summary>
@@ -190,13 +270,84 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         if (_openCancellation is { } cancellation) await cancellation.CancelAsync();
     }
 
-    /// <summary>Opens an original loose archive through the workspace's normal replacement ownership.</summary>
+    /// <summary>
+    ///     Opens an original loose archive (the Open archive button, or a double-click in the tree) through the
+    ///     workspace's normal replacement ownership; the trail keeps the way back to the source it was opened from
+    ///     (<see cref="ExploreArchiveTrail.Settle" />).
+    /// </summary>
     private async void OnArchiveOpenRequested(AssetArchiveOpenRequest request)
     {
         if (_disposed || _openCancellation is not null || DataBrowser.IsBusy ||
             !ReferenceEquals(request.Snapshot, _browser.Current) ||
-            request.Snapshot.CancellationToken.IsCancellationRequested) return;
-        await OpenSourceAsync(request.Path);
+            request.Snapshot.CancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath);
+    }
+
+    /// <summary>
+    ///     Back (the Assets pane's button inside a container opened from a folder's tree): reopens that source through
+    ///     the same planner, then selects and reveals the container in its tree. When it does not open again, the
+    ///     container stays open with the opening's error and the way back stays.
+    /// </summary>
+    private async void OnArchiveReturnRequested()
+    {
+        if (_disposed || _openCancellation is not null || DataBrowser.IsBusy || _archiveTrail.Current is not { } back)
+        {
+            return;
+        }
+
+        var decision = await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);
+        if (decision is { Change: ExploreTrailChange.Leave, Left: { } left })
+        {
+            // The opening awaited above attached the folder; the reveal builds the tree first when it is not built yet
+            // (AssetBrowserTab.RevealNode prepares the Assets presentation synchronously on this thread).
+            AssetsBrowser.RevealNode(left.SelectedVirtualPath);
+        }
+    }
+
+    /// <summary>
+    ///     Opens through <see cref="OpenSourceAsync" /> and settles the way back from plain values: the route, whether
+    ///     the source was replaced (the plan changed; nothing else sets it while an opening runs, see below) and the
+    ///     plans' paths before and after. Then Back shows what the trail answers. Load Order also assigns the plan,
+    ///     but its guard reads <c>_openCancellation</c>, which every opening sets synchronously when it starts, and
+    ///     every route here is refused while one runs, so no other assignment falls between the two reads.
+    /// </summary>
+    /// <param name="path">The file or folder to open.</param>
+    /// <param name="route">The route, as far as the way back cares.</param>
+    /// <param name="selectedVirtualPath">For a tree opening, the container's virtual path; else null.</param>
+    /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
+    /// <returns>The trail's decision.</returns>
+    private async Task<ExploreTrailDecision> OpenTrackedAsync(string path, ExploreOpeningRoute route,
+        string? selectedVirtualPath = null, bool autoOpen = false)
+    {
+        var before = _plan;
+        await OpenSourceAsync(path, autoOpen);
+        var decision = _archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath,
+            before?.AssetPath, selectedVirtualPath, _plan?.AssetPath);
+        ShowArchiveReturn(decision.BackName);
+        return decision;
+    }
+
+    /// <summary>Shows Back, named for the folder the tree showed before the container opened, or hides it.</summary>
+    /// <param name="backName">The trail's answer, or null to hide Back.</param>
+    private void ShowArchiveReturn(string? backName)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (backName is not null)
+        {
+            AssetsBrowser.ShowArchiveReturn(backName);
+        }
+        else
+        {
+            AssetsBrowser.HideArchiveReturn();
+        }
     }
 
     /// <summary>
@@ -279,7 +430,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         }
     }
 
-    /// <summary>Opens off-thread and serializes publication with record loading and source replacement.</summary>
+    /// <summary>
+    ///     Opens off-thread and serializes publication with record loading and source replacement. Every route opens
+    ///     here through <see cref="OpenTrackedAsync" /> (Open file, Open folder, a drop, the launch arguments, Open
+    ///     archive, a double-click in the tree, Back, Reload), so every one is planned by
+    ///     <see cref="ExploreSourcePlanner.Create" />. A program whose game the data does not confirm opens nothing:
+    ///     the current source stays and the planner's sentence shows.
+    /// </summary>
+    /// <param name="path">The file or folder to open.</param>
+    /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
     internal async Task OpenSourceAsync(string path, bool autoOpen = false)
     {
         if (_disposed) return;
@@ -297,6 +456,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             SetBusy(true);
             ShowLocalizedStatus("Explore_Opening", InfoBarSeverity.Informational);
             var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
+            if (ExploreSourceNotice.OpensNothing(plan))
+            {
+                // Its archive plan could only fail as a BSA ("Invalid BSA magic"): nothing is replaced.
+                ShowResolutionStatus(plan.Resolution);
+                return;
+            }
+
             var transition = ExploreSourcePlanner.PlanReplacement(_plan, plan);
             plan = transition.Plan;
             // The gallery, its kind filter and the preview routing read node kinds, so Explore's opening runs the content
@@ -339,7 +505,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 await LoadRecordsAsync(plan.AnalysisPath, autoOpen, cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            WorkspaceStatus.IsOpen = false;
+            ShowResolutionStatus(plan.Resolution);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -394,13 +560,23 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         }
     }
 
-    /// <summary>Shows the selected primary; discovery and ordering share the Load Order dialog.</summary>
+    /// <summary>
+    ///     Shows what the opening found (the game, its platform and its install or data folder) when the planner placed
+    ///     it, else the selected primary's file name; discovery and ordering share the Load Order dialog.
+    /// </summary>
     private void UpdateRecordSourceSummary()
     {
-        RecordSourceSummary.Text = _plan?.AnalysisPath is { } primary
-            ? Path.GetFileName(primary) : string.Empty;
-        RecordSourceSummary.Visibility = string.IsNullOrEmpty(RecordSourceSummary.Text)
-            ? Visibility.Collapsed : Visibility.Visible;
+        if (_plan?.Resolution is { } resolution && GameSourceText.FoundLine(resolution, Strings.Display) is not null)
+        {
+            RuntimeLocalization.Bind(RecordSourceSummary, TextBlock.TextProperty,
+                catalog => GameSourceText.FoundLine(resolution, catalog) ?? string.Empty);
+            RecordSourceSummary.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var name = _plan?.AnalysisPath is { } primary ? Path.GetFileName(primary) : string.Empty;
+        RuntimeLocalization.SetRaw(RecordSourceSummary, TextBlock.TextProperty, name);
+        RecordSourceSummary.Visibility = string.IsNullOrEmpty(name) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
@@ -623,8 +799,29 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Displays the current source operation's localized status or error in the workspace infobar.</summary>
     private void ShowStatus(string message, InfoBarSeverity severity)
     {
-        WorkspaceStatus.Message = message;
+        // Raw, so a language change does not put back a sentence or status bound before this message.
+        RuntimeLocalization.SetRaw(WorkspaceStatus, InfoBar.MessageProperty, message);
         WorkspaceStatus.Severity = severity;
+        WorkspaceStatus.IsOpen = true;
+    }
+
+    /// <summary>
+    ///     Shows the opening's one sentence (a program with no game beside it, a disc image whose records need an
+    ///     installed folder, several games, nothing found), or closes the status when the opening has none: a placed
+    ///     source says what it found in <c>RecordSourceSummary</c> instead.
+    /// </summary>
+    /// <param name="resolution">The plan's resolution, or null where the planner did not ask the resolver.</param>
+    private void ShowResolutionStatus(GameSourceResolution? resolution)
+    {
+        if (resolution is null || GameSourceText.Sentence(resolution, Strings.Display) is null)
+        {
+            WorkspaceStatus.IsOpen = false;
+            return;
+        }
+
+        RuntimeLocalization.Bind(WorkspaceStatus, InfoBar.MessageProperty,
+            catalog => GameSourceText.Sentence(resolution, catalog) ?? string.Empty);
+        WorkspaceStatus.Severity = InfoBarSeverity.Informational;
         WorkspaceStatus.IsOpen = true;
     }
 
@@ -666,6 +863,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _disposed = true;
         AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested -= OnMapViewRequested;
+        AssetsBrowser.ArchiveReturnRequested -= OnArchiveReturnRequested;
+        _archiveTrail.Clear();
         AssetsBrowser.QuestReturnRequested -= OnQuestReturnRequested;
         _questReturn.Clear();
         AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;

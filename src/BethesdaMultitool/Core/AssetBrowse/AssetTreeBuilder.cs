@@ -41,6 +41,12 @@ public static class AssetTreeBuilder
     private static ReadOnlySpan<byte> SequenceStreamHelper => "NiSequenceStreamHelper"u8;
 
     /// <summary>
+    ///     The end of an InstallShield set's header name: <c>data1.hdr</c> heads the set <c>data</c>, whose volumes are
+    ///     <c>data1.cab</c>, <c>data2.cab</c> and so on.
+    /// </summary>
+    private const string SetHeaderSuffix = "1.hdr";
+
+    /// <summary>
     ///     Enumerates <paramref name="fs" /> and builds the tree under a
     ///     <see cref="AssetNodeKind.Folder" /> root named <paramref name="rootLabel" />. Duplicate
     ///     virtual paths keep the first entry (mirroring layered first-hit-wins enumeration).
@@ -299,6 +305,22 @@ public static class AssetTreeBuilder
             return AssetNodeKind.Archive;
         }
 
+        // The Arena v1.04 floppy installer opens from its directory's first volume (ArchiveProbe's name-gated step);
+        // its other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS stay plain files.
+        if (fileName.Equals("ARENA.H1", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Archive;
+        }
+
+        // An InstallShield set opens from its header (<stem>1.hdr) as from any of its .cab volumes (ArchiveProbe's
+        // InstallShield step finds the header either way); the volumes keep their archive kind below, so the set has
+        // several container nodes that open the same set. Any other .hdr stays a plain file.
+        if (fileName.Length > SetHeaderSuffix.Length &&
+            fileName.EndsWith(SetHeaderSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Archive;
+        }
+
         // Fallout's FRM and the .FR0-.FR5 direction files CRITTER.DAT splits a critter into: the decoder's own name
         // rule, so a tile is asked for exactly what decodes (5,832 direction files fell to Raw until 2026-10-21).
         if (FalloutFrmFile.IsFrmFileName(fileName))
@@ -358,7 +380,10 @@ public static class AssetTreeBuilder
                 or "rsc" or "inf" or "qrc" or "qbn" or "rtx" or "scr" or "s" => AssetNodeKind.Text,
             // ROB is Redguard's per-map mesh archive; CAB an InstallShield cabinet; JAR a J2ME
             // MIDlet; LMP a Dawnstar lump; CLP a Fallout: Brotherhood of Steel clump (both consoles).
+            // ISO, CHD, CUE and XISO are disc images (a CUE's .bin tracks stay plain files); IMA a floppy image.
+            // Names only: no file is read to decide.
             "bsa" or "ba2" or "bos" or "pck" or "dat2" or "rob" or "cab" or "jar" or "lmp" or "clp"
+                or "iso" or "chd" or "cue" or "xiso" or "ima"
                 => AssetNodeKind.Archive,
             _ => AssetNodeKind.Raw
         };

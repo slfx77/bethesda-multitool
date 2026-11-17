@@ -81,12 +81,16 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
+                  <!--  A double-click on a container (an archive, a disc or floppy image, an installer set's header)
+                        opens it as the Open archive button below does; Back returns to the folder.  -->
                   <TreeView
                     x:Name="AssetTreeView"
                     Grid.Row="0"
                     AutomationProperties.Name="Asset tree"
                     SelectionMode="Single"
+                    DoubleTapped="AssetTreeView_DoubleTapped"
                     VerticalAlignment="Stretch">
                     <!--  Without a template a TreeViewNode presents Content.ToString(), which for an
                           AssetNode is its type name; the label a person needs is the node's Name.  -->
@@ -115,6 +119,17 @@
                           live:RuntimeLocalization.Uid="Assets_OpenArchive"
                           IsEnabled="False"
                           Click="OpenSelectedArchive_Click" />
+
+                  <!--  Back: shown only inside a container opened from a folder's tree, named for that folder
+                        (ShowArchiveReturn); it reopens the folder with the container selected.  -->
+                  <Button x:Name="ArchiveReturnButton"
+                          Grid.Row="3"
+                          Margin="8,0,8,8"
+                          HorizontalAlignment="Stretch"
+                          Visibility="Collapsed"
+                          live:RuntimeLocalization.Uid="Assets_ArchiveReturn"
+                          AutomationProperties.AutomationId="Assets.ArchiveReturn"
+                          Click="ArchiveReturn_Click" />
                 </Grid>
               </layout:CollapsiblePanel.PanelContent>
             </layout:CollapsiblePanel>

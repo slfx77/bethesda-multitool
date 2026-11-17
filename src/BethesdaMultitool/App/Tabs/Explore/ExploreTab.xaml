@@ -5,7 +5,9 @@
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:local="using:BethesdaMultitool"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
-  xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing">
+  xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
+  AllowDrop="True" DragOver="Workspace_DragOver" Drop="Workspace_Drop">
+  <!--  A file or folder dropped anywhere on Explore opens through the same planner as Open (Workspace_Drop).  -->
   <shared:ExploreShell x:Name="WorkspaceShell" Margin="12,8,12,8">
     <shared:ExploreShell.SourceHeader>
       <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar" Margin="0,0,0,8">
