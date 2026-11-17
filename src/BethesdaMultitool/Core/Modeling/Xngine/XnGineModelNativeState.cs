@@ -122,7 +122,15 @@ internal static class XnGineModelNativeState
         ByteAreaTiling Tiling,
         bool Unfold,
         ModelNativeDetail Detail,
-        IReadOnlyList<XnGineTextureResolution> Textures);
+        IReadOnlyList<XnGineTextureResolution> Textures)
+    {
+        /// <summary>
+        ///     For a Daggerfall read, the number of planes whose texture gradient FALL.EXE wraps
+        ///     (<see cref="DaggerfallPlaneTextureRule" />, DF-PLANE-UV): the uv-rule row then names that rule, its
+        ///     provenance and this count. Null for every other game, whose row stays as before.
+        /// </summary>
+        public int? DaggerfallWrappedPlanes { get; init; }
+    }
 
     /// <summary>Builds every row (see the type summary).</summary>
     /// <exception cref="NotSupportedException">The omitted-planes list alone exceeds the payload budget.</exception>
@@ -195,8 +203,18 @@ internal static class XnGineModelNativeState
             rows.Add(Range(inputs, document, UnclaimedKind, gap, full, new JsonObject()));
         }
 
-        rows.Add(UvRuleRow(UvRulePayload(inputs.Planes, inputs.Rules, inputs.Geometry, inputs.Unfold, inputs.Detail,
-            XnGineTriangulation.RuleId, inputs.Textures), inputs.Mesh, inputs.Geometry));
+        var uvRule = UvRulePayload(inputs.Planes, inputs.Rules, inputs.Geometry, inputs.Unfold, inputs.Detail,
+            XnGineTriangulation.RuleId, inputs.Textures);
+        if (inputs.DaggerfallWrappedPlanes is { } wrappedPlanes)
+        {
+            // Daggerfall only (DF-PLANE-UV): the plane texture rule read from FALL.EXE (0x13FF65) and confirmed by a
+            // second reader, so ReverseEngineered, as the NIF camera row states a rule read from a game's program.
+            uvRule["planeTextureRule"] = DaggerfallPlaneTextureRule.RuleId;
+            uvRule["planeTextureRuleProvenance"] = nameof(SceneValueProvenance.ReverseEngineered);
+            uvRule["wrappedGradientPlanes"] = wrappedPlanes;
+        }
+
+        rows.Add(UvRuleRow(uvRule, inputs.Mesh, inputs.Geometry));
         if (inputs.Container is { } container)
         {
             rows.Add(new SceneNativeState(document, ContainerKind, PayloadVersion,

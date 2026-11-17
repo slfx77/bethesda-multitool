@@ -13,11 +13,24 @@ internal static class XnGineModelDiagnostics
     /// <summary>Header +16 is non-zero on a mesh read as static (MENU.ROB's four +16 = 9 segments on retail).</summary>
     public const string StaticFrameCount = "bmt.xngine.static-header-plus16";
 
-    /// <summary>The packed-UV unfold was applied to corners 0 to 2 (Daggerfall, object id below 905; plan D2, Assumed).</summary>
+    /// <summary>
+    ///     The packed-UV unfold was applied to corners 0 to 2 (Daggerfall, object id below 905; plan D2, Assumed). No
+    ///     read raises it since 2026-11-16 (DF-PLANE-UV: FALL.EXE tests no object id); kept for the census tag
+    ///     <c>unfold=</c>, which reads <c>none</c> for every read now.
+    /// </summary>
     public const string UnfoldApplied = "bmt.xngine.uv-unfold-applied";
 
-    /// <summary>A Daggerfall record whose object id no container supplied, so the unfold cannot be decided and is not applied.</summary>
+    /// <summary>
+    ///     A Daggerfall record whose object id no container supplied, so the unfold could not be decided. No read
+    ///     raises it since 2026-11-16 (see <see cref="UnfoldApplied" />).
+    /// </summary>
     public const string UnfoldUndetermined = "bmt.xngine.uv-unfold-undetermined";
+
+    /// <summary>
+    ///     Daggerfall planes whose texture gradient FALL.EXE keeps modulo 2^32 (0x13FF65), so their portable UVs follow
+    ///     the wrapped gradient instead of the plain differences (<c>DaggerfallPlaneTextureRule</c>), with their count.
+    /// </summary>
+    public const string GradientWrapped = "bmt.xngine.uv-gradient-wrapped";
 
     /// <summary>
     ///     Some primitives have no resolved texture size (no texture resolved, or a <c>.3DC</c> whose UVs are undecoded), so

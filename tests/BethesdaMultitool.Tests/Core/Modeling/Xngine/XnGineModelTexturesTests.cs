@@ -59,7 +59,9 @@ public sealed class XnGineModelTexturesTests : IDisposable
     {
         var (texture, ranges) = Texture042();
         var col = XnGineTestTextureBuilder.ColFile(ArtPalette);
-        var mesh = Mesh(8, 0, XnGineTestTextureBuilder.Key(42, 0), XnGineTestTextureBuilder.Key(1, 5));
+        // A Daggerfall-sized tile: on the 256-unit square the textured key's gradient wraps to 0 in FALL.EXE's rule
+        // (DF-PLANE-UV), which would leave the UV scale check below nothing non-zero to compare.
+        var mesh = DaggerfallTileMesh(XnGineTestTextureBuilder.Key(42, 0), XnGineTestTextureBuilder.Key(1, 5));
         var document = Read(mesh, Companions(texture, col), XnGineModelTestSupport.Game("daggerfall")).Document;
 
         var palette = Assert.Single(document.Palettes);
@@ -310,7 +312,9 @@ public sealed class XnGineModelTexturesTests : IDisposable
     public void Inspection_DecodesNoPixel_AndBuildsNoPayload_WhileConversionDoes()
     {
         var (texture, ranges) = Texture042();
-        var mesh = Mesh(8, 0, XnGineTestTextureBuilder.Key(42, 0), XnGineTestTextureBuilder.Key(42, 1));
+        // A Daggerfall-sized tile (DF-PLANE-UV): on the 256-unit square both gradients wrap to 0, every portable UV
+        // would be (0, 0) and the TexCoord comparison at the end would see nothing.
+        var mesh = DaggerfallTileMesh(XnGineTestTextureBuilder.Key(42, 0), XnGineTestTextureBuilder.Key(42, 1));
         var companions = Companions(texture, XnGineTestTextureBuilder.ColFile(ArtPalette));
         var options = XnGineModelTestSupport.Game("daggerfall");
 
@@ -335,6 +339,8 @@ public sealed class XnGineModelTexturesTests : IDisposable
         var conversion = Read(mesh, companions, options, ModelReadPurpose.Conversion, control).Document;
         Assert.Equal((2, 2), (control.TextureDecodes, control.Encodes));
         Assert.NotNull(conversion.Images[0].Source!.StandardPayload);
+        Assert.Contains(conversion.Meshes[0].Primitives.SelectMany(static p => p.Vertices),
+            static v => v.TexCoord != Vector2.Zero);
         Assert.Equal(conversion.Meshes[0].Primitives.SelectMany(static p => p.Vertices).Select(static v => v.TexCoord),
             inspection.Meshes[0].Primitives.SelectMany(static p => p.Vertices).Select(static v => v.TexCoord));
     }

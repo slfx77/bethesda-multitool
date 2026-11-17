@@ -45,8 +45,11 @@ internal enum XnGineMeshLayout
 ///             parser's). This is the cut-1c <c>xngine.uv16</c> stream (plan D1).
 ///         </item>
 ///     </list>
-///     Corners three and up, every corner of a Battlespire-layout record and every corner of a record
-///     with id 905 or above read identically under both modes, because the unfold never touched them.
+///     Corners three and up, every corner of a Battlespire-layout record and every corner of a record with id 905 or
+///     above read identically under both modes, because the unfold never touched them. <see cref="DaggerfallProgram" />
+///     (2026-11-16) reads the values as <see cref="Stored" /> does and tells <see cref="XnGineMeshDecomposer" /> to
+///     draw the planes by FALL.EXE's rule (<see cref="DaggerfallPlaneTextureRule" />); only a Daggerfall caller passes
+///     it.
 /// </summary>
 internal enum XnGineUvHandling
 {
@@ -58,7 +61,14 @@ internal enum XnGineUvHandling
     Reference,
 
     /// <summary>Every UV value exactly as the record stores it, on every corner and every id: no unfold anywhere.</summary>
-    Stored
+    Stored,
+
+    /// <summary>
+    ///     DAGGERFALL ONLY: every UV value as stored (no unfold: FALL.EXE tests no object id), and the decomposer draws
+    ///     each plane by FALL.EXE's texture rule, the 32-bit wrapped gradient
+    ///     (<see cref="DaggerfallPlaneTextureRule" />). Refused on the Battlespire layout; Redguard never passes it.
+    /// </summary>
+    DaggerfallProgram
 }
 
 /// <summary>A point or normal in native units (1/256 of a world unit).</summary>
@@ -152,8 +162,10 @@ internal sealed class XnGineMesh
     private const int PlaneDataLength = 24;
 
     /// <summary>
-    ///     Object ids below this use a packed UV encoding on their first three plane points that
-    ///     the reference unpacks (its <c>UVunpack</c>).
+    ///     Object ids below this use a packed UV encoding on their first three plane points that the reference unpacks
+    ///     (its <c>UVunpack</c>). ⛔ Not Daggerfall's: FALL.EXE has no id test on its plane texture path (DF-PLANE-UV,
+    ///     2026-11-16), so a Daggerfall read uses <see cref="XnGineUvHandling.DaggerfallProgram" />; only the legacy
+    ///     Reference reading (Redguard's ROB segments by index) still applies it.
     /// </summary>
     public const uint PackedUvObjectIdLimit = 905;
 
@@ -172,14 +184,14 @@ internal sealed class XnGineMesh
 
     /// <summary>
     ///     How many stored u or v values the packed-UV unfold changed while parsing: always 0 under
-    ///     <see cref="XnGineUvHandling.Stored" />, and under <see cref="XnGineUvHandling.Reference" /> the
-    ///     number of first-three-corner values outside <c>(-14336, 14336)</c> or equal to <c>-7168</c> on
-    ///     a Daggerfall-layout record with id below <see cref="PackedUvObjectIdLimit" /> (every such value
-    ///     is moved by a non-zero multiple of 8192). Measured 2026-09-28: 539 over the 520 ARCH3D records
-    ///     below id 905, 0 over the rest (whose 320 fold-range values the gate leaves alone), and 113,017
-    ///     over the 147 Redguard <c>.3DC</c> keyframes the former reference-UV keyframe parse unfolded through
-    ///     their id of 0 (retired 2026-10-28: a <c>.3DC</c> frame is now parsed with stored UVs and takes its
-    ///     decoded corner words, <c>Redguard3DcFile.MeshAt</c>).
+    ///     <see cref="XnGineUvHandling.Stored" /> and <see cref="XnGineUvHandling.DaggerfallProgram" />, and under
+    ///     <see cref="XnGineUvHandling.Reference" /> the number of first-three-corner values outside <c>(-14336,
+    ///     14336)</c> or equal to <c>-7168</c> on a Daggerfall-layout record with id below
+    ///     <see cref="PackedUvObjectIdLimit" /> (every such value is moved by a non-zero multiple of 8192). Measured
+    ///     2026-09-28: 539 over the 520 ARCH3D records below id 905, 0 over the rest (whose 320 fold-range values the
+    ///     gate leaves alone), and 113,017 over the 147 Redguard <c>.3DC</c> keyframes the former reference-UV keyframe
+    ///     parse unfolded through their id of 0 (retired 2026-10-28: a <c>.3DC</c> frame is now parsed with stored UVs
+    ///     and takes its decoded corner words, <c>Redguard3DcFile.MeshAt</c>).
     /// </summary>
     public required int UnfoldedUvValueCount { get; init; }
 
@@ -263,10 +275,14 @@ internal sealed class XnGineMesh
     ///     </para>
     ///     <para>
     ///         <paramref name="uvHandling" /> selects whether the first three corners' UVs take the
-    ///         reference's packed-UV unfold (the default, unchanged legacy reading) or stay exactly as
-    ///         stored (<see cref="XnGineUvHandling.Stored" />, the cut-1c <c>xngine.uv16</c> stream).
+    ///         reference's packed-UV unfold (the default, unchanged legacy reading) or stay exactly as stored
+    ///         (<see cref="XnGineUvHandling.Stored" />, the cut-1c <c>xngine.uv16</c> stream), or stay as stored for
+    ///         Daggerfall's own rule (<see cref="XnGineUvHandling.DaggerfallProgram" />, Daggerfall layout only).
     ///     </para>
     /// </summary>
+    /// <exception cref="ArgumentException">
+    ///     <see cref="XnGineUvHandling.DaggerfallProgram" /> with the Battlespire layout.
+    /// </exception>
     public static XnGineMesh Parse(
         ReadOnlyMemory<byte> bytes,
         uint objectId,
@@ -275,6 +291,13 @@ internal sealed class XnGineMesh
         IReadOnlyList<XnGineMeshPoint>? suppliedNormals = null,
         XnGineUvHandling uvHandling = XnGineUvHandling.Reference)
     {
+        if (uvHandling == XnGineUvHandling.DaggerfallProgram && layout != XnGineMeshLayout.Daggerfall)
+        {
+            throw new ArgumentException(
+                $"Mesh {objectId}: Daggerfall's plane texture rule applies only to the Daggerfall layout.",
+                nameof(uvHandling));
+        }
+
         var planeHeaderLength = layout == XnGineMeshLayout.Battlespire
             ? BattlespirePlaneHeaderLength
             : DaggerfallPlaneHeaderLength;
@@ -575,8 +598,10 @@ internal sealed class XnGineMesh
                     $"Mesh {context.ObjectId}: plane {index} point {q} offset {offset} does not address one of the {context.PointCount} points.");
             }
 
-            // The packed-UV encoding is Daggerfall's, and only on its low object ids. Stored mode
-            // skips it, keeping the record's own values (the cut-1c xngine.uv16 stream).
+            // The reference's packed-UV unfold, on the Daggerfall layout's low object ids (which
+            // Redguard's ROB segments reach through their index). Stored mode skips it, keeping the
+            // record's own values (the cut-1c xngine.uv16 stream), and so does DaggerfallProgram:
+            // FALL.EXE tests no object id (DF-PLANE-UV, 2026-11-16).
             if (context.Layout == XnGineMeshLayout.Daggerfall && q < 3 && context.ObjectId < PackedUvObjectIdLimit
                 && context.UvHandling == XnGineUvHandling.Reference)
             {

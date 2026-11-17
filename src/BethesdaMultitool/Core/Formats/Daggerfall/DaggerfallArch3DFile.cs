@@ -188,10 +188,16 @@ internal sealed class DaggerfallArch3DFile
         return new ReadOnlyMemory<byte>(_bytes, (int)entry.Offset, entry.Size);
     }
 
-    /// <summary>Parses one record.</summary>
+    /// <summary>
+    ///     Parses one record with its own id, its stored UV values and Daggerfall's plane texture rule
+    ///     (<see cref="XnGineUvHandling.DaggerfallProgram" />: no packed-UV unfold, FALL.EXE's wrapped gradient in the
+    ///     decomposer), the reading every Daggerfall route shares: the pane, the tile, the mesh library, and the mesh,
+    ///     block and dungeon exports.
+    /// </summary>
     public XnGineMesh Parse(int index)
     {
-        return XnGineMesh.Parse(RecordBytes(index), RecordId(index));
+        return XnGineMesh.Parse(RecordBytes(index), RecordId(index), XnGineMeshLayout.Daggerfall,
+            uvHandling: XnGineUvHandling.DaggerfallProgram);
     }
 
     /// <summary>Parses one record, reporting a malformed one instead of throwing.</summary>

@@ -65,8 +65,9 @@ internal static class Cut1cXnGineCover
     ///     The per-row facts the slice-5 Bucket-B tests pin on a static <c>.3D</c> row (slice-5 review receipt
     ///     <c>TestOutput/cut1c-20260928/slice56/receipts/cover_pins.json</c>, measured by <c>measure_cover_pins.py</c>
     ///     through the independent gate-1c oracle). The unfold pins discriminate plan decision D2 in both directions:
-    ///     ARCH3D 409 is the row where the reader's unfold changes stored values (44), NECRISLE.ROB NCGATE01 the row
-    ///     where only the legacy route unfolds (planes 9, 26 and 61); 451 takes the unfold but changes no value.
+    ///     ARCH3D 409 is the row where the reader's unfold changed stored values (44; 0 since DF-PLANE-UV, 2026-11-16,
+    ///     when Daggerfall's unfold went: FALL.EXE tests no object id), NECRISLE.ROB NCGATE01 the row where only the
+    ///     legacy route unfolds (planes 9, 26 and 61); 451 took the unfold but changed no value.
     /// </summary>
     /// <param name="UnfoldedValues">The stored corner 0-2 values the reader's packed-UV unfold changes (<c>bmt.xngine.uv-rule</c> <c>unfoldedValues</c>).</param>
     /// <param name="LegacyOnlyUnfoldedPlanes">The drawn planes whose UVs only the legacy route unfolds (the hop A3x UV exclusions), in plane order.</param>
@@ -101,7 +102,8 @@ internal static class Cut1cXnGineCover
             ["ISLAND.ROB HBBLD01"] = new(0, [], []),
             ["3D.BSA CAT02.3D (folded fan)"] = new(0, [], []),
             ["3D.BSA BARSTEP1.3D namesake"] = new(0, [], []),
-            ["ARCH3D 409 (unfold changes values)"] = new(44, [], []),
+            // 44 until DF-PLANE-UV (2026-11-16): no Daggerfall read unfolds; the row name keeps the manifest's.
+            ["ARCH3D 409 (unfold changes values)"] = new(0, [], []),
             ["3D.BSA PUZSPRT1.3D (repeated point)"] = new(0, [], [72]),
             ["NECRISLE.ROB NCGATE01"] = new(0, [9, 26, 61], [30, 49])
         };

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -7,6 +8,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Units;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -19,11 +21,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Xngine;
 ///     records whose every expected value is worked out by hand in the test: the document shape, the half turn about X
 ///     (positions (x, -y, -z), owner ruling 2026-10-06, option B) with every face in its stored corner order, the
 ///     chirality (a chiral tetrahedron keeps its signed volume, and its mirror image, which the former reader wrote,
-///     passes only the winding check), the fan from the first kept corner, the split vertices with their explicit source
-///     points, the stored <c>xngine.uv16</c> against the reference-rule portable UVs (and the unfold only where the
-///     reference applies it), the omission of planes and texture keys that yield no triangle, the coverage census, the
-///     native rows, and the declines. Each check that could pass vacuously is paired with the plan's control, which must
-///     fail.
+///     passes only the winding check), the fan from the first kept corner, the split vertices with their explicit
+///     source points, the stored <c>xngine.uv16</c> against the reference-rule portable UVs (no unfold anywhere, and
+///     Daggerfall's wrapped plane gradient since DF-PLANE-UV), the omission of planes and texture keys that yield no
+///     triangle, the coverage census, the native rows, and the declines. Each check that could pass vacuously is paired
+///     with the plan's control, which must fail.
 /// </summary>
 public sealed class XnGineModelReaderTests : IDisposable
 {
@@ -505,13 +507,14 @@ public sealed class XnGineModelReaderTests : IDisposable
     // ---- Stored UVs against the unfold.
 
     /// <summary>
-    ///     The unfold applies only on a Daggerfall record whose numbered archive names an id below 905: record 451's
-    ///     corner 0 stores 16000, <c>xngine.uv16</c> keeps 16000, and the portable UV takes the unfolded -384 (/1024 =
-    ///     -0.375). Record 44005, the same bytes, is not unfolded (15.625). The plan's control: a uv16 filled from the
-    ///     reference parse would hold -384 and fail the stored-value pin.
+    ///     No Daggerfall record is unfolded (DF-PLANE-UV, 2026-11-16: FALL.EXE tests no object id): record 451's corner
+    ///     0 stores 16000, <c>xngine.uv16</c> keeps 16000, and the portable UV is the stored 16000 (/1024 = 15.625) at
+    ///     id 451 as at id 44005, with no unfold diagnostic and an uv-rule row that says so. The archive still names
+    ///     the record (its document is "451"). Near miss: the reference parse at id 451, which Redguard's legacy route
+    ///     keeps, folds the value to -384 (-0.375), which the pin rejects.
     /// </summary>
     [Fact]
-    public async Task Unfold_OnlyBelowId905_AndUv16KeepsTheStoredValue()
+    public async Task Daggerfall_NoUnfoldAtAnyId_AndUv16KeepsTheStoredValue()
     {
         var record = UnfoldRecord();
         var source = _fixture.OpenArchive(_fixture.WriteNumberedBsa((451u, record), (44005u, record)));
@@ -521,11 +524,12 @@ public sealed class XnGineModelReaderTests : IDisposable
 
         var lowPrimitive = low.Meshes[0].Primitives[0];
         Assert.Equal((short)16000, XnGineModelTestSupport.StoredUv(lowPrimitive)[0].U);
-        Assert.Equal(-0.375f, lowPrimitive.Vertices[0].TexCoord.X);
-        Assert.Contains(low.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
+        Assert.Equal(16000f / 1024, lowPrimitive.Vertices[0].TexCoord.X);
+        Assert.DoesNotContain(low.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
         var rule = XnGineModelTestSupport.Payload(low, XnGineModelNativeState.UvRuleKind);
-        Assert.True(rule["unfoldApplied"]!.GetValue<bool>());
-        Assert.Equal(1, rule["unfoldedValues"]!.GetValue<int>());
+        Assert.False(rule["unfoldApplied"]!.GetValue<bool>());
+        Assert.Equal(0, rule["unfoldedValues"]!.GetValue<int>());
+        Assert.Equal(0, rule["wrappedGradientPlanes"]!.GetValue<int>());
         Assert.Equal("451", low.Name);
 
         var highPrimitive = high.Meshes[0].Primitives[0];
@@ -533,18 +537,18 @@ public sealed class XnGineModelReaderTests : IDisposable
         Assert.Equal(16000f / 1024, highPrimitive.Vertices[0].TexCoord.X);
         Assert.DoesNotContain(high.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
 
-        // Control: the reference parse unfolds the stored value, so a uv16 taken from it fails the pin above.
+        // Near miss: the reference parse (Redguard's legacy route) still unfolds the stored value.
         Assert.Equal(-384, XnGineMesh.Parse(record, 451, XnGineMeshLayout.Daggerfall).Planes[0].Points[0].U);
-        Assert.NotEqual(16000, XnGineMesh.Parse(record, 451, XnGineMeshLayout.Daggerfall).Planes[0].Points[0].U);
+        Assert.NotEqual(-384f / 1024, lowPrimitive.Vertices[0].TexCoord.X);
     }
 
     /// <summary>
-    ///     A ROB segment is Redguard by its container, so the unfold never applies, although the legacy route reaches it
-    ///     through the segment index 0 (the plan's "by accident"); a loose Daggerfall record without an id is not unfolded
-    ///     either and says so.
+    ///     A ROB segment is Redguard by its container, so the unfold never applies, although the legacy route reaches
+    ///     it through the segment index 0 (the plan's "by accident"); a loose Daggerfall record without an id is read
+    ///     the same way and raises neither unfold diagnostic: no object id decides anything on Daggerfall any more.
     /// </summary>
     [Fact]
-    public async Task Unfold_NeverOnRedguard_AndUndeterminedWithoutAnId()
+    public async Task Unfold_NeverOnRedguard_AndNoIdTestOnDaggerfall()
     {
         var record = UnfoldRecord();
         var rob = _fixture.OpenArchive(_fixture.WriteRob(("GR_COMP", 0u, record)));
@@ -556,8 +560,59 @@ public sealed class XnGineModelReaderTests : IDisposable
         Assert.StartsWith("Redguard per container", redguard.Units!.Evidence, StringComparison.Ordinal);
         Assert.DoesNotContain(redguard.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
         Assert.Equal(16000f / 1024, loose.Meshes[0].Primitives[0].Vertices[0].TexCoord.X);
-        Assert.Contains(loose.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldUndetermined);
+        Assert.DoesNotContain(loose.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldUndetermined);
+        Assert.DoesNotContain(loose.Diagnostics, d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
         Assert.Equal(ClassicModelUnits.DaggerfallMetersPerUnit, loose.Units!.MetersPerUnit);
+    }
+
+    /// <summary>
+    ///     DF-PLANE-UV: record 21818 read from a numbered archive as Daggerfall takes FALL.EXE's wrapped u gradient.
+    ///     With no TEXTURE.031 beside it the portable UV divides stored units by 16 x 64 = 1024, so corner 1 (native
+    ///     (16384, 0, 16384), written (16384, -0, -16384) by the half turn) is u 17408 / 1024 = 17 and v 1, corner 5
+    ///     (-16384, 0, -16384) u 13312 / 1024 = 13 and v -1; the uv16 stream keeps the stored -15360, and the
+    ///     diagnostic counts the one wrapped plane. Near miss: the plain differences give corner 1 u 1024 / 1024 = 1.
+    ///     The same bytes as a Redguard ROB segment keep the reference rule: corner 1 u 1, the plain differences, and
+    ///     no diagnostic.
+    /// </summary>
+    [Fact]
+    public async Task Daggerfall_Record21818_TakesTheWrappedGradient_RedguardDoesNot()
+    {
+        var record = DaggerfallPlaneFixtures.Record21818();
+        var daggerfall = (await XnGineModelTestSupport.ReadEntryAsync(
+            _fixture.OpenArchive(_fixture.WriteNumberedBsa((21818u, record))), "21818")).Document;
+        var redguard = (await XnGineModelTestSupport.ReadEntryAsync(
+            _fixture.OpenArchive(_fixture.WriteRob(("GARDEN", 0u, record))), "GARDEN.3D")).Document;
+
+        var primitive = Assert.Single(daggerfall.Meshes[0].Primitives);
+        Assert.Equal(new Vector2(17, 1), UvAt(primitive, 16384, -16384));
+        Assert.Equal(new Vector2(13, -1), UvAt(primitive, -16384, 16384));
+        Assert.Contains(XnGineModelTestSupport.StoredUv(primitive), static uv => uv.U == -15360);
+        var wrapped = Assert.Single(daggerfall.Diagnostics,
+            static d => d.Code == XnGineModelDiagnostics.GradientWrapped);
+        Assert.StartsWith("1 of 1 planes",
+            wrapped.Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture)), StringComparison.Ordinal);
+        Assert.NotEqual(1f, UvAt(primitive, 16384, -16384).X);
+
+        var reference = Assert.Single(redguard.Meshes[0].Primitives);
+        Assert.Equal(1f, UvAt(reference, 16384, -16384).X);
+        Assert.DoesNotContain(redguard.Diagnostics, static d => d.Code == XnGineModelDiagnostics.GradientWrapped);
+
+        // The native uv-rule row (fix B7): Daggerfall's names FALL.EXE's rule, its provenance and the wrapped count;
+        // Redguard's and Battlespire's rows carry none of the three keys (their payloads are as before).
+        var rule = XnGineModelTestSupport.Payload(daggerfall, XnGineModelNativeState.UvRuleKind);
+        Assert.Equal(DaggerfallPlaneTextureRule.RuleId, rule["planeTextureRule"]!.GetValue<string>());
+        Assert.Equal("ReverseEngineered", rule["planeTextureRuleProvenance"]!.GetValue<string>());
+        Assert.Equal(1, rule["wrappedGradientPlanes"]!.GetValue<int>());
+        Assert.Equal(XnGineUvRule.RuleId, rule["uvRule"]!.GetValue<string>());
+        var battlespire = XnGineModelTestSupport.Read(DaggerfallPlaneFixtures.Record21818(10),
+            XnGineModelTestSupport.Game("battlespire")).Document;
+        foreach (var other in new[] { redguard, battlespire })
+        {
+            var otherRule = XnGineModelTestSupport.Payload(other, XnGineModelNativeState.UvRuleKind);
+            Assert.False(otherRule.ContainsKey("planeTextureRule"));
+            Assert.False(otherRule.ContainsKey("planeTextureRuleProvenance"));
+            Assert.False(otherRule.ContainsKey("wrappedGradientPlanes"));
+        }
     }
 
     // ---- Omissions (fixture B).
@@ -977,6 +1032,12 @@ public sealed class XnGineModelReaderTests : IDisposable
     private static float IntegerNegation(int stored)
     {
         return -stored;
+    }
+
+    /// <summary>The portable UV of the first vertex at document x and z (the half turn's frame, native).</summary>
+    private static Vector2 UvAt(ScenePrimitive primitive, float x, float z)
+    {
+        return primitive.Vertices.First(vertex => vertex.Position.X == x && vertex.Position.Z == z).TexCoord;
     }
 
     private static byte[] UnfoldRecord()
