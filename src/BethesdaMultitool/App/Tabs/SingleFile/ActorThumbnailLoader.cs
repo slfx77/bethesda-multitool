@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using Microsoft.UI.Dispatching;
 using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.WinUI.Browsing;
 using Slfx77.Multitool.WinUI.Images;
 
 namespace BethesdaMultitool;
@@ -15,8 +16,8 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         Shared runs one dedicated newest-first worker per session (NewestFirstWorker: the newest request is taken
 ///         first, the oldest waiting request is dropped past 512), skips a tile that is no longer realized when its turn
-///         comes (ThumbnailLoader.Work), and keys its byte-bounded cache by <see cref="ActorThumbnailRequest" /> equality,
-///         which is the full <see cref="ActorThumbnailKey" />. Both galleries retain their existing workers and scheduler
+///         comes (ThumbnailLoader.Work), and keys its byte-bounded cache by the stable actor row within this immutable
+///         source/recipe session. The route and disk caches retain the full <see cref="ActorThumbnailKey" />. Both galleries retain their existing workers and scheduler
 ///         lanes. Their producer serializes native captures on one fixed owner thread so failed native retirement can
 ///         be retried safely. Every composition goes through <see cref="ActorTileScheduler{TRequest}" />, which keeps
 ///         tiles behind the selected actor.
@@ -48,8 +49,9 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     /// <summary>Completes only after every tile user and owned capture resource has successfully retired.</summary>
     internal Task RetirementCompleted => _retirementCompleted.Task;
 
-    /// <summary>The decoded edge in device pixels: the asset browser's cell (AssetBrowserTab.ThumbnailCellPixels).</summary>
-    internal const int CellPixels = 96;
+    /// <summary>The bounded physical extent shared by BMT's ordinary and actor gallery artwork.</summary>
+    internal static int CellPixelsForScale(double scale) => (int)Math.Clamp(
+        Math.Ceiling(ThumbnailGallery.ThumbnailCellDips * (double.IsFinite(scale) && scale > 0 ? scale : 1)), 1, 1024);
 
     /// <summary>The diagnostics row this loader's cache reports under.</summary>
     internal const string ResourceName = "ActorGalleryThumbnails";
@@ -66,7 +68,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     /// <summary>Shown under a tile whose composition failed; the exception type is the argument.</summary>
     private const string RenderFailedReason = "ActorGallery_RenderFailed";
 
-    private readonly ThumbnailLoader<ActorThumbnailRequest> _loader;
+    private readonly ThumbnailLoader<NpcListItem> _loader;
     private readonly ThumbnailCacheObservation _observation;
     private readonly ThumbnailCacheObservation _routeObservation;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler;
@@ -84,7 +86,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         ActorTileScheduler<ActorThumbnailRequest> scheduler)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
-        _loader = new ThumbnailLoader<ActorThumbnailRequest>(dispatcher, CellPixels, deviceScale,
+        _loader = new ThumbnailLoader<NpcListItem>(dispatcher, CellPixelsForScale(deviceScale), deviceScale,
             MaximumCacheEntries, MaximumCacheBytes);
         _scheduler = scheduler;
         _observation = new ThumbnailCacheObservation(ResourceRegistry.Instance, ResourceName);
@@ -127,7 +129,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _route = route;
 
         // Disposal cancels the session itself (ThumbnailSession.DisposeAsync), so no separate retirement token is needed.
-        _loader.BeginContentSession((request, _, token) => Decode(route, request, token), CancellationToken.None);
+        _loader.BeginContentSession((actor, _, token) => Decode(route, route.CreateRequest(actor), token), CancellationToken.None);
     }
 
     /// <summary>Queues one realized current tile; Shared drops duplicates and tiles that already have artwork.</summary>

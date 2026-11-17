@@ -38,6 +38,9 @@ public sealed partial class AssetBrowserTab
     private AssetActorSource? _actorSource;
     private AssetActorThumbnailLoader? _actorTiles;
     private Task _actorTilesRetirement = Task.CompletedTask;
+    private readonly HashSet<AssetActorThumbnailLoader> _retiringActorTiles = [];
+    private Task _actorTileRefresh = Task.CompletedTask;
+    private long _actorTileRevision;
 
     /// <summary>
     ///     Raised when the plugin node is expanded before its actors are listed; Explore asks the Data pane to build the
@@ -62,8 +65,16 @@ public sealed partial class AssetBrowserTab
         _actorPluginPath = pluginPath;
         if (!ReferenceEquals(_actorSource, source))
         {
+            if (_actorSource is { } previous)
+            {
+                previous.TilesChanged -= OnActorTilesChanged;
+            }
             DetachActorBranch();
             _actorSource = source;
+            if (source is not null)
+            {
+                source.TilesChanged += OnActorTilesChanged;
+            }
         }
 
         ApplyActorSource();
@@ -137,11 +148,11 @@ public sealed partial class AssetBrowserTab
             _treeNodes[actor] = new TreeViewNode { Content = actor };
         }
 
-        if (source.Tiles is { } route)
+        if (_assetsPresentationActive)
         {
-            _actorTiles = new AssetActorThumbnailLoader(DispatcherQueue, XamlRoot?.RasterizationScale ?? 1.0, route,
-                branch);
+            source.RequestThumbnailScale(AssetGalleryView.ThumbnailScale);
         }
+        RebindActorTiles();
 
         // The items arrive in one pass while the plugin's item is collapsed; it is expanded again if it was.
         var expanded = pluginItem.IsExpanded;
@@ -170,6 +181,7 @@ public sealed partial class AssetBrowserTab
     /// </summary>
     private void DetachActorBranch()
     {
+        _actorTileRevision++;
         var branch = _actorBranch;
         if (branch is null)
         {
@@ -207,10 +219,90 @@ public sealed partial class AssetBrowserTab
     /// <returns>Completion of the drain; a failed drain faults it.</returns>
     private Task ReleaseActorBranchAsync()
     {
+        _actorTileRevision++;
         _actorBranch = null;
         _actorPlugin = null;
         RetireActorTiles();
-        return _actorTilesRetirement;
+        return Task.WhenAll(_actorTilesRetirement, _actorTileRefresh);
+    }
+
+    /// <summary>Withdraws borrowed artwork immediately while keeping the exact actor branch and selected preview.</summary>
+    private void OnActorTilesChanged(object? sender, EventArgs args)
+    {
+        if (ReferenceEquals(sender, _actorSource))
+        {
+            if (_disposed || _sourceClosing)
+            {
+                RetireActorTiles();
+                return;
+            }
+            RebindActorTiles();
+            if (_assetsPresentationActive && _actorBranch is not null)
+            {
+                _actorSource?.RequestThumbnailScale(AssetGalleryView.ThumbnailScale);
+            }
+        }
+    }
+
+    /// <summary>Starts a route-only refresh; old workers stop before their shared producer awaits its users.</summary>
+    private void RebindActorTiles()
+    {
+        if (_disposed || _sourceClosing || _actorSource is not { IsRetired: false } source || _actorBranch is not { } branch)
+        {
+            return;
+        }
+        var revision = ++_actorTileRevision;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _actorTileRefresh = _actorTileRefresh.IsCompletedSuccessfully ? completion.Task :
+            Task.WhenAll(_actorTileRefresh, completion.Task);
+        _ = RefreshActorTilesAsync(source, branch, revision, completion);
+    }
+
+    /// <summary>Resumes realized tiles only on the latest route of the same live actor branch.</summary>
+    private async Task RefreshActorTilesAsync(AssetActorSource source, AssetActorBranch branch, long revision,
+        TaskCompletionSource completion)
+    {
+        try
+        {
+            RetireActorTiles();
+            var retirement = _actorTilesRetirement;
+            foreach (var tile in _galleryTiles.Values.ToArray())
+            {
+                if (_disposed || _sourceClosing || revision != _actorTileRevision || !ReferenceEquals(source, _actorSource))
+                {
+                    break;
+                }
+                if (branch.Contains(tile.Node))
+                {
+                    tile.Reset();
+                }
+            }
+            await retirement;
+            if (!_disposed && !_sourceClosing && revision == _actorTileRevision && !source.IsRetired &&
+                ReferenceEquals(source, _actorSource) && ReferenceEquals(branch, _actorBranch) &&
+                source.Tiles is { IsRetired: false } route && route.Recipe.DeviceScale == AssetGalleryView.ThumbnailScale)
+            {
+                var tiles = new AssetActorThumbnailLoader(DispatcherQueue, AssetGalleryView.ThumbnailScale, route, branch);
+                _actorTiles = tiles;
+                foreach (var tile in _galleryTiles.Values.ToArray())
+                {
+                    if (_disposed || _sourceClosing || revision != _actorTileRevision || !ReferenceEquals(tiles, _actorTiles))
+                    {
+                        break;
+                    }
+                    if (tile.IsRealized && branch.Contains(tile.Node) && IsCurrentGalleryTile(tile))
+                    {
+                        tiles.Request(tile);
+                    }
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            try { Logger.Instance.Error("[AssetBrowser] actor thumbnail refresh failed: {0}", error); }
+            catch (Exception reportingFailure) { System.Diagnostics.Debug.WriteLine(reportingFailure); }
+        }
+        finally { completion.TrySetResult(); }
     }
 
     /// <summary>Gives the plugin's tree item an expander while its actors can be asked for and are not listed, or takes it away.</summary>
@@ -242,7 +334,7 @@ public sealed partial class AssetBrowserTab
     private AssetGalleryItem CreateGalleryTile(AssetNode node)
     {
         return _actorBranch is { } branch && branch.Contains(node)
-            ? new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, _actorTiles is not null)
+            ? new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, _actorSource?.CanPreview == true)
             : new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked);
     }
 
@@ -300,12 +392,25 @@ public sealed partial class AssetBrowserTab
     private void RetireActorTiles()
     {
         var tiles = _actorTiles;
-        if (tiles is null)
-        {
-            return;
-        }
-
         _actorTiles = null;
-        _actorTilesRetirement = Task.WhenAll(_actorTilesRetirement, tiles.DisposeAsync().AsTask());
+        if (tiles is not null)
+        {
+            _retiringActorTiles.Add(tiles);
+        }
+        if (tiles is not null || (_actorTilesRetirement.IsCompleted && _retiringActorTiles.Count > 0))
+        {
+            _actorTilesRetirement = RetireActorTileOwnersAsync(_actorTilesRetirement);
+        }
+    }
+
+    /// <summary>Retains failed borrowed workers and retries them before releasing their source or gallery.</summary>
+    private async Task RetireActorTileOwnersAsync(Task previous)
+    {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
+        foreach (var tiles in _retiringActorTiles.ToArray())
+        {
+            await tiles.DisposeAsync();
+            _retiringActorTiles.Remove(tiles);
+        }
     }
 }

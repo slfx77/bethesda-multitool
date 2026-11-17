@@ -30,9 +30,6 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDisposable
 {
-    /// <summary>Longest edge of a decoded thumbnail, in DEVICE pixels.</summary>
-    private const int ThumbnailCellPixels = 96;
-
     private readonly NativeMediaSession _audioSession;
 
     private readonly ObservableCollection<AssetGalleryItem> _gallery = [];
@@ -975,6 +972,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // Retain all source fields until Shared's worker has actually stopped reading their bytes.
         // A failed drain remains observable on this loader and must never release its prerequisite lease.
         await RetireGalleryLoaderAsync();
+        await _thumbnailScaleRefresh;
         ClearGallerySource();
         // The listed actors belong to this source's tree; their tile loader drains before the source is released.
         await ReleaseActorBranchAsync();
@@ -1114,8 +1112,14 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // This drain is independent of native retirement: a failed native clear still cancels thumbnail work.
         try { await RetireGalleryLoaderAsync(); }
         catch (Exception failure) { failures.Add(failure); }
+        try { await _thumbnailScaleRefresh; }
+        catch (Exception failure) { failures.Add(failure); }
         try { await ReleaseActorBranchAsync(); }
         catch (Exception failure) { failures.Add(failure); }
+        if (_actorSource is { } actorSource)
+        {
+            actorSource.TilesChanged -= OnActorTilesChanged;
+        }
         // The quest page drains its preparation before the source closes below (its later ClearAsync is a no-op).
         try { if (_questPreview is { } quest) await quest.DisposeAsync(); }
         catch (Exception failure) { failures.Add(failure); }
