@@ -28,14 +28,17 @@ another reference file (the table in CLAUDE.md lists them).
 #     Arena CIF, GXA, SKYnn.DAT, ZTX, Shadowkey's pack, CUS, TIL, ZAR, BoS clumps and standard images have none (no
 #     toggle), nor has an Oblivion mobile .cml atlas (`70200ea3c`; its loop flag is never played: travels-mobile.md).
 #     THE RATE BELONGS TO THE SEQUENCE (SpriteSequence.Rate, SpriteAnimation.RateOf), and the status line says
-#     where it comes from: an FRM plays its fps word, or our 10 frames per second (SpriteAnimation.OurFramesPerSecond)
-#     when the word is 0, the engine's default, which is not read (fallout-classic.md); a Battlespire BSI image plays
-#     its stored frame period in milliseconds (battlespire.md); a TEXTURE.nnn record plays ours and shows the period it
-#     stores (daggerfall.md); Redguard TEXBSI plays ours (RG.EXE divides a timer, measured at about 800 units a second
-#     and not read, by a TEXTURE record's period, docs/formats/redguard-rg-exe-flats-and-scape-20261006.md:37 and :101;
-#     which TEXBSI field holds one is not established); Tactics .spr plays ours, its own sequences and Anim Rates not
-#     applied (fallout-tactics.md); Arena's sprites and Daggerfall's CIF, RCI and CFA play ours, the game's rate not
-#     read. The frame shown is the one whose time span holds the time since Play (SpritePlaybackClock): a late tick
+#     where it comes from: an FRM waits the game's 1000 / fps whole milliseconds, a stored 0 being the game's 10
+#     (fallout-classic.md); a Battlespire BSI image plays its stored frame period in milliseconds on the game's clock,
+#     read (battlespire.md); a TEXTURE.nnn record plays its stored period on FALL.EXE's game timer, 980.0836 units a
+#     second (daggerfall.md); the riding view's MRED CFAs play two BIOS ticks a picture, and the weapon CIFs play ours,
+#     saying the swing steps them; Redguard TEXBSI plays ours (RG.EXE divides a timer, measured at about 800 units a
+#     second and not read, by a TEXTURE record's period, docs/formats/redguard-rg-exe-flats-and-scape-20261006.md:37 and
+#     :101; which TEXBSI field holds one is not established); Tactics .spr plays ours, its own sequences and Anim Rates
+#     not applied (fallout-tactics.md); Arena's sprites and Daggerfall's other CIF, RCI and CFA play ours, the game's
+#     rate not read (since `9126463ba`). A rate is one frame's length in ticks (SpriteFrameRate.FrameTicks),
+#     floored to the tick. The frame shown is the one whose time span holds the time since Play (SpritePlaybackClock): a
+#     late tick
 #     skips frames and never slows the rate, and the timer ticks no faster than every 16 ms. Frames of a playable
 #     sequence are placed on one canvas (SpriteSequenceCanvas), at their stored offsets on the union of their
 #     rectangles, or, for FRM, bottom-centered with their stored offsets not applied (ours); stepping by hand shows the

@@ -16,13 +16,20 @@ another reference file (the table in CLAUDE.md lists them).
 #     8-bit value); the CMAP only for an image with no HICL (WHITE.BSI alone). Multi-image files are
 #     labelled iNN_fMM.
 #     PLAYBACK (since `fd09d435e`): Explore > Assets plays an animated image at its BHDR +0x10 (BsiImage.FramePeriod) in
-#     milliseconds a frame. GAME.EXE's clock [0x421FBC] is milliseconds and sub_8a090 picks frame (clock / period) mod
-#     frames (docs/formats/battlespire-game-exe-sky-water-20261027.md: read, and emulated on WATER2 with period 142);
-#     that the divided period is BHDR +0x10 is Inferred there from the matching values (71 on the skies, 142 on WATER2),
-#     and that the same field times every other animated image is Inferred too. The status line says (since `9efa57534`)
-#     "BHDR +0x10; that the game times frames by this field is inferred from its water animation". A period of 0 plays
-#     our 10 frames per second. All 283 multi-frame images of BSI.BSA store a period, 42 to 257 (measured by the
-#     package's review); FIRE10.BSI (12 frames, 71 ms) is pinned (SpriteAnimationRetailTests).
+#     milliseconds a frame. READ since SPRITE-RATES B1 (2026-11-16, checked by an independent reader): a timer callback
+#     adds 5 to the clock 200 times a second (0x1C770; PIT mode 2, divisor 5,966), and every texture draw that asks the
+#     cache for the running frame (edx -1: sky, water, polygon paths and the type 9 and 0x21 flats) gets ((clock mod
+#     100,000) / u16 [hdr+0x10]) mod u16 [hdr+0x0E] (0x8A0E3..0x8A106), hdr a verbatim copy of the image's BHDR
+#     (0x742AF, 0x7436F, 0x73E6F). Since `9126463ba` the status line says
+#     "P ms a frame, the image's stored frame period (BHDR +0x10), on the game's clock". Object type 0x2A steps a
+#     constant 100 ms from its own start and ends at its last frame, types 3 and the actors draw a frame their object
+#     holds (not applied: which files those are is not mapped). The game's clock cannot time a period of 0 (GAME.EXE
+#     divides by it at 0x8A0F2 with no guard; no retail multi-frame image stores 0): it plays our 10 frames per second
+#     and says so. Read in GAME.EXE (the Steam install's, 1,228,254 bytes, SHA-256
+#     a07299044a65d3294450ada6312908c90d26a6b265d13806010dd16527e0ee3e); other releases' executables are not read. NOT
+#     REPRODUCED by the preview: the game takes its clock modulo 100,000 ms for a draw (0x3D3A6..0x3D3BC, the clock
+#     restored after it), so its frame jumps every 100 s. All 283 multi-frame images of BSI.BSA store a period, 42 to
+#     257 (measured by the package's review); FIRE10.BSI (12 frames, 71 ms) is pinned (SpriteAnimationRetailTests).
 #     ⚑⚑ EVERY TEXEL IS EVEN (0 odd values in 130,605,835 pixels, all 2,621 images): texel t reads
 #     HICL word t/2, so HICL's 128 even slots cover every texel. ⛔ "HICL cannot render indices above
 #     127" was wrong: slot k IS texel 2k.

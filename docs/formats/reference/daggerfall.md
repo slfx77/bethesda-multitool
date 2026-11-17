@@ -66,12 +66,38 @@ another reference file (the table in CLAUDE.md lists them).
 #   TEXTURE.nnn descriptor +0x16 (+22) is the record's frame period (DaggerfallTextureRecordHeader.FramePeriod, the u16
 #     of the field the reader keeps raw as Unknown): FALL.EXE picks a flat's frame q = timer[0x1343C0] / period, or q
 #     mod the frame count once q reaches it (docs/formats/daggerfall-fall-exe-scene-placement-20261006.md:130, read from
-#     code). The timer's unit is not read, so since `fd09d435e` Explore > Assets plays an animated record at our 10
-#     frames per second and shows the period it stores ("the timer's unit is not read, so the period is not applied");
-#     SpriteAnimation.TextureRecordRate is the one place to change once it is read. 1,113 of the 1,114 multi-frame
-#     records in ARENA2 store a period, 71 to 4,081 (measured by the package's review); TEXTURE.176's seven, 142, 142,
-#     157, 142, 157, 514 and 228, are pinned (SpriteAnimationRetailTests). CIF and RCI records and the four .CFA play
-#     ours (the game's rate is not read).
+#     code). The timer is READ in FALL.EXE version 1.07 (the Steam install's, 1,864,183 bytes, SHA-256
+#     0c89487dc2e08f5a811c548d509d873fc7c868c6ab5b191cdca087ccff4c1bea; SPRITE-RATES A1, 2026-11-16, checked by an
+#     independent reader) and applied to every Daggerfall install; the 1.0 CD's FALL.EXE (DFCD) is NOT read (its routine
+#     at 0x7E097 and its 140 Hz registration would be the read). A sound-library service runs the PIT at its fastest
+#     event; with the game's 140 Hz count the fastest (divisor 8,522) the count runs 140.0119 a second (140.0075 to
+#     140.0642 with the 90, 60, 1,500 Hz or driver-set events live, which is not verified), and once a main-loop pass
+#     FALL.EXE adds min(100, trunc(count x 0x724 / 256)) to [0x1343C0] (0x7E0A5..0x7E0D9, its only writer, kept modulo
+#     2^19): 7 a call while no pass sees 8 calls (a pass shorter than 57 ms: a steady 25 frames a second or more),
+#     45,937,500 / 46,871 = 980.0836 units a second (SpriteAnimation.DaggerfallTimerUnitsPerSecond; designed 999.6875
+#     without the truncation); uneven passes averaging 20 to 30 a second run up to about 990, and slower steady rates up
+#     to 997.6 (the independent check's table). Since `9126463ba` Explore > Assets plays an animated record
+#     at P / 980.0836 s a frame, frame (timer / P) mod count, and says
+#     "P units a frame of the game's clock, about F frames a second" (`sprite info` prints the same words; "about"
+#     carries the variation, under 2 percent); a period of 0 keeps our 10 frames per second. Model faces take the same
+#     timer and division (0x1404B6); object kind 0x2A steps at most a frame a draw and kind 0x35 records 5 and up toggle
+#     two frames on the BIOS tick (not applied: a record alone does not say its kind). 1,113 of the 1,114 multi-frame
+#     records in ARENA2 store a period, 71 to 4,081 (measured by the package's review). TEXTURE.176's seven periods stay
+#     pinned (SpriteAnimationRetailTests), their rates P x 46,871 x 10^7 / 45,937,500 ticks. Weapon CIFs (WEAPONnn,
+#     WEAPO1nn) play ours and say the game steps them with the swing (each picture 3 x (115 - player word +0x2C) timer
+#     units, 0x731E3); MRED00I0.CFA and MRED01I0.CFA play two BIOS ticks a picture, (tick >> 1) & 3 (0x107CA), 1,098,895
+#     ticks = 2 / 18.2001 s with the PIT at 140 Hz; MOON00I0/01I0.CFA, the spell CIFs and the RCI files play ours (not
+#     read). NOT REPRODUCED by the preview: the timer is kept modulo 2^19 units (0x7E0DF), so the game's frame jumps at
+#     its wrap every 534.94 s; the MRED pictures animate only while [0x19628E] is on (set at 0x820A3 from word
+#     [0x178A01] > 2, a setting not read), otherwise the game shows picture 0. The bow script (0x1875B7, inferred) steps
+#     one weapon picture a rendered frame; the melee swing's rule above is confirmed.
+#     SEE-THROUGH (not changed): FALL.EXE's four flat rasterizers skip texel 0 only (0x15768E, 0x157877, 0x157BA6,
+#     0x157EA5) and the face span rasterizers test nothing, and no record flag says which draw a record gets. A census
+#     of the install's data (design/scripts/df_texture_use.py of SPRITE-RATES: BLOCKS.BSA's 147,404 flat references
+#     against ARCH3D.BSA's 204,479 planes and the climate variants) splits the 472 archives into 40 flat, 246 face and
+#     185 unreferenced, and ONE used both ways: archive 53, whose records 21 and 24 are misc and sub-block flats in 16
+#     RMB blocks and also the faces of the sign models 37021 and 37024. The preview's index 0 stays ART_PAL.COL entry 0
+#     (ours; which records to draw see-through is an open owner decision).
 ```
 
 ## Notes that followed `classic text` in the command list
