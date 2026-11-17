@@ -15,10 +15,19 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     (Morrowind's response rows also name their topic through Tes3RecordCategories.TopicNamesByResponse). The tree
 ///     builder itself is App code no test compiles, so these pin what it calls: each of the ten synthesized types
 ///     under its category and label, consumed from the builder's by-type map, and every other game untouched.
-///     Every fixture type has a different count, so a row that names the wrong type shows as a wrong count.
+///     Every fixture type has a different count, so a row that names the wrong type shows as a wrong count. The table
+///     is chosen from a collection in the state the loaders build: Daggerfall's install with its game, a Morrowind
+///     plugin with IsTes3 set and an Unknown game (the file analyzer reads a TES4 header only); a Morrowind plugin
+///     FILE through the real loader: Tes3RecordCategoriesLoadTests.
 /// </summary>
 public sealed class ClassicRecordCategoriesTests
 {
+    // Daggerfall's install as ClassicGameAnalyzer loads it: the game set, no TES3 framing.
+    private static readonly RecordCollection Daggerfall = new() { Game = BethesdaGame.Daggerfall };
+
+    // A Morrowind plugin as the file loader builds it: IsTes3 set, the game left Unknown.
+    private static readonly RecordCollection Tes3Load = new() { IsTes3 = true };
+
     // The record tree's categories in the order EsmBrowserTreeBuilder.BuildTree adds them.
     private static readonly string[] TreeCategories =
     [
@@ -204,7 +213,7 @@ public sealed class ClassicRecordCategoriesTests
         var groups = new Dictionary<string, (string Name, IList Records)[]>(StringComparer.Ordinal);
         foreach (var category in TreeCategories)
         {
-            groups[category] = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Daggerfall, category, byType);
+            groups[category] = ClassicRecordCategories.TakeTreeGroups(Daggerfall, category, byType);
         }
 
         Assert.Equal(ExpectedQuestsAndDialogue, Project(groups["Quests & Dialogue"]));
@@ -225,7 +234,7 @@ public sealed class ClassicRecordCategoriesTests
     {
         var byType = ByType(("DQST", 0), ("DBOK", 2));
 
-        var groups = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Daggerfall, "Quests & Dialogue", byType);
+        var groups = ClassicRecordCategories.TakeTreeGroups(Daggerfall, "Quests & Dialogue", byType);
 
         Assert.Equal(ExpectedBooksOnly, Project(groups));
         Assert.Empty(byType);
@@ -234,13 +243,15 @@ public sealed class ClassicRecordCategoriesTests
     /// <summary>
     ///     Morrowind's six rows (design P3 section 3.4), in order, each in a category whose builder line calls
     ///     Synthesized (Quests &amp; Dialogue, World Objects, Graphics, Audio: EsmBrowserTreeBuilder.cs:99, :146,
-    ///     :178, :189) and under an existing stats heading. Near misses: a row in Characters or Game Data (the builder
-    ///     never asks those categories, so the type would stay in Other Records), a wrong label, a missing type.
+    ///     :178, :189) and under an existing stats heading, chosen for a TES3 load whose game is Unknown, as a real
+    ///     Morrowind plugin loads. Near misses: a row in Characters or Game Data (the builder never asks those
+    ///     categories, so the type would stay in Other Records), a wrong label, a missing type, the table chosen by the
+    ///     game label (the first staging: a real plugin got no table).
     /// </summary>
     [Fact]
     public void Morrowind_PlacesItsSixUnpickedTypes()
     {
-        Assert.Same(Tes3RecordCategories.Rows, ClassicRecordCategories.RowsFor(BethesdaGame.Morrowind));
+        Assert.Same(Tes3RecordCategories.Rows, ClassicRecordCategories.RowsFor(Tes3Load));
         Assert.Equal(ExpectedMorrowindRows, Tes3RecordCategories.Rows.ToArray());
         foreach (var row in Tes3RecordCategories.Rows)
         {
@@ -258,8 +269,8 @@ public sealed class ClassicRecordCategoriesTests
     {
         var byType = ByType(("DIAL", 2), ("INFO", 5), ("PGRD", 3), ("STAT", 4));
 
-        var dialogue = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Morrowind, "Quests & Dialogue", byType);
-        var world = ClassicRecordCategories.TakeTreeGroups(BethesdaGame.Morrowind, "World Objects", byType);
+        var dialogue = ClassicRecordCategories.TakeTreeGroups(Tes3Load, "Quests & Dialogue", byType);
+        var world = ClassicRecordCategories.TakeTreeGroups(Tes3Load, "World Objects", byType);
 
         Assert.Equal(ExpectedMorrowindDialogue, Project(dialogue));
         Assert.Equal(ExpectedMorrowindWorld, Project(world));
@@ -277,7 +288,6 @@ public sealed class ClassicRecordCategoriesTests
         var records = new RecordCollection
         {
             IsTes3 = true,
-            Game = BethesdaGame.Morrowind,
             DialogTopics =
             [
                 new DialogTopicRecord { FormId = 10, EditorId = "latest rumors" },
@@ -300,21 +310,27 @@ public sealed class ClassicRecordCategoriesTests
         Assert.Empty(Tes3RecordCategories.TopicNamesByResponse(records with { IsTes3 = false }));
     }
 
+    /// <summary>
+    ///     A load of any other game, without TES3 framing, takes nothing (an Unknown game included: a plugin whose game
+    ///     no header names). Near miss: Morrowind's table given to every Unknown load.
+    /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Dawnstar)]
     [InlineData(BethesdaGame.Arena)]
+    [InlineData(BethesdaGame.Oblivion)]
     [InlineData(BethesdaGame.Unknown)]
     public void TakeTreeGroups_OtherGamesTakeNothing(BethesdaGame game)
     {
         var byType = Ten();
+        var records = new RecordCollection { Game = game };
 
         foreach (var category in TreeCategories)
         {
-            Assert.Empty(ClassicRecordCategories.TakeTreeGroups(game, category, byType));
+            Assert.Empty(ClassicRecordCategories.TakeTreeGroups(records, category, byType));
         }
 
         Assert.Equal(11, byType.Count);
-        Assert.Empty(ClassicRecordCategories.RowsFor(game));
+        Assert.Empty(ClassicRecordCategories.RowsFor(records));
     }
 
     private static Dictionary<string, IList> Ten()

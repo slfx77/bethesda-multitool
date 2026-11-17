@@ -1,4 +1,5 @@
 using System.Collections;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
@@ -10,46 +11,67 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     (<see cref="ClassicGameAnalyzer" />, Daggerfall's <see cref="DaggerfallRecordCategories" />) and Morrowind's
 ///     topics, responses, start scripts, cells, landscape and path grids (<see cref="Tes3RecordCategories" />). Every
 ///     other game gets none, so its types stay where they were: the tree's "Other Records" and <c>stats</c>' "Other".
-///     A table is chosen by GAME, never by a signature prefix (Dawnstar's types also begin with D).
+///     <see cref="RowsFor" /> is the one place that picks a table, from the loaded collection, never by a signature
+///     prefix (Dawnstar's types also begin with D).
 /// </summary>
 internal static class ClassicRecordCategories
 {
-    /// <summary>The game's table in display order, or an empty list.</summary>
-    public static IReadOnlyList<ClassicRecordCategoryRow> RowsFor(BethesdaGame game)
+    /// <summary>
+    ///     The table of the load <paramref name="records" /> came from, in display order, or an empty list: the record
+    ///     tree and <c>stats</c> both read it here. A TES3-framed load (<see cref="RecordCollection.IsTes3" />) takes
+    ///     Morrowind's table whatever its game says: the file analyzer resolves the game from a TES4 header only, so a
+    ///     real Morrowind plugin loads with <see cref="BethesdaGame.Unknown" /> (SemanticFileLoader.ParseRecords, the
+    ///     marker that also picks the TES3 parser). Every other load is chosen by its game (Daggerfall's install loads
+    ///     with its game, ClassicGameAnalyzer).
+    /// </summary>
+    /// <param name="records">The loaded records (a merged load order included).</param>
+    /// <returns>The table's rows, or an empty list.</returns>
+    public static IReadOnlyList<ClassicRecordCategoryRow> RowsFor(RecordCollection records)
     {
-        return game switch
+        ArgumentNullException.ThrowIfNull(records);
+        if (records.IsTes3)
+        {
+            return Tes3RecordCategories.Rows;
+        }
+
+        return records.Game switch
         {
             BethesdaGame.Daggerfall => DaggerfallRecordCategories.Rows,
-            BethesdaGame.Morrowind => Tes3RecordCategories.Rows,
             _ => []
         };
     }
 
     /// <summary>
-    ///     The record tree's type groups of <paramref name="treeCategory" /> for <paramref name="game" />, in table
-    ///     order: one (label, records) pair per row of that category whose type has records. Every row's type of that
-    ///     category is REMOVED from <paramref name="byType" /> (an empty list too), as the tree builder's own Pick
-    ///     does, so the "Other Records" catch-all does not list it again. A type the table does not name stays.
+    ///     The record tree's type groups of <paramref name="treeCategory" /> for the load of
+    ///     <paramref name="records" /> (<see cref="RowsFor" />), in table order: one (label, records) pair per row of
+    ///     that category whose type has records. Every row's type of that category is REMOVED from
+    ///     <paramref name="byType" /> (an empty list too), as the tree builder's own Pick does, so the "Other Records"
+    ///     catch-all does not list it again. A type the table does not name stays.
     /// </summary>
+    /// <param name="records">The loaded records the tree is built from.</param>
+    /// <param name="treeCategory">The tree category the builder is filling.</param>
+    /// <param name="byType">The builder's generic records by signature, not yet placed.</param>
+    /// <returns>The category's type groups.</returns>
     public static (string Name, IList Records)[] TakeTreeGroups(
-        BethesdaGame game,
+        RecordCollection records,
         string treeCategory,
         Dictionary<string, IList> byType)
     {
+        ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(treeCategory);
         ArgumentNullException.ThrowIfNull(byType);
 
         var groups = new List<(string Name, IList Records)>();
-        foreach (var row in RowsFor(game))
+        foreach (var row in RowsFor(records))
         {
             if (!string.Equals(row.TreeCategory, treeCategory, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (byType.Remove(row.RecordType, out var records) && records.Count > 0)
+            if (byType.Remove(row.RecordType, out var typeRecords) && typeRecords.Count > 0)
             {
-                groups.Add((row.TypeName, records));
+                groups.Add((row.TypeName, typeRecords));
             }
         }
 
