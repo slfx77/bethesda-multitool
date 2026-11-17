@@ -528,15 +528,27 @@ Oblivion's Heirloom, "3 responses", no speech column, its first row's Details ho
 beside the conversation in windows of 1,920 and 1,366 px and none at 1,150; the keyboard: the "Play this response"
 button, the list's three F1 rows, Details Collapsed, then Expanded.
 
-Open: on a 400-step run down Morrowind's Greeting 5 on trial build 34t's program (the same package but one line:
-DialogueSelectionPlan.Footer's conditional became a switch expression; display off; 27-conversation-morrowind-long-v8b)
-the time UI Automation measured to open a row rose from 18 ms at step 50 to 70 ms at step 300, with spikes of 202 to 717
-ms from step 350 on, while the app's own log shows the footer drawn 102 times (the first 585 ms, the others at most 157
-ms), and the program had not exited 30 s after its window closed. A second run (-v8c), whose script releases its
-references every 50 steps, read the same: 15 ms at step 50, 65 ms at step 300, at most 814 ms, 102 footer draws (the
-first 553 ms, the others at most 159 ms), and the program exited 28.8 s after its window closed, the UI dispatcher's
-shutdown taking all of it. After the 40-step run on build 35's program the app closed in 1.4 s. A follow-up package
-measures from inside the app.
+Since `aa1b37a4c` the tab logs its own time for each selection, step reset and teardown (Debug;
+DialogueTimingLines): "[Dialogue] Selection <closed> to <opened> handled in <ms> ms, idle after <ms> ms; rows realized
+<n>; opened rows realized <n>" (the handler's own work, the two refills and the footer, then the time from the same
+start until the window's thread was idle again, written when it is). A step reset writes "[Dialogue] Step reset:
+released <n> footer elements, <n> loop-back buttons; <n> selections, <n> footer draws since the last reset". The tab's
+teardown writes "[Dialogue] Tab torn down: <n> rows, <n> loop-back buttons held; <n> selections handled in all".
+Read from the app's own debug log on build 36's program with the display on (November 17, look 27 morrowind-long, chain
+x4): 402 selection lines over 400 selections down Greeting 5, the handler's median between 1.9 and 3.1 ms throughout, 53
+selections of 50 ms or more (the first 499 ms, the later ones at most 119 ms), the lines written late (the last of them
+22 s after the walk, when the window had gone idle), 2,354 loop-back buttons released at the step reset, the window
+closed in 2.5 s and the dispatcher's shutdown 1.9 s.
+
+Open: what keeps the window's thread busy. On a 400-step run down Morrowind's Greeting 5 on trial build 36t's program
+with these lines (display off; TestOutput/evidence-20261116/looks/out/27-conversation-morrowind-long-v10), the handler
+stays near 2 ms (the median of its 402 lines 2.1 ms, of each later hundred 1.8 to 2.3 ms), and the 51 selections of 50
+ms or more are the footer's redraws (102 in the run); but the window's thread stays busy: the lines, written when it is
+idle, came in two bursts, the first two at once and the other 400 at 13:52:56, 18 s after Close was asked; at the close
+the step reset released a loop-back list of 2,355 topic buttons, and the UI dispatcher's shutdown took 20.3 s. So the
+rise the earlier runs on trial build 34t measured through UI Automation (-v8b: from 18 ms at step 50 to 70 ms at step
+300; -v8c: an exit 28.8 s after the close) is not the handler. Candidate, not measured: the loop-back list, every topic
+of the orphan group as a button (2,355), added to the footer again at each change of its state and laid out.
 
 ## When a response is said (Oblivion, Fallout 3, New Vegas)
 
