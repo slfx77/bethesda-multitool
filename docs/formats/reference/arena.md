@@ -24,6 +24,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   11,093,746 bytes (directory + data + TDS) via IArchiveBackend.ContainerSizeBytes, not the
 #   8,160-byte ARENA.H1 the file system sees — a multi-file family must override that or it prints
 #   the anchor.
+#   The floppy IMAGES open too (`6f5e16dca`): Disk 1's .ima opens as this installer, its volumes read from the
+#   .ima files beside it (archives-and-disc-images.md, FAT12 floppy images).
 ```
 
 ## Notes that followed `sprite info` in the command list

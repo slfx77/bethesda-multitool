@@ -50,6 +50,37 @@ another reference file (the table in CLAUDE.md lists them).
 #     New Vegas retail DVD: 431/431 files exact.
 #   InstallShield 5 .CAB ("ISc(") — Redguard Disc 1's DATA1.CAB is the whole install (1,664 files,
 #   481 MB) including the fxart/TEXBSI 3dfx art the Steam release omits.
+#   FAT12 floppy images (.ima, `6f5e16dca`): read by Shared's Slfx77.Multitool.Media.Discs.Fat12Image (Shared at
+#     f3514155; BMT writes no FAT reader). BMT's gate is exact (FloppyImage): the extension .ima ONLY (never .img: that
+#     is Arena's and Daggerfall's picture format) and a standard floppy length (368,640, 737,280, 1,228,800, 1,474,560
+#     or 2,949,120 bytes); then the reader decides, and only its InvalidDataException means "not a floppy" and lets the
+#     probe chain go on (probe step 3b-ter, after the CD images). Entries are the DOS short names (CP437, the reader's
+#     default; long names are ignored), folders joined with '/', files only; the format reads "FAT12 floppy image", the
+#     platform "DOS". The backend owns the image (one read handle) and closes it on Dispose.
+#   ⚠ Disk 1 of the Arena v1.04 floppies opens as the INSTALLER its eight images hold (106 files under ARENA/, the
+#     release's 11,093,746 bytes), the same parse as ARENA.H1 (ArenaInstallerArchive.TryReadVolumes): volume n is the
+#     first image of the folder whose root holds ARENA.Hn (data: ARENA.n), Disk 1 first and then the other .ima files in
+#     name order, at most 26 images tried. Any other floppy, and a Disk 1 whose set does not open, lists its own files.
+#     A .ima the reader refuses is no disc image for the resolver either (it gets what an unknown file gets). For a Disk
+#     1 whose set does not open, the resolver's result names what no image holds only when that is established (no
+#     header volume; no ARENA.TDS: then ARENA.TDS alone; or the volumes found sum short of ARENA.TDS: the first volume
+#     no image holds; and no image beside it failed to open), in OpenSource_FloppySetIncomplete; every other failure (a
+#     set that does not parse, a volume or an image beside it that could not be read) gets
+#     OpenSource_FloppySetUnreadable, which names no volume, and the cause goes to the log at Debug
+#     ("Archive probe: <anchor>: the Arena floppy set did not open as its installer: <cause>"). Explore does not show
+#     these sentences (commands-general.md: the resolution's sentence is not shown there).
+#   The eight retail images (the design's read of them): BPB 512/1/1/2/224/2880/0xF0/9, signature 55AA, no subdirectory,
+#     no long name, 43 files in all (9 + 6 x 2 + 22), each byte-identical to the extracted disks;
+#     ArenaFloppySetRetailTests asserts the 43 files and Disk 1's 106 files and 11,093,746 bytes. `archive list`, `info`
+#     and `extract` print the input's name (and extract its -o path) escaped since `6f5e16dca`: before, a retail
+#     name's "[!]" was read as Spectre markup and each command ended in an Error line and exit 1. Measured on the
+#     Bethesda session's build 21 (TestOutput/evidence-20261116/20-open-ima-cli/out-b21; the
+#     opt-in open-ima group, ArenaFloppySetRetailTests among it, passed: tests-21-summary.txt):
+#     `archive info` on Disk 1 reports "Install Utility (Arena)", 106 files and 11,093,746 bytes; `archive list` on Disk
+#     1 lists the installer's 106 files and on Disk 2 "FAT12 floppy image" with ARENA.H2 and ARENA.2; `archive find` on
+#     Disk 8 finds A.EXE; `archive extract` on Disk 2 writes its 2 files; each with the "[!]" name printed and exit 0.
+#     `stats` on an image is unchanged (exit 1, the semantic loader's refusal). Nobody has looked at a floppy image in
+#     the app.
 #   InstallShield 6 and 9 SETS (since `071c1038c`; InstallShieldSet, InstallShieldSetBackend): a data1.hdr header plus
 #     data1.cab..dataN.cab volumes, opened from the header or any volume as one archive ("InstallShield 6 CAB" or
 #     "InstallShield 9 CAB"). The "ISc(" probe step sends a major 6 or 9 version dword to this reader; every other
