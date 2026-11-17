@@ -243,6 +243,46 @@ one quest: Hard Luck Blues, stage [10], opened through UI Automation on the buil
 sent and no mouse click tried). Nobody has looked at another stage, quest or game, the Quest picker or the INFO panel's
 Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
 
+Quest view (`806085d2b`): the Records tab shows a QUST record of Oblivion, Fallout 3 and New Vegas as a Quest
+view, behind the Quest | Fields switch. Every other game keeps Fields only.
+
+What the view shows:
+- The facts: "Start game enabled" when DATA bit 0x01 is set (xEdit's label), the priority and the script.
+- Every stage in index order. That is the record's own order (xEdit sorts Stages); it is never a play order.
+- Each of a stage's log entries in stored order. An entry shows its log text, or "No log entry". It shows its own CTDA
+  as When lines, which QuestStageEntryReader now reads per entry with their CIS1/CIS2. Its QSDT byte shows in xEdit's
+  words: Oblivion value 1 "Complete Quest"; Fallout 3 and New Vegas bit 0x01 "Complete Quest" and 0x02 "Fail Quest"; any
+  other value shows as its number.
+- What the entry's script does.
+- The objectives, then the speakers of the quest's dialogue (gathered by the app), then the Quest picker's topic count.
+
+What it does is read from the script's SOURCE text, never run, by StageObjectiveCommands:
+- It takes the five commands the game's own command table names at their opcodes: SetObjectiveDisplayed,
+  SetObjectiveCompleted, CompleteAllObjectives, SetStage and CompleteQuest for Fallout 3 and New Vegas; SetStage and
+  CompleteQuest for Oblivion.
+- It reads them in any letter case, with literal arguments only, and only when they name this quest.
+- A line inside an if block says so; a bare return outside every block ends the read.
+- Any other line shows nothing.
+
+Measured on the masters (`806085d2b`'s package logs):
+- FalloutNV.esm: SetObjectiveDisplayed 488 (113 inside an if block), SetObjectiveCompleted 247, SetStage 57,
+  CompleteAllObjectives 41, CompleteQuest 28.
+- Fallout3.esm: 369 (106 inside an if block), 266 (57), 255 (53), 42 and no CompleteQuest.
+- Oblivion.esm: SetStage 388, CompleteQuest 7.
+- No master has FailQuest.
+
+⛔ A stage's conditions belong to ONE log entry, never to the stage. Oblivion.esm MQ01 stage 10 has three entries holding
+0, 1 and 1 conditions.
+
+Not looked at by a person, and not with the display on. On build 35's program our scripted UI Automation looks read it
+with the display off, readings only (TestOutput/evidence-20261116/looks/out/26-quest-view-newvegas-v9 and
+26-quest-view-oblivion-v9): Hard Luck Blues in Quest mode with its facts (Start game enabled, Priority, Script),
+"Stages, 9", stage 10's "What it does: shows objective 10", the Objectives, Speakers and Dialogue rows, Open in the
+Dialogue tab selecting "Hard Luck Blues, 24 topics" and Back returning to the Quest view with Forward off, then Fields
+with 9 stage rows; Oblivion's Tutorial (MQ01), "Stages, 43", stage 10's three entries, the second "Use the left stick to
+move around. The right stick turns you." with "When: IsXBox == 1". `show` prints the stages as before
+(QuestStageEntrySection reads no condition).
+
 Every expandable row of the record panel is a PropertyRowExpander since `6d7958b39` (PropertyRowExpansion,
 Core/Ui): a chrome-less Button across the row's header line, a tab stop that Enter and Space click, named for UI
 Automation by the row's visible text, with ClassName PropertyRowExpander and the ExpandCollapse pattern and its
