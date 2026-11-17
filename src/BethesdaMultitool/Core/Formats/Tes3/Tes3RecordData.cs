@@ -4,8 +4,9 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     Morrowind values a <see cref="Tes3RecordParser" /> reads from a record's stored subrecords (xEdit's TES3
 ///     layouts, Tes3Schema.g.cs and wbDefinitionsTES3.pas). Present on every TES3
 ///     <see cref="Esm.Models.Records.Misc.GenericEsmRecord" />; <see cref="Actor" />, <see cref="Weapon" /> or
-///     <see cref="Armor" />, <see cref="BodyPart" />, <see cref="Race" /> or <see cref="Clothing" /> is set for NPC_
-///     and CREA, WEAP, ARMO, BODY, RACE, CLOT. Outside the model namespace on purpose: the
+///     <see cref="Armor" />, <see cref="BodyPart" />, <see cref="Race" />, <see cref="Clothing" /> or
+///     <see cref="GameSetting" /> is set for NPC_ and CREA, WEAP, ARMO, BODY, RACE, CLOT, GMST. Outside the model
+///     namespace on purpose: the
 ///     reflective walks (the FormID rebaser, the asset-path collector) share it as a value and never descend into
 ///     it, so it carries no reflection marker and is read only by the TES3 views.
 /// </summary>
@@ -31,6 +32,9 @@ public sealed record Tes3RecordData
 
     /// <summary>The CLOT values; null for every other type.</summary>
     public Tes3ClothingData? Clothing { get; init; }
+
+    /// <summary>The GMST values; null for every other type.</summary>
+    public Tes3GameSettingData? GameSetting { get; init; }
 
     /// <summary>
     ///     A DELE subrecord or the record's deleted flag (0x20): the id index never links this definition.
@@ -385,6 +389,46 @@ public sealed record Tes3ClothingData
     /// </summary>
     public int? Type { get; init; }
 
+    /// <summary>
+    ///     CTDT +8, u16: the value the auto-equip compares (A R3.16); set only when CTDT is 12 bytes (510 of 510
+    ///     retail).
+    /// </summary>
+    public int? Value { get; init; }
+
     /// <summary>The body parts in stored order.</summary>
     public IReadOnlyList<Tes3ArmorPart> Parts { get; init; } = [];
+}
+
+/// <summary>Which value subrecord a GMST stores (measured: NAME then at most one of INTV, FLTV, STRV).</summary>
+public enum Tes3GameSettingKind
+{
+    /// <summary>No value subrecord (some string settings store NAME only).</summary>
+    None,
+
+    /// <summary>INTV, 4 bytes, s32.</summary>
+    Int,
+
+    /// <summary>FLTV, 4 bytes, float.</summary>
+    Float,
+
+    /// <summary>STRV, any length.</summary>
+    String
+}
+
+/// <summary>A GMST as stored: its value subrecord (the last INTV, FLTV or STRV of a readable length).</summary>
+public sealed record Tes3GameSettingData
+{
+    /// <summary>Which value subrecord the setting stores.</summary>
+    public Tes3GameSettingKind Kind { get; init; }
+
+    /// <summary>INTV as an s32; set only for <see cref="Tes3GameSettingKind.Int" />.</summary>
+    public int? IntValue { get; init; }
+
+    /// <summary>FLTV as a float; set only for <see cref="Tes3GameSettingKind.Float" />.</summary>
+    public float? FloatValue { get; init; }
+
+    /// <summary>
+    ///     STRV to its first zero byte (or its end); set only for <see cref="Tes3GameSettingKind.String" />.
+    /// </summary>
+    public string? StringValue { get; init; }
 }

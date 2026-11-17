@@ -50,6 +50,7 @@ internal static class Tes3RecordDataReader
             "BODY" => new Tes3RecordData { BodyPart = ReadBodyPart(subrecords), Deleted = deleted },
             "RACE" => new Tes3RecordData { Race = ReadRace(subrecords), Deleted = deleted },
             "CLOT" => new Tes3RecordData { Clothing = ReadClothing(subrecords), Deleted = deleted },
+            "GMST" => new Tes3RecordData { GameSetting = ReadGameSetting(subrecords), Deleted = deleted },
             _ when deleted => DeletedEmpty,
             _ => Tes3RecordData.Empty
         };
@@ -436,14 +437,16 @@ internal static class Tes3RecordDataReader
     }
 
     /// <summary>
-    ///     CLOT: MODL, CTDT, 12 bytes (Tes3Schema.g.cs:325-353: the type is its first s32), and the body parts read
-    ///     by <see cref="ReadPart" /> exactly as ARMO's. Any other CTDT length keeps only its length.
+    ///     CLOT: MODL, CTDT, 12 bytes (Tes3Schema.g.cs:325-353: the type is its first s32, the value the u16 at +8),
+    ///     and the body parts read by <see cref="ReadPart" /> exactly as ARMO's. Any other CTDT length keeps only its
+    ///     length.
     /// </summary>
     private static Tes3ClothingData ReadClothing(List<RawSubrecord> subrecords)
     {
         string? model = null;
         var length = 0;
         int? type = null;
+        int? value = null;
         var parts = new List<Tes3ArmorPart>();
         foreach (var sub in subrecords)
         {
@@ -456,6 +459,7 @@ internal static class Tes3RecordDataReader
                 case "CTDT":
                     length = data.Length;
                     type = data.Length == ClothingDataLength ? S32(data, 0) : null;
+                    value = data.Length == ClothingDataLength ? U16(data, 8) : null;
                     break;
                 default:
                     ReadPart(sub, parts);
@@ -463,7 +467,34 @@ internal static class Tes3RecordDataReader
             }
         }
 
-        return new Tes3ClothingData { Model = model, DataLength = length, Type = type, Parts = parts };
+        return new Tes3ClothingData { Model = model, DataLength = length, Type = type, Value = value, Parts = parts };
+    }
+
+    /// <summary>GMST: INTV (4 bytes), FLTV (4 bytes) or STRV; the last readable one wins.</summary>
+    private static Tes3GameSettingData ReadGameSetting(List<RawSubrecord> subrecords)
+    {
+        var setting = new Tes3GameSettingData();
+        foreach (var sub in subrecords)
+        {
+            var data = sub.Data;
+            setting = sub.Signature switch
+            {
+                "INTV" when data.Length == 4 => new Tes3GameSettingData
+                {
+                    Kind = Tes3GameSettingKind.Int,
+                    IntValue = S32(data, 0)
+                },
+                "FLTV" when data.Length == 4 => new Tes3GameSettingData
+                {
+                    Kind = Tes3GameSettingKind.Float,
+                    FloatValue = F32(data, 0)
+                },
+                "STRV" => new Tes3GameSettingData { Kind = Tes3GameSettingKind.String, StringValue = Text(data) },
+                _ => setting
+            };
+        }
+
+        return setting;
     }
 
     private static Tes3ArmorData ReadArmorData(byte[] data)

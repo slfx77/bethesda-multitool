@@ -8,29 +8,46 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.Morrowind;
 /// <summary>The JSON shape of a Morrowind composition (<see cref="MorrowindActorPlanJsonWriter" />).</summary>
 public sealed class MorrowindActorPlanJsonWriterTests
 {
-    /// <summary>The design's eight rule keys (5.3), then the six added for the other labeled rules.</summary>
+    /// <summary>The 19 rule keys of the MW-ACTORS-RULES design (6.10), in order.</summary>
     private static readonly string[] RuleKeys =
     [
-        "slotTable",
-        "raceSkin",
-        "itemPrecedence",
-        "leftSideMirror",
+        "wornSet",
         "leveledLists",
-        "weaponsAndLights",
-        "beastFootwear",
-        "pose",
-        "skeleton",
+        "armorRating",
+        "autoCalculatedSkills",
+        "beastRestrictions",
+        "layers",
+        "femaleParts",
+        "raceSkin",
+        "slotNodes",
         "headAndHair",
-        "femaleFallback",
-        "itemPartWithoutBody",
-        "scale",
-        "raceWithoutTail"
+        "skeleton",
+        "skeletonXFile",
+        "weapons",
+        "lights",
+        "shapeNames",
+        "raceScale",
+        "skinBlend",
+        "pose",
+        "creatures"
     ];
 
     /// <summary>
+    ///     The armorRating label: the rule read, its float rounding inferred, the two Unarmored defaults the
+    ///     program's own (read; the fallback inferred), the other defaults ours (MW-ACTORS-RULES fix pass, B3).
+    /// </summary>
+    private const string ArmorRatingLabel =
+        "read: A R3.17, A rule 1; its float rounding inferred (design 4.1.6); settings from GMST; defaults: " +
+        "fUnarmoredBase1 0.05 and fUnarmoredBase2 0.1 the program's table (read; its falling back to them " +
+        "inferred), the others ours";
+
+    private static readonly int[] LightRotationLastRow = [0, -1, 0];
+
+    /// <summary>
     ///     The unarmored fixture man at FormID 0x00000A3C: the documented fields, 21 parts, the first part's side
-    ///     "none", the left hand's side "left", a null refusal and the rule keys. Near miss: the side written as an
-    ///     integer (-1, 1), or the FormID as a decimal number.
+    ///     "none", layer "Skin" and shape "Tri Head", the left hand's side "left", a null refusal, the skeleton files,
+    ///     27 slots with the tail drawing nothing, the light rotation's last row and the rule keys. Near miss: the
+    ///     side written as an integer (-1, 1), or the FormID as a decimal number.
     /// </summary>
     [Fact]
     public void WritesTheDocumentedShape()
@@ -52,11 +69,17 @@ public sealed class MorrowindActorPlanJsonWriterTests
         Assert.False(actor.GetProperty("female").GetBoolean());
         Assert.False(actor.GetProperty("beast").GetBoolean());
         Assert.Equal(@"meshes\base_anim.nif", root.GetProperty("skeleton").GetString());
+        Assert.Equal(@"meshes\xbase_anim.nif", root.GetProperty("skeletonFiles")[0].GetString());
+        Assert.Equal(128, root.GetProperty("raceScale").GetProperty("widthOffset").GetInt32());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("refusal").ValueKind);
+        Assert.Equal(0, root.GetProperty("equipment").GetArrayLength());
         var parts = root.GetProperty("parts");
         Assert.Equal(21, parts.GetArrayLength());
         Assert.Equal("Head", parts[0].GetProperty("slot").GetString());
         Assert.Equal("none", parts[0].GetProperty("side").GetString());
+        Assert.Equal("Skin", parts[0].GetProperty("layer").GetString());
+        Assert.Equal("Tri Head", parts[0].GetProperty("shapeName").GetString());
+        Assert.Equal(0, parts[0].GetProperty("bodyPartIndex").GetInt32());
         Assert.Equal("Head", parts[0].GetProperty("source").GetString());
         Assert.Equal(JsonValueKind.Null, parts[0].GetProperty("item").ValueKind);
         var leftHand = Assert.Single(parts.EnumerateArray(),
@@ -64,29 +87,41 @@ public sealed class MorrowindActorPlanJsonWriterTests
         Assert.Equal("left", leftHand.GetProperty("side").GetString());
         Assert.Equal("Left Hand", leftHand.GetProperty("node").GetString());
         Assert.Equal("RaceSkin", leftHand.GetProperty("source").GetString());
+        var slots = root.GetProperty("slots");
+        Assert.Equal(27, slots.GetArrayLength());
+        Assert.Equal("Tail", slots[26].GetProperty("slot").GetString());
+        Assert.Equal(JsonValueKind.Null, slots[26].GetProperty("drawnLayer").ValueKind);
+        Assert.Equal("empty", slots[26].GetProperty("layers")[0].GetProperty("state").GetString());
+        Assert.Equal("bodyPart", slots[0].GetProperty("layers")[0].GetProperty("state").GetString());
         Assert.Equal(0, root.GetProperty("notes").GetArrayLength());
+        Assert.Equal(LightRotationLastRow,
+            root.GetProperty("placement").GetProperty("lightRotationRows")[2].EnumerateArray()
+                .Select(value => value.GetInt32()));
         var rules = root.GetProperty("rules").EnumerateObject().ToList();
         Assert.Equal(RuleKeys, rules.Select(rule => rule.Name));
-        Assert.Equal("ours", rules.Single(rule => rule.Name == "itemPrecedence").Value.GetString());
-        Assert.Equal("measured table; its use inferred; selection ours",
-            rules.Single(rule => rule.Name == "raceSkin").Value.GetString());
-        Assert.StartsWith("ours: a race with no tail part",
-            rules.Single(rule => rule.Name == "raceWithoutTail").Value.GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("read:", rules.Single(rule => rule.Name == "wornSet").Value.GetString(),
+            StringComparison.Ordinal);
+        Assert.StartsWith("ours:", rules.Single(rule => rule.Name == "autoCalculatedSkills").Value.GetString(),
+            StringComparison.Ordinal);
+        Assert.Equal(ArmorRatingLabel, rules.Single(rule => rule.Name == "armorRating").Value.GetString());
     }
 
-    /// <summary>A refused plan prints its refusal's kind and subject. Near miss: a refusal printed as null.</summary>
+    /// <summary>
+    ///     A refused plan prints its refusal's kind and subject: an NPC whose RNAM names no race. Near miss: a
+    ///     refusal printed as null.
+    /// </summary>
     [Fact]
     public void WritesTheRefusalWithItsSubject()
     {
         var fixtures = Standard();
-        var npc = fixtures.Npc("braynas", DarkElf, false, DarkElfMaleHead, DarkElfMaleHair);
-        var plan = MorrowindActorComposer.Compose(fixtures.Build("b_n_dark elf_m_ankle"), npc);
+        var npc = fixtures.Npc("braynas", "No Such Race", false, DarkElfMaleHead, DarkElfMaleHair);
+        var plan = MorrowindActorComposer.Compose(fixtures.Build(), npc);
 
         using var document = Write(plan);
         var refusal = document.RootElement.GetProperty("refusal");
 
-        Assert.Equal("RaceSkinPartNotFound", refusal.GetProperty("kind").GetString());
-        Assert.Equal("Dark Elf/10", refusal.GetProperty("subject").GetString());
+        Assert.Equal("RaceNotFound", refusal.GetProperty("kind").GetString());
+        Assert.Equal("No Such Race", refusal.GetProperty("subject").GetString());
     }
 
     private static JsonDocument Write(MorrowindActorPlan plan)

@@ -250,8 +250,9 @@ public sealed class Tes3RecordDataReaderTests
     }
 
     /// <summary>
-    ///     CTDT type 4 (a robe) and its parts grouped as ARMO's are. Near miss: the BNAM stored before the first
-    ///     INDX attached to part 0 (it would give part 3 the male "stray").
+    ///     CTDT type 4 (a robe), its value (the u16 at +8: 1) and its parts grouped as ARMO's are. Near misses: the
+    ///     BNAM stored before the first INDX attached to part 0 (it would give part 3 the male "stray"); the value
+    ///     read at +10 (100, the enchanting points).
     /// </summary>
     [Fact]
     public void ClothingReadsTypeAndPartsLikeArmor()
@@ -269,6 +270,7 @@ public sealed class Tes3RecordDataReaderTests
         Assert.NotNull(clothing);
         Assert.Equal(12, clothing.DataLength);
         Assert.Equal(4, clothing.Type);
+        Assert.Equal(1, clothing.Value);
         Assert.Equal("c\\robe.nif", clothing.Model);
         Assert.Equal(2, clothing.Parts.Count);
         Assert.Equal(3, clothing.Parts[0].BodyPart);
@@ -277,5 +279,37 @@ public sealed class Tes3RecordDataReaderTests
         Assert.Equal(17, clothing.Parts[1].BodyPart);
         Assert.Null(clothing.Parts[1].Male);
         Assert.Null(clothing.Parts[1].Female);
+    }
+
+    /// <summary>
+    ///     GMST: INTV 30 reads as an int, FLTV 0.6 as a float, STRV "Bah" (stored without a zero, as on retail) as a
+    ///     string, NAME alone as no value, and an INTV of 2 bytes is skipped (no value). Near misses: an FLTV read
+    ///     as int bits; a STRV cut by one character; a short INTV read past its end.
+    /// </summary>
+    [Fact]
+    public void GameSettingReadsIntFloatStringAndNone()
+    {
+        var intSetting = Tes3RecordDataReader.Read("GMST", [Sub("NAME", Z("iX")), Sub("INTV", S32(30))]).GameSetting;
+        var floatSetting = Tes3RecordDataReader.Read("GMST", [Sub("NAME", Z("fX")), Sub("FLTV", F32(0.6f))])
+            .GameSetting;
+        var stringSetting = Tes3RecordDataReader.Read("GMST",
+            [Sub("NAME", Z("sX")), Sub("STRV", "Bah"u8.ToArray())]).GameSetting;
+        var nameOnly = Tes3RecordDataReader.Read("GMST", [Sub("NAME", Z("sY"))]).GameSetting;
+        var shortInt = Tes3RecordDataReader.Read("GMST", [Sub("NAME", Z("iY")), Sub("INTV", U16(30))]).GameSetting;
+
+        Assert.NotNull(intSetting);
+        Assert.Equal(Tes3GameSettingKind.Int, intSetting.Kind);
+        Assert.Equal(30, intSetting.IntValue);
+        Assert.NotNull(floatSetting);
+        Assert.Equal(Tes3GameSettingKind.Float, floatSetting.Kind);
+        Assert.Equal(0.6f, floatSetting.FloatValue);
+        Assert.NotNull(stringSetting);
+        Assert.Equal(Tes3GameSettingKind.String, stringSetting.Kind);
+        Assert.Equal("Bah", stringSetting.StringValue);
+        Assert.NotNull(nameOnly);
+        Assert.Equal(Tes3GameSettingKind.None, nameOnly.Kind);
+        Assert.NotNull(shortInt);
+        Assert.Equal(Tes3GameSettingKind.None, shortInt.Kind);
+        Assert.Null(shortInt.IntValue);
     }
 }
