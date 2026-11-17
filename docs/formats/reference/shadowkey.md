@@ -160,3 +160,60 @@ another reference file (the table in CLAUDE.md lists them).
 #   labels; no Shared change. Qualified by the foundation (2026-11-11) with the focused cases
 #   (ShadowkeyWorldMarkerLabelTests) and that original case (its 1,849 rows asserted); not yet checked in the GUI.
 ```
+
+## Billboards: the effects a level script creates at load (read 2026-11-17)
+
+Read from 6R51.APP by the Bethesda session and checked by a second reader (the reading and its check under
+TestOutput/matrix-plan-20261116/SK-BILLBOARDS-RE, re/READ.md and verify/VERIFY.md: 62 claims, 50 confirmed, 9 in
+part, 2 refuted, 1 not reached); the retail numbers are measured through the tree's own readers.
+
+- No zone file places a sprite. A 3D billboard is an entity the program creates while it runs. The only ones a zone
+  holds when it opens are those its level script creates in Init (the script InitLevel names with "%s\%s.s": the
+  zone's root .s, Inferred from the format string) with
+  Level.CreateEffect(first, last, mode, x, y, z, rate, life, kx, ky): 13 in retail, crypt1 8 (global.spr 181 to 192,
+  lines 60 to 63 and 65 to 68 of crypt1.s) and twilite 5 (193 to 204, lines 20 to 24 of twilite.s), every one
+  unconditional with receiver Level and ten integer literals. The other 19 zones have none. The other five creating
+  methods (CreateSprite, CreateProjectile, AttachEffect, SetSpriteAttach, DoFireExplosionEffect) occur in none of
+  the retail install's 1,535 scripts. CreateEffect occurs once more as text: line 25 of blaze.s (an item script,
+  in its HitTarget member) is a commented-out Level.CreateEffect, which is no call. Projectiles, impact
+  explosions, burning, hit sprays and attached pictures exist only in play and are not shown.
+- The slot is a global.spr slot, used directly. <zone>_sprites.txt is a LOAD LIST (18 zones 215 slots; azra, ghstpass,
+  snowline 191, without 181 to 204), never a remap; a slot no list loaded is empty and draws nothing, and an effect
+  enters the draw list only if its creation slot was loaded when it was created. Whether a slot an earlier zone or
+  the menu loaded stays loaded is not read; no retail effect depends on it.
+- Place: (x, y, s16 z) in the .ent units, the picture's bottom center. NO 64-unit drop (that is the mesh drawer's).
+  Rows are not flipped (only .zon rows are stored flipped): all 13 stand on open cells, 12 on their floor (crypt1's
+  seventh 368 above it).
+- Size: half width (s16(kx x w) x w) >> 8, height 2 x ((s16(ky x h) x h) >> 8), w and h the drawn slot's own size
+  (at load the creation slot's; 16 x 64 for all 24 frames), used TWICE. The linear rule gives 16 to 32 units tall;
+  the read rule gives crypt1's columns 4 to 8 tiles tall (two reach 256 through their ceilings, as the game draws
+  them). No device capture confirms it.
+- Facing: a rectangle in the camera's plane at the origin's depth, upright on the screen under pitch, never mirrored.
+- Texels: the 3D path leaves out the SOURCE texel at each row span's first column, at any scale; the 2D blit draws
+  it (19,436 pixels over the 253 sprites: no row's first pixel is a keyed entry). ShadowkeySprite.ToImage stays the
+  2D form.
+- Color: the sprite's own palette entry, 0x0F0F keyed, unlit and unfogged. Blend: mode 0 opaque; mode 1 by
+  (level + 31) >> 6: 0 nothing, 1 25%, 2 50%, 3 75%, else opaque; any other mode draws nothing. The mixes are sums
+  of the shifted 4-bit color codes, each channel floored. Retail: 50% (Level.CreateEffect keeps level 0x80).
+- Frames: a tick adds (dt x 15 x rate) >> 8 to the 8.8 frame, so one frame lasts 65,536 / (15 x rate) dt units,
+  34.1 at retail's rate 128, and the frames loop; life 0 makes an effect immortal (every retail call). The unit of
+  dt is NOT READ.
+- BMT (`788cf63a4`): ShadowkeyLevelEffects reads the Init's Level.CreateEffect calls (literal calls only, decimal
+  integers as the script reader folds them: a conditional call, one with fewer than ten arguments and one with any
+  other argument are listed and not placed; another receiver, another case of the method, the other creators and the
+  calls outside Init are named in at
+  most 16 notes); ShadowkeyBillboardPlacement resolves each (drawn, or the first reason in a fixed order: the call,
+  the pack, the slot, the residency, the mode, the level, the size); ShadowkeyBillboardRules holds the arithmetic.
+  global.spr is read only for a zone whose Init holds a call that runs. The 2D map (Explore > Maps, classic map
+  export) has a layer "Effects at load" in a zone with effects: one marker per call with a place (element family 5,
+  at (x, -y), disabled when the game would not draw it; the PNG export draws no disabled marker), labeled "Effect N
+  (sprites F to L)", with Inspection rows (the call and its line, the place, the cell, the height above the floor
+  through ShadowkeyFloorQuery, the sprite, the size by the rule, the facing, the blend, the light, the frames, the
+  lifetime, whether it is drawn). The zone geometry's Inspection has an "Effects" row in every zone. The legend
+  category "Effects at load" is in every zone's legend. The 3D view does not draw the effects yet.
+- Stated: the creation slot is taken as the call's first frame (which slot the effect holds right after
+  Level.CreateEffect is not read; in retail it decides only which of twelve 16 x 64 pictures stands).
+- Open: the unit of dt; the slot right after creation (taken as first); the level-script file rule; whether a slot
+  loaded earlier stays loaded; what CreateEffect does with fewer than ten arguments or a non-integer one; a device
+  capture of the columns; the entity array's order. Bucket B: ShadowkeyBillboardRetailTests. Not yet checked in the
+  GUI.
