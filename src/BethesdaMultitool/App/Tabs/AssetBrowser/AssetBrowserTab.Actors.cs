@@ -331,11 +331,21 @@ public sealed partial class AssetBrowserTab
     /// <summary>The gallery tile for a node of the current scope: an actor's draws through the Actors tab's tile route.</summary>
     /// <param name="node">A node of the gallery's scope.</param>
     /// <returns>The tile.</returns>
+    /// <remarks>
+    ///     Tiles are made when the item view first reads a row, so the branch is the listed one, or, once
+    ///     ReleaseActorBranchAsync has dropped it during disposal while the actor scope is still published, the one
+    ///     the gallery is showing. Outside disposal the two are the same branch whenever actors are shown.
+    /// </remarks>
     private AssetGalleryItem CreateGalleryTile(AssetNode node)
     {
-        return _actorBranch is { } branch && branch.Contains(node)
-            ? new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, _actorSource?.CanPreview == true)
-            : new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked);
+        var branch = _actorBranch ?? _galleryProjection?.Actors;
+        if (branch is not null && branch.Contains(node))
+        {
+            var drawsActor = _actorSource?.CanPreview == true;
+            return new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, drawsActor);
+        }
+
+        return new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked);
     }
 
     /// <summary>

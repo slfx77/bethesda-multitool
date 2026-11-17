@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
@@ -13,11 +16,13 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Composes Shared gallery/search presentation with Bethesda's exact source and export-check ownership. The List
 ///     view is the Details table (<see cref="AssetGalleryTable" />): its sort orders the gallery source, so both views
-///     show it, and it persists beside the view mode.
+///     show it, and it persists beside the view mode. The gallery's items source is a LazyTileCollection: a tile is
+///     made only when the item view reads its row.
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
     private readonly Dictionary<AssetNode, AssetGalleryItem> _galleryTiles = new(ReferenceEqualityComparer.Instance);
+    private bool _galleryRetired;
     private AssetGalleryContextMenu? _galleryContextMenu;
     private AssetGalleryTable? _galleryTable;
     private AssetGalleryProjection? _galleryProjection;
@@ -118,51 +123,135 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Reuses tiles within one scope and changes scope only to original current-source direct children, or to the
-    ///     actors a plugin lists (plan slice A9): a folder shows its files, any other leaf the folder it is in, and a plugin
-    ///     whose actors are listed, or one of those actors, the actors. A new scope also re-counts the type filter, whose
-    ///     counts describe the open scope, and stops the actor tiles the gallery stopped showing.
+    ///     Changes scope only to original current-source folders, or to the actors a plugin lists (plan slice A9): a
+    ///     folder shows its files, any other leaf the folder it is in, and a plugin whose actors are listed, or one of
+    ///     those actors, the actors. A new scope drops the previous scope's tiles (the new ones are made as the item
+    ///     view reads them), re-counts the type filter and stops the actor tiles the gallery stopped showing.
     /// </summary>
     /// <param name="node">The exact selected source node.</param>
     private void ShowGallery(AssetNode node)
     {
-        if (CurrentAssetSelection is null || _galleryProjection is not { } projection) return;
-        if (projection.TryShowScope(node, _actorBranch))
+        if (CurrentAssetSelection is null || _galleryProjection is not { } projection)
+        {
+            return;
+        }
+
+        var timer = Stopwatch.StartNew();
+        var changed = projection.TryShowScope(node, _actorBranch);
+        if (changed)
         {
             ReleaseGalleryTiles();
-            foreach (var item in projection.Items)
-                _galleryTiles.Add(item, CreateGalleryTile(item));
-            if (projection.Actors is null) _actorTiles?.AbandonAll();
+            if (projection.Actors is null)
+            {
+                _actorTiles?.AbandonAll();
+            }
+
             RefreshKindCounts();
         }
+
         SynchronizeGallery();
         UpdateGalleryStatus();
+        if (changed)
+        {
+            LogGalleryListing(node.Name, timer.Elapsed);
+        }
     }
 
     /// <summary>
-    ///     Changes visible references, in the Details sort's order, without discarding hidden tiles, checks or retained
-    ///     gallery focus.
+    ///     Publishes the visible nodes in the Details sort's order without discarding hidden tiles, checks or retained
+    ///     gallery focus; the item view makes the tiles it shows.
     /// </summary>
     private void SynchronizeGallery()
     {
-        if (_galleryProjection is not { } projection) return;
-        var visible = projection.VisibleItems.Select(node => _galleryTiles[node]).ToArray();
-        if (_galleryTable is { } table)
+        if (_galleryProjection is not { } projection)
         {
-            visible = table.Order(visible);
+            return;
         }
 
+        var order = OrderGallery(projection);
+        bool published;
         _updatingGallery = true;
         try
         {
-            if (!_gallery.SequenceEqual(visible))
-            {
-                _gallery.Clear();
-                foreach (var item in visible) _gallery.Add(item);
-            }
-            AssetGalleryView.ItemsView.SelectedItem = projection.VisibleFocus is { } node ? _galleryTiles[node] : null;
+            published = _gallery.Publish(order);
+            AssetGalleryView.ItemsView.SelectedItem = projection.VisibleFocus is { } node ? GalleryTile(node) : null;
         }
-        finally { _updatingGallery = false; }
+        finally
+        {
+            _updatingGallery = false;
+        }
+
+        if (published)
+        {
+            LogMadeTiles("published");
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogMadeTiles("after layout"));
+        }
+    }
+
+    /// <summary>The visible nodes in the Details sort's order, from made tiles' values or a new tile's.</summary>
+    /// <param name="projection">The gallery's projection; its visible nodes are in listing order.</param>
+    /// <returns>A new array in display order.</returns>
+    private AssetNode[] OrderGallery(AssetGalleryProjection projection)
+    {
+        var visible = projection.VisibleItems;
+        if (_galleryTable is not { } table || _galleryLanguage is not { } language)
+        {
+            return visible.ToArray();
+        }
+
+        var catalog = language.Catalog;
+        var unloaded = new AssetGalleryUnloadedValues(kind => catalog.GetString(AssetKindLabels.CaptionKey(kind)));
+        return table.Order(visible, node => MadeGalleryTile(node) is { } tile ? tile.RowValues : unloaded.For(node));
+    }
+
+    /// <summary>
+    ///     The node's tile, made and cached on first use: the item view's read of its row, or the retained focus. Once
+    ///     the gallery has retired (<see cref="DisposeGalleryAsync" /> published an empty order and is dropping the
+    ///     language owner) the item view has no row to ask for, so a call then is a defect and is refused.
+    /// </summary>
+    /// <param name="node">A listed node.</param>
+    /// <returns>Its tile.</returns>
+    /// <exception cref="ObjectDisposedException">The gallery has retired.</exception>
+    private AssetGalleryItem GalleryTile(AssetNode node)
+    {
+        ObjectDisposedException.ThrowIf(_galleryRetired, this);
+        if (!_galleryTiles.TryGetValue(node, out var tile))
+        {
+            tile = CreateGalleryTile(node);
+            _galleryTiles.Add(node, tile);
+            if (_galleryTiles.Count >= 256 && BitOperations.IsPow2(_galleryTiles.Count))
+            {
+                LogMadeTiles("made");
+            }
+        }
+
+        return tile;
+    }
+
+    /// <summary>The node's tile when one was made, else null; never makes one.</summary>
+    /// <param name="node">A listed node.</param>
+    /// <returns>Its tile, or null.</returns>
+    private AssetGalleryItem? MadeGalleryTile(AssetNode node) =>
+        _galleryTiles.TryGetValue(node, out var tile) ? tile : null;
+
+    /// <summary>The look's reading of lazy against eager: how many tiles exist for how many listed rows.</summary>
+    /// <param name="moment">When the count was read.</param>
+    private void LogMadeTiles(string moment)
+    {
+        if (!_disposed)
+        {
+            Logger.Instance.Debug("[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed.", moment,
+                _galleryTiles.Count, _gallery.Count);
+        }
+    }
+
+    /// <summary>The look's timing of one listing: what was listed, how many rows, how long it took.</summary>
+    /// <param name="scope">The selected node's name.</param>
+    /// <param name="elapsed">The listing's UI-thread time, from the scope change to the published status.</param>
+    private void LogGalleryListing(string scope, TimeSpan elapsed)
+    {
+        Logger.Instance.Debug("[AssetBrowser] Gallery listed {0:N0} item(s) for {1} in {2:F1} ms.",
+            _galleryProjection?.Items.Count ?? 0, scope, elapsed.TotalMilliseconds);
     }
 
     /// <summary>Admits search changes without changing actual tree-owned previews or export selection.</summary>
@@ -423,13 +512,13 @@ public sealed partial class AssetBrowserTab
         AssetGalleryStatusText.Text = status.Trim();
     }
 
-    /// <summary>Detaches every folder tile, including filtered rows, without modifying source check values.</summary>
+    /// <summary>Detaches every made tile, including filtered rows, without modifying source check values.</summary>
     private void ReleaseGalleryTiles()
     {
         _updatingGallery = true;
         try
         {
-            _gallery.Clear();
+            _gallery.Publish([]);
             foreach (var tile in _galleryTiles.Values) tile.Dispose();
             _galleryTiles.Clear();
         }
@@ -519,6 +608,11 @@ public sealed partial class AssetBrowserTab
                 }
                 finally { _thumbnailObservation.CompleteBrowserRetirement(); }
             }
+
+            // The view may stay bound while a loader drains (above); an empty order means it can no longer ask for a
+            // tile after the language owner is gone, and GalleryTile refuses one asked for after this point.
+            _gallery.Publish([]);
+            _galleryRetired = true;
             _galleryLanguage = null;
         }
     }
