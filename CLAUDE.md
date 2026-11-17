@@ -82,7 +82,8 @@ file before touching its subject, and do not re-derive what it records.
 
 - `docs/formats/reference/fallout3-newvegas-engine.md`: Fallout 3 / New Vegas skinned draw; Fallout 3 / New Vegas moon
   and fog by blend class; New Vegas daylight; Fallout 3 identity sweep; Fallout 3 / New Vegas screen effects: None,
-  Bloom and HDR, and which games lack Bloom. Do not get wrong: FO3/FNV skinned draws blend LINEARLY; raw-NIF scenes
+  Bloom and HDR, and which games lack Bloom; Fallout 3 / New Vegas actor pose rotations are normalized. Do not
+  get wrong: FO3/FNV skinned draws blend LINEARLY; raw-NIF scenes
   (Model Tools, Assets, `render model`) still blend them as DQ wherever every joint matrix is rigid, a known gap. New
   Vegas: the sun LIGHT is not the disc: normalize(-x, fSunYExtreme, fSunZExtreme), color unscaled (Fallout 3 keeps the
   disc rule). The moon halo alpha is linear, no exponent. FO3's script command table is not New Vegas's.

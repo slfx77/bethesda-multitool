@@ -41,7 +41,23 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   complete original Skyrim NPC (creatures and other games refused), not with
                                             #   the other, --cpu, --head-only, --bind-pose, --anim or --glb. Without either
                                             #   a Skyrim actor stands in its initial pose (Original Skyrim actor pose, DO
-                                            #   NOT RE-INVESTIGATE). --level N --seed S (`7880fc51e`; --seed needs
+                                            #   NOT RE-INVESTIGATE).
+                                            #   --idle-time <s> (`1c054b670`): Oblivion, Fallout 3 and
+                                            #   New Vegas, --gpu: binds the idle the actor's static pose comes from and
+                                            #   draws it at s seconds (finite, >= 0, within the clip), framed on the
+                                            #   time-zero bounds; prints an "Idle sample:" line (file, clip, time and
+                                            #   duration, the rigid parts that follow a bone and those that stay still,
+                                            #   root held: our rule). Refuses, never with a static substitute, an actor
+                                            #   with no playable idle, another game, --cpu, --portrait, --head-only,
+                                            #   --bind-pose, --anim, the HKX options, --animation-time,
+                                            #   --animation-step, --animation-frames and GLB export. The limit and the
+                                            #   printed duration are the playback duration the session seeks in, as for
+                                            #   render model --time. Capture Native PNG in the Actors view saves the
+                                            #   frame on screen, so with the idle playing it is a moment of the idle
+                                            #   (Read; pause first for a chosen time). The idle and its rules:
+                                            #   records-actors-dialogue.md, "Animated actor previews"; the static pose's
+                                            #   rotations are normalized since then (fallout3-newvegas-engine.md).
+                                            #   --level N --seed S (`7880fc51e`; --seed needs
                                             #   --level): ONE NPC (exactly one --npc/--npc-file match, no creature) at
                                             #   player level 1..65535 (statistics not scaled) WEARS one repeatable
                                             #   generated inventory (an empty generation never falls back to the authored
