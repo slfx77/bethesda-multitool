@@ -7,7 +7,7 @@
 .DESCRIPTION
   Comparison run (-AcceptedDirectory given): every accepted capture there (<name>.png beside <name>.png.capture.json) is
   captured again with the request its receipt records: the same data root (or, when that path is gone, the game's
-  install found the way the tests find it), entry, size, framing, faithful filtering, hidden layer sets, explicit pose, and the
+  install found the way the tests find it), entry, size, framing, faithful filtering, hidden layer sets, the fog, explicit pose, and the
   named game when the accepted capture did not detect it. The new capture goes to -OutputDirectory under the same name,
   and `render classic-world-compare` scores it against the accepted one: refused when the two are not comparable (entry,
   inputs by SHA-256, budgets, display settings, request, adapter), when a file does not match its receipt, or when the
@@ -55,6 +55,8 @@
 
   Receipts: v3 records explicit fill/source-aspect framing; legacy v1/v2 receipts without a preferred aspect replay
   with --fill-view, while transitional v2 receipts with a positive preferred aspect retain source framing.
+  v4 adds request.distanceFade (on, off or none): an off receipt replays with --no-fog; v1 to v3 receipts carry no
+  such member and replay without it.
   An accepted set may hold v1
   receipts: the comparer reads a v1 receipt as drawing no palette light program, so an entry whose world now draws
   programs (Redguard's terrain) refuses with category "lighting" until a new baseline is accepted, and every other
@@ -80,7 +82,8 @@
   Baseline run only: a JSON file listing the entries to capture instead of the gate entries, each
   { "Name", "Game", "Entry", "DataRoot" (optional: the game's install is found as for the gate entries), "Width",
   "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game),
-  "FillView" (optional boolean, false by default) }. The owner
+  "FillView" (optional boolean, false by default), "NoFog" (optional boolean, false by default; true replays
+  --no-fog: a Stormhold or Dawnstar scene without its fog) }. The owner
   review's refresh runner (tools/owner_review/refresh_evidence.py) passes one entry per call.
 
 .PARAMETER Size
@@ -154,7 +157,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $gateSchema = 'bmt-classic-capture-gate-v3'
-$receiptSchemas = @('bmt-classic-world-native-capture-v3', 'bmt-classic-world-native-capture-v2', 'bmt-classic-world-native-capture-v1')
+$receiptSchemas = @('bmt-classic-world-native-capture-v4', 'bmt-classic-world-native-capture-v3', 'bmt-classic-world-native-capture-v2', 'bmt-classic-world-native-capture-v1')
 $receiptSuffix = '.png.capture.json'
 
 # Starvation accounting (see .DESCRIPTION): the window length, and the CPU share in cores below which a window whose
@@ -248,10 +251,10 @@ function Get-ReceiptFillView {
   $policy = $null
   if ($null -ne $preferredMember) { $preferred = $preferredMember.Value }
   if ($null -ne $policyMember) { $policy = $policyMember.Value }
-  $current = $schema -ceq 'bmt-classic-world-native-capture-v3'
+  $current = $schema -cin @('bmt-classic-world-native-capture-v4', 'bmt-classic-world-native-capture-v3')
   if ($current -and ($null -eq $request.PSObject.Properties['preferredAspectRatio'] -or
       $null -eq $request.PSObject.Properties['aspectRatio'] -or $null -eq $policy)) {
-    throw 'A v3 capture requires framingPolicy, preferredAspectRatio and aspectRatio.'
+    throw 'A v3 or v4 capture requires framingPolicy, preferredAspectRatio and aspectRatio.'
   }
   foreach ($name in @('preferredAspectRatio', 'aspectRatio')) {
     # Read the member directly: function output would unwrap a malformed one-element JSON array into a scalar.
@@ -276,6 +279,23 @@ function Get-ReceiptFillView {
     if (($policy -ceq 'fill') -ne $fill) { throw 'The framing policy contradicts request.preferredAspectRatio.' }
   }
   return $fill
+}
+
+function Get-ReceiptNoFog {
+  # A v4 receipt records request.distanceFade (on, off, none); an older one drew no fade and records none. Runs after
+  # Get-ReceiptFillView, which has already refused an unknown schema and a receipt without a request object.
+  param([Parameter(Mandatory = $true)]$Receipt)
+
+  $request = $Receipt.PSObject.Properties['request'].Value
+  $member = $request.PSObject.Properties['distanceFade']
+  if ($Receipt.schema -ceq 'bmt-classic-world-native-capture-v4') {
+    if ($null -eq $member -or $member.Value -isnot [string] -or $member.Value -cnotin @('on', 'off', 'none')) {
+      throw 'A v4 capture requires request.distanceFade: on, off or none.'
+    }
+    return $member.Value -ceq 'off'
+  }
+  if ($null -ne $member) { throw 'Only a v4 capture records request.distanceFade.' }
+  return $false
 }
 
 function ConvertTo-ProcessArgument {
@@ -610,6 +630,7 @@ function Get-PlanFromAcceptedSet {
       Width = [int]$receipt.request.width
       Height = [int]$receipt.request.height
       FillView = Get-ReceiptFillView $receipt
+      NoFog = Get-ReceiptNoFog $receipt
       Faithful = (Get-OptionalProperty $composition 'pointSampledTextures') -eq $true
       Hidden = @(Get-OptionalProperty $composition 'hiddenLayerSets' | Where-Object { $_ })
       Pose = if ($null -eq $pose) { $null } else {
@@ -629,6 +650,10 @@ function Get-BaselinePlan {
       $fillView = $null
       if ($null -ne $fillViewMember) { $fillView = $fillViewMember.Value }
       if ($null -ne $fillView -and $fillView -isnot [bool]) { throw 'An entry FillView must be a boolean.' }
+      $noFogMember = $entry.PSObject.Properties['NoFog']
+      $noFog = $null
+      if ($null -ne $noFogMember) { $noFog = $noFogMember.Value }
+      if ($null -ne $noFog -and $noFog -isnot [bool]) { throw 'An entry NoFog must be a boolean.' }
       [pscustomobject]@{
         Name = [string]$entry.Name
         Game = [string]$entry.Game
@@ -639,6 +664,7 @@ function Get-BaselinePlan {
         Width = if (Get-OptionalProperty $entry 'Width') { [int]$entry.Width } else { $width }
         Height = if (Get-OptionalProperty $entry 'Height') { [int]$entry.Height } else { $height }
         FillView = $fillView -eq $true
+        NoFog = $noFog -eq $true
         Faithful = (Get-OptionalProperty $entry 'Faithful') -eq $true
         Hidden = @(Get-OptionalProperty $entry 'Hidden' | Where-Object { $_ })
         Pose = Get-OptionalProperty $entry 'Pose'
@@ -658,6 +684,7 @@ function Get-BaselinePlan {
       Width = $width
       Height = $height
       FillView = $false
+      NoFog = $false
       Faithful = $false
       Hidden = @()
       Pose = $null
@@ -694,6 +721,7 @@ function Get-CaptureArguments {
   if ($Item.NamedProfile) { $arguments.AddRange([string[]]@('--profile', $Item.NamedProfile)) }
   if ($Item.FillView) { $arguments.Add('--fill-view') }
   if ($Item.Faithful) { $arguments.Add('--faithful') }
+  if ($Item.NoFog) { $arguments.Add('--no-fog') }
   foreach ($layer in $Item.Hidden) { $arguments.AddRange([string[]]@('--hide-layer', [string]$layer)) }
   if ($Item.Pose) { $arguments.AddRange([string[]]@('--pose', $Item.Pose)) }
   return , $arguments.ToArray()
@@ -763,6 +791,7 @@ foreach ($item in $plan) {
       fillView = $item.FillView
       faithful = $item.Faithful
       hiddenLayerSets = @($item.Hidden)
+      noFog = $item.NoFog
       pose = $item.Pose
       profile = $item.NamedProfile
     }

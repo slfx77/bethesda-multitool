@@ -32,6 +32,12 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     /// <summary>What separates the names in a help text.</summary>
     private static readonly char[] HelpSeparators = [' ', ',', '(', ')', ';', ':', '.'];
 
+    /// <summary>The faded copy's layer set alone, as the Travels scenes name it (a literal, never the constant).</summary>
+    private static readonly string[] FadedSetOnly = ["travels.fog.faded"];
+
+    /// <summary>The plain copy's layer set alone, as the Travels scenes name it (a literal, never the constant).</summary>
+    private static readonly string[] PlainSetOnly = ["travels.fog.plain"];
+
     [Theory]
     [InlineData(null, 1920, 1080)]
     [InlineData("800x600", 800, 600)]
@@ -359,6 +365,67 @@ public sealed class ClassicWorldNativeCaptureCommandTests
                 ClassicWorldNativeCaptureSelection.HiddenLayerSets(named, bos.Source));
             Assert.Same(plain.HiddenLayerSets, ClassicWorldNativeCaptureSelection.HiddenLayerSets(plain, arena.Source));
             Assert.Same(named.HiddenLayerSets, ClassicWorldNativeCaptureSelection.HiddenLayerSets(named, arena.Source));
+        }
+    }
+
+    /// <summary>
+    ///     --no-fog chooses the fog's layer sets (D9): a Stormhold capture hides the plain copy its adapter hides by default,
+    ///     and with --no-fog the faded copy instead; an Arena capture with --no-fog is refused, naming the game; a
+    ///     --hide-layer naming the set the fog choice shows is refused, while one naming the set the choice hides is
+    ///     admitted and changes nothing (the capture gate replays a receipt's own list so). Controls that must fail:
+    ///     --no-fog ignored (the second assert reads the plain set); the Arena refusal missing; a blanket refusal of every
+    ///     fog set named by --hide-layer (the two admitted cases at the end).
+    /// </summary>
+    [Fact]
+    public async Task NoFog_SwapsTheFogSetsAndIsRefusedElsewhere()
+    {
+        var stormhold = ClassicWorldNativeCaptureSelection.ResolveInstall(
+            Options(profile: "Stormhold", root: TempRoot()));
+        var arena = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(profile: "arena", root: TempRoot()));
+        await using (stormhold.Source)
+        await using (arena.Source)
+        {
+            Assert.Equal(PlainSetOnly, ClassicWorldNativeCaptureSelection.HiddenLayerSets(Options(), stormhold.Source));
+            Assert.Equal(FadedSetOnly,
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(true), stormhold.Source));
+            var unsupported = Assert.Throws<NotSupportedException>(() =>
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(true), arena.Source));
+            Assert.Equal("--no-fog applies to Stormhold and Dawnstar only: Arena's 3D scene draws no fog.",
+                unsupported.Message);
+            var shown = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(false, FadedSetOnly), stormhold.Source));
+            Assert.StartsWith(
+                "--hide-layer cannot name travels.fog.faded without --no-fog, nor travels.fog.plain with it;",
+                shown.Message, StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(true, PlainSetOnly), stormhold.Source));
+            Assert.Equal(PlainSetOnly,
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(false, PlainSetOnly), stormhold.Source));
+            Assert.Equal(FadedSetOnly,
+                ClassicWorldNativeCaptureSelection.HiddenLayerSets(FogOptions(true, FadedSetOnly), stormhold.Source));
+        }
+    }
+
+    /// <summary>
+    ///     The receipt's request.distanceFade: on for a Stormhold or Dawnstar capture, off with --no-fog, none for every
+    ///     other game. Control that must fail: a value that never answers off (the second assert).
+    /// </summary>
+    [Fact]
+    public async Task DistanceFade_IsOnOffOrNone()
+    {
+        var stormhold = ClassicWorldNativeCaptureSelection.ResolveInstall(
+            Options(profile: "Stormhold", root: TempRoot()));
+        var dawnstar = ClassicWorldNativeCaptureSelection.ResolveInstall(
+            Options(profile: "Dawnstar", root: TempRoot()));
+        var arena = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(profile: "arena", root: TempRoot()));
+        await using (stormhold.Source)
+        await using (dawnstar.Source)
+        await using (arena.Source)
+        {
+            Assert.Equal("on", ClassicWorldNativeCaptureSelection.DistanceFade(Options(), stormhold.Source));
+            Assert.Equal("off", ClassicWorldNativeCaptureSelection.DistanceFade(FogOptions(true), stormhold.Source));
+            Assert.Equal("on", ClassicWorldNativeCaptureSelection.DistanceFade(Options(), dawnstar.Source));
+            Assert.Equal("none", ClassicWorldNativeCaptureSelection.DistanceFade(Options(), arena.Source));
         }
     }
 
@@ -1016,6 +1083,28 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>
+    ///     --no-fog is an optional switch: absent, a Stormhold or Dawnstar capture draws its fog (the viewer's default);
+    ///     given bare before another option, it is set and that option keeps its value. Control that must fail: a command
+    ///     that never registers the option (Single throws).
+    /// </summary>
+    [Fact]
+    public void NoFogIsAnOptionalSwitch()
+    {
+        var command = ClassicWorldNativeCaptureCommand.Create();
+        var noFog = Assert.IsType<Option<bool>>(command.Options.Single(option => option.Name == "--no-fog"));
+        var size = Assert.IsType<Option<string>>(command.Options.Single(option => option.Name == "--size"));
+
+        var fogged = command.Parse("root -e start -o out.png");
+        Assert.Empty(fogged.Errors);
+        Assert.False(fogged.GetValue(noFog));
+        var plain = command.Parse("root -e start -o out.png --no-fog --size 800x600");
+        Assert.Empty(plain.Errors);
+        Assert.True(plain.GetValue(noFog));
+        Assert.Equal("800x600", plain.GetValue(size));
+        Assert.False(Options().NoFog);
+    }
+
+    /// <summary>
     ///     The copy an explicit pose makes keeps the document's walk: its ground collision (Redguard's terrain, B13), motion
     ///     options and walk body, or its full collision, each as the same instance and never the other kind.
     /// </summary>
@@ -1082,6 +1171,20 @@ public sealed class ClassicWorldNativeCaptureCommandTests
                 ["ARENA2/MAPS.BSA"] = [4, 5, 6, 7]
             },
             _ => throw new ArgumentOutOfRangeException(nameof(game), game, "No synthetic disc layout for this game.")
+        };
+    }
+
+    /// <summary>A capture request with a fog choice and the layer sets it names; nothing else is set.</summary>
+    /// <param name="noFog">Whether the request carries --no-fog.</param>
+    /// <param name="hidden">The --hide-layer sets, or null for none.</param>
+    /// <returns>The options.</returns>
+    private static ClassicWorldNativeCaptureOptions FogOptions(bool noFog, IReadOnlyList<string>? hidden = null)
+    {
+        return new ClassicWorldNativeCaptureOptions("install", null, "arena/mif/START.MIF", "capture.png", false, null,
+            null)
+        {
+            NoFog = noFog,
+            HiddenLayerSets = hidden ?? [],
         };
     }
 

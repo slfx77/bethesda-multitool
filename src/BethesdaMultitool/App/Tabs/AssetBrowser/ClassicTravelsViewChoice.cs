@@ -12,13 +12,14 @@ namespace BethesdaMultitool;
 ///     (<see cref="ClassicWorldMapPane" />): Faithful, the game's screen as its written rules draw it, walked by the
 ///     games' own steps (<see cref="ClassicFaithfulWalkView" />), or 3D, this app's derived 3D view; and under it,
 ///     while 3D is selected, the "Game's frame" switch: the 3D picture framed in the game's 176 x 156 view shape with
-///     black bars, or filling the view.
+///     black bars, or filling the view; and the "Fog" switch: the fade to black with distance, or the pictures
+///     unshaded.
 /// </summary>
 /// <remarks>
 ///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: a heading with its level, two radio
-///     buttons and a toggle switch whose accessible names and help texts are set in code, read again when the display
-///     language changes. Choosing or toggling calls the pane; <see cref="SetFaithful" /> and <see cref="SetFramed" />
-///     show a state without calling it. Use on the UI thread.
+///     buttons and two toggle switches whose accessible names and help texts are set in code, read again when the
+///     display language changes. Choosing or toggling calls the pane; <see cref="SetFaithful" />,
+///     <see cref="SetFramed" /> and <see cref="SetFogged" /> show a state without calling it. Use on the UI thread.
 /// </remarks>
 internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposable
 {
@@ -33,6 +34,10 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     private readonly RadioButton _faithful;
     private readonly ToggleSwitch _frame;
     private readonly Action<bool> _framedChosen;
+    private readonly ToggleSwitch _fog;
+
+    /// <summary>What the Fog switch reports to; null until the pane sets it (<see cref="SetFogChosen" />).</summary>
+    private Action<bool>? _fogChosen;
     private readonly TextBlock _header;
     private readonly RadioButton _threeD;
     private bool _disposed;
@@ -43,7 +48,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     /// <summary>True while the choice is set in code, so that no choice is reported.</summary>
     private bool _updating;
 
-    /// <summary>Builds the heading, the two options and the Game's frame switch.</summary>
+    /// <summary>Builds the heading, the two options, the Game's frame switch and the Fog switch (on).</summary>
     /// <param name="faithful">Whether Faithful is selected at first.</param>
     /// <param name="chosen">Called on the UI thread with true for Faithful, false for 3D, when the user chooses.</param>
     /// <param name="framed">Whether the Game's frame switch is on at first.</param>
@@ -67,9 +72,13 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         AutomationProperties.SetAutomationId(_choice, "Explore.Maps.View");
         _frame = new ToggleSwitch { IsOn = framed };
         AutomationProperties.SetAutomationId(_frame, "Explore.Maps.View.Frame");
+        // Created before SetFaithful, which shows or hides it with the Game's frame switch.
+        _fog = new ToggleSwitch { IsOn = true };
+        AutomationProperties.SetAutomationId(_fog, "Explore.Maps.View.Fog");
         SetFaithful(faithful);
         _choice.SelectionChanged += ChoiceChanged;
         _frame.Toggled += FrameToggled;
+        _fog.Toggled += FogToggled;
         var body = new StackPanel
         {
             Spacing = 8,
@@ -77,6 +86,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         };
         body.Children.Add(_choice);
         body.Children.Add(_frame);
+        body.Children.Add(_fog);
         Content = body;
         Loaded += ChoiceLoaded;
         Unloaded += ChoiceUnloaded;
@@ -114,6 +124,29 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         }
     }
 
+    /// <summary>Sets what the Fog switch reports to (the pane); without it a toggle reports nothing.</summary>
+    /// <param name="fogChosen">Called on the UI thread with the switch's new state when the user toggles it.</param>
+    internal void SetFogChosen(Action<bool> fogChosen)
+    {
+        ArgumentNullException.ThrowIfNull(fogChosen);
+        _fogChosen = fogChosen;
+    }
+
+    /// <summary>Shows the Fog switch's state without reporting it.</summary>
+    /// <param name="fogged">Whether the switch is on.</param>
+    internal void SetFogged(bool fogged)
+    {
+        _updating = true;
+        try
+        {
+            _fog.IsOn = fogged;
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
     /// <summary>Stops reporting choices and listening for language changes; once.</summary>
     public void Dispose()
     {
@@ -125,6 +158,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _disposed = true;
         _choice.SelectionChanged -= ChoiceChanged;
         _frame.Toggled -= FrameToggled;
+        _fog.Toggled -= FogToggled;
         if (_listening)
         {
             _listening = false;
@@ -188,6 +222,19 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _framedChosen(_frame.IsOn);
     }
 
+    /// <summary>Reports the user's toggle of the Fog switch to the pane.</summary>
+    /// <param name="sender">The switch.</param>
+    /// <param name="args">Unused.</param>
+    private void FogToggled(object sender, RoutedEventArgs args)
+    {
+        if (_updating || _disposed)
+        {
+            return;
+        }
+
+        _fogChosen?.Invoke(_fog.IsOn);
+    }
+
     /// <summary>
     ///     Shows the Game's frame switch while 3D is selected and hides it with Faithful, whose cover lies over the whole
     ///     view area.
@@ -196,6 +243,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     private void ShowFrame(bool faithful)
     {
         _frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
+        _fog.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Fills the heading, the options and the accessible texts in the display language.</summary>
@@ -220,6 +268,12 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _frame.Header = frame;
         AutomationProperties.SetName(_frame, frame);
         AutomationProperties.SetHelpText(_frame, Strings.Get("ClassicMapFrame_Help"));
+        var fog = Strings.Get("ClassicMapFog_Toggle");
+        _fog.Header = fog;
+        AutomationProperties.SetName(_fog, fog);
+        var fogHelp = Strings.Get("ClassicMapFog_Help");
+        AutomationProperties.SetHelpText(_fog, fogHelp);
+        ToolTipService.SetToolTip(_fog, fogHelp);
     }
 
     /// <summary>Reads the texts again in the new display language (raised on the UI thread).</summary>

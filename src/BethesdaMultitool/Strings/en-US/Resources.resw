@@ -1615,6 +1615,8 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFaithful_PictureHelp" xml:space="preserve"><value>The game's view area for the walk's map, cell and facing, as its written rules draw it, enlarged by a whole factor</value></data>
   <data name="ClassicMapFrame_Toggle" xml:space="preserve"><value>Game's frame</value></data>
   <data name="ClassicMapFrame_Help" xml:space="preserve"><value>Shows the 3D picture in the game's 176 x 156 view shape, with black bars beside it or above and below. The picture inside is derived, not the game's.</value></data>
+  <data name="ClassicMapFog_Toggle" xml:space="preserve"><value>Fog</value></data>
+  <data name="ClassicMapFog_Help" xml:space="preserve"><value>A fade to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded.</value></data>
   <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
   <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
   <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>
@@ -2704,6 +2706,7 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicWorldNativeCaptureCommand_Create_faithful_Help" xml:space="preserve"><value>Present textures point sampled at full resolution, as the viewer's faithful texture filtering does</value></data>
   <data name="Cli_ClassicWorldNativeCaptureCommand_Create_hideLayer_Help" xml:space="preserve"><value>A layer set to turn off, as the viewer's Layers settings do (for example scene.ceilings); repeatable</value></data>
   <data name="Cli_ClassicWorldNativeCaptureCommand_Create_fillView_Help" xml:space="preserve"><value>Fill the whole output even when the scene states its game's view shape (Stormhold and Dawnstar: 176 x 156); by default such a scene is framed in that shape with black bars, as Explore &gt; Maps shows it</value></data>
+  <data name="Cli_ClassicWorldNativeCaptureCommand_Create_noFog_Help" xml:space="preserve"><value>Draw a Stormhold or Dawnstar scene without its fog (the fade to black with distance, fitted to how the game darkens its far walls), as the viewer's Fog switch turned off; refused for any other game, whose scene draws no fog</value></data>
   <data name="Cli_RenderCommand_Create_command_Help" xml:space="preserve"><value>Render NIF models to PNG sprites</value></data>
   <data name="Cli_RenderCommand_Create_pathArg_Help" xml:space="preserve"><value>NIF file, directory of NIFs, or archive-relative path (when --archive is provided)</value></data>
   <data name="Cli_RenderCommand_Create_bsaOption_Help" xml:space="preserve"><value>Path to a meshes archive — BSA or BA2 (path argument becomes an archive-relative prefix)</value></data>

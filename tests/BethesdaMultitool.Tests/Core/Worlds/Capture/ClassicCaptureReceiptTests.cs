@@ -5,7 +5,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 
 /// <summary>
-///     Reads synthetic receipts in the v3 layout (and the v1/v2 layouts before required framing): the identity a
+///     Reads synthetic receipts in the v4 layout (the v1/v2 layouts before required framing, v3 before the distance fade):
+///     the identity a
 ///     comparison needs, the facts that must match (inputs relative to the install root, every budget, the display settings
 ///     as a set, the request, the adapter, the palette light revision and environments), the context that only explains,
 ///     the viewer defaults for receipts written before the display settings existed, and the refusals.
@@ -133,7 +134,8 @@ public sealed class ClassicCaptureReceiptTests
         [
             "elapsedMilliseconds", "output", "inputs", "request.budgets", "adapter.name", "entry.id", "schema",
             "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath, ClassicCaptureReceipt.FramingPolicyPath,
-            ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath
+            ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath,
+            ClassicCaptureReceipt.DistanceFadePath
         ];
         Assert.DoesNotContain(context.Keys, key => Array.Exists(excluded, prefix =>
             key == prefix || key.StartsWith(prefix + ".", StringComparison.Ordinal) ||
@@ -143,7 +145,8 @@ public sealed class ClassicCaptureReceiptTests
     [Theory]
     [InlineData("[]", "not a JSON object")]
     [InlineData("{", "not JSON")]
-    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v4\"}", "v4")]
+    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v5\"}", "v5")]
+    [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v4\"}", "'profile'")]
     [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v3\"}", "'profile'")]
     [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v2\"}", "'profile'")]
     [InlineData("{\"schema\":\"bmt-classic-world-native-capture-v1\"}", "'profile'")]
@@ -316,6 +319,27 @@ public sealed class ClassicCaptureReceiptTests
         Assert.Contains("'" + path + "'", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     A v3 receipt without its framing choice is still refused now that the current schema is v4 (D9): v3 requires
+    ///     the framing members as v4 does. Control that must fail: a reader whose framing check covers v4 only (it would
+    ///     read the v3 receipt as a legacy fill).
+    /// </summary>
+    /// <param name="member">The member removed, with its comma.</param>
+    /// <param name="path">The path the refusal names.</param>
+    [Theory]
+    [InlineData("\"framingPolicy\": \"fill\",", "request.framingPolicy")]
+    [InlineData("\"preferredAspectRatio\": null,", "request.preferredAspectRatio")]
+    public void AV3ReceiptWithoutItsFramingIsRefused(string member, string path)
+    {
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder { Schema = ClassicCaptureReceipt.SchemaV3 }
+            .Build());
+        Assert.Contains("bmt-classic-world-native-capture-v3", text, StringComparison.Ordinal);
+        Assert.Contains(member, text, StringComparison.Ordinal);
+        text = text.Replace(member, "", StringComparison.Ordinal);
+        var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text)));
+        Assert.Contains("'" + path + "'", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>Strict numeric admission rejects strings, nonnumbers, overflow and values that cannot represent an aspect.</summary>
     [Theory]
     [InlineData("preferredAspectRatio", "null", "0")]
@@ -340,6 +364,71 @@ public sealed class ClassicCaptureReceiptTests
         text = text.Replace(original, "\"" + member + "\": " + after, StringComparison.Ordinal);
         var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(Encoding.UTF8.GetBytes(text)));
         Assert.Contains("'request." + member + "'", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A v4 receipt records the distance fade (D9) as one request fact, never as context: on for a Stormhold or Dawnstar
+    ///     scene drawn with its fog, off without it. Control that must fail: on and off reading as one value.
+    /// </summary>
+    [Fact]
+    public void DistanceFadeIsARequestFact()
+    {
+        var on = ClassicCaptureReceipt.Parse(
+            new ClassicCaptureReceiptBuilder { DistanceFade = ClassicCaptureReceipt.FadeOn }.Build());
+        var off = Facts(new ClassicCaptureReceiptBuilder { DistanceFade = ClassicCaptureReceipt.FadeOff });
+
+        var fact = Assert.Single(on.Facts, static candidate => candidate.Path == "request.distanceFade");
+        Assert.Equal(ClassicCaptureFactKind.Request, fact.Kind);
+        Assert.Equal("on", fact.Value);
+        Assert.Equal("off", off["request.distanceFade"]);
+        Assert.DoesNotContain(on.Context, static leaf => leaf.Key == "request.distanceFade");
+    }
+
+    /// <summary>
+    ///     A receipt written before D9 (v1, v2 or v3) records no fade and reads as none, no fade drawn, so its facts equal
+    ///     those of a v4 receipt of a game whose scene draws none. Control that must fail: an older receipt read as on.
+    /// </summary>
+    /// <param name="schema">The older schema.</param>
+    [Theory]
+    [InlineData(ClassicCaptureReceipt.SchemaV1)]
+    [InlineData(ClassicCaptureReceipt.SchemaV2)]
+    [InlineData(ClassicCaptureReceipt.SchemaV3)]
+    public void OlderReceiptsReadAsNoFade(string schema)
+    {
+        var older = Facts(new ClassicCaptureReceiptBuilder
+        {
+            Schema = schema,
+            ProgrammedMaterials = schema == ClassicCaptureReceipt.SchemaV1 ? null : 0
+        });
+
+        Assert.Equal("none", older["request.distanceFade"]);
+        Assert.Equal(Facts(new ClassicCaptureReceiptBuilder()), older);
+    }
+
+    /// <summary>
+    ///     A v4 receipt without the distance fade, or with a value other than on, off or none, is malformed, and so is a v3
+    ///     receipt that records one; each refusal names the member. Control that must fail: a v4 receipt recording off
+    ///     is read.
+    /// </summary>
+    [Fact]
+    public void AV4ReceiptWithoutOrWithAnotherFadeIsRefused()
+    {
+        var missing = new ClassicCaptureReceiptBuilder { DistanceFade = null }.Build();
+        var other = new ClassicCaptureReceiptBuilder { DistanceFade = "dim" }.Build();
+        var fadeOff = new ClassicCaptureReceiptBuilder { DistanceFade = ClassicCaptureReceipt.FadeOff }.Build();
+        var legacy = Encoding.UTF8.GetString(fadeOff)
+            .Replace("bmt-classic-world-native-capture-v4", "bmt-classic-world-native-capture-v3", StringComparison.Ordinal);
+        Assert.Contains("\"distanceFade\"", legacy, StringComparison.Ordinal);
+        Assert.Contains("bmt-classic-world-native-capture-v3", legacy, StringComparison.Ordinal);
+
+        foreach (var bytes in new[] { missing, other, Encoding.UTF8.GetBytes(legacy) })
+        {
+            var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(bytes));
+            Assert.Contains("'request.distanceFade'", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("off",
+            Facts(new ClassicCaptureReceiptBuilder { DistanceFade = ClassicCaptureReceipt.FadeOff })["request.distanceFade"]);
     }
 
     private static Dictionary<string, string> Facts(ClassicCaptureReceiptBuilder builder)

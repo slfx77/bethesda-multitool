@@ -6,7 +6,7 @@ using BethesdaMultitool.Core.Worlds.Capture;
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 
 /// <summary>
-///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v3</c>
+///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v4</c>
 ///     (the members of <c>ClassicWorldNativeCapture.WriteReceipt</c>, in its order, with a shortened composition), with
 ///     every value a comparison test may vary; <see cref="ProgrammedMaterials" /> null with <see cref="Schema" /> set to
 ///     <see cref="ClassicCaptureReceipt.SchemaV1" /> writes the earlier layout, which has no palette light object.
@@ -79,8 +79,14 @@ internal sealed class ClassicCaptureReceiptBuilder
     /// <summary>Overrides the actual camera aspect; absent uses the target's full aspect.</summary>
     internal float? AspectRatio { get; set; }
 
-    /// <summary>Overrides whether to record the preferred aspect; normally v3 or a nonnull aspect records it.</summary>
+    /// <summary>Overrides whether to record the preferred aspect; normally v4, v3 or a nonnull aspect records it.</summary>
     internal bool? RecordPreferredAspectRatio { get; set; }
+
+    /// <summary>
+    ///     The distance fade a v4 receipt records (on, off or none; none by default, as a game whose scene draws no fade
+    ///     records it); null leaves the member out. Older schemas never write it.
+    /// </summary>
+    internal string? DistanceFade { get; set; } = ClassicCaptureReceipt.FadeNone;
 
     /// <summary>The published width.</summary>
     internal int OutputWidth { get; set; } = 32;
@@ -275,12 +281,13 @@ internal sealed class ClassicCaptureReceiptBuilder
         writer.WriteNumber("width", RequestWidth);
         writer.WriteNumber("height", RequestHeight);
         writer.WriteNumber("aspectRatio", AspectRatio ?? RequestWidth / (float)RequestHeight);
-        if (Schema == ClassicCaptureReceipt.Schema)
+        if (Schema == ClassicCaptureReceipt.Schema || Schema == ClassicCaptureReceipt.SchemaV3)
         {
             writer.WriteString("framingPolicy", PreferredAspectRatio.HasValue
                 ? ClassicCaptureReceipt.SourceAspectPolicy : ClassicCaptureReceipt.FillPolicy);
         }
-        if (RecordPreferredAspectRatio ?? (Schema == ClassicCaptureReceipt.Schema || PreferredAspectRatio.HasValue))
+        if (RecordPreferredAspectRatio ?? (Schema == ClassicCaptureReceipt.Schema ||
+                                           Schema == ClassicCaptureReceipt.SchemaV3 || PreferredAspectRatio.HasValue))
         {
             if (PreferredAspectRatio is { } preferred)
             {
@@ -290,6 +297,10 @@ internal sealed class ClassicCaptureReceiptBuilder
             {
                 writer.WriteNull("preferredAspectRatio");
             }
+        }
+        if (Schema == ClassicCaptureReceipt.Schema && DistanceFade is { } fade)
+        {
+            writer.WriteString("distanceFade", fade);
         }
         writer.WriteBoolean("ignoreOutputAlpha", true);
         writer.WriteNumber("backgroundAlpha", 1);

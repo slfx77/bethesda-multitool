@@ -4,7 +4,9 @@ using System.Text;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.Capture;
 using Slfx77.Multitool.Core.Presentation;
 using Slfx77.Multitool.Core.Worlds;
 
@@ -192,17 +194,38 @@ internal static class ClassicWorldNativeCaptureSelection
     /// <summary>
     ///     The layer sets a capture turns off: the request's (<c>--hide-layer</c>) in their order, then those the install's
     ///     world adapter opens its scenes with turned off (<see cref="ClassicWorldSource.HiddenLayerSets" />, as Explore &gt;
-    ///     Maps' presenter is told to: a Brotherhood of Steel level's collision terraces) that the request does not name.
+    ///     Maps' presenter is told to: a Brotherhood of Steel level's collision terraces) that the request does not name;
+    ///     with <c>--no-fog</c>, the Stormhold or Dawnstar plain copy shown and its faded copy hidden
+    ///     (<see cref="TravelsSceneFog.HiddenSets" />), refused for any other game. A <c>--hide-layer</c> naming the fog set
+    ///     the fog choice shows is refused; one naming the set the choice hides is admitted and changes nothing (a
+    ///     receipt's own list replays so through the capture gate).
     /// </summary>
     /// <param name="options">The validated request.</param>
     /// <param name="source">The install's world source.</param>
     /// <returns>The sets; the request's own list, unchanged, when the adapter names none.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="NotSupportedException"><c>--no-fog</c> for a game whose 3D scene draws no fog.</exception>
+    /// <exception cref="ArgumentException">A <c>--hide-layer</c> names the fog set the fog choice shows.</exception>
     internal static IReadOnlyList<string> HiddenLayerSets(ClassicWorldNativeCaptureOptions options,
         ClassicWorldSource source)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(source);
+        if (options.NoFog && !TravelsSceneFog.IsOfferedFor(source.Profile.Game))
+        {
+            throw new NotSupportedException("--no-fog applies to Stormhold and Dawnstar only: " + source.Profile.Game +
+                                            "'s 3D scene draws no fog.");
+        }
+
+        // D9: the fog's two sets are chosen by --no-fog. A --hide-layer may name the set that choice hides (a receipt's
+        // own list replays so), never the one it shows.
+        if (options.HiddenLayerSets.Contains(TravelsSceneFog.ShownSet(!options.NoFog), StringComparer.Ordinal))
+        {
+            throw new ArgumentException("--hide-layer cannot name " + TravelsSceneFog.FadedSet + " without --no-fog, nor " +
+                                        TravelsSceneFog.PlainSet + " with it; use --no-fog to draw a Stormhold or " +
+                                        "Dawnstar scene without its fog.", nameof(options));
+        }
+
         if (source.HiddenLayerSets.Count == 0)
         {
             return options.HiddenLayerSets;
@@ -217,7 +240,29 @@ internal static class ClassicWorldNativeCaptureSelection
             }
         }
 
-        return sets.AsReadOnly();
+        // D9: --no-fog shows the plain copy the Travels adapter hides and hides the faded copy.
+        return options.NoFog ? TravelsSceneFog.HiddenSets(sets, false) : sets.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The receipt's <c>request.distanceFade</c> (D9): <see cref="ClassicCaptureReceipt.FadeOn" /> for a Stormhold or
+    ///     Dawnstar scene drawn with its fog, <see cref="ClassicCaptureReceipt.FadeOff" /> with <c>--no-fog</c>, and
+    ///     <see cref="ClassicCaptureReceipt.FadeNone" /> for every other game, whose scene draws no fade.
+    /// </summary>
+    /// <param name="options">The validated request.</param>
+    /// <param name="source">The install's world source.</param>
+    /// <returns>on, off or none.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    internal static string DistanceFade(ClassicWorldNativeCaptureOptions options, ClassicWorldSource source)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(source);
+        if (!TravelsSceneFog.IsOfferedFor(source.Profile.Game))
+        {
+            return ClassicCaptureReceipt.FadeNone;
+        }
+
+        return options.NoFog ? ClassicCaptureReceipt.FadeOff : ClassicCaptureReceipt.FadeOn;
     }
 
     /// <summary>Picks the entry a selector names.</summary>

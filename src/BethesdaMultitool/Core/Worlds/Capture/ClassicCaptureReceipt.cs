@@ -19,7 +19,9 @@ internal enum ClassicCaptureFactKind
     /// <summary>The viewer's display settings: faithful texture filtering and the layer sets turned off.</summary>
     Display,
 
-    /// <summary>The output size, framing and aspects, output alpha and clip policy, and explicit camera pose.</summary>
+    /// <summary>
+    ///     The output size, framing and aspects, the distance fade, output alpha and clip policy, and explicit camera pose.
+    /// </summary>
     Request,
 
     /// <summary>The Direct3D 12 adapter that drew the capture.</summary>
@@ -36,7 +38,8 @@ internal enum ClassicCaptureFactKind
 internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Path, string Value);
 
 /// <summary>
-///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, <see cref="SchemaV2" /> or <see cref="SchemaV1" />,
+///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, <see cref="SchemaV3" />,
+///     <see cref="SchemaV2" /> or <see cref="SchemaV1" />,
 ///     written by the Windows build's <c>ClassicWorldNativeCapture</c>), read for the classic capture parity gate (plan
 ///     slice B15).
 /// </summary>
@@ -67,11 +70,20 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         fill), and the actual camera aspect. Older receipts without a preferred aspect filled the target; a v2 receipt
 ///         from the initial source-framing route already records its preferred aspect. Neither inherits a newer default.
 ///     </para>
+///     <para>
+///         Schema v4 (D9) records <see cref="DistanceFadePath" />, a request fact as the framing is: on or off for a
+///         Stormhold or Dawnstar scene drawn with or without its fog, none for every other game. A v1, v2 or v3 receipt
+///         records none and reads as none: no scene drew a fade before v4. A v4 receipt without it, or with another
+///         value, is malformed, and so is an older one that records it.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
     /// <summary>The receipt schema the capture writes.</summary>
-    internal const string Schema = "bmt-classic-world-native-capture-v3";
+    internal const string Schema = "bmt-classic-world-native-capture-v4";
+
+    /// <summary>The schema with effective framing, before the distance fade became a required request fact.</summary>
+    internal const string SchemaV3 = "bmt-classic-world-native-capture-v3";
 
     /// <summary>The schema with palette lights, before effective framing became a required request fact.</summary>
     internal const string SchemaV2 = "bmt-classic-world-native-capture-v2";
@@ -102,6 +114,18 @@ internal sealed class ClassicCaptureReceipt
 
     /// <summary>The fact recording the actual camera aspect after integer viewport fitting.</summary>
     internal const string AspectRatioPath = "request.aspectRatio";
+
+    /// <summary>The fact recording whether the scene drew its distance fade (D9): on, off or none.</summary>
+    internal const string DistanceFadePath = "request.distanceFade";
+
+    /// <summary>A Stormhold or Dawnstar scene drawn with its fog.</summary>
+    internal const string FadeOn = "on";
+
+    /// <summary>A Stormhold or Dawnstar scene drawn without its fog (<c>--no-fog</c>).</summary>
+    internal const string FadeOff = "off";
+
+    /// <summary>A scene that draws no fade: every other game, and every receipt before schema v4.</summary>
+    internal const string FadeNone = "none";
 
     /// <summary>The effective policy for a picture that fills the entire target.</summary>
     internal const string FillPolicy = "fill";
@@ -144,7 +168,7 @@ internal sealed class ClassicCaptureReceipt
         "request.backgroundAlpha", "request.loopClip", "request.frameFromRestPose", BudgetsPath, MaximumPlacementsPath,
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
         "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
-        EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath
+        EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath, DistanceFadePath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
@@ -170,12 +194,16 @@ internal sealed class ClassicCaptureReceipt
         RgbaSha256 = RequiredString(output, OutputMember, "rgbaSha256");
         var facts = ReadFacts(root, request, new ReceiptIdentity(Profile, EntryId, InstallRoot, Adapter));
         ReadFraming(request, schema, facts);
+        ReadDistanceFade(request, schema, facts);
         ReadPaletteLight(root, schema, facts);
         Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
     }
 
-    /// <summary>The receipt's schema: <see cref="Schema" />, <see cref="SchemaV2" /> or <see cref="SchemaV1" />.</summary>
+    /// <summary>
+    ///     The receipt's schema: <see cref="Schema" />, <see cref="SchemaV3" />, <see cref="SchemaV2" /> or
+    ///     <see cref="SchemaV1" />.
+    /// </summary>
     internal string SchemaVersion { get; }
 
     /// <summary>The game, as the profile names it (Arena, Daggerfall, Battlespire, Redguard, Shadowkey).</summary>
@@ -249,11 +277,12 @@ internal sealed class ClassicCaptureReceipt
                 throw new InvalidDataException("The capture receipt is not a JSON object.");
             var schema = RequiredString(root, string.Empty, "schema");
             if (!string.Equals(schema, Schema, StringComparison.Ordinal) &&
+                !string.Equals(schema, SchemaV3, StringComparison.Ordinal) &&
                 !string.Equals(schema, SchemaV2, StringComparison.Ordinal) &&
                 !string.Equals(schema, SchemaV1, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("The capture receipt's schema is '" + schema + "'; this comparer reads " +
-                                               Schema + ", " + SchemaV2 + " and " + SchemaV1 + ".");
+                                               Schema + ", " + SchemaV3 + ", " + SchemaV2 + " and " + SchemaV1 + ".");
             }
             return new ClassicCaptureReceipt(root, schema);
         }
@@ -301,7 +330,9 @@ internal sealed class ClassicCaptureReceipt
     /// <param name="facts">The request facts to append.</param>
     private static void ReadFraming(JsonElement request, string schema, List<ClassicCaptureFact> facts)
     {
-        var current = string.Equals(schema, Schema, StringComparison.Ordinal);
+        // v3 and v4 both require the framing facts; only older receipts may leave them out.
+        var current = string.Equals(schema, Schema, StringComparison.Ordinal) ||
+                      string.Equals(schema, SchemaV3, StringComparison.Ordinal);
         var hasPreferred = request.TryGetProperty("preferredAspectRatio", out var preferred);
         if (!hasPreferred && current)
         {
@@ -332,6 +363,40 @@ internal sealed class ClassicCaptureReceipt
             preferredAspect?.ToString("R", CultureInfo.InvariantCulture) ?? "null"));
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, AspectRatioPath,
             cameraAspect.ToString("R", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>
+    ///     Adds the distance fade fact (D9), a request fact as the framing is: a v4 receipt must record on, off or none; a
+    ///     v1, v2 or v3 receipt records none and reads as none, since no scene drew a fade before v4.
+    /// </summary>
+    /// <param name="request">The request recorded by the native capture.</param>
+    /// <param name="schema">The already admitted receipt schema.</param>
+    /// <param name="facts">The request facts to append.</param>
+    /// <exception cref="InvalidDataException">
+    ///     A v4 receipt records no fade or another value, or an older receipt records one.
+    /// </exception>
+    private static void ReadDistanceFade(JsonElement request, string schema, List<ClassicCaptureFact> facts)
+    {
+        var fade = FadeNone;
+        var present = request.TryGetProperty("distanceFade", out var recorded);
+        if (string.Equals(schema, Schema, StringComparison.Ordinal))
+        {
+            var value = present && recorded.ValueKind == JsonValueKind.String ? recorded.GetString() : null;
+            fade = value switch
+            {
+                FadeOn => FadeOn,
+                FadeOff => FadeOff,
+                FadeNone => FadeNone,
+                _ => throw Malformed(DistanceFadePath, "'on', 'off' or 'none'")
+            };
+        }
+        else if (present)
+        {
+            throw new InvalidDataException("Capture receipt member '" + DistanceFadePath + "' is recorded only by " +
+                                           Schema + " receipts.");
+        }
+
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, DistanceFadePath, fade));
     }
 
     /// <summary>Reads a finite positive source aspect without accepting strings or overflowing JSON numbers.</summary>
