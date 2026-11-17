@@ -133,12 +133,43 @@ another reference file (the table in CLAUDE.md lists them).
 #     package that pass when run alone; the trial build's suite had none (build-23.log,
 #     touched-23.txt, tests-23-summary.txt). Nobody has looked at it in the app window; a
 #     person has done neither a double-click on a container nor a drop (UI Automation cannot do either).
-#   FAILING CONTAINER (`005a27486`; the words are the archive reader's, not this package's): the probe chain's
-#     last answer is the BSA reader's "Invalid BSA magic: expected 'BSA\0', got '<the first four bytes>'" (bytes over
-#     0x7F shown as ?; BsaParser.ReadHeaderCore): "got 'FILE'" for a .cue whose .bin is missing and whose sheet starts
-#     with its FILE line; the file's first four bytes for a .ima that is not a floppy (a FAT boot sector EB 3C 90 4D
-#     shows "got '?<?M'"), a damaged .chd whose header fails ("got 'MCom'") or a dropped .lnk ("got 'L'" and three NUL
-#     characters); a .chd whose header passes reports the CHD reader's own error (read from the code).
+#   FAILING CONTAINER (since `7873c3e87`; the same words wherever an opening goes through the probe chain:
+#     Explore's openings, `archive list`, `info` and `extract`, the BSA Extractor tab): a file no probe step claims gets
+#     the chain's own last word, naming it: "'<name>' does not open as any archive or disc image this app reads."
+#     (InvalidDataException; EndOfStreamException for a file of one to three bytes, the types callers caught before).
+#     Before, the last step was the Gamebryo BSA reader, and every such file of four bytes or more got
+#     "Invalid BSA magic: expected 'BSA\0', got '<the first four bytes>'" (bytes over 0x7F shown as ?). Per input,
+#     before and after (read from the code): a .cue whose track file is missing (before "got 'FILE'" for a sheet that
+#     starts with its FILE line) names it: "'<name>.cue' names '<file>', which is not beside it." (the first missing
+#     file, as the sheet writes it, a subfolder or a rooted path included; an unquoted name with spaces as its first
+#     word, as the sheet reader takes it); a sheet over 1 MiB, a sheet whose missing name decodes with U+FFFD (a
+#     Windows-1252 accent read as UTF-8) and a sheet whose files all exist but that holds no data track get the general
+#     sentence. The general sentence also answers a text file, a .ima that is no FAT12 volume (before "got '?<?M'" for a
+#     FAT boot sector, EB 3C 90 4D), a .chd whose header fails the sniff (before "got 'MCom'"), a dropped .lnk (before
+#     "got 'L'" and three NUL characters) and a program opened as an archive (before "got 'MZ'" and two more bytes;
+#     Explore opens nothing for a program its data does not confirm: commands-general.md). Unchanged: a .chd whose
+#     header passes reports the CHD reader's own error; an empty file keeps
+#     "'<name>' is empty (0 bytes): there is no archive to read."; a missing or locked file reports its I/O error. The
+#     BSA reader's words stay in two places: a file WITH the BSA head ("BSA\0" or the Morrowind dword 0x100) and a
+#     broken header, which probe step 2 hands to that reader ("Invalid BSA version: 200 (expected 103-105)" in
+#     ArchiveProbeLastWordTests), and `archive compare`, `validate` and `convert`, which read with the BSA reader
+#     itself, never the chain ("Invalid BSA magic", ArchiveCommandFailureTests). Open points: a DAMAGED file of a kind
+#     read here gets the general sentence, because its probe returns false on damage and drops its reader's reason (a
+#     truncated ZIP or JAR whose directory does not read, a .chd the sniff cannot open, a Dawnstar .lmp, an Arena or
+#     XnGine BSA, DAT1 or DAT2, GR.ARC, a Van Buren .grp, a ROB or a BoS clump whose arithmetic or CRC fails); a sheet
+#     missing several files names the first only; the disc step reads a .cue whole, with no bound, before the last word.
+#     Tested by ArchiveProbeLastWordTests, FatImageBackendTests and ArchiveCommandFailureTests (default suite). Measured
+#     without a window (TestOutput/evidence-20261116/21-open-words-cli, out-before23 on build 23 against
+#     out-b26): `archive list` on a game.cue whose game.bin is missing said
+#     "Error: Invalid BSA magic: expected 'BSA\0', got 'FILE'" before and
+#     "Error: 'game.cue' names 'game.bin', which is not beside it." after, and on a text file, notes.txt,
+#     "Error: Invalid BSA magic: expected 'BSA\0', got 'Thes'" before and
+#     "Error: 'notes.txt' does not open as any archive or disc image this app reads." after, each exit 1. Built and
+#     tested in the Bethesda session's commit build 26 with the package: 0 errors and no diagnostic on a
+#     touched line of the package, the opt-in open-ima and open-resolver groups with 0 failed, and
+#     the default suite with 0 failed
+#     (build-26.log, touched-26.txt, tests-26-summary.txt). Nobody has
+#     looked at it in the app window.
 #   The _InstallShield FOLDER of a set's listing holds the installer's own files, not the game's: a file whose file
 #     group targets anything but <TARGETDIR> (<SUPPORTDIR>\{guid}, <COMMONFILES>\InstallShield\..., <WINSYSDIR>,
 #     <DISK1TARGET>, <ENGINEDIR>, <ENGINECOMMONDIR>) lists under _InstallShield\<TOKEN>\..., a file in no group under

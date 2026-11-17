@@ -140,11 +140,32 @@ first ("Fallout: New Vegas (PC), install at <folder>") and exit 0, and FALL.EXE 
 holding one game's master and its DLCs loads that master (the refusal of a folder with plugins above no longer applies
 to it); plugins without a master, and two games' masters, stay an error. Explore uses the same resolver: a game's
 program opens as its game (the data folder with the game's master selected, or the classic install); a program its data
-does not confirm opens nothing (since `005a27486` the source that was open stays and Explore shows the
-resolution's sentence, below; before, its archive open failed with "Invalid BSA magic ..."). A disc image of a plugin
-game opens as an archive (its readers need an installed folder); a classic game's image its readers refuse is an archive
-with no record source; an Explore opening mounts a disc image four times, one more than before (read from the code; the
-time on a large image is not measured). Nobody has looked at it in the app.
+does not confirm opens nothing (since `005a27486` the source that was open stays and Explore shows the resolution's
+sentence, below; before, its archive open failed with "Invalid BSA magic ..."; since `7873c3e87` an archive
+open of such a program, as `archive list` makes one, says
+"'<program>' does not open as any archive or disc image this app reads.": archives-and-disc-images.md). A disc image of
+a plugin game opens as an archive (its readers need an installed folder); a classic game's image its readers refuse is
+an archive with no record source; an Explore opening mounts a disc image four times, one more than before (read from the
+code; the time on a large image is not measured). Nobody has looked at it in the app.
+
+Since `7873c3e87` `assets list`, `assets export`, `dialogue audio` and `dialogue audio-catalog` say the same
+as `stats` for a program no game data confirms: "Error: No game data was found beside <program> (looked for <path>)." on
+stdout, where `stats` prints it, by the same helper, and exit 1 as `stats` does (before, each opened the program as an
+archive and printed the BSA reader's refusal on stderr, and `dialogue audio-catalog` let it escape to the runtime's
+handler). A program placed at its install opens as before; their other failures stay on stderr. Tested by
+ProgramWithoutGameCommandTests (default suite). Measured without a window
+(TestOutput/evidence-20261116/21-open-words-cli, out-before23 on build 23 against out-b26) with a
+program named FalloutNV.exe alone in a folder: before, `assets list` and `dialogue audio` printed the BSA reader's
+"Invalid BSA magic" line (got 'MZ' and two more bytes) on stderr and `dialogue audio-catalog`
+"Unhandled exception: System.IO.InvalidDataException: Invalid BSA magic ..." with its stack, each exit 1; after, each
+printed "Error: No game data was found beside FalloutNV.exe (looked for Data\FalloutNV.esm)." on stdout and nothing on
+stderr, exit 1. `assets list` on the installed New Vegas's FalloutNV.exe printed the same listing of its Data folder in
+both, exit 0. `assets export` was not run (read from the code and its test). Built and tested in the Bethesda session's
+commit build 26 with the package: 0 errors and no diagnostic on a touched line of the package, the
+opt-in open-ima and open-resolver groups with 0 failed, and
+the default suite with 0 failed
+(build-26.log, touched-26.txt, tests-26-summary.txt). Nobody has looked
+at it in the app window.
 
 Since `6f5e16dca` a .ima floppy image is such a disc image: Disk 1 of the Arena v1.04 floppies resolves as Arena
 on the PC, whose records are read from an installed folder, and opens as the installer's archive
