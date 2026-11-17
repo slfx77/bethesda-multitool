@@ -117,7 +117,8 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
 - The CLI uses the GUI's existing persistent cache, budget and Off setting. Written items report `pixelOrigin`
   as `persistent-cache` or `rendered`; the summary's `persistentCacheHits` counts successful cached publications,
   separately from skipped outputs. `--force` overwrites output but permits a verified cache hit. Reuse requires
-  matching complete recipes, source content/order, dependencies and canonical native profile; process overrides
+  the same composing code (its assemblies' module version ids), matching complete recipes, source content/order,
+  dependencies and canonical native profile; process overrides
   and capture-profile fallbacks refuse persistence. Two fresh output directories distinguish reuse from skipping.
 - File name: `npc_` or `creature_`, the FormID as eight hex digits, `-`, then 16 hex digits of the SHA-256 of the
   ordered source paths (full paths, upper-cased on Windows), `.png`: the same actor from another install or load

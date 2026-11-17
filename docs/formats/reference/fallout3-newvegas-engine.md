@@ -161,5 +161,9 @@ another reference file (the table in CLAUDE.md lists them).
   squared length 0.999331. Stills, tiles and GLB exports made before `1c054b670` built the matrix from
   the key as stored and differ by up to 0.00068 a matrix element: under a pixel at the gallery tile size and at
   `generate-actor-thumbnails`' default 512, about 2.7 pixels at `render npc`'s 4096 maximum (arithmetic, not measured).
-  No tile identity or rule version changed: stored tiles and PNGs stay as drawn, and `generate-actor-thumbnails --force`
-  redraws them.
+  No rule version or recipe revision changed, but every stored tile's identity includes the composing code
+  (ActorTilePersistentKeys.CodeIdentity: the module version ids of BethesdaMultitool, DDXConv and Shared's core, written
+  first in each tile's manifest identity), so a tile stored before `1c054b670` is not reused: it is drawn again when
+  asked for. A PNG `generate-actor-thumbnails` wrote before stays as drawn, since an existing output is skipped, until
+  `--force` replaces it; `--force` is not a cache bypass and may still take a tile the current code stored
+  (ActorThumbnailBatch).
