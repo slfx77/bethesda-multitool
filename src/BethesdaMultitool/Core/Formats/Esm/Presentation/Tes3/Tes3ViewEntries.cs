@@ -65,6 +65,26 @@ internal static class Tes3ViewEntries
     }
 
     /// <summary>
+    ///     A flags row worded as <see cref="Tes3RecordLabels.Flags" /> ("0x0000000A (Essential, Can Hold Items)"),
+    ///     marked with its two parts (<see cref="Tes3RecordLabels.FlagsParts" />) for the record panel, which shows
+    ///     the names and puts the hex in its Advanced area; empty (dropped) without a value.
+    /// </summary>
+    internal static RecordDetailEntry Flags(string label, uint? value, (int Bit, string Label)[] names)
+    {
+        if (value is not { } flags)
+        {
+            return RecordDetailHelpers.Scalar(label, null);
+        }
+
+        var (meaning, code) = Tes3RecordLabels.FlagsParts(flags, names);
+        return RecordDetailHelpers.Scalar(label, Tes3RecordLabels.Flags(flags, names)) with
+        {
+            CodeMeaning = meaning,
+            CodeText = code
+        };
+    }
+
+    /// <summary>
     ///     Form ID, Editor ID, Name, and "Overridden By" (a link to the winner of the record's id in its own type)
     ///     when a later definition of the id wins over this record.
     /// </summary>

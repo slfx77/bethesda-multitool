@@ -1,7 +1,10 @@
+using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Semantic;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -96,6 +99,40 @@ public sealed class Tes3RecordsRetailTests
         var chargen = Record(records, "NPC_", "chargen class");
         Assert.Equal(chargen.FormId, speaker);
         Assert.Equal("Socucius Ergalla", ids.NameOf(chargen.FormId));
+    }
+
+    /// <summary>
+    ///     The record panel's rows of the topic "latest rumors" (design P3 4.3 and 4.7), built as the Records tab
+    ///     builds
+    ///     them (Tes3RecordPropertyAdapter.Convert, then PanelRowRules.Apply in EsmBrowserTreeBuilder.BuildProperties):
+    ///     one Responses heading that counts all 266 responses (the review's mw_counts.py over Morrowind.esm: 266 INFOs
+    ///     under the DIAL), its 200 listed, no "Responses" count row beside it, and the row that opens all 266 in the
+    ///     Dialogue tab, linked to the topic's own form ID. Near miss: "Responses 266" and "Responses 200" both shown
+    ///     (the owner's observation 4), or the "Not listed" sentence left where a link does.
+    /// </summary>
+    [Fact]
+    public async Task LatestRumorsShowsOneHeadingOfAllItsResponsesAndTheLink()
+    {
+        var records = await MasterAsync();
+        var dial = Record(records, "DIAL", "latest rumors");
+
+        var rows = PanelRowRules.Apply(Tes3RecordPropertyAdapter.Convert(dial, records, null));
+
+        Assert.DoesNotContain(rows, row => row.Name == "Responses" && !row.IsExpandable);
+        var section = Assert.Single(PropertySectionLayout.Build(rows), candidate => candidate.Title == "Responses");
+        var list = Assert.IsType<EsmPropertyEntry>(section.HeadingList);
+        Assert.Equal(Tes3DialogueRecordViews.MaxListedResponses, list.SubItems!.Count);
+        Assert.Equal(266, PropertySectionLayout.ListCount(list));
+        var open = Assert.Single(section.Rows);
+        Assert.True(open.OpensInDialogue);
+        Assert.Equal(266, open.TotalCount);
+        Assert.Equal(dial.FormId, open.LinkedFormId);
+
+        // The kind line's route on the real load (IsTes3 set by the loader): Morrowind's words, not a plugin game's.
+        Assert.True(records.IsTes3);
+        Assert.Equal("Topic", RecordNamesGame.KindOf(dial.RecordType, records));
+        Assert.Equal("Potion", RecordNamesGame.KindOf("ALCH", records));
+        Assert.Equal("Magic Effect", RecordNamesGame.KindOf("MGEF", records));
     }
 
     /// <summary>

@@ -82,6 +82,22 @@ public sealed class Tes3RecordLabelsTests
         Assert.Equal("0x00000000", Tes3RecordLabels.Flags(0, Tes3RecordLabels.NpcFlags));
     }
 
+    /// <summary>
+    ///     FlagsParts gives Flags' two halves for the record panel: "Essential, Can Hold Items" and "0x0000000A", whose
+    ///     "code (meaning)" is Flags' own text; no parts for a zero value or an unnamed set bit ("bit 21"). Near miss:
+    ///     parts that differ from the text the CLI prints.
+    /// </summary>
+    [Fact]
+    public void FlagsPartsAreTheTwoHalvesOfFlags()
+    {
+        var (meaning, code) = Tes3RecordLabels.FlagsParts(0x0A, Tes3RecordLabels.NpcFlags);
+        Assert.Equal("Essential, Can Hold Items", meaning);
+        Assert.Equal("0x0000000A", code);
+        Assert.Equal(Tes3RecordLabels.Flags(0x0A, Tes3RecordLabels.NpcFlags), $"{code} ({meaning})");
+        Assert.Equal((null, null), Tes3RecordLabels.FlagsParts(0x00A00000, Tes3RecordLabels.ServiceFlags));
+        Assert.Equal((null, null), Tes3RecordLabels.FlagsParts(0, Tes3RecordLabels.NpcFlags));
+    }
+
     private static List<(int Bit, string Label)> Bits(FieldDef field)
     {
         return [.. field.InlineFlags!.Bits.Select(bit => (bit.Bit, bit.Label))];

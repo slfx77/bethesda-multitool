@@ -308,7 +308,8 @@ internal static class EsmBrowserTreeBuilder
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 { Unavailable($"Unavailable: {ex.Message}"); }
-                return properties;
+                // The record panel's rules (PanelRowRules): File-local FormID and File offset go to Advanced.
+                return PanelRowRules.Apply(properties);
 
                 void Unavailable(string message)
                 {
@@ -702,9 +703,10 @@ internal static class EsmBrowserTreeBuilder
         AddFormId(properties, "Topic", candidate.TopicFormId, "Dialogue");
         AddFormId(properties, "Quest", candidate.QuestFormId, "Dialogue");
 
-        return properties
+        // The record panel's rules (PanelRowRules): Form ID, Record Type, Raw Flags and File Offset go to Advanced.
+        return PanelRowRules.Apply(properties
             .Where(p => !string.IsNullOrWhiteSpace(p.Value) || p.LinkedFormId.HasValue)
-            .ToList();
+            .ToList());
     }
 
     private static EsmPropertyEntry Property(string name, string value, string category)
@@ -802,7 +804,10 @@ internal static class EsmBrowserTreeBuilder
     }
 
     /// <summary>
-    ///     Builds a property list from a record's public properties for the detail panel.
+    ///     Builds a property list from a record's public properties for the detail panel. Every route's rows pass
+    ///     through the record panel's rules (PanelRowRules): the routes that build a RecordDetailModel get them in
+    ///     RecordDetailPropertyAdapter.Convert, the Morrowind, schema and reflection routes here (a second pass over
+    ///     rows that already had them changes nothing).
     /// </summary>
     public static List<EsmPropertyEntry> BuildProperties(
         object record,
@@ -816,7 +821,7 @@ internal static class EsmBrowserTreeBuilder
         // Morrowind records take their own views and editor-id links, never another game's profile.
         if (record is GenericEsmRecord { Tes3: not null } tes3Record && allRecords != null)
         {
-            return Tes3RecordPropertyAdapter.Convert(tes3Record, allRecords, resolver);
+            return PanelRowRules.Apply(Tes3RecordPropertyAdapter.Convert(tes3Record, allRecords, resolver));
         }
 
         // Unified curated display: when a presentation profile exists for this schema-decoded record's
@@ -837,7 +842,7 @@ internal static class EsmBrowserTreeBuilder
         // references resolve to names — the rich, browsable presentation the deliverable calls for.
         if (record is GenericEsmRecord schemaGeneric && schemaGeneric.DecodedTree is { Count: > 0 } decodedTree)
         {
-            return DecodedTreePropertyAdapter.Convert(schemaGeneric, decodedTree, resolver);
+            return PanelRowRules.Apply(DecodedTreePropertyAdapter.Convert(schemaGeneric, decodedTree, resolver));
         }
 
         if (resolver != null &&
@@ -1015,11 +1020,11 @@ internal static class EsmBrowserTreeBuilder
         AddUsageReferences(properties, recordFormId, usageIndex, resolver);
         AddFactionMembers(properties, record, factionMembersIndex);
 
-        // Sort properties by category for consistent grouping
-        return properties
+        // Sort properties by category for consistent grouping, then the panel's rules (PanelRowRules) over the rows
+        return PanelRowRules.Apply(properties
             .OrderBy(p => Array.IndexOf(EsmPropertyFormatter.CategoryOrder, p.Category ?? "General"))
             .ThenBy(p => p.Category == "General" ? 1 : 0)
-            .ToList();
+            .ToList());
     }
 
     private static void AddCountAndUse(

@@ -43,7 +43,7 @@ internal static class Tes3ActorView
         }
 
         identity.Add(Scalar("Level", Tes3ViewEntries.Number(actor.Level)));
-        identity.Add(Scalar("Flags", actor.Flags is { } flags ? Tes3RecordLabels.Flags(flags, flagNames) : null));
+        identity.Add(Tes3ViewEntries.Flags("Flags", actor.Flags, flagNames));
         identity.Add(Tes3ViewEntries.Link("Script", actor.Script, Tes3ReferenceFields.Scripts, ids));
 
         var appearance = new List<RecordDetailEntry>
@@ -123,9 +123,7 @@ internal static class Tes3ActorView
             Scalar("Fight", Tes3ViewEntries.Number(actor.Fight)),
             Scalar("Flee", Tes3ViewEntries.Number(actor.Flee)),
             Scalar("Alarm", Tes3ViewEntries.Number(actor.Alarm)),
-            Scalar("Services", actor.ServiceFlags is { } services
-                ? Tes3RecordLabels.Flags(services, Tes3RecordLabels.ServiceFlags)
-                : null)
+            Tes3ViewEntries.Flags("Services", actor.ServiceFlags, Tes3RecordLabels.ServiceFlags)
         ];
     }
 

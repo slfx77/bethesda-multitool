@@ -8,6 +8,44 @@ namespace BethesdaMultitool.Core.EsmView;
 /// </summary>
 public sealed class EsmPropertyEntry
 {
+    /// <summary>An empty entry, filled by an object initializer.</summary>
+    public EsmPropertyEntry()
+    {
+    }
+
+    /// <summary>
+    ///     A copy of <paramref name="source" /> (every property below), which an object initializer then changes
+    ///     (PanelRowRules). A property added to this class is added here too.
+    /// </summary>
+    internal EsmPropertyEntry(EsmPropertyEntry source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        Name = source.Name;
+        Value = source.Value;
+        Category = source.Category;
+        IsExpandable = source.IsExpandable;
+        IsExpandedByDefault = source.IsExpandedByDefault;
+        SubItems = source.SubItems;
+        Col1 = source.Col1;
+        Col2 = source.Col2;
+        Col3 = source.Col3;
+        Col4 = source.Col4;
+        LinkedFormId = source.LinkedFormId;
+        Col3FormId = source.Col3FormId;
+        Col4FormId = source.Col4FormId;
+        Col4CellNavigationFormId = source.Col4CellNavigationFormId;
+        CellNavigationFormId = source.CellNavigationFormId;
+        PlacedReferenceFormId = source.PlacedReferenceFormId;
+        ScriptLink = source.ScriptLink;
+        IsAdvanced = source.IsAdvanced;
+        TotalCount = source.TotalCount;
+        LinkTooltip = source.LinkTooltip;
+        OpensInDialogue = source.OpensInDialogue;
+        CodeMeaning = source.CodeMeaning;
+        CodeText = source.CodeText;
+        IsCode = source.IsCode;
+    }
+
     public string Name { get; init; } = "";
     public string Value { get; init; } = "";
     public string? Category { get; init; }
@@ -54,4 +92,45 @@ public sealed class EsmPropertyEntry
     ///     this package: no panel follows it yet.
     /// </summary>
     public PapyrusScriptLink? ScriptLink { get; init; }
+
+    /// <summary>
+    ///     A developer fact (a form ID, a signature, a raw flags or type code, an offset): the record panel shows it
+    ///     only in its one Advanced area, last (PanelRowRules sets it; PropertySectionLayout moves it).
+    /// </summary>
+    public bool IsAdvanced { get; init; }
+
+    /// <summary>
+    ///     A list's total as the record states it (a count row the panel folded into the list, or the count its name
+    ///     carried): the list's heading shows it before <see cref="SubItems" />' count. For the row that opens a
+    ///     topic in the Dialogue tab, the number of responses it opens.
+    /// </summary>
+    public int? TotalCount { get; init; }
+
+    /// <summary>
+    ///     A link row's stored text (the target's name, editor ID and form ID) when the panel labels the link by the
+    ///     target's name alone: the link's tooltip.
+    /// </summary>
+    public string? LinkTooltip { get; init; }
+
+    /// <summary>
+    ///     A row that opens <see cref="LinkedFormId" /> in the Dialogue tab ("Open all {0} in the Dialogue tab"),
+    ///     through the record navigation.
+    /// </summary>
+    public bool OpensInDialogue { get; init; }
+
+    /// <summary>
+    ///     The meaning of a coded value its producer marked (a schema enum or flags, DecodedNode.CodeMeaning;
+    ///     Morrowind's flags, RecordDetailEntry.CodeMeaning): the record panel shows it in place of
+    ///     <see cref="Value" /> and puts <see cref="CodeText" /> in its Advanced area (PanelRowRules).
+    /// </summary>
+    public string? CodeMeaning { get; init; }
+
+    /// <summary>The stored code beside <see cref="CodeMeaning" />.</summary>
+    public string? CodeText { get; init; }
+
+    /// <summary>
+    ///     A value that is code (a script's text, a result script): drawn fixed-width, as at HEAD
+    ///     (RecordDetailEntryKind.CodeBlock).
+    /// </summary>
+    public bool IsCode { get; init; }
 }

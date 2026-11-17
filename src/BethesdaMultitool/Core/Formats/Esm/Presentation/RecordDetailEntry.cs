@@ -8,4 +8,15 @@ internal sealed record RecordDetailEntry
     public uint? LinkedFormId { get; init; }
     public IReadOnlyList<RecordDetailListItem>? Items { get; init; }
     public bool ExpandByDefault { get; init; }
+
+    /// <summary>
+    ///     For a coded value the view words as "code (meaning)" (Morrowind's flags): its meaning alone, beside
+    ///     <see cref="CodeText" />. Read only by the record panel's adapter (RecordDetailPropertyAdapter,
+    ///     PanelRowRules), which shows the meaning and puts the code in its Advanced area; <see cref="Value" /> is
+    ///     unchanged, so CLI <c>show</c> prints what it printed.
+    /// </summary>
+    public string? CodeMeaning { get; init; }
+
+    /// <summary>The stored code beside <see cref="CodeMeaning" /> (for flags, the value in hex).</summary>
+    public string? CodeText { get; init; }
 }

@@ -92,12 +92,16 @@ internal static class DecodedTreePropertyAdapter
             }
         }
 
+        // An enum or flags value the decoder marked (DecodedNode.CodeMeaning): the record panel shows the meaning and
+        // puts the code in its Advanced area (PanelRowRules, top-level rows only). The value text stays as decoded.
         return new EsmPropertyEntry
         {
             Name = node.Label,
             Value = value,
             Category = "Fields",
-            LinkedFormId = linked
+            LinkedFormId = linked,
+            CodeMeaning = linked is null ? node.CodeMeaning : null,
+            CodeText = linked is null ? node.CodeText : null
         };
     }
 }

@@ -225,6 +225,38 @@ internal static class Tes3RecordLabels
         return $"{hex} ({string.Join(", ", set)})";
     }
 
+    /// <summary>
+    ///     The two parts of <see cref="Flags" /> for the record panel: the names of the set bits joined by ", " and the
+    ///     value in hex, as Flags words them. (null, null) for a zero value or when a set bit has no name (Flags then
+    ///     says "bit N": a code with no read name stays a number).
+    /// </summary>
+    internal static (string? Meaning, string? Code) FlagsParts(uint value, (int Bit, string Label)[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (value == 0)
+        {
+            return (null, null);
+        }
+
+        var set = new List<string>();
+        for (var bit = 0; bit < 32; bit++)
+        {
+            if ((value & (1u << bit)) == 0)
+            {
+                continue;
+            }
+
+            if (BitLabel(names, bit) is not { } label)
+            {
+                return (null, null);
+            }
+
+            set.Add(label);
+        }
+
+        return (string.Join(", ", set), string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}"));
+    }
+
     private static string? BitLabel((int Bit, string Label)[] names, int bit)
     {
         foreach (var (namedBit, label) in names)

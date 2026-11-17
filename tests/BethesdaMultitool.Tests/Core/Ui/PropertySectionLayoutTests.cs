@@ -13,6 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 public sealed class PropertySectionLayoutTests
 {
     private static readonly string[] AlternatingTitles = ["A", "B", "A"];
+    private static readonly string[] IdentityRows = ["Editor ID", "Speed"];
 
     /// <summary>
     ///     A quest's lists, which ListSection labels with their section's title, become their headings' lists, ignoring
@@ -121,6 +122,60 @@ public sealed class PropertySectionLayoutTests
         Assert.Equal("Objectives, 2 items",
             catalog.Format(PropertySectionLayout.HeadingNameKey(2), "Objectives", "2"));
     }
+
+    /// <summary>
+    ///     Rows marked IsAdvanced leave their sections, in their order, for one last section marked IsAdvanced and
+    ///     without a title; a section they leave empty (Metadata) is not drawn, and the rows around a removed one join
+    ///     one section. Near miss: an empty "Metadata" heading kept; the Advanced rows in another order; the Advanced
+    ///     section anywhere but last.
+    /// </summary>
+    [Fact]
+    public void Advanced_rows_leave_their_sections_for_one_last_section()
+    {
+        var formId = Advanced(Scalar("Identity", "Form ID"));
+        var editorId = Scalar("Identity", "Editor ID");
+        var code = Advanced(Scalar("General", "Projectile Type"));
+        var speed = Scalar("Identity", "Speed");
+        var offset = Advanced(Scalar("Metadata", "Offset"));
+        var endian = Advanced(Scalar("Metadata", "Is Big Endian"));
+
+        var sections = PropertySectionLayout.Build([formId, editorId, code, speed, offset, endian]);
+
+        Assert.Equal(2, sections.Count);
+        Assert.Equal("Identity", sections[0].Title);
+        Assert.False(sections[0].IsAdvanced);
+        Assert.Equal(IdentityRows, sections[0].Rows.Select(row => row.Name));
+        Assert.True(sections[1].IsAdvanced);
+        Assert.Null(sections[1].Title);
+        Assert.Null(sections[1].HeadingList);
+        Assert.Equal(new[] { formId, code, offset, endian }, sections[1].Rows);
+        Assert.DoesNotContain(sections, section => section.Title == "Metadata");
+    }
+
+    /// <summary>A record without developer facts has no Advanced section.</summary>
+    [Fact]
+    public void No_advanced_row_means_no_advanced_section()
+    {
+        Assert.DoesNotContain(PropertySectionLayout.Build([Scalar("A", "One"), Scalar("B", "Two")]),
+            section => section.IsAdvanced);
+    }
+
+    /// <summary>
+    ///     A list's count is its stated total when the record states one (Morrowind's 266 responses of which 200 are
+    ///     listed), else its items; a row that is no list counts 0. Near miss: the heading counting the 200 listed.
+    /// </summary>
+    [Fact]
+    public void A_list_counts_its_stated_total_before_its_items()
+    {
+        var listed = List("Responses", "Responses", 200, false);
+        var stated = new EsmPropertyEntry(listed) { TotalCount = 266 };
+
+        Assert.Equal(200, PropertySectionLayout.ListCount(listed));
+        Assert.Equal(266, PropertySectionLayout.ListCount(stated));
+        Assert.Equal(0, PropertySectionLayout.ListCount(Scalar("Identity", "Responses")));
+    }
+
+    private static EsmPropertyEntry Advanced(EsmPropertyEntry row) => new(row) { IsAdvanced = true };
 
     private static EsmPropertyEntry Scalar(string? category, string name) => new()
     {
