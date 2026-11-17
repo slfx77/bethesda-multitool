@@ -187,13 +187,15 @@ public static class StatsCommand
             .GroupBy(r => string.IsNullOrEmpty(r.RecordType) ? "Generic" : r.RecordType, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
-        // A game's own table (ClassicRecordCategories: Daggerfall's synthesized types, Morrowind's topics, responses,
-        // start scripts and path grids) prints its types under these headings, in the table's order, each right after
-        // the last line of its heading (at the end when the heading has none), so a heading is never printed twice. A
-        // type a typed line already printed (Morrowind's typed topics and responses: DIAL, INFO) is not printed again.
-        // Every type the table does not name stays under "Other".
+        // A load's own table (ClassicRecordCategories.RowsFor, the one place the record tree reads too: Daggerfall's
+        // synthesized types, a TES3 load's topics, responses, start scripts and path grids; a real Morrowind plugin
+        // loads with an Unknown game, so the table follows the load, not records.Game) prints its types under these
+        // headings, in the table's order, each right after the last line of its heading (at the end when the heading
+        // has none), so a table row never opens a heading a second time. A type a typed line already printed
+        // (Morrowind's typed topics and responses: DIAL, INFO) is not printed again. Every type the table does not
+        // name stays under "Other".
         var typedTypes = categories.Select(c => c.Type).ToHashSet(StringComparer.Ordinal);
-        foreach (var row in ClassicRecordCategories.RowsFor(records.Game))
+        foreach (var row in ClassicRecordCategories.RowsFor(records))
         {
             if (!genericCounts.Remove(row.RecordType, out var count) || count <= 0 ||
                 typedTypes.Contains(row.RecordType))

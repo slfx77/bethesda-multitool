@@ -1,121 +1,98 @@
 using BethesdaMultitool.CLI.Commands.Analysis;
+using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
-using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
-using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Core.Formats.Tes3;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI.Commands.Analysis;
 
 /// <summary>
-///     <c>stats</c> on a Morrowind plugin since P3-2 (design P3 section 3.4, a stated CLI change, as the review ruled
-///     it): the generic SSCR records print under "Quests &amp; Dialogue" and PGRD under "World", each right after the
-///     last line of its heading, so no heading is printed twice; DIAL and INFO, which the typed topics and responses
-///     already print, are not printed again; a type no table names stays under "Other". The TES3 parser keeps CELL and
-///     LAND out of the generic records, so in a real Morrowind load only DIAL, INFO, SSCR and PGRD are concerned.
-///     Daggerfall's output is pinned unchanged by StatsCommandClassicCategoryTests.
+///     <c>stats</c> on a Morrowind plugin FILE, loaded the way the command loads it (UnifiedAnalyzer.AnalyzeAsync,
+///     StatsCommand.RunStatsAsync), then laid out by StatsCommand.BuildCategories, the list DisplayStats prints: the
+///     generic SSCR records print under "Quests &amp; Dialogue" and PGRD under "World", each right after the last line
+///     of its heading; DIAL and INFO, which the typed topics and responses already print, are not printed again; a type
+///     no table names stays under "Other". The tests of the first staging handed BuildCategories a collection whose
+///     game was Morrowind; a real Morrowind plugin loads with an Unknown game (the file analyzer reads a TES4 header
+///     only) and IsTes3 set, so the table never applied to a real file (stats on Morrowind.esm, build 28: DIAL and INFO
+///     twice, PGRD under Other). Daggerfall's output is pinned unchanged by StatsCommandClassicCategoryTests, Oblivion
+///     PSP's by OblivionPspStringRecordsTests.
 /// </summary>
 public sealed class StatsCommandMorrowindTests
 {
-    // Every type a different count, so a row that names the wrong type shows as a wrong count.
-    private static readonly (string Type, int Count)[] Counts =
+    private const string Dialogue = "Quests & Dialogue";
+
+    // The typed topic and responses and the typed interior cell print first; SSCR joins the one Quests & Dialogue
+    // block after INFO, PGRD the one World block after CELL; the rest of the generic types stay under Other, by count
+    // descending (SCPT 6, BOOK 5, the TES3 header 1).
+    private static readonly (string Category, string Type, int Count)[] ExpectedFromFile =
+    [
+        (Dialogue, "DIAL", Tes3CategoryPlugin.Topics),
+        (Dialogue, "INFO", Tes3CategoryPlugin.Responses),
+        (Dialogue, "SSCR", Tes3CategoryPlugin.StartScripts),
+        ("World", "CELL", 1),
+        ("World", "PGRD", Tes3CategoryPlugin.PathGrids),
+        ("Other", "SCPT", Tes3CategoryPlugin.Scripts),
+        ("Other", "BOOK", Tes3CategoryPlugin.Books),
+        ("Other", "TES3", 1)
+    ];
+
+    private static readonly (string Type, int Count)[] PluginGameCounts =
     [
         ("DIAL", 1),
         ("INFO", 2),
         ("SSCR", 3),
-        ("CELL", 4),
-        ("LAND", 5),
-        ("PGRD", 6),
-        ("STAT", 7)
+        ("PGRD", 4),
+        ("STAT", 5)
     ];
 
-    // No typed line at all: each table row goes to the end of the list, in the table's order.
-    private static readonly (string Category, string Type, int Count)[] ExpectedGenericOnly =
+    // A plugin game's generic records, whatever their signatures, stay under "Other", by count descending.
+    private static readonly (string Category, string Type, int Count)[] PluginGameOrder =
     [
-        ("Quests & Dialogue", "DIAL", 1),
-        ("Quests & Dialogue", "INFO", 2),
-        ("Quests & Dialogue", "SSCR", 3),
-        ("World", "CELL", 4),
-        ("World", "LAND", 5),
-        ("World", "PGRD", 6),
-        ("Other", "STAT", 7)
-    ];
-
-    // Before P3-2 every generic type of a Morrowind plugin printed under "Other", by count descending.
-    private static readonly (string Category, string Type, int Count)[] UnplacedOrder =
-    [
-        ("Other", "STAT", 7),
-        ("Other", "PGRD", 6),
-        ("Other", "LAND", 5),
-        ("Other", "CELL", 4),
+        ("Other", "STAT", 5),
+        ("Other", "PGRD", 4),
         ("Other", "SSCR", 3),
         ("Other", "INFO", 2),
         ("Other", "DIAL", 1)
     ];
 
-    private static readonly (string Type, int Count)[] RealShapeCounts =
-    [
-        ("DIAL", 1),
-        ("INFO", 2),
-        ("SSCR", 3),
-        ("PGRD", 6),
-        ("STAT", 7)
-    ];
-
-    // A load's shape: the typed topics (1), responses (2) and one worldspace print first; SSCR joins the one
-    // "Quests & Dialogue" block after INFO, PGRD the one "World" block after WRLD; DIAL and INFO are listed once.
-    private static readonly (string Category, string Type, int Count)[] ExpectedRealShape =
-    [
-        ("Quests & Dialogue", "DIAL", 1),
-        ("Quests & Dialogue", "INFO", 2),
-        ("Quests & Dialogue", "SSCR", 3),
-        ("World", "WRLD", 1),
-        ("World", "PGRD", 6),
-        ("Other", "STAT", 7)
-    ];
-
     /// <summary>
-    ///     The six types print under the table's headings in its order. Near misses: Morrowind given no table (every
-    ///     line under "Other", the order this test also pins for another game), or a row under the wrong heading.
+    ///     The plugin written to a file and loaded as <c>stats</c> loads it: each type once, SSCR in the one
+    ///     Quests &amp; Dialogue block, PGRD in the one World block, no heading printed twice. Fails on the code of
+    ///     b2ae0291c: the table was chosen by records.Game, Unknown for the file, so DIAL and INFO printed a second
+    ///     time and SSCR and PGRD printed under Other. Near misses: a table row appended after the last line (its
+    ///     heading opened a second time), DIAL and INFO listed twice, a table chosen by the game label.
     /// </summary>
     [Fact]
-    public void Morrowind_PrintsItsTypesUnderTheTableHeadings()
+    public async Task AMorrowindPluginFile_ListsEachTypeOnceUnderOneHeading()
     {
-        Assert.Equal(ExpectedGenericOnly,
-            StatsCommand.BuildCategories(Collection(BethesdaGame.Morrowind, Counts)));
-        Assert.Equal(UnplacedOrder, StatsCommand.BuildCategories(Collection(BethesdaGame.Oblivion, Counts)));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var path = await Tes3CategoryPlugin.WriteAsync(directory.Path, cancellationToken);
+
+        using var result = await UnifiedAnalyzer.AnalyzeAsync(path, null, cancellationToken);
+        Assert.True(result.Records.IsTes3);
+
+        var printed = StatsCommand.BuildCategories(result.Records);
+
+        Assert.Equal(ExpectedFromFile, printed);
+        Assert.Equal(printed.Count, printed.Select(line => line.Type).Distinct(StringComparer.Ordinal).Count());
+        var headings = Headings(printed);
+        Assert.Equal(headings.Length, headings.Distinct(StringComparer.Ordinal).Count());
     }
 
     /// <summary>
-    ///     With the typed topics, responses and a worldspace present, as in a real load: DIAL and INFO once (the typed
-    ///     lines), SSCR inside the one "Quests &amp; Dialogue" block, PGRD inside the one "World" block. Near misses:
-    ///     DIAL and INFO listed twice (the first staging), SSCR or PGRD appended after the last line so that their
-    ///     heading prints a second time.
+    ///     A plugin game's load (Oblivion, no TES3 framing) keeps DIAL, INFO, SSCR and PGRD generic records under
+    ///     "Other": only a TES3 load takes Morrowind's table. Near miss: a table chosen by signature.
     /// </summary>
     [Fact]
-    public void Morrowind_WithTypedLines_ListsEachTypeOnceUnderOneHeading()
-    {
-        var records = Collection(BethesdaGame.Morrowind, RealShapeCounts) with
-        {
-            DialogTopics = [new DialogTopicRecord { FormId = 1 }],
-            Dialogues = [new DialogueRecord { FormId = 2 }, new DialogueRecord { FormId = 3 }],
-            Worldspaces = [new WorldspaceRecord { FormId = 4 }]
-        };
-
-        var printed = StatsCommand.BuildCategories(records);
-
-        Assert.Equal(ExpectedRealShape, printed);
-        Assert.Equal(printed.Select(line => line.Category).Distinct().Count(),
-            printed.Select((line, index) => (line.Category, index))
-                .Count(entry => entry.index == 0 || printed[entry.index - 1].Category != entry.Category));
-    }
-
-    private static RecordCollection Collection(BethesdaGame game, (string Type, int Count)[] counts)
+    public void APluginGameLoad_KeepsTheseSignaturesUnderOther()
     {
         var generic = new List<GenericEsmRecord>();
         uint formId = 100;
-        foreach (var (type, count) in counts)
+        foreach (var (type, count) in PluginGameCounts)
         {
             for (var i = 0; i < count; i++)
             {
@@ -123,11 +100,25 @@ public sealed class StatsCommandMorrowindTests
             }
         }
 
-        return new RecordCollection
+        var records = new RecordCollection
         {
-            Game = game,
-            IsTes3 = game == BethesdaGame.Morrowind,
+            Game = BethesdaGame.Oblivion,
             GenericRecords = generic
         };
+
+        Assert.Equal(PluginGameOrder, StatsCommand.BuildCategories(records));
+    }
+
+    /// <summary>The headings DisplayStats prints: a line's category when it differs from the line before.</summary>
+    private static string[] Headings(List<(string Category, string Type, int Count)> printed)
+    {
+        return
+        [
+            .. printed
+                .Where((line, index) => index == 0 ||
+                                        !string.Equals(printed[index - 1].Category, line.Category,
+                                            StringComparison.Ordinal))
+                .Select(line => line.Category)
+        ];
     }
 }
