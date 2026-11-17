@@ -807,20 +807,72 @@ type option). `export scripts` writes nothing for Morrowind, as before. Tests: T
 (default suite).
 
 Dialogue (the Dialogue tab; `dialogue topic`, `tree` and `npc`): for Morrowind the Dialogue tab reads the whole load
-order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable
-only with an expansion opened as the primary); every other game reads what it read before. Topics merge by name and
-INFOs by id, a definition placed after the INFO its PNAM names, and DELE removes (OURS; no master deletes an INFO, so
-this is not measured on real data). Speakers, factions and races resolve across the merged load order. Tested: the Steam
-masters merged as Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and
-of an INFO both expansions define, Bloodmoon's wins (Tes3RecordsRetailTests); the merge's INFO order equals that
-master's in 2,881 of 2,884 topics (measured by the package, not pinned). Each line shows its filters, its decoded
-conditions and its result script as stored; Choice, Journal, AddTopic and Goodbye are read from the script by OUR
-grammar (one command per line, a quoted run one token, a quote inside a quoted text ends it, commands inside `if` blocks
-read too). A Choice n step lists the same topic's lines with the condition Choice = n, and Back and Forward walk it
-(OURS); the steps live only in what the Dialogue tab and the CLI read, so `esm reports` sees no synthetic id. A line
-without a Choice returns to the topic list (OURS). The topics a line names are found by OUR whole-word match (case
-ignored, longest first). The GOTY Xbox master's INFO DATA is 8 bytes (type, a byte kept as stored, u16 index, ranks:
-tested on all its INFOs).
+order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable only with an
+expansion opened as the primary); every other game reads what it read before. Topics merge by name and INFOs by id, a
+definition placed after the INFO its PNAM names, and DELE removes (OURS; no master deletes an INFO, so this is not
+measured on real data). Speakers, factions and races resolve across the merged load order. Tested: the Steam masters
+merged as Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and of an
+INFO both expansions define, Bloodmoon's wins (Tes3RecordsRetailTests); the merge's INFO order equals that master's in
+2,881 of 2,884 topics (measured by the package, not pinned). Each line shows its filters, its decoded conditions and its
+result script as stored; Journal, AddTopic and Goodbye are read from the script by OUR grammar (one command per line, a
+quoted run one token, commands inside `if` blocks read too). The word Choice may end in one ':' (Inferred for Choice
+alone from its 161 shipped `Choice:` lines; the colon is not stripped from any other command, and no `Journal:`,
+`AddTopic:` or `Goodbye:` line is in the three masters, measured, so nothing a person sees differs). Since
+`43162f577` the argument of Choice, the rest of its line, is read by Morrowind rule 27
+(Tes3ChoiceArgument), so the 161 `Choice:` lines and two others give the answers the game gives; a ';' outside quotes
+still ends a line (OURS: the compiler's handling is not read), which keeps one line of "overdue payment" at two answers
+where the program's parser reads three. A STATED DIFFERENCE: after an opening quote or a number with nothing appended
+since, the listing shows the program keeping the buffer's previous text (read once, by this package's reviewer, in
+f_5bff00.txt at 0x5c002c and 0x5c000d; not a checked rule); the app gives the empty answer there: a difference that no
+line of the three masters reaches (measured: 0). A Choice n step lists the same topic's lines with the condition Choice
+= n, and Back and Forward walk it (OURS); the steps live only in what the Dialogue tab and the CLI read, so
+`esm reports` sees no synthetic id. A line without a Choice returns to the topic list (OURS). Since
+`43162f577` the topics a line names are the names Morrowind.exe marks in it, by Morrowind rule 21
+(Tes3TopicMarks, on the text's Windows-1252 bytes): load order, word start, no word end, the line's own topic included,
+quest-name and Voice INFOs unmarked. The marked topics are listed under "Topics named in this line:", except one with no
+response in the merged load order (rule 22 makes a mark a link only when the speaker has a response; in the masters this
+leaves out "my tale", marked in 15 texts); whether THIS speaker has a passing response is not applied yet (the label's
+tooltip says the list also holds names the game shows as plain text). The GOTY Xbox master's INFO DATA is 8 bytes (type,
+a byte kept as stored, u16 index, ranks: tested on all its INFOs).
+
+Morrowind rules read in Morrowind.exe that the dialogue readers apply (numbered as the verifier numbers them):
+
+MW 21. Mark topic names in a response text each time it is read: for every non-deleted, non-Voice topic in the order
+topics were first loaded (not longest first, not alphabetical), mark each place where the text, ASCII case ignored,
+starts with the name, at the text start or after `"`, `'`, space, newline, 0x92 or 0xb4, at a letter or a byte
+0x81..0xff other than 0x92 and 0xb4; do NOT require a word end; skip a place inside an earlier mark. Quest-name (QSTN),
+Voice and deleted INFOs are not marked. Read by both; re-measured by both.
+
+MW 22. When the line is shown, a mark is a live link only if the speaker has an INFO for that topic passing with the
+disposition test off; showing it adds the topic to the known list at once. Otherwise the name is plain text. Read by
+both.
+
+MW 27. The Choice argument grammar at run time: quotes toggle (opening restarts the answer), outside quotes commas and
+spaces are dropped, a number starts only at a digit after a space and ends one answer; the byte after the number's
+digits is skipped. The argument is the compiled script's stored text; how the compiler stores it: Not read. Read by both
+(storage at run time: Read by one).
+
+Applied since `43162f577`: MW 21 in full except "non-deleted" for a topic (BMT does not read a DIAL's
+deletion; no master DIAL is deleted, measured); MW 22 only where the data alone decides it (a topic with no response is
+not listed); MW 27 on the source text, the ';' rule ours. Not part of a verified rule and taken as follows: an answer
+keeps at most 200 characters, a further one replacing the last (read in the verifier's listing by this package's writer
+and its reviewer, 0x5c0007 to 0x5c0014; reader B wrote 199; not a checked rule; the longest master answer is 197
+characters, measured); a digit as the argument's first character is text (the program reads the byte before its buffer:
+not read).
+
+Measured by the package's helper on the Steam masters merged (Morrowind.esm 79,837,557 bytes, Tribunal.esm 4,565,686,
+Bloodmoon.esm 9,631,798; 2,884 topics, 31,822 INFOs), equal to the second reader's counts: 24,962 marked texts, 63,347
+marks, all of Regular topics, the own topic marked in 4,737 texts, and the old rule's topic set differing on 4,501
+texts; the lists hold 56,264 (text, topic) pairs, the 56,279 marked pairs less the 15 of "my tale"; 1,413 result lines
+start with Choice (case ignored), 161 of them `Choice:`, and the old and new readers differ on 163 of them (the 161,
+"something special" and "Stalhrim"; the readers' 164 also counted "overdue payment", which the ';' rule keeps). Pinned
+by Tes3TopicMarksRetailTests and Tes3InfoDetailReaderRetailTests (opt-in).
+Seen in the app's window on build 36's program with the display on (November 17, looks 27 morrowind-marks,
+morrowind-choice and morrowind-tale, chain x4): Vivec's response under "persecute the Dissident Priests" lists
+Ordinators, Dagoth Ur, Shal and Dissident Priests under "Topics named in this line:", Huleeya's first response under
+"persecution of the Nerevarine" lists seven names, Elbert Nermarc's third response to "strange devices" in Tribunal.esm
+shows the one reply "Continue" read from its Choice line, and Athellor's refusal under "hire an explorer" names no topic
+and shows no label; the owner has not seen it.
 
 A Data Files folder given to `dialogue topic`, `tree` or `npc` is ordered by OUR rule (Tes3LoadOrderRule): (1)
 dependency (a file after every master its header names; masters before plugins among files with no dependency between
@@ -830,10 +882,12 @@ Steam install the three masters were written within 0.37 s of each other (2026-0
 them alphabetically, so the release-order key decides: Morrowind, Tribunal, Bloodmoon. What the game's loader does is
 not read.
 
-Not read in Morrowind.exe (each rule marked OURS above waits on one of them): R1, the INFO filter's comparison for each
-SCVR operator character; R2, what `Choice` does; R3, the dialogue window's hyperlink keywords (case, word boundaries,
-longest match, which dialog types, whether the player must know the topic); R4, what `Goodbye` does and where the
-conversation goes after a line with no Choice; R5, the loader's order of Data Files.
+Read in Morrowind.exe since the dialogue lane L2-MW (rules MW 19 to 33) but not yet applied (each rule marked OURS above
+waits on one of them or on R5): R1, the INFO filter's comparison for each SCVR operator character (MW 9, 10); R2, what
+`Choice` does after an answer is picked (MW 25, 26: the whole current topic walked again; the answers' words are
+applied, MW 27); R3's last part, which marks become links (MW 22: the speaker must have a response; the marks themselves
+are applied, MW 21); R4, what `Goodbye` does (MW 28) and where the conversation goes after a line with no Choice (MW
+29). Not read: R5, the loader's order of Data Files; how the script compiler stores a Choice argument.
 
 Tests: Tes3IdIndexTests, Tes3RecordViewsTests, Tes3DialogueTreeBuilderTests, Tes3LoadOrderRuleTests and the package's
 other classes (default suite); opt-in Tes3RecordsRetailTests on the installed masters and the GOTY Xbox master, 4 of 4,
