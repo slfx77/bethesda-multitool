@@ -151,7 +151,7 @@ esm semdiff <f1> <f2>           # Semantic field-by-field diff
 esm diff --xbox <f> --converted <f> --pc <f>  # Unified 2/3-way diff
 esm cell objects <file> <cell>  # List placed objects in a cell
 esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
-esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>] [--load-order <plugins...>]  # The Actor details of the GUI as JSON, from a plugin or a dump
+esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>] [--load-order <plugins...>]  # The Actor details of the GUI as JSON, from a plugin or a dump (Morrowind: its provisional body-part plan)
 
 # Archive commands
 archive list <file>                 # List files in an archive
