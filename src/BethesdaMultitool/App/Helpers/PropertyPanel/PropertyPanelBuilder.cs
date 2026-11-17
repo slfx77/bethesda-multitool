@@ -245,10 +245,22 @@ internal static class PropertyPanelBuilder
             else if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
             {
                 var link = callbacks.CreateFormIdLink(sub.Name ?? "", sub.LinkedFormId.Value, 11, true);
-                link.Margin = new Thickness(0, 0, 4, 0);
                 Grid.SetRow(link, subRow);
-                Grid.SetColumnSpan(link, 4);
-                subItemsGrid.Children.Add(link);
+                if (LinkedSubItemValueRule.ShowsValue(sub.Name, sub.Value, sub.LinkedFormId.Value))
+                {
+                    // The link where an unlinked item's name is (its padding as margin), the value beside it in the
+                    // value column, so the row lines up with its unlinked neighbors.
+                    link.Margin = new Thickness(0, 1, 16, 1);
+                    Grid.SetColumnSpan(link, 2);
+                    subItemsGrid.Children.Add(link);
+                    AddSubItemValue(subItemsGrid, sub.Value, subRow);
+                }
+                else
+                {
+                    link.Margin = new Thickness(0, 0, 4, 0);
+                    Grid.SetColumnSpan(link, 4);
+                    subItemsGrid.Children.Add(link);
+                }
             }
             else
             {
@@ -466,9 +478,15 @@ internal static class PropertyPanelBuilder
         Grid.SetColumnSpan(subNameText, 2);
         grid.Children.Add(subNameText);
 
+        AddSubItemValue(grid, sub.Value, row);
+    }
+
+    /// <summary>A sub-item's value in the value column (columns 2 and 3), for a plain and for a linked item.</summary>
+    private static void AddSubItemValue(Grid grid, string value, int row)
+    {
         var valText = new TextBlock
         {
-            Text = sub.Value,
+            Text = value,
             FontSize = 11,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
             Padding = new Thickness(0, 1, 4, 1),

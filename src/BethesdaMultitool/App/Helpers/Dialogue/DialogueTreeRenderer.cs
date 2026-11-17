@@ -1,4 +1,6 @@
+using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -12,6 +14,9 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class DialogueTreeRenderer
 {
+    /// <summary>The detail toggle's visible label, which is also its accessible name.</summary>
+    private const string RecordDetailsLabel = "Record Details";
+
     /// <summary>
     ///     Creates the styled player prompt block (blue "Player" header + quoted text).
     /// </summary>
@@ -116,40 +121,59 @@ internal static class DialogueTreeRenderer
     }
 
     /// <summary>
-    ///     Wraps a collapsed detail Grid in a toggle panel with a clickable "Record Details" header.
+    ///     Wraps a collapsed detail Grid in a toggle panel with a "Record Details" header: a PropertyRowExpander
+    ///     behind the glyph and the label, so a click, Tab with Enter or Space, and UI Automation's Expand and
+    ///     Collapse all open and close it. The detail Grid is the caller's, already built; only its visibility
+    ///     changes.
     /// </summary>
     public static Border WrapInTogglePanel(Grid detailGrid, Thickness toggleMargin, Thickness borderMargin)
     {
+        var expansion = new PropertyRowExpansion(false);
+
+        // The two texts take no pointer: the expander behind them receives every click on the toggle, the keyboard
+        // focus and the UI Automation expand and collapse.
         var toggleIcon = new TextBlock
         {
-            Text = "\u25B6",
+            Text = expansion.Glyph,
             FontSize = 9,
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 4, 0)
+            Margin = new Thickness(0, 0, 4, 0),
+            IsHitTestVisible = false
         };
         var toggleText = new TextBlock
         {
-            Text = "Record Details",
+            Text = RecordDetailsLabel,
             FontSize = 11,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
         };
         var togglePanel = new StackPanel
         {
-            Orientation = Orientation.Horizontal,
-            Margin = toggleMargin
+            Orientation = Orientation.Horizontal
         };
         togglePanel.Children.Add(toggleIcon);
         togglePanel.Children.Add(toggleText);
-        togglePanel.PointerPressed += (_, _) =>
+
+        // The detail Grid is built by the caller, so the expander's first expansion has nothing to build.
+        var expander = new PropertyRowExpander(expansion, RecordDetailsLabel, (expanded, _) =>
         {
-            var isCollapsed = detailGrid.Visibility == Visibility.Collapsed;
-            detailGrid.Visibility = isCollapsed ? Visibility.Visible : Visibility.Collapsed;
-            toggleIcon.Text = isCollapsed ? "\u25BC" : "\u25B6";
+            detailGrid.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            toggleIcon.Text = expansion.Glyph;
+        });
+
+        // Left-aligned, the host is as wide as the two texts, so the expander (stretched inside it) and its focus
+        // rectangle cover the toggle, not the card's whole width.
+        var toggleHost = new Grid
+        {
+            Margin = toggleMargin,
+            HorizontalAlignment = HorizontalAlignment.Left
         };
+        toggleHost.Children.Add(expander);
+        toggleHost.Children.Add(togglePanel);
 
         var container = new StackPanel();
-        container.Children.Add(togglePanel);
+        container.Children.Add(toggleHost);
         container.Children.Add(detailGrid);
 
         return new Border
@@ -180,6 +204,19 @@ internal static class DialogueTreeRenderer
             }
 
             detailGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            if (createLink != null && LinkedSubItemValueRule.LabelIsLink(entry.Value, entry.LinkFormId))
+            {
+                // A linked row with no value (Morrowind Keywords and found Added Topics): the label itself is the
+                // link, in the label's column with the label's padding as its margin; the value column stays empty.
+                var labelLink = createLink(entry.Label, entry.LinkFormId.GetValueOrDefault(), 11, true);
+                labelLink.Margin = new Thickness(0, 1, 12, 1);
+                Grid.SetRow(labelLink, row);
+                Grid.SetColumn(labelLink, 0);
+                detailGrid.Children.Add(labelLink);
+                row++;
+                continue;
+            }
 
             var nameBlock = new TextBlock
             {
