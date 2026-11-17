@@ -37,6 +37,7 @@ internal sealed class AssetGalleryUnloadedValues
             _sources.Add(node.Source, source);
         }
 
-        return new AssetGalleryRowValues(node.Name, type, node.Size, node.LastWriteTimeUtc, null, null, source);
+        return new AssetGalleryRowValues(node.Name, type, node.Size, node.LastWriteTimeUtc, null, null, source,
+            AssetGalleryCells.Folder(node));
     }
 }

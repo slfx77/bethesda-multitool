@@ -15,6 +15,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         it, so the header stays put while the user moves between folders. <see cref="AssetGalleryColumn.Modified" />
 ///         appears only when the source states dates (a loose folder does, an archive does not) and
 ///         <see cref="AssetGalleryColumn.Source" /> only when the files come from more than one layer.
+///         <see cref="AssetGalleryColumn.Folder" /> is the listing's, not a file's: <see cref="ForScope" /> adds it
+///         while the gallery includes subfolders.
 ///     </para>
 /// </summary>
 internal static class AssetGalleryColumns
@@ -33,6 +35,7 @@ internal static class AssetGalleryColumns
     internal static string Id(AssetGalleryColumn column) => column switch
     {
         AssetGalleryColumn.Name => "name",
+        AssetGalleryColumn.Folder => "folder",
         AssetGalleryColumn.Modified => "modified",
         AssetGalleryColumn.Type => "type",
         AssetGalleryColumn.Size => "size",
@@ -78,7 +81,8 @@ internal static class AssetGalleryColumns
     /// <returns>
     ///     True for name, type and size; for the date when the source stated one; for dimensions and frames when the
     ///     thumbnail loader decodes the asset (a picture, or a movie this build plays); for duration when it is such a
-    ///     movie; for the source when the node carries a source label.
+    ///     movie; for the source when the node carries a source label. Never for the folder column, which belongs
+    ///     to the listing, not to a file: <see cref="ForScope" /> adds it.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The column is not defined.</exception>
     internal static bool CanFill(AssetGalleryColumn column, AssetNode node)
@@ -87,6 +91,7 @@ internal static class AssetGalleryColumns
         return column switch
         {
             AssetGalleryColumn.Name or AssetGalleryColumn.Type or AssetGalleryColumn.Size => true,
+            AssetGalleryColumn.Folder => false,
             AssetGalleryColumn.Modified => node.LastWriteTimeUtc is not null,
             AssetGalleryColumn.Dimensions or AssetGalleryColumn.Frames => AssetThumbnailSource.CanRender(node),
             AssetGalleryColumn.Duration => AssetVideoPosterSource.CanRender(node),
@@ -165,6 +170,30 @@ internal static class AssetGalleryColumns
 
         shown[(int)AssetGalleryColumn.Source] = layered;
         return Array.AsReadOnly(All.Where(column => shown[(int)column]).ToArray());
+    }
+
+    /// <summary>
+    ///     The columns a scope shows: the source's set, plus <see cref="AssetGalleryColumn.Folder" /> in its display
+    ///     place while subfolders are included and the SCOPE has a subfolder
+    ///     (<see cref="AssetGalleryRecursion.AppliesTo" />): in a folder without one every row's folder would be the
+    ///     same. The column's value stays the source-relative path.
+    /// </summary>
+    /// <param name="sourceColumns">The source's set, from <see cref="ForSource" />.</param>
+    /// <param name="scope">The gallery's scope: a folder, a plugin whose actors are listed, or null before one.</param>
+    /// <param name="recursive">Whether the gallery includes subfolders.</param>
+    /// <returns>The set to show, in display order; the source's own set when no folder column is added.</returns>
+    internal static IReadOnlyList<AssetGalleryColumn> ForScope(IReadOnlyList<AssetGalleryColumn> sourceColumns,
+        AssetNode? scope, bool recursive)
+    {
+        ArgumentNullException.ThrowIfNull(sourceColumns);
+        if (!recursive || !AssetGalleryRecursion.AppliesTo(scope) ||
+            sourceColumns.Contains(AssetGalleryColumn.Folder))
+        {
+            return sourceColumns;
+        }
+
+        return Array.AsReadOnly(All.Where(column =>
+            column == AssetGalleryColumn.Folder || sourceColumns.Contains(column)).ToArray());
     }
 
     /// <summary>

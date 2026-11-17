@@ -30,7 +30,7 @@ public sealed class AssetGalleryColumnsTests : IDisposable
     [Fact]
     public void All_IsTheDisplayOrderAndEveryIdRoundTrips()
     {
-        Assert.Equal("name modified type size dimensions frames duration source", Ids(AssetGalleryColumns.All));
+        Assert.Equal("name folder modified type size dimensions frames duration source", Ids(AssetGalleryColumns.All));
         Assert.Equal("name type size", Ids(AssetGalleryColumns.Always));
         foreach (var column in AssetGalleryColumns.All)
         {
@@ -133,6 +133,52 @@ public sealed class AssetGalleryColumnsTests : IDisposable
         Assert.Equal("name type size", Ids(AssetGalleryColumns.ForSource(AssetTreeBuilder.Build(empty, "empty"))));
     }
 
+    /// <summary>
+    ///     The Folder column follows the SCOPE: shown while subfolders are included and the scope has a subfolder (the
+    ///     root, and a nested folder holding a folder), not in a leaf folder, not before a scope, not with subfolders
+    ///     off, and a set already holding it is returned as is. Near misses: the column chosen by the source root
+    ///     (shown in the leaf folder, where every row's folder is the same) and a column shown with subfolders off.
+    /// </summary>
+    [Fact]
+    public void ForScope_AddsTheFolderOnlyWhereTheScopeHasASubfolder()
+    {
+        using var nested = new FakeGameFileSystem(("MUSIC.VOC", 20), (@"MAPS\CITY.MIF", 30), (@"MAPS\OLD\X.MIF", 40));
+        var root = AssetTreeBuilder.Build(nested, "nested");
+        var maps = root.Children[0];
+        var old = maps.Children[0];
+        Assert.Equal(@"MAPS\OLD", old.VirtualPath);
+        var columns = AssetGalleryColumns.ForSource(root);
+        Assert.Equal("name type size", Ids(columns));
+
+        Assert.Equal("name folder type size", Ids(AssetGalleryColumns.ForScope(columns, root, true)));
+        Assert.Equal("name folder type size", Ids(AssetGalleryColumns.ForScope(columns, maps, true)));
+        Assert.Same(columns, AssetGalleryColumns.ForScope(columns, old, true));
+        Assert.Same(columns, AssetGalleryColumns.ForScope(columns, null, true));
+        Assert.Same(columns, AssetGalleryColumns.ForScope(columns, root, false));
+
+        IReadOnlyList<AssetGalleryColumn> withFolder =
+            [AssetGalleryColumn.Name, AssetGalleryColumn.Folder, AssetGalleryColumn.Type];
+        Assert.Same(withFolder, AssetGalleryColumns.ForScope(withFolder, root, true));
+    }
+
+    /// <summary>
+    ///     The Folder column belongs to the listing, not to a file: no node can fill it, so a source's own set never
+    ///     holds it, however deep its files sit. Near miss: CanFill true for a nested file, which would show the
+    ///     column with subfolders off.
+    /// </summary>
+    [Fact]
+    public void Folder_IsNeverASourceColumn()
+    {
+        using var nested = new FakeGameFileSystem((@"MESHES\A\B.NIF", 20), (@"MAPS\CITY.MIF", 30));
+        var root = AssetTreeBuilder.Build(nested, "nested");
+        var deep = root.Children[1].Children[0].Children[0];
+        Assert.Equal(@"MESHES\A\B.NIF", deep.VirtualPath);
+
+        Assert.False(AssetGalleryColumns.CanFill(AssetGalleryColumn.Folder, deep));
+        Assert.DoesNotContain(AssetGalleryColumn.Folder, AssetGalleryColumns.Fillable(deep));
+        Assert.DoesNotContain(AssetGalleryColumn.Folder, AssetGalleryColumns.ForSource(root));
+    }
+
     /// <summary>Each shown column gets its display slot, every other cell is hidden, and a repeated column is refused.</summary>
     [Fact]
     public void Place_PutsEachShownColumnInItsSlotAndHidesTheRest()
@@ -140,7 +186,7 @@ public sealed class AssetGalleryColumnsTests : IDisposable
         var placement = AssetGalleryColumns.Place(
             [AssetGalleryColumn.Name, AssetGalleryColumn.Type, AssetGalleryColumn.Size, AssetGalleryColumn.Duration]);
 
-        Assert.Equal(new[] { 0, -1, 1, 2, -1, -1, 3, -1 }, placement);
+        Assert.Equal(new[] { 0, -1, -1, 1, 2, -1, -1, 3, -1 }, placement);
         Assert.Equal(Enumerable.Range(0, AssetGalleryColumns.All.Count), AssetGalleryColumns.Place(AssetGalleryColumns.All));
         Assert.Throws<ArgumentException>(() => AssetGalleryColumns.Place([AssetGalleryColumn.Name, AssetGalleryColumn.Name]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetGalleryColumns.Place([(AssetGalleryColumn)99]));

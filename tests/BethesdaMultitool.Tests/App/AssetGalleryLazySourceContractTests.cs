@@ -83,23 +83,82 @@ public sealed class AssetGalleryLazySourceContractTests
     }
 
     /// <summary>
-    ///     A publication goes through Publish and is followed by the made-tile log lines the look reads. Near miss: a
-    ///     Clear and Add loop, or the readings dropped.
+    ///     A publication goes through Publish, remembers the state it answers and is followed by the made-tile log
+    ///     lines the look reads, on both paths: the one served on the UI thread (SynchronizeGallery, whose routing is
+    ///     AssetGalleryRequest.Route, tested in Core) and the one a request off the UI thread ends in
+    ///     (ApplyGalleryRequest). The count line's shown number is the list's own count. Near miss: a Clear and Add
+    ///     loop, the readings dropped, an off-thread result published around PublishGallery or before the projection
+    ///     accepts it, or a count read from the projection while the list still shows the previous order.
     /// </summary>
     [Fact]
     public void SynchronizePublishesAndLogsTheMadeTiles()
     {
         var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
-        var synchronize = SourceContract.Extract(gallery, "private void SynchronizeGallery()", "\n    }\n");
+        var publish = SourceContract.Extract(gallery,
+            "private void PublishGallery(AssetGalleryProjection projection, AssetNode[] order, AssetGallerySort sort)",
+            "\n    }\n");
 
-        SourceContract.AssertOrder(synchronize,
+        SourceContract.AssertOrder(publish,
             "published = _gallery.Publish(order);",
+            "_galleryPublishedState = new AssetGalleryOrderState(",
             "LogMadeTiles(\"published\");",
             "DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogMadeTiles(\"after layout\"));");
+        Assert.Equal(1, SourceContract.CountOccurrences(gallery, "_gallery.Publish(order);"));
+        var synchronize = SourceContract.Extract(gallery, "private void SynchronizeGallery()", "\n    }\n");
+        Assert.Contains("AssetGalleryRequest.Route(wanted, projection.Query, _galleryPublishedState)", synchronize,
+            StringComparison.Ordinal);
+        Assert.Contains("PublishGallery(projection, OrderGallery(projection), sort);", synchronize,
+            StringComparison.Ordinal);
+        var apply = SourceContract.Extract(gallery, "private void ApplyGalleryRequest(", "\n    }\n");
+        SourceContract.AssertOrder(apply,
+            "if (!projection.TryApply(result))",
+            "PublishGallery(projection, result.Order, result.Request.Sort);",
+            "UpdateGalleryStatus();",
+            "LogGalleryRequest(kind, result.Order.Length, started, result.Elapsed, timer.Elapsed,");
         Assert.DoesNotContain("_gallery.Add(", gallery, StringComparison.Ordinal);
         Assert.DoesNotContain("_gallery.Clear(", gallery, StringComparison.Ordinal);
         Assert.Contains("\"[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed; {3:N0} enumerated.\"",
             gallery, StringComparison.Ordinal);
+        var status = SourceContract.Extract(gallery, "private void UpdateGalleryStatus()", "\n    }\n");
+        SourceContract.AssertOrder(status, "_galleryLanguage.Format(format, _gallery.Count, projection.Items.Count,",
+            "peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "\"[AssetBrowser] Gallery order made ({0}): {1:N0} row(s); {2:F1} ms to start, \""
+            + " + \"{3:F1} ms off the UI thread, {4:F1} ms to publish. Off the UI thread: {5:F1} ms index, "
+            + "{6:F1} ms order.\"", gallery);
+    }
+
+    /// <summary>
+    ///     Closing the tab and closing the source cancel a request still running and drop the listing's order index;
+    ///     a language change drops the index, whose Type captions it changed, and always makes a new request, which
+    ///     supersedes one its release dropped; a failed request releases the index so the next sort builds it again.
+    ///     Near miss: a closed tab whose last search or sort still publishes, an index of the previous language
+    ///     ordering a Type sort, a search left unapplied after a language change, or a failed build kept.
+    /// </summary>
+    [Fact]
+    public void RequestsAndTheOrderIndexEndWithTheirScope()
+    {
+        var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
+
+        var dispose = SourceContract.Extract(gallery, "private async Task DisposeGalleryAsync()", "\n    }\n");
+        SourceContract.AssertOrder(dispose, "_galleryRequests.Dispose();", "ReleaseGalleryOrderIndex();",
+            "await _galleryInitialization;");
+        var clear = SourceContract.Extract(gallery, "private void ClearGallerySource()", "\n    }\n");
+        SourceContract.AssertOrder(clear, "_galleryRequests.Cancel();", "ReleaseGalleryOrderIndex();",
+            "ReleaseGalleryTiles();");
+        var language = SourceContract.Extract(gallery, "private void GalleryLanguageChanged(", "\n    }\n");
+        SourceContract.AssertOrder(language, "tile.Refresh(_galleryLanguage.Catalog);", "ReleaseGalleryOrderIndex();",
+            "_galleryPublishedState = null;", "\n        SynchronizeGallery();");
+        var run = SourceContract.Extract(gallery, "private async Task RunGalleryRequestAsync(", "\n    }\n");
+        SourceContract.AssertOrder(run, "catch (Exception failure)", "ReleaseGalleryOrderIndex();");
+        // The build owns no token source (nothing to dispose): it runs to its end on its own thread, and a failure
+        // no request waits for is observed by a continuation, never left to the unobserved-task handler.
+        Assert.DoesNotContain("CancellationTokenSource", gallery, StringComparison.Ordinal);
+        var build = SourceContract.Extract(gallery, "private Task<AssetGalleryOrderIndex> GalleryOrderIndex(",
+            "\n    }\n");
+        SourceContract.AssertOrder(build, "TaskCreationOptions.LongRunning, TaskScheduler.Default);",
+            "TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously",
+            "_galleryOrderIndex = build;");
     }
 
     /// <summary>

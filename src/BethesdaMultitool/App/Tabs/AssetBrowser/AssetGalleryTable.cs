@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -13,7 +14,8 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Makes the gallery's List mode the Explorer-style Details table. It lays the header out for the column set the
-///     attached source can fill (<see cref="AssetGalleryColumns.ForSource" />), mounts the Shared
+///     attached source can fill (<see cref="AssetGalleryColumns.ForSource" />, with the Folder column while subfolders
+///     are included, <see cref="AssetGalleryColumns.ForScope" />), mounts the Shared
 ///     <see cref="FileTableBehavior" /> over the gallery's own item view for column resizing, fit-to-contents and the
 ///     cell Copy the gallery adds to its item menu, places each realized row's cells to match, and owns the sort.
 ///     <para>
@@ -52,10 +54,8 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
     private bool _disposed;
     private int[] _placement = [];
     private AssetGallerySort _preference = AssetGallerySort.None;
-    private Task _saveWork = Task.CompletedTask;
-    private AssetGallerySort? _savedPreference;
+    private LatestValueWriter<AssetGallerySort>? _saves;
     private object _schema = new();
-    private WorkflowSettingsStore? _store;
 
     /// <summary>Adopts the authored header, places the columns every file fills, and mounts the Shared table.</summary>
     /// <param name="host">The Grid that hosts the gallery; the Shared table mounts and unmounts with it.</param>
@@ -126,11 +126,14 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
             SettingsFailed = null;
         }
 
-        await _saveWork;
+        if (_saves is { } saves)
+        {
+            await saves.Tail;
+        }
     }
 
     /// <summary>
-    ///     Shows a column set, normally <see cref="AssetGalleryColumns.ForSource" /> of a newly attached source. An equal
+    ///     Shows a column set, normally <see cref="AssetGalleryColumns.ForScope" /> of the attached source. An equal
     ///     set changes nothing, so column widths the user dragged survive navigation; a new set remembers the widths of
     ///     the columns it keeps, re-places the realized rows and remounts the Shared table.
     /// </summary>
@@ -208,10 +211,10 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
             return;
         }
 
-        _store = store;
+        _saves = new LatestValueWriter<AssetGallerySort>(preference => WriteAsync(store, preference), SaveFailed);
         var revision = _choiceRevision;
         var saved = await Task.Run(() => AssetGallerySort.Parse(store.Load()));
-        _savedPreference = saved;
+        _saves.SetStored(saved);
         if (_disposed)
         {
             return;
@@ -238,6 +241,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
     private static GridLength DefaultWidth(AssetGalleryColumn column) => column switch
     {
         AssetGalleryColumn.Name => new GridLength(1, GridUnitType.Star),
+        AssetGalleryColumn.Folder => new GridLength(200),
         AssetGalleryColumn.Modified => new GridLength(150),
         AssetGalleryColumn.Type => new GridLength(96),
         AssetGalleryColumn.Size => new GridLength(88),
@@ -384,39 +388,32 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         }
     }
 
-    /// <summary>Queues one serialized write of the preference unless it already matches the stored one.</summary>
-    private void QueueSave()
+    /// <summary>
+    ///     Queues one serialized write of the preference unless it is the last one queued (or the stored one, once
+    ///     read): a header activated twice while a write still runs writes the newer choice last.
+    /// </summary>
+    private void QueueSave() => _saves?.Queue(_preference);
+
+    /// <summary>Writes one preference off the UI thread; a fault is reported by <see cref="SaveFailed" />.</summary>
+    /// <param name="store">The workflow store.</param>
+    /// <param name="preference">The preference captured when the write was queued.</param>
+    /// <returns>Completion of the write: the store's Set result, which LatestValueWriter does not read.</returns>
+    private static Task<bool> WriteAsync(WorkflowSettingsStore store, AssetGallerySort preference)
     {
-        if (_store is not { } store || _preference.Equals(_savedPreference))
+        var setting = preference.ToSetting();
+        return Task.Run(() => store.Set(setting.Key, setting.Value));
+    }
+
+    /// <summary>Reports a failed write: to the tab while it lives, to the log after disposal.</summary>
+    /// <param name="failure">The write's failure.</param>
+    private void SaveFailed(Exception failure)
+    {
+        if (_disposed)
         {
+            Logger.Instance.Warn("[AssetBrowser] Gallery sort setting failed: {0}", failure.Message);
             return;
         }
 
-        _saveWork = SaveAsync(_saveWork, store, _preference);
-    }
-
-    /// <summary>Writes one preference off the UI thread after the preceding write; never faults.</summary>
-    /// <param name="previous">The preceding write, which reports its own failure.</param>
-    /// <param name="store">The workflow store.</param>
-    /// <param name="preference">The preference captured when the write was queued.</param>
-    private async Task SaveAsync(Task previous, WorkflowSettingsStore store, AssetGallerySort preference)
-    {
-        await previous;
-        try
-        {
-            var setting = preference.ToSetting();
-            await Task.Run(() => store.Set(setting.Key, setting.Value));
-            _savedPreference = preference;
-        }
-        catch (Exception failure)
-        {
-            if (_disposed)
-            {
-                Logger.Instance.Warn("[AssetBrowser] Gallery sort setting failed: {0}", failure.Message);
-                return;
-            }
-
-            SettingsFailed?.Invoke(this, failure);
-        }
+        SettingsFailed?.Invoke(this, failure);
     }
 }

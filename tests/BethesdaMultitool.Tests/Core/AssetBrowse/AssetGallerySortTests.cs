@@ -68,6 +68,30 @@ public sealed class AssetGallerySortTests
     /// <summary>Rows b, a, c: the unsorted input's own order.</summary>
     private static readonly string[] OrderBac = ["b", "a", "c"];
 
+    /// <summary>The folder rows ascending: the root first, then meshes\a2, meshes\a10, meshes\b.</summary>
+    private static readonly string[] FoldersAscending = ["root", "a2", "a10", "b"];
+
+    /// <summary>The folder rows descending: the root last.</summary>
+    private static readonly string[] FoldersDescending = ["b", "a10", "a2", "root"];
+
+    /// <summary>The near miss of an unknown-last comparison: the root's empty folder last ascending.</summary>
+    private static readonly string[] FoldersRootLast = ["a2", "a10", "b", "root"];
+
+    /// <summary>The extensions the allocation fixture cycles through.</summary>
+    private static readonly string[] FixtureExtensions = ["nif", "dds", "kf", "tga", "bsa"];
+
+    /// <summary>The first three rows of the allocation fixture sorted by type ascending: bsa first.</summary>
+    private static readonly string[] TypeSortFirstRows = ["r0004.bsa", "r0009.bsa", "r0014.bsa"];
+
+    /// <summary>The last three rows of the allocation fixture sorted by type ascending: tga last.</summary>
+    private static readonly string[] TypeSortLastRows = ["r1988.tga", "r1993.tga", "r1998.tga"];
+
+    /// <summary>Reads a row's values as they are; one cached delegate, the same for both measured sorts.</summary>
+    private static readonly Func<AssetGalleryRowValues, AssetGalleryRowValues> Identity = static row => row;
+
+    /// <summary>The allocation fixture's row count.</summary>
+    private const int FixtureRows = 2_000;
+
     /// <summary>Digit runs compare by value, case is ignored; the builder's ordinal order puts 10 before 2.</summary>
     [Fact]
     public void Name_SortsNaturally()
@@ -189,6 +213,68 @@ public sealed class AssetGallerySortTests
 
         Assert.Equal(TypesAscending, Names(new AssetGallerySort(AssetGalleryColumn.Type, true), rows));
         Assert.Equal(TypesDescending, Names(new AssetGallerySort(AssetGalleryColumn.Type, false), rows));
+    }
+
+    /// <summary>
+    ///     The Folder column sorts naturally with the source root's empty folder first ascending and last descending:
+    ///     the root is a place, not an unknown value. Near miss: the unknown-last text comparison, which puts the root
+    ///     last in both directions.
+    /// </summary>
+    [Fact]
+    public void Folder_SortsNaturallyWithTheRootFirst()
+    {
+        AssetGalleryRowValues[] rows =
+        [
+            Row("b", folder: @"meshes\b"), Row("root"), Row("a10", folder: @"meshes\a10"),
+            Row("a2", folder: @"meshes\a2")
+        ];
+
+        Assert.Equal(FoldersAscending, Names(new AssetGallerySort(AssetGalleryColumn.Folder, true), rows));
+        Assert.Equal(FoldersDescending, Names(new AssetGallerySort(AssetGalleryColumn.Folder, false), rows));
+        Assert.NotEqual(FoldersRootLast, Names(new AssetGallerySort(AssetGalleryColumn.Folder, true), rows));
+    }
+
+    /// <summary>
+    ///     A Type sort reads each row's extension once, not per comparison (F-3). 2,000 rows of one caption and five
+    ///     extensions sort by extension, then name, as before; the Type sort allocates less than 64 bytes per row more
+    ///     than a Name sort of the same rows. Arithmetic: one extension array (16,024 bytes) and one three-letter
+    ///     substring per row (32 bytes) come to about 80,000 bytes, under the 128,000 line; an extension read inside
+    ///     the comparison makes two substrings for each of about 22,000 comparisons, about 1.4 MB. Near miss: the
+    ///     extension read inside the comparison.
+    /// </summary>
+    [Fact]
+    public void TypeSort_AllocatesNoExtensionPerComparison()
+    {
+        var rows = new AssetGalleryRowValues[FixtureRows];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var name = "r" + index.ToString("D4", CultureInfo.InvariantCulture) + "." +
+                       FixtureExtensions[index % FixtureExtensions.Length];
+            rows[index] = Row(name);
+        }
+
+        var type = new AssetGallerySort(AssetGalleryColumn.Type, true);
+        var byName = new AssetGallerySort(AssetGalleryColumn.Name, true);
+        _ = type.Order(rows, Identity);
+        _ = byName.Order(rows, Identity);
+
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var ordered = type.Order(rows, Identity);
+        var typeBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        start = GC.GetAllocatedBytesForCurrentThread();
+        _ = byName.Order(rows, Identity);
+        var nameBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+
+        var names = ordered.Select(row => row.Name).ToArray();
+        Assert.Equal(TypeSortFirstRows, names.Take(3));
+        Assert.Equal(TypeSortLastRows, names.Skip(FixtureRows - 3));
+        Assert.Equal(rows.Select(row => row.Name)
+                .OrderBy(text => text[(text.LastIndexOf('.') + 1)..], StringComparer.Ordinal)
+                .ThenBy(text => text, StringComparer.Ordinal),
+            names);
+        Assert.True(typeBytes - nameBytes < FixtureRows * 64L,
+            string.Create(CultureInfo.InvariantCulture,
+                $"The Type sort allocated {typeBytes - nameBytes} bytes more than the Name sort."));
     }
 
     /// <summary>Equal keys fall back to the name ascending in both directions; equal names keep the source order.</summary>
@@ -317,8 +403,8 @@ public sealed class AssetGallerySortTests
 
     /// <summary>One row; every value not given is unknown, except the type caption and the size.</summary>
     private static AssetGalleryRowValues Row(string name, long size = 0, string type = "Texture", DateTime? modified = null,
-        AssetImageInfo? image = null, TimeSpan? duration = null, string source = "") =>
-        new(name, type, size, modified, image, duration, source);
+        AssetImageInfo? image = null, TimeSpan? duration = null, string source = "", string folder = "") =>
+        new(name, type, size, modified, image, duration, source, folder);
 
     /// <summary>The rows' names in the order a sort puts them.</summary>
     private static string[] Names(AssetGallerySort sort, AssetGalleryRowValues[] rows) =>

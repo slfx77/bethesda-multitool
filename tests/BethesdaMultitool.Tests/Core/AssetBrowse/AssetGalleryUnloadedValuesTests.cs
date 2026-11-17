@@ -33,6 +33,29 @@ public sealed class AssetGalleryUnloadedValuesTests
     }
 
     /// <summary>
+    ///     The Folder value is the path of the folder holding the file, the same text a new tile's FolderText shows:
+    ///     meshes\a for a nested file, empty at the source root. Near misses: the file's own path, or the parent's
+    ///     name only (a).
+    /// </summary>
+    [Fact]
+    public void ForNamesTheFoldersPath()
+    {
+        var root = new AssetNode("Data", string.Empty, AssetNodeKind.Folder, 0);
+        var meshes = new AssetNode("meshes", "meshes", AssetNodeKind.Folder, 0);
+        var folder = new AssetNode("a", @"meshes\a", AssetNodeKind.Folder, 0);
+        var nested = new AssetNode("b.nif", @"meshes\a\b.nif", AssetNodeKind.Model, 10, @"C:\Data");
+        var top = new AssetNode("c.esm", "c.esm", AssetNodeKind.Plugin, 10, @"C:\Data");
+        root.AddChild(meshes);
+        root.AddChild(top);
+        meshes.AddChild(folder);
+        folder.AddChild(nested);
+        var values = new AssetGalleryUnloadedValues(kind => English.GetString(AssetKindLabels.CaptionKey(kind)));
+
+        Assert.Equal(@"meshes\a", values.For(nested).FolderText);
+        Assert.Equal(string.Empty, values.For(top).FolderText);
+    }
+
+    /// <summary>
     ///     1,000 nodes of two kinds ask the caption function twice, and the loose file's write time is kept. Near miss:
     ///     a caption per node (1,000 calls), which is the text allocation per row a large sort must not make.
     /// </summary>
