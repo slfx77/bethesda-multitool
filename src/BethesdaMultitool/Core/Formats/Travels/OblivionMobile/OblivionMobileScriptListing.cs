@@ -659,7 +659,7 @@ internal static class OblivionMobileScriptListing
     private static string PickupText(OblivionMobileScript script, int row, OblivionMobileListingContext context)
     {
         var block = script.Blocks.LastOrDefault(candidate =>
-            candidate.Kind == OblivionMobileBlockKind.TileAttribute && candidate.Slot == row);
+            candidate.Kind == OblivionMobileBlockKind.Pickup && candidate.Slot == row);
         if (block is null)
         {
             return Glossed(row, "this script defines no row " + Number(row));
@@ -811,7 +811,7 @@ internal static class OblivionMobileScriptListing
     private static string BlockText(OblivionMobileScriptBlock block, OblivionMobileListingContext context)
     {
         var head = string.Create(Invariant, $"block at {block.Offset}: kind {(int)block.Kind} ({block.Kind})");
-        if (block.Kind == OblivionMobileBlockKind.RawByteList)
+        if (block.Kind == OblivionMobileBlockKind.ShopStock)
         {
             var pairs = new List<string>();
             for (var i = 0; i + 1 < block.Fields.Count; i += 2)

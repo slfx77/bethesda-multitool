@@ -17,14 +17,16 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///         zero or more blocks, each framed <c>0x1E kind ... 0x1F</c>; then the code, one chunk per
 ///         label, each preceded by the 3-byte marker <c>00 &lt;labelId&gt; 01</c>. A chunk's byte
 ///         range is <c>[offset, nextOffset - 3)</c>, the last running to EOF, so a file tiles as
-///         <c>1 + 3N + sum(blocks) + sum(3 + chunk)</c> == its size, with nothing left over.
+///         <c>1 + 3N + sum(blocks) + sum(3 + chunk)</c> == its size, with nothing left over (plus
+///         <see cref="UnreadDefinitionBytes" /> when a block of an unknown kind ends the block section).
 ///     </para>
 ///     <para>
 ///         The table is written in DESCENDING id order and offsets increase with id, so label 1 is
 ///         both the lowest code address and the entry point (starting a script pushes label 1).
 ///         That gives a second, independent pin on where the code starts: label 1's offset must
 ///         equal the end of the last definition block plus the 3 marker bytes — true on 32/32
-///         retail files, and the check this parser makes rather than trusting the block walk alone.
+///         retail files, and the check this parser makes when every block is read (after an unknown kind,
+///         only that the code does not start earlier) rather than trusting the block walk alone.
 ///     </para>
 ///     <para>
 ///         Measured over the 32 retail scripts (36..3,174 bytes): 394 labels, 570 definition
@@ -73,11 +75,22 @@ internal sealed class OblivionMobileScript
     public const byte MarkerTail = 0x01;
 
     /// <summary>
-    ///     Entries in a kind-7 block's flat list. The engine copies bytes in PAIRS until it sees
-    ///     the terminator, so a <c>0x1F</c> at an odd position would be swallowed as data; all 13
-    ///     retail payloads are even (50 bytes x10, 52 x3) and terminate cleanly.
+    ///     This reader's bound on a kind-7 (shop stock) block: 100 data bytes, the size of the engine's list. The engine
+    ///     copies bytes in PAIRS and tests for the terminator only before a pair, so a <c>0x1F</c> at an odd position is
+    ///     taken as data; it writes -1 after the last pair, so the game holds only <see cref="ShopStockDataCapacity" />
+    ///     data bytes, while this reader still reads 100. All 13 English retail payloads are even (50 bytes x10, 52 x3)
+    ///     and terminate cleanly.
     /// </summary>
     public const int RawListCapacity = 100;
+
+    /// <summary>Data bytes the game's kind-7 list holds: 98 of its 100 entries, the -1 terminator taking the next.</summary>
+    public const int ShopStockDataCapacity = 98;
+
+    /// <summary>
+    ///     Longest u8-prefixed block string the engine loads: it reads the length as a signed byte, so 128 or more fails
+    ///     its load. This reader still reads such a string, with the length unsigned.
+    /// </summary>
+    public const int MaximumBlockTextLength = 127;
 
     private OblivionMobileScript(
         string name,
@@ -92,7 +105,9 @@ internal sealed class OblivionMobileScript
         IReadOnlyList<OblivionMobileMapReference> maps,
         IReadOnlyList<string> images,
         IReadOnlyList<ushort> langIds,
-        int? overlayIndex)
+        int? overlayIndex,
+        int unreadDefinitionBytes,
+        byte? unreadBlockKind)
     {
         Name = name;
         Size = size;
@@ -107,6 +122,8 @@ internal sealed class OblivionMobileScript
         Images = images;
         LangIds = langIds;
         OverlayIndex = overlayIndex;
+        UnreadDefinitionBytes = unreadDefinitionBytes;
+        UnreadBlockKind = unreadBlockKind;
     }
 
     /// <summary>Source file name, for messages and for the LOADSCR graph.</summary>
@@ -124,7 +141,10 @@ internal sealed class OblivionMobileScript
     /// <summary>The code chunks in ascending offset order — that is, ascending label id.</summary>
     public IReadOnlyList<OblivionMobileScriptChunk> Chunks { get; }
 
-    /// <summary>Offset of the first instruction: label 1's offset, one marker past the blocks.</summary>
+    /// <summary>
+    ///     Offset of the first instruction: label 1's offset, one marker past the blocks, plus
+    ///     <see cref="UnreadDefinitionBytes" /> when the block section ended at an unknown kind.
+    /// </summary>
     public int CodeStart { get; }
 
     /// <summary>Instructions decoded across every chunk, including the unreachable ones.</summary>
@@ -166,11 +186,23 @@ internal sealed class OblivionMobileScript
     public int? OverlayIndex { get; }
 
     /// <summary>
+    ///     Bytes from a definition block of a kind no reader of the game handles up to the first label's marker: the
+    ///     engine's loader ends its block section at that block and never reads them. 0 when every block is read (every
+    ///     retail script of the three builds).
+    /// </summary>
+    public int UnreadDefinitionBytes { get; }
+
+    /// <summary>The kind byte at which the block section ended unread, or null when every block was read.</summary>
+    public byte? UnreadBlockKind { get; }
+
+    /// <summary>
     ///     Decodes a whole script. Throws <see cref="InvalidDataException" /> naming the file and
-    ///     the byte position on a table that overruns the file, an unknown block kind, a block key
-    ///     past the end of its record, an unknown opcode, an operand that runs off the end, a chunk
-    ///     that does not tile up to the next marker, or a marker that is not
-    ///     <c>00 &lt;id&gt; 01</c>.
+    ///     the byte position on a table that overruns the file, a block key past the end of its
+    ///     record, an unknown opcode, an operand that runs off the end, a chunk that does not tile
+    ///     up to the next marker, or a marker that is not <c>00 &lt;id&gt; 01</c>. A block of a kind
+    ///     the engine has no reader for (3, and 11 and up) ends the block section as the engine's
+    ///     loader does: it and every later block stay unread (<see cref="UnreadBlockKind" />,
+    ///     <see cref="UnreadDefinitionBytes" />), and the code is still found through the label table.
     /// </summary>
     public static OblivionMobileScript Parse(ReadOnlySpan<byte> bytes, string name)
     {
@@ -191,8 +223,9 @@ internal sealed class OblivionMobileScript
 
         var position = 1;
         var labels = ReadLabelTable(bytes, name, labelCount, ref position);
-        var blocks = ReadBlocks(bytes, name, ref position);
-        var chunks = ReadChunks(bytes, name, labels, position);
+        var blocks = ReadBlocks(bytes, name, ref position, out var unreadKind);
+        var chunks = ReadChunks(bytes, name, labels, position, unreadKind);
+        var unread = unreadKind is null ? 0 : labels.Min(l => (int)l.Offset) - MarkerLength - position;
 
         var census = new Dictionary<byte, int>();
         var blockCensus = new Dictionary<OblivionMobileBlockKind, int>();
@@ -236,7 +269,9 @@ internal sealed class OblivionMobileScript
             maps,
             images,
             [.. langIds],
-            overlay);
+            overlay,
+            unread,
+            unreadKind);
     }
 
     /// <summary>The chunk for a label id, or null when the table has no such label.</summary>
@@ -317,29 +352,35 @@ internal sealed class OblivionMobileScript
         return labels;
     }
 
-    private static List<OblivionMobileScriptBlock> ReadBlocks(ReadOnlySpan<byte> bytes, string name, ref int position)
+    private static List<OblivionMobileScriptBlock> ReadBlocks(
+        ReadOnlySpan<byte> bytes,
+        string name,
+        ref int position,
+        out byte? unreadKind)
     {
+        unreadKind = null;
         var blocks = new List<OblivionMobileScriptBlock>();
         while (position < bytes.Length && bytes[position] == BlockOpen)
         {
             var start = position;
-            position++;
-            if (position >= bytes.Length)
+            if (start + 1 >= bytes.Length)
             {
                 throw new InvalidDataException(
                     $"'{name}': a definition block opens at byte {start} with no kind byte before the end of the file.");
             }
 
-            var kindByte = bytes[position];
-            position++;
+            var kindByte = bytes[start + 1];
             if (!OblivionMobileScriptBlock.IsKnownKind(kindByte))
             {
-                throw new InvalidDataException(
-                    $"'{name}': unknown definition block kind {kindByte} at byte {position - 1}; the engine has no reader for it and would stop parsing here.");
+                // The engine's loader has no reader for this kind: its block section ends here, and neither this block
+                // nor any later one is read. The position stays on this block's 0x1E; the code is found by the labels.
+                unreadKind = kindByte;
+                return blocks;
             }
 
+            position = start + 2;
             var kind = (OblivionMobileBlockKind)kindByte;
-            var fields = kind == OblivionMobileBlockKind.RawByteList
+            var fields = kind == OblivionMobileBlockKind.ShopStock
                 ? ReadRawBlock(bytes, name, start, ref position)
                 : ReadKeyedBlock(bytes, name, kind, ref position);
 
@@ -393,9 +434,10 @@ internal sealed class OblivionMobileScript
                     $"'{name}': the raw-list block at byte {start} exceeds the engine's {RawListCapacity}-entry list at byte {position}.");
             }
 
-            fields.Add(new OblivionMobileScriptField(0, OblivionMobileValueKind.RawByte, bytes[position], null, null));
-            fields.Add(new OblivionMobileScriptField(0, OblivionMobileValueKind.RawByte, bytes[position + 1], null,
+            fields.Add(new OblivionMobileScriptField(0, OblivionMobileValueKind.RawByte, (sbyte)bytes[position], null,
                 null));
+            fields.Add(new OblivionMobileScriptField(0, OblivionMobileValueKind.RawByte, (sbyte)bytes[position + 1],
+                null, null));
             position += 2;
         }
     }
@@ -450,6 +492,7 @@ internal sealed class OblivionMobileScript
             case OblivionMobileValueKind.ListItem:
                 RequireBytes(bytes, name, position, 1, $"the value of key {key}");
                 return new OblivionMobileScriptField(key, valueKind, bytes[position++], null, null);
+            case OblivionMobileValueKind.SignedListItem:
             case OblivionMobileValueKind.Signed:
                 RequireBytes(bytes, name, position, 1, $"the value of key {key}");
                 return new OblivionMobileScriptField(key, valueKind, (sbyte)bytes[position++], null, null);
@@ -497,11 +540,15 @@ internal sealed class OblivionMobileScript
         ReadOnlySpan<byte> bytes,
         string name,
         List<OblivionMobileScriptLabel> labels,
-        int blocksEnd)
+        int blocksEnd,
+        byte? unreadKind)
     {
         var ordered = labels.OrderBy(l => l.Offset).ToList();
         var first = ordered[0];
-        if (first.Offset != blocksEnd + MarkerLength)
+        var misplaced = unreadKind is null
+            ? first.Offset != blocksEnd + MarkerLength
+            : first.Offset < blocksEnd + MarkerLength;
+        if (misplaced)
         {
             throw new InvalidDataException(
                 $"'{name}': the definition section ends at byte {blocksEnd}, so the first chunk should start at "
@@ -771,11 +818,11 @@ internal sealed record OblivionMobileScriptBlock(
             OblivionMobileBlockKind.Potion => 14,
             OblivionMobileBlockKind.Weapon => 8,
             OblivionMobileBlockKind.PlayerClass => 15,
-            OblivionMobileBlockKind.TileAttribute => 7,
-            OblivionMobileBlockKind.RawByteList => OblivionMobileScript.RawListCapacity,
+            OblivionMobileBlockKind.Pickup => 7,
+            OblivionMobileBlockKind.ShopStock => OblivionMobileScript.RawListCapacity,
             OblivionMobileBlockKind.Spell => 15,
-            OblivionMobileBlockKind.LevelParameters => 21,
-            OblivionMobileBlockKind.LootEntry => 4,
+            OblivionMobileBlockKind.LevelGenerator => 21,
+            OblivionMobileBlockKind.LootDrop => 4,
             _ => 0
         };
     }
@@ -845,11 +892,11 @@ internal sealed record OblivionMobileScriptBlock(
             OblivionMobileBlockKind.PlayerClass => key switch
             {
                 1 => OblivionMobileValueKind.TextRef,
-                2 or 3 => OblivionMobileValueKind.ListItem,
+                2 or 3 => OblivionMobileValueKind.SignedListItem,
                 6 or 13 or 14 => OblivionMobileValueKind.UInt16,
                 _ => null
             },
-            OblivionMobileBlockKind.TileAttribute => key == 2 ? OblivionMobileValueKind.UInt16 : null,
+            OblivionMobileBlockKind.Pickup => key == 2 ? OblivionMobileValueKind.UInt16 : null,
             OblivionMobileBlockKind.Spell => key switch
             {
                 1 => OblivionMobileValueKind.TextRef,
@@ -857,7 +904,7 @@ internal sealed record OblivionMobileScriptBlock(
                 14 => OblivionMobileValueKind.UInt16,
                 _ => null
             },
-            OblivionMobileBlockKind.LevelParameters => key switch
+            OblivionMobileBlockKind.LevelGenerator => key switch
             {
                 1 or 2 => OblivionMobileValueKind.UInt16,
                 20 => OblivionMobileValueKind.ListItem,
@@ -934,9 +981,8 @@ internal sealed record OblivionMobileScriptOperand(
 internal sealed record OblivionMobileMapReference(string TileMap, string SpriteSet);
 
 /// <summary>
-///     The ten definition block kinds. The names come from the data each table resolves to — the
-///     armor table's key 1 references "Leather Bracer".."Robe of Magicka", the spell table's the
-///     nine spells, and so on. Kind 3 is absent: the engine has no reader for it.
+///     The ten definition block kinds, by the names of the audit of 2026-11-13 of the game's block readers. Kind 3 is
+///     absent: the engine has no reader for it, and its loader stops reading blocks at one, as this reader does.
 /// </summary>
 internal enum OblivionMobileBlockKind
 {
@@ -955,20 +1001,26 @@ internal enum OblivionMobileBlockKind
     /// <summary>Player class; the 8 selectable classes.</summary>
     PlayerClass = 5,
 
-    /// <summary>Tile attribute; 248 rows across 21 level scripts, slots 1..15.</summary>
-    TileAttribute = 6,
+    /// <summary>
+    ///     The contents of a pickup (a chest or a dropped bag): gold, else an armor, weapon or potion row; 248 blocks
+    ///     across 21 level scripts.
+    /// </summary>
+    Pickup = 6,
 
-    /// <summary>A flat byte list copied in pairs; 13 blocks, 50 or 52 bytes each. Role unknown.</summary>
-    RawByteList = 7,
+    /// <summary>
+    ///     The items the shop of this script sells, as (category, row) byte pairs read by the Buy page; 13 blocks (14 in
+    ///     China 2007-9-10). Emptied at every script load.
+    /// </summary>
+    ShopStock = 7,
 
     /// <summary>Spell; the 9 spells.</summary>
     Spell = 8,
 
-    /// <summary>Level parameters; 13 rows across 7 level scripts, slots 1..3.</summary>
-    LevelParameters = 9,
+    /// <summary>The recipe GENLEVEL hands the random level generator; 13 rows across 7 level scripts.</summary>
+    LevelGenerator = 9,
 
-    /// <summary>Loot table entry; 172 rows across 21 level scripts, slots 1..10.</summary>
-    LootEntry = 10
+    /// <summary>What a killed actor carrying the loot flag may drop; 172 rows across 21 level scripts.</summary>
+    LootDrop = 10
 }
 
 /// <summary>How a definition-block field's value was encoded.</summary>
@@ -983,7 +1035,10 @@ internal enum OblivionMobileValueKind
     /// <summary>Two bytes, big-endian.</summary>
     UInt16,
 
-    /// <summary>Three bytes, big-endian — an RGB colour everywhere it occurs.</summary>
+    /// <summary>
+    ///     Three bytes, big-endian: a duration (potion key 5, spell key 6; in milliseconds by the game's Help page,
+    ///     Inferred) or armor key 5, which no build reads; never a color.
+    /// </summary>
     UInt24,
 
     /// <summary>A u8-length string; only the actor template's sprite-set name.</summary>
@@ -998,10 +1053,16 @@ internal enum OblivionMobileValueKind
     /// <summary>The key alone, with no value; the consumer stores 1.</summary>
     Flag,
 
-    /// <summary>One byte appended to a per-block list, so the key may repeat.</summary>
+    /// <summary>
+    ///     One byte, unsigned, appended to a list, so the key may repeat: kind 9 key 20, whose entries join ONE list for
+    ///     the whole script (never stored in the row).
+    /// </summary>
     ListItem,
 
-    /// <summary>One byte of a kind-7 raw list, which has no keys at all.</summary>
+    /// <summary>One byte, sign-extended, appended to a side list: kind 5 keys 2 (skills) and 3 (spells).</summary>
+    SignedListItem,
+
+    /// <summary>One byte, sign-extended, of a kind-7 shop stock list, which has no keys at all.</summary>
     RawByte,
 
     /// <summary>Placeholder for the text reference before its branch is known.</summary>

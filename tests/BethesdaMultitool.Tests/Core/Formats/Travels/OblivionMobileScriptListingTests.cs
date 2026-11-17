@@ -92,7 +92,7 @@ public sealed class OblivionMobileScriptListingTests
     [
         "block at 4: kind 0 (ActorTemplate), row 3: key 0=3, Level=5, Speed=300",
         "block at 14: kind 1 (Armor), row 2: key 0=2, key 5=0xFF0080, key 1=lang 414 \"Champion\"",
-        "block at 26: kind 7 (RawByteList): pairs=(1,2), (3,4)"
+        "block at 26: kind 7 (ShopStock): pairs=(1,2), (3,4)"
     ];
 
     /// <summary>The six PLACELOOT lines of <c>PlaceLoot_SaysWhatEachRowGives</c>, cells (0,0) to (0,5).</summary>
