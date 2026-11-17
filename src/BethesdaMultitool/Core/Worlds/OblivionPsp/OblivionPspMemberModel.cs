@@ -36,10 +36,14 @@ internal sealed record OblivionPspMemberModelRead(
 ///         checked against <see cref="MaximumTriangles" /> and <see cref="MaximumDecodedTextureBytes" />.
 ///     </para>
 ///     <para>
-///         <b>Stated approximations</b>, each an information row: the texture context
-///         (<see cref="OblivionPspMemberTextureContext" />, <see cref="TextureContextCode" />); no light: BMT has no light
-///         context for a member, so a geometry carrying 0x20 is drawn unlit (<see cref="UnlitCode" />); clump order, the
-///         order of a clone, when two or more atomics are drawn (<see cref="CloneOrderCode" />); an emitter-only model, or
+///         <b>Information rows</b>, each saying what the game does where it is read and what this view does: the texture
+///         context (<see cref="OblivionPspMemberTextureContext" />, <see cref="TextureContextCode" />; its note also says
+///         that in play a held model's root follows its holder's bone, read in the 2007-1-31 program); no light: a model
+///         read alone is in no world, and the game lights a geometry carrying 0x20 only with the world of the camera
+///         being drawn, so it is drawn unlit (<see cref="UnlitCode" />, which also says how the game lights such a model
+///         in play and the inventory paper doll); clump order, the order of a clone, which every model the game shows
+///         is (the inventory paper doll's body Inferred), when two or more atomics are drawn
+///         (<see cref="CloneOrderCode" />); an emitter-only model, or
 ///         one whose drawn atomics hold no triangle with three distinct corners, draws no mesh (<see cref="NoMeshCode" />).
 ///         These rows come first: Shared's export keeps the first 16 rows of a document. Skinned atomics keep their bind
 ///         pose (the zone path's row). An atomic whose frame chain misses the root is counted as the zone path counts a
@@ -249,16 +253,24 @@ internal static class OblivionPspMemberModel
         if (lit > 0)
         {
             rows.Add(Information(UnlitCode, string.Create(culture,
-                    $"BMT has no light context for a member: its {lit} atomic(s) whose geometry carries 0x20 are ") +
-                "drawn unlit (material color times prelit); the game lights them with the lights of the zone it " +
-                "draws them in (not read)."));
+                    $"This model is in no world, so its {lit} atomic(s) whose geometry carries 0x20 are ") +
+                "drawn unlit (material color times prelit), as the game draws such a geometry with no world " +
+                "light. Read in the 2007-1-31 program: the game lights such a geometry only with the world of the " +
+                "camera being drawn (its global lights whose flags carry 1, its local lights through the sectors the " +
+                "model was added to); a model worn or held in play is lit by its zone's world, and the inventory " +
+                "paper doll (CEnemyBehaviourLoot.PaperDoll, spawned while the menu is open) by the zone's lights " +
+                "plus an added ambient of (0.75, 0.75, 0.75). This view applies neither."));
         }
 
         if (emission.Atomics.Count >= 2)
         {
             rows.Add(Information(CloneOrderCode,
-                "The atomics are drawn in clump (stream) order, the order of a clone, as every placed object is; " +
-                "whether the game draws this model without cloning it, which would reverse the order, is not read."));
+                "The atomics are drawn in clump (stream) order, the order of a clone: every model the game shows is a " +
+                "clone (the inventory paper doll's body Inferred). It draws a clump straight from its stream, which " +
+                "walks the reverse order, only for a character's offscreen shadow; a CZone would add a clump it " +
+                "attaches the same way, and none attaches one in the six retail packs (measured). Read in the " +
+                "2007-1-31 program, which holds no indirect reference to these draws; an atomic drawn alone, outside " +
+                "a clump draw, is not checked."));
         }
 
         if (atomics.Count > 0 && atomics.All(static atomic => !atomic.DrawClass.DrawsMesh))

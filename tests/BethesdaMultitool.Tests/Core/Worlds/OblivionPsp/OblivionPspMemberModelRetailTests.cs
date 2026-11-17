@@ -319,8 +319,9 @@ public sealed class OblivionPspMemberModelRetailTests(ITestOutputHelper output)
     ///     PersistentStream at load index 4 (census-2007-4-27.txt M12|2007-4-27|Weapons|4); both names bound in Weapons' own
     ///     dictionary (role Zone, the stream's own, stored before the model); the emitted triangles are the 98 stored less
     ///     those with a repeated corner, counted here from the geometry (design review F19); one unlit row for its 1 atomic
-    ///     (flags carry 0x20). Catches: the stored count pinned for the emitted one; Weapons searched as a persistent
-    ///     stream after its own model; the lit row missing.
+    ///     (flags carry 0x20), which names the inventory paper doll; the note labeled Read for 2007-4-27 at load index 4 of
+    ///     9. Catches: the stored count pinned for the emitted one; Weapons searched as a persistent stream after its own
+    ///     model; the lit row missing; the old "(Assumed)" note head or the old unlit text in a read build.
     /// </summary>
     [Fact]
     public void TheEbonyArrow()
@@ -357,8 +358,13 @@ public sealed class OblivionPspMemberModelRetailTests(ITestOutputHelper output)
 
         var unlit = Assert.Single(read.Document.Diagnostics,
             static diagnostic => diagnostic.Code == OblivionPspMemberModel.UnlitCode);
-        Assert.Contains("its 1 atomic(s) whose geometry carries 0x20",
-            unlit.Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture)), StringComparison.Ordinal);
+        var unlitText = unlit.Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
+        Assert.Contains("its 1 atomic(s) whose geometry carries 0x20", unlitText, StringComparison.Ordinal);
+        Assert.Contains("the inventory paper doll (CEnemyBehaviourLoot.PaperDoll", unlitText, StringComparison.Ordinal);
+        Assert.StartsWith("Texture context (Read): model Weapons/0039.clump of the member Weapons, family " +
+                          "PersistentStream. ", read.Textures.Note, StringComparison.Ordinal);
+        Assert.Contains("(load index 4 of 9): a material binds once, at its stream read, through the dictionaries live " +
+                        "then. Read in the 2007-4-27 program: ", read.Textures.Note, StringComparison.Ordinal);
     }
 
     /// <summary>

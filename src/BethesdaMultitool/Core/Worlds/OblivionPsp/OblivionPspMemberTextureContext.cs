@@ -30,8 +30,9 @@ internal sealed record OblivionPspMemberTextures(
     string Note);
 
 /// <summary>
-///     The texture context of a model read alone from a GR.ARC member, outside a zone's placed and sky atomics (a stated
-///     approximation: which dictionaries are live when the game reads such a model is not read).
+///     The texture context of a model read alone from a GR.ARC member, outside a zone's placed and sky atomics: the
+///     game's own rule for a persistent stream (read in three builds' programs, Inferred in the others), a stated
+///     approximation for every other member (see the remarks).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -44,6 +45,22 @@ internal sealed record OblivionPspMemberTextures(
 ///         load order filtered to the smaller stream ordinals), so no stream the game has not loaded yet is searched;
 ///         every other member takes its own dictionaries and every persistent stream (all are loaded at boot, before it).
 ///         A pack outside the persistent stream table keeps the own dictionaries (and a zone's loose one) only.
+///     </para>
+///     <para>
+///         <b>Read</b> for a persistent stream in the programs of 2006-11-21, 2007-1-31 and 2007-4-27 (the program
+///         reading of the boot images, two readers; docs/formats/reference/oblivion-psp.md, member models): the boot reads
+///         its persistent streams one after another, synchronously, each stream's chunks in stored order, and a clump's
+///         materials bind when its chunk is read, so a dictionary stored after the model and a later stream cannot bind
+///         it: the walk is the stream's own dictionaries stored before the model, then the streams loaded before it,
+///         newest first (G, created before them, holds nothing in the five builds that ship no .txd file and is not
+///         searched here). Near miss, scored on the 2007-1-31 pack: walking them oldest first would change
+///         <c>boots</c> (to Body2's <c>Boots</c>) and neither <c>plece</c> nor <c>sukna</c>. The stream read of the
+///         2006-6-9, 2007-1-11 and 2007-2-1 programs was not read: there the rule is Inferred, and the note says so
+///         (it tells the builds apart by <see cref="OblivionPspPersistentStreamList.Build" />, for its wording only).
+///         <b>Inferred</b> for every other member: class streams are loaded by game code at run time (read in
+///         2007-1-31, the inventory paper doll's among them), and one loaded during a zone may also see that zone's
+///         dictionaries and other live class streams before the persistent ones, which BMT does not search. A zone
+///         member's context stays the stated approximation it was.
 ///     </para>
 ///     <para>
 ///         Every family resolves in the member context (<see cref="OblivionPspTextureContext.Member" />): a name that binds
@@ -66,10 +83,16 @@ internal static class OblivionPspMemberTextureContext
     private const int MoreReserve = 32;
 
     private const string NotModeled =
-        "Not modeled: which other streams are live when the game reads this stream, and class or UI streams. Placed at " +
-        "the identity with the clump's root frame matrix discarded, as the placing attach does; the entity that places " +
-        "or equips it is not read. Rows that say 'placed' count this model's atomics as the zone path counts a " +
-        "placement's; nobody placed this model.";
+        "Not modeled: which other streams are live when the game reads this stream, and class or UI streams.";
+
+    private const string Placement =
+        "Placed at the identity with the clump's root frame matrix discarded, as the game's attaches that place or " +
+        "hold a model do; in play a held model's root frame then follows its holder's bone and the character's frame " +
+        "each update, which this view does not apply (both read in the 2007-1-31 program). Rows that say 'placed' " +
+        "count this model's atomics as the zone path counts a placement's; nobody placed this model.";
+
+    /// <summary>The builds whose program's persistent stream read is read (for the note's wording only).</summary>
+    private static readonly string[] StreamReadBuilds = ["2006-11-21", "2007-1-31", "2007-4-27"];
 
     /// <summary>Builds the texture context of one model of a member (see the type remarks).</summary>
     /// <param name="install">The install.</param>
@@ -117,7 +140,8 @@ internal static class OblivionPspMemberTextureContext
             var resource = catalog.TextureDictionaries[index];
             if (family == OblivionPspMemberFamily.PersistentStream && resource.Ordinal >= model.Ordinal)
             {
-                // Stored after the model: taken as not yet created when the model's stream read binds it.
+                // Stored after the model: not yet created when the model's stream read binds it (the stream's chunks
+                // are read in stored order; read in three builds' programs).
                 continue;
             }
 
@@ -135,7 +159,12 @@ internal static class OblivionPspMemberTextureContext
 
         var loose = family == OblivionPspMemberFamily.Zone ? Loose(install, entry) : null;
         var chain = OblivionPspTextureChain.For(entry.Name, own, tail, loose);
-        var resolver = new OblivionPspZoneTextures(chain, elsewhere, OblivionPspTextureContext.Member);
+        var liveSetRead = family == OblivionPspMemberFamily.PersistentStream && persistent.List is { } row &&
+                          StreamReadIsRead(row.Build);
+        var resolver = new OblivionPspZoneTextures(chain, elsewhere, OblivionPspTextureContext.Member)
+        {
+            MemberLiveSetRead = liveSetRead
+        };
         return new OblivionPspMemberTextures(family, loadIndex, chain, resolver,
             Note(model, entry, family, loadIndex, persistent, chain.Summary));
     }
@@ -188,10 +217,11 @@ internal static class OblivionPspMemberTextureContext
         OblivionPspTextureChainSummary summary)
     {
         var culture = CultureInfo.InvariantCulture;
+        var label = Label(family, persistent);
         var head = string.Create(culture,
-            $"Texture context (Assumed): model {model.Address} of the member {entry.Name}, family {family}. ") +
+            $"Texture context ({label}): model {model.Address} of the member {entry.Name}, family {family}. ") +
             "Searched, newest first: ";
-        var tail = ". " + FamilyText(family, loadIndex, persistent) + " " + NotModeled;
+        var tail = ". " + FamilyText(family, loadIndex, persistent) + " " + Placement;
         var budget = MaximumNoteCharacters - head.Length - tail.Length - MoreReserve;
         var listed = new List<string>(MaximumNoteDictionaries);
         var used = 0;
@@ -240,29 +270,71 @@ internal static class OblivionPspMemberTextureContext
             : string.Concat(note.AsSpan(0, MaximumNoteCharacters - 3), "...");
     }
 
-    /// <summary>The family's sentence of the note.</summary>
+    /// <summary>
+    ///     The label of the note's head: Read for a persistent stream of a build whose program's stream read is read,
+    ///     Inferred for another persistent stream and for every other member of a recognized pack, Assumed for a zone
+    ///     member and for a pack outside the table.
+    /// </summary>
+    private static string Label(OblivionPspMemberFamily family, OblivionPspPersistentDictionaries persistent)
+    {
+        if (persistent.List is not { } list || family == OblivionPspMemberFamily.Zone)
+        {
+            return "Assumed";
+        }
+
+        return family == OblivionPspMemberFamily.PersistentStream && StreamReadIsRead(list.Build)
+            ? "Read"
+            : "Inferred";
+    }
+
+    /// <summary>Whether the persistent stream read of <paramref name="build" />'s program is read.</summary>
+    private static bool StreamReadIsRead(string build)
+    {
+        return Array.IndexOf(StreamReadBuilds, build) >= 0;
+    }
+
+    /// <summary>
+    ///     The family's sentences of the note: what is searched, then what it rests on (read in a build whose program's
+    ///     stream read is read, else Inferred, or not modeled).
+    /// </summary>
     private static string FamilyText(OblivionPspMemberFamily family, int loadIndex,
         OblivionPspPersistentDictionaries persistent)
     {
         if (persistent.List is not { } list)
         {
-            return family == OblivionPspMemberFamily.Zone
+            var own = family == OblivionPspMemberFamily.Zone
                 ? "The pack is not in the persistent stream table: the zone's own dictionaries and its loose NAME.txd " +
                   "as G only."
                 : "The pack is not in the persistent stream table: only the member's own dictionaries.";
+            return own + " " + NotModeled;
         }
 
         return family switch
         {
             OblivionPspMemberFamily.Zone =>
                 "The zone's own dictionaries, the persistent streams and its loose NAME.txd as G, the zone path's chain; " +
-                "a name it misses is a warning, not 'unbound', because no measurement covers a model read alone.",
+                "a name it misses is a warning, not 'unbound', because no measurement covers a model read alone. " +
+                NotModeled,
             OblivionPspMemberFamily.PersistentStream =>
                 "The stream's own dictionaries stored before this model, then the persistent streams loaded before " +
                 string.Create(CultureInfo.InvariantCulture, $"it (load index {loadIndex} of {list.LoadOrder.Count}): ") +
-                "a material binds once, at its stream read, through the dictionaries live then.",
+                "a material binds once, at its stream read, through the dictionaries live then. " +
+                StreamReadText(list.Build),
             _ => "The member's own dictionaries, then every persistent stream (all are loaded at boot, before this " +
-                 "stream)."
+                 "stream). Class streams are loaded by game code at run time (read in the 2007-1-31 program, where the " +
+                 "inventory paper doll's CEnemyBehaviourLoot.PaperDoll is one such load); one loaded during a zone may " +
+                 "also see that zone's dictionaries and other class streams still live, before the persistent ones " +
+                 "(Inferred), and BMT searches neither, nor UI streams."
         };
+    }
+
+    /// <summary>What a persistent stream's rule rests on in <paramref name="build" />.</summary>
+    private static string StreamReadText(string build)
+    {
+        return StreamReadIsRead(build)
+            ? "Read in the " + build + " program: the boot reads its persistent streams one after another, each " +
+              "stream's chunks in stored order, and binds a model's materials while it reads that model."
+            : "Inferred for this build: the same rule is read in the 2006-11-21, 2007-1-31 and 2007-4-27 programs, " +
+              "not in this one.";
     }
 }
