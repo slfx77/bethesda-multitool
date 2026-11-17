@@ -217,7 +217,7 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The world-terrain c
 # Export commands (output: GLB/glTF models)
 export nif <path> -o <dir>  # Export a NIF model to GLB
 export npc <meshes-bsa> --esm <e> -o <dir>  # Export NPC with FaceGen morphs + equipment
-export scripts <esm|dmp> -o <dir>  # One file per SCPT: the source verbatim (.gek for FO3/FNV, else .txt); without source, the decompiled reconstruction
+export scripts <esm|dmp|Oblivion mobile JAR|its folder> -o <dir>  # One file per script: SCPT source verbatim (.gek for FO3/FNV, else .txt), else its decompiled reconstruction; Oblivion mobile: its listing
 mesh info <model> | mesh convert <model> <out>  # The shared model workflow (ModelDocument -> GLB or Blender package)
 
 # DMP commands

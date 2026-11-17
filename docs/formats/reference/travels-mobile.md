@@ -750,6 +750,18 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   the Bucket B listing test). The reader's decode is the only decode: no width is decided by the listing, and there is
   no hex column (the reader keeps no bytes). A script above 1,048,576 bytes is not listed (the header and one line;
   the largest English retail script is 3,174 bytes).
+- **`export scripts <JAR|its folder> -o <dir>` writes the listings as files** (`00700f23e`): one `<EditorID>.txt` per
+  OMSC record (`--ext` changes the extension), its content the record's `Listing` field unchanged, UTF-8 without a
+  BOM, lines ending in LF. No manifest: each listing's header names the script, the build and the text tables.
+  `--id` (an exact EditorID in any case, or a FormID) and `-f` (an EditorID substring) select as for plugins, with the
+  same errors. Refused, and nothing written: `--build-label` and a `--decompiled` other than `missing` (before the
+  install is read); a target that exists without `--overwrite`, or that is a folder; two records whose file names are
+  equal ignoring case; an EditorID that cannot name a file (empty, a character other than a letter, a digit, `_` or
+  `-`, or a Windows device name such as CON). A folder is taken only when it carries all three install markers
+  (`eso.ver`, `startup.scr` and a text table); one of those marker files (eso.ver, startup.scr, lang_0.txt,
+  lang_0.dat or lang.dat) exports its whole install, while any other file of the folder (a `.scr`, a `.png`) is
+  refused as an unrecognized format. Every other classic install keeps the refusal it had. Tests:
+  OblivionMobileScriptExportTests.
 - Glosses (Read in the English cases; in the China builds, cases 14, 24, 46 and 53 were read in both builds, 68 and
   69 in 2007-9-20, and 68 and 69 of 2007-9-10 with the English cases; they do the same except that 2007-9-10 alone
   maps effect kind 3 to effect 15, so the three builds print the same words except where a per-build note below says
