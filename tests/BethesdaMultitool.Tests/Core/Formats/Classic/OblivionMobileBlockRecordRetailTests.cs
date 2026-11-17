@@ -103,14 +103,16 @@ public sealed class OblivionMobileBlockRecordRetailTests
 
     /// <summary>
     ///     Every block but kind 0 is one record: the shared counts, 13 or 14 shop lists, 550, 550 and 551 block records
-    ///     (measure-out.txt 3, 91 and 179: identities 550, 550, 551) and 1,186, 1,186 and 1,229 records (636 and 678 before,
-    ///     plus the blocks), every block FormID in 0x4E with index bit 22 set and bit 23 clear. Near misses: a record for a
+    ///     (measure-out.txt 3, 91 and 179: identities 550, 550, 551) and 1,261, 1,261 and 1,307 records (636 and 678 before,
+    ///     plus the blocks and the 75, 75 and 78 conversation records of
+    ///     TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt lines 133, 210 and 287), every block FormID in
+    ///     0x4E with index bit 22 set and bit 23 clear. Near misses: a record for a
     ///     kind-0 block (570 and 574); a dropped block; a FormID outside 0x4E400000..0x4E7FFFFF.
     /// </summary>
     [Theory]
-    [InlineData(English, 13, 550, 1186)]
-    [InlineData("2007-9-20", 13, 550, 1186)]
-    [InlineData("2007-9-10", 14, 551, 1229)]
+    [InlineData(English, 13, 550, 1261)]
+    [InlineData("2007-9-20", 13, 550, 1261)]
+    [InlineData("2007-9-10", 14, 551, 1307)]
     public void EveryBlockButKind0_IsOneRecord(string build, int shopLists, int blockRecords, int allRecords)
     {
         var records = Populate(build);

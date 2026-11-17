@@ -18,10 +18,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///         Every number was Measured on 2026-11-11 by an independent Python mirror of the readers
 ///         (<c>TestOutput/mobile-20261111/OBL-CHINA/design/measure/</c>) and recomputed by the design review's own script;
 ///         both reproduce every English pin they can be checked against. China 2007-9-20 is the English data set (its 32
-///         scripts and 17 maps byte-identical) with Chinese <c>lang_N.dat</c> tables and re-cut sheets: 1,186 records, 20
-///         of them actor templates and 550 definition block records. China 2007-9-10 is a larger data set with one
-///         <c>lang.dat</c> looked up by record position: 1,229 records, 23 of them actor templates and 551 definition block
-///         records (identities Measured: TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt lines 91 and 179).
+///         scripts and 17 maps byte-identical) with Chinese <c>lang_N.dat</c> tables and re-cut sheets: 1,261 records, 20
+///         of them actor templates, 550 definition block records and 75 conversation records. China 2007-9-10 is a larger
+///         data set with one <c>lang.dat</c> looked up by record position: 1,307 records, 23 of them actor templates, 551
+///         definition block records and 78 conversation records (block identities Measured:
+///         TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt lines 91 and 179; conversations Measured:
+///         TestOutput/mobile-20261111/OM-DIALOGUE/measure/measure-out-3.txt lines 210 and 287).
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -61,15 +63,16 @@ public sealed class OblivionMobileChinaRecordSourceRetailTests
         ["l14_l14"] = "22"
     };
 
-    public static TheoryData<string, bool, int, int, int, int, int, int> Builds()
+    public static TheoryData<string, bool, int, int, int, int, int, int, int> Builds()
     {
-        // (date, from the unpacked folder, maps, atlases, scripts, text records, actor templates, definition block records)
-        return new TheoryData<string, bool, int, int, int, int, int, int>
+        // (date, from the unpacked folder, maps, atlases, scripts, text records, actor templates, definition block records,
+        // conversation records)
+        return new TheoryData<string, bool, int, int, int, int, int, int, int>
         {
-            { "2007-9-20", false, 17, 21, 32, 546, 20, 550 },
-            { "2007-9-20", true, 17, 21, 32, 546, 20, 550 },
-            { "2007-9-10", false, 18, 31, 32, 574, 23, 551 },
-            { "2007-9-10", true, 18, 31, 32, 574, 23, 551 }
+            { "2007-9-20", false, 17, 21, 32, 546, 20, 550, 75 },
+            { "2007-9-20", true, 17, 21, 32, 546, 20, 550, 75 },
+            { "2007-9-10", false, 18, 31, 32, 574, 23, 551, 78 },
+            { "2007-9-10", true, 18, 31, 32, 574, 23, 551, 78 }
         };
     }
 
@@ -81,7 +84,8 @@ public sealed class OblivionMobileChinaRecordSourceRetailTests
     [Theory]
     [MemberData(nameof(Builds))]
     public async Task EachBuild_IsDetectedFromItsJarAndItsFolder_AndSynthesizesItsCensus(
-        string date, bool folder, int maps, int atlases, int scripts, int text, int templates, int blocks)
+        string date, bool folder, int maps, int atlases, int scripts, int text, int templates, int blocks,
+        int conversations)
     {
         var path = Resolve(date, folder);
 
@@ -100,8 +104,9 @@ public sealed class OblivionMobileChinaRecordSourceRetailTests
         Assert.Equal(templates, Count(records, OblivionMobileRecordSource.ActorTemplateRecordType));
         Assert.Equal(blocks, records.GenericRecords.Count(static record =>
             OblivionMobileRecordSource.BlockRecordTypes.Contains(record.RecordType)));
-        Assert.Equal(maps + atlases + scripts + text + templates + blocks, records.GenericRecords.Count);
-        Assert.Equal(date == "2007-9-20" ? 1186 : 1229, records.GenericRecords.Count);
+        Assert.Equal(conversations, Count(records, OblivionMobileRecordSource.ConversationRecordType));
+        Assert.Equal(maps + atlases + scripts + text + templates + blocks + conversations, records.GenericRecords.Count);
+        Assert.Equal(date == "2007-9-20" ? 1261 : 1307, records.GenericRecords.Count);
         Assert.Equal(records.GenericRecords.Count, records.GenericRecords.Select(r => r.FormId).Distinct().Count());
         Assert.All(records.GenericRecords, r => Assert.InRange(
             ClassicFormIdScheme.DomainOf(r.FormId),
