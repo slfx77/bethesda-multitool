@@ -169,6 +169,28 @@ another reference file (the table in CLAUDE.md lists them).
 #     members it refuses are exactly those named .jpg, .jpeg, .png, .xml, .sdb, .log or .db (50 / 11 / 11 / 11 / 11 /
 #     13; OblivionPspMemberCatalogRetailTests asserts it by name). Bounds: 64 MiB a member, 1,024 resources. The census
 #     is the explicit Tool test OblivionPspMemberCensusTool (RUN_BUCKET_B=1, --explicit on; output under %TEMP%).
+#   Oblivion PSP member MODELS read alone (`f29fefb97`, OblivionPspMemberModel, format bmt.oblivionpsp.clump): one
+#     CLUMP, or an RWS's first CLUMP, of a GR.ARC member is the zone path's emission of one
+#     placement at the IDENTITY (ReadClumpBytes, PlaceAtomics, AppendClump: the root's stored matrix discarded as the
+#     placing attach does), UNLIT (BMT has no light context for a member; geometries with 0x20 drawn as material x
+#     prelit), in clump order (the clone's), skins in bind pose, emitters drawing no mesh. Texture context by family
+#     (OblivionPspMemberTextureContext, Assumed): a PERSISTENT STREAM binds through its own dictionaries stored BEFORE
+#     the
+#     model, then only the streams loaded before it (a material binds once at its stream read); every other member
+#     through its own dictionaries and every persistent stream; a zone's model through the zone's chain (own,
+#     persistent,
+#     loose NAME.txd as G). A name that binds nowhere is a WARNING with the name and the entries that hold it ("held by
+#     ..., which this model's context does not load"), never 'unbound': 0 / 3 / 1 / 1 / 1 / 5 names of the models no
+#     drawn
+#     entity chooses (PSP-CLUMP member census M2). Against 'all streams newest first' the persistent rule takes another
+#     dictionary for 55 names in 2006-11-21 and 74 in each 2007-1 and 2007-2 build (M12) and leaves no name unbound that
+#     the other binds; the two rasters decode to DIFFERENT pictures for 2 of the 55 (one at another size) and 27 of the
+#     74
+#     (16 at another size), and to the same pixels for the rest (M12P). The pack's blend table rule is Inferred
+#     to hold for a model drawn alone. Bounds, before any decode: 65,536 triangles over the atomics (census M8 maximum
+#     3,896, 2007-4-27) and 4 MiB of decoding admission (M8 maximum 688,448). Each approximation is an information row
+#     (bmt.oblivionpsp.member.texture-context, .unlit, .clone-order, .no-mesh), the document's first rows (Shared's
+#     export keeps 16); a member miss text is cut to 2,048 characters.
 ```
 
 ## Notes that followed `classic map` in the command list
