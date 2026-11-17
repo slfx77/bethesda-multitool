@@ -441,6 +441,110 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   contains 15 monsters + 5 chests; its default excludes them. Stormhold camp has zero admitted cards." No exported
   model has been compared with a game: the model is this app's presentation of the generated cells.
 
+## Stormhold and Dawnstar: table columns
+
+- **Every column of monstersin.dat and the item fields carry names from what the games' code does with them**
+  (`c0dcd9ce7`; both games' code read by a specification reader as a behavior oracle, clean room). The games' code
+  gives no names (its classes and fields are obfuscated): the names are this port's. They live in one table,
+  `TravelsColumnNames`; the records (`show` and the Records view) and the Actors tab's stats take them from there
+  (`list` and `diff` show only FormID, signature, EditorID and name).
+  No record is added or removed: 440 and 482, as before.
+- monstersin.dat is a 4-byte count, the names, then 17 bytes a row in both games, with no 18th column (Read; 41 rows
+  in Stormhold, 42 in Dawnstar, Measured). A monster's type is its row index plus 1, never column 0 (Read). A census
+  of every reader in both games finds no reader of columns 0, 1, 12 and 13 after the load (Read). Three contests use
+  the table, the monster's attack, the player's melee blow and a spell cast at the monster: each side's chance is
+  kept within 10 to 95 percent and each side rolls 1 to 100; the player's skill rank over the monster's rank, cut
+  at column 2 (a negative one is not limited), moves both chances 5 points per rank (Read). A contest gives 3 when
+  the acting side succeeds and the other fails, 0 for the reverse, else 1 or 2 by the rolls (Read); this note calls 3
+  a clean hit (an Inferred name). The records `SMON` and
+  `DMON` carry one field per column, in file order:
+  - 0 `Id`: the row number plus 1 on every row (Measured); not read by the game.
+  - 1 `Family`: 1 for types 1 to 5 up to 8 for 36 to 40, then 9 for type 41 and 10 for Dawnstar's 42 (Measured); not
+    read by the game. It is NOT the spawn rule the app called it before `c0dcd9ce7`: a dungeon takes its monster
+    types from a per-level type table, and the picture bands 1-5, 6-10, 11-25, 26-40 do not follow it (Read).
+  - 2 `SkillAdvantageCap`: the most ranks of the player's surplus that count in each contest (Read; Measured 7, 5,
+    3, 3, 2 within each group of five).
+  - 3 `AttackChance`: the monster's percentage in its attack contest, less 5 per rank of the player's armor-skill
+    surplus (Read; Measured 40 to 60).
+  - 4 `AttackRank`: the rank the player's armor skill (Heavy or Light Armor, by the body armor) is measured against
+    when the monster attacks; with column 10 it decides whether the three kill items 97 to 99 kill the monster (both
+    at most 13, 22 or 29) (Read).
+  - 5 `Damage`: the monster's raw damage less the player's armor rating (doubled on result 1), at least 4;
+    the player loses raw x maximum health / 100 (Read), so raw damage counts hundredths of maximum health
+    (Inferred). Its scale is the item power scale, not hit points.
+  - 6 `DefenseChance`: the monster's percentage against the player's melee blow, less 5 per rank of weapon-skill
+    surplus (Read; Measured 0 to 50).
+  - 7 `DefenseRank`: the rank the player's weapon skill is measured against in melee (Read; Measured 1 to 35, 90 for
+    Stormhold's type 41).
+  - 8 `Armor`: subtracted from the player's melee damage (doubled on result 1) and from the damage of spells
+    9, 11 and 20 (Read); the item power scale.
+  - 9 `MagicResistChance`: the monster's percentage against a spell cast at it, less 5 per rank of spell-school
+    surplus (Read; Stormhold's magicka-cost branch Inferred the same as Dawnstar's). What a failed spell does beyond
+    its magicka cost and multiplier was not read, so the app never calls it a resistance that cancels a spell.
+  - 10 `MagicRank`: the rank the spell school is measured against; it also sets the strength of spells 16, 19 and 20
+    and, with column 4, the kill items' gate (Read).
+  - 11 `Affliction`: on a clean hit, 30 times in 100, the player gets ailment n (0 none) (Read; values 0 to 8
+    Measured); value 2 also summons three monsters near the player (Read). The record adds `AfflictionName` right
+    after it for 1 to 8, the name the game's status screen shows (Read): Dawnstar Frost Limbs, Snow Mirage, Blind, Troll
+    Thirst,
+    Glacier Curse, Grievous Harm, Terrified, Winter Worn; Stormhold Stone Blood, Delusions, Blind, Vampirism, Mana
+    Burn, Grievous Harm, Terrified, Haunted.
+  - 12 `Column12` and 13 `Column13`: not read by the game; what they were meant for is Open (Measured: column 12 is
+    20, 20, 25, 25, 40 or 50 by place in a group of five, column 13 0 to 38).
+  - 14 `HitPoints`: copied into the monster when it is made; every blow the player deals is first scaled by this value
+    / 100 (Read). Stormhold restores it on every type-41 monster of map 37 when the player steps out of map 37
+    (Read).
+  - 15 `DropChance`: the percent chance of loot: a roll of 1 to 100 at most this value, or always when the caller
+    forces the drop (Read).
+  - 16 `LootRolls`: how many 1 to 100 rolls the loot step makes (at least one); the highest picks the loot column
+    (Read).
+- Signedness, corrected: Dawnstar's column accessor masks a byte to 0 to 255, but its attack, loot and construction
+  code reads columns 2 to 5, 11, 14, 15 and 16 signed (Read); Stormhold's accessor and the same reads were located
+  but not checked for the sign (Inferred the same). No shipped value reaches 128 (Measured: the largest are 125
+  in column 14 and 90 in Stormhold's column 7), so the reader keeps the bytes as stored and the values agree.
+- itemsin.dat column C, `power`, is read SIGNED by both games' accessor (Read); the reader keeps the stored byte
+  (TravelsTableTests pin it unsigned). The record names it by the item's type NUMBER (1-based, Measured), the same in
+  both games: types 1 to 4 `WeaponValue` (the equipped weapon's raw damage in every melee blow) and 5 to 10
+  `ArmorValue` (weighted into the armor rating: body 4, boots 2, gloves 2, helmet 1, shield 1, the sum divided by
+  10), both shown signed; type 11 `GiftAppreciation`, four 2-bit levels from the highest bits down, shown as
+  "Alhavara: 2, Beatrice: 1, Chung: 0, Delacroix: 3" in Dawnstar (its champions 5 to 8) and "person 0: 2, person 1:
+  1, person 2: 0, person 3: 3" in Stormhold, whose persons 0 to 3 are not joined to the camp people's names (who they
+  are was not read); level 0 refuses the gift, 1 to 3 add to that person's favor (Read). Stormhold's type 15 (Hollow
+  Crystal) keeps `Power`: given to a person, it is subtracted from a counter of that person, floored at 0 (Read);
+  what the counter means is Open. Every other type keeps `Power`, and no code reads it (Read). Corrected: the app's
+  earlier "the signed reading is wrong", the crystal effect id, the lock-pick strength and the hollow crystal's
+  capacity (none of the last three has a reader).
+- itemsin.dat columns D and E: in Dawnstar `BuyPrice` (a merchant refuses a sale above the player's gold, else takes
+  that much and lists it beside the name) and `SellPrice` (the gold paid for an item sold, shown in the sell list and
+  its confirmation) (Read); in Stormhold they keep `Value` and `Value35`, and no code reads them (Read: a census).
+  Corrected: the app said only a debug listing reads them. E is floor(D x 7 / 20) on all 109 Stormhold rows and 100
+  of Dawnstar's 101 (Measured; Troll War Axe 2209 gives 683). A name proved in one game is not carried to the other.
+- charin.dat class-row columns 11 and 12 keep `Field11` and `Field12`: applying a class copies them into the
+  character and the save stores them; nothing else reads them (Read, a census in both games). What they were meant
+  for is Open (Measured: 0, 4, 2, 12, 8, 4, 8 and 7, 10, 5, 6, 5, 3, 1 for classes 0 to 6, the same in both games).
+- What a user sees: `show <JAR> MONSTER_<name>` prints the 17 fields (and `AfflictionName`) where it printed a packed
+  `Stats` string, which is gone; `list` and `stats` are unchanged. The Actors tab lists a monster's 17 columns in file
+  order, the four not read marked "(not read by the game)" and the ailment as "4 (Troll Thirst)"; Oblivion mobile's
+  keys 12 and 16 carry the same mark. Nobody has looked at it in the app window.
+- Open: `droppeditemsin.dat` is unchanged: its cells are read unsigned where a specification reads them widened with
+  their sign, and its columns 1 and 2 keep the names `ScrollItem` and `ScrollSpell`, which a specification questions
+  (an item and its amount); what each ailment does after its bit is set, and the two timers ailments 4 and 5 set;
+  Stormhold's per-person counter; where the per-instance bonus byte the item description adds to a weapon or armor
+  value is set;
+  Stormhold's armor- and weapon-skill rank methods beyond their item-type reads (Inferred the same as Dawnstar's).
+- Tests: TravelsColumnNamesTests, TravelsRecordSourceTests and TravelsActorListBuilderTests (default suite); the
+  census and the kept keys stay pinned by TravelsRecordSourceRetailTests (opt-in). They pass in the Mobile session's
+  own build copy at the tree's head (both targets, Development analyzer profile, 0 errors and no analyzer diagnostic
+  on the package's files; the focused classes without game files: 2,442 run, 1,993 passed, 448 opt-in
+  skipped, 1 failed (the one failure is
+  NativeOffscreenCaptureSourceContractTests.ClassicCapture_ReceiptAndPaneDrawPaletteLightsThroughOneRegistry, which
+  reads only the source text of the capture's files and pins a literal that the capture receipt's commit replaced; this
+  package touches neither file); with RUN_BUCKET_B=1 on the real builds: 1,775 run, 1,774
+  passed, 1 skipped (an archive fixture of another game), 0 failed); the Full analyzer profile and the
+  whole default suite were not run. Measured there: no retail weapon or armor item stores a power byte above 127
+  (Measured by the opt-in TravelsRecordSourceRetailTests.TheLargestWeaponAndArmorPowerByteIsMeasured on both builds: 51
+  such items each, the largest stored byte 51), so no weapon or armor value shows negative.
+
 ## Oblivion mobile: classic map info and classic map export
 
 - **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the
@@ -662,7 +766,8 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   (the SPAWN instructions of every chunk of every script that name the template, and those whose slot operand is not
   0), `SpawnNames` (resolved as the OMSC records resolve text), `SpawnFacing` 2, `Facing1` to `Facing4` and `Shadow`
   (the first-frame label `sprite render` writes, " (stored mirrored)" when the frame's flag is set, "no sprite N"),
-  and `MirroredFacings` when any facing is stored mirrored. The list shows keys 12 and 16 as unnamed, the six
+  and `MirroredFacings` when any facing is stored mirrored. The list marks keys 12 and 16 "(not read by the game)"
+  (since `c0dcd9ce7`; "(unnamed)" before), the six
   attributes (keys 3, 4, 5, 6, 8, 9) as "30 (90 in the game)" (the game shows them times 3; which six keys, Inferred
   from the row's layout) and a range of 0 as the game's default ("0 (300 in the game)", "0 (200 in the game)").
   Records: 636, 636, 678 (20, 20, 23 OMAC).
