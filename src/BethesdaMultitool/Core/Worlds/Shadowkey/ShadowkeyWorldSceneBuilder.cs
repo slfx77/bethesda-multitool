@@ -149,6 +149,19 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         they are the start.
 ///     </para>
 ///     <para>
+///         <b>Effects</b> (docs/formats/reference/shadowkey.md, BILLBOARDS). After the placements, one instance per
+///         effect the zone's level script's Init creates and <c>6r51.app</c> draws
+///         (<see cref="ShadowkeyWorldZoneState.Billboards" />), in call order: its id the effect's 2D marker's
+///         (<see cref="ShadowkeyWorldLegend.Element" /> of <see cref="ShadowkeyWorldLegend.EffectFamily" />); its key
+///         <see cref="ShadowkeyWorldIds.Billboard" />, the one-node billboard document of its creation slot, which is the
+///         call's first frame, sized by the game's rule; its transform the translation to the call's (x, y, z), the
+///         picture's bottom center, with no 64-unit drop (that is the mesh drawer's); its local bounds
+///         <see cref="ShadowkeyBillboardDocuments.LocalBounds" />. What the view does not reproduce (the first frame only,
+///         the creation slot taken as the first frame, the mix in linear light, no depth write, the blend order, the mix
+///         with the fogged picture behind, no cell list, no screen limits, sampling at pixel centers) is the stated
+///         approximations A1 to A9, <see cref="ShadowkeyBillboardDocuments.EffectApproximations" />.
+///     </para>
+///     <para>
 ///         <b>Start</b> (owner call O1). With no arrival pending, InitLevel's id-1 branch (0x10025C68) creates no entity and
 ///         writes the row into the camera: feet (rec+0, rec+4, rec+8), yaw rec+0x14, pitch rec+0x10, roll rec+0x0C, eye =
 ///         feet + world+0x1A (650) (0x10025D90..0x10025E84; emulated: azra row 216 gives eye -3190); the loop continues, so
@@ -171,8 +184,9 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         scale. The former eye was Shared's 1.6 m default, about 819 mesh units.
 ///     </para>
 ///     <para>
-///         <b>Bounds.</b> The grid, every open cell's floor and ceiling corners and every placement position, widened on
-///         every side by <see cref="PlacedReach" />: approximate, for framing and the far plane only.
+///         <b>Bounds.</b> The grid, every open cell's floor and ceiling corners, every placement position and every drawn
+///         effect's bottom center and top, widened on every side by <see cref="PlacedReach" />: approximate, for framing
+///         and the far plane only.
 ///     </para>
 ///     <para>
 ///         Not placed in the document: the <c>.zon</c> triggers and <c>.pth</c> paths (map markers; the cut-2 marker contract
@@ -229,7 +243,7 @@ internal static class ShadowkeyWorldSceneBuilder
 
         var coordinates = ShadowkeyWorldFrame.Coordinates(zone.Key);
         var up = ShadowkeyWorldFrame.WorldUp;
-        var bounds = Bounds(zone, map, prototypes);
+        var bounds = Bounds(zone, map, prototypes, state.Billboards);
         var motion = ShadowkeyWalkMotion.Options(new WorldSceneDocument(coordinates, up, ShadowkeyModelUnits.Units,
             bounds));
         var instances = new List<WorldSceneInstance>(state.Placements.Count + 1)
@@ -250,6 +264,22 @@ internal static class ShadowkeyWorldSceneBuilder
                 ShadowkeyModelUnits.PlacementMatrix(zone.Placements[index], placement.MatrixScale),
                 index < state.LocalBounds.Count ? state.LocalBounds[index] : null,
                 flags: placement.Hidden ? WorldElementStates.Disabled : WorldElementStates.None));
+        }
+
+        foreach (var billboard in state.Billboards)
+        {
+            if (!billboard.IsDrawn)
+            {
+                continue;
+            }
+
+            var call = billboard.Call;
+            instances.Add(new WorldSceneInstance(
+                ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.EffectFamily, call.Ordinal),
+                ShadowkeyWorldIds.Billboard(billboard.CreationSlot, billboard.HalfWidth, billboard.HalfHeight,
+                    billboard.Blend),
+                Matrix4x4.CreateTranslation(call.X, call.Y, call.Z),
+                ShadowkeyBillboardDocuments.LocalBounds(billboard.HalfWidth, billboard.HalfHeight)));
         }
 
         var document = new WorldSceneDocument(coordinates, up, ShadowkeyModelUnits.Units, bounds)
@@ -369,16 +399,29 @@ internal static class ShadowkeyWorldSceneBuilder
         return new CameraPose(position, start.Forward, ShadowkeyWorldFrame.WorldUp);
     }
 
-    /// <summary>The scene's bounds (see the type remarks), in document units.</summary>
+    /// <summary>The scene's bounds without effects (see the type remarks), in document units.</summary>
     /// <param name="zone">The zone.</param>
     /// <param name="map">The zone's grid.</param>
     /// <param name="prototypes">The grid's prototypes.</param>
     /// <returns>The bounds.</returns>
     public static Bounds3 Bounds(ShadowkeyWorldZone zone, ShadowkeyZoneMap map, ShadowkeyCellPrototypes prototypes)
     {
+        return Bounds(zone, map, prototypes, []);
+    }
+
+    /// <summary>The scene's bounds with its drawn effects (see the type remarks), in document units.</summary>
+    /// <param name="zone">The zone.</param>
+    /// <param name="map">The zone's grid.</param>
+    /// <param name="prototypes">The grid's prototypes.</param>
+    /// <param name="billboards">The zone's effects; each drawn one adds its bottom center and its top.</param>
+    /// <returns>The bounds.</returns>
+    public static Bounds3 Bounds(ShadowkeyWorldZone zone, ShadowkeyZoneMap map, ShadowkeyCellPrototypes prototypes,
+        IReadOnlyList<ShadowkeyBillboardPlacement> billboards)
+    {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(prototypes);
+        ArgumentNullException.ThrowIfNull(billboards);
         float low = float.PositiveInfinity, high = float.NegativeInfinity;
         foreach (var cell in map.Cells)
         {
@@ -406,6 +449,19 @@ internal static class ShadowkeyWorldSceneBuilder
             var position = new Vector3(row.RawX, row.RawY, row.RawZ);
             minimum = Vector3.Min(minimum, position);
             maximum = Vector3.Max(maximum, position);
+        }
+
+        foreach (var billboard in billboards)
+        {
+            if (!billboard.IsDrawn)
+            {
+                continue;
+            }
+
+            var anchor = new Vector3(billboard.Call.X, billboard.Call.Y, billboard.Call.Z);
+            var top = anchor + new Vector3(0, 0, billboard.Height);
+            minimum = Vector3.Min(minimum, Vector3.Min(anchor, top));
+            maximum = Vector3.Max(maximum, Vector3.Max(anchor, top));
         }
 
         var margin = new Vector3(PlacedReach);

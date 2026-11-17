@@ -39,7 +39,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         (<see cref="ShadowkeyWorldScripts" />), its pack and <c>stringtable.eng</c>, and kept for the source's
 ///         generation: a reloaded install is a new source, so a new state (review D-3). The state also holds the effects
 ///         the zone's level script's Init creates; the install's <c>global.spr</c> is read for them once, and only when a
-///         zone's Init holds a call that runs (<see cref="SpritePackRead" />).
+///         zone's Init holds a call that runs (<see cref="SpritePackRead" />). An effect's model key
+///         (<see cref="ShadowkeyWorldIds.Billboard" />) resolves to the one-node billboard document of its creation slot
+///         (<see cref="ShadowkeyBillboardDocuments.Build" />), cached up to <see cref="BillboardDocumentCacheCapacity" />
+///         documents.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -70,6 +73,8 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     private readonly Dictionary<string, ShadowkeyWorldZoneState> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ModelDocument> _slotDocuments = new(StringComparer.Ordinal);
     private readonly Queue<string> _slotOrder = new();
+    private readonly Dictionary<string, ModelDocument> _billboardDocuments = new(StringComparer.Ordinal);
+    private readonly Queue<string> _billboardOrder = new();
     private readonly List<string> _installNotes = [];
     private bool _disposed;
     private ShadowkeyWorldInstall? _install;
@@ -83,6 +88,7 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     private ShadowkeySpritePack? _sprites;
     private bool _spritesRead;
     private string? _spritesUnavailable;
+    private AssetReference? _spritesReference;
 
     private ShadowkeyWorldSource(string root, long generation)
     {
@@ -99,6 +105,18 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     ///     pairs plus 2 frame variants over all 21 zones.
     /// </summary>
     public const int SlotDocumentCacheCapacity = 512;
+
+    /// <summary>
+    ///     The most billboard documents the source keeps (the oldest is dropped first). Retail needs 9: five distinct sizes
+    ///     in crypt1 and four in twilite.
+    /// </summary>
+    public const int BillboardDocumentCacheCapacity = 64;
+
+    /// <summary>
+    ///     The most pixels (width x height) of a sprite a billboard document is built from: 1,048,576. Retail's largest
+    ///     sprite is 176 x 208 (36,608). A larger slot loads no document.
+    /// </summary>
+    public const int MaximumBillboardSpritePixels = 1024 * 1024;
 
     /// <inheritdoc />
     public long CurrentGeneration { get; }
@@ -239,13 +257,15 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     ///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />,
     ///     with decoded textures, <see cref="ModelReadPurpose.Preview" />),
     ///     for a slot key (<see cref="ShadowkeyWorldIds.TryParseSlot" />) the Placement-shape document of that slot, skin and
-    ///     frame from the install's pack.
+    ///     frame from the install's pack, for a billboard key (<see cref="ShadowkeyWorldIds.TryParseBillboard" />) the
+    ///     one-node billboard document of that <c>global.spr</c> slot, size and blend.
     /// </summary>
-    /// <param name="modelKey">A zone identity or a slot key.</param>
+    /// <param name="modelKey">A zone identity, a slot key or a billboard key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>
     ///     The model, or null for a key the loaded catalog does not hold as a zone with a 3D view, or a slot the pack does not
-    ///     hold, or a skin or frame past its record.
+    ///     hold, or a skin or frame past its record, or a sprite slot <c>global.spr</c> does not hold, that is empty or that
+    ///     is past the pixel bound.
     /// </returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
@@ -259,6 +279,13 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         {
             return await RunAsync(token => SlotModel(modelKey, slot, skin, frame, token), cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        if (ShadowkeyWorldIds.TryParseBillboard(modelKey, out var spriteSlot, out var halfWidth, out var halfHeight,
+                out var blend))
+        {
+            return await RunAsync(token => BillboardModel(modelKey, spriteSlot, halfWidth, halfHeight, blend, token),
+                cancellationToken).ConfigureAwait(false);
         }
 
         if (!ShadowkeyWorldIds.TryParseZone(modelKey, out var key) || !catalog.Zones.TryGetValue(key, out var zone) ||
@@ -384,6 +411,17 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
             if (install.Read(ShadowkeyWorldInstall.SpritePackFileName) is { } bytes)
             {
                 _sprites = ShadowkeySpritePack.Parse(bytes, ShadowkeyWorldInstall.SpritePackFileName);
+                var folder = new FolderAssetSource(Root);
+                try
+                {
+                    _spritesReference = new AssetReference(folder.Id,
+                        Path.GetFileName(install.Find(ShadowkeyWorldInstall.SpritePackFileName)) ??
+                        ShadowkeyWorldInstall.SpritePackFileName);
+                }
+                finally
+                {
+                    folder.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                }
             }
             else
             {
@@ -397,6 +435,53 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         }
 
         return (_sprites, _spritesUnavailable);
+    }
+
+    /// <summary>
+    ///     The cached billboard document of a billboard key, or null when the install holds no readable <c>global.spr</c>
+    ///     or the slot is outside it, empty, unreadable, of no size or of more than
+    ///     <see cref="MaximumBillboardSpritePixels" /> pixels (see <see cref="LoadModelAsync" />).
+    /// </summary>
+    private ModelDocument? BillboardModel(string key, int slot, int halfWidth, int halfHeight,
+        ShadowkeyBillboardBlend blend, CancellationToken cancellationToken)
+    {
+        if (_billboardDocuments.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
+        if (Sprites(install).Pack is not { } pack || slot >= pack.Count)
+        {
+            return null;
+        }
+
+        ShadowkeySprite? sprite;
+        try
+        {
+            sprite = pack.GetSprite(slot);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        if (sprite is null || sprite.Width == 0 || sprite.Height == 0 ||
+            (long)sprite.Width * sprite.Height > MaximumBillboardSpritePixels)
+        {
+            return null;
+        }
+
+        var document = ShadowkeyBillboardDocuments.Build(sprite, _spritesReference, pack.GetEntryOffset(slot),
+            pack.GetEntryBytes(slot).Span, halfWidth, halfHeight, blend, declareLayerSet: true, cancellationToken);
+        if (_billboardDocuments.Count >= BillboardDocumentCacheCapacity && _billboardOrder.TryDequeue(out var oldest))
+        {
+            _billboardDocuments.Remove(oldest);
+        }
+
+        _billboardDocuments[key] = document;
+        _billboardOrder.Enqueue(key);
+        return document;
     }
 
     /// <summary>The cached Placement-shape document of a slot key, or null (see <see cref="LoadModelAsync" />).</summary>
