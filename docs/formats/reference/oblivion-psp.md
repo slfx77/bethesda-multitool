@@ -207,6 +207,19 @@ another reference file (the table in CLAUDE.md lists them).
 #     3,896, 2007-4-27) and 4 MiB of decoding admission (M8 maximum 688,448). Each approximation is an information row
 #     (bmt.oblivionpsp.member.texture-context, .unlit, .clone-order, .no-mesh), the document's first rows (Shared's
 #     export keeps 16); a member miss text is cut to 2,048 characters.
+#   Oblivion PSP loose NAME.txd members in Explore > Assets (`8c22de54e`, OblivionPspDictionaryImages): a member of a
+#     GR.ARC layer at the tree root whose name ends .txd (2006-6-9's five, census M10 ext|txd; no other build has one)
+#     lists as a Texture by its name and its layer, with no read; its tile is its first raster and its preview steps
+#     through its rasters, one frame per raster in stored order, each the base level as RwPspTexture decodes it. The
+#     member is read under the zone path's 64 MiB dictionary bound BEFORE any whole read (one listed larger is not read
+#     and is declined with the bound), and a copy read from another layer is refused; the rasters of one member decode
+#     together
+#     under 256 MiB of the decoder's conservative admission. The preview shows each raster as a frame WITHOUT its name
+#     (the status line gives the size and the frame index; each frame carries the raster's exact name, else "raster N",
+#     as its label, unread there), and a raster that does not decode is not reported to the user while another raster
+#     of the member decodes (it is named only when none does); both are open (the backlog's UMD image and Assets
+#     item). The image route stands before the map card, so such a member shows its rasters, not its zone's card; the
+#     zone member itself keeps the card.
 ```
 
 ## Notes that followed `classic map` in the command list
