@@ -260,6 +260,83 @@ these games overwrites).
   words: "56814 changed pixels only within the figure's bounds. Both were viewed; the card faces the camera with
   transparent edges and disappears when scene.markers is hidden" and "derived scale/placement remain approximate".
 
+## Stormhold and Dawnstar: the actors' pictures
+
+- **The Actors tab lists each game's monsters and people with the game's own pictures, and `classic actors export`
+  writes them** (`7235dbce5`; the drawing tables of both games' view code as the specification gives them, through
+  `TravelsObjectArt`, which the screen and the 3D view's objects already use). Explore a JAR or its unpacked folder,
+  Actors tab: Stormhold's 41 monsters (the 41 rows of its monstersin.dat) then its 6 camp people, 47 rows; Dawnstar's
+  42 monsters (42 rows), its 5 town people and its 4 champions, 51 rows. A monster row keeps its record's stats
+  (section "Stormhold and Dawnstar: table columns"). A person row reads "Eustacia (person)" and has no record: no data
+  file holds the people, so it has FormID 0, the EditorID `PERSON_<row>` and no census changes (440 and 482); its stats
+  are its row, its map, its cell (a champion's is its map's special cell), in Dawnstar the string the game offers to
+  its view slots, how the game composes it straight ahead, and "from the game's code".
+- What "the monster's picture" is: the NEAR figure, the one the game composes when the monster stands in the cell
+  straight ahead (slot 1): a body frame, a head frame (Dawnstar's bandit rows; Stormhold's families 0 and 1), then the
+  parts the type's flags select, each at its own point of the 176 x 156 view area (Read); Stormhold's type 41, the
+  Warden, is his half body, the same half mirrored beside it and head frame 2 of 3 (Read). ⚠ His head sheet,
+  wardenheads4bit.cus, is 137 columns wide (Measured), so a frame is 137 / 3 = 45 columns and frame 2 is columns 90 to
+  134 (Read); like every part it is copied with only the pixels of its key-color slot left out (Read). Looked at, the
+  head is a hard-edged rectangle over the collar: frame 2 holds 2,092 opaque and 653 transparent pixels, and its opaque
+  pixels reach both sides of the 45-column window in rows 12 to 59 (Measured on the build's file), so the straight
+  sides are the window's cut through opaque art; whether the game shows the head so needs a capture of the Warden
+  straight ahead (Open). His half body's last row lands one row below the view area and is cut there (Measured). It is
+  the largest and most detailed picture the game draws of a type (Inferred).
+  Beside it the MIDDLE and FAR pictures, whole, as the middle and far slots draw them (Read). A person is composed
+  straight ahead as a monster type with its own head frame
+  (Dawnstar rows 0 to 4, Stormhold rows 0 to 5, Read); Dawnstar's people also have the bandit middle and far pictures
+  by the name the game offers; Stormhold draws its people only straight ahead (Read), so they have the near figure
+  only. The record's `Id` keys the picture: it equals the game's type, the row index plus 1, on every retail row
+  (Measured).
+- How a figure is drawn alone: its parts go through the view pass's own part loop (`TravelsFigures.DrawParts`; since
+  `7235dbce5` `classic screen export` and the game screen panel call the same lines, with the same output) onto a
+  TRANSPARENT canvas the size of the view area, which is then cropped to the pixels whose alpha is above 0. The
+  background is left transparent: in the game the figure stands over the walls of its cell, which belong to the cell,
+  not to the monster. ⚠ The view area cuts a figure as the game's screen does: Stormhold's type 39 draws its right arm
+  at x -5, so only that picture's last column lands (Read); Dawnstar's female bandit row (types 6 to 10, and the town
+  people drawn from it) reaches row 156, one row past the view area (picture sizes Measured, points Read; in the game
+  that row lies under its panel, Inferred). The test is on the parts' rectangles, not their pixels, and the caption
+  then says "A part's picture reaches past the game's 176 x 156 view area; whatever of it lies outside is cut there, as
+  on the game's screen." The panel bottom-aligns the frames (a presentation choice, not the game's).
+- Compared with the running games: one Dawnstar monster in map 2 (section "Stormhold and Dawnstar: objects"): its
+  middle picture's place and size and a near figure's top-left (43, 48) and last row 155 (Measured); the opt-in
+  `TravelsActorPicturesRetailTests` checks that the bandit row's near figures (types 1 to 5) start at (43, 48) and end
+  at row 155. NOT compared: the pixels inside both rectangles, which monster it was, its head frame, any other type,
+  any person; no Stormhold figure at all (no monster stood in a compared view); the widening of a `.cus` 4-bit
+  channel by 17 is this port's choice. Every caption with a picture says: "Drawn by the games' written rules from the
+  install's own pictures, alone on a transparent background (the game draws it over the walls of its cell); not
+  compared with the running game's pixels." Looked at, not compared: the Mobile session looked at the exported
+  pictures of seven actors, enlarged: Dawnstar's type 5 (near 73 x 108, the size the rules give), Stormhold's Warden
+  (type 41; the mirrored halves meet without a gap or a doubled column), Tunnel Haunt (type 36, body only), Arantamo
+  (`PERSON_0`), Eustacia (`PERSON_4`), Trollkin (Dawnstar type 12) and Oblivion mobile's template 10 in its four
+  facings;
+  nothing else was looked at.
+- Rows without a picture or with part of one, each with its reason in the caption and in the export's index:
+  Dawnstar's types 11 to 40 are drawn as the drawing code names them, with the loader caveat (`CrosswiseBandsReason`;
+  status "drawn; ..."), as the 3D view's cards are (the owner kept that behavior on November 16); Stormhold's types 36,
+  37 and 40 show their body only, because the game's table holds no picture for their next part and the game ends its
+  monster layer there (Inferred in the specification, not compared with a capture; status "partly drawn: ...");
+  Dawnstar's champions (rows 5 to 8) are listed without a picture (`ChampionReason`; "not drawn: ..."); a picture the
+  install lacks or that does not read costs only its own frame (a near figure needs every part). Stormhold's type 41
+  says "The game gives map 37's last room this type (its boss)." (Read); when Dawnstar's types 41 and 42 appear is
+  Open, and their rows say nothing of it. The Warden as a person is not listed: his head depends on his visits.
+- `classic actors export <JAR|its folder> -o <dir> [-e <EditorID>]` writes, per actor, `<EditorID>_near.png`,
+  `_mid.png` and `_far.png` (Oblivion mobile `_facing1.png` to `_facing4.png`, the four standing facings of section
+  "Oblivion mobile: actor templates"), `<EditorID>.txt` (the name, the caption, one stat a line, a column no code reads
+  marked "(not read by the game)") and `actors.txt`, one line per actor with its status: "drawn", "drawn; " and a
+  caveat, "partly drawn: " and the reasons, or "not drawn: " and the reasons. New files only: every output path is
+  checked before any file is written, and a file that already exists at one of them refuses the export (the folder
+  itself may exist). Without the app's window it is the only way to look at these pictures.
+- Limits: nobody has looked at the panel in the app window; no figure's pixels are compared with a capture. The tests
+  passed in the Mobile session's own build copy (both targets, Development analyzer profile; the Full profile and the
+  whole default suite not run): without game files 2,488 tests of the
+  Travels, Stormhold, Dawnstar, OblivionMobile, ClassicActor, ClassicCommand, accessibility, localization,
+  source-contract and SingleFile classes ran, 2,019 passed, 468 opt-in skipped, 1 failed (a source pin of the capture's
+  files, which this package does not touch); with RUN_BUCKET_B=1, 1,821 of
+  the Travels, Stormhold, Dawnstar, OblivionMobile and ClassicActor classes ran, 1,820 passed, 0 failed, 1 skipped
+  (another game's archive fixture). Default suite: TravelsFiguresTests, TravelsActorPicturesTests,
+  ClassicActorsCommandTests. Bucket B: TravelsActorPicturesRetailTests.
+
 ## Stormhold and Dawnstar: the 3D view
 
 Explore > Maps and `render classic-world <JAR|its folder> -e travels/dungeon/<n> -o <new.png>` show every map, the
@@ -744,7 +821,11 @@ workflow. No file holds a map: the entry's bytes are its generated cells (`bmt.t
   23 in 2007-9-10, which inserts row 5 (`/oh_npc.cml`, only key 13) and shifts the rows after it, so a row number does
   not name the same actor across builds. The template has no name of its own: the name over an actor comes from each
   SPAWN, so the names are a stat. `stats` counts the family OMAC; `list <JAR> -t OMAC` and `show <JAR> Template10`
-  print the records. No new command (the owner's O2): `sprite render` writes the frames the pictures are made of.
+  print the records. `classic actors export <JAR|its folder> -o <dir>` writes each template's four standing facings
+  as PNG files (since `7235dbce5`; section "Stormhold and Dawnstar: the actors' pictures"); `sprite render` writes the
+  frames the pictures are made of. Through it the facings were looked at for one template, the English JAR's
+  oh_dremora (template 10), enlarged: 33 x 44, 33 x 51, 33 x 44 and 33 x 51, the sizes of the worked example below; no
+  other template's facings were looked at, and not in the app window.
 - Rows (Read): only kind-0 blocks are templates, and only startup.scr carries them in the three builds (Measured). A
   block replaces its whole row (keys it does not name become 0) and the LAST key 0 of a block selects the row; BMT's
   `OblivionMobileScriptBlock.Slot` is the FIRST field's, so the template reader takes the last key 0 itself and
