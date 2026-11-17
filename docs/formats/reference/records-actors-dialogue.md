@@ -333,28 +333,33 @@ name is a tooltip only while the name is trimmed. A record's detail is its ident
 the row shows one), then "Placed n" (the placed references the loaded file holds) and "Used n" (the records that name
 it), joined by " · ". A row's accessible name is its name, detail and count in words joined as columns
 ("Quests & Dialogue, 2,358 records"); the count column itself is Raw to UI Automation, so the count is said once. Under
-a speaker's kind row the Dialogue tree's topic rows no longer repeat the kind. Morrowind: the commit's table
-(Tes3RecordCategories, our grouping, through ClassicRecordCategories) gives a plugin's topics, responses, start scripts
-and path grids type rows of their own (Quests & Dialogue > Topics, Responses, Start Scripts; World Objects > Path Grids)
-and a response row's detail its topic's name; ClassicRecordCategoriesTests pins the table on its own records. On the
-real Morrowind.esm (Steam, Data Files), opened in the window with build 28's program on November 17, it does not take
-effect: "Quests & Dialogue, 1,206 records" holds Books 574 and Scripts 632 only, World Objects has no Path Grids row,
-and "Other Records, 27,246 records" stays (TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-t3). A
-correction is staged. `stats`: commands-general.md. The Records search reads a row's name, editor ID, form ID and
-identity, never the "Placed" and "Used" words and never a Morrowind response's topic name (so a topic's name finds the
-topic row; BrowserSearchMatch); it says what it found under its box (for example: 2 records match "latest rumors") or,
-when nothing matches, in the tree's place, and no longer on the window's status line; it shows at most 200 matches and
-then says that the first 200 are shown; a search cleared while its index is still built is dropped. Both trees: a row
-menu (right-click, Shift+F10 or the context key on the focused row) with Copy name, Copy editor ID and Copy form ID
-where the row has one (no form ID for Morrowind), Ctrl+C for the selected row's name, and type-ahead (case ignored, the
-typed prefix reset after 1 s without a key, a repeated letter cycling, the loading row skipped, the records of an open
-group that are not loaded reached). Tested by TreeTypeAheadTests, RecordUseWordsTests, BrowserSearchStatusTests,
-RecordKindNamesTests, ClassicRecordCategoriesTests, StatsCommandMorrowindTests, AppRowAccessibleNameTests and
-BrowserTreeItemStyleSourceContractTests (default suite). Built and tested in the Bethesda session's commit build 28 with
-the package, together with FO76-BATCH-REBUILD and three test files of the Foundation session (neither committed from
-that build): 0 errors and no diagnostic on a touched line; the default suite 44,441 tests, 34,443 passed, 0 failed,
-9,998 skipped, and the fifteen opt-in groups 0 failed (build-28.log, touched-28.txt, tests-28-summary.txt). Looked at in
-the window on November 17 with build 28's program, one UI Automation look each
+a speaker's kind row the Dialogue tree's topic rows no longer repeat the kind. Morrowind: Tes3RecordCategories (our
+grouping, through ClassicRecordCategories, chosen from the loaded collection since `7f30537b1`: a TES3
+load takes it whatever its game says, and a real plugin loads with its game Unknown) gives a plugin's topics, responses,
+start scripts and path grids type rows of their own (Quests & Dialogue > Topics, Responses, Start Scripts; World Objects
+> Path Grids) and a response row's detail its topic's name. `b2ae0291c` chose the table by game, so on the real
+Morrowind.esm, opened with build 28's program on November 17, it did not take effect ("Quests & Dialogue, 1,206 records"
+held Books 574 and Scripts 632 only, World Objects had no Path Grids row, and "Other Records, 27,246 records" stayed;
+TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-t3). Read in the window on trial build 30t's program
+with the correction (TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-v1):
+"Quests & Dialogue, 27,257 records" with Books 574, Scripts 632, Topics 2,358 and Responses 23,693;
+"World Objects, 5,853 records" with Path Grids 1,194; "Other Records, 1 record". Tes3RecordCategoriesLoadTests loads a
+TES3 plugin the test writes through the Records tab's calls and Tes3RecordCategoriesRetailTests reads Morrowind.esm
+(RUN_BUCKET_B). `stats`: commands-general.md. The Records search reads a row's name, editor ID, form ID and identity,
+never the "Placed" and "Used" words and never a Morrowind response's topic name (so a topic's name finds the topic row;
+BrowserSearchMatch); it says what it found under its box (for example: 2 records match "latest rumors") or, when nothing
+matches, in the tree's place, and no longer on the window's status line; it shows at most 200 matches and then says that
+the first 200 are shown; a search cleared while its index is still built is dropped. Both trees: a row menu
+(right-click, Shift+F10 or the context key on the focused row) with Copy name, Copy editor ID and Copy form ID where the
+row has one (no form ID for Morrowind), Ctrl+C for the selected row's name, and type-ahead (case ignored, the typed
+prefix reset after 1 s without a key, a repeated letter cycling, the loading row skipped, the records of an open group
+that are not loaded reached). Tested by TreeTypeAheadTests, RecordUseWordsTests, BrowserSearchStatusTests,
+RecordKindNamesTests, ClassicRecordCategoriesTests, Tes3RecordCategoriesLoadTests, StatsCommandMorrowindTests,
+AppRowAccessibleNameTests and BrowserTreeItemStyleSourceContractTests (default suite). Built and tested in the Bethesda
+session's commit build 28 with the package, together with FO76-BATCH-REBUILD and three test files of the Foundation
+session (neither committed from that build): 0 errors and no diagnostic on a touched line; the default suite 44,441
+tests, 34,443 passed, 0 failed, 9,998 skipped, and the fifteen opt-in groups 0 failed (build-28.log, touched-28.txt,
+tests-28-summary.txt). Looked at in the window on November 17 with build 28's program, one UI Automation look each
 (TestOutput/evidence-20261116/looks/out/25-browser-trees-<game>-t3): the Records tree's rows in columns with their
 counts on Daggerfall ("Quests & Dialogue, 1,733 records", its three type counts summing to it), New Vegas and Morrowind,
 the Dialogue tab's picker rows on Oblivion ("A Better Mousetrap, 8 topics"), and on New Vegas the Records search's

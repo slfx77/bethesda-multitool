@@ -206,19 +206,25 @@ trial build's suite had none (build-23.log, touched-23.txt,
 tests-23-summary.txt). Nobody has looked at it in the app window; a person has done neither a double-click
 on a container nor a drop (UI Automation cannot do either).
 
-`stats` on a Morrowind plugin (`b2ae0291c`): the commit's table (Tes3RecordCategories, read through
-ClassicRecordCategories.RowsFor, chosen by game) places the generic SSCR records under "Quests & Dialogue" and PGRD
+`stats` on a Morrowind plugin (`b2ae0291c`, corrected by `7f30537b1`): Tes3RecordCategories (our
+grouping; Morrowind.exe has no record categories) places the generic SSCR records under "Quests & Dialogue" and PGRD
 under "World", each right after the last line of its heading, and skips a table type that a typed line already printed
-(DIAL, INFO); CELL and LAND never reach the generic records of a TES3 load. The grouping is ours; Morrowind.exe has no
-record categories. StatsCommandMorrowindTests (default suite) pins this on the test's own records; Daggerfall's output
-is pinned unchanged by StatsCommandClassicCategoryTests. On the real Morrowind.esm it does not take effect: `stats` run
-with build 28's program printed DIAL 2,358 and INFO 23,693 under "Quests & Dialogue" and again under "Other", PGRD 1,194
-under "Other" and no SSCR line (TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b28.txt). A
-correction is staged. Built and tested in the Bethesda session's commit build 28 with the package, together with
-FO76-BATCH-REBUILD and three test files of the Foundation session (neither committed from that build): 0 errors and no
-diagnostic on a touched line; the default suite 44,441 tests, 34,443 passed, 0 failed, 9,998 skipped, and the fifteen
-opt-in groups 0 failed (build-28.log, touched-28.txt, tests-28-summary.txt). The record tree's side:
-records-actors-dialogue.md.
+(DIAL, INFO); CELL and LAND never reach the generic records of a TES3 load. The table is chosen from the loaded
+collection (ClassicRecordCategories.RowsFor(RecordCollection), the one place the record tree reads too): a TES3-framed
+load (IsTes3) takes it whatever its game says. `b2ae0291c` chose it by game, and a real Morrowind plugin loads with an
+Unknown game (the file analyzer sets the game from a TES4 header only), so on Morrowind.esm build 28's program printed
+DIAL 2,358 and INFO 23,693 under "Quests & Dialogue" and again under "Other", PGRD 1,194 under "Other" and no SSCR line
+(TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b28.txt). Since `7f30537b1`,
+measured on the committed build:
+`stats` on Morrowind.esm with that build's program prints DIAL 2,358 and INFO 23,693 once each, under
+"Quests & Dialogue", and PGRD 1,194 under "World"
+(TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b32.txt).
+Morrowind.esm holds no SSCR; Tribunal.esm holds 3 (TribunalMain, MarkTRStartScript, TribFabAttackCheck;
+TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/list-sscr-Tribunal.txt). "World" still opens twice on a load
+with map markers (the Markers line prints after "Graphics & Audio", for every game). Tested through the real loader:
+StatsCommandMorrowindTests (a TES3 plugin the test writes, default suite) and Tes3RecordCategoriesRetailTests
+(Morrowind.esm, RUN_BUCKET_B: DIAL 2,358, INFO 23,693, PGRD 1,194); Daggerfall's output is pinned unchanged by
+StatsCommandClassicCategoryTests. The record tree's side: records-actors-dialogue.md.
 
 ## Notes that followed `dmp to-esm` in the command list
 
