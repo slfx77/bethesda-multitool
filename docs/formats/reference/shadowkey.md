@@ -189,9 +189,11 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   the read rule gives crypt1's columns 4 to 8 tiles tall (two reach 256 through their ceilings, as the game draws
   them). No device capture confirms it.
 - Facing: a rectangle in the camera's plane at the origin's depth, upright on the screen under pitch, never mirrored.
+  BMT declares it unlocked with the camera's roll (front -Y, up +Z), not locked about up as the other games' cards.
 - Texels: the 3D path leaves out the SOURCE texel at each row span's first column, at any scale; the 2D blit draws
   it (19,436 pixels over the 253 sprites: no row's first pixel is a keyed entry). ShadowkeySprite.ToImage stays the
-  2D form.
+  2D form; ToBillboardRgba and ToBillboardImage are the 3D form (ToBlitRgba the 2D form exact for every sprite). The
+  mesh skin's one-word shift does not apply.
 - Color: the sprite's own palette entry, 0x0F0F keyed, unlit and unfogged. Blend: mode 0 opaque; mode 1 by
   (level + 31) >> 6: 0 nothing, 1 25%, 2 50%, 3 75%, else opaque; any other mode draws nothing. The mixes are sums
   of the shifted 4-bit color codes, each channel floored. Retail: 50% (Level.CreateEffect keeps level 0x80).
@@ -210,10 +212,30 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   (sprites F to L)", with Inspection rows (the call and its line, the place, the cell, the height above the floor
   through ShadowkeyFloorQuery, the sprite, the size by the rule, the facing, the blend, the light, the frames, the
   lifetime, whether it is drawn). The zone geometry's Inspection has an "Effects" row in every zone. The legend
-  category "Effects at load" is in every zone's legend. The 3D view does not draw the effects yet.
+  category "Effects at load" is in every zone's legend. Since `37934ac9d` the 3D view (Explore > Maps and
+  render classic-world) places one instance per drawn effect after the placements (id family 5, key
+  shadowkey/billboard/<slot>/hw/<hw>/hh/<hh>/blend/<t>, the translation to the call's (x, y, z) with no 64-unit
+  drop): a one-node document of the creation slot at the call's first frame (ShadowkeyBillboardDocuments: image 0 the
+  2D form, image 1 the 3D form derived from it, a nearest clamped sampler), in the layer set shadowkey.zone.effects,
+  labeled "Effects at load" (one switch in the Layers settings, on by default; --hide-layer shadowkey.zone.effects
+  in the capture), selectable with the same identity as its 2D marker. Its blend is a material of its own named
+  shadowkey.effect/global.spr#<slot>/blend/<t> (ShadowkeyBillboardDocuments.Material, the one place;
+  IsEffectMaterial tells it apart), whose ordinary alpha is the game's share.
 - Stated: the creation slot is taken as the call's first frame (which slot the effect holds right after
-  Level.CreateEffect is not read; in retail it decides only which of twelve 16 x 64 pictures stands).
+  Level.CreateEffect is not read; in retail it decides only which of twelve 16 x 64 pictures stands). The 3D view
+  shows the first frame only (one frame lasts 65,536 / (15 x rate) dt units and the unit of dt is NOT READ); the 50%
+  mix is drawn as an alpha blend in linear light, where the game averages the stored 4-bit color codes, so BMT's
+  blended picture is brighter (arithmetic, not measured: a full channel over black about 188 of 255 against
+  7 x 17 = 119); the pinned Shared revision has no blend on display-encoded values; a later package switches
+  ShadowkeyBillboardDocuments.Material over when the pin carries one (the floor of the game's 4-bit halves then stays
+  a stated difference). Blended pixels write no depth and mix with the lit, fogged picture behind (the game writes
+  depth; that it mixes with the ground before its fog is Inferred from the blend path, which reads the destination
+  with its fog nibble cleared); blended pictures are drawn last, far to near (the
+  game draws billboards after the ground in entity order, unsorted); the game's 176 x 208 limits and its cell list are
+  not applied; texels are sampled at pixel centers (the game's step is truncated). Not in the whole-zone document:
+  mesh info, mesh convert and the Assets preview of a zone file hold no billboard.
 - Open: the unit of dt; the slot right after creation (taken as first); the level-script file rule; whether a slot
   loaded earlier stays loaded; what CreateEffect does with fewer than ten arguments or a non-integer one; a device
-  capture of the columns; the entity array's order. Bucket B: ShadowkeyBillboardRetailTests. Not yet checked in the
-  GUI.
+  capture of the columns; the entity array's order. Bucket B: ShadowkeyBillboardRetailTests,
+  ShadowkeyBillboardSceneRetailTests, ShadowkeyScriptStateRetailTests (its crypt1 and twilite instance and key counts
+  include the effects). Not yet checked in the GUI.
