@@ -37,6 +37,8 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
                                   #   ⚠ The generated Skyrim schema reads NPC_ DNAM's two 18-entry skill arrays as Count
                                   #   -1 (to the end): EsmSchemas applies SkyrimNpcSchema (as SkyrimWaterSchema for WATR
                                   #   DNAM), each only while the generated framing matches exactly.
+                                  #   A Morrowind (TES3) plugin (`6ce4d90c2`): the actor's provisional
+                                  #   body-part plan; section "Morrowind records and dialogue".
 ```
 
 ## Notes that followed `export scripts` in the command list
@@ -384,6 +386,21 @@ function code "25" is PC Mysticism and "35" PC Mercantile (Inferred from the tab
 twice) and "29" PC Security (Inferred by elimination); an INFO speaker resolves in NPC\_ then CREA (xEdit names NPC\_
 only).
 
+Script ids (`6ce4d90c2`): a TES3 SCPT has no NAME; its id is the first 32 bytes of its SCHD, read as NAME
+is read (ASCII to the first zero, the end trimmed; a SCHD shorter than 32 bytes gives no id). Measured by the package's
+helper on the installed masters: Morrowind.esm 632 SCPT, none with a NAME, all 632 starting with a 52-byte SCHD, 632
+distinct ids, SpyMasterScript among them; Tribunal 263 and Bloodmoon 336, the same shape. Before
+`6ce4d90c2` every Morrowind script reference read "(not found)". Scripts now carry that id, so a script
+reference links to its SCPT, the record tree names a script by its id and `list -t SCPT` fills the EditorID column. A
+script id never enters the maps keyed by id alone that resolve a placed reference's base, type and model, so cell
+references resolve as before. Ten ids are shared by a script and another record (the same helper): `rollie` and
+`sleepers` DIAL and `sound_boat_creak` SOUN in Morrowind.esm; `matchmakefons`, `matchmakegoval` and `matchmakesunel`
+GLOB and `marktrstartscript`, `tribfabattackcheck` and `tribunalmain` SSCR in Tribunal; `bmstartupscript` SSCR in
+Bloodmoon. `show <plugin> <id>` prints the record it printed before and names the script on a line
+`Also SCPT 0x<FormID> <id>: show it by its FormID.`; the script of a shared id is shown by its FormID (`show` has no
+type option). `export scripts` writes nothing for Morrowind, as before. Tests: Tes3ScriptIdTests and Tes3ScriptShowTests
+(default suite).
+
 Dialogue (the Dialogue tab; `dialogue topic`, `tree` and `npc`): for Morrowind the Dialogue tab reads the whole load
 order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable
 only with an expansion opened as the primary); every other game reads what it read before. Topics merge by name and
@@ -437,12 +454,26 @@ Foryn Gilnith and others); one response offered the choices "Yes, I found 200 se
 "No, he didn't have anything on him.", the first opened its step (the Player prompt and Socucius Ergalla's answer) and
 Back returned to the topic; Forward showed the step's answer without its Player prompt, which the look did not count as
 the step; Greeting 0 ("28 possible responses (showing first 25):") and MV_DeadTaxman's 14 journal texts were listed.
-Seen there, three faults: (1) a script reference shows "Script | SpyMasterScript (not found)" without a link:
-Tes3RecordParser takes a record's id from NAME (read from the code), and a SCPT record's id is in its SCHD header
-(xEdit's TES3 layout), so no script reference resolves (open);
+Seen there, three faults: (1) a script reference showed "Script | SpyMasterScript (not found)" without a link:
+Tes3RecordParser took a record's id from NAME (read from the code), and a SCPT record's id is in its SCHD header
+(xEdit's TES3 layout), so no script reference resolved (corrected by `6ce4d90c2`, the corrected view not
+read back);
 (2) a linked list item showed its label only (PropertyPanelBuilder), so the inventory counts (Common Belt 1, Moon Sugar
 5) and the armor part ids were not on screen (corrected by `f0f2efef0`, the corrected view not read back); (3) a
 response's "Record Details" opened only on a pointer press and its rows were collapsed out of the UI Automation tree
 (DialogueTreeRenderer), so no filter, condition, result script, Choice or Journal row was read (corrected by
 `f0f2efef0`, the corrected view not read back).
 The look found no list of the topics a line names, and the merge with Tribunal and Bloodmoon was not looked at.
+
+Morrowind actor plan (`6ce4d90c2`), PROVISIONAL.
+`esm actor-details <Morrowind plugin> <NAME id | 0x FormID>` prints as JSON what an actor is made of: an NPC's skeleton,
+its BNAM head and KNAM hair, its race's skin BODY parts and the BODY parts its worn ARMO and CLOT name per INDX slot,
+each with the slot and node it goes on; a creature is its one NIF. A "rules" object labels each rule. --level, --seed,
+--engine-profile, --scenario, --load-order and --allow-missing-masters are refused for a Morrowind plugin. The slot,
+node and race skin TABLES are measured from Morrowind.exe's data (MorrowindSlotTable). The RULES that use them (item
+precedence, the female fallbacks, the race skin selection and its tail row, beast footwear, the default skeleton, scale
+not applied, leveled lists, weapons and lights not drawn) are OURS, written before any read of the program: provisional.
+Reads of Morrowind.exe made on November 16 (TestOutput/matrix-plan-20261116/MW-ACTORS-READS/A and B) report that several
+of them differ from the program, and two independent readers confirmed those reports the same evening (A-verify and
+B-verify there). The rules here are still the ones built: nothing the reads report is stated here as the game's
+rule. Nothing is drawn from the plan: no view, tile, render or export uses it.
