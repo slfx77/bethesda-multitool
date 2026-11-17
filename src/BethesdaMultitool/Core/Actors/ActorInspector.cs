@@ -23,6 +23,9 @@ internal sealed partial class ActorInspector
         ["Strength", "Perception", "Endurance", "Charisma", "Intelligence", "Agility", "Luck"];
     private ActorInventoryIndex? _generationIndex;
 
+    /// <summary>The collection this inspector indexed.</summary>
+    internal RecordCollection Records => _records;
+
     /// <summary>Builds actor and leveled-list indexes in linear time, preserving the collection's final override.</summary>
     internal ActorInspector(RecordCollection records, ActorSourceIdentity? sourceIdentity = null)
     {

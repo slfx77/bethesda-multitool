@@ -83,6 +83,18 @@ public sealed partial class SingleFileTab
         return new ActorInspector(records, identity);
     }
 
+    /// <summary>
+    ///     Binds the inspector to records that arrived after the browser was published, then refreshes the selected
+    ///     actor's statistics and inventory.
+    /// </summary>
+    private void BindActorInspectorToParsedRecords()
+    {
+        if (!ActorInspectorBinding.NeedsBinding(_actorInspector, _session.EffectiveRecords)) return;
+        _actorInspector = CreateActorInspector(_session.EffectiveRecords!);
+        UpdateActorDetails();
+        RefreshNpcInteractionState();
+    }
+
     /// <summary>Publishes parsed actor rows when the selected source has no usable mesh archives.</summary>
     private void PopulateActorsWithoutMeshes()
     {
