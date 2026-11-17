@@ -188,12 +188,94 @@ public sealed class Tes3RecordDataReaderTests
         Assert.False(Tes3RecordDataReader.Read("NPC_", [Sub("NAME", Z("x"))]).Deleted);
     }
 
-    /// <summary>A type without a curated view carries the shared empty data, not null.</summary>
+    /// <summary>
+    ///     A type without a curated view carries the shared empty data, not null. (MW-ACTORS-PLAN: CLOT has data of
+    ///     its own now, so the type without one is MISC.)
+    /// </summary>
     [Fact]
     public void OtherTypesCarryTheEmptyData()
     {
-        var data = Tes3RecordDataReader.Read("CLOT", [Sub("MODL", Z("c\\x.nif"))]);
+        var data = Tes3RecordDataReader.Read("MISC", [Sub("MODL", Z("m\\x.nif"))]);
 
         Assert.Same(Tes3RecordData.Empty, data);
+    }
+
+    /// <summary>
+    ///     BYDT 05 00 01 00 is a female (flags byte 2) skin (type byte 3) hand (part byte 0), not a vampire. Near
+    ///     miss: bytes 2 and 3 swapped (flags read from +3) gives a male clothing part.
+    /// </summary>
+    [Fact]
+    public void BodyReadsPartVampireFlagsTypeAndSkinRace()
+    {
+        var body = Tes3RecordDataReader.Read("BODY",
+        [
+            Sub("NAME", Z("b_n_dark elf_f_hand")),
+            Sub("MODL", Z("b\\x.nif")),
+            Sub("FNAM", Z("Dark Elf")),
+            Sub("BYDT", [0x05, 0x00, 0x01, 0x00])
+        ]).BodyPart;
+
+        Assert.NotNull(body);
+        Assert.Equal(4, body.DataLength);
+        Assert.Equal(5, body.Part);
+        Assert.False(body.Vampire);
+        Assert.Equal(1, body.Flags);
+        Assert.True(body.IsFemale);
+        Assert.Equal(0, body.PartType);
+        Assert.Equal("Dark Elf", body.SkinRace);
+        Assert.Equal("b\\x.nif", body.Model);
+    }
+
+    /// <summary>
+    ///     RADT of 140 bytes with the Argonian's stored values: heights 1.03 and 1.0 at +120 and +124, weights 1.1
+    ///     and 1.0 at +128 and +132, flags 3 at +136. Near miss: the flags read at +72 (a 76-byte layout, the
+    ///     census's first wrong guess) give 0 here, so the race would not be a beast.
+    /// </summary>
+    [Fact]
+    public void RaceReadsFlagsAtOffset136AndHeights()
+    {
+        var radt = Join(new byte[120], F32(1.03f), F32(1f), F32(1.1f), F32(1f), U32(3));
+
+        var race = Tes3RecordDataReader.Read("RACE", [Sub("NAME", Z("Argonian")), Sub("RADT", radt)]).Race;
+
+        Assert.NotNull(race);
+        Assert.Equal(140, radt.Length);
+        Assert.Equal(140, race.DataLength);
+        Assert.Equal(3u, race.Flags);
+        Assert.True(race.IsBeast);
+        Assert.Equal(1.03f, race.HeightMale);
+        Assert.Equal(1f, race.HeightFemale);
+        Assert.Equal(1.1f, race.WeightMale);
+        Assert.Equal(1f, race.WeightFemale);
+    }
+
+    /// <summary>
+    ///     CTDT type 4 (a robe) and its parts grouped as ARMO's are. Near miss: the BNAM stored before the first
+    ///     INDX attached to part 0 (it would give part 3 the male "stray").
+    /// </summary>
+    [Fact]
+    public void ClothingReadsTypeAndPartsLikeArmor()
+    {
+        var clothing = Tes3RecordDataReader.Read("CLOT",
+        [
+            Sub("MODL", Z("c\\robe.nif")),
+            Sub("CTDT", Join(S32(4), F32(1f), U16(1), U16(100))),
+            Sub("BNAM", Z("stray")),
+            Sub("INDX", [3]),
+            Sub("BNAM", Z("c_m_robe")),
+            Sub("INDX", [17])
+        ]).Clothing;
+
+        Assert.NotNull(clothing);
+        Assert.Equal(12, clothing.DataLength);
+        Assert.Equal(4, clothing.Type);
+        Assert.Equal("c\\robe.nif", clothing.Model);
+        Assert.Equal(2, clothing.Parts.Count);
+        Assert.Equal(3, clothing.Parts[0].BodyPart);
+        Assert.Equal("c_m_robe", clothing.Parts[0].Male);
+        Assert.Null(clothing.Parts[0].Female);
+        Assert.Equal(17, clothing.Parts[1].BodyPart);
+        Assert.Null(clothing.Parts[1].Male);
+        Assert.Null(clothing.Parts[1].Female);
     }
 }

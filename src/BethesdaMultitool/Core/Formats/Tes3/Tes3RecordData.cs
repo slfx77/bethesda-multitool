@@ -4,7 +4,8 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     Morrowind values a <see cref="Tes3RecordParser" /> reads from a record's stored subrecords (xEdit's TES3
 ///     layouts, Tes3Schema.g.cs and wbDefinitionsTES3.pas). Present on every TES3
 ///     <see cref="Esm.Models.Records.Misc.GenericEsmRecord" />; <see cref="Actor" />, <see cref="Weapon" /> or
-///     <see cref="Armor" /> is set for NPC_ and CREA, WEAP, ARMO. Outside the model namespace on purpose: the
+///     <see cref="Armor" />, <see cref="BodyPart" />, <see cref="Race" /> or <see cref="Clothing" /> is set for NPC_
+///     and CREA, WEAP, ARMO, BODY, RACE, CLOT. Outside the model namespace on purpose: the
 ///     reflective walks (the FormID rebaser, the asset-path collector) share it as a value and never descend into
 ///     it, so it carries no reflection marker and is read only by the TES3 views.
 /// </summary>
@@ -21,6 +22,15 @@ public sealed record Tes3RecordData
 
     /// <summary>The ARMO values; null for every other type.</summary>
     public Tes3ArmorData? Armor { get; init; }
+
+    /// <summary>The BODY values; null for every other type.</summary>
+    public Tes3BodyPartData? BodyPart { get; init; }
+
+    /// <summary>The RACE values; null for every other type.</summary>
+    public Tes3RaceData? Race { get; init; }
+
+    /// <summary>The CLOT values; null for every other type.</summary>
+    public Tes3ClothingData? Clothing { get; init; }
 
     /// <summary>
     ///     A DELE subrecord or the record's deleted flag (0x20): the id index never links this definition.
@@ -281,4 +291,100 @@ public sealed record Tes3ArmorPart
 
     /// <summary>CNAM, the female part.</summary>
     public string? Female { get; init; }
+}
+
+/// <summary>
+///     A BODY as stored (MODL, FNAM, BYDT; xEdit's layout, Tes3Schema.g.cs:183-197). The four BYDT bytes and the
+///     FNAM skin race are xEdit's layout, measured to hold on every BODY of Morrowind.esm (1,125 of 1,125 BYDT of 4
+///     bytes; part, vampire, flag and type values as the design's census_mw.json counts them).
+/// </summary>
+public sealed record Tes3BodyPartData
+{
+    /// <summary>BYDT +2 bit 0: the female part.</summary>
+    public const int FemaleFlag = 0x1;
+
+    /// <summary>BYDT +2 bit 1: not playable.</summary>
+    public const int NotPlayableFlag = 0x2;
+
+    /// <summary>MODL.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>FNAM: the race whose skin this part is (wbDefinitionsTES3.pas:980).</summary>
+    public string? SkinRace { get; init; }
+
+    /// <summary>The BYDT length; the values below are set only when it is 4 (1,125 of 1,125 retail).</summary>
+    public int DataLength { get; init; }
+
+    /// <summary>BYDT +0: the part (0 head .. 14 tail).</summary>
+    public int? Part { get; init; }
+
+    /// <summary>BYDT +1 non-zero: the vampire variant.</summary>
+    public bool Vampire { get; init; }
+
+    /// <summary>BYDT +2: 0x1 female, 0x2 not playable.</summary>
+    public int? Flags { get; init; }
+
+    /// <summary>BYDT +3: 0 skin, 1 clothing, 2 armor.</summary>
+    public int? PartType { get; init; }
+
+    /// <summary>Whether the female flag is set.</summary>
+    public bool IsFemale => Flags is { } flags && (flags & FemaleFlag) != 0;
+}
+
+/// <summary>
+///     A RACE's RADT, 140 bytes (xEdit's layout, Tes3Schema.g.cs:1197-1278: seven skill bonuses, eight attribute
+///     pairs, then the height pair at +120, the weight pair at +128 and the flags at +136). The offsets are measured
+///     on all 10 races of Morrowind.esm (the design's census_mw.json: RADT 140 bytes, flags 1, or 3 for Argonian and
+///     Khajiit).
+/// </summary>
+public sealed record Tes3RaceData
+{
+    /// <summary>RADT flags bit 0: playable.</summary>
+    public const uint PlayableFlag = 0x1;
+
+    /// <summary>RADT flags bit 1: beast race.</summary>
+    public const uint BeastFlag = 0x2;
+
+    /// <summary>The RADT length; the values below are set only when it is 140.</summary>
+    public int DataLength { get; init; }
+
+    /// <summary>RADT +136: the race flags.</summary>
+    public uint? Flags { get; init; }
+
+    /// <summary>RADT +120: the male height.</summary>
+    public float? HeightMale { get; init; }
+
+    /// <summary>RADT +124: the female height.</summary>
+    public float? HeightFemale { get; init; }
+
+    /// <summary>RADT +128: the male weight.</summary>
+    public float? WeightMale { get; init; }
+
+    /// <summary>RADT +132: the female weight.</summary>
+    public float? WeightFemale { get; init; }
+
+    /// <summary>Whether the beast flag is set (Argonian and Khajiit: flags 3).</summary>
+    public bool IsBeast => Flags is { } flags && (flags & BeastFlag) != 0;
+}
+
+/// <summary>
+///     A CLOT as stored (CTDT and the INDX/BNAM/CNAM parts; xEdit's layout, Tes3Schema.g.cs:325-353). The parts are
+///     read exactly as ARMO's are.
+/// </summary>
+public sealed record Tes3ClothingData
+{
+    /// <summary>MODL.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>The CTDT length; <see cref="Type" /> is set only when it is 12.</summary>
+    public int DataLength { get; init; }
+
+    /// <summary>
+    ///     CTDT +0: 0 pants, 1 shoes, 2 shirt, 3 belt, 4 robe, 5 right glove, 6 left glove, 7 skirt, 8 ring,
+    ///     9 amulet (xEdit's wbClothingTypeEnum).
+    /// </summary>
+    public int? Type { get; init; }
+
+    /// <summary>The body parts in stored order.</summary>
+    public IReadOnlyList<Tes3ArmorPart> Parts { get; init; } = [];
 }

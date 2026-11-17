@@ -2301,12 +2301,14 @@ Creature type: {3}</value></data>
   <data name="Cli_BtdCommand_CreateHeightmapCommand_lodOption_Help" xml:space="preserve"><value>Level of detail 0..4 (0 = full 128px/cell, higher = coarser; default 3)</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_command_Help" xml:space="preserve"><value>Inspect authored and template-resolved static actor data as JSON</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_input_Help" xml:space="preserve"><value>ESM/ESP or DMP source</value></data>
-  <data name="Cli_EsmActorDetailsCommand_Create_actor_Help" xml:space="preserve"><value>Actor FormID (decimal or 0x hex); with --load-order, global hex, Plugin.esm:0xID, or EditorID</value></data>
+  <data name="Cli_EsmActorDetailsCommand_Create_actor_Help" xml:space="preserve"><value>Actor FormID (decimal or 0x hex); with --load-order, global hex, Plugin.esm:0xID, or EditorID; for a Morrowind plugin, the NAME id or 0x FormID of an NPC or creature</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_level_Help" xml:space="preserve"><value>Player level for eligible leveled-list candidates (1-65535)</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_seed_Help" xml:space="preserve"><value>Generate a repeatable inventory preview using this seed (requires --level)</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_output_Help" xml:space="preserve"><value>Write a new JSON file instead of stdout</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_engineProfile_Help" xml:space="preserve"><value>Calculation profile: fnv-pc-steam-1.4.0.525 (pc-retail alias)</value></data>
   <data name="Cli_EsmActorDetailsCommand_Create_scenario_Help" xml:space="preserve"><value>Statistics scenario JSON: playerLevel or bound runtimeTrace/calculationObservationSequence</value></data>
+  <data name="Cli_EsmActorDetails_Tes3OptionsUnsupported" xml:space="preserve"><value>A Morrowind plugin prints its actor's composition only: --level, --seed, --engine-profile, --scenario, --load-order and --allow-missing-masters are not supported for it.</value></data>
+  <data name="Cli_EsmActorDetails_Tes3ActorNotFound" xml:space="preserve"><value>No NPC or creature '{0}' was found in the opened Morrowind plugin.</value></data>
   <data name="Cli_EsmCellCommand_CreateObjectsCommand_command_Help" xml:space="preserve"><value>List placed objects in a cell (enriched with names, categories, persistent overlay)</value></data>
   <data name="Cli_EsmCellCommand_CreateObjectsCommand_fileArg_Help" xml:space="preserve"><value>Path to ESM file</value></data>
   <data name="Cli_EsmCellCommand_CreateObjectsCommand_cellArg_Help" xml:space="preserve"><value>Cell FormID (hex) or name (case-insensitive substring match)</value></data>

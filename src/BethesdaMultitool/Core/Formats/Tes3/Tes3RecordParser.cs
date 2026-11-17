@@ -32,6 +32,12 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
 
     private const float MorrowindCellWorldSize = 8192f;
 
+    /// <summary>The fixed width of the script name at the start of a SCPT's SCHD.</summary>
+    private const int ScriptNameLength = 32;
+
+    /// <summary>The script record type: its id comes from SCHD and resolves no placed reference.</summary>
+    private const string ScriptRecordType = "SCPT";
+
     private readonly RecordParserContext _context = context;
     private readonly List<Tes3DialogueExtractor.Tes3InfoDraft> _infoDrafts = [];
 
@@ -121,8 +127,17 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                 if (!string.IsNullOrEmpty(parsed.EditorId))
                 {
                     formIdToEditorId[parsed.FormId] = parsed.EditorId;
-                    idToFormId[parsed.EditorId] = parsed.FormId;
-                    idToType[parsed.EditorId] = parsed.RecordType;
+
+                    // A script's id (its SCHD name) stays out of the id-only maps that resolve a placed
+                    // reference's base, type and model (BuildCells): a script is never placed, and a plugin's
+                    // script named like another plugin's object would otherwise capture that object's references.
+                    var resolvesPlacements = parsed.RecordType != ScriptRecordType;
+                    if (resolvesPlacements)
+                    {
+                        idToFormId[parsed.EditorId] = parsed.FormId;
+                        idToType[parsed.EditorId] = parsed.RecordType;
+                    }
+
                     if (!idsByType.TryGetValue(parsed.RecordType, out var byId))
                     {
                         byId = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
@@ -130,7 +145,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                     }
 
                     byId[parsed.EditorId] = parsed.FormId;
-                    if (!string.IsNullOrEmpty(parsed.ModelPath))
+                    if (resolvesPlacements && !string.IsNullOrEmpty(parsed.ModelPath))
                     {
                         idToModel[parsed.EditorId] = parsed.ModelPath!;
                     }
@@ -715,6 +730,19 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             case "FNAM" when type != "GLOB":
                 fullName = ReadString(span);
                 return true;
+
+            // A SCPT has no NAME: its id is the first 32 bytes of SCHD, zero-padded (xEdit's layout,
+            // Tes3Schema.g.cs:1399-1403; measured: 632 of 632 SCPT records of Morrowind.esm start with a 52-byte
+            // SCHD and none has a NAME). A SCHD shorter than 32 bytes gives no id. SCHD is not consumed: it stays
+            // in the field table and the decoded tree.
+            case "SCHD" when type == ScriptRecordType:
+                if (span.Length >= ScriptNameLength &&
+                    new Tes3Cursor(span).ReadFixedString(ScriptNameLength) is { Length: > 0 } scriptId)
+                {
+                    editorId = scriptId;
+                }
+
+                return false;
 
             default:
                 return false;
