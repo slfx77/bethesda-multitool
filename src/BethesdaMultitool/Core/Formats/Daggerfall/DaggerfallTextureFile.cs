@@ -718,7 +718,9 @@ internal sealed record DaggerfallTextureRecordHeader(
     ///     Descriptor +0x16 read as the u16 the engines take it as: the frame period. FALL.EXE picks a flat's frame
     ///     as q = timer[0x1343C0] / this word (q mod FrameCount), read from code
     ///     (docs/formats/daggerfall-fall-exe-scene-placement-20261006.md:130); RG.EXE does the same with its timer
-    ///     (docs/formats/redguard-rg-exe-flats-and-scape-20261006.md:37). Neither timer's unit is read.
+    ///     (docs/formats/redguard-rg-exe-flats-and-scape-20261006.md:37). FALL.EXE's timer runs 980.0836 units a second
+    ///     (read, <see cref="BethesdaMultitool.Core.Media.Sprite.SpriteAnimation.DaggerfallTimerUnitsPerSecond" />);
+    ///     RG.EXE's is not read.
     /// </summary>
     public int FramePeriod => (ushort)Unknown;
 

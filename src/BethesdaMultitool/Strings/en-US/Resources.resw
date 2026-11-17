@@ -1334,13 +1334,16 @@ Type: {2}
   <data name="AssetPreview_SpritePlaying" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; frame {2:N0} of {3:N0} (zero-based); playing {4} (its frame {5:N0} of {6:N0}) at {7}, looping; {8}</value></data>
   <data name="AssetPreview_SpritePlayTooLarge" xml:space="preserve"><value>This sequence is too large to play: its placed frames need more than {0:N0} pixels or {1:N0} bytes.</value></data>
   <data name="AssetPreview_SpriteSteppedPlaced" xml:space="preserve"><value>{0:N0} × {1:N0} pixels, shown on its sequence's {2:N0} × {3:N0} canvas, {4}; frame {5:N0} of {6:N0} (zero-based)</value></data>
-  <data name="AssetPreview_SpriteRateStored" xml:space="preserve"><value>{0:N0} frames per second, the file's own rate</value></data>
+  <data name="AssetPreview_SpriteRateStored" xml:space="preserve"><value>{0:N0} frames per second, the file's own rate, played as the game's {1:N0} ms a frame</value></data>
   <data name="AssetPreview_SpriteRateOurs" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game's is not read</value></data>
-  <data name="AssetPreview_SpriteRateEngineDefault" xml:space="preserve"><value>{0:N0} frames per second, our rate: the file asks for the engine's default, which is not read</value></data>
+  <data name="AssetPreview_SpriteRateEngineDefault" xml:space="preserve"><value>{0:N0} frames per second, the game's default for a stored 0 ({1:N0} ms a frame)</value></data>
   <data name="AssetPreview_SpriteRateSequencesNotApplied" xml:space="preserve"><value>{0:N0} frames per second, our rate, frames in stored order: the file's sequences and their rates are not applied</value></data>
-  <data name="AssetPreview_SpriteRateStoredPeriod" xml:space="preserve"><value>{1:N0} ms a frame, the image's stored frame period (BHDR +0x10; that the game times frames by this field is inferred from its water animation)</value></data>
+  <data name="AssetPreview_SpriteRateStoredPeriod" xml:space="preserve"><value>{1:N0} ms a frame, the image's stored frame period (BHDR +0x10), on the game's clock</value></data>
   <data name="AssetPreview_SpriteRateNoStoredPeriod" xml:space="preserve"><value>{0:N0} frames per second, our rate: the file stores no frame period here</value></data>
-  <data name="AssetPreview_SpriteRatePeriodUnitUnread" xml:space="preserve"><value>{0:N0} frames per second, our rate: the record stores a frame period of {2:N0}, which the game divides its timer by; the timer's unit is not read, so the period is not applied</value></data>
+  <data name="AssetPreview_SpriteRateNotClockTimed" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game never times a stored period of 0 by its clock</value></data>
+  <data name="AssetPreview_SpriteRateGameTimer" xml:space="preserve"><value>{2:N0} units a frame of the game's clock, about {3:0.0} frames a second</value></data>
+  <data name="AssetPreview_SpriteRateBiosTicks" xml:space="preserve"><value>two BIOS ticks a frame, the game's rate, about {3:0.0} frames a second</value></data>
+  <data name="AssetPreview_SpriteRateSteppedBySwing" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game steps these pictures with the weapon's swing</value></data>
   <data name="AssetPreview_SpriteRateTimerNotRead" xml:space="preserve"><value>{0:N0} frames per second, our rate: the game divides a timer (measured at about 800 units a second, not read) by a period stored per image; which field of this file holds it is not established</value></data>
   <data name="AssetPreview_SpritePlacementStored" xml:space="preserve"><value>frames placed at their stored offsets</value></data>
   <data name="AssetPreview_SpritePlacementBottomCenter" xml:space="preserve"><value>frames bottom-centered, their stored offsets not applied (ours)</value></data>

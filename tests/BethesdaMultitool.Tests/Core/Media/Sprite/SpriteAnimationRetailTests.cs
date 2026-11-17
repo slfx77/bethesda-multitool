@@ -29,8 +29,10 @@ public sealed class SpriteAnimationRetailTests
 
     /// <summary>
     ///     HANPWRAB.FRM stores 10 frames per second and 8 frames per direction; HANPWRBD.FRM stores 0 (the engine's
-    ///     default, not read) and 22 (both measured by the design's census of critter.dat). The rate is the stored word
-    ///     where it is not 0, else ours, and every playable sequence is one direction run of the stored length.
+    ///     default) and 22 (both measured by the design's census of critter.dat). Both play 100 ms a frame: the stored
+    ///     10, and the game's default 10 for a stored 0 (re-pinned by SPRITE-RATES, which read the default and the
+    ///     whole-millisecond delay from the programs; the stored words did not change), and every playable sequence is
+    ///     one direction run of the stored length.
     /// </summary>
     /// <param name="entry">The FRM's path in critter.dat.</param>
     /// <param name="storedFramesPerSecond">The measured fps word.</param>
@@ -38,7 +40,7 @@ public sealed class SpriteAnimationRetailTests
     [Theory]
     [InlineData(@"art\critters\HANPWRAB.FRM", 10, 8)]
     [InlineData(@"art\critters\HANPWRBD.FRM", 0, 22)]
-    public void AFallout2CritterPlaysAtItsStoredRateOrSaysItIsOurs(string entry, int storedFramesPerSecond,
+    public void AFallout2CritterWaitsItsStoredRateOrTheGamesDefault(string entry, int storedFramesPerSecond,
         int framesPerDirection)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -61,10 +63,9 @@ public sealed class SpriteAnimationRetailTests
 
         Assert.NotNull(animation);
         var expectedSource = storedFramesPerSecond == 0
-            ? SpriteRateSource.OursEngineDefaultUnread
+            ? SpriteRateSource.EngineDefault
             : SpriteRateSource.Stored;
-        var expectedRate = storedFramesPerSecond == 0 ? SpriteAnimation.OurFramesPerSecond : storedFramesPerSecond;
-        Assert.Equal(SpriteFrameRate.PerSecond(expectedRate, expectedSource), animation.Rate);
+        Assert.Equal(new SpriteFrameRate(10, 100, expectedSource, 0, 1_000_000), animation.Rate);
         Assert.Equal(SpriteFramePlacement.BottomCenter, animation.Placement);
         var playable = animation.Sequences.Where(static sequence => sequence.Frames.Count > 1).ToArray();
         Assert.NotEmpty(playable);
@@ -77,8 +78,9 @@ public sealed class SpriteAnimationRetailTests
 
     /// <summary>
     ///     TEXTURE.176 plays one sequence per record of two or more frames, each as long as the reader's record, with
-    ///     the stored offsets; each carries its record's stored period (the seven measured values, read here by the
-    ///     tree's reader) and plays ours, since FALL.EXE's timer unit is not read.
+    ///     the stored offsets; each plays its record's stored period (the seven measured values, read here by the
+    ///     tree's reader) in units of FALL.EXE's game timer, P x 46,871 x 10^7 / 45,937,500 ticks a frame (re-pinned
+    ///     by SPRITE-RATES: the timer was read, so the rates changed; the seven periods did not).
     /// </summary>
     [Fact]
     public void ADaggerfallTextureSetPlaysOneSequencePerAnimatedRecord()
@@ -105,7 +107,8 @@ public sealed class SpriteAnimationRetailTests
                 candidate.Key == new SpriteSequenceKey(SpriteSequenceKind.Record, record.Index, 0, null));
             Assert.Equal(record.Frames.Count, sequence.Frames.Count);
             Assert.Equal(
-                SpriteFrameRate.PerSecond(10, SpriteRateSource.OursPeriodUnitUnread, record.Header.FramePeriod),
+                SpriteFrameRate.Ticks(record.Header.FramePeriod * 46_871L * 10_000_000 / 45_937_500,
+                    SpriteRateSource.GameTimerPeriod, record.Header.FramePeriod),
                 sequence.Rate);
         }
     }

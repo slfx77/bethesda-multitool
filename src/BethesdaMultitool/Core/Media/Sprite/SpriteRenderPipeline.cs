@@ -1456,8 +1456,8 @@ internal static class SpriteRenderPipeline
 
         // Index 0 is transparent in every Fallout sprite; FalloutPalette applies that itself when
         // COLOR.PAL is the source, and TransparentZero covers the other palette routes. Each distinct direction run
-        // plays at the file's fps word (0: the engine's default, not read, so ours), bottom-centered (ours: Fallout's
-        // use of the per-frame offsets is not read).
+        // plays at the file's fps word as the game waits it (1000 / fps whole milliseconds; 0 is the game's 10,
+        // SpriteAnimation.FalloutRate), bottom-centered (ours: Fallout's use of the per-frame offsets is not read).
         return new Decoded(
             images, images.Count == 1 ? null : labels, null, FalloutPalette.CandidatesFor(logicalName), true,
             Sequences: SpriteAnimation.Group(keys), Rate: SpriteAnimation.FalloutRate(file.FramesPerSecond),
@@ -1566,21 +1566,24 @@ internal static class SpriteRenderPipeline
             var cif = DaggerfallCifRciFile.Parse(bytes, logicalName);
             var (images, labels, keys) = Flatten(cif.Records.Select(r => (r.Index, r.Frames)));
 
-            // CIF/RCI hold sprites, portraits and weapon frames: index 0 is the keyed-out background.
+            // CIF/RCI hold sprites, portraits and weapon frames: index 0 is the keyed-out background. A weapon's
+            // pictures are stepped by the game's swing, which the rate's words say (SpriteAnimation.DaggerfallCifRate).
             return new Decoded(images, labels, null, [DaggerfallCifRciFile.PaletteName], true,
-                Sequences: SpriteAnimation.Group(keys), Rate: SpriteAnimation.OursUnread);
+                Sequences: SpriteAnimation.Group(keys), Rate: SpriteAnimation.DaggerfallCifRate(logicalName));
         }
 
         // XnGine's .CFA animation format is shared. Daggerfall ships four (MOON00I0/MOON01I0, the
         // moons, and MRED00I0/MRED01I0, the horse head of the riding view), all 8-bit, and every
         // one decodes under the Arena reader with its RLE stream ending exactly at end of file;
-        // they are lit by ART_PAL.COL like the rest of ARENA2.
+        // they are lit by ART_PAL.COL like the rest of ARENA2. The horse head plays the game's two BIOS ticks a
+        // picture, the moons ours (SpriteAnimation.DaggerfallCfaRate).
         if (Path.GetExtension(logicalName).Equals(".cfa", StringComparison.OrdinalIgnoreCase))
         {
             var cfaFrames = ArenaCfaDecoder.Decode(bytes, logicalName);
             return new Decoded(
                 cfaFrames, null, null, [DaggerfallCifRciFile.PaletteName], true,
-                Sequences: SpriteAnimation.Whole(cfaFrames.Count), Rate: SpriteAnimation.OursUnread);
+                Sequences: SpriteAnimation.Whole(cfaFrames.Count),
+                Rate: SpriteAnimation.DaggerfallCfaRate(logicalName));
         }
 
         var extension = Path.GetExtension(logicalName).ToLowerInvariant();
@@ -1590,9 +1593,9 @@ internal static class SpriteRenderPipeline
     }
 
     /// <summary>
-    ///     A TEXTURE.nnn's sequences (one per record), each carrying its record's stored frame period (descriptor
-    ///     +0x16, <see cref="DaggerfallTextureRecordHeader.FramePeriod" />) in its rate's words; the timer the game
-    ///     divides by it is not read, so the rate itself is ours.
+    ///     A TEXTURE.nnn's sequences (one per record), each playing its record's stored frame period (descriptor
+    ///     +0x16, <see cref="DaggerfallTextureRecordHeader.FramePeriod" />) in units of FALL.EXE's game timer
+    ///     (<see cref="SpriteAnimation.TextureRecordRate" />).
     /// </summary>
     private static SpriteSequence[] TextureRecordSequences(DaggerfallTextureFile texture, List<SpriteSequenceKey> keys)
     {

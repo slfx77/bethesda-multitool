@@ -20,7 +20,10 @@ public sealed class SpritePlaybackPreviewTests : IDisposable
         _folder.Delete(recursive: true);
     }
 
-    /// <summary>The preview carries both direction runs and the FRM's own 12 frames per second.</summary>
+    /// <summary>
+    ///     The preview carries both direction runs and the FRM's own 12 frames per second, waited as the game waits it
+    ///     (83 ms; re-pinned by SPRITE-RATES).
+    /// </summary>
     [Fact]
     public void ThePreviewCarriesTheDecodersAnimation()
     {
@@ -38,7 +41,7 @@ public sealed class SpritePlaybackPreviewTests : IDisposable
         var animation = preview.Animation;
         Assert.NotNull(animation);
         Assert.Equal(2, animation.Sequences.Count(static sequence => sequence.Frames.Count > 1));
-        Assert.Equal(SpriteFrameRate.PerSecond(12, SpriteRateSource.Stored), animation.Rate);
+        Assert.Equal(new SpriteFrameRate(12, 83, SpriteRateSource.Stored, 0, 830_000), animation.Rate);
         Assert.Equal(SpriteFramePlacement.BottomCenter, animation.Placement);
     }
 }

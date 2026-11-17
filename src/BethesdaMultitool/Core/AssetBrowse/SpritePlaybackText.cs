@@ -27,8 +27,11 @@ internal static class SpritePlaybackText
         "AssetPreview_SpriteRateSequencesNotApplied",
         "AssetPreview_SpriteRateStoredPeriod",
         "AssetPreview_SpriteRateNoStoredPeriod",
-        "AssetPreview_SpriteRatePeriodUnitUnread",
+        "AssetPreview_SpriteRateGameTimer",
         "AssetPreview_SpriteRateTimerNotRead",
+        "AssetPreview_SpriteRateBiosTicks",
+        "AssetPreview_SpriteRateNotClockTimed",
+        "AssetPreview_SpriteRateSteppedBySwing",
         "AssetPreview_SpritePlacementStored",
         "AssetPreview_SpritePlacementBottomCenter",
         "AssetPreview_SpriteSequenceWhole",
@@ -42,7 +45,8 @@ internal static class SpritePlaybackText
 
     /// <summary>
     ///     The key of the words naming a rate and where it comes from; its value takes the frames per second {0}, the
-    ///     period in milliseconds {1} and the stored period {2} (<see cref="RateWords" />).
+    ///     period in milliseconds {1}, the stored period {2} and the frames a second played {3}
+    ///     (<see cref="RateWords" />).
     /// </summary>
     /// <param name="source">The rate's source.</param>
     /// <returns>The resource key.</returns>
@@ -50,12 +54,15 @@ internal static class SpritePlaybackText
     {
         SpriteRateSource.Stored => "AssetPreview_SpriteRateStored",
         SpriteRateSource.OursUnread => "AssetPreview_SpriteRateOurs",
-        SpriteRateSource.OursEngineDefaultUnread => "AssetPreview_SpriteRateEngineDefault",
+        SpriteRateSource.EngineDefault => "AssetPreview_SpriteRateEngineDefault",
         SpriteRateSource.OursSequencesNotApplied => "AssetPreview_SpriteRateSequencesNotApplied",
         SpriteRateSource.StoredPeriodMilliseconds => "AssetPreview_SpriteRateStoredPeriod",
         SpriteRateSource.OursNoStoredPeriod => "AssetPreview_SpriteRateNoStoredPeriod",
-        SpriteRateSource.OursPeriodUnitUnread => "AssetPreview_SpriteRatePeriodUnitUnread",
+        SpriteRateSource.GameTimerPeriod => "AssetPreview_SpriteRateGameTimer",
         SpriteRateSource.OursTimerNotRead => "AssetPreview_SpriteRateTimerNotRead",
+        SpriteRateSource.GameBiosTicks => "AssetPreview_SpriteRateBiosTicks",
+        SpriteRateSource.OursNeverClockTimed => "AssetPreview_SpriteRateNotClockTimed",
+        SpriteRateSource.OursSteppedBySwing => "AssetPreview_SpriteRateSteppedBySwing",
         _ => throw new ArgumentOutOfRangeException(nameof(source))
     };
 
@@ -66,7 +73,8 @@ internal static class SpritePlaybackText
     internal static string RateWords(IStringCatalog catalog, SpriteFrameRate rate)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        return catalog.Format(RateKey(rate.Source), rate.FramesPerSecond, rate.PeriodMilliseconds, rate.StoredPeriod);
+        return catalog.Format(RateKey(rate.Source), rate.FramesPerSecond, rate.PeriodMilliseconds, rate.StoredPeriod,
+            rate.PlayedFramesPerSecond);
     }
 
     /// <summary>The key of the words naming how frames are placed.</summary>

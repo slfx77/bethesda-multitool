@@ -44,9 +44,11 @@ public sealed class SpriteAnimationTests
     ];
 
     /// <summary>
-    ///     Each distinct direction run is one sequence at the file's own rate, bottom-centered, and the labels the
-    ///     commands print stay as they were. Near misses: one flattened sequence of six; a constant rate; d2 to d5
-    ///     (which share d0's artwork) counted as runs of their own.
+    ///     Each distinct direction run is one sequence at the file's own rate, waited as the game waits it (12 frames
+    ///     a second: 1000 / 12 = 83 ms, 830,000 ticks; re-pinned by SPRITE-RATES, which read the delay from the
+    ///     programs), bottom-centered, and the labels the commands print stay as they were. Near misses: one flattened
+    ///     sequence of six; a constant rate; a second over the rate (833,333 ticks); d2 to d5 (which share d0's
+    ///     artwork) counted as runs of their own.
     /// </summary>
     [Fact]
     public void AnFrmPlaysEachDistinctDirectionAtItsOwnRate()
@@ -60,21 +62,24 @@ public sealed class SpriteAnimationTests
         Assert.Equal(RunZero, animation.Sequences[0].Frames);
         Assert.Equal(new SpriteSequenceKey(SpriteSequenceKind.Direction, 1, 1, null), animation.Sequences[1].Key);
         Assert.Equal(RunOne, animation.Sequences[1].Frames);
-        Assert.Equal(SpriteFrameRate.PerSecond(12, SpriteRateSource.Stored), animation.Rate);
+        Assert.Equal(new SpriteFrameRate(12, 83, SpriteRateSource.Stored, 0, 830_000), animation.Rate);
         Assert.Equal(animation.Rate, animation.RateOf(1));
         Assert.Equal(SpriteFramePlacement.BottomCenter, animation.Placement);
         Assert.Equal(FrmOffsets, animation.Offsets);
         Assert.Equal(FrmLabels, decoded.Frames.Select(static frame => frame.Label));
     }
 
-    /// <summary>An FRM storing 0 asks for the engine's default, which is not read: our 10, and it says so.</summary>
+    /// <summary>
+    ///     An FRM storing 0 plays the game's default, read from both programs: 10 frames a second, a 100 ms delay
+    ///     (re-pinned by SPRITE-RATES: the default was ours, not read, before). Near miss: the words of our rate.
+    /// </summary>
     [Fact]
-    public void AnFrmWithRateZeroPlaysAtOursAndSaysSo()
+    public void AnFrmWithRateZeroPlaysTheGamesDefault()
     {
         var animation = SpriteAnimationFixtures.Decode(0).Animation;
 
         Assert.NotNull(animation);
-        Assert.Equal(SpriteFrameRate.PerSecond(10, SpriteRateSource.OursEngineDefaultUnread), animation.Rate);
+        Assert.Equal(new SpriteFrameRate(10, 100, SpriteRateSource.EngineDefault, 0, 1_000_000), animation.Rate);
     }
 
     /// <summary>

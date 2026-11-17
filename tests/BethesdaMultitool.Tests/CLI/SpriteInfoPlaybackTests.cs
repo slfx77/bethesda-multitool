@@ -16,17 +16,15 @@ public sealed class SpriteInfoPlaybackTests : IDisposable
     [
         "Playback in Explore > Assets: 2 sequence(s) of two or more frames, looping; frames bottom-centered, their " +
         "stored offsets not applied (ours)",
-        "  2 sequence(s) at 12 frames per second, the file's own rate"
+        "  2 sequence(s) at 12 frames per second, the file's own rate, played as the game's 83 ms a frame"
     ];
 
     private static readonly string[] TextureLines =
     [
         "Playback in Explore > Assets: 2 sequence(s) of two or more frames, looping; frames placed at their stored " +
         "offsets",
-        "  1 sequence(s) at 10 frames per second, our rate: the record stores a frame period of 142, which the game " +
-        "divides its timer by; the timer's unit is not read, so the period is not applied",
-        "  1 sequence(s) at 10 frames per second, our rate: the record stores a frame period of 514, which the game " +
-        "divides its timer by; the timer's unit is not read, so the period is not applied"
+        "  1 sequence(s) at 142 units a frame of the game's clock, about 6.9 frames a second",
+        "  1 sequence(s) at 514 units a frame of the game's clock, about 1.9 frames a second"
     ];
 
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("bmt-sprite-info-playback-");
