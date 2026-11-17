@@ -134,7 +134,7 @@ public static class ArchiveCommand
         table.AddColumn("Property");
         table.AddColumn("Value");
 
-        table.AddRow("File", Path.GetFileName(input));
+        table.AddRow("File", Markup.Escape(Path.GetFileName(input)));
         table.AddRow("Format", "BSA");
         table.AddRow("Version", archive.Header.Version.ToString());
         table.AddRow("Platform", archive.Header.IsXbox360 ? "[yellow]Xbox 360[/]" : "[green]PC[/]");
@@ -173,7 +173,7 @@ public static class ArchiveCommand
         table.AddColumn("Property");
         table.AddColumn("Value");
 
-        table.AddRow("File", Path.GetFileName(input));
+        table.AddRow("File", Markup.Escape(Path.GetFileName(input)));
         table.AddRow("Format", reader.FormatName);
         table.AddRow("Platform", reader.PlatformLabel);
         table.AddRow("Files", reader.TotalFiles.ToString("N0"));
@@ -192,7 +192,7 @@ public static class ArchiveCommand
         table.AddColumn("Property");
         table.AddColumn("Value");
 
-        table.AddRow("File", Path.GetFileName(input));
+        table.AddRow("File", Markup.Escape(Path.GetFileName(input)));
         table.AddRow("Format", "BA2");
         table.AddRow("Magic", Ba2Header.Magic);
         table.AddRow("Version", header.Version.ToString());
@@ -282,7 +282,7 @@ public static class ArchiveCommand
             var fileList = files.ToList();
 
             AnsiConsole.MarkupLine("[cyan]{0}:[/] {1} ([yellow]{2}[/])",
-                reader.FormatName, Path.GetFileName(input), reader.PlatformLabel);
+                reader.FormatName, Markup.Escape(Path.GetFileName(input)), reader.PlatformLabel);
             AnsiConsole.MarkupLine("[cyan]Files:[/] {0:N0} (of {1:N0} total)", fileList.Count, reader.TotalFiles);
             AnsiConsole.WriteLine();
 

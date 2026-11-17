@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
 
@@ -244,7 +246,13 @@ internal static class GameSourceResolver
     }
 
     /// <summary>
-    ///     A disc image (a file <c>SceneDiscImage.IsDiscImage</c> accepts), listed ONCE: a classic game whose install
+    ///     A disc image (a file <c>SceneDiscImage.IsDiscImage</c> accepts) or a floppy image (a <c>.ima</c> of a
+    ///     standard floppy length, <see cref="FloppyImage.IsCandidate" />), listed ONCE. A floppy candidate that no
+    ///     reader opens is no disc image: it gets what an unknown FILE gets (no sentence). Disk 1 of the Arena v1.04
+    ///     floppies, opened by the archive probe as the installer its images hold, is Arena, whose records are read
+    ///     from an installed folder; a Disk 1 whose set did not open is Arena's, Unknown, and names in
+    ///     <see cref="GameSourceResolution.LookedFor" /> what no image beside it holds when that is established (an
+    ///     empty LookedFor then means the images could not be read as the installer); a classic game whose install
     ///     markers its entry names carry is the install when its readers open the image itself
     ///     (<see cref="ClassicSourceProbe.OpensDiscImageAsInstall" />, the rule
     ///     <c>AssetBrowseSession.DetectInstallFile</c> applies), else named as a game whose readers need a folder; a
@@ -259,18 +267,38 @@ internal static class GameSourceResolver
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         cancellationToken.ThrowIfCancellationRequested();
         HashSet<string> names;
+        bool arenaRelease;
+        IReadOnlyList<string> arenaSetNotFound;
+        bool arenaSetUnreadable;
         try
         {
-            names = ListEntryNames(fullPath);
+            names = ListEntryNames(fullPath, out arenaRelease, out arenaSetNotFound, out arenaSetUnreadable);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException
                                       or UnauthorizedAccessException or InvalidOperationException)
         {
             // An image no reader opens is no game's; Explore still shows it as an archive, with that reader's error.
-            return Unknown(GameSourceInput.DiscImage, fullPath, []);
+            // A .ima no reader opens is not a disc image at all: it gets what an unknown file gets.
+            return Unknown(FloppyImage.IsCandidate(fullPath) ? GameSourceInput.File : GameSourceInput.DiscImage,
+                fullPath, []);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        // 0. A floppy image: Disk 1 of the Arena v1.04 set opened as the installer its images hold. Its entries list
+        // under ARENA/, so step 1's markers (matched at the entry root) never name it; it is Arena on the PC, whose
+        // records are read from an installed folder. A Disk 1 whose set did not open is Arena's but Unknown: with the
+        // names no image holds when that is established, else with none (the images could not be read as its
+        // installer).
+        if (arenaRelease)
+        {
+            return DiscResolution(GameSourceKind.DiscImage, fullPath, BethesdaGame.Arena, GameSourcePlatform.Pc);
+        }
+
+        if (arenaSetNotFound.Count > 0 || arenaSetUnreadable)
+        {
+            return Unknown(GameSourceInput.DiscImage, fullPath, arenaSetNotFound) with { Game = BethesdaGame.Arena };
+        }
 
         // 1. A classic game by its install markers: the install, or refused because its readers need a folder.
         if (ClassicGameLocator.DetectFromArchiveNames(names) is { } classic)
@@ -525,10 +553,26 @@ internal static class GameSourceResolver
         return ordered;
     }
 
-    /// <summary>The image's entry names, normalized (<c>\</c>, no leading separator), ignoring case.</summary>
-    private static HashSet<string> ListEntryNames(string imagePath)
+    /// <summary>
+    ///     The image's entry names, normalized (<c>\</c>, no leading separator), ignoring case; and, from the same one
+    ///     opening, what the archive probe made of a floppy image: the Arena v1.04 installer opened from Disk 1 (an
+    ///     <see cref="ArenaInstallerBackend" />, which an image reaches only through the floppy step), or, for a Disk 1
+    ///     whose set did not open, what no image holds (<see cref="FatImageBackend.ArenaSetNotFound" />) or that the
+    ///     images could not be read as the installer (<see cref="FatImageBackend.ArenaSetUnreadable" />).
+    /// </summary>
+    private static HashSet<string> ListEntryNames(string imagePath, out bool arenaRelease,
+        out IReadOnlyList<string> arenaSetNotFound, out bool arenaSetUnreadable)
     {
         using var image = ArchiveReader.Open(imagePath);
+        arenaRelease = image.Backend is ArenaInstallerBackend;
+        arenaSetNotFound = [];
+        arenaSetUnreadable = false;
+        if (image.Backend is FatImageBackend floppy)
+        {
+            arenaSetNotFound = floppy.ArenaSetNotFound;
+            arenaSetUnreadable = floppy.ArenaSetUnreadable;
+        }
+
         var names = new HashSet<string>(PathComparer);
         foreach (var entry in image.ListFiles())
         {

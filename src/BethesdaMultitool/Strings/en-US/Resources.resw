@@ -911,6 +911,8 @@
   <data name="Explore_Opening" xml:space="preserve"><value>Opening source...</value></data>
   <data name="Explore_ChoosePlugin" xml:space="preserve"><value>Choose a primary plugin in Load Order to populate Data and Maps. Assets are ready to browse.</value></data>
   <data name="Explore_NoRecords" xml:space="preserve"><value>This source has no recognized record file. Its assets are available in Assets.</value></data>
+  <data name="OpenSource_FloppySetIncomplete" xml:space="preserve"><value>This floppy image starts the Arena installer, but no floppy image beside it holds {0}; its own files are shown in Assets.</value></data>
+  <data name="OpenSource_FloppySetUnreadable" xml:space="preserve"><value>This floppy image starts the Arena installer, but the floppy images beside it could not be read as its installer; its own files are shown in Assets.</value></data>
   <data name="Explore_LoadCanceled" xml:space="preserve"><value>Loading canceled. You can reload or open another source.</value></data>
   <data name="OpenSource_FoundInstall" xml:space="preserve"><value>{0} ({1}), install at {2}</value></data>
   <data name="OpenSource_FoundInstallNoPlatform" xml:space="preserve"><value>{0}, install at {1}</value></data>
