@@ -146,6 +146,10 @@ folder); a classic game's image its readers refuse is an archive with no record 
 image four times, one more than before (read from the code; the time on a large image is not measured). Nobody has
 looked at it in the app.
 
+Since `6f5e16dca` a .ima floppy image is such a disc image: Disk 1 of the Arena v1.04 floppies resolves as Arena
+on the PC, whose records are read from an installed folder, and opens as the installer's archive
+(archives-and-disc-images.md); `stats` on an image is unchanged (exit 1). Nobody has looked at it in the app.
+
 ## Notes that followed `dmp to-esm` in the command list
 
 ```text
