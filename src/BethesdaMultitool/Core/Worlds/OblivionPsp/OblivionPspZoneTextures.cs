@@ -72,6 +72,15 @@ internal sealed class OblivionPspZoneTextures
     private const string MemberMaybeLive =
         "which dictionaries are live when the game reads this stream is not read, so the game may bind it; ";
 
+    /// <summary>
+    ///     The member miss texts' reason where the build's program is read for the stream's read
+    ///     (<see cref="MemberLiveSetRead" />): no later stream and no dictionary stored after the model can bind the
+    ///     name.
+    /// </summary>
+    private const string MemberLiveRead =
+        "when the game's boot reads this model no later stream is loaded and no dictionary stored after it is " +
+        "created (read in this build's program), so neither binds it; ";
+
     /// <summary>How many holders a member miss names before "; and N more".</summary>
     private const int MemberHoldersListed = 8;
 
@@ -123,6 +132,15 @@ internal sealed class OblivionPspZoneTextures
         _elsewhere = elsewhere ?? NoHolders;
         _searchesElsewhere = elsewhere is not null;
     }
+
+    /// <summary>
+    ///     Whether a member miss says what the build's program reads of the stream's read (no later stream is loaded
+    ///     and no dictionary stored after the model is created, so neither binds the name) instead of that the live
+    ///     dictionaries are not read: set for a persistent stream of a build whose program's stream read is read
+    ///     (<see cref="OblivionPspMemberTextureContext" />). It changes the text only, never the outcome; the zone
+    ///     context ignores it.
+    /// </summary>
+    public bool MemberLiveSetRead { get; init; }
 
     /// <summary>Every raster of a chain a name matches, as the game compares names, in walk order (the first binds).</summary>
     /// <param name="name">The name a material gives.</param>
@@ -273,22 +291,24 @@ internal sealed class OblivionPspZoneTextures
 
     /// <summary>
     ///     A name no searched dictionary holds, in the member context: always Unresolved (a warning) saying what was searched,
-    ///     why the game may still bind it and which other entries hold it; three texts, as the zone context has three
-    ///     branches (complete, read but incomplete, not read).
+    ///     whether the game may still bind it (the live dictionaries not read) or what the build's program reads of the
+    ///     stream's read (<see cref="MemberLiveSetRead" />), and which other entries hold it; three texts, as the zone
+    ///     context has three branches (complete, read but incomplete, not read).
     /// </summary>
     private OblivionPspMaterialTexture MemberMiss(string name)
     {
         var holders = MemberHoldersText(name);
+        var live = MemberLiveSetRead ? MemberLiveRead : MemberMaybeLive;
         string text;
         if (_chain.IsComplete)
         {
             text = "texture '" + name + "' is in no dictionary BMT searches for this member (" + MemberSearchedText() +
-                   "); " + MemberMaybeLive + holders;
+                   "); " + live + holders;
         }
         else if (_chain.IsRead)
         {
             text = "texture '" + name + "' is in no dictionary BMT searches for this member (" + MemberSearchedText() +
-                   "), and the chain is incomplete (" + _chain.Reason + "); " + MemberMaybeLive + holders;
+                   "), and the chain is incomplete (" + _chain.Reason + "); " + live + holders;
         }
         else
         {

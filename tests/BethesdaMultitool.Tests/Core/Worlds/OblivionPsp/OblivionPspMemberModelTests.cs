@@ -35,6 +35,39 @@ public sealed class OblivionPspMemberModelTests
 
     private const string NotLoaded = ", which this model's context does not load (not used)";
 
+    private const string PlacementAndRows =
+        "Placed at the identity with the clump's root frame matrix discarded, as the game's attaches that place or " +
+        "hold a model do; in play a held model's root frame then follows its holder's bone and the character's " +
+        "frame each update, which this view does not apply (both read in the 2007-1-31 program). Rows that say " +
+        "'placed' count this model's atomics as the zone path counts a placement's; nobody placed this model.";
+
+    private const string PersistentRule =
+        "(load index 0 of 1): a material binds once, at its stream read, through the dictionaries live then. ";
+
+    private const string OtherFamily =
+        ". The member's own dictionaries, then every persistent stream (all are loaded at boot, before this " +
+        "stream). Class streams are loaded by game code at run time (read in the 2007-1-31 program, where the " +
+        "inventory paper doll's CEnemyBehaviourLoot.PaperDoll is one such load); one loaded during a zone may also " +
+        "see that zone's dictionaries and other class streams still live, before the persistent ones (Inferred), " +
+        "and BMT searches neither, nor UI streams. ";
+
+    private const string UnlitLamp =
+        "This model is in no world, so its 1 atomic(s) whose geometry carries 0x20 are drawn unlit (material " +
+        "color times prelit), as the game draws such a geometry with no world light. Read in the 2007-1-31 " +
+        "program: the game lights such a geometry only with the world of the camera being drawn (its global " +
+        "lights whose flags carry 1, its local lights through the sectors the model was added to); a model worn or " +
+        "held in play is lit by its zone's world, and the inventory paper doll (CEnemyBehaviourLoot.PaperDoll, " +
+        "spawned while the menu is open) by the zone's lights plus an added ambient of (0.75, 0.75, 0.75). This " +
+        "view applies neither.";
+
+    private const string CloneOrder =
+        "The atomics are drawn in clump (stream) order, the order of a clone: every model the game shows is a " +
+        "clone (the inventory paper doll's body Inferred). It draws a clump straight from its stream, which " +
+        "walks the reverse order, only for a character's offscreen shadow; a CZone would add a clump it " +
+        "attaches the same way, and none attaches one in the six retail packs (measured). Read in the " +
+        "2007-1-31 program, which holds no indirect reference to these draws; an atomic drawn alone, outside " +
+        "a clump draw, is not checked.";
+
     private static readonly Guid BoxDictionaryGuid = new("70000000-0000-0000-0000-000000000001");
 
     private static readonly Guid BoxCrateGuid = new("70000000-0000-0000-0000-000000000002");
@@ -483,6 +516,7 @@ public sealed class OblivionPspMemberModelTests
             .Single(static diagnostic => diagnostic.Code == OblivionPspMemberModel.TextureContextCode).Severity);
         Assert.True(note.Length <= OblivionPspMemberTextureContext.MaximumNoteCharacters,
             note.Length.ToString(CultureInfo.InvariantCulture));
+        Assert.StartsWith("Texture context (Assumed): ", note, StringComparison.Ordinal);
         Assert.Contains("family Other", note, StringComparison.Ordinal);
         Assert.Contains(", and 288 more", note, StringComparison.Ordinal);
         Assert.Contains("nobody placed this model", note, StringComparison.Ordinal);
@@ -491,10 +525,156 @@ public sealed class OblivionPspMemberModelTests
     }
 
     /// <summary>
-    ///     The member rows, each stated once: the lit lamp (geometry 0x20) gets one unlit row "its 1 atomic(s) whose geometry
-    ///     carries 0x20"; the sky clump's three drawn atomics one clone-order row; an emitter-only clump one no-mesh row "its 1
-    ///     atomic(s)" and no atomic node. Catches: a row per atomic; a clone-order row for one atomic; the no-mesh row for a
-    ///     model that draws.
+    ///     The longest family text, an Other member of a recognized pack, with 300 own dictionaries: the note stays within
+    ///     1,500 characters, lists 12 of the 301 searched dictionaries ("and 289 more") and ends with the whole Other,
+    ///     placement and rows sentences. Catches: a family text so long that the note is cut (it would end "...") or lists
+    ///     fewer dictionaries; the Other family labeled Read or Assumed in a recognized pack.
+    /// </summary>
+    [Fact]
+    public void Note_OtherFamilyOfARecognizedPack_IsBoundedAndWhole()
+    {
+        var parts = new List<byte[]>();
+        for (var index = 0; index < 300; index++)
+        {
+            parts.Add(Resource(string.Empty, Guid.NewGuid(), "rwID_TEXDICTIONARY", @"z:\many\d.txd",
+                Dictionary(OblivionPspWorldTestData.Clut, "d" + index.ToString(CultureInfo.InvariantCulture))));
+        }
+
+        parts.Add(Model(NamedClump("d0")));
+        using var tree = Tree(("Many", Concat(parts.ToArray())), ("Global", Global()));
+        using var install = OblivionPspWorldInstall.Open(tree.Root);
+        var persistent = PersistentAs(install, "2007-1-31", "Global");
+
+        var note = Build(install, persistent, "Many", 300, null).Textures.Note;
+
+        Assert.True(note.Length <= OblivionPspMemberTextureContext.MaximumNoteCharacters,
+            note.Length.ToString(CultureInfo.InvariantCulture));
+        Assert.StartsWith("Texture context (Inferred): model Many/0300.clump of the member Many, family Other. ", note,
+            StringComparison.Ordinal);
+        Assert.Contains(", and 289 more" + OtherFamily, note, StringComparison.Ordinal);
+        Assert.EndsWith(OtherFamily + PlacementAndRows, note, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A persistent stream's note is labeled Read, and names the build, in the three builds whose program's stream read
+    ///     is read (the table row's build name decides the wording only): the head, the rule with its load index, the Read
+    ///     sentence, then the placement and rows sentences, and no "Not modeled" sentence. Catches: the old "(Assumed)"
+    ///     head; the old "Not modeled: which other streams are live" sentence kept for a read build; the old placement
+    ///     sentence ("the entity that places or equips it is not read").
+    /// </summary>
+    /// <param name="build">The table row's build name.</param>
+    [Theory]
+    [InlineData("2006-11-21")]
+    [InlineData("2007-1-31")]
+    [InlineData("2007-4-27")]
+    public void PersistentNote_IsReadInTheBuildsWhoseProgramIsRead(string build)
+    {
+        Assert.Contains(OblivionPspPersistentStreamTable.Retail.Lists, row => row.Build == build);
+        using var tree = Tree(("Global", Concat(Global(), Model(NamedClump("glow")))));
+        using var install = OblivionPspWorldInstall.Open(tree.Root);
+        var persistent = PersistentAs(install, build, "Global");
+
+        var note = Build(install, persistent, "Global", 1, null).Textures.Note;
+
+        Assert.StartsWith("Texture context (Read): model Global/0001.clump of the member Global, family " +
+                          "PersistentStream. Searched, newest first: ", note, StringComparison.Ordinal);
+        Assert.EndsWith(PersistentRule + "Read in the " + build + " program: the boot reads its persistent streams " +
+                        "one after another, each stream's chunks in stored order, and binds a model's materials " +
+                        "while it reads that model. " + PlacementAndRows, note, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not modeled", note, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The same persistent stream in a build whose stream read was not read, and a row of any other name, is labeled
+    ///     Inferred, and the note names the three read builds. Catches: Read claimed for all six builds (or for every name
+    ///     the table holds); a deny list of the three unread builds in place of an allow list of the three read ones.
+    /// </summary>
+    /// <param name="build">The table row's build name.</param>
+    [Theory]
+    [InlineData("2006-6-9")]
+    [InlineData("2007-1-11")]
+    [InlineData("2007-2-1")]
+    [InlineData("test")]
+    public void PersistentNote_IsInferredInTheOtherBuilds(string build)
+    {
+        using var tree = Tree(("Global", Concat(Global(), Model(NamedClump("glow")))));
+        using var install = OblivionPspWorldInstall.Open(tree.Root);
+        var persistent = PersistentAs(install, build, "Global");
+
+        var note = Build(install, persistent, "Global", 1, null).Textures.Note;
+
+        Assert.StartsWith("Texture context (Inferred): model Global/0001.clump of the member Global, family " +
+                          "PersistentStream. Searched, newest first: ", note, StringComparison.Ordinal);
+        Assert.EndsWith(PersistentRule + "Inferred for this build: the same rule is read in the 2006-11-21, " +
+                        "2007-1-31 and 2007-4-27 programs, not in this one. " + PlacementAndRows, note,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Read in the", note, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     In a read build (2007-1-31) an Other member's note is labeled Inferred with the class-stream sentence, and a zone
+    ///     member's keeps its Assumed label and its "Not modeled" sentence. Catches: the read build's label given to every
+    ///     family; the zone family's text changed.
+    /// </summary>
+    [Fact]
+    public void OtherAndZoneNotes_KeepTheirLabelsInAReadBuild()
+    {
+        using var boxTree = Tree(("Box", Box(CrateClump())), ("Global", Global()));
+        using var boxInstall = OblivionPspWorldInstall.Open(boxTree.Root);
+        using var roomTree = Tree(("Room", Room(NamedClump("crate"))), ("Global", Global()));
+        using var roomInstall = OblivionPspWorldInstall.Open(roomTree.Root);
+
+        var other = Build(boxInstall, PersistentAs(boxInstall, "2007-1-31", "Global"), "Box", 1, null).Textures.Note;
+        var zone = Build(roomInstall, PersistentAs(roomInstall, "2007-1-31", "Global"), "Room", 1, null).Textures.Note;
+
+        Assert.StartsWith("Texture context (Inferred): model Box/0001.clump of the member Box, family Other. ", other,
+            StringComparison.Ordinal);
+        Assert.EndsWith(OtherFamily + PlacementAndRows, other, StringComparison.Ordinal);
+        Assert.StartsWith("Texture context (Assumed): model Room/0001.clump of the member Room, family Zone. ", zone,
+            StringComparison.Ordinal);
+        Assert.EndsWith(" because no measurement covers a model read alone. Not modeled: which other streams are live " +
+                        "when the game reads this stream, and class or UI streams. " + PlacementAndRows, zone,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A persistent stream's miss in a read build says what the program reads (no later stream loaded, no later
+    ///     dictionary created, so neither binds it); the same miss under a build whose stream read was not read, and an
+    ///     Other member's miss in the read build, keep the text that the live dictionaries are not read. Every one stays
+    ///     Unresolved (the outcome does not change). Catches: "is not read" kept where it is read; the read text given to
+    ///     an unread build or to every family.
+    /// </summary>
+    [Fact]
+    public void PersistentMiss_InAReadBuild_SaysWhatTheProgramReads()
+    {
+        using var tree = Tree(("Global", Concat(Global(), Model(NamedClump("nowhere")))),
+            ("Box", Box(NamedClump("nowhere"))));
+        using var install = OblivionPspWorldInstall.Open(tree.Root);
+        var readBuild = PersistentAs(install, "2007-1-31", "Global");
+        var unreadBuild = PersistentAs(install, "2007-1-11", "Global");
+
+        var read = Miss(Build(install, readBuild, "Global", 1, static _ => NoHolders));
+        var unread = Miss(Build(install, unreadBuild, "Global", 1, static _ => NoHolders));
+        var other = Miss(Build(install, readBuild, "Box", 1, static _ => NoHolders));
+
+        Assert.Equal("texture 'nowhere' is in no dictionary BMT searches for this member (its own); when the game's " +
+                     "boot reads this model no later stream is loaded and no dictionary stored after it is created " +
+                     "(read in this build's program), so neither binds it; no other entry holds it", read.Problem);
+        Assert.Equal(OblivionPspTextureOutcome.Unresolved, read.Outcome);
+        Assert.Equal("texture 'nowhere' is in no dictionary BMT searches for this member (its own); " + NotLive +
+                     "no other entry holds it", unread.Problem);
+        Assert.Equal("texture 'nowhere' is in no dictionary BMT searches for this member (its own and the " +
+                     "persistent stream Global); " + NotLive + "no other entry holds it", other.Problem);
+    }
+
+    /// <summary>
+    ///     The member rows, each stated once: the lit lamp (geometry 0x20) gets one unlit row, its whole text pinned (no
+    ///     world, drawn unlit, the game's light gate, the zone world in play and the inventory paper doll, read in
+    ///     2007-1-31); the sky clump's three drawn atomics one clone-order row, its whole text pinned (every shown model a
+    ///     clone, the offscreen shadow the one uncloned draw, atomic-level draws not checked); an emitter-only clump one
+    ///     no-mesh row "its 1 atomic(s)" and no atomic node. Catches: a row per atomic; a clone-order row for one atomic;
+    ///     the no-mesh row for a model that draws; the old unlit text ("(not read)") and the old clone-order text ("is not
+    ///     read").
     /// </summary>
     [Fact]
     public void Rows_AreStatedOnce()
@@ -513,10 +693,9 @@ public sealed class OblivionPspMemberModelTests
         var sky = Texts(Build(install, persistent, "Rows", 2, null).Document);
         var spark = Build(install, persistent, "Rows", 3, null);
 
-        Assert.Contains("its 1 atomic(s) whose geometry carries 0x20", TextOf(lamp, OblivionPspMemberModel.UnlitCode),
-            StringComparison.Ordinal);
+        Assert.Equal(UnlitLamp, TextOf(lamp, OblivionPspMemberModel.UnlitCode));
         Assert.DoesNotContain(lamp, static row => row.Code == OblivionPspMemberModel.CloneOrderCode);
-        Assert.Single(sky, static row => row.Code == OblivionPspMemberModel.CloneOrderCode);
+        Assert.Equal(CloneOrder, TextOf(sky, OblivionPspMemberModel.CloneOrderCode));
         Assert.DoesNotContain(sky, static row => row.Code == OblivionPspMemberModel.UnlitCode);
         Assert.DoesNotContain(sky, static row => row.Code == OblivionPspMemberModel.NoMeshCode);
         Assert.Contains("its 1 atomic(s) are particle emitters",
@@ -728,9 +907,19 @@ public sealed class OblivionPspMemberModelTests
     private static OblivionPspPersistentDictionaries Persistent(OblivionPspWorldInstall install,
         params string[] loadOrder)
     {
+        return PersistentAs(install, "test", loadOrder);
+    }
+
+    /// <summary>
+    ///     As <see cref="Persistent" />, with the table's row named <paramref name="build" /> (the note reads the name for
+    ///     its wording only; the row is still keyed by the written pack's own directory).
+    /// </summary>
+    private static OblivionPspPersistentDictionaries PersistentAs(OblivionPspWorldInstall install, string build,
+        params string[] loadOrder)
+    {
         var table = new OblivionPspPersistentStreamTable(
         [
-            new OblivionPspPersistentStreamList("test", install.Archive.DirectorySha256, loadOrder,
+            new OblivionPspPersistentStreamList(build, install.Archive.DirectorySha256, loadOrder,
                 "PSP_GAME/SYSDIR/EBOOT.BIN", string.Empty, "synthetic: the test's load order")
         ]);
         return OblivionPspPersistentDictionaries.Read(install, table, Token);
