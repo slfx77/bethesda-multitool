@@ -67,6 +67,14 @@ internal static class AssetImageDecoding
             return null;
         }
 
+        // An Oblivion PSP pack member named NAME.txd is a RenderWare texture dictionary: read under the dictionary bound,
+        // before and instead of the whole-file read below, one frame per raster.
+        if (OblivionPspDictionaryImages.IsCandidate(node))
+        {
+            return OblivionPspDictionaryImages.TryDecode(session, node, OblivionPspDictionaryImages.MaximumDecodedBytes,
+                cancellationToken);
+        }
+
         var atlasFolder = AtlasFolder(node);
 
         try
@@ -175,11 +183,16 @@ internal static class AssetImageDecoding
         /// <summary>
         ///     Why there is no picture, when the texture decode states it (<see cref="Frames" /> is then empty): an Oblivion
         ///     Xbox 360 texture or an Xbox 360 DDX format DDXConv does not map exactly (declined), or a DDX conversion that
-        ///     failed. Null otherwise.
+        ///     failed; an Oblivion PSP loose dictionary member listed over the dictionary bound, one that does not read, or one
+        ///     none of whose rasters decodes (<see cref="OblivionPspDictionaryImages" />). Beside the frames of such a
+        ///     member: the rasters that did not decode, which neither the tile nor the pane shows. Null otherwise.
         /// </summary>
         internal DocumentText? Diagnostic { get; init; }
 
-        /// <summary>True when <see cref="Diagnostic" /> is a decline (no exact reader in this build), not a failure.</summary>
+        /// <summary>
+        ///     True when <see cref="Diagnostic" /> is a decline (no exact reader in this build, or an Oblivion PSP dictionary
+        ///     member listed over its bound), not a failure.
+        /// </summary>
         internal bool Declined { get; init; }
 
         /// <summary>What the preview plays (SpriteRenderPipeline's), or null.</summary>

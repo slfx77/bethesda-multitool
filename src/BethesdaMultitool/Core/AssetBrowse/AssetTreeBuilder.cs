@@ -90,6 +90,13 @@ public static class AssetTreeBuilder
                 kind = ClassifyNameless(entry, headReader, cancellationToken);
             }
 
+            // An Oblivion PSP pack member named NAME.txd (a loose RenderWare texture dictionary) is a texture by its name
+            // and its layer, with no read; OblivionPspDictionaryImages decodes its rasters.
+            if (kind == AssetNodeKind.Raw && OblivionPspDictionaryImages.IsPackDictionary(path, entry.Source))
+            {
+                kind = AssetNodeKind.Texture;
+            }
+
             parent.AddChild(new AssetNode(name, path, kind, entry.Size, entry.Source, entry.LastWriteTimeUtc));
         }
 

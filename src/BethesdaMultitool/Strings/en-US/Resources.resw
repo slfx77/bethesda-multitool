@@ -1500,6 +1500,11 @@ Type: {2}
   <data name="AssetGallery_DdxFormatUnmapped" xml:space="preserve"><value>No preview: DDXConv has no exact mapping for the Xbox 360 texture format {0}.</value></data>
   <data name="AssetGallery_DdxOutputUndecoded" xml:space="preserve"><value>No preview: DDXConv converted this Xbox 360 texture, but its DDS does not decode here.</value></data>
   <data name="AssetGallery_AtlasSheetMissing" xml:space="preserve"><value>No preview: this atlas names the sheet {0}, which is not in this source.</value></data>
+  <data name="AssetGallery_PspDictionaryOverBound" xml:space="preserve"><value>No preview: the member is larger than the dictionary bound of {0:N0} bytes.</value></data>
+  <data name="AssetGallery_PspDictionaryUnread" xml:space="preserve"><value>No preview: this texture dictionary does not read ({0}).</value></data>
+  <data name="AssetGallery_PspDictionaryEmpty" xml:space="preserve"><value>No preview: this texture dictionary holds no raster.</value></data>
+  <data name="AssetGallery_PspDictionaryRastersUndecoded" xml:space="preserve"><value>{0} raster(s) of {1} did not decode: {2}</value></data>
+  <data name="AssetGallery_PspDictionaryRastersUndecodedMore" xml:space="preserve"><value>{0} raster(s) of {1} did not decode: {2}; and {3} more.</value></data>
   <data name="AssetGallery_Bink2NoDecoder" xml:space="preserve"><value>No poster frame: this build has no Bink 2 decoder.</value></data>
   <data name="AssetPreview_ImageFormatApproximate" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; approximate: {2}</value></data>
   <data name="AssetPreview_Bink2NoDecoder" xml:space="preserve"><value>{0}: no preview; this build has no Bink 2 decoder.</value></data>
