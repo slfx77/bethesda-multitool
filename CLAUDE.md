@@ -135,7 +135,7 @@ search hex <file-or-dir> <hex-pattern> # Hex byte search (e.g., "6B F8 11 00")
 stats <file>                           # Record type statistics (categorized table)
 list <file> [-t TYPE] [-f FILTER]      # Browse reconstructed records
 show <file> <formid-or-editorid>       # Inspect record detail (NPC, quest, etc.)
-diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files
+diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files, folders or disc images
 analyze <file>                         # Analyze memory dump structure
 world <markers|cell|persistent|heightmap|preview|lod> <file>  # World/terrain analysis (subcommands only)
 world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG
