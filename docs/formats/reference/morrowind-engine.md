@@ -38,3 +38,26 @@ another reference file (the table in CLAUDE.md lists them).
   the AvoidNode look (O-7). Qualified by the foundation (2026-10-29): 18 hierarchy and 4 original UV cases beside 343
   synthetic and 29 original ones retained, and the `render model --time` lava and oil captures; general curve and
   original-game parity and O-7's coplanarity are open; not yet checked in the GUI.
+- **Morrowind actors drawn from their body parts** (2026-11-16, `ec56ade1d`; MW-ACTORS-READS A and B,
+  Morrowind.exe Steam 2026-6-15, each read repeated by an independent reader; the Xbox executable is not read). The
+  skeleton is the plan's x file, else its plain file (the x file first is OURS), at its stored pose. A part hangs under
+  the PARENT of its slot node with the node's stored translation and rotation, never its scale; Weapon Bone and Shield
+  Bone carry their parts themselves, with identity. A rigid part whose NIF root is a node has that root's translation
+  and rotation replaced by the slot's (its scale kept); a root that is a shape keeps its own transform. On a left node
+  (side 1) a rigid part is mirrored, world = parent x N x diag(-1, 1, 1), its translation not mirrored; Shield Bone is a
+  right-side node, so a shield is never mirrored. The mirrored part's winding is reversed by BMT (OURS: the program's
+  stencil setting on the mirror node is not read). A part NIF that holds a skinned geometry gives its slot only the
+  skinned shapes found under its "Bip01" object, by the name "Tri " + Right/Left/nothing (the slot node's side) + the
+  BODY part's name, then the same with " 0", " 1", ... up to the first missing number, each searched depth first with
+  the children from the last to the first; an unskinned shape found by name is not drawn. Every skinned shape of the
+  shipped meshes\a\, b\ and c\ NIFs hangs under "Bip01" (measured, 1,033 of 1,033). A skinned part NIF WITHOUT a "Bip01"
+  object is drawn whole, on its own bones, under the slot node's parent, its root counter-scaled (the read; none
+  shipped). A NIF without skinned geometry is drawn whole. The NPC skeleton's own geometry is never drawn; a creature
+  hides only its "Tri Shadow" and "Tri Bip" shapes. The race scale enters at the skeleton root as diag(W, W, H) (W the
+  RADT weight, H the height of the actor's sex); skinned parts are skinned once from the scaled bones, rigid parts
+  inherit it; creatures get none. Skinned vertices of Morrowind actor scenes blend linearly
+  (BethesdaViewerSkinPose12.UsesLinearSkinning); raw-NIF previews of Morrowind files carry game Unknown and keep their
+  existing blend (a known gap). OPEN READ: a creature may load its x file (`X<stem>.NIF`) as an NPC does (one reader:
+  the CREA vtable's load and x-file entries 0x4f0400, 0x4f0790 are the NPC_ vtable's; 52 of 53 creature models of
+  Morrowind.bsa have both files, equal in shapes and names, node transforms not compared); BMT draws the plain file
+  until the read is repeated. Nobody has looked at it in the app.

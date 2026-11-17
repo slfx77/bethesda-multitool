@@ -644,12 +644,30 @@ rule here cites); none is read for the Xbox executable, whose rows inherit them 
   then a beast race takes base_animKnA.nif, a woman base_anim_female.nif, anyone else base_anim.nif.
 - Shape names (A R2.3): "Tri " + the node's side ("Right ", "Left ") + the BODY's part name: a shield slot with a wrist
   BODY searches "Tri Right Wrist". Race scale (B R10-1, R10-2): width = RADT weight, height = RADT height of the sex.
-  Both are recorded in the plan; nothing applies them.
+  Since `ec56ade1d` the view applies both (morrowind-engine.md).
 
 OURS until a read settles it: the NPCO stored order as the walk order (A open 1); an autocalculated NPC's armor skills
 (iBaseArmorSkill for the three armor skills, Unarmored 0, so each armor type wears its highest AR: A open 2, an owner
 decision); leveled lists not rolled and not worn (the program rolls them first: A R3.15, an owner decision); the
 defaults of settings no plugin stores (fUnarmoredBase1 0.05 and fUnarmoredBase2 0.1 are the program's table, the others
 Morrowind.esm's); which of two skin candidates is the later (the highest FormID: A R5.6); the x skeleton file listed
-first (B R7-8 partly); a creature is its MODL alone. Nothing is drawn from the plan: no view, tile, render or export
-uses it. The opt-in Morrowind actor group passed 8 of 8 on the Bethesda session's build 16.
+first (B R7-8 partly); a creature is its MODL alone. Since `ec56ade1d` Explore > Data > Actors on a
+Morrowind plugin lists its winning NPC_ and CREA definitions (2,675 and 260 on Morrowind.esm) and draws each from its
+plan (morrowind-engine.md, "Morrowind actors drawn from their body parts"): the service every game's Actors tab uses,
+built by NpcBrowserService.TryCreateMorrowind over the parsed TES3 records, never through the TES4-family appearance
+scan. A missing slot node or part NIF leaves that slot bare and is shown ("missing parts (...)" in the "Not drawn:"
+line, and an Info log line "left out"); only a missing skeleton or part model file
+("Its skeleton {0} is not in the archives.", "Its model {0} is not in the archives."), or an actor of which nothing
+could be drawn ("None of its {0} parts could be drawn.", "Its model holds nothing to draw."), is refused, in one
+sentence, in the preview and in Export GLB. Under the preview one line, "Not drawn: {0}.", names by the items' display
+names what the actor carries and the view does not draw: "weapons at rest" (read), "carried lights" (inferred),
+"random items, not rolled" (OURS), "what its race cannot wear" and "spare clothing and armor" (read), a creature's
+"its weapons and armor", then "missing parts". The controls that do nothing for a Morrowind source are off, and one line
+says so ("Not available for Morrowind actors yet: sprites, batches, level and inventory."); Export GLB and Capture
+Native PNG take the drawn scene. `render npc --gpu` draws the same (render-and-capture.md): on the Bethesda session's
+build 20 it listed 2,675 NPCs and 260 creatures and wrote six PNGs, five NPCs and a mudcrab, printing for lord
+cluttermonkey "not drawn: weapons at rest (Clutterbane);" and
+"what its race cannot wear (Daedric Boots, Daedric Face of God)."
+(TestOutput/evidence-20261116/19-evening-cli/out-b20/mw-actors.out.txt; the opt-in view group passed 5 of 5). Gallery
+tiles stay refused (Morrowind is not a reviewed game for tiles). Nobody has looked at it in the app. The opt-in
+Morrowind actor group passed 8 of 8 on the Bethesda session's build 16.

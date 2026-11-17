@@ -57,6 +57,20 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   (Read; pause first for a chosen time). The idle and its rules:
                                             #   records-actors-dialogue.md, "Animated actor previews"; the static pose's
                                             #   rotations are normalized since then (fallout3-newvegas-engine.md).
+                                            #   Morrowind (`ec56ade1d`): --gpu draws each --npc actor of a
+                                            #   Morrowind master from its body parts (morrowind-engine.md) through the
+                                            #   Actors tab's service and the native capture, one PNG each named after
+                                            #   the --npc text as typed (spaces and invalid characters become _),
+                                            #   printing per actor "<npc>: written <path>" and its "<npc>: not drawn:
+                                            #   ..." line. Without --gpu, with an option without meaning for Morrowind,
+                                            #   with --glb and in `export npc`, a Morrowind master is refused in one
+                                            #   sentence after "Error:", exit 1: "Error: Morrowind actors are drawn only
+                                            #   with --gpu, by the live viewer's native capture; the sprite renderer
+                                            #   does not compose them." and "Error: export npc does not compose
+                                            #   Morrowind actors; draw them with render npc --gpu, or open the plugin's
+                                            #   Actors tab and use Export GLB." (measured on the Bethesda session's
+                                            #   build 20, with six actors written by --gpu:
+                                            #   TestOutput/evidence-20261116/19-evening-cli/out-b20).
                                             #   --level N --seed S (`7880fc51e`; --seed needs
                                             #   --level): ONE NPC (exactly one --npc/--npc-file match, no creature) at
                                             #   player level 1..65535 (statistics not scaled) WEARS one repeatable
