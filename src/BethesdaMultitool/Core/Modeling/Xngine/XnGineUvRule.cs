@@ -12,10 +12,12 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 /// <remarks>
 ///     <para>
 ///         The rule: the packed-UV unfold (<see cref="XnGineMesh.UnpackUv" />) applies to corners 0 to 2 only when the
-///         caller says so (a Daggerfall record with an object id below 905, plan decision D2; never Redguard or
-///         Battlespire); a 3-corner plane accumulates corners 1 and 2 as deltas; an n-gon fits <c>U = A x + B y + D</c>
-///         (and V) through its first three accumulated corners in the polygon's own plane and evaluates it with the
-///         reference's int truncation for every later corner; a singular fit leaves EVERY corner at its raw value.
+///         caller says so (no reader does since 2026-11-16: plan decision D2 gave it to Daggerfall below id 905, and
+///         FALL.EXE tests no id; a Daggerfall plane whose gradient the program wraps then takes
+///         <see cref="DaggerfallPlaneTextureRule" />'s values in the reader); a 3-corner plane accumulates corners 1
+///         and 2 as deltas; an n-gon fits <c>U = A x + B y + D</c> (and V) through its first three accumulated corners
+///         in the polygon's own plane and evaluates it with the reference's int truncation for every later corner; a
+///         singular fit leaves EVERY corner at its raw value.
 ///     </para>
 ///     <para>
 ///         The arithmetic is the reference's, operation for operation in <see cref="Vector3" /> float32 and int

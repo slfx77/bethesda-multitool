@@ -23,14 +23,17 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         Reading: the record is read once under <see cref="MaximumSourceBytes" /> and hashed (for an LZSS entry the
 ///         source serves the decompressed payload, which is what is hashed; the stored digest goes to the container
 ///         row). A 3dfx tag is refused as <see cref="NotSupportedException" /> with the probe's reason, a record
-///         satisfying the <c>.3DC</c> shape test likewise (it belongs to <c>bmt.redguard.3dc</c>: its header offsets are
-///         frame 1's, so a <c>.3D</c> read would return the wrong points without error), and any other tag as
+///         satisfying the <c>.3DC</c> shape test likewise (it belongs to <c>bmt.redguard.3dc</c>: its header offsets
+///         are frame 1's, so a <c>.3D</c> read would return the wrong points without error), and any other tag as
 ///         <see cref="InvalidDataException" />. The game comes from <see cref="XnGineGameIdentity" /> (the
 ///         <c>bmt.game</c> option, the container facts of <c>item.Source</c>, the <c>bmt.classic-game</c> option, the
-///         content), which also fixes the plane-header layout and the unit row; its diagnostics pass through. The record
-///         is then parsed once with STORED UVs (<see cref="XnGineUvHandling.Stored" />) and every plane is triangulated
-///         (<see cref="XnGineTriangulation" />) and given its reference-rule UVs (<see cref="XnGineUvRule" />, with the
-///         packed-UV unfold only for a Daggerfall record whose container names an object id below 905, plan D2).
+///         content), which also fixes the plane-header layout and the unit row; its diagnostics pass through. The
+///         record is then parsed once with STORED UVs (<see cref="XnGineUvHandling.Stored" />) and every plane is
+///         triangulated (<see cref="XnGineTriangulation" />) and given its reference-rule UVs
+///         (<see cref="XnGineUvRule" />, never unfolded); a Daggerfall plane whose texture gradient FALL.EXE keeps
+///         modulo 2^32 then takes the wrapped gradient's values (<see cref="DaggerfallPlaneTextureRule" />,
+///         DF-PLANE-UV, 2026-11-16: the program tests no object id, so plan D2's unfold below id 905 is gone), with the
+///         <see cref="XnGineModelDiagnostics.GradientWrapped" /> diagnostic.
 ///     </para>
 ///     <para>
 ///         The document: one scene, one Transform node at the identity holding mesh 0, one primitive per surviving
@@ -139,7 +142,8 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
         CheckElementBudget(content.PlaneCount);
 
         var mesh = XnGineMesh.Parse(bytes, identity.ObjectId ?? 0, identity.Layout, uvHandling: XnGineUvHandling.Stored);
-        var unfold = DecideUnfold(identity, diagnostics);
+        var daggerfall = identity.Game == BethesdaGame.Daggerfall;
+        var wrappedPlanes = 0;
         var planes = new XnGineTriangulatedPlane[mesh.Planes.Count];
         var rules = new XnGineUvRuleResult[mesh.Planes.Count];
         for (var k = 0; k < planes.Length; k++)
@@ -153,7 +157,12 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
             var corners = plane.Points.Select(corner => mesh.Points[corner.PointIndex]).ToList();
             planes[k] = XnGineTriangulation.Triangulate(k, corners, plane.Normal);
             rules[k] = XnGineUvRule.Compute(XnGineTriangulation.CornerVectors(corners),
-                plane.Points.Select(static corner => new XnGineCornerUv(corner.U, corner.V)).ToArray(), unfold);
+                plane.Points.Select(static corner => new XnGineCornerUv(corner.U, corner.V)).ToArray(), unfold: false);
+            if (daggerfall && DaggerfallPlaneTextureRule.ForPlane(mesh, plane) is { Gradient.Wraps: true } wrapped)
+            {
+                rules[k] = WithWrappedValues(rules[k], wrapped);
+                wrappedPlanes++;
+            }
         }
 
         var pointDomain = XnGineModelGeometry.PointDomainId(item.Reference.SourceId, item.Reference.Path, container,
@@ -167,12 +176,26 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
         diagnostics.AddRange(textures.Diagnostics);
         var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken);
         var tiling = mesh.Tiling();
-        AddDiagnostics(diagnostics, content, identity, mesh, planes, rules, geometry, tiling, unfold);
+        AddDiagnostics(diagnostics, content, mesh, planes, geometry, tiling);
+        if (wrappedPlanes > 0)
+        {
+            diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.GradientWrapped, string.Create(
+                CultureInfo.InvariantCulture,
+                $"{wrappedPlanes} of {planes.Length} planes take FALL.EXE's texture gradient kept modulo 2^32 " +
+                $"(0x13FF65), so their portable UVs follow the wrapped gradient, not the plain differences; " +
+                $"xngine.uv16 keeps the stored values")));
+        }
+
         var unreferenced = geometry.UnreferencedPoints(mesh.Points.Count);
 
+        // No reading applies the packed-UV unfold any more: Daggerfall's program tests no object id (DF-PLANE-UV), and
+        // Battlespire and Redguard never took it here.
         var nativeStates = XnGineModelNativeState.Build(new XnGineModelNativeState.Inputs(item, bytes, sha256, mesh,
-            identity, container, planes, rules, geometry, unreferenced, tiling, unfold, context.NativeDetail,
-            textures.Resolutions), cancellationToken).Concat(textures.NativeStates).ToList();
+            identity, container, planes, rules, geometry, unreferenced, tiling, Unfold: false, context.NativeDetail,
+            textures.Resolutions)
+        {
+            DaggerfallWrappedPlanes = daggerfall ? wrappedPlanes : null
+        }, cancellationToken).Concat(textures.NativeStates).ToList();
         var name = identity.ObjectId?.ToString(CultureInfo.InvariantCulture) ??
                    Path.GetFileNameWithoutExtension(item.Reference.Path);
         var node = new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform };
@@ -263,35 +286,26 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
     }
 
     /// <summary>
-    ///     Whether the packed-UV unfold applies (plan decision D2): only on a Daggerfall record whose container names an
-    ///     object id below <see cref="XnGineMesh.PackedUvObjectIdLimit" />. A Daggerfall record with no object id gets a
-    ///     diagnostic, because the reference's gate cannot be evaluated.
+    ///     A plane's reference-rule result with FALL.EXE's wrapped values in place (Daggerfall only, DF-PLANE-UV):
+    ///     every corner's u when the u gradient wraps, its v when the v gradient wraps, exactly the values
+    ///     <see cref="XnGineMeshDecomposer" /> takes for the same plane, so the A3x comparison still holds.
     /// </summary>
-    private static bool DecideUnfold(XnGineGameIdentity identity, List<SceneDiagnostic> diagnostics)
+    private static XnGineUvRuleResult WithWrappedValues(XnGineUvRuleResult rule, DaggerfallPlaneUv wrapped)
     {
-        if (identity.Game != BethesdaGame.Daggerfall)
+        var values = new XnGineCornerUv[rule.Values.Count];
+        for (var i = 0; i < values.Length; i++)
         {
-            return false;
+            var (u, v) = wrapped.Corners[i];
+            values[i] = new XnGineCornerUv(wrapped.Gradient.UWraps ? u : rule.Values[i].U,
+                wrapped.Gradient.VWraps ? v : rule.Values[i].V);
         }
 
-        if (identity.ObjectId is { } id)
-        {
-            return id < XnGineMesh.PackedUvObjectIdLimit;
-        }
-
-        diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.UnfoldUndetermined,
-            string.Create(CultureInfo.InvariantCulture,
-                $"Daggerfall record with no object id (no numbered archive supplied one), so the reference's " +
-                $"packed-UV gate (ids below {XnGineMesh.PackedUvObjectIdLimit}) cannot be evaluated; the unfold is not " +
-                $"applied and the portable UVs use the stored values of corners 0 to 2")));
-        return false;
+        return rule with { Values = values };
     }
 
     /// <summary>The document diagnostics beside the identity's (plan section 3.4).</summary>
-    private static void AddDiagnostics(List<SceneDiagnostic> diagnostics, XnGineContentFacts content,
-        XnGineGameIdentity identity, XnGineMesh mesh, IReadOnlyList<XnGineTriangulatedPlane> planes,
-        IReadOnlyList<XnGineUvRuleResult> rules, XnGineModelGeometryResult geometry,
-        ByteAreaTiling tiling, bool unfold)
+    private static void AddDiagnostics(List<SceneDiagnostic> diagnostics, XnGineContentFacts content, XnGineMesh mesh,
+        IReadOnlyList<XnGineTriangulatedPlane> planes, XnGineModelGeometryResult geometry, ByteAreaTiling tiling)
     {
         var culture = CultureInfo.InvariantCulture;
         if (content.HeaderPlus16 != 0)
@@ -299,16 +313,6 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
             diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.StaticFrameCount, string.Create(culture,
                 $"header +16 = {content.HeaderPlus16} on a mesh read as static (it fails the .3DC shape test); the value " +
                 $"is kept in bmt.xngine.header and its meaning is not established (a frame count is inferred)")));
-        }
-
-        if (unfold)
-        {
-            diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.UnfoldApplied, string.Create(culture,
-                $"packed-UV unfold applied to corners 0 to 2 (Daggerfall object id {identity.ObjectId} below " +
-                $"{XnGineMesh.PackedUvObjectIdLimit}, as the reference applies it), changing " +
-                $"{rules.Sum(static rule => rule.UnfoldedValues)} stored values in the portable UVs; Assumed: on polygons " +
-                $"with values in the fold range the stored later corners agree with the raw reading and contradict the " +
-                $"unfold; xngine.uv16 keeps the stored values")));
         }
 
         XnGineModelDiagnostics.AddGeometry(diagnostics, planes, geometry);

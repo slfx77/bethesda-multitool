@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Core.Modeling.Xngine;
@@ -28,11 +29,13 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     Blender drops no face (slice-5 review finding 1, option (b), slice 7).
 /// </summary>
 /// <remarks>
-///     The D2 unfold gate is discriminated on retail data by two cover rows the slice-5 review added (finding 2):
-///     ARCH3D 409, where the reader's unfold changes 44 stored values, and NECRISLE.ROB NCGATE01, whose planes 9, 26
-///     and 61 only the legacy route unfolds. A reader that skipped the unfold below id 905 fails 409's pin (and its
-///     exclusion check); one that unfolded a Redguard record fails NCGATE01's. 451 takes the unfold but changes no value,
-///     so it cannot discriminate the gate on its own.
+///     The D2 unfold gate was discriminated on retail data by two cover rows the slice-5 review added (finding 2):
+///     ARCH3D 409, where the reader's unfold changed 44 stored values, and NECRISLE.ROB NCGATE01, whose planes 9, 26
+///     and 61 only the legacy route unfolds. ⛔ Since DF-PLANE-UV (2026-11-16) no Daggerfall read unfolds (FALL.EXE
+///     tests no object id): a Daggerfall row's legacy route parses with
+///     <see cref="XnGineUvHandling.DaggerfallProgram" />, as <c>DaggerfallArch3DFile.Parse</c> does, both sides draw
+///     FALL.EXE's wrapped plane gradient, and 409's pin is 0 values; a reader that still unfolded below id 905 fails
+///     it. NCGATE01 still discriminates the Redguard side.
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -103,7 +106,12 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         var header = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.HeaderKind);
         var layout = Enum.Parse<XnGineMeshLayout>(header["layout"]!.GetValue<string>());
         var stored = XnGineMesh.Parse(read.Bytes, read.LegacyObjectId, layout, uvHandling: XnGineUvHandling.Stored);
-        var legacy = XnGineMesh.Parse(read.Bytes, read.LegacyObjectId, read.LegacyLayout);
+        // A record the reader read as Daggerfall is compared with Daggerfall's legacy parse (DF-PLANE-UV), every other
+        // with the reference parse; the manifest's game must agree with the reader's.
+        var daggerfall = header["game"]!.GetValue<string>() == nameof(BethesdaGame.Daggerfall);
+        Assert.Equal(string.Equals(file.Game, "Daggerfall", StringComparison.Ordinal), daggerfall);
+        var legacy = XnGineMesh.Parse(read.Bytes, read.LegacyObjectId, read.LegacyLayout,
+            uvHandling: daggerfall ? XnGineUvHandling.DaggerfallProgram : XnGineUvHandling.Reference);
         var unfolded = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind)["unfoldApplied"]!
             .GetValue<bool>();
         var planes = XnGineLegacyComparison.ReaderPlanes(document);
@@ -141,8 +149,8 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         }
 
         // Exclusion 2: UVs are left out only where the legacy parse unfolded and the reader did not, never on a
-        // Daggerfall record (whose unfold below id 905 the reader applies itself: 409, 451) and never on Battlespire
-        // (whose layout the unfold never reaches).
+        // Daggerfall record (whose legacy parse no longer unfolds: DF-PLANE-UV, DaggerfallProgram) and never on
+        // Battlespire (whose layout the unfold never reaches).
         Assert.True(result.UvExcludedPlanes.Count == 0 || (!unfolded && file.Game == "Redguard"),
             $"{file}: {result.UvExcludedPlanes.Count} UV exclusion(s) outside the Redguard accident");
 

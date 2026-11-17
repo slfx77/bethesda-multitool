@@ -52,8 +52,8 @@ public sealed class ClassicMeshPreviewSourceNotesTests : IDisposable
         var note = Assert.Single(notes);
         Assert.Contains("object id unknown", note, StringComparison.Ordinal);
         Assert.Contains(name, note, StringComparison.Ordinal);
-        Assert.Contains(XnGineMesh.PackedUvObjectIdLimit.ToString(CultureInfo.InvariantCulture), note,
-            StringComparison.Ordinal);
+        Assert.Contains("FALL.EXE's plane texture rule tests none", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("unfold", note, StringComparison.Ordinal);
     }
 
     [Fact]

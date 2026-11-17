@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Tests.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
@@ -59,9 +60,14 @@ public sealed class DaggerfallSceneCompanionTests : IDisposable
     }
 
     /// <summary>
-    ///     An ARCH3D.BSA entry answers its container facts (object id 500, numbered), a BSI.BSA entry still answers none;
-    ///     read through the companions, a block placing id 500 gets the XnGine reader's packed-UV unfold (500 is below 905),
-    ///     while the same block read with the mesh as a plain sibling (no facts) gets the "unfold undetermined" diagnostic.
+    ///     An ARCH3D.BSA entry answers its container facts (object id 500, numbered), a BSI.BSA entry still answers
+    ///     none. The facts reach the mesh reader: through the companions the placed mesh's own header row (retargeted
+    ///     into the block document) carries object id 500; read with the mesh as a plain sibling (no facts) the
+    ///     same row carries no object id (the identity step is the game option in both: not an observable of
+    ///     the facts, measured in the main session's build 17b). Neither read raises an unfold
+    ///     diagnostic: since DF-PLANE-UV (2026-11-16) no object id decides a Daggerfall plane's UVs (FALL.EXE tests
+    ///     none). Until then the unfold (500 is below 905) and its "undetermined" diagnostic were this test's
+    ///     observable of the facts.
     /// </summary>
     [Fact]
     public async Task Arch3DFacts_ReachTheMeshReader_AndNothingElseGainsFacts()
@@ -87,7 +93,9 @@ public sealed class DaggerfallSceneCompanionTests : IDisposable
         builder.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
         var viaCompanions = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), resolver: companions.ResolveAsync)
             .Document;
-        Assert.Contains(viaCompanions.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
+        var withFactsHeader = XnGineModelTestSupport.Payload(viaCompanions, XnGineModelNativeState.HeaderKind);
+        Assert.Equal(500u, withFactsHeader["objectId"]!.GetValue<uint>());
+        Assert.DoesNotContain(viaCompanions.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
         Assert.DoesNotContain(viaCompanions.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldUndetermined);
         var siblings = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
@@ -95,7 +103,10 @@ public sealed class DaggerfallSceneCompanionTests : IDisposable
             ["ART_PAL.COL"] = DaggerfallSceneTestSupport.Palette()
         };
         var withoutFacts = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), siblings).Document;
-        Assert.Contains(withoutFacts.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldUndetermined);
+        var noFactsHeader = XnGineModelTestSupport.Payload(withoutFacts, XnGineModelNativeState.HeaderKind);
+        Assert.Null(noFactsHeader["objectId"]);
+        Assert.DoesNotContain(withoutFacts.Diagnostics,
+            static d => d.Code == XnGineModelDiagnostics.UnfoldUndetermined);
         Assert.DoesNotContain(withoutFacts.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
     }
 

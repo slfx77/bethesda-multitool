@@ -301,7 +301,9 @@ public sealed class Cut1cParserAdditionsRetailTests
         for (var index = 0; index < archive.Count; index++)
         {
             var id = archive.RecordId(index);
-            var reference = archive.Parse(index);
+            // The REFERENCE mode, spelled out: DaggerfallArch3DFile.Parse reads with Daggerfall's own handling since
+            // DF-PLANE-UV (no unfold), so it is not the reference parse this test pins.
+            var reference = XnGineMesh.Parse(archive.RecordBytes(index), id);
             var stored = XnGineMesh.Parse(archive.RecordBytes(index), id, uvHandling: XnGineUvHandling.Stored);
 
             Assert.Equal(0, stored.UnfoldedUvValueCount);

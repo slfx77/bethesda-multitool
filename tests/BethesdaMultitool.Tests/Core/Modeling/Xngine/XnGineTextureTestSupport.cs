@@ -39,6 +39,29 @@ internal static class XnGineTextureTestSupport
     }
 
     /// <summary>
+    ///     <see cref="Mesh" />'s plane on a Daggerfall-sized square (8-byte headers, header +20 = 0): one 64-unit tile,
+    ///     16384 native units a side, the scale ARCH3D stores a 64-texel tile at. On <see cref="Mesh" />'s 256-unit
+    ///     square a corner step of 1024 stored units is 64 texels across one world unit, a gradient FALL.EXE's 32-bit
+    ///     arithmetic wraps to 0 (<c>DaggerfallPlaneTextureRule</c>, DF-PLANE-UV), so a test that reads a TEXTURED key
+    ///     as Daggerfall and needs non-zero UVs uses this square, whose gradients do not wrap and whose UVs are
+    ///     <see cref="Mesh" />'s.
+    /// </summary>
+    public static byte[] DaggerfallTileMesh(params uint[] keys)
+    {
+        var builder = new XnGineTestMeshBuilder("v2.7", 8) { Radius = 23170 };
+        builder.AddPoint(0, 0, 0);
+        builder.AddPoint(16384, 0, 0);
+        builder.AddPoint(16384, 0, 16384);
+        builder.AddPoint(0, 0, 16384);
+        foreach (var key in keys)
+        {
+            builder.AddPlane(key, [(0, 0, 0), (1, 1024, 0), (2, 1024, 1024), (3, 0, 1024)]);
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
     ///     Reads <paramref name="record" /> at <paramref name="path" /> with every companion as a sibling in the same
     ///     in-memory source, through the reader's test constructor, and validates the document's structure.
     /// </summary>

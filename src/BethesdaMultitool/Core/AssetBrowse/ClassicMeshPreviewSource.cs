@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 
@@ -33,10 +34,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         <see cref="BethesdaViewerScene.SourceNotes" />, never left to a bare mesh to imply.
 ///     </para>
 ///     <para>
-///         ⛔ Until 2026-10-09 every Daggerfall record was parsed with object id 0, which applied the
-///         packed-UV unfold to ids at or above <see cref="XnGineMesh.PackedUvObjectIdLimit" /> (the GLB export
-///         never did: 120 retail records carry first-three-corner values that id 0 folds and their own id
-///         leaves alone), and every non-Battlespire mesh came out bare.
+///         ⛔ Until 2026-10-09 every Daggerfall record was parsed with object id 0, which applied the packed-UV unfold
+///         to ids at or above <see cref="XnGineMesh.PackedUvObjectIdLimit" /> (the GLB export never did: 120 retail
+///         records carry first-three-corner values that id 0 folds and their own id leaves alone), and every
+///         non-Battlespire mesh came out bare. ⛔ Until 2026-11-16 a Daggerfall record took the reference's unfold below
+///         id 905 and plain UV differences; FALL.EXE tests no id and keeps each plane's texture gradient modulo 2^32
+///         (<see cref="DaggerfallPlaneTextureRule" />), which changes 5,182 planes in 766 records, 21818 among them;
+///         below id 905, 270 more planes lose the unfold (one visibly, record 130's plane 24).
 ///     </para>
 /// </summary>
 internal static class ClassicMeshPreviewSource
@@ -206,8 +210,42 @@ internal static class ClassicMeshPreviewSource
             BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes),
             BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
             BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
-            _ => LoadWithoutInstall(node.Name, bytes)
+            _ => IsNumberedXnGineBsaRecord(session, node)
+                ? LoadDaggerfall(session, node, bytes, archiveDirectory)
+                : LoadWithoutInstall(node.Name, bytes)
         };
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="node" /> is a record of the opened archive itself and that archive is a NUMBERED
+    ///     XnGine BSA: the container only Daggerfall's ARCH3D.BSA is, and the one the model reader's identity already
+    ///     answers Daggerfall for (<c>XnGineGameIdentity</c>, container step: "numbered XnGine BSA"). Decided from the
+    ///     archive's own directory (its record type word, read by <see cref="XnGineBsaParser.Parse" />, which reads the
+    ///     trailing directory only) and the node's numbered name, never from a file name. So an ARCH3D archive opened
+    ///     outside a recognized install takes Daggerfall's rule at the record's own id (DF-PLANE-UV fix B4), while a
+    ///     loose mesh file, or a session opened on a folder, keeps <see cref="LoadWithoutInstall" />: there the game is
+    ///     not known at this point.
+    /// </summary>
+    /// <param name="session">The browse session.</param>
+    /// <param name="node">The mesh node.</param>
+    /// <returns>True for a numbered record of an opened numbered XnGine BSA.</returns>
+    internal static bool IsNumberedXnGineBsaRecord(AssetBrowseSession session, AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        if (!XnGineBsaBackend.TryParseNumberedName(node.Name, out _, out _) || !File.Exists(session.SourcePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            return XnGineBsaParser.Parse(session.SourcePath).IsNumbered;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -327,19 +365,21 @@ internal static class ClassicMeshPreviewSource
     }
 
     /// <summary>
-    ///     A Daggerfall record: parsed with its OWN object id (the number the archive lists it under, which
-    ///     is what decides the packed-UV unfold, exactly as <c>DaggerfallArch3DFile.Parse</c> parses it for
-    ///     <c>classic mesh export</c>), then textured through <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> in the
-    ///     directory the archive came from (<see cref="ClassicCompanionDirectory.ArchiveDirectory" />: the
-    ///     opened archive's directory, or <c>ARENA2</c> under an opened install root), by the call the level
-    ///     pane and the GLB export share. Bare, with the note that says why, when the companions are absent.
+    ///     A Daggerfall record: parsed with its OWN object id (the number the archive lists it under) and Daggerfall's
+    ///     plane texture rule (<see cref="XnGineUvHandling.DaggerfallProgram" />, FALL.EXE's wrapped gradient, no
+    ///     unfold), exactly as <c>DaggerfallArch3DFile.Parse</c> parses it for <c>classic mesh export</c>, then
+    ///     textured through <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> in the directory the archive came from
+    ///     (<see cref="ClassicCompanionDirectory.ArchiveDirectory" />: the opened archive's directory, or <c>ARENA2</c>
+    ///     under an opened install root), by the call the level pane and the GLB export share. Bare, with the note that
+    ///     says why, when the companions are absent.
     /// </summary>
     private static BethesdaViewerScene LoadDaggerfall(
         AssetBrowseSession session, AssetNode node, byte[] bytes, string? archiveDirectory)
     {
         var notes = new List<string>();
         var objectId = DaggerfallObjectIdOf(node.Name, notes);
-        var decomposed = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(bytes, objectId, XnGineMeshLayout.Daggerfall));
+        var decomposed = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(bytes, objectId, XnGineMeshLayout.Daggerfall,
+            uvHandling: XnGineUvHandling.DaggerfallProgram));
         var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
         Func<int, int, XnGineViewerTexture?>? textureFor = null;
 
@@ -382,8 +422,8 @@ internal static class ClassicMeshPreviewSource
             return objectId;
         }
 
-        notes.Add(string.Create(CultureInfo.InvariantCulture,
-            $"object id unknown: '{name}' is not an ARCH3D record id, so the mesh was read as id 0 and the packed-UV unfold applied as for ids below {XnGineMesh.PackedUvObjectIdLimit}"));
+        notes.Add("object id unknown: '" + name + "' is not an ARCH3D record id, so the mesh was read as id 0 " +
+                  "(the id only names it: FALL.EXE's plane texture rule tests none)");
         return 0;
     }
 
