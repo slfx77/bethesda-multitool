@@ -282,19 +282,18 @@ included, the first row under a heading unshaded, re-planned on each open or clo
 titles are level 3 headings. The world map's cell panel keeps its own banding, without inner rows. Nobody has looked at
 it in the app.
 
-The record panel since `8894fb7f9` (PanelRowRules, Core/EsmView; applied by
-RecordDetailPropertyAdapter.Convert, EsmBrowserTreeBuilder.BuildProperties, the placement factory and a dump's gap rows;
-a second pass changes nothing): under the title a kind line names the record's kind and its editor ID
-("Projectile · MineFragProjectile"), and with nothing selected the panel says
-"Pick a record in the list to see what it holds." The developer facts (Form ID, Record Type, a Morrowind INFO's response
-ids, a placement's file-local FormID, file offset and byte order, Offset, Is Big Endian), hex-only flags, the hex half
-of a flags value and the Identity rows that repeat the title or the editor ID move into one Advanced section, last and
-collapsed, with Go to Offset. A coded value shows its meaning and keeps its code in Advanced: a projectile's Projectile
-Type, an "X" beside an "X Name" when X is a whole number, a top-level schema enum or flags subrecord
-(SchemaRecordDecoder.CodedParts, every set bit named) and Morrowind's actor Flags, Services and weapon Flags
-(Tes3RecordLabels.FlagsParts); nested schema values stay "Label (n)" and "0x.. [names]", and a code without a read name
-stays a number. A drawn link shows the target's name, with the stored text as its tooltip and HelpText; a link the panel
-cannot follow keeps the stored text, and one that finds no record opens the InfoBar
+The record panel since `8894fb7f9` (PanelRowRules, Core/EsmView; applied by RecordDetailPropertyAdapter.Convert,
+EsmBrowserTreeBuilder.BuildProperties, the placement factory and a dump's gap rows; a second pass changes nothing):
+under the title a kind line names the record's kind and its editor ID ("Projectile · MineFragProjectile"), and with
+nothing selected the panel says "Pick a record in the list to see what it holds." The developer facts (Form ID, Record
+Type, a Morrowind INFO's response ids, a placement's file-local FormID, file offset and byte order, Offset, Is Big
+Endian), hex-only flags, the hex half of a flags value and the Identity rows that repeat the title or the editor ID move
+into one Advanced section, last and collapsed, with Go to Offset. A coded value shows its meaning and keeps its code in
+Advanced: a projectile's Projectile Type, an "X" beside an "X Name" when X is a whole number, a top-level schema enum or
+flags subrecord (SchemaRecordDecoder.CodedParts, every set bit named) and Morrowind's actor Flags, Services and weapon
+Flags (Tes3RecordLabels.FlagsParts); nested schema values stay "Label (n)" and "0x.. [names]", and a code without a read
+name stays a number. A drawn link shows the target's name, with the stored text as its tooltip and HelpText; a link the
+panel cannot follow keeps the stored text, and one that finds no record opens the InfoBar
 "Record {0} is not available in Records." A list shows one count, at the right of its heading ("Used by" with 2 where it
 read "Used By (2)"). Values are in Body, Consolas only in Advanced and code; links take the theme's hyperlink color. The
 kind line's game comes from RecordNamesGame (Core/Ui): a real Morrowind plugin loads with its game Unknown and its TES3
@@ -302,12 +301,13 @@ framing set (EsmFileAnalyzer reads the game from a TES4 header only), and Record
 load, so ALCH and MGEF read "Potion" and "Magic Effect". No CLI or report output changes: `show`, `list`, `esm reports`
 and `dmp compare` print Label and Value as before. Tests: PanelRowRulesTests, CodedValueMarkTests, RecordNamesGameTests,
 PropertySectionLayoutTests and Tes3RecordLabelsTests (default suite) and Tes3RecordsRetailTests (opt-in). Seen in the
-app window on trial build 29t's program, before the package's last corrections (UI Automation looks
-12-record-panel-nv-u2, 12-record-panel-morrowind-u2 and 12-record-panel-fragmine-u3 under
-TestOutput/evidence-20261116/looks/out): Frag Mine's kind line "Projectile · MineFragProjectile", its Projectile Type
-"Lobber" and Flags "Explosion, Alt Trigger, Can Be Disabled, Can Be Picked Up" above a collapsed Advanced section
-holding "PROJ", "0x000043FA", "0x0066" and "2"; the topic "latest rumors" with "Responses, 266 items" and
-"Open all 266 in the Dialogue tab". Nobody has looked at the committed build's panel.
+app window on the committed build's program by our scripted UI Automation looks (12-record-panel-nv-v4,
+12-record-panel-morrowind-v4 and 12-record-panel-fragmine-v4 under TestOutput/evidence-20261116/looks/out; the same
+readings on trial build 29t, -u2 and -u3): with nothing selected "Pick a record in the list to see what it holds."; Frag
+Mine's kind line "Projectile · MineFragProjectile", its Projectile Type "Lobber", Flags
+"Explosion, Alt Trigger, Can Be Disabled, Can Be Picked Up", its references as links and "Used by, 2 items", above a
+collapsed Advanced section holding "PROJ", "0x000043FA", "0x0066" and "2"; the topic "latest rumors" with
+"Responses, 266 items" and "Open all 266 in the Dialogue tab". Not looked at by the owner.
 
 The Records and Dialogue browser trees take BrowserTreeViewItemStyle (App/Styles/TabStyles.xaml,
 `38ae81db7`): a copy of WinUI's MUX_TreeViewItemStyle from Microsoft.WindowsAppSDK.WinUI 2.3.6
@@ -334,14 +334,14 @@ the row shows one), then "Placed n" (the placed references the loaded file holds
 it), joined by " · ". A row's accessible name is its name, detail and count in words joined as columns
 ("Quests & Dialogue, 2,358 records"); the count column itself is Raw to UI Automation, so the count is said once. Under
 a speaker's kind row the Dialogue tree's topic rows no longer repeat the kind. Morrowind: Tes3RecordCategories (our
-grouping, through ClassicRecordCategories, chosen from the loaded collection since `7f30537b1`: a TES3
-load takes it whatever its game says, and a real plugin loads with its game Unknown) gives a plugin's topics, responses,
-start scripts and path grids type rows of their own (Quests & Dialogue > Topics, Responses, Start Scripts; World Objects
-> Path Grids) and a response row's detail its topic's name. `b2ae0291c` chose the table by game, so on the real
-Morrowind.esm, opened with build 28's program on November 17, it did not take effect ("Quests & Dialogue, 1,206 records"
-held Books 574 and Scripts 632 only, World Objects had no Path Grids row, and "Other Records, 27,246 records" stayed;
-TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-t3). Read in the window on trial build 30t's program
-with the correction (TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-v1):
+grouping, through ClassicRecordCategories, chosen from the loaded collection since `7f30537b1`: a TES3 load takes it
+whatever its game says, and a real plugin loads with its game Unknown) gives a plugin's topics, responses, start scripts
+and path grids type rows of their own (Quests & Dialogue > Topics, Responses, Start Scripts; World Objects > Path Grids)
+and a response row's detail its topic's name. `b2ae0291c` chose the table by game, so on the real Morrowind.esm, opened
+with build 28's program on November 17, it did not take effect ("Quests & Dialogue, 1,206 records" held Books 574 and
+Scripts 632 only, World Objects had no Path Grids row, and "Other Records, 27,246 records" stayed;
+TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-t3). Seen in the window on the committed build's
+program (TestOutput/evidence-20261116/looks/out/25-browser-trees-morrowind-v4; the same on trial build 30t, -v1):
 "Quests & Dialogue, 27,257 records" with Books 574, Scripts 632, Topics 2,358 and Responses 23,693;
 "World Objects, 5,853 records" with Path Grids 1,194; "Other Records, 1 record". Tes3RecordCategoriesLoadTests loads a
 TES3 plugin the test writes through the Records tab's calls and Tes3RecordCategoriesRetailTests reads Morrowind.esm
