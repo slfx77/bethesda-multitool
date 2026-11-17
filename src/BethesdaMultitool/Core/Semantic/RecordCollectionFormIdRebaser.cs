@@ -5,8 +5,10 @@ using System.Reflection;
 using BethesdaMultitool.Core.Formats.Esm;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.Reference;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
@@ -318,6 +320,14 @@ internal static class RecordCollectionFormIdRebaser
             var originalPropertyValue = property.GetValue(model);
             var clonedPropertyValue = CloneValue(originalPropertyValue, property.Name, mapFormId, game);
             property.SetValue(clone, clonedPropertyValue);
+        }
+
+        // A schema record's stored bytes travel with its clone, with this mapping, for the Papyrus script reader only
+        // (GenericEsmRecord.RebasedOrigin, internal): no public property, mapper call or shared node changes.
+        if (model is GenericEsmRecord original && clone is GenericEsmRecord copy &&
+            StoredSubrecordOrigin.For(original, mapFormId) is { } origin)
+        {
+            return copy with { RebasedOrigin = origin };
         }
 
         return clone;

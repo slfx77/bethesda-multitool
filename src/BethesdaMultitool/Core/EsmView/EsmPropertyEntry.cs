@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Papyrus;
+
 namespace BethesdaMultitool.Core.EsmView;
 
 /// <summary>
@@ -46,4 +48,10 @@ public sealed class EsmPropertyEntry
     ///     which targets the base record for Records navigation.
     /// </summary>
     public uint? PlacedReferenceFormId { get; init; }
+
+    /// <summary>
+    ///     The Papyrus script, and for a fragment the function, a script or fragment row names (VMAD-DECODE). Inert in
+    ///     this package: no panel follows it yet.
+    /// </summary>
+    public PapyrusScriptLink? ScriptLink { get; init; }
 }

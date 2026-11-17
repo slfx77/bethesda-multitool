@@ -1,14 +1,18 @@
+using System.Globalization;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -573,6 +577,15 @@ public sealed partial class SingleFileTab
             _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame,
             topicQuestFormId: DialogueQuestOwnership.TopicQuestFor(info, _currentDialogueTopic, DialogueGame),
             tes3: _session.DialogueTes3);
+        if (_session.EffectiveRecords is { } scriptRecords &&
+            RecordScriptData.FindByFormId(scriptRecords.GenericRecords, info.FormId, scriptRecords.Game) is
+            { } script)
+        {
+            IStringCatalog strings = MainWindow.Instance?.DisplayLanguage
+                                     ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+            rows.AddRange(PapyrusScriptSections.InfoRows(script.Read, strings)
+                .Select(row => new DialogueRecordDetailBuilder.DetailRow(row.Label, row.Value)));
+        }
 
         return DialogueTreeRenderer.BuildDetailPanel(
             rows,

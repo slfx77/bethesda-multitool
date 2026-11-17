@@ -95,6 +95,14 @@ public record GenericEsmRecord : IReflectedEsmModel
     /// <summary>The record's stored subrecords, re-read through <see cref="TreeSource" />; null without one.</summary>
     internal IReadOnlyList<RawSubrecord>? ReadSubrecords() => TreeSource?.ReadSubrecords(Descriptor);
 
+    /// <summary>
+    ///     On a clone the FormID rebaser made (selection and load-order views), the original record's stored-byte
+    ///     source with the FormID mapping applied to it; null on every other record. Set only by
+    ///     <c>RecordCollectionFormIdRebaser</c> and read only by the Papyrus script reader: <see cref="TreeSource" />,
+    ///     <see cref="Descriptor" />, <see cref="DecodedTree" /> and <see cref="ReadSubrecords" /> do not consult it.
+    /// </summary>
+    internal StoredSubrecordOrigin? RebasedOrigin { get; init; }
+
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }
 
