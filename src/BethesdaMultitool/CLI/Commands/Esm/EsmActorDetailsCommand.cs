@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.RuntimeSession;
@@ -54,6 +55,17 @@ internal static class EsmActorDetailsCommand
                 if (previewSeed.HasValue && playerLevel is null)
                     throw new InvalidDataException("--seed requires an explicit --level for inventory preview.");
                 var sourcePath = Path.GetFullPath(parse.GetValue(input)!);
+                // Morrowind (a TES3 plugin, told by its first four bytes) has its own branch and leaves every other
+                // source's path below untouched: no option of it applies to a Morrowind composition.
+                if (IsTes3Plugin(sourcePath))
+                {
+                    if (playerLevel is not null || previewSeed is not null || selectedProfile is not null ||
+                        selectedScenario is not null || (parse.GetValue(loadOrder) ?? []).Length > 0 ||
+                        parse.GetValue(allowMissing))
+                        throw new NotSupportedException(CliText.Get("Cli_EsmActorDetails_Tes3OptionsUnsupported"));
+                    return await WriteMorrowindPlanAsync(sourcePath, actorId, parse.GetValue(output),
+                        cancellationToken);
+                }
                 IReadOnlyList<string> runtimeSourcePaths = [sourcePath];
                 var runtimeSourceComplete = false;
                 var specifications = parse.GetValue(loadOrder) ?? [];
@@ -125,11 +137,7 @@ internal static class EsmActorDetailsCommand
                         ActorStatisticsService.Write(writer, statistics,
                             selectedProfile, selectedScenario);
                     });
-                    document.Position = 0;
-                    var outputPath = parse.GetValue(output);
-                    using var stream = outputPath is null ? Console.OpenStandardOutput()
-                        : new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
-                    document.CopyTo(stream);
+                    WriteOutput(document, parse.GetValue(output));
                     return 0;
                 }
             }
@@ -141,5 +149,54 @@ internal static class EsmActorDetailsCommand
             }
         });
         return command;
+    }
+
+    /// <summary>
+    ///     Prints the composition of a Morrowind actor (<see cref="MorrowindActorComposer" />) as JSON: a NAME id or
+    ///     "0x" + hex FormID of an NPC_ or CREA; a refused composition is printed with its refusal.
+    /// </summary>
+    private static async Task<int> WriteMorrowindPlanAsync(string sourcePath, string actorId, string? outputPath,
+        CancellationToken cancellationToken)
+    {
+        using var loaded = await SemanticFileLoader.LoadAsync(sourcePath, cancellationToken: cancellationToken);
+        var formId = MorrowindActorComposer.ResolveActor(loaded.Records, actorId)
+            ?? throw new InvalidOperationException(CliText.Format("Cli_EsmActorDetails_Tes3ActorNotFound", actorId));
+        var plan = MorrowindActorComposer.Compose(loaded.Records, formId);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var document = new MemoryStream();
+        MorrowindActorPlanJsonWriter.Write(document, plan, sourcePath);
+        WriteOutput(document, outputPath);
+        return 0;
+    }
+
+    /// <summary>Copies a finished JSON document to a new output file, or to stdout when no file is named.</summary>
+    private static void WriteOutput(MemoryStream document, string? outputPath)
+    {
+        document.Position = 0;
+        using var stream = outputPath is null ? Console.OpenStandardOutput()
+            : new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
+        document.CopyTo(stream);
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="path" /> is a readable file whose first four bytes are the TES3 record "TES3".
+    ///     A path that is not a file, or a file that cannot be opened or read, is not one: every such failure is
+    ///     left to the existing path, which reports it in its own words.
+    /// </summary>
+    private static bool IsTes3Plugin(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+        Span<byte> magic = stackalloc byte[4];
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length &&
+                   magic.SequenceEqual("TES3"u8);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }

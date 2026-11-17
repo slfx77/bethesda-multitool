@@ -6,7 +6,8 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 
 /// <summary>
 ///     Reads <see cref="Tes3RecordData" /> from a TES3 record's stored subrecords, by the xEdit layouts of
-///     Tes3Schema.g.cs (NPC_ :946-1154, CREA :376-547, WEAP :1607-1650, ARMO :151-181) and the NPDT decider of
+///     Tes3Schema.g.cs (NPC_ :946-1154, CREA :376-547, WEAP :1607-1650, ARMO :151-181, BODY :183-197, CLOT :325-353,
+///     RACE :1197-1278) and the NPDT decider of
 ///     wbDefinitionsTES3.pas:378-384 (12 bytes is the auto-calculated form). TES3 is little-endian; each record is
 ///     walked once in stored order, and a subrecord shorter than its layout is skipped, so its values stay null.
 /// </summary>
@@ -19,6 +20,9 @@ internal static class Tes3RecordDataReader
     private const int TravelDataLength = 24;
     private const int WeaponDataLength = 32;
     private const int ArmorDataLength = 24;
+    private const int BodyPartDataLength = 4;
+    private const int RaceDataLength = 140;
+    private const int ClothingDataLength = 12;
 
     /// <summary>The NPCO item name ends at byte 36 (a 4-byte count, then 32 bytes).</summary>
     private const int InventoryEntryLength = 36;
@@ -43,6 +47,9 @@ internal static class Tes3RecordDataReader
             "CREA" => new Tes3RecordData { Actor = ReadActor(false, subrecords), Deleted = deleted },
             "WEAP" => new Tes3RecordData { Weapon = ReadWeapon(subrecords), Deleted = deleted },
             "ARMO" => new Tes3RecordData { Armor = ReadArmor(subrecords), Deleted = deleted },
+            "BODY" => new Tes3RecordData { BodyPart = ReadBodyPart(subrecords), Deleted = deleted },
+            "RACE" => new Tes3RecordData { Race = ReadRace(subrecords), Deleted = deleted },
+            "CLOT" => new Tes3RecordData { Clothing = ReadClothing(subrecords), Deleted = deleted },
             _ when deleted => DeletedEmpty,
             _ => Tes3RecordData.Empty
         };
@@ -327,19 +334,136 @@ internal static class Tes3RecordDataReader
                 case "AODT":
                     armor = ReadArmorData(data);
                     break;
-                case "INDX" when data.Length >= 1:
-                    parts.Add(new Tes3ArmorPart { BodyPart = data[0] });
-                    break;
-                case "BNAM" when parts.Count > 0:
-                    parts[^1] = parts[^1] with { Male = Text(data) };
-                    break;
-                case "CNAM" when parts.Count > 0:
-                    parts[^1] = parts[^1] with { Female = Text(data) };
+                default:
+                    ReadPart(sub, parts);
                     break;
             }
         }
 
         return armor with { Model = model, Script = script, Icon = icon, Enchantment = enchantment, Parts = parts };
+    }
+
+    /// <summary>
+    ///     One step of the ARMO and CLOT body-part sequence (Tes3Schema.g.cs:170-178, :341-349): an INDX starts a
+    ///     part, the BNAM and CNAM after it are that part's male and female models; a BNAM or CNAM before any INDX,
+    ///     and every other subrecord, is ignored.
+    /// </summary>
+    private static void ReadPart(RawSubrecord sub, List<Tes3ArmorPart> parts)
+    {
+        var data = sub.Data;
+        switch (sub.Signature)
+        {
+            case "INDX" when data.Length >= 1:
+                parts.Add(new Tes3ArmorPart { BodyPart = data[0] });
+                break;
+            case "BNAM" when parts.Count > 0:
+                parts[^1] = parts[^1] with { Male = Text(data) };
+                break;
+            case "CNAM" when parts.Count > 0:
+                parts[^1] = parts[^1] with { Female = Text(data) };
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     BODY: MODL, FNAM (the skin race) and BYDT, 4 bytes (Tes3Schema.g.cs:183-197): part, vampire, flags, part
+    ///     type. Any other BYDT length keeps only its length.
+    /// </summary>
+    private static Tes3BodyPartData ReadBodyPart(List<RawSubrecord> subrecords)
+    {
+        var body = new Tes3BodyPartData();
+        string? model = null;
+        string? skinRace = null;
+        foreach (var sub in subrecords)
+        {
+            var data = sub.Data;
+            switch (sub.Signature)
+            {
+                case "MODL":
+                    model = Text(data);
+                    break;
+                case "FNAM":
+                    skinRace = Text(data);
+                    break;
+                case "BYDT" when data.Length == BodyPartDataLength:
+                    body = new Tes3BodyPartData
+                    {
+                        DataLength = data.Length,
+                        Part = data[0],
+                        Vampire = data[1] != 0,
+                        Flags = data[2],
+                        PartType = data[3]
+                    };
+                    break;
+                case "BYDT":
+                    body = new Tes3BodyPartData { DataLength = data.Length };
+                    break;
+            }
+        }
+
+        return body with { Model = model, SkinRace = skinRace };
+    }
+
+    /// <summary>
+    ///     RACE: RADT, 140 bytes (Tes3Schema.g.cs:1197-1278): the heights at +120 and +124, the weights at +128 and
+    ///     +132, the flags at +136. Any other length keeps only its length.
+    /// </summary>
+    private static Tes3RaceData ReadRace(List<RawSubrecord> subrecords)
+    {
+        var race = new Tes3RaceData();
+        foreach (var sub in subrecords)
+        {
+            if (sub.Signature != "RADT")
+            {
+                continue;
+            }
+
+            var data = sub.Data;
+            race = data.Length != RaceDataLength
+                ? new Tes3RaceData { DataLength = data.Length }
+                : new Tes3RaceData
+                {
+                    DataLength = data.Length,
+                    HeightMale = F32(data, 120),
+                    HeightFemale = F32(data, 124),
+                    WeightMale = F32(data, 128),
+                    WeightFemale = F32(data, 132),
+                    Flags = U32(data, 136)
+                };
+        }
+
+        return race;
+    }
+
+    /// <summary>
+    ///     CLOT: MODL, CTDT, 12 bytes (Tes3Schema.g.cs:325-353: the type is its first s32), and the body parts read
+    ///     by <see cref="ReadPart" /> exactly as ARMO's. Any other CTDT length keeps only its length.
+    /// </summary>
+    private static Tes3ClothingData ReadClothing(List<RawSubrecord> subrecords)
+    {
+        string? model = null;
+        var length = 0;
+        int? type = null;
+        var parts = new List<Tes3ArmorPart>();
+        foreach (var sub in subrecords)
+        {
+            var data = sub.Data;
+            switch (sub.Signature)
+            {
+                case "MODL":
+                    model = Text(data);
+                    break;
+                case "CTDT":
+                    length = data.Length;
+                    type = data.Length == ClothingDataLength ? S32(data, 0) : null;
+                    break;
+                default:
+                    ReadPart(sub, parts);
+                    break;
+            }
+        }
+
+        return new Tes3ClothingData { Model = model, DataLength = length, Type = type, Parts = parts };
     }
 
     private static Tes3ArmorData ReadArmorData(byte[] data)

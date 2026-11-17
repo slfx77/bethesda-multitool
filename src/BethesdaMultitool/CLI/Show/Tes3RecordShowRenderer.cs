@@ -1,3 +1,4 @@
+using BethesdaMultitool.CLI.Formatters;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -15,6 +16,8 @@ namespace BethesdaMultitool.CLI.Show;
 /// </summary>
 internal sealed class Tes3RecordShowRenderer : IRecordDisplayRenderer
 {
+    private const string ScriptType = "SCPT";
+
     public bool TryShow(RecordCollection records, FormIdResolver resolver, uint? formId, string? editorId,
         ShowRenderContext context)
     {
@@ -44,7 +47,7 @@ internal sealed class Tes3RecordShowRenderer : IRecordDisplayRenderer
 
         if (shown.Count == 0)
         {
-            return false;
+            return editorId is not null && ShowBesideScripts(records, resolver, editorId, context);
         }
 
         if (matches.Count > 1)
@@ -64,6 +67,40 @@ internal sealed class Tes3RecordShowRenderer : IRecordDisplayRenderer
         {
             context.Console.WriteLine(
                 $"Also {record.RecordType} 0x{record.FormId:X8} {record.EditorId}: show it by its FormID.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     An id no Morrowind view shows, which a script and another record share. A SCPT has an id only since
+    ///     MW-ACTORS-PLAN (its SCHD name), and the generic renderer takes the first match by type, where "SCPT"
+    ///     sorts before "SOUN" and "SSCR": so the record the id showed before (the first match that is not a
+    ///     script, in the generic renderer's own order) is shown as the generic renderer shows it, then every other
+    ///     match is named in this renderer's "Also" line. Returns false, leaving the chain as it was, when no
+    ///     script or nothing but scripts matches.
+    /// </summary>
+    private static bool ShowBesideScripts(RecordCollection records, FormIdResolver resolver, string editorId,
+        ShowRenderContext context)
+    {
+        var named = RecordFlattener.Flatten(records)
+            .Where(r => string.Equals(r.EditorId, editorId, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var shownBefore = named.Find(r => r.Type != ScriptType);
+        if (shownBefore is null || !named.Exists(r => r.Type == ScriptType))
+        {
+            return false;
+        }
+
+        if (!new GenericShowRenderer().TryShow(records, resolver, shownBefore.FormId, null, context))
+        {
+            return false;
+        }
+
+        foreach (var other in named.Where(r => !ReferenceEquals(r, shownBefore)))
+        {
+            context.Console.WriteLine(
+                $"Also {other.Type} 0x{other.FormId:X8} {other.EditorId}: show it by its FormID.");
         }
 
         return true;
