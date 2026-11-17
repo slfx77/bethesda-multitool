@@ -40,7 +40,7 @@ internal enum OblivionMobileListingLineKind
     /// <summary>A comment line before the blocks.</summary>
     Header,
 
-    /// <summary>One definition block.</summary>
+    /// <summary>One definition block, or a line after them: the script's pickup list or its unread bytes.</summary>
     Block,
 
     /// <summary>One label: its offset, its length and what reaches it.</summary>
@@ -52,7 +52,7 @@ internal enum OblivionMobileListingLineKind
 
 /// <summary>One line of a listing.</summary>
 /// <param name="Kind">What the line is about.</param>
-/// <param name="Offset">The byte offset of the block, label or instruction; null for a header line.</param>
+/// <param name="Offset">The byte offset of the block, label or instruction; null for a header line and the pickup-list line.</param>
 /// <param name="Label">The label an instruction or label line belongs to; null otherwise.</param>
 /// <param name="Text">The line, without a line break.</param>
 internal sealed record OblivionMobileListingLine(OblivionMobileListingLineKind Kind, int? Offset, byte? Label, string Text);
@@ -66,7 +66,8 @@ internal sealed record OblivionMobileListingLine(OblivionMobileListingLineKind K
 ///     decoded twice and no width is decided here.
 ///     <para>
 ///         Bounds: one line per header line (five, six for a script above <see cref="MaximumScriptBytes" />, which is not
-///         listed), block, label and instruction; a resolved text is cut at <see cref="MaximumTextChars" /> source
+///         listed), block, label and instruction, and at most two more after the blocks (the script's pickup list, its
+///         unread bytes); a resolved text is cut at <see cref="MaximumTextChars" /> source
 ///         characters; every printed string is escaped onto one line (<see cref="Escape" />).
 ///     </para>
 /// </summary>
@@ -159,7 +160,22 @@ internal static class OblivionMobileScriptListing
         foreach (var block in script.Blocks)
         {
             lines.Add(new OblivionMobileListingLine(OblivionMobileListingLineKind.Block, block.Offset, null,
-                BlockText(block, context)));
+                BlockText(block, script, context)));
+        }
+
+        // The script's one kind-9 key-20 list, then the definition bytes the game's loader never reads.
+        if (OblivionMobileBlockFields.ScriptPickupListText(script, context) is { } pickups)
+        {
+            lines.Add(new OblivionMobileListingLine(OblivionMobileListingLineKind.Block, null, null,
+                "; script pickup list (kind 9 key 20; one list for the whole script): " + Escape(pickups)));
+        }
+
+        if (script.UnreadBlockKind is { } unreadKind)
+        {
+            var from = script.CodeStart - OblivionMobileScript.MarkerLength - script.UnreadDefinitionBytes;
+            lines.Add(new OblivionMobileListingLine(OblivionMobileListingLineKind.Block, from, null,
+                string.Create(Invariant,
+                    $"unread from {from}: {script.UnreadDefinitionBytes} bytes from a block of kind {unreadKind}, which no reader of the game handles; the game's loader stops reading blocks here")));
         }
 
         var labels = script.Labels.Select(static label => label.Id).ToHashSet();
@@ -804,50 +820,36 @@ internal static class OblivionMobileScriptListing
     }
 
     /// <summary>
-    ///     One definition block: its offset, kind, row (the last key-0 value) and fields in file order. Keys print by
-    ///     number, except in a kind-0 block, whose keys 2 to 20 take the template key names; a kind-7 block has no row and
-    ///     prints its byte pairs.
+    ///     One definition block: its offset, kind and display name, then its fields as the block records name and show
+    ///     them (<see cref="OblivionMobileBlockFields.Describe" />), each <c>FieldKey=value</c>, joined by "; ".
     /// </summary>
-    private static string BlockText(OblivionMobileScriptBlock block, OblivionMobileListingContext context)
+    private static string BlockText(OblivionMobileScriptBlock block, OblivionMobileScript script,
+        OblivionMobileListingContext context)
     {
-        var head = string.Create(Invariant, $"block at {block.Offset}: kind {(int)block.Kind} ({block.Kind})");
-        if (block.Kind == OblivionMobileBlockKind.ShopStock)
-        {
-            var pairs = new List<string>();
-            for (var i = 0; i + 1 < block.Fields.Count; i += 2)
-            {
-                pairs.Add(string.Create(Invariant, $"({block.Fields[i].Value},{block.Fields[i + 1].Value})"));
-            }
-
-            return head + ": pairs=" + string.Join(", ", pairs);
-        }
-
-        if (OblivionMobileActorTemplates.RowOf(block) is { } row)
-        {
-            head += string.Create(Invariant, $", row {row}");
-        }
-
-        head += ": ";
+        var head = string.Create(Invariant,
+            $"block at {block.Offset}: kind {(int)block.Kind} ({OblivionMobileBlockSchema.DisplayName(block.Kind)}): ");
         var fields = new List<string>();
-        foreach (var field in block.Fields)
+        foreach (var field in OblivionMobileBlockFields.Describe(block, script, context))
         {
-            var name = block.Kind == OblivionMobileBlockKind.ActorTemplate && field.Key >= 2
-                ? KeyName(field.Key)
-                : string.Create(Invariant, $"key {field.Key}");
-            fields.Add(name + "=" + FieldText(field, context));
+            fields.Add(field.Name + "=" + FieldText(field, context));
         }
 
-        return head + string.Join(", ", fields);
+        return head + string.Join("; ", fields);
     }
 
-    private static string FieldText(OblivionMobileScriptField field, OblivionMobileListingContext context)
+    /// <summary>A block field: a lang reference as <c>lang N "text"</c>, text the block stores quoted, anything else escaped.</summary>
+    private static string FieldText(OblivionMobileBlockField field, OblivionMobileListingContext context)
     {
-        return field.ValueKind switch
+        if (field.LangId is { } id)
         {
-            OblivionMobileValueKind.UInt24 => string.Create(Invariant, $"0x{field.Value:X6}"),
-            OblivionMobileValueKind.Text or OblivionMobileValueKind.InlineText => Quote(field.Text ?? string.Empty),
-            OblivionMobileValueKind.LangId => LangText(field.LangId ?? field.Value, context),
-            _ => Number(field.Value)
-        };
+            return LangText(id, context);
+        }
+
+        if (field.IsGameText)
+        {
+            return Quote(field.Value as string ?? string.Empty);
+        }
+
+        return field.Value is int number ? Number(number) : Escape(field.Value as string ?? string.Empty);
     }
 }

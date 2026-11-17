@@ -704,6 +704,121 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         Assert.False(seven.Fields.ContainsKey("MirroredFacings"));
     }
 
+    /// <summary>
+    ///     OM-BLOCKS: <c>startup.scr</c> holds template T at 4 (17 bytes), weapon A at 21 (24: row 1, inline "Iron Sword",
+    ///     type 2, rating 10, price u16 40) and armor B at 45 (22: row 2, lang 414, price u16 100); <c>l.scr</c> holds pickup
+    ///     G at 4 (1E 06 00 01 02 00 19 1F: gold u16 25), pickup H at 12 (1E 06 00 02 03 01 04 02 1F: weapon 1, armor 2),
+    ///     generator K at 21 (33 bytes, key 20 = 1 then 2) and shop list M at 54 (1E 07 00 01 01 02 02 01 1F);
+    ///     <c>lang_0.txt</c> holds 38 "Gold" and 414 "Champion". Six block records (the template is the OMAC record), each in
+    ///     0x4E with index bit 22 set and bit 23 clear. Near misses: a record for the kind-0 block; a FormID without the
+    ///     family bit (it could meet an OMTX index); H named from the weapon (armor is tried first). The six
+    ///     22-bit hashes of the identities (startup.scr|4|1|0, startup.scr|1|2|0, l.scr|6|1|0, l.scr|6|2|0, l.scr|9|1|0,
+    ///     l.scr|7|-|0) were not computed by hand and no value is pinned on them; a throw from Populate would mean two
+    ///     of them share a 22-bit hash (the first run, 2026-11-17, did not throw).
+    /// </summary>
+    [Fact]
+    public void DefinitionBlocks_BecomeOneRecordEach()
+    {
+        var root = NewRoot();
+        byte[] startup =
+        [
+            0x1E, 0x00, 0x00, 0x01, 0x01, .. OblivionMobileScriptBytes.Text8("/oh_pc.cml"), 0x1F,
+            0x1E, 0x04, 0x00, 0x01, 0x01, .. OblivionMobileScriptBytes.Text8("Iron Sword"), 0x02, 0x02, 0x03, 0x0A, 0x07,
+            0x00, 0x28, 0x1F,
+            0x1E, 0x01, 0x00, 0x02, 0x01, 0xF1, 0x9E, 0x02, 0x02, 0x03, 0x07, 0x04, 0x05, 0x05, 0x04, 0x93, 0xE0, 0x06,
+            0x09, 0x00, 0x64, 0x1F
+        ];
+        byte[] level =
+        [
+            0x1E, 0x06, 0x00, 0x01, 0x02, 0x00, 0x19, 0x1F,
+            0x1E, 0x06, 0x00, 0x02, 0x03, 0x01, 0x04, 0x02, 0x1F,
+            0x1E, 0x09, 0x00, 0x01, 0x01, 0x00, 0x28, 0x02, 0x00, 0x1E, 0x03, 0x05, 0x04, 0x06, 0x0D, 0x07, 0x0E, 0x02,
+            0x0F, 0x04, 0x10, 0x03, 0x11, 0x01, 0x12, 0x06, 0x13, 0x04, 0x14, 0x01, 0x14, 0x02, 0x1F,
+            0x1E, 0x07, 0x00, 0x01, 0x01, 0x02, 0x02, 0x01, 0x1F
+        ];
+        File.WriteAllBytes(Path.Combine(root, "startup.scr"),
+            OblivionMobileScriptBytes.Build([OblivionMobileScriptBytes.Chunk(1, 0x02)], startup));
+        File.WriteAllBytes(Path.Combine(root, "l.scr"),
+            OblivionMobileScriptBytes.Build([OblivionMobileScriptBytes.Chunk(1, 0x02)], level));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.txt"), LangBytes(("38", "Gold"), ("414", "Champion")));
+
+        var records = Populate(root);
+        var blocks = records.GenericRecords
+            .Where(static record => OblivionMobileRecordSource.BlockRecordTypes.Contains(record.RecordType))
+            .ToDictionary(static record => record.EditorId!, StringComparer.Ordinal);
+
+        Assert.Equal(6, blocks.Count);
+        Assert.Equal(OblivionMobileRecordSource.WeaponRecordType, blocks["startup_Weapon01"].RecordType);
+        Assert.Equal(OblivionMobileRecordSource.ArmorRecordType, blocks["startup_Armor02"].RecordType);
+        Assert.Equal(OblivionMobileRecordSource.PickupRecordType, blocks["l_Pickup01"].RecordType);
+        Assert.Equal(OblivionMobileRecordSource.PickupRecordType, blocks["l_Pickup02"].RecordType);
+        Assert.Equal(OblivionMobileRecordSource.LevelGeneratorRecordType, blocks["l_LevelGenerator01"].RecordType);
+        Assert.Equal(OblivionMobileRecordSource.ShopStockRecordType, blocks["l_ShopStock1"].RecordType);
+        Assert.All(blocks.Values, static record =>
+        {
+            Assert.Equal(OblivionMobileRecordSource.TextDomain, ClassicFormIdScheme.DomainOf(record.FormId));
+            Assert.NotEqual(0u, record.FormId & (1u << 22));
+            Assert.Equal(0u, record.FormId & (1u << 23));
+        });
+        Assert.DoesNotContain(blocks.Values, static record =>
+            record.Fields["Script"] is "startup.scr" && record.Fields["Offset"] is 4);
+
+        var weapon = blocks["startup_Weapon01"];
+        Assert.Equal("Iron Sword", weapon.FullName);
+        Assert.Equal("startup.scr", Field<string>(weapon, "Script"));
+        Assert.Equal(21, Field<int>(weapon, "Offset"));
+        Assert.Equal(24, Field<int>(weapon, "Length"));
+        Assert.Equal("4 (Weapon)", Field<string>(weapon, "Kind"));
+        Assert.Equal("40 gold (sells for 10)", Field<string>(weapon, "Price"));
+        Assert.Equal("Champion", blocks["startup_Armor02"].FullName);
+        Assert.Equal("25 Gold", blocks["l_Pickup01"].FullName);
+        Assert.Equal("armor row 2, Champion", blocks["l_Pickup02"].FullName);
+        Assert.Equal("6 (Pickup)", Field<string>(blocks["l_Pickup02"], "Kind"));
+        Assert.Null(blocks["l_LevelGenerator01"].FullName);
+        Assert.Equal(54, Field<int>(blocks["l_ShopStock1"], "Offset"));
+
+        var script = records.GenericRecords.Single(static record =>
+            record.RecordType == OblivionMobileRecordSource.ScriptRecordType && record.EditorId == "l");
+        Assert.Equal("1 (gives 25 Gold), 2 (gives armor row 2, Champion)", Field<string>(script, "ScriptPickupList"));
+        Assert.Contains(
+            "\n; script pickup list (kind 9 key 20; one list for the whole script): 1 (gives 25 Gold), 2 (gives armor row 2, Champion)\n",
+            Field<string>(script, "Listing"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Two pickups of <c>l.scr</c> with no key 0 (1E 06 02 00 05 1F at 4, 1E 06 02 00 06 1F at 10): each fills row 0,
+    ///     the identity keeps "-" as its row text with its own ordinal (l.scr|6|-|0 and l.scr|6|-|1), and the EditorIDs say
+    ///     so. No lang table, so gold reads "Gold". Near misses: the EditorID of a real row 0 (<c>l_Pickup00</c>); one
+    ///     identity for both (Populate would throw). The two FormIDs differ by construction: the identities differ only in
+    ///     their last character ('0' and '1'); with u the FNV-1a state after that character's XOR, the two states are u x P
+    ///     and (u ^ 1) x P = u x P + P or - P (P = 0x01000193), so if the low 16 bits do not carry, the high halves differ
+    ///     by 0x0100 and the low halves by 0x193 and the fold's bits 0 to 15 differ, and if they carry, bit 16 flips
+    ///     (ClassicNameHash.Of; worked in the package review, B2).
+    /// </summary>
+    [Fact]
+    public void BlockWithoutKeyZero_IsNamedNone()
+    {
+        var root = NewRoot();
+        byte[] level = [0x1E, 0x06, 0x02, 0x00, 0x05, 0x1F, 0x1E, 0x06, 0x02, 0x00, 0x06, 0x1F];
+        File.WriteAllBytes(Path.Combine(root, "l.scr"),
+            OblivionMobileScriptBytes.Build([OblivionMobileScriptBytes.Chunk(1, 0x02)], level));
+
+        var pickups = Populate(root).GenericRecords
+            .Where(static record => record.RecordType == OblivionMobileRecordSource.PickupRecordType)
+            .ToList();
+
+        Assert.Equal(2, pickups.Count);
+        Assert.Equal("l_Pickup_none", pickups[0].EditorId);
+        Assert.Equal("l_Pickup_none_2", pickups[1].EditorId);
+        // Different by construction (the summary's working): one FNV-1a step on '0' against '1' always separates the fold.
+        Assert.NotEqual(pickups[0].FormId, pickups[1].FormId);
+        Assert.Equal("0 (the block names no row; the game copies it over row 0)", Field<string>(pickups[0], "Slot"));
+        Assert.Equal("the block at 10 (it fills the same row; the game copies each block's whole row at its 0x1F)",
+            Field<string>(pickups[0], "RewrittenBy"));
+        Assert.Equal("5 Gold", pickups[0].FullName);
+        Assert.Equal("6 Gold", pickups[1].FullName);
+    }
+
     private static int Count(RecordCollection records, string recordType)
     {
         return records.GenericRecords.Count(r => r.RecordType == recordType);
@@ -878,7 +993,8 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
 /// <summary>
 ///     Opt-in checks of <see cref="OblivionMobileRecordSource" /> against the retail Oblivion mobile
 ///     MIDlet JAR (<c>RUN_BUCKET_B=1</c>). The JAR is a fixed fixture, so every count here is exact:
-///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c>, 546 <c>OMTX</c> and 20 <c>OMAC</c>, 636 records in all.
+///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c>, 546 <c>OMTX</c>, 20 <c>OMAC</c> and 550 definition block records,
+///     1,186 records in all.
 ///     <para>
 ///         The counts are what make this worth having. A record source over a game with no plugin
 ///         file is only as good as the joins it performs, and each of these numbers moves if one
@@ -962,7 +1078,10 @@ public sealed class OblivionMobileRecordSourceRetailTests
                && key.Skip(4).All(char.IsAsciiDigit);
     }
 
-    /// <summary>17 maps, 21 atlases, 32 scripts, 546 lang records and 20 actor templates, and nothing else.</summary>
+    /// <summary>
+    ///     17 maps, 21 atlases, 32 scripts, 546 lang records, 20 actor templates and 550 definition block records (570 blocks
+    ///     less the 20 of kind 0; TestOutput/mobile-20261111/OM-BLOCKS/measure/measure-out.txt line 3), and nothing else.
+    /// </summary>
     [Fact]
     public void RetailJar_EmitsTheFullRecordCensus()
     {
@@ -974,11 +1093,13 @@ public sealed class OblivionMobileRecordSourceRetailTests
         Assert.Equal(32, OfType(records, OblivionMobileRecordSource.ScriptRecordType).Count);
         Assert.Equal(546, OfType(records, OblivionMobileRecordSource.TextRecordType).Count);
         Assert.Equal(20, OfType(records, OblivionMobileRecordSource.ActorTemplateRecordType).Count);
-        Assert.Equal(636, records.GenericRecords.Count);
+        Assert.Equal(550, records.GenericRecords.Count(static record =>
+            OblivionMobileRecordSource.BlockRecordTypes.Contains(record.RecordType)));
+        Assert.Equal(1186, records.GenericRecords.Count);
     }
 
     /// <summary>
-    ///     No two of the 636 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
+    ///     No two of the 1,186 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
     ///     23/24-bit fold, so this is the check that says the fold is wide enough for this corpus.
     /// </summary>
     [Fact]
