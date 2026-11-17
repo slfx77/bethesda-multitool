@@ -185,12 +185,32 @@ present, else the decompiled SCDA labeled Reconstruction (SCDA). Oblivion, Fallo
 command tables (QuestStageEntryReader, QuestStageEntrySection; Oblivion's stage scripts do not take the INFO route,
 which decodes Oblivion bytecode with New Vegas's table: opcode 0x107B is PayFine in Oblivion's table and
 IsGreetingPlayer in New Vegas's); a stage with no log entry says "(this stage has no log entry)", an entry without a
-script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list: their stage scripts are
-Papyrus fragments named in VMAD and their log text is a nested lstring array. INDX is read little-endian on PC and Xbox
-360 alike. `show <plugin> <quest> --full` prints the same section. In a load-order view a reconstruction (a stage script
-with no SCTX) names its referenced objects from the SCRO FormIDs as the override plugin stores them, not mapped into the
-load order, so a reference to another plugin's record can show the wrong name or a raw FormID; stored SCTX text is not
-affected (Read; not run).
+script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list, each row followed by its
+Papyrus fragment (VMAD, since `de98f8e60`); their log text is a nested lstring array. INDX is read
+little-endian on PC and Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. In a load-order view a
+reconstruction (a stage script with no SCTX) names its referenced objects from the SCRO FormIDs as the override plugin
+stores them, not mapped into the load order, so a reference to another plugin's record can show the wrong name or a raw
+FormID; stored SCTX text is not affected (Read; not run).
+
+Papyrus script data, VMAD (`de98f8e60`): Skyrim (PC, SE, Xbox 360), Fallout 4, Fallout 76 and Starfield
+records show their Papyrus script data under Papyrus Scripts, Papyrus Fragments and Papyrus Alias Scripts, read on
+demand from the stored subrecord by VmadReader under the game's own layout (VmadLayout: versions Skyrim 4 and 5, Fallout
+4 5 and 6, Fallout 76 and Starfield 6; object format 1 Skyrim only), xEdit's layout (Cited) measured to read 16,133 of
+16,133 Skyrim.esm, 13,697 Fallout4.esm, 17,290 SeventySix.esm and 9,044 Starfield.esm VMADs (and every DLC master) to
+the last byte. Both object layouts are 8 bytes, so only the object FormIDs tell them apart (Skyrim: 39 of 44,832 outside
+the master under the stored format, 36,369 of 44,338 with format 1 forced). Property types 6 and 16 occur in no retail
+VMAD and are refused, as is any version or format a game's masters do not hold: the panel then keeps the raw row beside
+a 'Not decoded' row with the reason. Fallout 76 PERK and TERM keep a trailing unknown (2 bytes, 37 of 51 PERK). Quest
+stage fragments are listed by stage (OURS) and named on the Stages rows ('Papyrus Fragment_5'); a dialogue line's
+fragments are rows of the INFO panel and of `dialogue topic`. Object values print as EditorID (FormID) (OURS); script
+paths Scripts\<name with ':' as '\'>.pex, Fallout 76 under Scripts\Client\ (OURS, measured on the installs). `show`
+prints a second panel 'Papyrus script data'. A record the FormID rebaser cloned (a Skyrim session's selection view, a
+load-order entry) reads through the original's source, with every object FormID mapped as the rebase mapped the record;
+where that file is closed (`show --load-order`, entries added in the load order dialog) the views state 'Papyrus script
+data: not read here: ...' and keep the raw row. Placed references (REFR, ACHR, PGRE, PHZD, NAVM) show no VMAD in any
+game: the schema parser does not list them, the records view builds them as placement nodes and `show` answers them
+before its renderer chain; that is 6,176 of Skyrim.esm's 16,133 VMADs, 5,650 of Fallout4.esm's 13,697, 6,842 of
+SeventySix.esm's 17,290 and 3,659 of Starfield.esm's 9,044. Nobody has looked at it in the app.
 
 Quest picker (DialogueQuestTopicIndex, `8ae410a03`): a topic is listed under every quest that owns one of its lines,
 with only that quest's lines and their count; a line has one quest (DialogueQuestOwnership.EffectiveQuest, the same rule

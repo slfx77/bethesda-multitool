@@ -174,6 +174,10 @@ here, and CLAUDE.md gets only their name.
   GPOF's Type Dependent Data by its group's TNAM (0 Bool, 1 Float; no guess otherwise); a SECH Echo group opens on its
   leading ECHO or ECHD marker. ⛔ The Fallout 76 layouts fail on 106 keys. Held: VMAD types, WTHR, PERS, PCCC (STDT,
   PNDT), and KYWD, ARMA, ARMO, WEAP, PERK (the eight keys below: read from Starfield.exe, not declared in BMT yet).
+  VMAD is read by VmadReader under Starfield's own layout (Fallout 4's shape plus TMLM; 9,044 Starfield.esm and 3,813
+  other-master VMADs read to the last byte; `de98f8e60`) and shown on every listed Starfield record, the
+  name-only ones included; the gate still holds INFO, NPC_, LVLI, LVLN, PACK and TMLM until the Starfield walk delegates
+  VMAD. Nobody has looked at it in the app.
   Bucket B: StarfieldSchemaParseIntegrationTests. Qualified by the foundation (2026-11-11) with the generator cases
   (Sf1GeneratorFormsTests, Sf1SchemaEmitterSharingTests, Sf1DefinitionsRealFileTests: 202 records, 0 failures), the
   decoder cases (StarfieldSchemaDecoderTests), the 20 original GPOF and SECH records and both the 14-master gate and the
