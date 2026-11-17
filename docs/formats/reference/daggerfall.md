@@ -326,6 +326,41 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   2026-10-27, TestOutput/daggerfall-filter-default-20261027/qualification.json; Shadowkey's GUI acceptance is open:
 #   the commit leaves the interactive gates separate). ⚠ `render classic-world` does not read this pane option: it
 #   point-samples only under --faithful.
+#   ⚑ MODEL PLANE TEXTURE COORDINATES are FALL.EXE's (2026-11-16, `1369cde27`; DF-PLANE-UV: read from
+#   FALL.EXE 1.07 and checked by an independent reader with its own loader, an emulation of 0x13FE15 over all 10,251
+#   ARCH3D records and its own arithmetic). When a model loads (sub_85407 -> 0x13FE15 -> 0x13FF0E), each plane with
+#   texture word 0x100 or more gets one texture gradient per coordinate from corners 0, 1 and 2 ONLY (0x13FF65): corner
+#   1's stored u, v are differences from corner 0, corner 2's from corner 1; corners 3 and later are never read. The
+#   intermediates are 64-bit, but the final multiply-and-add of each component is 32-bit (0x140131..0x1401C8): each
+#   component is kept modulo 2^32, and that wrap is what the game draws. u(P) = u0 + Gu . (P - P0) / 2^33 in stored
+#   units (16 per texel). NO OBJECT ID IS TESTED: the reference's packed-UV unfold below id 905 (Daggerfall Unity's
+#   UVunpack, ported 2026-09-04) is not the game's and is gone for Daggerfall. Before, the app drew the plain
+#   differences, and below id 905 that unfold. Counted separately (the lane's decoder and the verifier's walk; opt-in
+#   pins as predictions): (a) 5,182 of the 191,323 gradient planes wrap, in 766 records (657 planes in 144 records below
+#   id 905), among them the 18 roof-garden records 21x11 / 21x18: record 21818 draws one texel per world unit sheared 45
+#   degrees (u = X + Z + 960, v = Z texels), not the 15-to-1 stretch the plain differences give; (b) below id 905, 411
+#   planes in 110 records lose the unfold: 141 of them wrap (in (a)), 270 do not: 269 corner-0-only shifts of 512 texels
+#   in 24 records, invisible on their power-of-two textures, and record 130 plane 24 (corner 1's v), visible; (c) 13
+#   records change by (b) alone, so 779 records change an exported value and 767 a picture. Every other plane keeps its
+#   values: the plain values at ids 905 and above, bit for bit. Routes that know a record is Daggerfall's draw the
+#   game's rule: Explore > Assets inside an install and a numbered ARCH3D archive opened outside one (decided from the
+#   archive's own directory, never a file name), `render classic-model`, `classic mesh export`, `mesh info|convert`, the
+#   block and dungeon panes and exports, and the Daggerfall world and block scenes
+#   (Core/Formats/Xngine/Mesh/DaggerfallPlaneTextureRule.cs; XnGineUvHandling.DaggerfallProgram; the ModelDocument
+#   reader's diagnostic bmt.xngine.uv-gradient-wrapped). UNCHANGED where the game is not known: a loose mesh file with
+#   no install around it keeps the reference rule at id 0 with the no-install note, and the ModelDocument reader whose
+#   game identity answers Unknown keeps the plain rule without the wrap. Battlespire and Redguard keep the reference
+#   rule, bit for bit, until GAME.EXE's and RG.EXE's plane gradient routines are read. NOT ESTABLISHED, kept as before
+#   and counted: a non-power-of-two texture size takes mask 0xFF in the program (a 256-texel wrap that reads past the
+#   picture; 1,409 gradient planes, 15 wrapping), and a texture holding a 0 texel skips the mask write at 0x135F71 (192
+#   textures, 16,429 planes): the app repeats both at the picture's size. Not traced either: the units link through the
+#   draw's run-time patched multipliers (0x15BBDB / 0x15BBE2). The authors' own spare corner values on most wrapping
+#   planes record the UNWRAPPED mapping (1,407 of 3,663 agree with it alone, 266 with the wrapped alone): the shear is
+#   very likely not what their tool showed them; the app draws what the game draws. Measured on the Bethesda session's
+#   build 20: the opt-in plane class (DaggerfallPlaneTextureRuleRetailTests and its group) passed 61 of 61, asserting
+#   191,323, 5,182 and 766 for (a) and 411 in 110 for (b), and `render classic-model` changed 21818 and 21811 and left
+#   44005, 23001 and 58002 identical (TestOutput/evidence-20261116/18-df-plane-uv-cli/compare-20.txt). Evidence:
+#   TestOutput/matrix-plan-20261116/DF-PLANE-UV/READ.md, verify/VERIFY.md.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
