@@ -76,8 +76,12 @@ internal sealed record MorrowindSceneBuild(
 ///         <item>
 ///             A part hangs under the PARENT of its slot node with the slot node's stored local translation and
 ///             rotation, not its scale; Weapon Bone and Shield Bone hang under the bone itself with identity (read,
-///             A R1.2). A rigid part whose NIF root is a node has the root's translation and rotation replaced by the
-///             slot's, its scale kept; a root that is not a node keeps its own transform (read, A R1.3).
+///             A R1.2). A rigid part whose NIF root is a node has the root's translation, rotation and scale dropped
+///             and the slot's written in their place (read: the per-use loader 0x4ef8d0 resets the root, 0x473ea0
+///             writes N; on the left the root's scale is kept, an open read). A root that is a shape is wrapped by the
+///             model loader in a new identity node (0x4ed6c0), which takes the slot's transform; the shape keeps its
+///             own transform below it (read, MW-ACTORS-LEFT re-read; A R1.3's "keeps its own transform and hangs under
+///             the parent" was wrong). In rows: S x K x N x P, a shape root S x N x P.
 ///         </item>
 ///         <item>
 ///             A rigid part on a left node (side 1) is mirrored: world = parent x N x diag(-1, 1, 1), translation not
@@ -153,33 +157,54 @@ internal static class MorrowindActorSceneBuilder
     }
 
     /// <summary>
-    ///     The world of one rigid shape of a part (row vectors, as System.Numerics composes them).
-    ///     <paramref name="partRoot" /> is the stored local transform of the part NIF's root when that root is a node
-    ///     (A R1.3: its translation and rotation are replaced by <paramref name="slotLocal" />, its scale kept), or
-    ///     null for a root that is not a node, which keeps its own transform and hangs under
-    ///     <paramref name="parentWorld" />, or under the mirror node on the left. <paramref name="slotLocal" /> is the
-    ///     slot node's stored translation and rotation (identity for Weapon Bone and Shield Bone, whose
-    ///     <paramref name="parentWorld" /> is the bone's own world, A R1.2). <paramref name="mirror" /> inserts
-    ///     diag(-1, 1, 1) in the slot frame (A R1.6): in column form world = parent x N x diag(-1, 1, 1), translation
-    ///     not mirrored.
+    ///     The world of one rigid shape of a part (row vectors, as System.Numerics composes them; read: Morrowind.exe,
+    ///     the model cache builder and the part attach, MW-ACTORS-LEFT re-read). With S the shape's own transform, K
+    ///     the part file's nodes between the shape and its root, N <paramref name="slotLocal" />, P
+    ///     <paramref name="parentWorld" /> and D = diag(-1, 1, 1):
+    ///     <list type="bullet">
+    ///         <item>a node root, right or unsided: S x K x N x P (its translation, rotation and scale dropped);</item>
+    ///         <item>a node root, left: S x K x D x N x P (the root's scale kept: an open read);</item>
+    ///         <item>a shape root, right or unsided: S x N x P;</item>
+    ///         <item>a shape root, left: S x D x N x P.</item>
+    ///     </list>
+    ///     <paramref name="partRoot" /> is the stored local transform of the part NIF's root when that root is a node,
+    ///     or null for a shape root: the model loader wraps such a root in a new identity node (0x4ed6c0), the
+    ///     wrapper takes N and the shape keeps S below it. The program's test is on the file's FIRST top-level object:
+    ///     a NiNode not named "Bip01" (any case) is the model, every other top-level object dropped; a NiNode named
+    ///     "Bip01" is wrapped alone and keeps its own transform; anything else is wrapped with every top-level node
+    ///     and geometry (read, 0x4ed6c0). Read and not exercised here: every part NIF of Morrowind.bsa's meshes\a, b, c
+    ///     has one top-level object, and each of the 194 whose root is "Bip01" holds skinned geometry, so it never
+    ///     comes here (Tribunal's and Bloodmoon's archives not counted); <see cref="MorrowindPartNifTree.RootIsNode" />
+    ///     tests the type only. <paramref name="slotLocal" /> is the slot node's stored translation and rotation
+    ///     (identity for Weapon Bone and Shield Bone, whose <paramref name="parentWorld" /> is the bone's own world,
+    ///     A R1.2). <paramref name="mirror" /> inserts D in the slot frame (A R1.6): in column form world = parent x N
+    ///     x D, translation not mirrored.
     /// </summary>
     internal static Matrix4x4 RigidPlacement(Matrix4x4 shapeWorld, Matrix4x4? partRoot, Matrix4x4 slotLocal,
         Matrix4x4 parentWorld, bool mirror)
     {
         var slot = RotationTranslation(slotLocal);
+        var belowRoot = shapeWorld;
         if (partRoot is { } root)
         {
-            // The shape below the root, the root's scale included: shape * inverse(root without its scale).
-            if (!Matrix4x4.Invert(RotationTranslation(root), out var inverseRoot))
+            // Read: the per-use loader resets the handed-out root to scale 1, identity and zero (0x4efb18..0x4efb50)
+            // before the attach writes N (0x474160..0x474205), so the shape below the root is shape * inverse(root),
+            // the root's scale dropped. On the left the mirror node copies the cached model's root scale: 1.0 unless
+            // that model was only ever handed out as clones (two BODY records sharing one NIF), partly read: there
+            // the root's scale is kept, as before (no NiNode root of Morrowind.bsa's meshes\a, b, c has a scale other
+            // than 1, measured 0 of 1,100; Tribunal's and Bloodmoon's archives not counted). The slot's own scale
+            // never enters: RotationTranslation(slotLocal) above.
+            var removed = mirror ? RotationTranslation(root) : root;
+            if (!Matrix4x4.Invert(removed, out var inverseRoot))
             {
                 inverseRoot = Matrix4x4.Identity;
             }
 
-            var belowRoot = shapeWorld * inverseRoot;
-            return (mirror ? belowRoot * MirrorX : belowRoot) * slot * parentWorld;
+            belowRoot = shapeWorld * inverseRoot;
         }
 
-        return mirror ? shapeWorld * MirrorX * slot * parentWorld : shapeWorld * parentWorld;
+        // A shape root: its wrapper takes N exactly as a node root does, the shape's own transform S below it.
+        return (mirror ? belowRoot * MirrorX : belowRoot) * slot * parentWorld;
     }
 
     /// <summary>

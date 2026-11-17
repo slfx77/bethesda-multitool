@@ -107,6 +107,29 @@ public sealed class MorrowindActorPlanJsonWriterTests
     }
 
     /// <summary>
+    ///     MW-ACTORS-PLACE: the placement states the rigid rule in rows, both sides, and its source. Near miss: the
+    ///     placement before it, which stated the left mirror only (no "rigidPlacement" entry).
+    /// </summary>
+    [Fact]
+    public void ThePlacementStatesTheRigidRuleAndItsSource()
+    {
+        var fixtures = Standard();
+        fixtures.NpcAt(0x00000A3C, "fargoth", DarkElf, false, DarkElfMaleHead, DarkElfMaleHair, null);
+        var plan = MorrowindActorComposer.Compose(fixtures.Build(), 0x00000A3C);
+
+        using var document = Write(plan);
+        var placement = document.RootElement.GetProperty("placement");
+
+        Assert.True(placement.TryGetProperty("rigidPlacement", out var rule));
+        var text = rule.GetString();
+        Assert.NotNull(text);
+        Assert.Contains("S x K x N x P", text, StringComparison.Ordinal);
+        Assert.Contains("S x K x diag(-1, 1, 1) x N x P", text, StringComparison.Ordinal);
+        Assert.EndsWith("(read: Morrowind.exe, the model cache builder and the part attach)", text,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     A refused plan prints its refusal's kind and subject: an NPC whose RNAM names no race. Near miss: a
     ///     refusal printed as null.
     /// </summary>

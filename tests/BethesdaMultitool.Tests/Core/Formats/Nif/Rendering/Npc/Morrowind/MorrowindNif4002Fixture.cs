@@ -21,6 +21,18 @@ internal sealed class MorrowindNif4002Fixture
     /// </summary>
     internal static readonly float[] QuarterTurnZ = [0, -1, 0, 1, 0, 0, 0, 0, 1];
 
+    /// <summary>
+    ///     A quarter turn about Y, as stored: column-vector rows (0, 0, 1), (0, 1, 0), (-1, 0, 0); X goes to -Z and Z
+    ///     to X. It does not commute with <see cref="QuarterTurnZ" />.
+    /// </summary>
+    internal static readonly float[] QuarterTurnY = [0, 0, 1, 0, 1, 0, -1, 0, 0];
+
+    /// <summary>
+    ///     The turned shape's own translation: with <see cref="QuarterTurnY" /> corner 0 lies at (3, 2, -1) in the
+    ///     part, off the mirror plane, so an X mirror on either side of the shape's own transform is seen.
+    /// </summary>
+    internal static readonly Vector3 TurnedShapeTranslation = new(3, 2, 0);
+
     /// <summary>Every fixture triangle's corners; corner 0 is (1, 0, 0).</summary>
     internal static readonly Vector3[] Positions = [new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
 
@@ -78,6 +90,30 @@ internal sealed class MorrowindNif4002Fixture
     }
 
     /// <summary>
+    ///     A rigid part whose root is a node "Root" at (0, 0, 3), turned a quarter about Z, with the stored scale
+    ///     <paramref name="rootScale" />, holding the triangle "B_X_Turned" with a transform of its own: a quarter
+    ///     turn about Y and <see cref="TurnedShapeTranslation" />.
+    /// </summary>
+    internal static byte[] TurnedShapeUnderRootPart(float rootScale)
+    {
+        var nif = new MorrowindNif4002Fixture();
+        var root = nif.Node("Root", new Vector3(0, 0, 3), QuarterTurnZ, rootScale);
+        nif.Attach(root, nif.Shape("B_X_Turned", TurnedShapeTranslation, rotation: QuarterTurnY));
+        return nif.Build(root);
+    }
+
+    /// <summary>
+    ///     A rigid part whose root is the triangle itself, "B_X_TurnedRoot", with a transform of its own: a quarter
+    ///     turn about Y and <see cref="TurnedShapeTranslation" />.
+    /// </summary>
+    internal static byte[] TurnedRootShapePart()
+    {
+        var nif = new MorrowindNif4002Fixture();
+        var root = nif.Shape("B_X_TurnedRoot", TurnedShapeTranslation, rotation: QuarterTurnY);
+        return nif.Build(root);
+    }
+
+    /// <summary>
     ///     A skinned part: "Root" > "Bip01" at (0, 0, 99) (the part's own bone, unlike the skeleton's) > the given
     ///     shapes, each skinned on that bone when its flag says so.
     /// </summary>
@@ -131,9 +167,10 @@ internal sealed class MorrowindNif4002Fixture
     }
 
     /// <summary>
-    ///     Reserves a triangle shape and its data (and, skinned, its skin instance and data on one bone).
+    ///     Reserves a triangle shape and its data (and, skinned, its skin instance and data on one bone), with its own
+    ///     stored rotation (<paramref name="rotation" />, the identity when null).
     /// </summary>
-    internal int Shape(string name, Vector3 translation = default, int? skinBone = null)
+    internal int Shape(string name, Vector3 translation = default, int? skinBone = null, float[]? rotation = null)
     {
         var index = _stream.Reserve();
         var data = _stream.Add("NiTriShapeData", writer => NifK8MorrowindFixtures.TriShapeData(writer, Positions,
@@ -144,11 +181,11 @@ internal sealed class MorrowindNif4002Fixture
             instance = _stream.Reserve();
             var skinData = _stream.Add("NiSkinData", writer => NifK8MorrowindFixtures.SkinData(writer,
                 [(Vector3.Zero, new (ushort, float)[] { (0, 1f), (1, 1f), (2, 1f) })]));
-            _shapes.Add(index, new ShapeSpec(name, translation, data, instance, skinData, bone));
+            _shapes.Add(index, new ShapeSpec(name, translation, rotation ?? Identity, data, instance, skinData, bone));
         }
         else
         {
-            _shapes.Add(index, new ShapeSpec(name, translation, data, instance, -1, -1));
+            _shapes.Add(index, new ShapeSpec(name, translation, rotation ?? Identity, data, instance, -1, -1));
         }
 
         return index;
@@ -182,7 +219,7 @@ internal sealed class MorrowindNif4002Fixture
         {
             _stream.Set(index, "NiTriShape", writer =>
             {
-                AvObject(writer, shape.Name, shape.Translation, Identity, 1f, 4);
+                AvObject(writer, shape.Name, shape.Translation, shape.Rotation, 1f, 4);
                 writer.Write(shape.Data);
                 writer.Write(shape.Instance);
             });
@@ -223,7 +260,14 @@ internal sealed class MorrowindNif4002Fixture
 
     private sealed record NodeSpec(string Name, Vector3 Translation, float[] Rotation, float Scale, List<int> Children);
 
-    private sealed record ShapeSpec(string Name, Vector3 Translation, int Data, int Instance, int SkinData, int Bone);
+    private sealed record ShapeSpec(
+        string Name,
+        Vector3 Translation,
+        float[] Rotation,
+        int Data,
+        int Instance,
+        int SkinData,
+        int Bone);
 }
 
 /// <summary>A temporary folder of loose files under "meshes", opened as the mesh archives of a test.</summary>

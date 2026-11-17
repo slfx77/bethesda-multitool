@@ -50,6 +50,17 @@ internal static class MorrowindActorPlanJsonWriter
         ("creatures", "ours: the CREA's MODL alone, its equipment not drawn, XSCL not applied")
     ];
 
+    /// <summary>
+    ///     The rigid placement rule in rows (S the shape's own transform, K the part file's nodes between it and a node
+    ///     root, N the slot node's translation and rotation, P the parent bone's world), written as the plan's
+    ///     "placement" entry "rigidPlacement".
+    /// </summary>
+    internal const string RigidPlacementRule =
+        "rigid parts, rows: S x K x N x P, on a left slot S x K x diag(-1, 1, 1) x N x P; a node root's own " +
+        "translation, rotation and scale are dropped (its scale on the left: open); a shape root hangs in a new " +
+        "identity node that takes N, keeping its own S (read: Morrowind.exe, the model cache builder and the part " +
+        "attach)";
+
     /// <summary>The local rotation of a light at Shield Bone, by rows (read, B R9-8, A R1.2).</summary>
     private static readonly int[][] LightRotationRows =
     [
@@ -228,6 +239,7 @@ internal static class MorrowindActorPlanJsonWriter
         writer.WriteString("leftSideMirror",
             "rigid parts on a left slot: world = parent x N x diag(-1, 1, 1), translation unmirrored (read: A R1.4 " +
             "to R1.6)");
+        writer.WriteString("rigidPlacement", RigidPlacementRule);
         writer.WriteStartArray("lightRotationRows");
         foreach (var row in LightRotationRows)
         {
