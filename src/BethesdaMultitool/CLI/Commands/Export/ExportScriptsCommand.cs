@@ -4,8 +4,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Scripts;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
@@ -38,6 +41,14 @@ namespace BethesdaMultitool.CLI.Commands.Export;
 ///             </description>
 ///         </item>
 ///     </list>
+///     <para>
+///         An Oblivion mobile install (its JAR, the folder it was unpacked into, or one of that folder's install marker
+///         files: eso.ver, startup.scr, lang_0.txt, lang_0.dat or lang.dat) is taken too: each OMSC record's <c>Listing</c> field, the script as a listing in
+///         BethesdaMultitool's own notation, goes to <c>&lt;EditorID&gt;.txt</c> (or <c>--ext</c>), UTF-8 without a
+///         BOM, the text unchanged, and no manifest is written (each listing's header names its build and text
+///         tables). <c>--build-label</c> and a <c>--decompiled</c> other than <c>missing</c> are refused for it
+///         before the install is loaded; see <see cref="OblivionMobileScriptListingWriter" /> for the writer's refusals.
+///     </para>
 ///     <para>
 ///         Selection: each <c>--id</c> is a FormID when it starts with <c>0x</c>, otherwise an EditorID matched
 ///         exactly, ignoring case; every script matching any <c>--id</c> is exported (a memory dump can hold the
@@ -160,7 +171,7 @@ internal static class ExportScriptsCommand
         Logger.SetOutput(log);
 
         // Options first, so a malformed request fails before a multi-GB input is read.
-        if (!TryValidate(request, out _, out var problem))
+        if (!TryValidate(request, out var validated, out var problem))
         {
             WriteError(error, problem);
             return 1;
@@ -168,6 +179,12 @@ internal static class ExportScriptsCommand
 
         if (Directory.Exists(request.InputPath))
         {
+            if (IsOblivionMobileInstall(request.InputPath))
+            {
+                return await ExportOblivionMobileAsync(
+                    Path.GetFullPath(request.InputPath), request, validated, output, error, cancellationToken);
+            }
+
             WriteError(error, $"{request.InputPath} is a directory; pass an ESM/ESP plugin or a DMP memory dump.");
             return 1;
         }
@@ -189,6 +206,13 @@ internal static class ExportScriptsCommand
         {
             WriteError(error, exception.Message);
             return 1;
+        }
+
+        // A J2ME JAR, or an install marker file of an unpacked install, is classic game data; only Oblivion mobile
+        // has listings.
+        if (fileType == AnalysisFileType.ClassicGameData && IsOblivionMobileInstall(inputPath))
+        {
+            return await ExportOblivionMobileAsync(inputPath, request, validated, output, error, cancellationToken);
         }
 
         if (!IsSupportedInput(fileType))
@@ -272,29 +296,9 @@ internal static class ExportScriptsCommand
         }
 
         var selection = SelectScripts(loaded.Records.Scripts, validated.Selectors, request.Filter);
-        if (selection.UnmatchedIds.Count > 0)
+        if (ReportSelectionMisses(error, selection.UnmatchedIds, selection.Scripts.Count, request.Filter,
+                validated.Selectors.Count > 0, inputName))
         {
-            foreach (var unmatched in selection.UnmatchedIds)
-            {
-                WriteError(error, unmatched.FormId is { } formId
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"--id {unmatched.Text}: no script with FormID 0x{formId:X8} in {inputName}.")
-                    : $"--id {unmatched.Text}: no script with that EditorID in {inputName} (an EditorID must match " +
-                      "exactly, ignoring case; -f matches a substring).");
-            }
-
-            error.MarkupLine("Nothing was written.");
-            return Outcome.Failed;
-        }
-
-        if (selection.Scripts.Count == 0 && !string.IsNullOrEmpty(request.Filter))
-        {
-            WriteError(
-                error,
-                $"No script EditorID in {inputName} contains '{request.Filter}'" +
-                (validated.Selectors.Count > 0 ? " among the scripts --id selected" : "") +
-                "; nothing was written.");
             return Outcome.Failed;
         }
 
@@ -397,14 +401,33 @@ internal static class ExportScriptsCommand
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentNullException.ThrowIfNull(selectors);
 
+        var (selected, unmatched) = SelectByIdAndFilter(
+            scripts, static script => script.FormId, static script => script.EditorId, selectors, filter);
+        return new Selection(selected, unmatched);
+    }
+
+    /// <summary>
+    ///     The selection rule of <see cref="SelectScripts" /> over any record shape: the items matching any selector (all
+    ///     of them when there is none), in input order, narrowed to EditorIDs containing <paramref name="filter" />
+    ///     (case-insensitive); a selector is unmatched when no item of the whole input matches it.
+    /// </summary>
+    private static (List<T> Selected, List<IdSelector> Unmatched) SelectByIdAndFilter<T>(
+        IReadOnlyList<T> items,
+        Func<T, uint> formIdOf,
+        Func<T, string?> editorIdOf,
+        IReadOnlyList<IdSelector> selectors,
+        string? filter)
+    {
         var matched = new bool[selectors.Count];
-        var selected = new List<ScriptRecord>();
-        foreach (var script in scripts)
+        var selected = new List<T>();
+        foreach (var item in items)
         {
+            var formId = formIdOf(item);
+            var editorId = editorIdOf(item);
             var include = selectors.Count == 0;
             for (var i = 0; i < selectors.Count; i++)
             {
-                if (selectors[i].Matches(script))
+                if (selectors[i].Matches(formId, editorId))
                 {
                     matched[i] = true;
                     include = true;
@@ -413,12 +436,12 @@ internal static class ExportScriptsCommand
 
             if (include && !string.IsNullOrEmpty(filter))
             {
-                include = script.EditorId?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
+                include = editorId?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
             }
 
             if (include)
             {
-                selected.Add(script);
+                selected.Add(item);
             }
         }
 
@@ -431,7 +454,175 @@ internal static class ExportScriptsCommand
             }
         }
 
-        return new Selection(selected, unmatched);
+        return (selected, unmatched);
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="path" /> is an Oblivion mobile install by the locator's marker rule: a folder whose
+    ///     files carry the markers, a JAR whose entry names do, or one of such a folder's marker files (eso.ver,
+    ///     startup.scr, lang_0.txt, lang_0.dat or lang.dat: the only loose files the classic detector admits for this
+    ///     game; any other file never reaches this check, it is refused as an unrecognized format).
+    /// </summary>
+    private static bool IsOblivionMobileInstall(string path)
+    {
+        var profile = Directory.Exists(path)
+            ? ClassicGameLocator.DetectFromDirectory(path)
+            : ClassicGameLocator.DetectFromArchive(path) ?? ClassicGameLocator.DetectRootForFile(path)?.Profile;
+        return profile?.Game == BethesdaGame.OblivionMobile;
+    }
+
+    /// <summary>
+    ///     The Oblivion mobile route: refuses the options that apply to plugins and dumps only, loads the install through
+    ///     <see cref="SemanticFileLoader" /> and writes each selected OMSC record's listing with
+    ///     <see cref="OblivionMobileScriptListingWriter" />. Selection and its errors are the plugin path's.
+    /// </summary>
+    /// <param name="inputPath">The full path of the JAR, the install folder or one of its marker files.</param>
+    /// <param name="request">The command line.</param>
+    /// <param name="validated">Its validated extension, policy and selectors.</param>
+    /// <param name="output">Where the summary goes (stdout).</param>
+    /// <param name="error">Where status and error lines go (stderr).</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The process exit code.</returns>
+    private static async Task<int> ExportOblivionMobileAsync(
+        string inputPath,
+        Request request,
+        ValidatedRequest validated,
+        IAnsiConsole output,
+        IAnsiConsole error,
+        CancellationToken cancellationToken)
+    {
+        if (request.BuildLabel is not null)
+        {
+            WriteError(error, "--build-label applies to plugins and memory dumps only; an Oblivion mobile listing names " +
+                              "its build in its header.");
+            return 1;
+        }
+
+        if (validated.Decompiled != ScriptDecompiledPolicy.Missing)
+        {
+            WriteError(error, $"--decompiled {ScriptExportOptions.FormatDecompiledPolicy(validated.Decompiled)} applies " +
+                              "to plugins and memory dumps only; an Oblivion mobile script is written as its listing.");
+            return 1;
+        }
+
+        var inputName = Path.GetFileName(Path.TrimEndingDirectorySeparator(inputPath));
+        error.MarkupLine($"Loading {Markup.Escape(inputName)}...");
+        UnifiedAnalysisResult loaded;
+        try
+        {
+            loaded = await SemanticFileLoader.LoadAsync(
+                inputPath,
+                new SemanticFileLoadOptions { FileType = AnalysisFileType.ClassicGameData },
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        catch (Exception exception)
+        {
+            WriteError(error, $"Could not load {inputName}: {exception.Message}");
+            return 1;
+        }
+
+        using (loaded)
+        {
+            if (loaded.Records.Game != BethesdaGame.OblivionMobile)
+            {
+                WriteError(error, $"{inputName} is not an ESM/ESP plugin or a DMP memory dump (detected {loaded.FileType}); " +
+                                  "scripts can only be exported from those.");
+                return 1;
+            }
+
+            var scripts = loaded.Records.GenericRecords
+                .Where(static record => record.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+                .ToList();
+            var (selected, unmatched) = SelectByIdAndFilter(
+                scripts, static record => record.FormId, static record => record.EditorId, validated.Selectors,
+                request.Filter);
+            if (ReportSelectionMisses(error, unmatched, selected.Count, request.Filter, validated.Selectors.Count > 0,
+                    inputName))
+            {
+                return 1;
+            }
+
+            OblivionMobileListingExportSummary summary;
+            try
+            {
+                summary = OblivionMobileScriptListingWriter.Write(
+                    selected,
+                    request.OutputDirectory,
+                    validated.Extension ?? OblivionMobileScriptListingWriter.DefaultExtension,
+                    request.Overwrite);
+            }
+            catch (ScriptExportConflictException conflict)
+            {
+                WriteConflict(error, conflict);
+                return 1;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                                  or ArgumentException or InvalidOperationException)
+            {
+                WriteError(error, $"Script export failed: {exception.Message}");
+                return 1;
+            }
+
+            WriteListingSummary(output, summary, inputName);
+            return 0;
+        }
+    }
+
+    /// <summary>
+    ///     Writes the selection errors (an <c>--id</c> that matched nothing; a <c>-f</c> that left nothing) and says
+    ///     whether there was one; the texts are the same for plugins, dumps and Oblivion mobile installs.
+    /// </summary>
+    private static bool ReportSelectionMisses(
+        IAnsiConsole error,
+        IReadOnlyList<IdSelector> unmatchedIds,
+        int selectedCount,
+        string? filter,
+        bool anySelector,
+        string inputName)
+    {
+        if (unmatchedIds.Count > 0)
+        {
+            foreach (var unmatched in unmatchedIds)
+            {
+                WriteError(error, unmatched.FormId is { } formId
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"--id {unmatched.Text}: no script with FormID 0x{formId:X8} in {inputName}.")
+                    : $"--id {unmatched.Text}: no script with that EditorID in {inputName} (an EditorID must match " +
+                      "exactly, ignoring case; -f matches a substring).");
+            }
+
+            error.MarkupLine("Nothing was written.");
+            return true;
+        }
+
+        if (selectedCount == 0 && !string.IsNullOrEmpty(filter))
+        {
+            WriteError(
+                error,
+                $"No script EditorID in {inputName} contains '{filter}'" +
+                (anySelector ? " among the scripts --id selected" : "") +
+                "; nothing was written.");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void WriteListingSummary(
+        IAnsiConsole output, OblivionMobileListingExportSummary summary, string inputName)
+    {
+        output.MarkupLine(
+            $"Exported [bold]{Count(summary.Files.Count)}[/] script listing(s) from {Markup.Escape(inputName)} " +
+            $"to {Markup.Escape(summary.OutputDirectory)}");
+        output.MarkupLine(
+            "  Content: each script's listing, a disassembly in BethesdaMultitool notation (the game ships byte code only)");
+        output.MarkupLine(
+            $"  Files written: {Count(summary.Files.Count)}; no manifest (each listing's header names its build and text tables)");
     }
 
     private static bool IsSupportedInput(AnalysisFileType fileType)
@@ -636,7 +827,7 @@ internal static class ExportScriptsCommand
     /// <summary>The parsed command line.</summary>
     internal sealed record Request
     {
-        /// <summary>The ESM/ESP or DMP to read.</summary>
+        /// <summary>The ESM/ESP or DMP to read, or an Oblivion mobile JAR, install folder or install marker file.</summary>
         public required string InputPath { get; init; }
 
         /// <summary>The directory to write into.</summary>
@@ -670,9 +861,15 @@ internal static class ExportScriptsCommand
         /// <summary>Whether <paramref name="script" /> is the one this selector names.</summary>
         public bool Matches(ScriptRecord script)
         {
-            return FormId is { } formId
-                ? script.FormId == formId
-                : string.Equals(script.EditorId, EditorId, StringComparison.OrdinalIgnoreCase);
+            return Matches(script.FormId, script.EditorId);
+        }
+
+        /// <summary>Whether a record with this FormID and EditorID is the one this selector names.</summary>
+        internal bool Matches(uint formId, string? editorId)
+        {
+            return FormId is { } selected
+                ? formId == selected
+                : string.Equals(editorId, EditorId, StringComparison.OrdinalIgnoreCase);
         }
     }
 
