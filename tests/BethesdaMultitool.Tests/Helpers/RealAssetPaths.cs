@@ -877,6 +877,17 @@ internal static class RealAssetPaths
         {
             return SampleFile(@"Builds\Fallout 3 (2008-8-22, X360 - Final)\Data\Fallout3.esm");
         }
+
+        /// <summary>
+        ///     The Oblivion Xbox 360 retail master (2006-2-13): <c>data\Oblivion.esm</c> in
+        ///     <see cref="OblivionX360Build" />, LITTLE-endian (it starts "TES4", as on PC), 247,713,459 bytes, SHA-256
+        ///     ecaa3ad3dce77893.... It predates Shivering Isles. Resolves only where the corpus is staged
+        ///     (<see cref="SampleFile" />).
+        /// </summary>
+        public static string? OblivionX360Master()
+        {
+            return SampleFile(@"Builds\The Elder Scrolls IV - Oblivion (2006-2-13, X360 - Final)\data\Oblivion.esm");
+        }
     }
 
     /// <summary>
