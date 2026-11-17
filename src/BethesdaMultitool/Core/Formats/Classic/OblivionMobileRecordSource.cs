@@ -169,33 +169,6 @@ internal static class OblivionMobileRecordSource
     /// <summary>The two scripts nothing LOADSCRs — where the overlay walk starts.</summary>
     private static readonly string[] RootScripts = ["startup.scr", "l01_1.scr"];
 
-    /// <summary>
-    ///     The template keys a record names, with their audited names (key 0 is the row, key 1 the sprite set; keys 12 and
-    ///     16 are not read).
-    /// </summary>
-    private static readonly (byte Key, string Name)[] TemplateKeys =
-    [
-        (2, "Level"),
-        (3, "Strength"),
-        (4, "Intelligence"),
-        (5, "Willpower"),
-        (6, "Agility"),
-        (7, "Speed"),
-        (8, "Endurance"),
-        (9, "Personality"),
-        (10, "Weapon"),
-        (11, "Armor"),
-        (12, "Key12"),
-        (13, "Team"),
-        (14, "DetectionRange"),
-        (15, "AttackRange"),
-        (16, "Key16"),
-        (17, "GrowthProfile"),
-        (18, "CombatStyle"),
-        (19, "Spell"),
-        (20, "AttackInterval")
-    ];
-
     /// <summary>The template keys that name a row of another table of <c>startup.scr</c>: weapon, armor and spell.</summary>
     private static readonly Dictionary<byte, OblivionMobileBlockKind> TemplateItemKinds = new()
     {
@@ -677,6 +650,19 @@ internal static class OblivionMobileRecordSource
         // answers every id by position and no overlay is ever in force.
         var singleTable = baseTable is { LookupByPosition: true };
 
+        // What each listing resolves through besides its script: the build, from the family of tables read, and
+        // startup.scr's templates and item names, through startup.scr's own text as the OMAC records resolve them.
+        var interpreter = OblivionMobileScriptListing.InterpreterOf(langs.Select(static lang => lang.Name));
+        var startup = FindStartup(scripts);
+        IReadOnlyList<OblivionMobileActorTemplate> templates = [];
+        if (startup is not null)
+        {
+            templates = OblivionMobileActorTemplates.Read(startup);
+        }
+
+        var lookup = TextLookup(scripts, langs);
+        Func<int, string?> startupText = id => lookup(OblivionMobileActorTemplates.StartupScript, id);
+
         foreach (var (name, size, script) in scripts)
         {
             int? inForce = null;
@@ -686,8 +672,51 @@ internal static class OblivionMobileRecordSource
             }
 
             var overlay = inForce is { } index && byIndex.TryGetValue(index, out var table) ? table : null;
-            yield return BuildScriptRecord(name, size, script, inForce, baseTable, overlay);
+
+            // One lookup for the Lang fields and the listing: a lang operand never shows a text its field does not.
+            Func<int, string?> text = id => baseTable?.Find(id) ?? overlay?.Find(id);
+            var context = new OblivionMobileListingContext(interpreter, text,
+                DescribeTables(baseTable, overlay, inForce, singleTable), templates, startup, startupText);
+            yield return BuildScriptRecord(name, size, script, inForce, text, context);
         }
+    }
+
+    /// <summary>The parsed <c>startup.scr</c>, or null when the install has none.</summary>
+    private static OblivionMobileScript? FindStartup(List<(string Name, int Size, OblivionMobileScript Script)> scripts)
+    {
+        foreach (var (name, _, script) in scripts)
+        {
+            if (string.Equals(name, OblivionMobileActorTemplates.StartupScript, StringComparison.OrdinalIgnoreCase))
+            {
+                return script;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The listing's phrase for the tables a script's lang ids resolve through.</summary>
+    private static string DescribeTables(
+        OblivionMobileLang? baseTable, OblivionMobileLang? overlay, int? inForce, bool singleTable)
+    {
+        if (singleTable && baseTable is not null)
+        {
+            return baseTable.Name + " by record position (one table, no overlay)";
+        }
+
+        var first = baseTable?.Name ?? "no base table";
+        if (overlay is not null)
+        {
+            return first + ", then " + overlay.Name + " (the overlay in force)";
+        }
+
+        if (inForce is { } index)
+        {
+            return first + string.Create(CultureInfo.InvariantCulture,
+                $" only (overlay {index} is in force; the install has no such table)");
+        }
+
+        return baseTable is null ? "no text table" : first + " only (no overlay in force)";
     }
 
     private static GenericEsmRecord BuildScriptRecord(
@@ -695,8 +724,8 @@ internal static class OblivionMobileRecordSource
         int size,
         OblivionMobileScript script,
         int? overlayInForce,
-        OblivionMobileLang? baseTable,
-        OblivionMobileLang? overlay)
+        Func<int, string?> text,
+        OblivionMobileListingContext context)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -719,7 +748,8 @@ internal static class OblivionMobileRecordSource
             ["LangIds"] = script.LangIds.Count
         };
 
-        AddResolvedText(fields, script, baseTable, overlay);
+        AddResolvedText(fields, script, text);
+        fields["Listing"] = OblivionMobileScriptListing.Format(script, context);
 
         return new GenericEsmRecord
         {
@@ -739,13 +769,12 @@ internal static class OblivionMobileRecordSource
     private static void AddResolvedText(
         Dictionary<string, object?> fields,
         OblivionMobileScript script,
-        OblivionMobileLang? baseTable,
-        OblivionMobileLang? overlay)
+        Func<int, string?> lookup)
     {
         var unresolved = 0;
         foreach (var id in script.LangIds)
         {
-            var text = baseTable?.Find(id) ?? overlay?.Find(id);
+            var text = lookup(id);
             if (text is null)
             {
                 unresolved++;
@@ -882,7 +911,7 @@ internal static class OblivionMobileRecordSource
             ["Atlas"] = atlasText
         };
 
-        foreach (var (key, name) in TemplateKeys)
+        foreach (var (key, name) in OblivionMobileActorTemplates.KeyNames)
         {
             if (!template.Names(key))
             {
@@ -954,18 +983,7 @@ internal static class OblivionMobileRecordSource
             return "0 (none)";
         }
 
-        var block = startup.Blocks.LastOrDefault(candidate =>
-            candidate.Kind == kind && OblivionMobileActorTemplates.RowOf(candidate) == row);
-        var field = block?.Fields.LastOrDefault(static candidate => candidate.Key == 1);
-        string? name = null;
-        if (field is { ValueKind: OblivionMobileValueKind.LangId, LangId: { } id })
-        {
-            name = text(startup.Name, id);
-        }
-        else if (field is { ValueKind: OblivionMobileValueKind.InlineText })
-        {
-            name = field.Text;
-        }
+        var name = OblivionMobileActorTemplates.ItemName(startup, kind, row, id => text(startup.Name, id));
 
         return name is null ? row.ToString(culture) : string.Create(culture, $"{row} ({name})");
     }

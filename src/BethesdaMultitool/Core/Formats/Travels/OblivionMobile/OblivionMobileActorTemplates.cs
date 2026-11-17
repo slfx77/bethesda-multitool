@@ -82,6 +82,33 @@ internal static class OblivionMobileActorTemplates
     /// <summary>Rows of the template table: 0 to 24.</summary>
     public const int RowCount = 25;
 
+    /// <summary>
+    ///     The template keys a row names, with their audited names (key 0 is the row, key 1 the sprite set; keys 12 and 16
+    ///     are not read): the field names of the OMAC records and the names the script listing gives SETATTR's keys.
+    /// </summary>
+    public static IReadOnlyList<(byte Key, string Name)> KeyNames { get; } =
+    [
+        (2, "Level"),
+        (3, "Strength"),
+        (4, "Intelligence"),
+        (5, "Willpower"),
+        (6, "Agility"),
+        (7, "Speed"),
+        (8, "Endurance"),
+        (9, "Personality"),
+        (10, "Weapon"),
+        (11, "Armor"),
+        (12, "Key12"),
+        (13, "Team"),
+        (14, "DetectionRange"),
+        (15, "AttackRange"),
+        (16, "Key16"),
+        (17, "GrowthProfile"),
+        (18, "CombatStyle"),
+        (19, "Spell"),
+        (20, "AttackInterval")
+    ];
+
     /// <summary>The templates <paramref name="startup" /> defines, ascending by row, each its last block.</summary>
     /// <param name="startup">The parsed <c>startup.scr</c>.</param>
     /// <returns>The templates.</returns>
@@ -183,6 +210,32 @@ internal static class OblivionMobileActorTemplates
         }
 
         return writers;
+    }
+
+    /// <summary>
+    ///     The name of a row of one of <c>startup.scr</c>'s tables (weapon, armor, potion, spell): key 1 of the last block
+    ///     of that kind whose row (<see cref="RowOf" />) it is, through <paramref name="text" /> when it is a lang id, or
+    ///     its inline text; null when no block has the row or its key 1 is neither.
+    /// </summary>
+    /// <param name="startup">The parsed <c>startup.scr</c>.</param>
+    /// <param name="kind">The table.</param>
+    /// <param name="row">The row.</param>
+    /// <param name="text">A lang id to its text, or null.</param>
+    /// <returns>The name, or null.</returns>
+    public static string? ItemName(
+        OblivionMobileScript startup, OblivionMobileBlockKind kind, int row, Func<int, string?> text)
+    {
+        ArgumentNullException.ThrowIfNull(startup);
+        ArgumentNullException.ThrowIfNull(text);
+
+        var block = startup.Blocks.LastOrDefault(candidate => candidate.Kind == kind && RowOf(candidate) == row);
+        var field = block?.Fields.LastOrDefault(static candidate => candidate.Key == 1);
+        if (field is { ValueKind: OblivionMobileValueKind.LangId, LangId: { } id })
+        {
+            return text(id);
+        }
+
+        return field is { ValueKind: OblivionMobileValueKind.InlineText } ? field.Text : null;
     }
 
     /// <summary>The row a keyed block selects: its LAST key-0 field's value, or null without one (or for a raw list).</summary>

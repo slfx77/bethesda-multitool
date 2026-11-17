@@ -46,6 +46,17 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
     /// <summary>The first text byte of each record of the single <c>lang.dat</c> install.</summary>
     private static readonly int[] SingleTableOffsets = [6, 15];
 
+    /// <summary>
+    ///     The instruction lines of <c>child.scr</c> in the listing test: MSG lang 11 at 7 and MSG lang 42 at 13 (6 bytes
+    ///     each: 27, then F0 0B or F0 2A, then seconds, color and position 0), RET at 19.
+    /// </summary>
+    private static readonly string[] ChildListingLines =
+    [
+        "      7  MSG          text=lang 11 \"Base\", seconds=0, color=0 (black), position=0 (bottom line, centered)",
+        "     13  MSG          text=lang 42 \"Overlay line\", seconds=0, color=0 (black), position=0 (bottom line, centered)",
+        "     19  RET"
+    ];
+
     private readonly List<string> _roots = [];
 
     public void Dispose()
@@ -447,6 +458,129 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         var startup = scripts["startup"];
         Assert.Equal("3", Field<string>(startup, "OverlayIndex"));
         Assert.Equal("(none)", Field<string>(startup, "OverlayInForce"));
+    }
+
+    /// <summary>
+    ///     Every script record carries its listing, and a lang operand there resolves exactly as the record's Lang fields
+    ///     do. The binary-table install plus <c>lang_5.dat</c> (42 "Wrong line") and <c>other.scr</c> (LOADLANG 5, then
+    ///     RET), which nothing loads: <c>child.scr</c> inherits overlay 3 from <c>startup.scr</c>, so 11 is table 0's
+    ///     "Base" (lang_3's "Shadowed" is never shown) and 42 is lang_3's "Overlay line"; <c>other.scr</c> keeps its own
+    ///     overlay 5. The tables are lang_N.dat, so the build is 2007-9-20. Near misses: one overlay for every script shows
+    ///     "Wrong line" in child; asking the overlay first shows "Shadowed"; the 2007-9-10 rule drops other's overlay gloss.
+    /// </summary>
+    [Fact]
+    public void ScriptListing_ResolvesTextAsTheRecordsLangFieldsDo()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "child.scr"), ScriptBytes([.. Message(11), .. Message(42), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "other.scr"), ScriptBytes([.. LoadLang(5), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.dat"), LangBinaryBytes((7, "Loading"), (11, "Base")));
+        File.WriteAllBytes(Path.Combine(root, "lang_3.dat"), LangBinaryBytes((11, "Shadowed"), (42, "Overlay line")));
+        File.WriteAllBytes(Path.Combine(root, "lang_5.dat"), LangBinaryBytes((42, "Wrong line")));
+
+        // FIRST-RUN: other.scr's 24-bit name hash was not computed by hand; should it meet another record of this
+        // install, Populate throws naming both, and the main session renames the file and pins its listing lines again.
+        var scripts = Populate(root).GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(r => r.EditorId!, StringComparer.Ordinal);
+
+        Assert.Equal(4, scripts.Count);
+        Assert.All(scripts.Values, r => Assert.StartsWith("; ", Field<string>(r, "Listing"), StringComparison.Ordinal));
+
+        var child = Field<string>(scripts["child"], "Listing").Split('\n');
+        Assert.Contains("; Build: 2007-9-20 (China).", child);
+        foreach (var line in ChildListingLines)
+        {
+            Assert.Contains(line, child);
+        }
+
+        Assert.DoesNotContain(child, line => line.Contains("Wrong line", StringComparison.Ordinal));
+        Assert.DoesNotContain(child, line => line.Contains("Shadowed", StringComparison.Ordinal));
+        Assert.Equal("Base", Field<string>(scripts["child"], "Lang11"));
+
+        var other = Field<string>(scripts["other"], "Listing").Split('\n');
+        Assert.Contains(other, line =>
+            line.StartsWith("; Text: lang_0.dat, then lang_5.dat (the overlay in force);", StringComparison.Ordinal));
+        Assert.Contains("      7  LOADLANG     file=\"\" (ignored), table=5 (overlay)", other);
+    }
+
+    /// <summary>
+    ///     The single <c>lang.dat</c> install: <c>child.scr</c>'s MSG lang 2 at 7 shows "Second", record position 2, and
+    ///     <c>startup.scr</c>'s LOADLANG 3 at 7 prints its table bare with the 2007-9-10 note, since that engine drops it.
+    ///     Near misses: keyed by stored id the text is not found; the overlay gloss printed on this build.
+    /// </summary>
+    [Fact]
+    public void ScriptListing_OfASingleLangDat_ReadsByPositionAndDropsLoadLang()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "child.scr"), ScriptBytes([.. Message(2), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "lang.dat"), LangBinaryBytes((0, "First"), (5, "Second")));
+
+        var scripts = Populate(root).GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(r => r.EditorId!, StringComparer.Ordinal);
+
+        var child = Field<string>(scripts["child"], "Listing").Split('\n');
+        Assert.Contains("; Build: 2007-9-10 (China).", child);
+        Assert.Contains(
+            "      7  MSG          text=lang 2 \"Second\", seconds=0, color=0 (black), position=0 (bottom line, centered)",
+            child);
+
+        var startup = Field<string>(scripts["startup"], "Listing").Split('\n');
+        Assert.Contains(startup, line =>
+            line.StartsWith("; Text: lang.dat by record position (one table, no overlay);", StringComparison.Ordinal));
+        Assert.Contains(
+            "      7  LOADLANG     file=\"\" (ignored), table=3  ; 2007-9-10 reads both operands and drops them", startup);
+    }
+
+    /// <summary>
+    ///     The header's tables phrase (line 4 of a listing) for each case the record source can meet, on the text-table
+    ///     install: demo.scr has no overlay in force (lang_0.txt only); child.scr inherits overlay 3 (lang_0.txt, then
+    ///     lang_3.txt); without lang_3.txt child names overlay 3 as missing; without lang_0.txt child has no base table;
+    ///     without both, demo has no table at all and its build is not recognized. Near misses: an overlay missing from
+    ///     the install named as if present; a missing base table dropped silently.
+    /// </summary>
+    [Fact]
+    public void ScriptListing_NamesTheTablesItResolvesThrough()
+    {
+        var full = ScriptsOf(BuildInstall());
+        Assert.StartsWith("; Text: lang_0.txt only (no overlay in force);", TextLine(full["demo"]), StringComparison.Ordinal);
+        Assert.StartsWith("; Text: lang_0.txt, then lang_3.txt (the overlay in force);", TextLine(full["child"]),
+            StringComparison.Ordinal);
+
+        var noOverlay = BuildInstall();
+        File.Delete(Path.Combine(noOverlay, "lang_3.txt"));
+        Assert.StartsWith("; Text: lang_0.txt only (overlay 3 is in force; the install has no such table);",
+            TextLine(ScriptsOf(noOverlay)["child"]), StringComparison.Ordinal);
+
+        var noBase = BuildInstall();
+        File.Delete(Path.Combine(noBase, "lang_0.txt"));
+        Assert.StartsWith("; Text: no base table, then lang_3.txt (the overlay in force);",
+            TextLine(ScriptsOf(noBase)["child"]), StringComparison.Ordinal);
+
+        var none = BuildInstall();
+        File.Delete(Path.Combine(none, "lang_0.txt"));
+        File.Delete(Path.Combine(none, "lang_3.txt"));
+        var demo = Field<string>(ScriptsOf(none)["demo"], "Listing").Split('\n');
+        Assert.Equal("; Build: not recognized (no text table).", demo[2]);
+        Assert.StartsWith("; Text: no text table;", demo[3], StringComparison.Ordinal);
+    }
+
+    private static Dictionary<string, GenericEsmRecord> ScriptsOf(string root)
+    {
+        return Populate(root).GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(r => r.EditorId!, StringComparer.Ordinal);
+    }
+
+    /// <summary>Line 4 of a script record's listing: the tables its lang ids resolve through.</summary>
+    private static string TextLine(GenericEsmRecord record)
+    {
+        return Field<string>(record, "Listing").Split('\n')[3];
     }
 
     /// <summary>
