@@ -3,13 +3,18 @@
 #pragma warning disable IDE0051, S1144
 
 using System.CommandLine;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Semantic;
+using Slfx77.Multitool.Core.Localization;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -263,8 +268,15 @@ public static class DialogueCommand
     {
         // A line's Papyrus fragments are read from the stored INFO records while the file is still open.
         var fragmentRows = new Dictionary<uint, List<(string Label, string Value)>>();
+        IStringCatalog whenStrings = ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+        var whenBox = new StrongBox<ResponseWhenContext?>();
         var loaded = await LoadFileOrDataFilesAsync(input, cancellationToken,
-            records => AddTopicFragmentRows(records, formIdStr, fragmentRows));
+            records =>
+            {
+                AddTopicFragmentRows(records, formIdStr, fragmentRows);
+                whenBox.Value = DialogueResponseWhen.CreateContext(records, records.CreateResolver(), whenStrings);
+            });
+        var whenContext = whenBox.Value;
         if (loaded == null)
         {
             return;
@@ -352,6 +364,35 @@ public static class DialogueCommand
         }
 
         AnsiConsole.MarkupLine($"[blue]{childInfos.Count} INFO record(s):[/]");
+        if (whenContext?.Rules is not null)
+        {
+            AnsiConsole.WriteLine(whenStrings.GetString("Dialogue_NewGame_Meaning") + " " +
+                                  whenStrings.GetString("Dialogue_NewGame_Assumption"));
+        }
+
+        // The quest block every response of the topic shares is printed once (ResponseListLayout.SharedQuestBlock).
+        var sharedBlock = ResponseListLayout.SharedQuestBlock(childInfos
+            .Select(child => whenContext is null
+                ? ResponseWhen.None
+                : DialogueResponseWhen.Describe(child, whenContext))
+            .ToList());
+        if (sharedBlock is not null)
+        {
+            AnsiConsole.WriteLine(whenStrings.GetString("Dialogue_SharedQuestBlock"));
+            foreach (var line in sharedBlock)
+            {
+                AnsiConsole.WriteLine("  " + WhenGlyph(line.Truth) + line.Text);
+            }
+        }
+
+        static string WhenGlyph(ConditionTruth? truth) => truth switch
+        {
+            ConditionTruth.True => "+ ",
+            ConditionTruth.False => "- ",
+            ConditionTruth.Unknown => "? ",
+            _ => ""
+        };
+
         AnsiConsole.WriteLine();
 
         foreach (var info in childInfos)
@@ -384,6 +425,26 @@ public static class DialogueCommand
                       $"{formIdMap.GetValueOrDefault(resp.SoundFormId.Value, "?")})[/]"
                     : "";
                 infoTable.AddRow($"Response #{resp.ResponseNumber}", (resp.Text ?? "(empty)") + emotionStr + soundStr);
+            }
+
+            var responseWhen = whenContext is null
+                ? ResponseWhen.None
+                : DialogueResponseWhen.Describe(info, whenContext);
+            if (sharedBlock is not null)
+            {
+                responseWhen = responseWhen.WithoutQuestBlock();
+            }
+
+            foreach (var line in responseWhen.Lines)
+            {
+                infoTable.AddRow(Markup.Escape(whenStrings.GetString("Dialogue_Cli_When")),
+                    Markup.Escape(WhenGlyph(line.Truth) + line.Text));
+            }
+
+            if (responseWhen.Mark is not null)
+            {
+                infoTable.AddRow(Markup.Escape(whenStrings.GetString("Dialogue_Cli_NewGame")),
+                    Markup.Escape($"{responseWhen.MarkText}. {responseWhen.Reason}"));
             }
 
             if (fragmentRows.TryGetValue(info.FormId, out var scriptRows))

@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Subtitles;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -19,7 +20,9 @@ internal static class DialogueConversationBuilder
     private const int MaxFollowUpDisplayDepth = 8;
 
     /// <summary>
-    ///     Builds the full conversation display elements from a filtered info chain.
+    ///     Builds the full conversation display elements from a filtered info chain. <paramref name="describeWhen" />
+    ///     gives each response its condition lines and new-game mark (null: none shown); <paramref name="navigate" />
+    ///     opens a record a condition line links to.
     /// </summary>
     public static List<UIElement> BuildConversationElements(
         List<InfoDialogueNode> filteredInfoChain,
@@ -31,7 +34,9 @@ internal static class DialogueConversationBuilder
         Action<InfoDialogueNode>? onResponseSelected = null,
         InfoDialogueNode? selectedResponse = null,
         Border? topicDetailPanel = null,
-        Func<DialogueRecord, UIElement?>? buildAudioControls = null)
+        Func<DialogueRecord, UIElement?>? buildAudioControls = null,
+        Func<DialogueRecord, ResponseWhen>? describeWhen = null,
+        Action<uint>? navigate = null)
     {
         var elements = new List<UIElement>();
 
@@ -68,35 +73,55 @@ internal static class DialogueConversationBuilder
             wasTruncated = true;
         }
 
-        if (displayChain.Count > 1)
+        // The list's sequence is planned in Core (ResponseListLayout): Morrowind keeps today's labels and separators,
+        // and a quest block every shown response shares is drawn once above the cards, which then show their own lines.
+        var sharedBlock = describeWhen is null
+            ? null
+            : ResponseListLayout.SharedQuestBlock(displayChain.Select(entry => describeWhen(entry.Info)).ToList());
+        var cardWhen = sharedBlock is null || describeWhen is null
+            ? describeWhen
+            : response => describeWhen!(response).WithoutQuestBlock();
+        var plan = ResponseListLayout.Plan(filteredInfoChain.Count, displayChain.Count, maxDisplayedResponses,
+            displayChain.Any(entry => entry.Info.Tes3 is not null), Strings.Display, sharedBlock is not null);
+        foreach (var item in plan)
         {
-            elements.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-                wasTruncated
-                    ? $"{filteredInfoChain.Count} possible responses (showing first {maxDisplayedResponses}):"
-                    : $"{filteredInfoChain.Count} possible responses (game selects based on conditions):",
-                new Thickness(0, 0, 0, 4)));
-        }
-
-        for (var i = 0; i < displayChain.Count; i++)
-        {
-            if (i > 0)
+            if (item.Kind == ResponseListItemKind.SharedQuestBlock)
             {
-                elements.Add(DialogueTreeRenderer.CreateResponseSeparator());
-                elements.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-                    $"Alternative response {i + 1}:", new Thickness(0, 0, 0, 4)));
+                // The lead-in is text, not a heading; the lines are drawn and named exactly as a card's lines.
+                elements.Add(DialogueTreeRenderer.CreateSecondaryLabel(item.Text!, new Thickness(0, 0, 0, 2)));
+                if (DialogueTreeRenderer.BuildWhenLines(ResponseWhen.None with { Lines = sharedBlock! },
+                        navigate ?? (_ => { }), Strings.Display, "Dialogue.SharedConditionLines") is { } shared)
+                {
+                    elements.Add(shared);
+                }
+
+                continue;
             }
 
-            var isSelected = selectedResponse == displayChain[i];
+            if (item.Kind == ResponseListItemKind.Label)
+            {
+                elements.Add(DialogueTreeRenderer.CreateSecondaryLabel(item.Text!, new Thickness(0, 0, 0, 4)));
+                continue;
+            }
+
+            if (item.Kind == ResponseListItemKind.Separator)
+            {
+                elements.Add(DialogueTreeRenderer.CreateResponseSeparator());
+                continue;
+            }
+
+            var node = displayChain[item.Card];
+            var isSelected = selectedResponse == node;
             var responseElement = BuildNpcResponseBlock(
-                displayChain[i], resolveSpeakerName, subtitleLookup, buildRecordDetailPanel,
-                onResponseSelected, isSelected, buildAudioControls);
+                node, resolveSpeakerName, subtitleLookup, buildRecordDetailPanel,
+                onResponseSelected, isSelected, buildAudioControls, cardWhen, navigate);
             elements.Add(responseElement);
 
             if (displayChain.Count == 1 || isSelected)
             {
                 AddFollowUpResponseElements(
-                    elements, displayChain[i], resolveSpeakerName, subtitleLookup,
-                    buildRecordDetailPanel, buildAudioControls);
+                    elements, node, resolveSpeakerName, subtitleLookup,
+                    buildRecordDetailPanel, buildAudioControls, describeWhen, navigate);
             }
         }
 
@@ -116,11 +141,13 @@ internal static class DialogueConversationBuilder
         Func<uint?, string> resolveSpeakerName,
         Func<uint, SubtitleEntry?> subtitleLookup,
         Func<DialogueRecord, Border> buildRecordDetailPanel,
-        Func<DialogueRecord, UIElement?>? buildAudioControls)
+        Func<DialogueRecord, UIElement?>? buildAudioControls,
+        Func<DialogueRecord, ResponseWhen>? describeWhen,
+        Action<uint>? navigate)
     {
         AddFollowUpResponseElements(
             elements, sourceNode, resolveSpeakerName, subtitleLookup, buildRecordDetailPanel,
-            [sourceNode.Info.FormId], 0, buildAudioControls);
+            [sourceNode.Info.FormId], 0, buildAudioControls, describeWhen, navigate);
     }
 
     private static void AddFollowUpResponseElements(
@@ -131,7 +158,9 @@ internal static class DialogueConversationBuilder
         Func<DialogueRecord, Border> buildRecordDetailPanel,
         HashSet<uint> visitedInfoFormIds,
         int depth,
-        Func<DialogueRecord, UIElement?>? buildAudioControls)
+        Func<DialogueRecord, UIElement?>? buildAudioControls,
+        Func<DialogueRecord, ResponseWhen>? describeWhen,
+        Action<uint>? navigate)
     {
         if (depth >= MaxFollowUpDisplayDepth || sourceNode.FollowUpInfos.Count == 0)
         {
@@ -164,10 +193,10 @@ internal static class DialogueConversationBuilder
             visitedInfoFormIds.Add(followUp.Info.FormId);
             elements.Add(BuildNpcResponseBlock(
                 followUp, resolveSpeakerName, subtitleLookup, buildRecordDetailPanel,
-                buildAudioControls: buildAudioControls));
+                buildAudioControls: buildAudioControls, describeWhen: describeWhen, navigate: navigate));
             AddFollowUpResponseElements(
                 elements, followUp, resolveSpeakerName, subtitleLookup,
-                buildRecordDetailPanel, visitedInfoFormIds, depth + 1, buildAudioControls);
+                buildRecordDetailPanel, visitedInfoFormIds, depth + 1, buildAudioControls, describeWhen, navigate);
         }
 
         if (wasTruncated)
@@ -179,7 +208,8 @@ internal static class DialogueConversationBuilder
     }
 
     /// <summary>
-    ///     Creates the NPC response card for a single INFO node.
+    ///     Creates the NPC response card for a single INFO node: the speaker (with the new-game mark when the game has
+    ///     rules), the condition lines, the text, the tags, the audio and the record details.
     /// </summary>
     public static UIElement BuildNpcResponseBlock(
         InfoDialogueNode infoNode,
@@ -188,13 +218,26 @@ internal static class DialogueConversationBuilder
         Func<DialogueRecord, Border> buildRecordDetailPanel,
         Action<InfoDialogueNode>? onResponseSelected = null,
         bool isSelected = false,
-        Func<DialogueRecord, UIElement?>? buildAudioControls = null)
+        Func<DialogueRecord, UIElement?>? buildAudioControls = null,
+        Func<DialogueRecord, ResponseWhen>? describeWhen = null,
+        Action<uint>? navigate = null)
     {
         var info = infoNode.Info;
         var content = new StackPanel { Spacing = 4 };
 
-        content.Children.Add(
-            DialogueTreeRenderer.BuildSpeakerHeader(resolveSpeakerName(info.SpeakerFormId), info.SpeakerFormId));
+        var header =
+            DialogueTreeRenderer.BuildSpeakerHeader(resolveSpeakerName(info.SpeakerFormId), info.SpeakerFormId);
+        var responseWhen = describeWhen?.Invoke(info) ?? ResponseWhen.None;
+        if (DialogueTreeRenderer.CreateNewGameMark(responseWhen, Strings.Display) is { } mark)
+        {
+            header.Children.Add(mark);
+        }
+
+        content.Children.Add(header);
+        if (DialogueTreeRenderer.BuildWhenLines(responseWhen, navigate ?? (_ => { }), Strings.Display) is { } whenLines)
+        {
+            content.Children.Add(whenLines);
+        }
 
         var responseTexts = info.Responses
             .Select(r => r.Text)

@@ -1,0 +1,145 @@
+using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using Slfx77.Multitool.Core.Localization;
+
+namespace BethesdaMultitool.Core.EsmView.Dialogue;
+
+/// <summary>
+///     When a response is said: its conditions as plain lines, one per condition group (ConditionGroups), and, for
+///     Oblivion, Fallout 3 and New Vegas, a mark that says whether the response can be said at a new game: its quest
+///     gate (the response's quest runs, and that quest's own conditions hold) and its own conditions, each an AND
+///     group. The gate's lines come first. The mark never says which response the game picks: no game's order among
+///     responses is applied. The rules judge only the speaker the data establishes (each game's
+///     NewGameConditionRules.EstablishedSpeaker); a group that only says the speaker is the card's own speaker is
+///     hidden when that established speaker is the header's, and still counts.
+/// </summary>
+internal static class DialogueResponseWhen
+{
+    /// <summary>The context of one load order (the rules and the state only for Oblivion, FO3 and FNV).</summary>
+    /// <remarks>Oblivion's facts are read from the stored records: call it while the plugin is open.</remarks>
+    internal static ResponseWhenContext CreateContext(RecordCollection records, FormIdResolver resolver,
+        IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(strings);
+        var rules = NewGameConditionRules.For(records.Game);
+        return new ResponseWhenContext(records.Game, resolver, ConditionDisplayContext.From(records, resolver),
+            strings, rules is null ? null : NewGameState.For(records), rules);
+    }
+
+    /// <summary>
+    ///     The lines and the mark of one INFO. A Morrowind INFO (Tes3 set) gets none: its view shows its filters.
+    ///     The mark's reason names the first group that is false, else the first group play decides, in the order
+    ///     the lines show.
+    /// </summary>
+    internal static ResponseWhen Describe(DialogueRecord info, ResponseWhenContext context)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(context);
+        if (info.Tes3 is not null)
+        {
+            return ResponseWhen.None;
+        }
+
+        var rules = context.Rules;
+        var state = context.State;
+        var judged = rules is not null && state is not null;
+        var speaker = judged ? state!.Speaker ?? rules!.EstablishedSpeaker(info) : null;
+        var lines = new List<ConditionLine>();
+        var truths = new List<ConditionTruth>();
+        ConditionLine? firstFalse = null;
+        ConditionLine? firstUnknown = null;
+
+        void Add(ConditionLine line, bool shown)
+        {
+            if (line.Truth is { } truth)
+            {
+                truths.Add(truth);
+                if (truth == ConditionTruth.False)
+                {
+                    firstFalse ??= line;
+                }
+                else if (truth == ConditionTruth.Unknown)
+                {
+                    firstUnknown ??= line;
+                }
+            }
+
+            if (shown)
+            {
+                lines.Add(line);
+            }
+        }
+
+        if (judged && rules!.ResponseQuest(info) is { } quest)
+        {
+            // The quest block: every line added here is shown, so its count is the block's.
+            var gate = rules.QuestRuns(quest, state!) switch
+            {
+                true => ConditionTruth.True,
+                false => ConditionTruth.False,
+                null => ConditionTruth.Unknown
+            };
+            Add(new ConditionLine(ConditionPhrases.QuestRunning(quest, context), gate), true);
+            if (state!.Facts.QuestConditions.TryGetValue(quest, out var questConditions))
+            {
+                foreach (var line in GroupLines(questConditions, context, speaker))
+                {
+                    Add(line, true);
+                }
+            }
+        }
+
+        var questLineCount = lines.Count;
+        var conditions = info.Conditions;
+        foreach (var (start, count) in ConditionGroups.Split(conditions))
+        {
+            var members = conditions.GetRange(start, count);
+            var line = GroupLine(members, context, speaker);
+            var hidden = ConditionPhrases.IsOwnSpeaker(members, info.SpeakerFormId, context.Game) &&
+                         (!judged || speaker == info.SpeakerFormId);
+            Add(line, !hidden);
+        }
+
+        if (!judged)
+        {
+            return new ResponseWhen(lines, null, null, null, null, null);
+        }
+
+        var s = context.Strings;
+        var (mark, markKey, reason) = ConditionGroups.All(truths) switch
+        {
+            ConditionTruth.False => (NewGameMark.NotSaid, "Dialogue_NewGame_NotSaid",
+                s.Format("Dialogue_NewGame_ReasonFalse", firstFalse!.Text)),
+            ConditionTruth.Unknown => (NewGameMark.DependsOnPlay, "Dialogue_NewGame_Depends",
+                s.Format("Dialogue_NewGame_ReasonUnknown", firstUnknown!.Text)),
+            _ => (NewGameMark.Said, "Dialogue_NewGame_Said", s.GetString(truths.Count == 0
+                ? "Dialogue_NewGame_ReasonNoConditions"
+                : "Dialogue_NewGame_ReasonAllHold"))
+        };
+        return new ResponseWhen(lines, mark, s.GetString(markKey), reason,
+            s.GetString("Dialogue_NewGame_Meaning"), s.GetString("Dialogue_NewGame_Assumption"), questLineCount);
+    }
+
+    private static IEnumerable<ConditionLine> GroupLines(IReadOnlyList<DialogueCondition> conditions,
+        ResponseWhenContext context, uint? speaker)
+    {
+        foreach (var (start, count) in ConditionGroups.Split(conditions))
+        {
+            yield return GroupLine(conditions.Skip(start).Take(count).ToList(), context, speaker);
+        }
+    }
+
+    /// <summary>One group as a line; its truth only when the game has rules (OR of the members).</summary>
+    private static ConditionLine GroupLine(IReadOnlyList<DialogueCondition> members, ResponseWhenContext context,
+        uint? speaker)
+    {
+        ConditionTruth? truth = context.Rules is { } rules && context.State is { } state
+            ? ConditionGroups.Any(members.Select(condition => rules.Evaluate(condition, state, speaker).Truth))
+            : null;
+        return new ConditionLine(ConditionPhrases.Group(members, context), truth);
+    }
+}

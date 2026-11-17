@@ -1,0 +1,201 @@
+using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+
+namespace BethesdaMultitool.Core.EsmView.Dialogue;
+
+/// <summary>
+///     Reads <see cref="LoadOrderStartFacts" /> from a parse: the typed Fallout 3 and New Vegas records, or Oblivion's
+///     stored subrecords (Oblivion is read by the schema parser, which fills no typed quest, global or NPC list). A
+///     FormID seen twice keeps its first record.
+/// </summary>
+internal static class LoadOrderStartFactsReader
+{
+    /// <summary>
+    ///     Fallout 3 and New Vegas: QuestRecord.Flags (QUST DATA flags), QuestRecord.Conditions (the quest's top-level
+    ///     CTDAs), GlobalRecord.Value (GLOB FLTV), NpcRecord and CreatureRecord (SNAM, RNAM, CNAM, VTCK, NPC_ ACBS
+    ///     flags bit 0x01 Female per xEdit, CNTO, TPLT), the leveled lists. A CREA's ACBS bit 0x01 is Biped, never
+    ///     read as female.
+    /// </summary>
+    internal static LoadOrderStartFacts FromTyped(RecordCollection records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var quests = new Dictionary<uint, byte>();
+        var questConditions = new Dictionary<uint, IReadOnlyList<DialogueCondition>>();
+        foreach (var quest in records.Quests)
+        {
+            if (quests.TryAdd(quest.FormId, quest.Flags))
+            {
+                questConditions.Add(quest.FormId, quest.Conditions);
+            }
+        }
+
+        var globals = new Dictionary<uint, float>();
+        foreach (var global in records.Globals)
+        {
+            globals.TryAdd(global.FormId, global.Value);
+        }
+
+        var actors = new Dictionary<uint, ActorStartFacts>();
+        foreach (var npc in records.Npcs)
+        {
+            actors.TryAdd(npc.FormId, new ActorStartFacts(
+                false,
+                npc.Factions.GroupBy(f => f.FactionFormId).ToDictionary(g => g.Key, g => g.First().Rank),
+                npc.Race,
+                npc.Class,
+                npc.VoiceType,
+                ((npc.Stats?.Flags ?? 0) & 0x01) != 0,
+                npc.Inventory.GroupBy(i => i.ItemFormId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count)),
+                npc.Template is > 0));
+        }
+
+        foreach (var creature in records.Creatures)
+        {
+            actors.TryAdd(creature.FormId, new ActorStartFacts(
+                true,
+                creature.Factions.GroupBy(f => f.FactionFormId).ToDictionary(g => g.Key, g => g.First().Rank),
+                null,
+                null,
+                creature.VoiceType,
+                false,
+                creature.Inventory.GroupBy(i => i.ItemFormId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count)),
+                creature.Template is > 0));
+        }
+
+        return new LoadOrderStartFacts(quests, questConditions, globals, actors,
+            records.LeveledLists.Select(list => list.FormId).ToHashSet());
+    }
+
+    /// <summary>
+    ///     Oblivion: from each QUST, GLOB, NPC_, CREA and LVLI GenericEsmRecord's stored subrecords. A record whose
+    ///     subrecords cannot be read (no descriptor, or the file is closed), or a big-endian one, is left out, so what
+    ///     it would decide stays unknown. Call it while the plugin is open.
+    /// </summary>
+    internal static LoadOrderStartFacts FromOblivion(RecordCollection records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var read = new List<(string Type, uint FormId, IReadOnlyList<RawSubrecord> Subrecords)>();
+        foreach (var record in records.GenericRecords)
+        {
+            // The layouts below are read little-endian: a big-endian record is left out, never misread.
+            if (record.IsBigEndian || record.RecordType is not ("QUST" or "GLOB" or "NPC_" or "CREA" or "LVLI"))
+            {
+                continue;
+            }
+
+            if (record.ReadSubrecords() is { } subrecords)
+            {
+                read.Add((record.RecordType, record.FormId, subrecords));
+            }
+        }
+
+        return FromOblivionSubrecords(read);
+    }
+
+    /// <summary>
+    ///     Oblivion's layouts (xEdit wbDefinitionsTES4.pas, little-endian): QUST DATA byte 0 flags, and the quest's own
+    ///     conditions, the CTDAs before its first INDX (stage) or QSTA (target), decoded by CtdaParser; GLOB FLTV f32;
+    ///     NPC_ and CREA SNAM u32 faction + i8 rank (+ 3 unused), RNAM u32 and CNAM u32 (NPC_ only), ACBS u32 flags
+    ///     (bit 0x01 Female on an NPC_; Biped on a CREA, never read as female), CNTO u32 item + i32 count; an LVLI is a
+    ///     leveled list. A FormID seen twice keeps its first record.
+    /// </summary>
+    internal static LoadOrderStartFacts FromOblivionSubrecords(
+        IEnumerable<(string Type, uint FormId, IReadOnlyList<RawSubrecord> Subrecords)> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var quests = new Dictionary<uint, byte>();
+        var questConditions = new Dictionary<uint, IReadOnlyList<DialogueCondition>>();
+        var globals = new Dictionary<uint, float>();
+        var actors = new Dictionary<uint, ActorStartFacts>();
+        var leveled = new HashSet<uint>();
+        foreach (var (type, formId, subrecords) in records)
+        {
+            switch (type)
+            {
+                case "QUST":
+                    if (subrecords.FirstOrDefault(s => s.Signature == "DATA") is { Data.Length: >= 1 } data &&
+                        quests.TryAdd(formId, data.Data[0]))
+                    {
+                        questConditions.Add(formId, ReadOblivionQuestConditions(subrecords));
+                    }
+
+                    break;
+                case "GLOB":
+                    if (subrecords.FirstOrDefault(s => s.Signature == "FLTV") is { Data.Length: >= 4 } value)
+                    {
+                        globals.TryAdd(formId, BinaryPrimitives.ReadSingleLittleEndian(value.Data));
+                    }
+
+                    break;
+                case "LVLI":
+                    leveled.Add(formId);
+                    break;
+                case "NPC_" or "CREA":
+                    actors.TryAdd(formId, ReadOblivionActor(type == "CREA", subrecords));
+                    break;
+            }
+        }
+
+        return new LoadOrderStartFacts(quests, questConditions, globals, actors, leveled);
+    }
+
+    /// <summary>The quest's own conditions: the CTDAs before the first INDX or QSTA (stage and target conditions
+    ///     follow those).</summary>
+    private static List<DialogueCondition> ReadOblivionQuestConditions(IReadOnlyList<RawSubrecord> subrecords)
+    {
+        var conditions = new List<DialogueCondition>();
+        foreach (var subrecord in subrecords)
+        {
+            if (subrecord.Signature is "INDX" or "QSTA")
+            {
+                break;
+            }
+
+            if (subrecord.Signature == "CTDA" &&
+                CtdaParser.TryDecode(subrecord.Data, false, out var condition, out _))
+            {
+                conditions.Add(condition);
+            }
+        }
+
+        return conditions;
+    }
+
+    private static ActorStartFacts ReadOblivionActor(bool isCreature, IReadOnlyList<RawSubrecord> subrecords)
+    {
+        var factions = new Dictionary<uint, sbyte>();
+        var items = new Dictionary<uint, int>();
+        uint? race = null;
+        uint? cls = null;
+        var female = false;
+        foreach (var subrecord in subrecords)
+        {
+            var data = subrecord.Data;
+            switch (subrecord.Signature)
+            {
+                case "SNAM" when data.Length >= 5:
+                    factions.TryAdd(BinaryPrimitives.ReadUInt32LittleEndian(data), unchecked((sbyte)data[4]));
+                    break;
+                case "RNAM" when data.Length >= 4 && !isCreature:
+                    race = BinaryPrimitives.ReadUInt32LittleEndian(data);
+                    break;
+                case "CNAM" when data.Length >= 4 && !isCreature:
+                    cls = BinaryPrimitives.ReadUInt32LittleEndian(data);
+                    break;
+                case "ACBS" when data.Length >= 4 && !isCreature:
+                    female = (BinaryPrimitives.ReadUInt32LittleEndian(data) & 0x01) != 0;
+                    break;
+                case "CNTO" when data.Length >= 8:
+                    var item = BinaryPrimitives.ReadUInt32LittleEndian(data);
+                    items[item] = items.GetValueOrDefault(item) +
+                                  BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4));
+                    break;
+            }
+        }
+
+        return new ActorStartFacts(isCreature, factions, race, cls, null, female, items, false);
+    }
+}
