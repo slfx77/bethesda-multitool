@@ -61,6 +61,10 @@ export scripts <esm|dmp> -o <dir>           # One file per SCPT: SCTX VERBATIM (
                                 #   filtered); shape and link labels keep their text, bold, italic, underline, strikeout
                                 #   and a family without : / \ # but no font size or alignment, and shapes and links no
                                 #   pen width or dash.
+                                #   A Dialogue Views reference opens only a record that exists in the opened set (the
+                                #   dialogue index or the record browser's FormID index; names alone never admit one,
+                                #   `5c7e40d83`); a reference to no record keeps the tab and the history
+                                #   and shows the sidecar's notice.
 ```
 
 ## Notes that followed `dialogue audio` in the command list
@@ -303,6 +307,19 @@ opened. Tests: ReflectedReferenceFieldRuleTests and PropertyPanelReferenceFieldS
 Built and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
 profile was not run.
+
+## Record navigation
+
+Record navigation (`5c7e40d83`): links, Back and Forward, the quest page's way back and Dialogue Views
+references run under one authority per record document (RecordNavigationAuthority, Core/Ui). A newer link, Back or
+Forward, a click in the record tree or a source change retires an older navigation, which then publishes nothing; a
+load-order apply retires a waiting navigation and renews the source only when it succeeds, so a failed or cancelled
+apply leaves the history valid. History entries carry their source, and an entry of an older source is dropped. A link
+is pushed to the history when it commits; while it waits, Back returns to where the click was made and Forward is off,
+as before. A navigation whose stage fails is logged as a warning and stops (before, the app closed). The world map
+views, cell links, View NPC and the record search are not under it. Tests: RecordNavigationAuthorityTests,
+RecordNavigationHistoryTests, RecordLinkNavigationTests, RecordTreeRevealTests and
+RecordNavigationAuthorityWiringSourceContractTests (default suite). Nobody has looked at it in the app.
 
 ## Animated actor previews (Oblivion, Fallout 3, New Vegas)
 
