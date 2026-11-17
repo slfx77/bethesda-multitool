@@ -188,12 +188,35 @@ another reference file (the table in CLAUDE.md lists them).
 #   Oblivion PSP member MODELS read alone (`f29fefb97`, OblivionPspMemberModel, format bmt.oblivionpsp.clump): one
 #     CLUMP, or an RWS's first CLUMP, of a GR.ARC member is the zone path's emission of one
 #     placement at the IDENTITY (ReadClumpBytes, PlaceAtomics, AppendClump: the root's stored matrix discarded as the
-#     placing attach does), UNLIT (BMT has no light context for a member; geometries with 0x20 drawn as material x
-#     prelit), in clump order (the clone's), skins in bind pose, emitters drawing no mesh. Texture context by family
-#     (OblivionPspMemberTextureContext, Assumed): a PERSISTENT STREAM binds through its own dictionaries stored BEFORE
-#     the
-#     model, then only the streams loaded before it (a material binds once at its stream read); every other member
-#     through its own dictionaries and every persistent stream; a zone's model through the zone's chain (own,
+#     placing attach does, and as the holder attach 0x3F6C does when it equips a clone; in play the holder update
+#     0x3FF8, called from 0xA4E0, then sets the clone's root each update from the bone's matrix combined with the
+#     character's frame; READ 2007-1-31 (`04ed3ac13`; the program reading of the boot images, two readers); the
+#     identity stays right for a model shown alone), UNLIT (READ 2007-1-31: PspAtomicAllInOne's lighting callback
+#     0x1F2110 lights a 0x20 geometry only from the CURRENT world, the world of the camera being drawn, with its
+#     global lights whose flags carry 1 and the local lights tied to the model's sectors, else lighting off;
+#     2006-11-21 has the same callback and no such extra pass was found there (partly read); 2007-4-27 has the same
+#     rule with a mask taken from the atomic, Inferred 1 in practice, and a lighting-off switch, Inferred transient
+#     (partly read); a model read alone is in no world, so material x prelit; worn and held models are clones in the
+#     zone world; the game DOES light a menu model, the INVENTORY PAPER DOLL, an entity spawned from the class stream
+#     CEnemyBehaviourLoot.PaperDoll while the menu is open (0x13367C), with the zone world's lights plus an added
+#     type-2 ambient of (0.75, 0.75, 0.75) (0x8AAC8..0x8AB24; of 2006-11-21, 2007-1-31 and 2007-4-27 the pass is
+#     found in 2007-1-31 only, 2007-4-27's doll pass not checked); BMT lights neither), in clump order (the clone's:
+#     READ 2007-1-31, every shown model is a clone (the paper doll's body Inferred) and the only raw clump draw is
+#     the characters' offscreen shadow 0x7C7CC; the CZone constructor 0x87A78 would add a raw clump it attaches, and
+#     no CZone attaches one in the six packs (Measured); no data word, code-formed address or tail jump reaches the
+#     draw entry points; atomics drawn alone outside a clump draw not checked), skins in bind pose, emitters drawing
+#     no mesh. Texture context by family (OblivionPspMemberTextureContext): a PERSISTENT STREAM binds through its own
+#     dictionaries stored BEFORE the model, then only the streams loaded before it, newest first (READ in
+#     2006-11-21, 2007-1-31 and 2007-4-27: the boot reads the streams one after another, each stream's chunks in
+#     stored order, chunk loops 0x177EE4, 0x1850E4 and 0x20C6FC, and a clump's materials bind while its chunk is
+#     read (the 0x716 handler chain to the find read in 2007-1-31, handler and LoadAsset masked-identical in
+#     2006-11-21, the handler not compared in 2007-4-27, whose clump create reads the clump from the stream);
+#     Inferred in 2006-6-9, 2007-1-11 and 2007-2-1, whose stream read was not read; near miss on 2007-1-31's Armour:
+#     oldest first changes 'boots' to Body2's 'Boots', and neither 'plece' nor 'sukna'); every other member through
+#     its own dictionaries and every persistent stream (Inferred: class streams load at run time, the PaperDoll menu
+#     0x1336E4 one such load, and one loaded during a zone may also see that zone's dictionaries before the
+#     persistent ones, which BMT does not search; the three ClothSack names of 2007-4-27 stay Open); a zone's model
+#     (Assumed, as before) through the zone's chain (own,
 #     persistent,
 #     loose NAME.txd as G). A name that binds nowhere is a WARNING with the name and the entries that hold it ("held by
 #     ..., which this model's context does not load"), never 'unbound': 0 / 3 / 1 / 1 / 1 / 5 names of the models no
