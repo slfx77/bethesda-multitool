@@ -447,6 +447,13 @@ internal static class DialogueConversationBuilder
         }
     }
 
+    /// <summary>Whether a row's root holds an opened row in its current fill (the timing line's count).</summary>
+    public static bool IsOpenedFill(Grid root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return root.Tag is RowFill { Opened: true };
+    }
+
     /// <summary>
     ///     A root's fill (its stamp: a new object per fill, so a fill is told from an earlier one of the same row by
     ///     reference): its row, whether the row was opened when the fill began, and the phases drawn.

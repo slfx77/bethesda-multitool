@@ -179,6 +179,16 @@ public sealed partial class SingleFileTab
 
     private int? _dialogueParentReplyCount;
 
+    /// <summary>
+    ///     Timing counters for the Dialogue tab's Debug lines (DialogueTimingLines): plain integers, which hold no
+    ///     element (look 27 on build 34t).
+    /// </summary>
+    private int _dialogueSelectionsHandled;
+
+    private int _dialogueSelectionsSinceReset;
+    private int _dialogueFooterDraws;
+    private int _dialogueLoopbackButtons;
+
     /// <summary>The pane columns last applied (DialoguePaneLayout); null before the first layout.</summary>
     private DialoguePaneColumns? _dialogueAppliedColumns;
 
@@ -952,6 +962,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var index = DialogueConversationList.SelectedIndex;
         _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
         _currentDialogueStep =
@@ -968,6 +979,48 @@ public sealed partial class SingleFileTab
         }
 
         RebuildDialogueFooter();
+        LogDialogueSelection(closed, index, started);
+    }
+
+    /// <summary>
+    ///     One Debug line per selection (DialogueTimingLines.Selection): the handler's own time, then, from a callback
+    ///     queued at low priority (it runs after the layout and input work the two refills caused), the time until
+    ///     the UI thread was idle again and the list's realized containers with how many of them hold an opened row
+    ///     (read then, after layout; nothing kept). The values are captured in the callback, so a later selection
+    ///     never overwrites them; when the queue refuses (it is shutting down) the line is written at once.
+    /// </summary>
+    private void LogDialogueSelection(int? closed, int opened, long started)
+    {
+        _dialogueSelectionsHandled++;
+        _dialogueSelectionsSinceReset++;
+        var handled = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => WriteDialogueSelectionLine(closed, opened, handled,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds)))
+        {
+            WriteDialogueSelectionLine(closed, opened, handled, null);
+        }
+    }
+
+    private void WriteDialogueSelectionLine(int? closed, int opened, double handled, double? idle)
+    {
+        var realized = 0;
+        var openedRealized = 0;
+        if (DialogueConversationList.ItemsPanelRoot is { } panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                realized++;
+                if (child is ListViewItem { ContentTemplateRoot: Grid root } &&
+                    DialogueConversationBuilder.IsOpenedFill(root))
+                {
+                    openedRealized++;
+                }
+            }
+        }
+
+        Core.Diagnostics.Logger.Instance.Debug(
+            DialogueTimingLines.Selection(closed, opened, handled, idle, realized, openedRealized));
     }
 
     /// <summary>Ctrl+C on the list: the selected response's line, exactly as stored.</summary>
@@ -1524,6 +1577,17 @@ public sealed partial class SingleFileTab
     /// <summary>Forgets the footer of the step shown before: the next RebuildDialogueFooter draws it anew.</summary>
     private void ResetDialogueFooter()
     {
+        if (DialogueFooterPanel.Children.Count > 0 || _dialogueLoopbackPanel is not null ||
+            _dialogueSelectionsSinceReset > 0)
+        {
+            Core.Diagnostics.Logger.Instance.Debug(DialogueTimingLines.StepReset(
+                DialogueFooterPanel.Children.Count, _dialogueLoopbackButtons, _dialogueSelectionsSinceReset,
+                _dialogueFooterDraws));
+        }
+
+        _dialogueSelectionsSinceReset = 0;
+        _dialogueFooterDraws = 0;
+        _dialogueLoopbackButtons = 0;
         DialogueFooterPanel.Children.Clear();
         _dialogueFooterState = null;
         _dialogueLoopbackPanel = null;
@@ -1598,6 +1662,7 @@ public sealed partial class SingleFileTab
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         _dialogueFooterState = state;
+        _dialogueFooterDraws++;
         DialogueFooterPanel.Children.Clear();
         if (state.PickRow)
         {
@@ -1623,6 +1688,14 @@ public sealed partial class SingleFileTab
         Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
             $"[Dialogue] Footer {state.End} (pick row {state.PickRow}) drawn in {clock.ElapsedMilliseconds} ms"));
     }
+
+    /// <summary>
+    ///     One Debug line when the tab is torn down (DialogueTimingLines.TornDown): plain counts only, so it is safe on
+    ///     any thread and reads no element.
+    /// </summary>
+    private void LogDialogueTeardown() =>
+        Core.Diagnostics.Logger.Instance.Debug(DialogueTimingLines.TornDown(_dialogueChain.Count,
+            _dialogueLoopbackButtons, _dialogueSelectionsHandled));
 
     /// <summary>Whether the chain has replies (not all Goodbye, a linked topic): read once per step.</summary>
     private bool ChainHasReplies(List<InfoDialogueNode> chain, TopicDialogueNode topic) =>
@@ -1734,6 +1807,7 @@ public sealed partial class SingleFileTab
             panel.Children.Add(CreateTopicListChoice(loopbackTopic));
         }
 
+        _dialogueLoopbackButtons = loopbackTopics.Count;
         return panel;
     }
 

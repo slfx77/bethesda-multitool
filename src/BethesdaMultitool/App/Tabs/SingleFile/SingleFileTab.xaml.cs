@@ -108,6 +108,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _npcSidePanelCollapse?.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { LogDialogueTeardown(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { await DialogueAudioPanel.DisposeAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { if (_questDetails is { } quest) await quest.DisposeAsync(); }
