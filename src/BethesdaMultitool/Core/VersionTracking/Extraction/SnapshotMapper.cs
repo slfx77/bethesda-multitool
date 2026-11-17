@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
@@ -5,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.VersionTracking.Models;
 
 namespace BethesdaMultitool.Core.VersionTracking.Extraction;
@@ -25,7 +27,7 @@ public static class SnapshotMapper
             Build = buildInfo,
             Quests = MapQuests(records.Quests),
             Npcs = MapNpcs(records.Npcs),
-            Dialogues = MapDialogues(records.Dialogues),
+            Dialogues = MapDialogues(records.Dialogues, records.Game),
             Weapons = MapWeapons(records.Weapons),
             Armor = MapArmor(records.Armor),
             Items = MapItems(records.Consumables, records.MiscItems, records.Keys),
@@ -98,7 +100,13 @@ public static class SnapshotMapper
         return dict;
     }
 
-    private static Dictionary<uint, TrackedDialogue> MapDialogues(List<DialogueRecord> dialogues)
+    /// <summary>
+    ///     The INFO snapshots. InfoFlags is the Flags 1 byte the response stores, read for the records' game
+    ///     (StoredInfoFlags: a Fallout 3 or New Vegas plugin's from its DATA, a dump's from the runtime INFO), so a
+    ///     plugin build and a dump build compare the same byte; before, a plugin snapshot held the model's 0. The
+    ///     snapshot has no Flags 2 field.
+    /// </summary>
+    private static Dictionary<uint, TrackedDialogue> MapDialogues(List<DialogueRecord> dialogues, BethesdaGame game)
     {
         var dict = new Dictionary<uint, TrackedDialogue>();
         foreach (var d in dialogues)
@@ -116,7 +124,7 @@ public static class SnapshotMapper
                 QuestFormId = d.QuestFormId,
                 SpeakerFormId = d.SpeakerFormId,
                 ResponseTexts = d.Responses.Select(r => r.Text ?? "").Where(t => t.Length > 0).ToList(),
-                InfoFlags = d.InfoFlags,
+                InfoFlags = StoredInfoFlags.For(d, game).Flags1,
                 PromptText = d.PromptText
             });
         }

@@ -1,4 +1,5 @@
 using System.Text;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Export.Report;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
@@ -254,14 +255,18 @@ internal static class GeckDialogueWriter
                     sb.AppendLine($"Prompt:         \"{dialogue.PromptText}\"");
                 }
 
-                // Flags
-                var flags = new List<string>();
-                if (dialogue.IsGoodbye) flags.Add("Goodbye");
-                if (dialogue.IsSayOnce) flags.Add("Say Once");
-                if (dialogue.IsSpeechChallenge) flags.Add($"Speech Challenge: {dialogue.DifficultyName}");
+                // Flags: the one word list of the flags the response stores, read per game (StoredInfoFlags.Words:
+                // a Fallout 3 or New Vegas plugin's from DATA); a stored speech challenge difficulty on its own line.
+                var stored = StoredInfoFlags.For(dialogue, conditions.Game);
+                var flags = stored.Words(conditions.Game);
                 if (flags.Count > 0)
                 {
                     sb.AppendLine($"Flags:          {string.Join(", ", flags)}");
+                }
+
+                if (stored.IsSpeechChallenge && dialogue.Difficulty > 0)
+                {
+                    sb.AppendLine($"Difficulty:     {dialogue.DifficultyName}");
                 }
 
                 sb.AppendLine(
@@ -526,9 +531,16 @@ internal static class GeckDialogueWriter
     /// <summary>
     ///     Generate a standalone GECK-style dialogue tree report from the hierarchical tree result.
     /// </summary>
+    /// <param name="tree">The dialogue tree.</param>
+    /// <param name="resolver">EditorID/display-name source.</param>
+    /// <param name="game">
+    ///     The game whose records the tree holds: each response's flags are read for it (StoredInfoFlags). Left out it
+    ///     is <see cref="GameProfiles.DefaultGame" />, as the reports' condition context assumes.
+    /// </param>
     internal static string GenerateDialogueTreeReport(
         DialogueTreeResult tree,
-        FormIdResolver resolver)
+        FormIdResolver resolver,
+        BethesdaGame game = GameProfiles.DefaultGame)
     {
         var sb = new StringBuilder();
 
@@ -562,7 +574,7 @@ internal static class GeckDialogueWriter
         // Render quest trees
         foreach (var (_, questNode) in tree.QuestTrees.OrderBy(q => q.Value.QuestName ?? ""))
         {
-            RenderQuestTree(sb, questNode, resolver, visited);
+            RenderQuestTree(sb, questNode, resolver, visited, game);
         }
 
         // Render orphan topics
@@ -575,7 +587,7 @@ internal static class GeckDialogueWriter
 
             foreach (var topic in tree.OrphanTopics)
             {
-                RenderTopicTree(sb, topic, visited, "  ", resolver);
+                RenderTopicTree(sb, topic, visited, "  ", resolver, game: game);
             }
         }
 
@@ -583,7 +595,7 @@ internal static class GeckDialogueWriter
     }
 
     internal static void RenderQuestTree(StringBuilder sb, QuestDialogueNode questNode,
-        FormIdResolver resolver, HashSet<uint>? reportVisited = null)
+        FormIdResolver resolver, HashSet<uint>? reportVisited = null, BethesdaGame game = GameProfiles.DefaultGame)
     {
         sb.AppendLine();
         var questLabel = questNode.QuestName ?? GeckReportHelpers.FormatFormId(questNode.QuestFormId);
@@ -600,13 +612,13 @@ internal static class GeckDialogueWriter
             var connector = isLast ? "  +-- " : "  |-- ";
             var continuation = isLast ? "      " : "  |   ";
 
-            RenderTopicTree(sb, questNode.Topics[i], visited, connector, resolver, continuation);
+            RenderTopicTree(sb, questNode.Topics[i], visited, connector, resolver, continuation, game);
         }
     }
 
     internal static void RenderTopicTree(StringBuilder sb, TopicDialogueNode topic,
         HashSet<uint> visited, string indent, FormIdResolver resolver,
-        string? continuationIndent = null)
+        string? continuationIndent = null, BethesdaGame game = GameProfiles.DefaultGame)
     {
         continuationIndent ??= indent;
 
@@ -644,7 +656,7 @@ internal static class GeckDialogueWriter
             var infoNode = topic.InfoChain[i];
 
             sb.AppendLine();
-            RenderInfoNode(sb, infoNode, i + 1, continuationIndent, resolver);
+            RenderInfoNode(sb, infoNode, i + 1, continuationIndent, resolver, game);
 
             // Render linked topics recursively
             for (var j = 0; j < infoNode.ChoiceTopics.Count; j++)
@@ -653,13 +665,13 @@ internal static class GeckDialogueWriter
                 var linkIndent = continuationIndent + "        ";
                 var linkCont = continuationIndent + "        ";
                 sb.AppendLine($"{continuationIndent}      -> Links to:");
-                RenderTopicTree(sb, linkedTopic, visited, linkIndent, resolver, linkCont);
+                RenderTopicTree(sb, linkedTopic, visited, linkIndent, resolver, linkCont, game);
             }
         }
     }
 
     internal static void RenderInfoNode(StringBuilder sb, InfoDialogueNode infoNode, int index,
-        string indent, FormIdResolver resolver)
+        string indent, FormIdResolver resolver, BethesdaGame game = GameProfiles.DefaultGame)
     {
         var info = infoNode.Info;
 
@@ -701,21 +713,13 @@ internal static class GeckDialogueWriter
             sb.AppendLine($"{indent}  [{index}] {GeckReportHelpers.FormatFormId(info.FormId)} (no text recovered)");
         }
 
-        // Flags line
-        var flags = new List<string>();
-        if (info.IsGoodbye)
+        // Flags line: the one word list of the flags the response stores, read per game (StoredInfoFlags.Words),
+        // then a speech challenge's difficulty when one is stored.
+        var stored = StoredInfoFlags.For(info, game);
+        var flags = new List<string>(stored.Words(game));
+        if (stored.IsSpeechChallenge && info.Difficulty > 0)
         {
-            flags.Add("Goodbye");
-        }
-
-        if (info.IsSayOnce)
-        {
-            flags.Add("Say Once");
-        }
-
-        if (info.IsSpeechChallenge)
-        {
-            flags.Add($"Speech Challenge: {info.DifficultyName}");
+            flags.Add($"Difficulty: {info.DifficultyName}");
         }
 
         if (flags.Count > 0)
@@ -949,19 +953,22 @@ internal static class GeckDialogueWriter
             sections.Add(new ReportSection("Responses", responseFields));
         }
 
-        // Flags — only if any are set
-        var flagParts = new List<string>();
-        if (dialogue.IsGoodbye) flagParts.Add("Goodbye");
-        if (dialogue.IsRandom) flagParts.Add("Random");
-        if (dialogue.IsSayOnce) flagParts.Add("SayOnce");
-        if (dialogue.IsSpeechChallenge) flagParts.Add($"Speech Challenge ({dialogue.DifficultyName})");
-        if (flagParts.Count > 0 || dialogue.InfoFlags != 0)
+        // Flags, only if any are set: the one word list of the flags the response stores, read for the context's
+        // game (StoredInfoFlags.Words; a bit the game's table does not name is its hex value), then both stored
+        // bytes as hex under the old key InfoFlags (so reports from before and after still compare on it), then a
+        // speech challenge's difficulty when one is stored.
+        var flagsGame = conditions?.Game ?? GameProfiles.DefaultGame;
+        var stored = StoredInfoFlags.For(dialogue, flagsGame);
+        var flagParts = stored.Words(flagsGame);
+        if (flagParts.Count > 0)
         {
-            var flagFields = new List<ReportField>();
-            if (flagParts.Count > 0)
-                flagFields.Add(new ReportField("Flags", ReportValue.String(string.Join(", ", flagParts))));
-            if (dialogue.InfoFlags != 0 && flagParts.Count == 0)
-                flagFields.Add(new ReportField("InfoFlags", ReportValue.String($"0x{dialogue.InfoFlags:X2}")));
+            var flagFields = new List<ReportField>
+            {
+                new("Flags", ReportValue.String(string.Join(", ", flagParts))),
+                new("InfoFlags", ReportValue.String($"0x{stored.Flags1:X2} 0x{stored.Flags2:X2}"))
+            };
+            if (stored.IsSpeechChallenge && dialogue.Difficulty > 0)
+                flagFields.Add(new ReportField("Difficulty", ReportValue.String(dialogue.DifficultyName)));
             sections.Add(new ReportSection("Flags", flagFields));
         }
 

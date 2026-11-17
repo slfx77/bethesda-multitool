@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Semantic;
 using Slfx77.Multitool.Core.Localization;
@@ -180,25 +181,36 @@ public static class DialogueCommand
         return ("Generic Response", "dim");
     }
 
-    internal static string BuildFlagString(DialogueRecord info)
+    /// <summary>
+    ///     The flag words a response's line ends with in <c>dialogue npc</c>, as Spectre markup (empty when none):
+    ///     <see cref="FlagWords" />, then for a speech challenge with a stored difficulty that difficulty
+    ///     ("Difficulty: Hard"), which no other slot of that line prints.
+    /// </summary>
+    internal static string BuildFlagString(DialogueRecord info, BethesdaGame game)
     {
-        var flags = new List<string>();
-        if (info.IsGoodbye)
+        var flags = FlagWords(info, game);
+        if (flags.Count == 0)
         {
-            flags.Add("Goodbye");
+            return "";
         }
 
-        if (info.IsSayOnce)
+        var text = string.Join(", ", flags);
+        if (StoredInfoFlags.For(info, game).IsSpeechChallenge && info.Difficulty > 0)
         {
-            flags.Add("SayOnce");
+            text += $"; Difficulty: {info.DifficultyName}";
         }
 
-        if (info.IsSpeechChallenge)
-        {
-            flags.Add($"Speech {info.DifficultyName}");
-        }
+        return $" [dim]({Markup.Escape(text)})[/]";
+    }
 
-        return flags.Count > 0 ? $" [dim]({string.Join(", ", flags)})[/]" : "";
+    /// <summary>
+    ///     The flag words of a response: the one word list (<see cref="StoredInfoFlags.Words" />: every set bit by the
+    ///     Fallout 3 or New Vegas schema's name, read per game; a Fallout 3 or New Vegas plugin's from its DATA
+    ///     subrecord). <c>dialogue npc</c> prints them after the line, <c>dialogue topic</c> as the Flags row.
+    /// </summary>
+    internal static IReadOnlyList<string> FlagWords(DialogueRecord info, BethesdaGame game)
+    {
+        return StoredInfoFlags.For(info, game).Words(game);
     }
 
     internal static List<DialogueRecord> OrderInfoChain(List<DialogueRecord> infos)
@@ -413,6 +425,11 @@ public static class DialogueCommand
             if (!string.IsNullOrEmpty(info.PromptText))
             {
                 infoTable.AddRow("Prompt", info.PromptText);
+            }
+
+            if (FlagWords(info, result.Game) is { Count: > 0 } flagWords)
+            {
+                infoTable.AddRow("Flags", Markup.Escape(string.Join(", ", flagWords)));
             }
 
             foreach (var resp in info.Responses)

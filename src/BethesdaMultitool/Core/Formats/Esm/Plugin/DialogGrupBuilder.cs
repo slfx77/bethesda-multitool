@@ -1013,6 +1013,13 @@ internal static class DialogGrupBuilder
         }
     }
 
+    /// <summary>
+    ///     The converter's goodbye test: the model's InfoFlags on purpose, NOT StoredInfoFlags. This builder writes
+    ///     the <c>dmp to-esm</c> output from the model's flags (a dump's runtime INFOs set them); InfoSerializedData's
+    ///     own comment keeps a plugin's parsed DATA out of the converter's input, and wiring it in is a separate
+    ///     converter decision (NV-INFO-FLAGS left this one reader on InfoFlags; every printing surface reads
+    ///     StoredInfoFlags).
+    /// </summary>
     private static bool IsGoodbyeInfo(DialogueRecord info)
     {
         const byte goodbyeFlag = 0x01;

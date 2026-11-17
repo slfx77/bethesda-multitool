@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -124,13 +125,16 @@ internal static class DialogueConversationBuilder
     }
 
     /// <summary>
-    ///     Resolves the prompt text for a player choice button and creates a styled button.
+    ///     Resolves the prompt text for a player choice button and creates a styled button. Its goodbye mark and
+    ///     speech challenge come from the flags the linked topic's responses store, read for <paramref name="game" />
+    ///     (StoredInfoFlags).
     /// </summary>
     public static Button CreatePlayerChoiceButton(
         TopicDialogueNode linkedTopic,
         InfoDialogueNode sourceInfo,
         HashSet<uint> visitedTopicFormIds,
         Action<TopicDialogueNode, string> onNavigate,
+        BethesdaGame game,
         IStringCatalog strings,
         bool showEditorId = false)
     {
@@ -138,8 +142,9 @@ internal static class DialogueConversationBuilder
             ? DialogueViewerHelper.ResolveEditorIdDisplay(linkedTopic)
             : DialogueViewerHelper.ResolvePromptText(sourceInfo, linkedTopic);
         var challengeOutcome = DialogueMetadataBuilder.DetectChallengeOutcome(ref promptText);
-        var speechInfo = linkedTopic.InfoChain.FirstOrDefault(i => i.Info.IsSpeechChallenge);
-        var isGoodbyeTopic = linkedTopic.InfoChain.Count > 0 && linkedTopic.InfoChain.All(i => i.Info.IsGoodbye);
+        var speechInfo = linkedTopic.InfoChain.FirstOrDefault(i => StoredInfoFlags.For(i.Info, game).IsSpeechChallenge);
+        var isGoodbyeTopic = linkedTopic.InfoChain.Count > 0 &&
+                             linkedTopic.InfoChain.All(i => StoredInfoFlags.For(i.Info, game).IsGoodbye);
 
         return CreateStyledChoiceButton(
             promptText, linkedTopic, visitedTopicFormIds, onNavigate, strings,

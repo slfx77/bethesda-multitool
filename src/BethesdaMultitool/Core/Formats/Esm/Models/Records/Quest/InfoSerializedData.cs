@@ -8,7 +8,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///     <para>
 ///         Presentation-only. It deliberately does NOT feed <see cref="DialogueRecord.InfoFlags" /> or
 ///         <see cref="DialogueRecord.InfoFlagsExt" />: those drive <c>dmp to-esm</c> (goodbye detection and the
-///         INFO encoder), and wiring the parsed DATA into them is a separate converter decision.
+///         INFO encoder), and wiring the parsed DATA into them is a separate converter decision. Every surface that
+///         prints a response's flags (the Dialogue tab, the CLI's dialogue output, the GECK and CSV reports) reads
+///         them through <c>StoredInfoFlags</c>, which takes Flags 1 and Flags 2 from here for Fallout 3 and New Vegas.
 ///     </para>
 ///     <para>
 ///         Names for the values are not held here. Presenters take them from the generated schema for the

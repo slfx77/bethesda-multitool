@@ -269,7 +269,8 @@ public sealed class InfoRecordDetailTests
 
     [Theory]
     [InlineData(BethesdaGame.FalloutNewVegas, "0x31 (Say Once a Day, Low Intelligence, High Intelligence)")]
-    [InlineData(BethesdaGame.Fallout3, "0x31 (Say Once a Day, bit 4, bit 5)")]
+    // NV-INFO-FLAGS: a bit Fallout 3's schema does not name prints as its hex value (it read "bit 4" before).
+    [InlineData(BethesdaGame.Fallout3, "0x31 (Say Once a Day, 0x10, 0x20)")]
     public void Flags2_AreNamedFromTheGamesOwnSchema(BethesdaGame game, string expected)
     {
         var info = new DialogueRecord
