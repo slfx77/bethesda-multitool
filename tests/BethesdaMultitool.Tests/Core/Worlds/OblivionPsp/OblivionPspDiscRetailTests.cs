@@ -21,11 +21,12 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 ///         The oracle is the extracted tree, which is independent of the image reader: the corpus manifest records that
 ///         each build directory holds exactly the image's files (file count and total bytes equal on all six), and the
 ///         tree's figures are pinned against external measurements by <c>OblivionPspRecordSourceTests</c> (64, 126 and
-///         87 records) and <c>OblivionPspWorldRetailTests</c> (the world census). Pack entries: 64, 126, 137, 138, 138
-///         and 87.
+///         87 pack entries; 1,059, 1,167 and 1,894 strings) and <c>OblivionPspWorldRetailTests</c> (the world census).
+///         Pack entries: 64, 126, 137, 138, 138 and 87.
 ///     </para>
 ///     <para>
-///         Cost: each catalog reads every zone entry once, so a build's image test decompresses most of its pack out of
+///         Cost: each catalog reads every zone entry once, and each records load scans the whole pack and the boot file
+///         for names, from the tree and again out of the CHD, so a build's image tests decompress its whole pack out of
 ///         the CHD (up to 216,336,504 bytes, 2006-11-21) on top of reading the tree's file.
 ///     </para>
 /// </remarks>
@@ -35,7 +36,8 @@ public sealed class OblivionPspDiscRetailTests
 {
     /// <summary>
     ///     ⚑ The image is detected as the install (the disc probe, Explore's rule with no refusal, and an Explore session
-    ///     carrying the game) and gives the tree's records: as many as the pack has entries, each equal field for field.
+    ///     carrying the game) and gives the tree's records field for field: as many entry records as the pack has entries,
+    ///     then the string records.
     /// </summary>
     /// <param name="date">The build's date.</param>
     /// <param name="image">The image's file name under <c>../Media/&lt;build&gt;</c>, without its extension.</param>
@@ -64,9 +66,10 @@ public sealed class OblivionPspDiscRetailTests
         var fromTree = (await ClassicGameAnalyzer.LoadAsync(tree, token)).Records.GenericRecords;
         var fromImage = (await ClassicGameAnalyzer.LoadAsync(disc, token)).Records.GenericRecords;
 
-        Assert.Equal(entries, fromTree.Count);
-        Assert.Equal(entries, fromImage.Count);
-        for (var index = 0; index < entries; index++)
+        Assert.Equal(entries,
+            fromTree.Count(static record => record.RecordType == OblivionPspRecordSource.PackEntryRecordType));
+        Assert.Equal(fromTree.Count, fromImage.Count);
+        for (var index = 0; index < fromTree.Count; index++)
         {
             Assert.Equal((fromTree[index].FormId, fromTree[index].RecordType, fromTree[index].EditorId,
                     fromTree[index].FullName),
