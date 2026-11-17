@@ -491,6 +491,10 @@
                                  Style="{StaticResource TabSubtitleStyle}"
                                  AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
+                    <!--  What index 0 of a Daggerfall TEXTURE frame is in the game (SpriteIndexZeroText).  -->
+                    <TextBlock x:Name="ImageIndexZeroText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                               Style="{StaticResource TabSubtitleStyle}"
+                               AutomationProperties.AutomationId="Assets.Image.IndexZero" />
                   <StackPanel x:Name="ImageFramePanel" Margin="0,8,0,0"
                               Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                     <NumberBox x:Name="ImageFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Media.Sprite;
 using Slfx77.Multitool.Core.Documents;
 
@@ -33,6 +34,12 @@ internal sealed record AssetImagePreview(IReadOnlyList<AssetImageFrame> Frames, 
 
     /// <summary>What the preview plays (SpriteRenderPipeline's), or null.</summary>
     internal SpriteAnimation? Animation { get; init; }
+
+    /// <summary>
+    ///     How the game draws each frame of a Daggerfall TEXTURE.nnn, which the line under the palette panel states
+    ///     (<see cref="SpriteIndexZeroText" />); null for every other picture.
+    /// </summary>
+    internal IReadOnlyList<DaggerfallTextureDraw>? TextureDraws { get; init; }
 
     /// <summary>A preview with no frames and a reason, optionally describing the asset that was declined.</summary>
     /// <param name="key">The localization key of the decline message.</param>

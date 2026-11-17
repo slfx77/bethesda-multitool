@@ -177,6 +177,7 @@ public sealed partial class AssetBrowserTab
         ImagePlayToggle.Visibility = Visibility.Collapsed;
         _imagePaletteSource = null;
         ImagePalettePanel.Visibility = Visibility.Collapsed;
+        ImageIndexZeroText.Visibility = Visibility.Collapsed;
         ImageFramePanel.Visibility = Visibility.Collapsed;
         ImagePreview.Clear();
         ImagePreview.SetLoading(true);
@@ -378,6 +379,23 @@ public sealed partial class AssetBrowserTab
             RuntimeLocalization.SetText(ImagePaletteSourceText, "AssetPreview_PaletteSource", text);
     }
 
+    /// <summary>
+    ///     Shows what index 0 of the shown Daggerfall TEXTURE frame (or sheet) is in the game, under the palette panel,
+    ///     or hides the line for any other picture.
+    /// </summary>
+    /// <param name="key">The line's resource key (<see cref="SpriteIndexZeroText" />), or null to hide it.</param>
+    private void ShowImageIndexZero(string? key)
+    {
+        if (key is null)
+        {
+            ImageIndexZeroText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        RuntimeLocalization.SetText(ImageIndexZeroText, key);
+        ImageIndexZeroText.Visibility = Visibility.Visible;
+    }
+
     /// <summary>Builds the bitmap for one retained frame and describes it in the status line.</summary>
     /// <param name="index">The zero-based frame index within the retained node.</param>
     private void ShowImageFrame(int index)
@@ -392,6 +410,13 @@ public sealed partial class AssetBrowserTab
         ImagePlayToggle.IsEnabled = true;
         _imageFrameIndex = index;
         ShowImagePaletteSource();
+        string? indexZeroKey = null;
+        if (preview.TextureDraws is { } draws && (uint)index < (uint)draws.Count)
+        {
+            indexZeroKey = SpriteIndexZeroText.Key(draws[index]);
+        }
+
+        ShowImageIndexZero(indexZeroKey);
         var frame = preview.Frames[index];
         // A frame of a playable sequence is shown placed on its sequence's canvas, stepping included (owner decision
         // O3), so pausing never jumps; any other frame, or a sequence over the canvas bounds, shows as stored.
@@ -502,6 +527,7 @@ public sealed partial class AssetBrowserTab
             preview.Frames.Select((frame, index) => (frame.Width, frame.Height, frames[index])).ToArray());
         _imageSheetLayout = layout;
         ShowImagePaletteSource(sheet: true);
+        ShowImageIndexZero(SpriteIndexZeroText.SheetKey(preview.TextureDraws));
         ImageFrame.IsEnabled = false;
         ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(layout.Width, layout.Height, sheet));
         ImagePreview.Visibility = Visibility.Visible;
@@ -742,6 +768,7 @@ public sealed partial class AssetBrowserTab
         ImagePlayToggle.Visibility = Visibility.Collapsed;
         _imagePaletteSource = null;
         ImagePalettePanel.Visibility = Visibility.Collapsed;
+        ImageIndexZeroText.Visibility = Visibility.Collapsed;
         _updatingImagePalette = true;
         try { ImagePalette.Items.Clear(); }
         finally { _updatingImagePalette = false; }
