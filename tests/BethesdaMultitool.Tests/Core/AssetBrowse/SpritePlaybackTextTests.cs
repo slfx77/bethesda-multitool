@@ -32,7 +32,8 @@ public sealed class SpritePlaybackTextTests
 
     /// <summary>
     ///     Direction 1 of the 12 fps fixture, its second frame (decoded frame 4 of 6, 4 x 2): the line names the
-    ///     sequence, the position in it, the file's own rate and the bottom-center rule as ours.
+    ///     sequence, the position in it, the file's own rate with the game's 83 ms delay (re-pinned by SPRITE-RATES)
+    ///     and the bottom-center rule as ours.
     /// </summary>
     [Fact]
     public void TheStatusLineNamesTheSequenceTheRateAndItsSource()
@@ -43,26 +44,47 @@ public sealed class SpritePlaybackTextTests
         var status = SpritePlaybackText.Status(English, 4, 2, 4, 6, animation, 1, 1);
 
         Assert.Equal("4 × 2 pixels; frame 4 of 6 (zero-based); playing direction 1 (its frame 1 of 3) at 12 " +
-                     "frames per second, the file's own rate, looping; frames bottom-centered, their stored " +
-                     "offsets not applied (ours)", status);
+                     "frames per second, the file's own rate, played as the game's 83 ms a frame, looping; frames " +
+                     "bottom-centered, their stored offsets not applied (ours)", status);
     }
 
     /// <summary>
-    ///     A stored period's words: Battlespire's says milliseconds and the basis as the note has it; a TEXTURE
-    ///     record's names the stored number and says it is not applied. Near misses: "the game's is not read" for a
-    ///     file that stores a period; the TEXTURE period presented as milliseconds.
+    ///     A stored period's words (re-pinned by SPRITE-RATES, which read both games' clocks): Battlespire's says
+    ///     milliseconds on the game's clock, no longer inferred; a TEXTURE record's names its stored number in units
+    ///     of the game's clock, about 6.9 frames a second for 142 (no parenthesis: the condition stays in the
+    ///     constant's comment, by the coordinator's ruling); a Battlespire image storing 0
+    ///     says the game never clock-times it. Near misses: "the game's is not read" for a file that stores a period;
+    ///     the TEXTURE period presented as milliseconds; "inferred" kept.
     /// </summary>
     [Fact]
     public void AStoredPeriodIsNamedWithItsBasis()
     {
-        Assert.Equal("71 ms a frame, the image's stored frame period (BHDR +0x10; that the game times frames " +
-                     "by this field is inferred from its water animation)",
+        Assert.Equal("71 ms a frame, the image's stored frame period (BHDR +0x10), on the game's clock",
             SpritePlaybackText.RateWords(English, SpriteAnimation.BattlespireRate(71)));
-        Assert.Equal("10 frames per second, our rate: the record stores a frame period of 142, which the game " +
-                     "divides its timer by; the timer's unit is not read, so the period is not applied",
+        Assert.Equal("142 units a frame of the game's clock, about 6.9 frames a second",
             SpritePlaybackText.RateWords(English, SpriteAnimation.TextureRecordRate(142)));
-        Assert.Equal("10 frames per second, our rate: the file stores no frame period here",
+        Assert.Equal("10 frames per second, our rate: the game never times a stored period of 0 by its clock",
             SpritePlaybackText.RateWords(English, SpriteAnimation.BattlespireRate(0)));
+        Assert.Equal("10 frames per second, our rate: the file stores no frame period here",
+            SpritePlaybackText.RateWords(English, SpriteAnimation.TextureRecordRate(0)));
+    }
+
+    /// <summary>
+    ///     The words of the other rates read from the programs: Fallout's default for a stored 0 and its delay, the
+    ///     riding view's two BIOS ticks (about 9.1 frames a second), and a weapon's swing. Near misses: "not read" for
+    ///     any of them; the delay of a second over the rate (66.7 ms) for 15 frames a second.
+    /// </summary>
+    [Fact]
+    public void TheRatesReadFromTheProgramsSayWhereTheyComeFrom()
+    {
+        Assert.Equal("10 frames per second, the game's default for a stored 0 (100 ms a frame)",
+            SpritePlaybackText.RateWords(English, SpriteAnimation.FalloutRate(0)));
+        Assert.Equal("15 frames per second, the file's own rate, played as the game's 66 ms a frame",
+            SpritePlaybackText.RateWords(English, SpriteAnimation.FalloutRate(15)));
+        Assert.Equal("two BIOS ticks a frame, the game's rate, about 9.1 frames a second",
+            SpritePlaybackText.RateWords(English, SpriteAnimation.DaggerfallCfaRate("MRED00I0.CFA")));
+        Assert.Equal("10 frames per second, our rate: the game steps these pictures with the weapon's swing",
+            SpritePlaybackText.RateWords(English, SpriteAnimation.DaggerfallCifRate("WEAPON04.CIF")));
     }
 
     /// <summary>
