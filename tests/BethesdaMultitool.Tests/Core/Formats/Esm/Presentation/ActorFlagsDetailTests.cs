@@ -24,7 +24,7 @@ public sealed class ActorFlagsDetailTests
     [InlineData(BethesdaGame.Unknown, "CREA", 0x170u, "0x00000170")]
     [InlineData(BethesdaGame.FalloutNewVegas, "CREA", 0u, "None")]
     [InlineData(BethesdaGame.Skyrim, "NPC_", 0x299u, null)]
-    [InlineData(BethesdaGame.Oblivion, "CREA", 0x170u, null)]
+    // Oblivion's CREA left this theory with OB-ACTOR-SHOW: its profile names Oblivion's own flags (the next fact).
     public void Record_lookup_and_schema_routes_keep_context_and_existing_fields(
         BethesdaGame game, string signature, uint flags, string? expected)
     {
@@ -42,6 +42,28 @@ public sealed class ActorFlagsDetailTests
             string? expectedFemale = null;
             if (signature == "NPC_") expectedFemale = (flags & 1) != 0 ? "Yes" : "No";
             Assert.Equal(expectedFemale, Value(model, "Female"));
+        }
+    }
+
+    [Fact]
+    public void Oblivion_creature_profile_names_its_own_flags_while_typed_routes_show_none()
+    {
+        var (record, records) = Records(BethesdaGame.Oblivion, "CREA", 0x170);
+        Assert.True(RecordDetailPresenter.TryBuildForRecord(record, records, FormIdResolver.Empty, out var selected));
+        Assert.True(
+            RecordDetailPresenter.TryBuildForLookup(records, FormIdResolver.Empty, 0x800, null, out var lookup));
+        var profiled = Profile("CREA").Build(0x800, "TestActor", "Test actor", Tree(0x170, complete: true),
+            BethesdaGame.Oblivion, FormIdResolver.Empty, records);
+
+        Assert.Null(Value(selected!, "Actor Flags"));
+        Assert.Null(Value(lookup!, "Actor Flags"));
+        // Bit 8 has no name in the Oblivion schema: it prints as its own value (OB-ACTOR-SHOW).
+        Assert.Equal("0x00000170 (Swims, Flies, Walks, 0x00000100)", Value(profiled, "Actor Flags"));
+        foreach (var model in new[] { selected!, lookup!, profiled })
+        {
+            Assert.Equal("Test actor", Value(model, "Name"));
+            Assert.Null(Value(model, "Gender"));
+            Assert.Null(Value(model, "Female"));
         }
     }
 

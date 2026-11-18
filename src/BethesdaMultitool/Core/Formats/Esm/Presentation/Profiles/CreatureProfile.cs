@@ -20,6 +20,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         names (Type / Combat Skill / Magic Skill / Stealth Skill / Damage); MODL decodes as a child of the
 ///         one-level "Model" group.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-ACTOR-SHOW, 2026-11-17; <see cref="OblivionActorProfileFields" />): the
+///         six creature types, its 20-byte DATA (health, attack damage, the skills, soul and eight attributes), the
+///         16-byte ACBS by Oblivion's flag names, AIDT, attack reach, turning speed, base scale, foot weight, the
+///         spells, inventory, AI packages, factions and models. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class CreatureProfile : IRecordProfile
 {
@@ -29,6 +35,11 @@ internal sealed class CreatureProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionActorProfileFields.Creature(formId, editorId, displayName, tree, resolver);
+        }
+
         var data = TopBySignature(tree, "DATA");
         var aiData = AiData(tree);
 
