@@ -386,4 +386,37 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   (under 12 bytes) is refused with its length. Before, a body of 4 to 7 bytes passed the tail check (its length less 8
   went negative and wrapped) and its header slice threw. No retail body is that short (Inferred: 7,657 of 7,657
   wrappers tile their fields).
+- **The quest resources** (`9176301ba`, `OblivionPspQuestReader`; type word 0x1108, little-endian). Three record
+  layouts, chosen from the stored pairs alone, never by a date: the pair at block offset 0 names the type header's end,
+  0x14 for H14 and 0x10 for both H10 families; under 0x10 a pair at block offset 0xF4 (a 236-byte Quest's status
+  pointer, inside a 248-byte Quest's zero run) names H10Quest236 and is tested FIRST, because a pair at 0x100 (a
+  248-byte Quest's status pointer) also exists there when the Stages follow the Quest at once; else a pair at 0x100
+  names H10Quest248. Measured by the layout study of 2026-11-17 (exact tiling and the pointer set on all 76 quest
+  resources): H10Quest236 in 2006-11-21 (header 0x10 with three pointers and three count bytes; Quest 236 bytes,
+  Stage 56 with the Quest as parent, Objective 68 with its type at +0x40), H10Quest248 in 2007-1-11, 2007-1-31 and
+  2007-2-1 (Quest 248, Objective 88, type at +0x54), H14 in 2007-4-27 (header 0x14 with four pointers; Quest 248 with
+  a Stage list pointer at +0xB4, a 20-byte Stage list, Stage 56 with the list as parent, Objective 88). A Quest holds
+  five hashed names (a u32 and a 32-byte buffer: name, a second name of hash 0, title, description, icon), the Stage or
+  list count at +0xB8, pointers to pool strings at +0xC0, +0xC4 and +0xC8, a zero run, its status pointer and element
+  count; a Stage its Objectives, a pool string at +0x0C, a text key and its id name; an Objective five pool string
+  pointers (+0x04 to +0x14) and a type byte. Measured totals: 7 quests, 16 Stages, 23 Objectives (2006-11-21); 19, 57,
+  64 in each 2007-1-x build; 22 quests, 22 lists, 70 Stages, 76 Objectives (2007-4-27); Objective types 0, 4 and 5 only.
+  The reader refuses a resource it cannot read whole (another type word, no family, a pointer that names no record
+  start of its array, a null pointer with a count, a child run that does not cover its array exactly once, any byte
+  unclaimed or claimed twice, a pointer field without a pair or a pair without a field) and reads, with a value finding
+  under the study's check id, every value outside what every retail resource holds (0xCD fill, element numbers, status
+  values other than 0, hashes and keys against the fold of their names, the zero runs, the Stage list's
+  `FF 00 00 00 00` at +0x0C, a parent pointer naming another record, Objective types other than 0, 4 and 5); a type 5
+  Objective that holds a string is a content note (one in each of the four later builds, RP1_PQ4). The synthetic
+  controls: 17 wrong layouts (one record size changed, or another family's tables) are refused, 9 resources whose
+  neighboring fields hold different values are read with the written values. Read in the program reading (marks as
+  VERIFY.md gives them): a quest of status 0 starts when it hears its start name (rule 14, Read by both for 2007-1-31,
+  by one for 2007-4-27); a Stage made current makes its Objectives listen for the strings at +0x08 and +0x10 and
+  prepare those at +0x0C and +0x14 (rule 15, Read by both, 2007-1-31 only), which is why the model calls them trigger,
+  sent when met, fail trigger and sent when failed; the Objective types (rule 16, Read by both on 2006-11-21, 2007-1-31
+  and 2007-4-27; 1 and 2 are met when the payload DIFFERS, Read by one); Stages advance in stored order (rule 17,
+  Read by both, 2007-1-31); only Stage list 0 runs, its index at Quest +0xBC only ever set to 0 (rule 18, Read by
+  both, 2007-4-27). Which of +0xC0 and +0xC4 is the done and which the failed
+  name is Inferred from the stored texts (`_Done`, `FAILED`). Stage, Stage list and Objective are the study's names;
+  the data's own words are task and goal.
 - Nothing is visible in the app yet: the conversation and quest readers and their records build on this.
