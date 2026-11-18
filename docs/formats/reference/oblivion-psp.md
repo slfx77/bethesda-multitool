@@ -338,3 +338,52 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   units below 0x20 as `\uXXXX`), so one text is one line. A loose `.sdb` or `String.db` prints no names (no pack to
   search); the June 2006 table adds a line "keys in stored order". No new option: `-s all` or `-s text` prints the
   strings of a tree or an image, any other source nothing; `-f` matches the hex digits, the name or the stored text.
+
+## Oblivion PSP: conversation and quest resources
+
+- **The block container** (`5b5f249c4`, `OblivionPspBlockResource`; Measured by the layout studies of 2026-11-17 on all
+  229 `rwID_CONVERSATION` and `rwID_QUESTS` resources of the five builds that have them, and on the `rwID_ITEMS`,
+  `rwID_RULES` and `rwID_ICONS` resources of the same builds; little-endian): u32 type word (0x1100 conversation,
+  0x1108 quests, 0x1101 items, 0x1104 rules, 0x1400 icons), u32 L, u32 2, u32 0xFFFF, u32 1, u32 B, the B-byte block,
+  u32 N, N pairs of u32 field offset and u32 target offset (both from the block's start; 0xFFFFFFFF is a null pointer),
+  eight 0xFF; L = 0x18 + B + 4 + 8N + 8 on every one. The pairs name every pointer field of the block, null ones
+  included; the stored words at those fields are the build tool's heap addresses (Inferred from their strides) and are
+  never needed. The type header differs by type (conversations and quests open with their array pointers; items, rules
+  and icons with a u16 count, two unwritten bytes and one array pointer, then one record array and a pool of C strings),
+  so the container reads no type header: each type's reader checks its own word and header. `rwID_COMBATCOLLISION` is
+  not this container.
+- **What it refuses and what it only notes.** The payload handed over is exactly the wrapper's payload length (its 0 to
+  3 bytes of `X` stripped); the wrapper's length word equals L on 229 of 229 conversation and quest resources and on
+  14 of 14 item, rule and icon resources (Measured). Refused, each with the found and the expected value: a payload
+  under 0x24 bytes or over 1 MiB (the largest is 81,837 bytes, the 2007-4-27 items); L not the payload's length; B or
+  N that do not close L; an end mark that is not eight 0xFF; a pair whose field is not a multiple of 4, leaves the
+  block or occurs twice, or whose target is neither 0xFFFFFFFF nor below B. Read and noted, never refused: a word at
+  +0x08, +0x0C or +0x10 other than 2, 0xFFFF, 1, and a null pair whose stored word is not 0 or a set pair whose stored
+  word is 0 (neither occurs in retail). Read in the program reading of the 2007-1-31 boot file: the loader reads two
+  words and discards them, then the block length and the block, checks none of the words 2, 0xFFFF and 1, and applies
+  the pairs in place without a check, leaving a null pair's stored word as it is. Inferred there: the type word, L and
+  the word at +0x08 are a chunk header consumed before the loader, so the two discarded words are those at +0x0C and
+  +0x10.
+- **Claims** (`OblivionPspBlockClaims`): a type's reader proves that its records, status bytes and pool strings tile the
+  block exactly (a string start may be named by several pointers; a record range is claimed once) and that the pointer
+  fields of its layout are exactly the pairs' fields. Exact tiling shows the record sizes, the pointer set the field
+  shapes; the studies' scripted wrong layouts (148 to 318 a build) were all refused, at the family, tiling, pointer-set
+  or record-start checks.
+- **Finding them** (`OblivionPspBlockResourceScan`): one scan per load reads every entry-shaped pack member once (a
+  member under 12 bytes, or whose first word is neither a class registry 0x071C nor a named resource 0x0716, is skipped
+  and counted) and keeps the payloads whose wrapper type name is EXACTLY one of the five, ordinal and case-sensitive,
+  with the member's name and the resource's ordinal (its index among the member's 0x0716 chunks, as in the member
+  catalog). A member the strict entry reader refuses, a member over 64 MiB and a payload past the 16 MiB kept bound are
+  noted. Measured: 0 / 18 / 35 / 35 / 35 / 30 conversation and 0 / 5 / 17 / 17 / 17 / 20 quest resources from 2006-6-9
+  to 2007-4-27 (none of the five type names occurs among the 13 type names of the June 2006 pack), no other type name
+  holding CONVERSATION or QUEST; one item and one rule
+  resource in each of the five later builds, one icon resource in each but 2006-11-21. The conversations sit in the zone
+  members in 2006-11-21 and in Quests from 2007-1-11 on (in the 2007-1 and 2007-2 builds six of them also as copies in
+  seven zone members; copies Inferred from equal L, B and N); the quests in Quests, with one in GlobalStream in
+  2006-11-21 and a copy of one there in the 2007-1
+  and 2007-2 builds; the item, rule and icon tables in GlobalStream.
+- **The wrapper's length guard** (`5b5f249c4`): a `0x0716` body shorter than its header length word and its 8-byte tail
+  (under 12 bytes) is refused with its length. Before, a body of 4 to 7 bytes passed the tail check (its length less 8
+  went negative and wrapped) and its header slice threw. No retail body is that short (Inferred: 7,657 of 7,657
+  wrappers tile their fields).
+- Nothing is visible in the app yet: the conversation and quest readers and their records build on this.
