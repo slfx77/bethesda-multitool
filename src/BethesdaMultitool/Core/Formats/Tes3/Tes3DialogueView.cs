@@ -77,7 +77,10 @@ internal sealed class Tes3DialogueView
     /// </summary>
     internal Dictionary<uint, TopicDialogueNode> TopicAliases { get; }
 
-    /// <summary>INFOs whose PNAM named no INFO of the chain (appended at its end).</summary>
+    /// <summary>
+    ///     A later file's new INFOs whose PNAM named no INFO of the chain (appended at its end; a deleted one
+    ///     included). No reader at present.
+    /// </summary>
     internal int UnplacedInfoCount { get; }
 
     /// <summary>INFOs whose topic FormID named no DIAL.</summary>

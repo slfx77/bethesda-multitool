@@ -13,12 +13,28 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///             Topics merge by name (case-insensitive); a name's winner is its highest FormID, the last loaded DIAL.
 ///         </item>
 ///         <item>
-///             INFOs merge by id (INAM) in FormID order: a later definition replaces the earlier one, DELE removes it
-///             (ours; no master deletes an INFO, so that branch has met no real data), and a definition goes right
-///             after the INFO its PNAM names (at the front for an empty PNAM, at the end when the named INFO is
-///             absent). Measured: Morrowind, Tribunal and Bloodmoon merged this way give 2,884 topics and 31,822
-///             INFOs, the counts of Bethesda's merged GOTY Xbox master, and its INFO order in 2,881 of the 2,884
-///             topics for the load order Morrowind, Tribunal, Bloodmoon.
+///             INFOs merge by id (INAM, case ignored) in load order (FormID order: the plugin stamp, then the stored
+///             order) and take their place as Morrowind.exe gives it (Morrowind rules 3 and 4, read in Morrowind.exe by
+///             both readers, every branch confirmed by a second reader). Rule 3: the first file keeps its stored order,
+///             except that an empty PNAM puts an INFO at the front; a later file's new INFO goes right after the INFO
+///             its PNAM names, at the front for an empty PNAM, at the end when no INFO of the topic has that id. The
+///             first file is stamp 0, the program's file index 0 (read: the loader's first-file flag is set only when
+///             its file counter is 0, MW-A section 2 step 4, confirmed as F2-4); BMT stamps source i of a load order i
+///             (SemanticSourceSet.BuildMergedRecords; the Dialogue tab's primary file keeps 0). Rule 4: a redefinition
+///             whose PNAM is unchanged (compared exactly) keeps its place; one whose new PNAM names the INFO right
+///             before it stays; any other moves right after the INFO its new PNAM names, or to the front when that PNAM
+///             is empty or names no INFO of the topic. A later definition replaces the earlier one in its place. A
+///             deleted INFO (DELE) is placed like any other and holds its place for the INFOs placed after it, since a
+///             deleted INFO never passes (Morrowind rule 2, read by both); it is left out of the view (ours). Inferred:
+///             the stored PNAM the next file is compared with is the last definition's, and a later definition of a
+///             deleted INFO brings it back. Ours: an id the first file repeats is taken as a redefinition (the program
+///             does not look). Measured (November 17, 2026): Morrowind, Tribunal and Bloodmoon merged this way give
+///             2,884 topics and 31,822 INFOs, the counts of Bethesda's merged GOTY Xbox master, and its INFO order in
+///             2,882 of the 2,884 topics ("attack" and "greeting 1" differ by one INFO that only one side holds; the
+///             common INFOs are in the same order); the rule this replaced, which put every redefinition again after
+///             its PNAM, gave 2,881 ("idle" differed). On the three masters 4,502 redefinitions keep an unchanged PNAM,
+///             613 already follow the INFO their new PNAM names, 17 move; no INFO reaches the branches "moved with an
+///             empty PNAM", "moved, naming nothing" or "new, naming nothing", and none is deleted.
 ///         </item>
 ///         <item>
 ///             Each <c>Choice "text" n</c> of an INFO becomes one step per (topic, n, text): a synthetic topic whose
@@ -96,7 +112,8 @@ internal static class Tes3DialogueTreeBuilder
             group.Add(topic);
         }
 
-        // 2. INFOs by id in FormID order, placed after the INFO their PNAM names.
+        // 2. INFOs by id in load order (FormID order: the plugin stamp, then the stored order), placed by
+        //    Morrowind rules 3 and 4; the first file is stamp 0 (the program's file index 0).
         var chains = new Dictionary<string, List<DialogueRecord>>(StringComparer.OrdinalIgnoreCase);
         var unplaced = 0;
         var withoutTopic = 0;
@@ -114,7 +131,7 @@ internal static class Tes3DialogueTreeBuilder
                 chains.Add(dial.EditorId!, chain);
             }
 
-            if (Place(chain, info))
+            if (Place(chain, info, info.FormId >> 24 == 0))
             {
                 unplaced++;
             }
@@ -140,7 +157,9 @@ internal static class Tes3DialogueTreeBuilder
                 Topic = winner,
                 TopicFormId = winner.FormId,
                 TopicName = winner.EditorId,
-                InfoChain = chain.Select(info => new InfoDialogueNode { Info = WithSpeakers(info, ids) }).ToList()
+                // A deleted INFO held its place while the chain was placed (rule 2); it is left out here.
+                InfoChain = chain.Where(info => !info.Tes3!.Deleted)
+                    .Select(info => new InfoDialogueNode { Info = WithSpeakers(info, ids) }).ToList()
             };
             nodes.Add(node);
             definitions[node.TopicFormId] = group.Count;
@@ -205,37 +224,89 @@ internal static class Tes3DialogueTreeBuilder
         return string.IsNullOrEmpty(id) ? null : ids.Resolve(id, types).FormId;
     }
 
-    /// <summary>Places one INFO in its topic's chain; true when its PNAM named no INFO of the chain.</summary>
-    private static bool Place(List<DialogueRecord> chain, DialogueRecord info)
+    /// <summary>
+    ///     Places one INFO in its topic's chain (Morrowind rules 3 and 4, the class summary's item 2); true when it is
+    ///     a later file's new INFO whose PNAM names no INFO of the chain (appended at its end; a deleted one included).
+    ///     A deleted INFO is placed like any other and stays in the chain (rule 2); the node list leaves it out.
+    /// </summary>
+    /// <param name="chain">The topic's merged INFOs so far, in walk order, deleted ones included.</param>
+    /// <param name="info">The next INFO in load order.</param>
+    /// <param name="firstFile">True for an INFO of the first file, stamp 0 (the program's file index 0).</param>
+    private static bool Place(List<DialogueRecord> chain, DialogueRecord info, bool firstFile)
     {
         var detail = info.Tes3!;
-        var existing = chain.FindIndex(entry => string.Equals(entry.Tes3!.Id, detail.Id, StringComparison.Ordinal));
+        var existing = IndexOfId(chain, detail.Id);
         if (existing >= 0)
         {
-            chain.RemoveAt(existing);
-        }
-
-        if (detail.Deleted)
-        {
+            Redefine(chain, existing, info);
             return false;
         }
 
+        // Rule 3: an empty PNAM leads, in the first file too; the first file keeps its stored order.
         if (detail.PreviousId.Length == 0)
         {
             chain.Insert(0, info);
             return false;
         }
 
-        var previous = chain.FindIndex(entry =>
-            string.Equals(entry.Tes3!.Id, detail.PreviousId, StringComparison.Ordinal));
-        if (previous < 0)
+        if (firstFile)
+        {
+            chain.Add(info);
+            return false;
+        }
+
+        var named = IndexOfId(chain, detail.PreviousId);
+        if (named < 0)
         {
             chain.Add(info);
             return true;
         }
 
-        chain.Insert(previous + 1, info);
+        chain.Insert(named + 1, info);
         return false;
+    }
+
+    /// <summary>
+    ///     Rule 4: a redefinition replaces the INFO at <paramref name="existing" />, in its place when its PNAM is
+    ///     unchanged (compared exactly) or names the INFO right before it; else it moves right after the INFO its PNAM
+    ///     names, or to the front when the PNAM is empty or names no INFO of the chain. Inferred: replacing the stored
+    ///     INFO makes the next file meet this definition's PNAM; the GOTY control gives 2,882 equal topics under either
+    ///     reading, so it does not settle it.
+    /// </summary>
+    private static void Redefine(List<DialogueRecord> chain, int existing, DialogueRecord info)
+    {
+        var previousId = info.Tes3!.PreviousId;
+        if (string.Equals(chain[existing].Tes3!.PreviousId, previousId, StringComparison.Ordinal))
+        {
+            chain[existing] = info;
+            return;
+        }
+
+        var named = previousId.Length == 0 ? -1 : IndexOfId(chain, previousId);
+        if (named >= 0 && named + 1 == existing)
+        {
+            chain[existing] = info;
+            return;
+        }
+
+        chain.RemoveAt(existing);
+        if (named < 0)
+        {
+            chain.Insert(0, info);
+            return;
+        }
+
+        // The removal shifts a named INFO that stood after the old place one back.
+        chain.Insert(named < existing ? named + 1 : named, info);
+    }
+
+    /// <summary>
+    ///     The position of the INFO whose id is <paramref name="id" />, or -1: case ignored, as the program's
+    ///     _stricmp ignores ASCII case (rule 3; no INAM or PNAM of the three masters holds a letter).
+    /// </summary>
+    private static int IndexOfId(List<DialogueRecord> chain, string id)
+    {
+        return chain.FindIndex(entry => string.Equals(entry.Tes3!.Id, id, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Journal topics: (name, index) to the first INFO with that index.</summary>

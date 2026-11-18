@@ -279,13 +279,14 @@ internal static class Tes3DialogueRecordViews
     }
 
     /// <summary>
-    ///     "Replaced by": the plugin of the definition that won this INFO's id, linked when the merge holds it.
+    ///     "Replaced by": the plugin of the definition that won this INFO's id, linked when the merge holds it. Ids
+    ///     compare with case ignored, as the merge matches them (Morrowind rule 3, Tes3DialogueTreeBuilder).
     /// </summary>
     private static RecordDetailEntry ReplacedBy(Tes3InfoDetail detail, TopicDialogueNode topic,
         Tes3DialogueContext context)
     {
         var winner = topic.InfoChain.Find(node =>
-            string.Equals(node.Info.Tes3?.Id, detail.Id, StringComparison.Ordinal));
+            string.Equals(node.Info.Tes3?.Id, detail.Id, StringComparison.OrdinalIgnoreCase));
         if (winner is null)
         {
             return Scalar("Replaced by", "a later definition (none left in the merged view)");
