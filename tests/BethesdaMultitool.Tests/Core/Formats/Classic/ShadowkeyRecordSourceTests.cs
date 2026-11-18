@@ -23,6 +23,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 /// </summary>
 public sealed class ShadowkeyRecordSourceTests : IDisposable
 {
+    /// <summary>Each Shadowkey record type's one FormID domain, written out here and not read from the source.</summary>
+    private static readonly Dictionary<string, byte> ExpectedDomains = new(StringComparer.Ordinal)
+    {
+        ["SZON"] = 0x48,
+        ["SENT"] = 0x49,
+        ["STRG"] = 0x4A,
+        ["SSUR"] = 0x4A,
+        ["SMSH"] = 0x4B,
+        ["SSPR"] = 0x4B,
+        ["STXT"] = 0x78
+    };
+
     private readonly string _root = Path.Combine(
         Path.GetTempPath(), "shadowkey-records-" + Guid.NewGuid().ToString("N"));
 
@@ -56,11 +68,8 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         Assert.Equal(4, Count(records, ShadowkeyRecordSource.EntityRecordType));
         Assert.Equal(records.Count, records.Select(r => r.FormId).Distinct().Count());
 
-        // Each family lands in its declared domain; the two per-zone sub-tables share 0x4A.
-        Assert.All(records, r => Assert.InRange(
-            ClassicFormIdScheme.DomainOf(r.FormId),
-            ShadowkeyRecordSource.FirstDomain,
-            ShadowkeyRecordSource.LastDomain));
+        // Each family lands in its one domain, written out as a literal byte; the two per-zone sub-tables share 0x4A.
+        Assert.All(records, r => Assert.Equal(ExpectedDomains[r.RecordType], ClassicFormIdScheme.DomainOf(r.FormId)));
         Assert.Equal(
             ShadowkeyRecordSource.ZoneDomain,
             ClassicFormIdScheme.DomainOf(Single(records, ShadowkeyRecordSource.ZoneRecordType).FormId));

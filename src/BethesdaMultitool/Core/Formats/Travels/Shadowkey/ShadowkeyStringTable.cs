@@ -16,8 +16,10 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         Measured on retail 2026-09-05: all six files tile exactly and every one declares
 ///         <b>4,082</b> entries — <c>StringTable.eng</c> 338,078 bytes, <c>.euk</c>
 ///         <b>byte-identical</b> to it, then <c>.fre</c>, <c>.ger</c>, <c>.ita</c>, <c>.spa</c>.
-///         No entry is empty, no code unit below U+0020 appears (no embedded newlines, tabs or
-///         control codes), there are no surrogate pairs and no placeholder grammar
+///         Four English entries are empty (ids 1964, 2262, 2263 and 3297; French also 714, Italian
+///         also 714, 2335 and 2560; measured 2026-11-17) and English 714 is one space. No code unit
+///         below U+0020 appears (no embedded newlines, tabs or control codes), there are no surrogate
+///         pairs and no placeholder grammar
 ///         (<c>%s</c>, <c>{0}</c>): scripts concatenate lines themselves. Longest entry 242 units
 ///         (eng), 288 (ger).
 ///     </para>

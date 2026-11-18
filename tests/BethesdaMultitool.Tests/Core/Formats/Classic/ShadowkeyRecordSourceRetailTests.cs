@@ -29,6 +29,18 @@ public sealed class ShadowkeyRecordSourceRetailTests
         "raiders", "snowline", "stouttp", "twilite"
     ];
 
+    /// <summary>Each Shadowkey record type's one FormID domain, written out here and not read from the source.</summary>
+    private static readonly Dictionary<string, byte> ExpectedDomains = new(StringComparer.Ordinal)
+    {
+        ["SZON"] = 0x48,
+        ["SENT"] = 0x49,
+        ["STRG"] = 0x4A,
+        ["SSUR"] = 0x4A,
+        ["SMSH"] = 0x4B,
+        ["SSPR"] = 0x4B,
+        ["STXT"] = 0x78
+    };
+
     [Fact]
     public void TheRetailInstallSynthesizesTheMeasuredCensusWithUniqueIds()
     {
@@ -42,15 +54,18 @@ public sealed class ShadowkeyRecordSourceRetailTests
         // 237 mesh slots less the 11 that were never packed; 384 sprite slots less the 131 reserved.
         Assert.Equal(226, Count(records, ShadowkeyRecordSource.MeshRecordType));
         Assert.Equal(253, Count(records, ShadowkeyRecordSource.SpriteRecordType));
-        Assert.Equal(9365, records.Count);
+
+        // One string record per entry of stringtable.eng (measured 2026-11-17: 4,082;
+        // TestOutput/mobile-20261111/SK-DIALOGUE/measure/strings-picked.txt line 1).
+        Assert.Equal(4082, Count(records, ShadowkeyRecordSource.StringRecordType));
+        Assert.Equal(13447, records.Count);
 
         // The whole point of the "fail loudly rather than renumber" contract: no two records of any
         // family, in any domain, share an id.
         Assert.Equal(records.Count, records.Select(r => r.FormId).Distinct().Count());
-        Assert.All(records, r => Assert.InRange(
-            ClassicFormIdScheme.DomainOf(r.FormId),
-            ShadowkeyRecordSource.FirstDomain,
-            ShadowkeyRecordSource.LastDomain));
+
+        // Each type in its one domain: a range widened to admit 0x78 would also admit the other games' domains between.
+        Assert.All(records, r => Assert.Equal(ExpectedDomains[r.RecordType], ClassicFormIdScheme.DomainOf(r.FormId)));
     }
 
     [Fact]
