@@ -92,9 +92,10 @@ internal sealed record OblivionPspResourceWrapper(
     public static OblivionPspResourceWrapper? TryParse(ReadOnlySpan<byte> body, int bodyOffset, out string? error)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bodyOffset);
-        if (body.Length < sizeof(uint))
+        if (body.Length < sizeof(uint) + TailLength)
         {
-            error = "The resource body is shorter than its header length word.";
+            error = string.Create(CultureInfo.InvariantCulture,
+                $"The {body.Length}-byte resource body is shorter than its header length word and its 8-byte tail.");
             return null;
         }
 
