@@ -26,6 +26,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         flags are shown in hex, the template-use flags by the PDB's names, and Fallout 4 names the rows a
 ///         template replaces (TPTA entry, else TPLT) without resolving the template. No other game reaches it.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-ACTOR-SHOW, 2026-11-17; <see cref="OblivionActorProfileFields" />): its
+///         16-byte ACBS (the flags by Oblivion's names, Female among them, and the level or level offset by the PC
+///         Level Offset flag), its 33-byte DATA (health, the 21 skills, the eight attributes), hair, eyes, AIDT, the
+///         spells, inventory, AI packages and factions. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class NpcProfile : IRecordProfile
 {
@@ -38,6 +44,11 @@ internal sealed class NpcProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionActorProfileFields.Npc(formId, editorId, displayName, tree, resolver);
+        }
+
         var isFalloutSpecial = game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3;
         List<RecordDetailEntry> levelAndFlags;
         if (Fallout4ProfileFields.Applies(game))
