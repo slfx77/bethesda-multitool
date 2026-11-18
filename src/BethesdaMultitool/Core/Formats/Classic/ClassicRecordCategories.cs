@@ -19,10 +19,12 @@ internal static class ClassicRecordCategories
     /// <summary>
     ///     The table of the load <paramref name="records" /> came from, in display order, or an empty list: the record
     ///     tree and <c>stats</c> both read it here. A TES3-framed load (<see cref="RecordCollection.IsTes3" />) takes
-    ///     Morrowind's table whatever its game says: the file analyzer resolves the game from a TES4 header only, so a
-    ///     real Morrowind plugin loads with <see cref="BethesdaGame.Unknown" /> (SemanticFileLoader.ParseRecords, the
-    ///     marker that also picks the TES3 parser). Every other load is chosen by its game (Daggerfall's install loads
-    ///     with its game, ClassicGameAnalyzer).
+    ///     Morrowind's table whatever its game says (the marker that also picks the TES3 parser,
+    ///     SemanticFileLoader.ParseRecords). A real Morrowind plugin loads with its game Morrowind since
+    ///     MW-GAME-IDENTITY (before, the file analyzer read the game from a TES4 header only and it loaded with <see
+    ///     cref="BethesdaGame.Unknown" />); the table still follows the marker, so a collection built with TES3 framing
+    ///     and no game takes it too. Every other load is chosen by its game (Daggerfall's install loads with its game,
+    ///     ClassicGameAnalyzer).
     /// </summary>
     /// <param name="records">The loaded records (a merged load order included).</param>
     /// <returns>The table's rows, or an empty list.</returns>

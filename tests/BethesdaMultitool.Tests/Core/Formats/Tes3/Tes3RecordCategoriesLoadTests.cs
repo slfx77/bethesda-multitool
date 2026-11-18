@@ -16,9 +16,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Tes3;
 ///     (SingleFileTab.Analysis: EsmFileAnalyzer.AnalyzeWithArtifactsAsync, then SemanticFileLoader
 ///     .LoadFromAnalysisResult over the retained file buffer), then grouped as EsmBrowserTreeBuilder.BuildTree groups
 ///     the generic records and asks ClassicRecordCategories.TakeTreeGroups for the categories its Synthesized calls
-///     name. The loaded collection is the one a real plugin gives: IsTes3 set and the game Unknown. The builder's own
-///     Pick calls (Books, Scripts and the other Morrowind types) are App code no test compiles; they take BOOK and SCPT
-///     before Synthesized runs, so here those two stay in the by-type map with the TES3 header.
+///     name. The loaded collection is the one a real plugin gives: IsTes3 set and, since MW-GAME-IDENTITY, the game
+///     Morrowind (Unknown before). The builder's own Pick calls (Books, Scripts and the other Morrowind types) are App
+///     code no test compiles; they take BOOK and SCPT before Synthesized runs, so here those two stay in the by-type
+///     map with the TES3 header.
 /// </summary>
 public sealed class Tes3RecordCategoriesLoadTests
 {
@@ -54,10 +55,11 @@ public sealed class Tes3RecordCategoriesLoadTests
     /// <summary>
     ///     Topics, Responses and Start Scripts under Quests &amp; Dialogue, Path Grids under World Objects, nothing in
     ///     Graphics or Audio, and the rest left for the builder. Fails on the code of b2ae0291c, whose builder asked
-    ///     for the table by result.Game (Unknown for the file: no group at all, DIAL, INFO, SSCR and PGRD left for
+    ///     for the table by result.Game (then Unknown for the file: no group at all, DIAL, INFO, SSCR and PGRD left for
     ///     Other Records, as the look of build 28 showed); this test's entry point takes the collection, so on that
-    ///     code it does not compile. Near misses: the table chosen by the game label, a row under the wrong category
-    ///     or label.
+    ///     code it does not compile. Near misses: a row under the wrong category or label. The table chosen by the
+    ///     game label no longer differs on this route (the file loads as Morrowind since MW-GAME-IDENTITY); the
+    ///     hand-built IsTes3 collections of ClassicRecordCategoriesTests keep that near miss.
     /// </summary>
     [Fact]
     public async Task AMorrowindPluginFile_GroupsItsTableTypesInTheRecordTree()

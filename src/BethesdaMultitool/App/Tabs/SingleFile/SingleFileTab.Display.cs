@@ -232,7 +232,7 @@ public sealed partial class SingleFileTab
         SelectedRecordTitle.Visibility = Visibility.Visible;
 
         var signature = RecordSignatureOf(record.DataObject);
-        // A Morrowind plugin loads with its game Unknown and IsTes3 set: RecordNamesGame answers Morrowind for it.
+        // A Morrowind plugin loads with its game Morrowind and IsTes3 set: RecordNamesGame answers Morrowind for it.
         var kind = RecordNamesGame.KindOf(signature, _session.EffectiveRecords);
         var editorId = record.EditorId;
         var title = record.DisplayName;

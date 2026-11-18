@@ -5,10 +5,11 @@ namespace BethesdaMultitool.Core.Ui;
 
 /// <summary>
 ///     The game whose words a loaded collection's records take in the record panel (the kind line, RecordKindNames).
-///     A Morrowind plugin loads with <see cref="RecordCollection.IsTes3" /> set and its Game left Unknown (the file
-///     analyzer reads the game from a TES4 header only, and Tes3RecordParser copies Unknown into the collection), so a
-///     TES3 load answers Morrowind here; every other collection answers its own Game. Should a later change set the
-///     game at load for a TES3 plugin, both branches give Morrowind.
+///     A TES3 load (<see cref="RecordCollection.IsTes3" /> set) answers Morrowind here; every other collection answers
+///     its own Game. A Morrowind plugin loads with its game Morrowind since MW-GAME-IDENTITY (the file analyzer asks
+///     GameDetector for a TES3 file; before, it read the game from a TES4 header only and Tes3RecordParser copied
+///     Unknown into the collection), so on every loader route both branches give Morrowind; the IsTes3 branch serves a
+///     collection built with TES3 framing and no game.
 /// </summary>
 internal static class RecordNamesGame
 {

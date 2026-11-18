@@ -25,9 +25,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 public sealed class SemanticTes3DispatchTests
 {
     /// <summary>
-    ///     The framing marker, not the game label, selects TES3. Unknown is what the file analyzer leaves on a real
-    ///     TES3 scan (it resolves the game from a TES4 header only); FalloutNewVegas is a contradictory label. Dispatch
-    ///     keyed on the game would hand both scans to the TES4 parser, which now refuses them.
+    ///     The framing marker, not the game label, selects TES3, and the parser copies the scan's game as it is (the
+    ///     file analyzer decides the label: Morrowind for a real TES3 scan since MW-GAME-IDENTITY, Unknown before, when
+    ///     it read the game from a TES4 header only). Unknown and the contradictory FalloutNewVegas are labels no
+    ///     loader gives a TES3 scan now; dispatch keyed on the game would hand both to the TES4 parser, which refuses
+    ///     them. The loader's own label is pinned by Tes3GameIdentityLoadTests.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Unknown)]

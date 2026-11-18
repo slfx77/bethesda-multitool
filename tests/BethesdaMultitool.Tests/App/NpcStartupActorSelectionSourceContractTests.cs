@@ -114,7 +114,7 @@ public sealed class NpcStartupActorSelectionSourceContractTests
             analyze,
             "_session.Open(",
             "fileType == AnalysisFileType.EsmFile",
-            "{ Game: not (Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown) }",
+            "!ActorsTabSourcePolicy.WaitsForSemanticRecords(structuralScan.Game)",
             "ReferenceEquals(selectedTabForAutoPopulate, NpcBrowserTab)",
             "SetPipelinePhase(AnalysisPipelinePhase.Parsing)",
             "await _tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync)",
@@ -130,8 +130,10 @@ public sealed class NpcStartupActorSelectionSourceContractTests
         var populate = SourceContract.Extract(browser,
             "private async Task PopulateNpcBrowserAsync(", "private async Task<NpcBrowserService?> PopulateFromDmpAsync(");
 
+        // Which games wait (Skyrim, Morrowind, Unknown) is ActorsTabSourcePolicy's, tested in Core by
+        // ActorsTabSourcePolicyTests; this pins only that both App sites ask it.
         SourceContract.AssertOrder(populate,
-            "Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown",
+            "ActorsTabSourcePolicy.WaitsForSemanticRecords(actorScan.Game)",
             "await EnsureSemanticParseAsync();",
             "if (_session.SemanticResult is null)",
             "return;",
@@ -142,6 +144,9 @@ public sealed class NpcStartupActorSelectionSourceContractTests
             "NpcBrowserWorkflowService.CreateFromAnalyzedEsmAsync(",
             "selectedSources: selectedView)",
             "_session.NpcBrowserPopulated = true;");
+        // The pin above is also a substring of the negated call: a lost (added) negation must still fail.
+        Assert.DoesNotContain("!ActorsTabSourcePolicy.WaitsForSemanticRecords(actorScan.Game)", populate,
+            StringComparison.Ordinal);
         Assert.Contains("selectedView is not null && _session.LoadOrder.Entries.Count > 0", populate,
             StringComparison.Ordinal);
         Assert.Contains("NpcBrowserWorkflowService.CreateFromSelectedViewAsync(", populate, StringComparison.Ordinal);

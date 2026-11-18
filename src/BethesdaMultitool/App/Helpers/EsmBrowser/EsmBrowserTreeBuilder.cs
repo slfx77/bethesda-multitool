@@ -70,7 +70,7 @@ internal static class EsmBrowserTreeBuilder
         // The load's own table (Core: ClassicRecordCategories.RowsFor, the one place stats reads too: Daggerfall's
         // synthesized types, a TES3 load's topics, responses, start scripts and path grids) places its types in the
         // categories below, consuming them as Pick does; every other load's table is empty. It is chosen from the
-        // collection, not result.Game: a real Morrowind plugin loads with an Unknown game.
+        // collection (its TES3 framing), not result.Game, though a real Morrowind plugin now loads with its game set.
         (string Name, IList Records)[] Synthesized(string category)
         {
             return ClassicRecordCategories.TakeTreeGroups(result, category, byType);

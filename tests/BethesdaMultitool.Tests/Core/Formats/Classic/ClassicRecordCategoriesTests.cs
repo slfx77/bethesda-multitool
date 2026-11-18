@@ -16,16 +16,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     builder itself is App code no test compiles, so these pin what it calls: each of the ten synthesized types
 ///     under its category and label, consumed from the builder's by-type map, and every other game untouched.
 ///     Every fixture type has a different count, so a row that names the wrong type shows as a wrong count. The table
-///     is chosen from a collection in the state the loaders build: Daggerfall's install with its game, a Morrowind
-///     plugin with IsTes3 set and an Unknown game (the file analyzer reads a TES4 header only); a Morrowind plugin
-///     FILE through the real loader: Tes3RecordCategoriesLoadTests.
+///     is chosen from a collection built by hand: Daggerfall's install with its game, as ClassicGameAnalyzer loads it,
+///     and a Morrowind plugin with IsTes3 set and an Unknown game, the state the file loader built before
+///     MW-GAME-IDENTITY (it now sets Morrowind too); that state keeps "the table chosen by the game label" a near miss
+///     the loader route can no longer show. A Morrowind plugin FILE through the real loader:
+///     Tes3RecordCategoriesLoadTests.
 /// </summary>
 public sealed class ClassicRecordCategoriesTests
 {
     // Daggerfall's install as ClassicGameAnalyzer loads it: the game set, no TES3 framing.
     private static readonly RecordCollection Daggerfall = new() { Game = BethesdaGame.Daggerfall };
 
-    // A Morrowind plugin as the file loader builds it: IsTes3 set, the game left Unknown.
+    // TES3 framing with no game (the file loader's state before MW-GAME-IDENTITY): the table follows the framing.
     private static readonly RecordCollection Tes3Load = new() { IsTes3 = true };
 
     // The record tree's categories in the order EsmBrowserTreeBuilder.BuildTree adds them.
@@ -244,9 +246,9 @@ public sealed class ClassicRecordCategoriesTests
     ///     Morrowind's six rows (design P3 section 3.4), in order, each in a category whose builder line calls
     ///     Synthesized (Quests &amp; Dialogue, World Objects, Graphics, Audio: EsmBrowserTreeBuilder.cs:99, :146,
     ///     :178, :189) and under an existing stats heading, chosen for a TES3 load whose game is Unknown, as a real
-    ///     Morrowind plugin loads. Near misses: a row in Characters or Game Data (the builder never asks those
-    ///     categories, so the type would stay in Other Records), a wrong label, a missing type, the table chosen by the
-    ///     game label (the first staging: a real plugin got no table).
+    ///     Morrowind plugin loaded before MW-GAME-IDENTITY. Near misses: a row in Characters or Game Data (the builder
+    ///     never asks those categories, so the type would stay in Other Records), a wrong label, a missing type, the
+    ///     table chosen by the game label (the first staging: a real plugin got no table).
     /// </summary>
     [Fact]
     public void Morrowind_PlacesItsSixUnpickedTypes()

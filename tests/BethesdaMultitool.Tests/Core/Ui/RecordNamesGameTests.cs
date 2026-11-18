@@ -7,18 +7,19 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 
 /// <summary>
 ///     The game whose words a loaded collection's records take in the record panel's kind line (RecordNamesGame). A
-///     Morrowind plugin is built here as the loader builds it: IsTes3 set and the game left Unknown (EsmFileAnalyzer
-///     reads the game from a TES4 header only; Tes3RecordParser copies Unknown into the collection).
+///     Morrowind plugin is built here with IsTes3 set and the game left Unknown: the state the loader built before
+///     MW-GAME-IDENTITY (EsmFileAnalyzer read the game from a TES4 header only; Tes3RecordParser copied Unknown into
+///     the collection). The loader now sets Morrowind; the hand-built state keeps the framing branch tested.
 /// </summary>
 public sealed class RecordNamesGameTests
 {
-    // A Morrowind plugin as the file loader builds it: IsTes3 set, the game left Unknown.
+    // TES3 framing with no game: the loader's state before MW-GAME-IDENTITY, kept to test the IsTes3 branch.
     private static readonly RecordCollection Tes3Load = new() { IsTes3 = true };
 
     /// <summary>
     ///     A TES3 load's potion and magic effect are a "Potion" and a "Magic Effect". Near miss: the package's first
-    ///     route, RecordKindNames.For(signature, records.Game), which on this collection (Game Unknown) reads
-    ///     "Consumable" and "Base Effect" (asserted below, so the test shows the difference it guards).
+    ///     route, RecordKindNames.For(signature, records.Game), which on this hand-built collection (Game Unknown)
+    ///     reads "Consumable" and "Base Effect" (asserted below, so the test shows the difference it guards).
     /// </summary>
     [Fact]
     public void A_tes3_load_takes_morrowind_names()
@@ -31,8 +32,8 @@ public sealed class RecordNamesGameTests
 
     /// <summary>
     ///     A plugin game's collection keeps its own names ("Consumable", "Base Effect"); no collection is Unknown; a
-    ///     TES3 load whose game is set (a possible later loader change) still answers Morrowind. Near miss: answering
-    ///     Morrowind for every collection without a game (a Fallout plugin read before its header is known).
+    ///     TES3 load whose game is set (the loader's state since MW-GAME-IDENTITY) still answers Morrowind. Near miss:
+    ///     answering Morrowind for every collection without a game (a Fallout plugin read before its header is known).
     /// </summary>
     [Fact]
     public void Other_collections_keep_their_game()
