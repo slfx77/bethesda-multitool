@@ -38,7 +38,8 @@ public sealed class ShadowkeyRecordSourceRetailTests
         ["SSUR"] = 0x4A,
         ["SMSH"] = 0x4B,
         ["SSPR"] = 0x4B,
-        ["STXT"] = 0x78
+        ["STXT"] = 0x78,
+        ["SSIM"] = 0x76
     };
 
     [Fact]
@@ -58,7 +59,11 @@ public sealed class ShadowkeyRecordSourceRetailTests
         // One string record per entry of stringtable.eng (measured 2026-11-17: 4,082;
         // TestOutput/mobile-20261111/SK-DIALOGUE/measure/strings-picked.txt line 1).
         Assert.Equal(4082, Count(records, ShadowkeyRecordSource.StringRecordType));
-        Assert.Equal(13447, records.Count);
+
+        // One script record per file of the script index (measured 2026-11-17: 1,535;
+        // TestOutput/mobile-20261111/SK-DIALOGUE/measure/script-files.txt line 2).
+        Assert.Equal(1535, Count(records, ShadowkeyRecordSource.ScriptRecordType));
+        Assert.Equal(14982, records.Count);
 
         // The whole point of the "fail loudly rather than renumber" contract: no two records of any
         // family, in any domain, share an id.

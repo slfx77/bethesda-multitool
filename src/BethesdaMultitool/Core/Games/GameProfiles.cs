@@ -577,7 +577,7 @@ public static class GameProfiles
                 HasRecordVersionTrailer = false,
                 // Root = the Symbian application directory itself (...\system\apps\6R51), which holds
                 // the ARM E32 executable beside all 21 zones' per-zone files, the global packs
-                // (models.huge/idx, global.spr), the six StringTable.<lang> files and 1,533 Simkin
+                // (models.huge/idx, global.spr), the six StringTable.<lang> files and 1,535 Simkin
                 // scripts. The azra zone is the first town; every zone has a .zon. Loose-file based —
                 // the packs are mesh/sprite-pipeline containers, not general-purpose archives.
                 InstallMarkers = ["6R51.APP", "azra.zon", "StringTable.eng"],

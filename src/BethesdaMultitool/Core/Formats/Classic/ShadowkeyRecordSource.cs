@@ -23,7 +23,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     <para>
 ///         <b>Outside the four domains.</b> The string table adds one <c>STXT</c> per entry of
 ///         <c>stringtable.eng</c> in <see cref="StringDomain" /> (<c>0x78</c>), the index the entry's 0-based id: 4,082
-///         on retail (measured 2026-11-17), 13,447 records in all (<see cref="ShadowkeyStringRecords" />).
+///         on retail (measured 2026-11-17). The script files add one <c>SSIM</c> each in
+///         <see cref="ScriptDomain" /> (<c>0x76</c>), the index the 24-bit name hash of the normalized path: 1,535 on
+///         retail, 14,982 records in all (<see cref="ShadowkeyStringRecords" />, <see cref="ShadowkeyScriptRecords" />).
 ///         <see cref="FirstDomain" /> and <see cref="LastDomain" /> keep naming the zone and pack domains only.
 ///     </para>
 ///     <para>
@@ -100,6 +102,13 @@ internal static class ShadowkeyRecordSource
     public const byte PackDomain = 0x4B;
 
     /// <summary>
+    ///     Domain byte for <c>SSIM</c> (one script file); the index is <c>ClassicNameHash.Of(key, 24)</c> of the
+    ///     <see cref="ShadowkeyScriptFiles.Normalize" />d relative path. It lies outside <see cref="FirstDomain" /> to
+    ///     <see cref="LastDomain" />.
+    /// </summary>
+    public const byte ScriptDomain = 0x76;
+
+    /// <summary>
     ///     Domain byte for <c>STXT</c> (one entry of <c>stringtable.eng</c>); the index is the entry's 0-based id. It lies
     ///     outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
     /// </summary>
@@ -125,6 +134,9 @@ internal static class ShadowkeyRecordSource
 
     /// <summary>One entry of <c>stringtable.eng</c>, with the other languages' texts of its id.</summary>
     public const string StringRecordType = "STXT";
+
+    /// <summary>One Simkin script file with its source text unchanged and the placements that load it.</summary>
+    public const string ScriptRecordType = "SSIM";
 
     /// <summary>Bits of the 24-bit index a zone-scoped record spends on its zone's stem hash.</summary>
     public const int StemHashBits = 12;
@@ -207,9 +219,13 @@ internal static class ShadowkeyRecordSource
 
         var zones = new List<string>();
         var root = (string?)null;
+
+        // The listing is kept: the script index reads it rather than walking the install a second time.
+        var entries = new List<GameFileEntry>();
         foreach (var entry in install.EnumerateFiles())
         {
             cancellationToken.ThrowIfCancellationRequested();
+            entries.Add(entry);
             var fileName = FileNameOf(entry.Path);
             if (fileName.EndsWith(ZoneExtension, StringComparison.OrdinalIgnoreCase))
             {
@@ -246,6 +262,13 @@ internal static class ShadowkeyRecordSource
         PopulatePacks(install, root, tables, records, seen, cancellationToken);
 
         foreach (var record in ShadowkeyStringRecords.Build(install, root, cancellationToken))
+        {
+            Add(records, seen, record);
+        }
+
+        var scripts = ShadowkeyScriptInventory.FromEntries(
+            entries, root, ShadowkeyScriptInventory.MaximumScriptFiles, cancellationToken);
+        foreach (var record in ShadowkeyScriptRecords.Build(install, scripts, tables.ScriptRows, cancellationToken))
         {
             Add(records, seen, record);
         }
@@ -298,6 +321,7 @@ internal static class ShadowkeyRecordSource
             : (int?)null;
 
         tables.CountResidency(zoneModels, spriteSlots);
+        tables.CountScriptRows(stem, placements);
 
         Add(records, seen, BuildZoneRecord(
             stem, triggers, locks, paths, surfaces, placements.Count, map, textures, paletteBytes,
@@ -933,6 +957,39 @@ internal static class ShadowkeyRecordSource
 
         /// <summary>Sprite slot to the number of zone sprite manifests naming it.</summary>
         public Dictionary<int, int> SpriteZoneCounts { get; } = new();
+
+        /// <summary>
+        ///     Per script key (<see cref="ShadowkeyScriptFiles.Normalize" />), the zones whose created rows load it and how
+        ///     many rows each, in the order the zones are visited: a row whose entity id, read signed, is above 1 and
+        ///     whose script field passes <see cref="ShadowkeyScriptFiles.LoadsScript" />
+        ///     (docs/formats/shadowkey-6r51-script-state-20261028.md section 1).
+        /// </summary>
+        public Dictionary<string, List<ShadowkeyScriptZoneRows>> ScriptRows { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Folds one zone's created rows that load a script into <see cref="ScriptRows" />.</summary>
+        public void CountScriptRows(string stem, IReadOnlyList<ShadowkeyEntity> placements)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var placement in placements)
+            {
+                if (unchecked((int)placement.EntityId) > 1 && ShadowkeyScriptFiles.LoadsScript(placement.Script))
+                {
+                    var key = ShadowkeyScriptFiles.Normalize(placement.Script);
+                    counts[key] = counts.GetValueOrDefault(key) + 1;
+                }
+            }
+
+            foreach (var (key, rows) in counts)
+            {
+                if (!ScriptRows.TryGetValue(key, out var zones))
+                {
+                    zones = [];
+                    ScriptRows.Add(key, zones);
+                }
+
+                zones.Add(new ShadowkeyScriptZoneRows(stem, rows));
+            }
+        }
 
         /// <summary>Folds one zone's two manifests into the counters.</summary>
         public void CountResidency(ShadowkeyModelTable? zoneModels, IReadOnlyList<int>? spriteSlots)
