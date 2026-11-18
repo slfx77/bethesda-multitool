@@ -1057,32 +1057,59 @@ names occur in more than one of the three Steam masters (`endgame`, `float`, `si
 
 Dialogue (the Dialogue tab; `dialogue topic`, `tree` and `npc`): for Morrowind the Dialogue tab reads the whole load
 order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable only with an
-expansion opened as the primary); every other game reads what it read before. Topics merge by name and INFOs by id, a
-definition placed after the INFO its PNAM names, and DELE removes (OURS; no master deletes an INFO, so this is not
-measured on real data). Speakers, factions and races resolve across the merged load order. Tested: the Steam masters
-merged as Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and of an
-INFO both expansions define, Bloodmoon's wins (Tes3RecordsRetailTests); the merge's INFO order equals that master's in
-2,881 of 2,884 topics (measured by the package, not pinned). Each line shows its filters, its decoded conditions and its
-result script as stored; Journal, AddTopic and Goodbye are read from the script by OUR grammar (one command per line, a
-quoted run one token, commands inside `if` blocks read too). The word Choice may end in one ':' (Inferred for Choice
-alone from its 161 shipped `Choice:` lines; the colon is not stripped from any other command, and no `Journal:`,
-`AddTopic:` or `Goodbye:` line is in the three masters, measured, so nothing a person sees differs). Since
-`43162f577` the argument of Choice, the rest of its line, is read by Morrowind rule 27
-(Tes3ChoiceArgument), so the 161 `Choice:` lines and two others give the answers the game gives; a ';' outside quotes
-still ends a line (OURS: the compiler's handling is not read), which keeps one line of "overdue payment" at two answers
-where the program's parser reads three. A STATED DIFFERENCE: after an opening quote or a number with nothing appended
-since, the listing shows the program keeping the buffer's previous text (read once, by this package's reviewer, in
-f_5bff00.txt at 0x5c002c and 0x5c000d; not a checked rule); the app gives the empty answer there: a difference that no
-line of the three masters reaches (measured: 0). A Choice n step lists the same topic's lines with the condition Choice
-= n, and Back and Forward walk it (OURS); the steps live only in what the Dialogue tab and the CLI read, so
-`esm reports` sees no synthetic id. A line without a Choice returns to the topic list (OURS). Since
-`43162f577` the topics a line names are the names Morrowind.exe marks in it, by Morrowind rule 21
-(Tes3TopicMarks, on the text's Windows-1252 bytes): load order, word start, no word end, the line's own topic included,
-quest-name and Voice INFOs unmarked. The marked topics are listed under "Topics named in this line:", except one with no
-response in the merged load order (rule 22 makes a mark a link only when the speaker has a response; in the masters this
-leaves out "my tale", marked in 15 texts); whether THIS speaker has a passing response is not applied yet (the label's
-tooltip says the list also holds names the game shows as plain text). The GOTY Xbox master's INFO DATA is 8 bytes (type,
-a byte kept as stored, u16 index, ranks: tested on all its INFOs).
+expansion opened as the primary); every other game reads what it read before. Topics merge by name and INFOs by id;
+since `d07d305ad` an INFO takes its place in its topic by Morrowind rules 3 and 4 (read in Morrowind.exe,
+DIALOGUE-SYSTEM-RE L2-MW, A-verify section 4), word for word:
+
+3. List order at load: the first file's INFOs in stored order (an empty PNAM puts one at the head); a later file's new
+   INFO goes after the INFO its PNAM names (case ignored), at the head when its PNAM is empty, at the tail when the name
+   is not found. Read by both; measured 2,882 of 2,884 against the GOTY master.
+4. A redefined INFO whose PNAM changed (exact compare) moves after the INFO its new PNAM names, to the head when the
+   PNAM is empty or names nothing, and stays when it already follows that INFO. Read by both; it decides 16 retail
+   topics.
+
+A redefinition whose PNAM is unchanged keeps its place (rule 4's "changed" condition; before `d07d305ad` BMT put every
+redefinition again right after its PNAM). The first file is stamp 0, the program's file index 0 (read, MW-A section 2
+step 4, confirmed as F2-4; BMT stamps source i of a load order i). A deleted INFO (DELE) is placed like any other and
+holds its place for the INFOs placed after it, as rule 2 implies ("a deleted INFO never passes. Read by both."); before
+`d07d305ad` BMT removed it at once, so a later INFO naming it went to the end. No master deletes an INFO (0 of 36,954
+INFO records). Inferred: the stored PNAM a later file is compared with is the last definition's (the two readings differ
+for 562 INFOs and both give 2,882 equal topics), and a later definition of a deleted INFO brings it back. OURS: a
+deleted INFO is left out of the view; an id the first file repeats is taken as a redefinition (none in the masters).
+Open: in the Dialogue tab the PRIMARY file is stamped 0, so a primary plugin counts as the first file although the game
+loads it last. Speakers, factions and races resolve across the merged load order. Tested: the Steam masters merged as
+Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and of an INFO both
+expansions define, Bloodmoon's wins (Tes3RecordsRetailTests); the merge's INFO order equals that master's in 2,882 of
+2,884 topics, where the rule before `d07d305ad` gave 2,881 (measured November 17, 2026 by MW-MERGE-ORDER's own reader
+and again by its reviewer's; pinned by the opt-in Tes3DialogueMergeOrderRetailTests). "attack" and "greeting 1" differ
+by content only: the GOTY master alone holds INFO 3188920798324024752 (the front of "attack"), the merge alone
+Tribunal's 2736297202775214789 (Dandras Vules, in "greeting 1"); their common INFOs are in the same order. The change
+reorders "idle" (269 of 879 rows; Tribunal's 16462055017136588 is now row 611, Bloodmoon's unchanged redefinition
+2839423402756528244 row 679) and "greeting 1" (964 of 1,528 rows; row 554 is now Tribunal's 19137490125553988, where it
+was Bloodmoon's 14849203321598615886). On the three masters (36,954 INFO records) the cases are: first file appended
+21,338, first file to the front by an empty PNAM 2,355; later new after its PNAM 6,995, later new to the front 1,134,
+later new naming nothing 0; redefinitions with an unchanged PNAM 4,502, already after the INFO their new PNAM names 613,
+moved 17, moved by an empty PNAM 0, moved naming nothing 0. Each master opened alone, and the GOTY Xbox master, keeps
+its stored order under both rules in every topic. Each line shows its filters, its decoded conditions and its result
+script as stored; Journal, AddTopic and Goodbye are read from the script by OUR grammar (one command per line, a quoted
+run one token, commands inside `if` blocks read too). The word Choice may end in one ':' (Inferred for Choice alone from
+its 161 shipped `Choice:` lines; the colon is not stripped from any other command, and no `Journal:`, `AddTopic:` or
+`Goodbye:` line is in the three masters, measured, so nothing a person sees differs). Since `43162f577` the argument of
+Choice, the rest of its line, is read by Morrowind rule 27 (Tes3ChoiceArgument), so the 161 `Choice:` lines and two
+others give the answers the game gives; a ';' outside quotes still ends a line (OURS: the compiler's handling is not
+read), which keeps one line of "overdue payment" at two answers where the program's parser reads three. A STATED
+DIFFERENCE: after an opening quote or a number with nothing appended since, the listing shows the program keeping the
+buffer's previous text (read once, by this package's reviewer, in f_5bff00.txt at 0x5c002c and 0x5c000d; not a checked
+rule); the app gives the empty answer there: a difference that no line of the three masters reaches (measured: 0). A
+Choice n step lists the same topic's lines with the condition Choice = n, and Back and Forward walk it (OURS); the steps
+live only in what the Dialogue tab and the CLI read, so `esm reports` sees no synthetic id. A line without a Choice
+returns to the topic list (OURS). Since `43162f577` the topics a line names are the names Morrowind.exe marks in it, by
+Morrowind rule 21 (Tes3TopicMarks, on the text's Windows-1252 bytes): load order, word start, no word end, the line's
+own topic included, quest-name and Voice INFOs unmarked. The marked topics are listed under "Topics named in this
+line:", except one with no response in the merged load order (rule 22 makes a mark a link only when the speaker has a
+response; in the masters this leaves out "my tale", marked in 15 texts); whether THIS speaker has a passing response is
+not applied yet (the label's tooltip says the list also holds names the game shows as plain text). The GOTY Xbox
+master's INFO DATA is 8 bytes (type, a byte kept as stored, u16 index, ranks: tested on all its INFOs).
 
 Morrowind rules read in Morrowind.exe that the dialogue readers apply (numbered as the verifier numbers them):
 
@@ -1144,6 +1171,17 @@ and the opt-in classes that reach the TES3 parse, the load order and the rebaser
 and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
 profile was not run.
+Since `d07d305ad` the merge's order is pinned by Tes3DialogueMergeOrderTests (default suite: an unchanged PNAM keeps its
+place, a moved INFO naming nothing goes to the front, a new one naming nothing to the end, the first file keeps its
+stored order, a deleted INFO holds its place, an id redefined in another case names its replacement) and the opt-in
+Tes3DialogueMergeOrderRetailTests (the three Steam masters merged against the GOTY Xbox master: 2,882 of 2,884 topics in
+its order, "attack" and "greeting 1" each one INFO apart). The Records tab's "Replaced by" row matches a response id
+with case ignored, as the merge does (no INAM or PNAM of the three masters holds a letter, measured).
+Built and tested in the Bethesda session's commit build 39 (its clone at `392a94dad`, the Shared pin `decfa7f3`): 0
+errors and no locked-file warning (00:16:25); the default suite 45,675 tests, 35,394 passed, 0 failed, 10,281 skipped;
+the package's real-data groups (RUN_BUCKET_B): the merged Steam masters against the GOTY Xbox master, 1 of 1; every
+real-data class of Morrowind's readers, 166 of 166, 0 failed (build-39.log, touched-39.txt, tests-39-summary.txt).
+Not looked at in the app window on build 39; no command-line run of its program was recorded for it.
 
 Looked at in the app on 2026-11-16 by the Bethesda session, four UI Automation looks on its own process started between
 15:07 and 15:40 CST (build 12 at `6d7958b39`, whose TES3 code is that of `2b9b1e0c6`; Morrowind.esm of the Steam install
