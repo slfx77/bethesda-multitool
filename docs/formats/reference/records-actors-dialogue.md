@@ -844,13 +844,8 @@ reader and by the review's own: Steam 1,319 WEAP and 996 ARMO, Xbox 360 917 and 
 from both masters: Type Blade One Hand, Damage 15, Speed 1.00, Reach 1.00, Ignores Normal Weapon Resistance No, Weight
 18.0, Value 0, Health 240, Model Weapons\Akaviri weapon\LongSword.NIF, Inventory Icon Weapons\AkaviriLongsword.dds.
 
-Still on New Vegas's reading for Oblivion, measured on the committed build (build 32): a creature view is wrong
-today (Uncle Leo, CREA 0x0009661A: Type prints "Mutated Insect" where the record stores 2, Undead; Attack Damage
-prints 0 where DATA+10 stores 10; Level "(unknown)" where ACBS stores 2; Aggression "Unknown (5)", Confidence
-"Unknown (30)", and Assistance and Mood rows Oblivion does not store), and an NPC view too (Knight of Order, NPC_
-0x00096765: Level "(unknown)"; eyes, health, skills and attributes not shown; "Female: No" for every Oblivion NPC,
-because NpcProfile.cs:136-145 returns "No" whenever ACBS has no "Template Flags"). They are this lane's next two
-packages, each with its own design (OB-CREA-PROFILE, OB-NPC-PROFILE). Skyrim's WEAP and ARMO also take the New
+Oblivion's creatures and NPCs took New Vegas's reading too until `c19462a81` (measured on build 32's program; what they
+printed is in the section that follows) and read their own fields since. Skyrim's WEAP and ARMO also take the New
 Vegas branch: unmeasured, open. `esm semdiff` shows Oblivion's 30-byte WEAP DATA raw, and `esm reports` and the CSV
 / GECK exports list no Oblivion item (they read the typed lists).
 
@@ -871,6 +866,74 @@ Reach 1.00, Weight 18.0, Health 240, with its model and icon; Count Cirion's Hel
 Biped Flags 0x0003 (Head, Hair), General Flags 0x80 (Heavy armor), with its enchantment by name; a Dark Seducer armor
 with Weight 15.75. The Records panel was not looked at in the app window.
 Nobody has looked at the new rows in the app.
+
+## Oblivion creatures and NPCs in the record views
+
+Oblivion's CREA and NPC_ are schema-decoded GenericEsmRecords, built for `show` (ProfileShowRenderer) and the Records
+panel (EsmBrowserTreeBuilder.BuildProperties) by CreatureProfile and NpcProfile. Until `c19462a81` those took New
+Vegas's reading of the tree: Uncle Leo (CREA 0x0009661A) printed "Type: Mutated Insect" (stored 2, Undead), "Attack
+Damage: 0" (stored 10), "Level: (unknown)" (stored 2), "Aggression: Unknown (5)", "Confidence: Unknown (30)" and
+Assistance and Mood rows Oblivion does not store; every NPC printed "Female: No" (NpcProfile.Female requires a "Template
+Flags" field a 16-byte ACBS lacks) and "Level: (unknown)", and no eyes, health, skills, attributes, inventory or AI
+packages.
+
+Since `c19462a81` Oblivion takes its own branch (OblivionActorProfileFields). ACBS (16 bytes, both records): Flags u32
++0, Base spell points u16 +4, Fatigue u16 +6, Barter gold u16 +8, Level (offset) s16 +10, Calc min u16 +12, Calc max u16
++14. ⚠ A LEVEL OFFSET IS NOT A LEVEL: with flag bit 7 ("PC Level Offset" in xEdit) the row is "Level Offset", without it
+"Level"; that reading of the flag is its name's, not read from Oblivion.exe. Calc min and max print as stored either
+way, as "Calc Min" and "Calc Max" (xEdit's names; the app states no meaning for them: 218 creatures and 352 NPCs without
+the flag store one nonzero). AIDT (12 bytes): Aggression, Confidence, Energy Level, Responsibility u8 (the number as
+stored; all four 0..100 in both masters), Buys/Sells and Services u32 flags, Teaches s8, Maximum training level u8. ⚠
+Teaches 0 is "Armorer": every record without the Training service (bit 14) stores Teaches 0 and level 0, so both rows
+print only with that bit (Steam 114 NPCs, Xbox 360 109). CREA DATA (20 bytes): Type u8 +0 (0 Creature, 1 Daedra, 2
+Undead, 3 Humanoid, 4 Horse, 5 Giant), Combat / Magic / Stealth Skill u8 +1..+3, Soul u8 +4 (0 None .. 5 Grand), Health
+u16 +6, Attack Damage u16 +10, the eight attributes +12..+19 (Strength, Intelligence, Willpower, Agility, Speed,
+Endurance, Personality, Luck); RNAM Attack reach u8, TNAM Turning Speed, BNAM Base Scale, WNAM Foot Weight f32; NIFZ one
+subrecord of NUL-separated model names. NPC_ DATA (33 bytes): the 21 skills u8 +0..+20, Health u16 +21, the attributes
++25..+32; HNAM hair, LNAM hair length f32, ENAM eyes (an array subrecord; every ENAM of both masters is 4 bytes), HCLR
+hair color. ⚠ SPLO (spells) is an unsigned array of an opaque member in the schema: the decoder leaves each a top-level
+RAW node, read little-endian; CNTO, SNAM and PKID decode inside the "Items", "Factions" and "AI Packages" arrays (New
+Vegas's profile looked for top-level CNTO and a "Packages" label, so it showed none). Names: CREA and NPC_ in
+Sample/Reference_Code/TES5Edit/Core/ wbDefinitionsTES4.pas lines 2077 to 2192 and 2955 to 3047, wbSkillEnum lines 1292
+to 1317; wbSoulGemEnum and wbServiceFlags (Oblivion's names: Weapons, Armor, Clothing, Books, Ingredients, Lights,
+Apparatus, Miscellaneous, Spells, Magic Items, Potions, Training, Recharge, Repair) in wbDefinitionsCommon.pas lines
+6801 to 6809 and 6916 to 6942; not read from Oblivion.exe. ⚠ CREA flag bits 8 and 10 have no name (92 and 25 Steam
+creatures set them): an unnamed bit prints as its own value, "0x00000740 (Walks, 0x00000100, No Low Level Processing,
+0x00000400)" for Mehrunes Dagon. Floats print as stored (0.58, 1.3, 9.0). The Records panel shows the type, soul, skill
+taught, flags and services by name and keeps the codes under Advanced (CodeMeaning / CodeText).
+
+Measured 2026-11-17 by the lane's bounded readers (TestOutput/matrix-plan-20261116/OB-ACTOR-SHOW/measure): Steam
+(SHA-256 a26e21ea...) 914 CREA (types 595 / 97 / 168 / 2 / 51 / 1; 284 with the PC Level Offset flag) and 2,482 NPC_
+(778 female, 1,568 with the flag, 1,866 with eyes, 238 with services); Xbox 360 (SHA-256 ecaa3ad3..., little-endian,
+pre-Shivering Isles) 574 CREA and 1,978 NPC_ (551 female); the four named base-game records and all 574 creatures read
+the same on both masters; 12 of the 1,978 shared NPC_ records differ in a stored value (the review's rev_lines.py; for
+example 0x00000007, the Player: calc min 1 on Steam, 0 on Xbox 360). Every ACBS is 16 bytes, AIDT 12, CREA DATA 20, NPC_
+DATA 33 in both masters.
+
+Not changed: the Actors tab (an Oblivion NPC shows only its inventory there, from the CNTO nodes; an Oblivion creature
+is not inspected), `list`, `diff`, `esm reports` and the exports (no Oblivion actor field). `esm semdiff` has no layout
+for Oblivion's ACBS, AIDT or actor DATA lengths: its DATA fallback reads a 20-byte CREA DATA as floats (derived, open).
+Still on New Vegas's profiles for Oblivion: QUST (a "Quest Delay" row), PACK ("Repeatable", "Linked Start"), DIAL (the
+topic type read from a child its one-byte DATA does not have); DOOR, ACTI, STAT, FURN and TREE through the typed
+handlers.
+
+Tests: OblivionActorProfileTests (default suite, synthetic, the stored bytes of Uncle Leo and the Knight of Order, each
+case with New Vegas's reading of the same tree as its near miss; the panel through RecordDetailPropertyAdapter.Convert);
+opt-in OblivionActorProfileRetailTests (both masters, gated on their SHA-256; digests computed outside BMT with the
+package's formatting rules). Fallout4ProfileSyntheticTests and ActorFlagsDetailTests no longer pin New Vegas's reading
+for an Oblivion NPC or creature.
+Built and tested in the Bethesda session's commit build 39 (its clone at `392a94dad`, the Shared pin `decfa7f3`): 0
+errors and no locked-file warning (00:16:25); the default suite 45,675 tests, 35,394 passed, 0 failed, 10,281 skipped;
+the package's real-data groups (RUN_BUCKET_B): the Oblivion creature and NPC views on both masters, 2 of 2; every
+real-data class of the record views, 341 of 341, 0 failed (build-39.log, touched-39.txt, tests-39-summary.txt).
+Printed with this build's program (TestOutput/evidence-20261116/28-ob-actor-show-cli/out-b39; 13 runs of `show`, each
+exit 0): Uncle Leo (0x0009661A) as a creature of Type Undead, Level 2, Calc Min 1, Actor Flags 0x00010248 (Respawn,
+Walks, No Low Level Processing, No Right Arm), Soul Lesser, Foot Weight 9.0; the Mended Flesh Atronach (0x00094C2B) as
+Daedra with Level Offset 0 and Calc Min 21; the Knight of Order (0x00096765) as an Imperial of class SEKnightOrder with
+Level Offset -5 and Calc Min 3; TestKKWoman02 (0x00000882) with the Female flag; Magra gro-Naybek (0x0003E190) with
+Barter Gold 600 and her Buys/Sells and Services list; Torbern (0x000613B8) with Services 0x00004000 (Training); the
+player (0x00000007) with Calc Min 1 from the Steam master and Calc Min 0 from the Xbox 360 master. The Records panel was
+not looked at in the app window on this build.
 
 ## Morrowind records and dialogue
 
