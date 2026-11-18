@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Script;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Export.Scripts;
 
@@ -88,7 +89,7 @@ internal static class ScriptExportManifestWriter
         writer.WriteStartArray("scripts");
         foreach (var entry in summary.Entries)
         {
-            WriteScript(writer, entry, resolveEditorId);
+            WriteScript(writer, entry, source.Game, resolveEditorId);
         }
 
         writer.WriteEndArray();
@@ -172,6 +173,7 @@ internal static class ScriptExportManifestWriter
             ScriptBytecodeByteOrderEvidence.AmbiguousSerializedDefault => "ambiguous-serialized-default",
             ScriptBytecodeByteOrderEvidence.AmbiguousContainerFallback => "ambiguous-container-fallback",
             ScriptBytecodeByteOrderEvidence.RuntimeScriptObject => "runtime-script-object",
+            ScriptBytecodeByteOrderEvidence.NotWalked => "not-walked",
             _ => string.Create(CultureInfo.InvariantCulture, $"unknown-{(int)evidence}")
         };
     }
@@ -243,6 +245,7 @@ internal static class ScriptExportManifestWriter
     private static void WriteScript(
         Utf8JsonWriter writer,
         ScriptExportEntry entry,
+        BethesdaGame game,
         Func<uint, string?>? resolveEditorId)
     {
         var script = entry.Script;
@@ -257,7 +260,17 @@ internal static class ScriptExportManifestWriter
         }
 
         writer.WriteEndArray();
-        writer.WriteString("scriptType", script.ScriptType);
+
+        // A Morrowind SCHD stores no script type: ScriptType's fallback "Object" would be a claim, so null.
+        if (game == BethesdaGame.Morrowind)
+        {
+            writer.WriteNull("scriptType");
+        }
+        else
+        {
+            writer.WriteString("scriptType", script.ScriptType);
+        }
+
         writer.WriteNumber("recordOffset", script.Offset);
         writer.WriteBoolean("fromRuntime", script.FromRuntime);
         writer.WriteBoolean("isCompiled", script.IsCompiled);

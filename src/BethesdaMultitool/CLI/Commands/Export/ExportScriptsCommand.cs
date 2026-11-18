@@ -295,7 +295,21 @@ internal static class ExportScriptsCommand
             return Outcome.Failed;
         }
 
-        var selection = SelectScripts(loaded.Records.Scripts, validated.Selectors, request.Filter);
+        // A Morrowind (TES3) load keeps its SCPT records as generic records; Tes3ScriptSource reads their stored bytes.
+        var isTes3 = Tes3ScriptSource.Applies(loaded.Records);
+        IReadOnlyList<ScriptRecord> scripts = loaded.Records.Scripts;
+        if (isTes3)
+        {
+            if (!Tes3ScriptSource.TryReadScripts(loaded.Records, inputPath, out var tes3Scripts, out var tes3Problem))
+            {
+                WriteError(error, tes3Problem);
+                return Outcome.Failed;
+            }
+
+            scripts = tes3Scripts;
+        }
+
+        var selection = SelectScripts(scripts, validated.Selectors, request.Filter);
         if (ReportSelectionMisses(error, selection.UnmatchedIds, selection.Scripts.Count, request.Filter,
                 validated.Selectors.Count > 0, inputName))
         {
@@ -303,11 +317,15 @@ internal static class ExportScriptsCommand
         }
 
         var isMemoryDump = loaded.FileType == AnalysisFileType.Minidump;
-        var game = loaded.Records.Game;
+        var game = isTes3 ? Tes3ScriptSource.Game : loaded.Records.Game;
         ScriptExportSource source;
         try
         {
             source = ScriptExportSource.Describe(inputPath, loaded.RawResult, game, isMemoryDump, request.BuildLabel);
+            if (isTes3)
+            {
+                source = Tes3ScriptSource.DescribePlugin(source);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
