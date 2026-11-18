@@ -338,9 +338,10 @@ name stays a number. A drawn link shows the target's name, with the stored text 
 panel cannot follow keeps the stored text, and one that finds no record opens the InfoBar
 "Record {0} is not available in Records." A list shows one count, at the right of its heading ("Used by" with 2 where it
 read "Used By (2)"). Values are in Body, Consolas only in Advanced and code; links take the theme's hyperlink color. The
-kind line's game comes from RecordNamesGame (Core/Ui): a real Morrowind plugin loads with its game Unknown and its TES3
-framing set (EsmFileAnalyzer reads the game from a TES4 header only), and RecordNamesGame answers Morrowind for a TES3
-load, so ALCH and MGEF read "Potion" and "Magic Effect". No CLI or report output changes: `show`, `list`, `esm reports`
+kind line's game comes from RecordNamesGame (Core/Ui): a real Morrowind plugin loaded with its game Unknown and its TES3
+framing set until `1bf0d2526` (EsmFileAnalyzer read the game from a TES4 header only; it now loads as Morrowind), and
+RecordNamesGame answers Morrowind for a TES3 load, so ALCH and MGEF read "Potion" and "Magic Effect". No CLI or report
+output changes: `show`, `list`, `esm reports`
 and `dmp compare` print Label and Value as before. Tests: PanelRowRulesTests, CodedValueMarkTests, RecordNamesGameTests,
 PropertySectionLayoutTests and Tes3RecordLabelsTests (default suite) and Tes3RecordsRetailTests (opt-in). Seen in the
 app window on the committed build's program by our scripted UI Automation looks (12-record-panel-nv-v4,
@@ -377,7 +378,8 @@ it), joined by " · ". A row's accessible name is its name, detail and count in 
 ("Quests & Dialogue, 2,358 records"); the count column itself is Raw to UI Automation, so the count is said once. Under
 a speaker's kind row the Dialogue tree's topic rows no longer repeat the kind. Morrowind: Tes3RecordCategories (our
 grouping, through ClassicRecordCategories, chosen from the loaded collection since `7f30537b1`: a TES3 load takes it
-whatever its game says, and a real plugin loads with its game Unknown) gives a plugin's topics, responses, start scripts
+whatever its game says; a real plugin loaded with its game Unknown until `1bf0d2526`, Morrowind since) gives a plugin's
+topics, responses, start scripts
 and path grids type rows of their own (Quests & Dialogue > Topics, Responses, Start Scripts; World Objects > Path Grids)
 and a response row's detail its topic's name. `b2ae0291c` chose the table by game, so on the real Morrowind.esm, opened
 with build 28's program on November 17, it did not take effect ("Quests & Dialogue, 1,206 records" held Books 574 and
@@ -474,9 +476,12 @@ from topics of the same kind in the masters); which kinds the player picks is me
 reply links, not read from a program; Fallout 4, Fallout 76 and Starfield keep the line (kind not read). A step whose
 topic no longer resolves says "This step is no longer in the loaded file." and never draws the old topic. A record link
 into the tab pushes one history entry (the link's origin). Selecting a response keeps the step's line. On a real
-Morrowind plugin the step's Morrowind arm (a greeting has no player's line) is not reached yet: a TES3 load carries no
-game (DialogueGame is the records' Game, Unknown), so a Morrowind greeting still shows its topic's name as the player's
-line ("Player: Greeting 5"); the MW-GAME-IDENTITY design corrects that at the loader (not committed).
+Morrowind plugin the step's Morrowind arm (a greeting has no player's line) is reached since `1bf0d2526`: the load
+carries Morrowind (before, DialogueGame, the records' Game, was Unknown, so a Morrowind greeting showed its topic's name
+as the player's line, "Player: Greeting 5"). On Morrowind.esm the opt-in Tes3GameIdentityRetailTests finds no player's
+line for "Greeting 5" (Greeting), "Hello" (Voice), "Intimidate Success" (Persuasion) and "A1_6_AddhiranirrInformant"
+(Journal), and keeps it for "latest rumors" and "little advice" (Regular Topic) and for every Choice step (passed in
+build 39); nobody has looked at it in the app window.
 
 **The conversation pane** (`ffd8b963b`): the Dialogue tab is picker | conversation | speech. The
 conversation draws a topic's responses as rows of a virtualized list with no cap (ResponseRowPlan, planned in the
@@ -868,6 +873,36 @@ with Weight 15.75. The Records panel was not looked at in the app window.
 Nobody has looked at the new rows in the app.
 
 ## Morrowind records and dialogue
+
+**Which game a load carries** (`1bf0d2526`). A plugin's game is decided once, by EsmFileAnalyzer, through
+GameDetector.DetectFromBytes: for a file with a TES4 (or big-endian 4SET) header, the header's framing and HEDR version
+refined by the master list and the file name (Oblivion, Fallout 3, New Vegas, Skyrim, Fallout 4, Fallout 76, Starfield);
+for a file the scan walked as TES3 framing (Morrowind.esm, Tribunal, Bloodmoon, both Xbox masters, a .ess save through
+the CLI), Morrowind; for anything else, Unknown (a "TES4" too short for a record header, a file of no format).
+Tes3RecordParser and the TES4 parser copy the scan's game into the collection; MergeWith keeps the first game that is
+not Unknown, so a merged Morrowind, Tribunal, Bloodmoon order is Morrowind. Memory dumps take MinidumpAnalyzer's game,
+classic installs ClassicGameAnalyzer's. Before `1bf0d2526` the analyzer asked the detector only for a TES4 header, so
+every TES3 load was Unknown and branches asking for Morrowind were passed over on real files. IsTes3 stays the record
+stream's framing marker: it picks the TES3 parser (SemanticFileLoader.ParseRecords), the TES3 namespacing and dialogue
+merge, the record tables (ClassicRecordCategories.RowsFor) and the record names (RecordNamesGame); on every loader route
+`IsTes3 == (Game == Morrowind)` holds, and a hand-built collection with the framing and no game still takes Morrowind's
+tables. The Actors tab waits for the semantic records for Skyrim, Morrowind and an unclassified plugin by name
+(Core/Ui/ActorsTabSourcePolicy). Tests: Tes3GameIdentityLoadTests, ActorsTabSourcePolicyTests, opt-in
+Tes3GameIdentityRetailTests (the Steam masters, both Xbox masters, the merged Data Files).
+Built and tested in the Bethesda session's commit build 39 (its clone at `392a94dad`, the Shared pin `decfa7f3`): 0
+errors and no locked-file warning (00:16:25); the default suite 45,675 tests, 35,394 passed, 0 failed, 10,281 skipped;
+the package's real-data groups (RUN_BUCKET_B): the game of the five Morrowind masters, alone and merged, 13 of 13; every
+real-data class of Morrowind's readers, 166 of 166; every real-data class of the dialogue view, 305 of 305, 0 failed
+(build-39.log, touched-39.txt, tests-39-summary.txt).
+Printed with this build's program (TestOutput/matrix-plan-20261116/MW-GAME-IDENTITY/measure/out-b39, beside out-b32 of
+build 32) on the installed Morrowind.esm: `esm packages` no longer prints
+"the game was not detected; condition functions are named from the FalloutNewVegas table (assumed)", and its JSON says
+game Morrowind, gameAssumed false (before: Unknown, and FalloutNewVegas assumed); `world preview` prints
+"game: Morrowind" (before: Unknown) and writes a PNG byte for byte the one build 32 wrote; `stats`, `list -t WRLD`,
+`show` of Caius Cosades, `esm actor-details` and `dialogue stats` print what build 32 printed. `dialogue tree` counts
+1,334 Choice steps for the file and 1,940 for the three masters merged: the counts build 36's program prints (build 32
+printed 1,335 and 1,672, before the commits of builds 35 and 36), so this package does not move them. Not looked at in
+the app window on this build: the Actors tab waiting for its records and then listing them is owed a look.
 
 Records view and `show`, a Morrowind (TES3) plugin (`2b9b1e0c6`): every record carries its own data,
 read at parse time from its stored subrecords by xEdit's TES3 layouts (`GenericEsmRecord.Tes3`, Tes3RecordData); its
