@@ -21,6 +21,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         86 points, 326 zone textures and 331,776 map cells.
 ///     </para>
 ///     <para>
+///         <b>Outside the four domains.</b> The string table adds one <c>STXT</c> per entry of
+///         <c>stringtable.eng</c> in <see cref="StringDomain" /> (<c>0x78</c>), the index the entry's 0-based id: 4,082
+///         on retail (measured 2026-11-17), 13,447 records in all (<see cref="ShadowkeyStringRecords" />).
+///         <see cref="FirstDomain" /> and <see cref="LastDomain" /> keep naming the zone and pack domains only.
+///     </para>
+///     <para>
 ///         <b>Domain budget — the deliberate choice.</b> Four domains are reserved and six families
 ///         want one. The zone-scoped families take <c>0x48–0x4A</c> and the two global packs share
 ///         <c>0x4B</c>:
@@ -93,6 +99,12 @@ internal static class ShadowkeyRecordSource
     /// <summary>Domain byte shared by <c>SMSH</c> and <c>SSPR</c>, the two global packs.</summary>
     public const byte PackDomain = 0x4B;
 
+    /// <summary>
+    ///     Domain byte for <c>STXT</c> (one entry of <c>stringtable.eng</c>); the index is the entry's 0-based id. It lies
+    ///     outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
+    /// </summary>
+    public const byte StringDomain = 0x78;
+
     /// <summary>One zone: its counts, palette facts and its lock/path tables inline.</summary>
     public const string ZoneRecordType = "SZON";
 
@@ -110,6 +122,9 @@ internal static class ShadowkeyRecordSource
 
     /// <summary>One non-empty <c>global.spr</c> slot.</summary>
     public const string SpriteRecordType = "SSPR";
+
+    /// <summary>One entry of <c>stringtable.eng</c>, with the other languages' texts of its id.</summary>
+    public const string StringRecordType = "STXT";
 
     /// <summary>Bits of the 24-bit index a zone-scoped record spends on its zone's stem hash.</summary>
     public const int StemHashBits = 12;
@@ -229,6 +244,11 @@ internal static class ShadowkeyRecordSource
         }
 
         PopulatePacks(install, root, tables, records, seen, cancellationToken);
+
+        foreach (var record in ShadowkeyStringRecords.Build(install, root, cancellationToken))
+        {
+            Add(records, seen, record);
+        }
     }
 
     /// <summary>

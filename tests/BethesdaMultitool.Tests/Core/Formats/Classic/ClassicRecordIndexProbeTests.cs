@@ -37,7 +37,9 @@ public sealed class ClassicRecordIndexProbeTests
     {
         var records = LoadShadowkey();
 
-        Assert.Equal(9365, records.GenericRecords.Count);
+        // 9,365 zone and pack records and 4,082 string records (TestOutput/mobile-20261111/SK-DIALOGUE/measure/
+        // strings-picked.txt line 1).
+        Assert.Equal(13447, records.GenericRecords.Count);
     }
 
     /// <summary>
