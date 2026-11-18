@@ -33,7 +33,7 @@ param(
   [switch]$StartFresh,
   [string]$SeedFrom = '',
   [int]$Port = 8765,
-  [string]$Python = 'C:/Python314/python.exe'
+  [string]$Python = 'C:/Python315/python.exe'
 )
 
 Set-StrictMode -Version Latest
