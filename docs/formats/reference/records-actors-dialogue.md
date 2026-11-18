@@ -47,6 +47,41 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 export scripts <esm|dmp> -o <dir>           # One file per SCPT: SCTX VERBATIM (Windows-1252 bytes, no BOM/header) as <EditorID>.gek (FNV/FO3; else .txt; --ext), SCDA reconstruction as <EditorID>.decompiled.gek only when no source (--decompiled missing|all|none), provenance+SHA-256 in scripts.manifest.json; --id 0xFormID|EditorID (repeatable), -f substring, --overwrite, --build-label; exit 1 on unmatched --id or existing target. ⚠ VS Code opens .gek as UTF-8: set files.encoding windows1252 for *.gek or saving corrupts 0x92 (retail 0x001746C1)
 ```
 
+Morrowind (`d42285042`): a TES3 plugin's SCPT records are generic records (the parser fills no script list), so the
+command takes them from Tes3ScriptSource, chosen by the load's TES3 framing (`RecordCollection.IsTes3`), never by its
+game label. Each SCPT is read again from the plugin at its record offset (the loaded fields hold the text as ASCII, '?'
+for 0x92) and checked: a SCPT must stand there whose SCHD name is the record's id, else the command exits 1 and writes
+nothing. One `<name>.txt` per SCPT with a non-empty SCTX, the file's bytes the stored SCTX (decoded and re-encoded as
+Windows-1252, an exact round trip for all 256 byte values; CR LF and 0x92, 0x93, 0x94 kept). The name is SCHD bytes 0 to
+31 up to the first zero byte; the command's adjustments apply (sanitized, reserved-device-name, truncated, collision). A
+SCPT without SCTX is skipped (`bytecode-not-decompiled` when it stores SCDT); nothing decompiles SCDT. The summary's
+Source line reads "plugin, Morrowind, little-endian container"; the manifest gives HEDR's version and the MAST list,
+each script's synthetic FormID (its position in the file, the TES3 header being 1), `variableCount` (SCHD shorts + longs
++ floats), `compiledSize`, and the SCDT as `bytecode`: its `endianness` "little" is the CONTAINER's byte order and its
+`byteOrderEvidence` is "not-walked" (ScriptBytecodeByteOrderEvidence .NotWalked: SCDT's layout was not read, so no walk
+decided its order). Null or empty for Morrowind, and why: `scriptType` is null (SCHD stores no type; the "Object" other
+games fall back to would be a claim), `variables` is empty beside a non-zero `variableCount` (the SCVR names are not
+listed), `referencedObjects` and `externalVariables` are empty. A SCPT that also stores a NAME (the loader then takes
+NAME as its id) keeps that id and is not refused. A FormID `--id` is the record's position in the file: stable for one
+file, not across an edited plugin. A Morrowind save (.ess) starts with "TES3" and takes this route, labeled "plugin,
+Morrowind"; what its SCPT records give was not measured. The GUI's Extract path (EsmRecordExporter) still writes no
+Morrowind script. The export re-reads the stored bytes, so it does not depend on Tes3Cursor's ASCII decode, which shows
+'?' for bytes above 0x7F elsewhere in Morrowind text. A Data Files FOLDER is still refused ("is a directory"): run the
+command once per master.
+Written by `export scripts` on the masters in a recorded run: Morrowind.esm 632 files, Tribunal.esm 263, Bloodmoon.esm
+336, the 2002-5-18 Xbox master 631 and the GOTY Xbox master 1,207 (the opt-in Tes3ScriptExportRetailTests compares every
+file with the stored bytes).
+Tests: ExportScriptsMorrowindTests (default suite).
+Built and tested in the Bethesda session's commit build 39 (its clone at `392a94dad`, the Shared pin `decfa7f3`): 0
+errors and no locked-file warning (00:16:25); the default suite 45,675 tests, 35,394 passed, 0 failed, 10,281 skipped;
+the package's real-data groups (RUN_BUCKET_B): every script of the five Morrowind masters against its stored bytes, 5 of
+5, 0 failed (build-39.log, touched-39.txt, tests-39-summary.txt).
+Run with this build's program (TestOutput/evidence-20261116/27-mw-scripts-export-cli/out-b39): `export scripts` wrote
+632 script files for the installed Morrowind.esm, 263 for Tribunal.esm, 336 for Bloodmoon.esm, 631 for the Xbox master
+and 1,207 for the Game of the Year Xbox master, each run with its manifest, 0 skipped and exit 0 (the same command wrote
+0 scripts for Morrowind.esm on build 32's program). The first file, AbebaalAttack.txt, begins "Begin AbebaalAttack" with
+the script's own comments. The command has no window; nothing of it was looked at in the app.
+
 ## Notes that followed `dialogue views` in the command list
 
 ```text
@@ -991,20 +1026,34 @@ list), and `show` prints it as "Not listed: N more; open the topic in the Dialog
 is, since `8894fb7f9`, the link "Open all N in the Dialogue tab" under one heading that counts all N
 responses (200 listed); `show` prints the line as before.
 
-Script ids (`6ce4d90c2`): a TES3 SCPT has no NAME; its id is the first 32 bytes of its SCHD, read as NAME
-is read (ASCII to the first zero, the end trimmed; a SCHD shorter than 32 bytes gives no id). Measured by the package's
-helper on the installed masters: Morrowind.esm 632 SCPT, none with a NAME, all 632 starting with a 52-byte SCHD, 632
-distinct ids, SpyMasterScript among them; Tribunal 263 and Bloodmoon 336, the same shape. Before
-`6ce4d90c2` every Morrowind script reference read "(not found)". Scripts now carry that id, so a script
-reference links to its SCPT, the record tree names a script by its id and `list -t SCPT` fills the EditorID column. A
-script id never enters the maps keyed by id alone that resolve a placed reference's base, type and model, so cell
-references resolve as before. Ten ids are shared by a script and another record (the same helper): `rollie` and
-`sleepers` DIAL and `sound_boat_creak` SOUN in Morrowind.esm; `matchmakefons`, `matchmakegoval` and `matchmakesunel`
-GLOB and `marktrstartscript`, `tribfabattackcheck` and `tribunalmain` SSCR in Tribunal; `bmstartupscript` SSCR in
-Bloodmoon. `show <plugin> <id>` prints the record it printed before and names the script on a line
-`Also SCPT 0x<FormID> <id>: show it by its FormID.`; the script of a shared id is shown by its FormID (`show` has no
-type option). `export scripts` writes nothing for Morrowind, as before. Tests: Tes3ScriptIdTests and Tes3ScriptShowTests
-(default suite).
+Script ids (`6ce4d90c2`): a TES3 SCPT has no NAME; its id is the first 32 bytes of its SCHD, read as NAME is read (ASCII
+to the first zero, the end trimmed; a SCHD shorter than 32 bytes gives no id). Measured by the package's helper on the
+installed masters: Morrowind.esm 632 SCPT, none with a NAME, all 632 starting with a 52-byte SCHD, 632 distinct ids,
+SpyMasterScript among them; Tribunal 263 and Bloodmoon 336, the same shape. Before `6ce4d90c2` every Morrowind script
+reference read "(not found)". Scripts now carry that id, so a script reference links to its SCPT, the record tree names
+a script by its id and `list -t SCPT` fills the EditorID column. A script id never enters the maps keyed by id alone
+that resolve a placed reference's base, type and model, so cell references resolve as before. Ten ids are shared by a
+script and another record (the same helper): `rollie` and `sleepers` DIAL and `sound_boat_creak` SOUN in Morrowind.esm;
+`matchmakefons`, `matchmakegoval` and `matchmakesunel` GLOB and `marktrstartscript`, `tribfabattackcheck` and
+`tribunalmain` SSCR in Tribunal; `bmstartupscript` SSCR in Bloodmoon. `show <plugin> <id>` prints the record it printed
+before and names the script on a line `Also SCPT 0x<FormID> <id>: show it by its FormID.`; the script of a shared id is
+shown by its FormID (`show` has no type option). `export scripts` writes nothing for Morrowind before `d42285042`; since
+then it writes each script's stored source (see the notes that followed `export scripts` in the command list). Tests:
+Tes3ScriptIdTests and Tes3ScriptShowTests (default suite).
+
+Where a Morrowind script lives (measured 2026-11-17 on the Steam masters, the 2002-5-18 Xbox master and the GOTY Xbox
+master by MW-SCRIPTS-EXPORT's census): a SCPT holds SCHD (52 bytes in all of them: the name in 32 bytes, zero-padded,
+then five u32: shorts, longs, floats, compiled size, local variable size), SCVR (the variable names, zero-separated;
+present in 433 of Morrowind.esm's 632 scripts, the others declare none), SCDT (the compiled data, all 632) and SCTX (the
+source text, all 632), in that order; none is deleted. Counts: Morrowind.esm 632 SCPT, Tribunal.esm 263, Bloodmoon.esm
+336, Xbox 2002-5-18 631, Xbox GOTY 1,207. Every SCTX is CR LF, none is empty or holds a zero byte. Bytes above 0x7F, all
+Windows-1252 punctuation: vampdreamScript (four 0x92, Morrowind.esm and both Xbox masters), playScript (four 0x93 and
+four 0x94, Tribunal.esm and GOTY), WolfDoorScript (one 0x92, Bloodmoon.esm and GOTY). One name field holds bytes after
+its zero: Bloodmoon.esm record 260 stores "begin", a zero byte, "venRock" (its source opens "Begin Pub_RavenRock", then
+a line "begin "), so its id is "begin"; the GOTY Xbox master holds the same script (record 2625, the same 2,017 SCTX
+bytes by SHA-256). The GOTY playScript is another text than Steam Tribunal's: 12,805 bytes (SHA-256 87387451...e9a2)
+against 12,991. No name holds a character a file name cannot, and none occurs twice in one master ignoring case; 17
+names occur in more than one of the three Steam masters (`endgame`, `float`, `signrotate` among them).
 
 Dialogue (the Dialogue tab; `dialogue topic`, `tree` and `npc`): for Morrowind the Dialogue tab reads the whole load
 order (before `2b9b1e0c6`, the primary plugin only, so Tribunal's and Bloodmoon's lines were reachable only with an
