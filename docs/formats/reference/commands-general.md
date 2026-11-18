@@ -20,6 +20,15 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
                                        #   new .png only, never overwritten. Exit 0, 1, 130 canceled.
 ```
 
+Since `1bf0d2526` a TES3 plugin loads as Morrowind (records-actors-dialogue.md, "Which game a load carries"):
+`esm packages` on Morrowind.esm (0 packages: Morrowind keeps its AI packages in NPC_ and CREA) no longer prints "the
+game was not detected; condition functions are named from the FalloutNewVegas table (assumed)", and its JSON says
+`"game": "Morrowind"`, `conditionContext.game "Morrowind"`, `gameAssumed false` (before: Unknown, FalloutNewVegas,
+true); `world preview` prints "game: Morrowind" (before: Unknown) and writes the same PNG byte for byte (the same
+palette either way); `export scripts` names Morrowind by its own TES3 route since `d42285042`, whatever the load's
+label. Printed with build 39's program on the installed Morrowind.esm
+(TestOutput/matrix-plan-20261116/MW-GAME-IDENTITY/measure/out-b39, beside out-b32 of build 32).
+
 ## Notes that followed `world lod` in the command list
 
 ```text
@@ -232,8 +241,9 @@ grouping; Morrowind.exe has no record categories) places the generic SSCR record
 under "World", each right after the last line of its heading, and skips a table type that a typed line already printed
 (DIAL, INFO); CELL and LAND never reach the generic records of a TES3 load. The table is chosen from the loaded
 collection (ClassicRecordCategories.RowsFor(RecordCollection), the one place the record tree reads too): a TES3-framed
-load (IsTes3) takes it whatever its game says. `b2ae0291c` chose it by game, and a real Morrowind plugin loads with an
-Unknown game (the file analyzer sets the game from a TES4 header only), so on Morrowind.esm build 28's program printed
+load (IsTes3) takes it whatever its game says. `b2ae0291c` chose it by game, and a real Morrowind plugin then loaded
+with an Unknown game (the file analyzer set the game from a TES4 header only; since `1bf0d2526` it loads as Morrowind),
+so on Morrowind.esm build 28's program printed
 DIAL 2,358 and INFO 23,693 under "Quests & Dialogue" and again under "Other", PGRD 1,194 under "Other" and no SSCR line
 (TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b28.txt). Since `7f30537b1`,
 measured on the committed build:
