@@ -196,9 +196,14 @@ public static class EsmFileAnalyzer
                             "to parent cell (structural)");
             }
 
+            // The detector names the game of a file with a TES4 header, or of one the scan walked as TES3 framing
+            // (ScanTes3, the "TES3" magic GameDetector answers Morrowind for): a TES3 load is Morrowind from here
+            // on, its scan and its parsed collection alike. Anything else (a "TES4" too short for a record header, a
+            // file that is no plugin) stays Unknown: ungated, the detector would name it New Vegas
+            // (PluginFormat.Detect's fallback).
             result.EsmRecords = descriptorScan.ScanResult with
             {
-                Game = header != null
+                Game = header != null || descriptorScan.ScanResult.IsTes3
                     ? GameDetector.DetectFromBytes(fileData, fileInfo.Name).Game
                     : BethesdaGame.Unknown,
                 PluginMasterCount = header?.Masters.Count,

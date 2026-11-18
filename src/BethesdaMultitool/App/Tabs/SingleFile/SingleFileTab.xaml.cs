@@ -1002,13 +1002,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             }
 
             // Known non-Skyrim Actors browsers need only immutable structural MainRecords descriptors
-            // and the session mapping. Original Skyrim also needs selected GMST evidence, so it and
-            // unclassified plugins wait for semantic publication below. Awaiting this single-flight is
+            // and the session mapping. Original Skyrim also needs selected GMST evidence, Morrowind's
+            // actors come from its parsed TES3 records, so they and unclassified plugins wait for
+            // semantic publication below (ActorsTabSourcePolicy). Awaiting this single-flight is
             // also the lifetime guard: AdoptSemanticSession replaces the session accessor, so the
             // structural reader must have finished with that accessor before semantic adoption.
             if (fileType == AnalysisFileType.EsmFile &&
-                _session.AnalysisResult?.EsmRecords is
-                    { Game: not (Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown) } &&
+                _session.AnalysisResult?.EsmRecords is { } structuralScan &&
+                !ActorsTabSourcePolicy.WaitsForSemanticRecords(structuralScan.Game) &&
                 ReferenceEquals(selectedTabForAutoPopulate, NpcBrowserTab))
             {
                 // Structural analysis is complete and this population belongs to the parse stage.

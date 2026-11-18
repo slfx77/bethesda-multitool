@@ -11,7 +11,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Records;
 /// </summary>
 public record EsmRecordScanResult
 {
-    /// <summary>Detected game/engine, resolved from the plugin header (and master list) when available.</summary>
+    /// <summary>
+    ///     Detected game/engine, resolved from the plugin header (and master list) when available; Morrowind for a
+    ///     TES3-framed file (see <see cref="IsTes3" />).
+    /// </summary>
     public BethesdaGame Game { get; set; } = BethesdaGame.Unknown;
 
     /// <summary>
@@ -38,8 +41,9 @@ public record EsmRecordScanResult
     ///     True when the source is a Morrowind (TES3) plugin. TES3 uses a flat record stream with
     ///     4-byte subrecord sizes and wholly different record/subrecord layouts, so the TES4 typed
     ///     parsers do not apply. This framing marker, not <see cref="Game" />, selects the TES3 parser in
-    ///     the semantic dispatch tier: the file analyzer resolves <see cref="Game" /> from a TES4 header
-    ///     only, so a TES3 file it scans reports <see cref="BethesdaGame.Unknown" />.
+    ///     the semantic dispatch tier. The file analyzer sets <see cref="Game" /> to
+    ///     <see cref="BethesdaGame.Morrowind" /> for a TES3 file it scans (MW-GAME-IDENTITY; before, it read the game
+    ///     from a TES4 header only and a TES3 file reported <see cref="BethesdaGame.Unknown" />).
     /// </summary>
     public bool IsTes3 { get; set; }
 

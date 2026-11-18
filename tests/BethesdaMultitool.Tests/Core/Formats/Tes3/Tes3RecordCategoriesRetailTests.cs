@@ -10,10 +10,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Tes3;
 /// <summary>
 ///     Morrowind's categories on the installed Morrowind.esm, loaded through the real loader (RealAssetEsmCache, the
 ///     SemanticFileLoader.LoadAsync route of <c>stats</c>; the Records tab's route builds the same collection, IsTes3
-///     set and the game Unknown). The counts are those <c>stats</c> printed on build 28
-///     (TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b28.txt): DIAL 2,358, INFO 23,693,
-///     PGRD 1,194, and no SSCR line under any heading although that output lists every generic type, so the file
-///     holds no start script. The tree's Other Records was 27,246 there: these three types and the TES3 header.
+///     set and the game Morrowind since MW-GAME-IDENTITY, Unknown before). The counts are those <c>stats</c> printed
+///     on build 28 (TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/stats-morrowind-b28.txt): DIAL 2,358,
+///     INFO 23,693, PGRD 1,194, and no SSCR line under any heading although that output lists every generic type, so
+///     the file holds no start script. The tree's Other Records was 27,246 there: these three types and the TES3
+///     header.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -119,8 +120,8 @@ public sealed class Tes3RecordCategoriesRetailTests
     ///     (TribunalMain, MarkTRStartScript, TribFabAttackCheck; measured by the main session with `list -t SSCR`,
     ///     TestOutput/matrix-plan-20261116/BROWSER-TREES-MW/measure/list-sscr-Tribunal.txt). <c>stats</c> lists SSCR
     ///     once, under Quests &amp; Dialogue, and the tree's Quests &amp; Dialogue groups hold ("Start Scripts", 3).
-    ///     Fails on b2ae0291c's code: Tribunal.esm loads with an Unknown game, so SSCR stayed under Other and the tree
-    ///     had no Start Scripts row. Loaded through RealAssetEsmCache, which takes any plugin path.
+    ///     Fails on b2ae0291c's code: Tribunal.esm then loaded with an Unknown game, so SSCR stayed under Other and the
+    ///     tree had no Start Scripts row. Loaded through RealAssetEsmCache, which takes any plugin path.
     /// </summary>
     [Fact]
     public async Task Tribunal_PlacesItsStartScriptsUnderQuestsAndDialogue()

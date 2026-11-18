@@ -15,10 +15,12 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Analysis;
 ///     generic SSCR records print under "Quests &amp; Dialogue" and PGRD under "World", each right after the last line
 ///     of its heading; DIAL and INFO, which the typed topics and responses already print, are not printed again; a type
 ///     no table names stays under "Other". The tests of the first staging handed BuildCategories a collection whose
-///     game was Morrowind; a real Morrowind plugin loads with an Unknown game (the file analyzer reads a TES4 header
-///     only) and IsTes3 set, so the table never applied to a real file (stats on Morrowind.esm, build 28: DIAL and INFO
-///     twice, PGRD under Other). Daggerfall's output is pinned unchanged by StatsCommandClassicCategoryTests, Oblivion
-///     PSP's by OblivionPspStringRecordsTests.
+///     game was Morrowind; a real Morrowind plugin then loaded with an Unknown game (the file analyzer read a TES4
+///     header only) and IsTes3 set, so the table never applied to a real file (stats on Morrowind.esm, build 28: DIAL
+///     and INFO twice, PGRD under Other). Since MW-GAME-IDENTITY the loader sets the game Morrowind too, so this file
+///     route no longer tells "the table chosen by records.Game" from "chosen by the TES3 framing": that near miss is
+///     caught by the hand-built IsTes3 collections of ClassicRecordCategoriesTests. Daggerfall's output is pinned
+///     unchanged by StatsCommandClassicCategoryTests, Oblivion PSP's by OblivionPspStringRecordsTests.
 /// </summary>
 public sealed class StatsCommandMorrowindTests
 {
@@ -59,11 +61,12 @@ public sealed class StatsCommandMorrowindTests
     ];
 
     /// <summary>
-    ///     The plugin written to a file and loaded as <c>stats</c> loads it: each type once, SSCR in the one
-    ///     Quests &amp; Dialogue block, PGRD in the one World block, no heading printed twice. Fails on the code of
-    ///     b2ae0291c: the table was chosen by records.Game, Unknown for the file, so DIAL and INFO printed a second
-    ///     time and SSCR and PGRD printed under Other. Near misses: a table row appended after the last line (its
-    ///     heading opened a second time), DIAL and INFO listed twice, a table chosen by the game label.
+    ///     The plugin written to a file and loaded as <c>stats</c> loads it: each type once, SSCR in the one Quests
+    ///     &amp; Dialogue block, PGRD in the one World block, no heading printed twice. Fails on the code of b2ae0291c:
+    ///     the table was chosen by records.Game, then Unknown for the file, so DIAL and INFO printed a second time and
+    ///     SSCR and PGRD printed under Other. Near misses: a table row appended after the last line (its heading opened
+    ///     a second time), DIAL and INFO listed twice. A table chosen by the game label is no longer a near miss here:
+    ///     since MW-GAME-IDENTITY the file loads as Morrowind, so that label gives the same table.
     /// </summary>
     [Fact]
     public async Task AMorrowindPluginFile_ListsEachTypeOnceUnderOneHeading()

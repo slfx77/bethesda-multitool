@@ -178,9 +178,10 @@ public sealed partial class SingleFileTab
 
         var isDmp = _session.FileType == AnalysisFileType.Minidump;
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView = null;
+        // Skyrim, Morrowind and an unclassified plugin build from the semantic records (ActorsTabSourcePolicy).
         if (!isDmp && (_session.LoadOrder.Entries.Count > 0 ||
-            _session.AnalysisResult?.EsmRecords?.Game is
-                Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown))
+            (_session.AnalysisResult?.EsmRecords is { } actorScan &&
+             ActorsTabSourcePolicy.WaitsForSemanticRecords(actorScan.Game))))
         {
             await EnsureSemanticParseAsync();
             cancellationToken.ThrowIfCancellationRequested();
@@ -273,7 +274,8 @@ public sealed partial class SingleFileTab
             NpcBrowserService? service;
 
             // MW-ACTORS-VIEW: a Morrowind plugin's actors come from its parsed TES3 records (the semantic parse above
-            // runs for it: its scan game is Unknown), never through the TES4-family appearance scan.
+            // runs for it: ActorsTabSourcePolicy names Morrowind; before MW-GAME-IDENTITY it ran because the scan game
+            // was Unknown), never through the TES4-family appearance scan.
             var tes3Records = isDmp ? null : _session.EffectiveRecords;
             if (tes3Records is { IsTes3: true })
             {

@@ -138,7 +138,8 @@ public sealed class PropertyPanelExpanderSourceContractTests
         var display = SourceContract.ReadAppSource("SingleFileTab.Display.cs");
         SourceContract.AssertContainsIgnoringWhitespace("OpenInDialogue = NavigateToFormId,", display);
         SourceContract.AssertContainsIgnoringWhitespace("GoToRecordOffset = GoToSelectedRecordOffset", display);
-        // The kind line takes a TES3 load's names (IsTes3; its Game is Unknown), never the collection's Game alone.
+        // The kind line takes a TES3 load's names (IsTes3; its Game is Morrowind since MW-GAME-IDENTITY, Unknown
+        // before), never the collection's Game alone.
         SourceContract.AssertContainsIgnoringWhitespace(
             "var kind = RecordNamesGame.KindOf(signature, _session.EffectiveRecords);", display);
         Assert.DoesNotContain("RecordKindNames.For(", display, StringComparison.Ordinal);

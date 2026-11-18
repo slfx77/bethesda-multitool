@@ -237,8 +237,9 @@ internal static class SemanticFileLoader
     /// <summary>
     ///     Dispatches an existing scan to its semantic parser by its framing marker,
     ///     <see cref="EsmRecordScanResult.IsTes3" />, without taking ownership of its source. The marker, not the game
-    ///     label, decides: the file analyzer resolves the game from a TES4 header only, so a TES3 file it scans
-    ///     arrives with an Unknown game.
+    ///     label, decides: the file analyzer labels a TES3 file it scans Morrowind (MW-GAME-IDENTITY; before, it read
+    ///     the game from a TES4 header only and a TES3 file arrived Unknown), but a hand-built scan may carry any
+    ///     label, and the parser copies the scan's game as it is.
     /// </summary>
     /// <param name="context">The caller's exact scan, game resolution, correlations and borrowed accessor.</param>
     /// <param name="progress">The existing semantic progress sink.</param>

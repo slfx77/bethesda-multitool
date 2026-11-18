@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Tes3;
 ///     after it, three start scripts (SSCR), four path grids (PGRD), five books (BOOK), six scripts (SCPT) and one
 ///     interior cell (CELL) placing the first book. Every generic type has a different count, so a row that names the
 ///     wrong type shows as a wrong count. Each test writes it to a file and loads it through the route a real plugin
-///     takes, where the file analyzer leaves the game Unknown (it reads a TES4 header only) and sets IsTes3.
+///     takes, where the file analyzer sets IsTes3 and, since MW-GAME-IDENTITY, the game Morrowind (before, it read
+///     the game from a TES4 header only and left it Unknown).
 /// </summary>
 internal static class Tes3CategoryPlugin
 {
