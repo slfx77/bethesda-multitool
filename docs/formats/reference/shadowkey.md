@@ -239,3 +239,38 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   capture of the columns; the entity array's order. Bucket B: ShadowkeyBillboardRetailTests,
   ShadowkeyBillboardSceneRetailTests, ShadowkeyScriptStateRetailTests (its crypt1 and twilite instance and key counts
   include the effects). Not yet checked in the GUI.
+
+## Strings as records (since `5b06bd9f3`)
+
+- **Records.** One `STXT` per entry of `stringtable.eng` (ShadowkeyStringRecords, through
+  ShadowkeyRecordSource.Populate; in the record order they follow the zone and pack records): FormID domain 0x78,
+  outside the zone and pack domains 0x48 to 0x4B, index the
+  entry's 0-based id (`0x780000B3` is string 179); EditorID `String` and the id in at least four digits (`String0179`).
+  Fields in this order: Id; Text, the English exactly as stored (an empty entry is empty, trailing spaces stay);
+  TextFre, TextGer, TextIta, TextSpa, that language's text of the same id, when its file exists; TextEuk, only where
+  the `.euk` text differs from the English or a sentence applies; Length, the English text's UTF-16 code units;
+  SameAsEnglish, the languages among fre, ger, ita and spa (in that order) whose text of the id equals the English,
+  compared ordinally, when there is one. FULL name: the English on one line, cut at 60 characters; none when that is
+  empty, so an empty or blank entry has no FULL name. Nothing is repaired. The tables' bytes are read only by
+  ShadowkeyStringTable.Parse (little-endian UTF-16: a u32 count, then per entry a u32 count of code units with the
+  terminator and the units).
+- **The English table decides** (the owner's call O6, English). An install without `stringtable.eng` gets no string
+  record, whatever other tables it holds. A present English table that does not read, is larger than 16 MiB or holds
+  more than 2^20 entries stops the load, refused rather than cut, as every present, malformed file of the source does.
+  Another table never stops the records: one that does not read puts `(not read: <reason>)` in its field of every
+  record (the reason is the parser's message, or that the file passes 16 MiB, or that it did not read); one with fewer
+  entries than the English shows `(stringtable.fre holds N entries; none has this id)` on the ids it lacks, and entries
+  past the English count are not shown.
+- **Retail** (Measured 2026-11-17 by a census script that shares no code with the reader; pinned by
+  ShadowkeyStringRecordsRetailTests): all six tables declare 4,082 entries and are consumed exactly, so 4,082 `STXT`
+  and 13,447 Shadowkey records in all. Texts: 0 "YOU ARE DEAD.", 14 "Unnamed", 32 "Assassin", 179 "-----", 182
+  "More", 4077 "Accept", 4078 "Back", 4081 "Game terminated by the host " (with its trailing space). The `.euk` table
+  equals the English entry for entry, so no record carries TextEuk. Empty English entries: 1964, 2262, 2263 and 3297;
+  714 is one space; French is also empty at 714, Italian at 714, 2335 and 2560. Entries equal to the English: French
+  234, German 168, Italian 228, Spanish 196. The longest English text is 241 code units. Inferred from the sizes: the
+  texts of the five distinct tables come to about 1.7 MiB of UTF-16 held while an install is loaded; the load's wall
+  time and memory were not measured here.
+- `list <application folder> -t STXT` lists the strings; `show <application folder> String0179` prints one (Id, Text
+  "-----" and the four other languages); `diff` between two installs pairs them by id. The Records tab lists them under
+  its generic group with the four letters as their kind (Inferred, not looked at). Whether an `STXT` EditorID can equal
+  another record's EditorID, ignoring case, was not measured; the retail test checks it. Not yet looked at in the app.
