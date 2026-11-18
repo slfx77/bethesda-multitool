@@ -274,3 +274,49 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   "-----" and the four other languages); `diff` between two installs pairs them by id. The Records tab lists them under
   its generic group with the four letters as their kind (Inferred, not looked at). Whether an `STXT` EditorID can equal
   another record's EditorID, ignoring case, was not measured; the retail test checks it. Not yet looked at in the app.
+
+## Scripts as records (since `f11958839`)
+
+- **Records.** One `SSIM` per file of the script index (ShadowkeyScriptInventory: every path below the application
+  directory whose character two before the end is '.', the one rule of ShadowkeyScriptFiles; two spellings of one key
+  keep the ordinal-first), through ShadowkeyScriptRecords and ShadowkeyRecordSource.Populate, after the string records:
+  FormID domain 0x76, outside the zone and pack domains 0x48 to 0x4B, index the 24-bit name hash (ClassicNameHash, case
+  ignored) of the key, the relative path with `/` as `\` and ASCII letters folded to lower case. A collision of two keys
+  stops the load ("widened rather than renumbered"); nothing renumbers. EditorID: the key WITH its extension, every
+  character that is not a letter or a digit as `_` (`azra_s`, `monsters_priestess_almathea_s`); without the extension
+  it would equal 26 zone and mesh EditorIDs (the 21 zones and the meshes azra, dagger, door, door02, shadowkey, spider).
+- **Fields,** in this order: File, the relative path as the install spells it (also the FULL name); Folder, the part
+  before its last backslash, or `(root)`; Bytes, the bytes read, else the listed size; LineEndings, when the bytes were
+  read; PlacementsLoading, the created `.ent` rows of all zones that load the file (a row whose entity id read signed is
+  above 1 and whose script field passes the load rule, keyed the same way; `entities.txt` names are never used);
+  ZonesLoading, `<stem> <rows>` per zone with such rows, joined by ", ", in the order the zones are visited, when there
+  is one; OtherSpellings, the later spellings of the key (they get no record), when there is one; then Source, the
+  bytes as Latin-1, every byte one character (U+0000 to U+00FF), no line end converted, nothing trimmed or replaced, or
+  SourceOmitted, why there is none. Nothing comes from the Simkin reader yet: a script record holds no member, call or
+  parse state, so it can say nothing about what the reader keeps or skips.
+- **Line endings** are counted on the bytes in one pass: a CR followed by an LF is one CR LF (both bytes taken), any
+  other CR a lone CR, any other LF a lone LF. The kinds present, in the order CR LF, CR, LF, give `none`, `CR LF only`,
+  `CR only`, `LF only`, or `mixed: ` with each kind and its count (`mixed: CR LF 120, CR 3`).
+- **Bounds.** At most 65,536 script files below the directory (more is refused rather than cut); a file listed above
+  1 MiB keeps its record with its listed size and SourceOmitted "the install lists the file at N bytes, more than the
+  1048576 bytes a script record keeps"; a file that does not read, "the file did not read"; the sources are kept in key
+  order while their total stays within 16 MiB, and from the first file that would pass it every later record whose file
+  was read reads "the install's script sources pass the 16777216 bytes the records keep together". A listed file within
+  1 MiB is read whole once, past the total too, for its Bytes and LineEndings.
+- **Retail** (Measured 2026-11-17 by a census script that shares no code with the source; pinned by
+  ShadowkeyScriptRecordsRetailTests): 1,535 `SSIM`, 14,982 Shadowkey records in all; 1,535 distinct hashes and
+  EditorIDs, no path with a non-ASCII character, no key with a second spelling; 1,057,138 bytes in all, the largest
+  crypt1\shadowkeygate.s (21,784), the smallest delfhide\chest_verminbomb.s (0 bytes: an empty Source); line endings
+  CR LF only 1,367, CR only 6, mixed CR LF and lone CR 157, none 5, LF only 0; one file, options.s, holds a byte of 0x80
+  or more; the SHA-256 of six files and of all 1,535 sources in key order equal the files' own. 508 records have
+  PlacementsLoading above 0, 2,443 rows in all; the 5 rows naming the absent teleporter.s count nowhere. The five files
+  with no outer brace (delfhide\chest_verminbomb.s, chest_warpaint.s, lockeddoor_10.s, lockeddoor_5.s,
+  erthcave\skyrim.s) are records like any other. No script EditorID equals a zone or pack record's EditorID, ignoring
+  case, and every script EditorID ends in `_s`, which no string EditorID does (`String` and digits). Inferred
+  from the sizes: the sources come to about 2.0 MiB of UTF-16 held while an install is loaded; the load's wall time and
+  memory were not measured here. The per-zone lists of ZonesLoading are checked only for their sums.
+- `list <application folder> -t SSIM` lists the scripts with their paths; `show <application folder>
+  monsters_priestess_almathea_s --full` prints one with its whole source (`show` cuts a value at 2,000 characters
+  without `--full`). A source that holds lone CRs overprints its lines in a terminal: the field is exact, the terminal
+  is not. `diff` between two installs pairs scripts by the hash of their path. The Records tab lists them under its
+  generic group with the four letters as their kind (Inferred, not looked at). Not yet looked at in the app.

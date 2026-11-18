@@ -60,8 +60,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   atlases, OMSC scripts, OMTX lang strings; 636 with the OMAC actor templates since `f6c85d836`; 1,186 with the
 #   definition block records since `893bb1412`; 1,261 with the OMCV conversation records since `041ab6557`),
 #   Shadowkey 9,365 (SZON zones, SENT placements, STRG
-#   triggers, SSUR surfaces, SMSH meshes, SSPR sprites; 13,447 with the STXT strings since `5b06bd9f3`)
-#   and Oblivion PSP 87 (OPAK pack entries,
+#   triggers, SSUR surfaces, SMSH meshes, SSPR sprites; 13,447 with the STXT strings since `5b06bd9f3`;
+#   14,982 with the SSIM scripts since `f11958839`) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
 ```
 
