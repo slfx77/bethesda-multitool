@@ -48,5 +48,11 @@ public enum ScriptBytecodeByteOrderEvidence
     ///     The bytecode was adopted from a runtime Script object, which the Xbox 360 engine has
     ///     already swapped to big-endian.
     /// </summary>
-    RuntimeScriptObject
+    RuntimeScriptObject,
+
+    /// <summary>
+    ///     Compiled data is present but its layout was not read, so no walk decided its byte order: the order
+    ///     recorded beside it is the container's (a Morrowind SCDT, MW-SCRIPTS-EXPORT).
+    /// </summary>
+    NotWalked
 }
