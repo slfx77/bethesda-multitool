@@ -419,4 +419,39 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   both, 2007-4-27). Which of +0xC0 and +0xC4 is the done and which the failed
   name is Inferred from the stored texts (`_Done`, `FAILED`). Stage, Stage list and Objective are the study's names;
   the data's own words are task and goal.
+- **Conversations** (`7e15806d0`, `OblivionPspConversationReader`; little-endian). Three layout families, told apart by
+  the target of the fixup pair at block offset 0, the type header's length, never by a date (Measured, the layout
+  study of 2026-11-17): H28 in 2006-11-21 (five pointers and five u32 counts; Conversation 44, State 20, Line 140,
+  Choice group 8, Choice 148 bytes; the action text inline at +0x48 and +0x68; no element numbers, no status bytes, no
+  Line target), H1C in 2007-1-11, 2007-1-31 and 2007-2-1 (five pointers and five count bytes; Conversation 52 with a
+  status pointer and an element count, State 20 in another field order, Line and Choice one 140-byte shape, the
+  target at +0x88), H24 in 2007-4-27 (seven pointers and six count bytes; Conversation 52, State 24, Block 8, Line 44,
+  Choice group 8, Choice 80 with an owner pointer and a 32-byte tag, Action 64; the Action array has no count, it is
+  the sum of the Lines' and Choices' counts). The record and field names (State, Block, Line, Choice group, Choice,
+  Action, target, next, tag) are the study's; conversation, choice, task and goal are the data's own words. The
+  reader refuses a type word other than 0x1100, an unknown header length, a null pointer with a count, a pointer that
+  names no record start of its array, a run past its array, a record named by two runs or by none, and any layout
+  whose records, status bytes and header do not tile the block exactly with exactly the fixup pairs' pointer fields.
+  It keeps every stored value (the 36-byte zero runs and the H28 words at +0x88 and +0x90 by place) and lists value
+  findings (a value outside its measured domain, read and shown, named by the study's check: C8, C9, C10, C11, C12,
+  C14, C15, C16) and content notes (C14: a State number stored more than once, a stored start of 255, a Choice target
+  of 255, an H28 Choice target whose State holds another number). Inferred (from the array sizes and the set bits;
+  held by the study's C11): status of element e: byte e / 4, bits 2 (e mod 4) and up. Measured: on the study's checks, 0
+  desynchronised and 0 silently mis-valued of 153 conversation resources,
+  and every scripted wrong layout refused; the reader's synthetic tests hold 20 wrong-size and cross-family controls
+  that must be refused and 14 neighboring-field controls that must be read as written. Read in the program reading
+  (`VERIFY.md` rules, both readers
+  unless said): the stored start is the current State, and a number names the FIRST State in stored order that holds
+  it, 255 or a missing number none (rule 2; 2006-11-21, 2007-1-31, 2007-4-27); a Line or Choice target moves the talk
+  at once (rule 3; 2007-1-31, 2007-4-27) and next applies when the talk ends, 255 included (rule 4; 2007-1-31,
+  2007-4-27; in 2006-11-21 a Choice of target 255 closes the talk without next); in 2006-11-21 a
+  Choice target is a State INDEX (rule 5), which the reader applies to the H28 family (Inferred: each build's program
+  reads its own family); an Action text splits at its
+  first space into a message name and its parameter (rule 10; 2007-1-31, 2007-4-27); a tag is filed under the text
+  after its first space and `CONV <tag> ON` offers the Choices filed under it, any other word withdraws them (rule 11;
+  2007-4-27). Nothing of 2007-1-11 or 2007-2-1 play is read. The study's totals (Measured; records over every place,
+  copies included), which the reader's retail test pins: conversations 100 / 95 / 95 / 95 / 91, States 212 / 236 / 236 /
+  236 / 275, Lines 381 / 400 / 400 /
+  400 / 448, Choices 170 / 177 / 177 / 177 / 215, Actions 12 / 37 / 37 / 37 inline and 79 records, for 2006-11-21 to
+  2007-4-27.
 - Nothing is visible in the app yet: the conversation and quest readers and their records build on this.
