@@ -159,23 +159,9 @@ internal sealed partial class WorldViewData
     /// <summary>Default water height for the first worldspace (WRLD DNAM fallback).</summary>
     public float? DefaultWaterHeight { get; init; }
 
-    /// <summary>Pre-computed grayscale heightmap (1 byte per pixel, normalized 0-255).</summary>
-    public byte[]? HeightmapGrayscale { get; init; }
-
-    /// <summary>Pre-computed water mask (0 = no water, 180 = underwater).</summary>
-    public byte[]? HeightmapWaterMask { get; init; }
-
-    /// <summary>Width of the pre-computed heightmap bitmap in pixels.</summary>
-    public int HeightmapPixelWidth { get; init; }
-
-    /// <summary>Height of the pre-computed heightmap bitmap in pixels.</summary>
-    public int HeightmapPixelHeight { get; init; }
-
-    /// <summary>Minimum cell grid X for positioning the heightmap.</summary>
-    public int HeightmapMinCellX { get; init; }
-
-    /// <summary>Maximum cell grid Y for positioning the heightmap.</summary>
-    public int HeightmapMaxCellY { get; init; }
+    /// <summary>Dry overview raster shared by the live map and export on first use.</summary>
+    internal Lazy<(byte[] Grayscale, byte[] WaterMask, int Width, int Height, int MinCellX, int MaxCellY)?>?
+        DefaultHeightmap { get; init; }
 
     /// <summary>Source file path, used for default color scheme selection.</summary>
     public string? SourceFilePath { get; init; }

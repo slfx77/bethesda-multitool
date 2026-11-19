@@ -16,8 +16,6 @@ internal static class WorldMapHeightmapBuilder
     internal static HeightmapInfo? Build(
         CanvasControl canvas,
         List<CellRecord> activeCells,
-        byte[]? cachedGrayscale, byte[]? cachedWaterMask,
-        int cachedHmWidth, int cachedHmHeight,
         WorldspaceRecord? selectedWorldspace,
         WorldViewData? data,
         float? currentDefaultWaterHeight,
@@ -30,8 +28,7 @@ internal static class WorldMapHeightmapBuilder
         return layer switch
         {
             WorldMapLayer.Heightmap => BuildHeightmap(
-                canvas, activeCells, cachedGrayscale, cachedWaterMask,
-                cachedHmWidth, cachedHmHeight, selectedWorldspace, data,
+                canvas, activeCells, selectedWorldspace, data,
                 currentDefaultWaterHeight, colorScheme, showWater, cache),
             WorldMapLayer.VertexColors => Wrap(canvas,
                 WorldMapLayerRenderer.RenderVertexColors(activeCells, currentDefaultWaterHeight, showWater, cache)),
@@ -60,40 +57,14 @@ internal static class WorldMapHeightmapBuilder
     private static HeightmapInfo? BuildHeightmap(
         CanvasControl canvas,
         List<CellRecord> activeCells,
-        byte[]? cachedGrayscale, byte[]? cachedWaterMask,
-        int cachedHmWidth, int cachedHmHeight,
         WorldspaceRecord? selectedWorldspace,
         WorldViewData? data,
         float? currentDefaultWaterHeight,
         HeightmapColorScheme colorScheme, bool showWater,
         WorldRenderCache? cache)
     {
-        // Use pre-computed grayscale/waterMask from background thread when available. The cache is the water-free
-        // extent (WorldMapOverlayBuilder), so a build that draws water computes afresh: its extent admits the cells the
-        // engine hides whole whose water it keeps.
-        if (cachedGrayscale != null && cachedHmWidth > 0 && !showWater &&
-            selectedWorldspace != null && data?.Worldspaces.Count > 0 &&
-            ReferenceEquals(selectedWorldspace, data.Worldspaces[0]))
-        {
-            var pixels = HeightmapRenderer.ApplyTintAndWater(
-                cachedGrayscale, cachedWaterMask!, cachedHmWidth, cachedHmHeight,
-                colorScheme, showWater);
-            var bitmap = CanvasBitmap.CreateFromBytes(
-                canvas, pixels, cachedHmWidth, cachedHmHeight,
-                Windows.Graphics.DirectX.DirectXPixelFormat.R8G8B8A8UIntNormalized);
-            return new HeightmapInfo(bitmap,
-                data.HeightmapMinCellX, data.HeightmapMaxCellY,
-                cachedHmWidth, cachedHmHeight);
-        }
-
-        // Fallback: compute on-the-fly for non-default worldspaces or unlinked cells
-        if (activeCells.Count == 0)
-        {
-            return null;
-        }
-
-        var result = HeightmapRenderer.ComputeHeightmapData(activeCells, currentDefaultWaterHeight, cache,
-            includeHiddenLandWater: showWater);
+        var result = HeightmapRenderer.GetLayerHeightmap(data, selectedWorldspace, activeCells,
+            currentDefaultWaterHeight, cache, showWater);
         if (result == null)
         {
             return null;

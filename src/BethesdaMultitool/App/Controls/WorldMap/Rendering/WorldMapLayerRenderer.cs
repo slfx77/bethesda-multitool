@@ -21,7 +21,7 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class WorldMapLayerRenderer
 {
-    private const int HmGridSize = 33;
+    private const int HmGridSize = HeightmapRenderer.HmGridSize;
     internal const int HeightmapPixelsPerCell = HmGridSize;
     private const int MaxLoggedTerrainAggregateCellFailures = 8;
 

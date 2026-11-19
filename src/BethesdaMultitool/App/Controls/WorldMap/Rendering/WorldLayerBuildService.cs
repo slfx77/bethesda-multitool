@@ -8,8 +8,6 @@ namespace BethesdaMultitool;
 /// <summary>Builds the 2D world map's per-layer bitmap (heightmap, vertex colors, terrain, slope) off the UI thread.</summary>
 internal static class WorldLayerBuildService
 {
-    private const int MaxSingleBitmapDimension = 8192;
-
     /// <summary>Renders the requested map layer to a bitmap (or coarse tile set) on a background thread.</summary>
     internal static Task<LayerBuildResult> BuildAsync(LayerBuildRequest request)
     {
@@ -116,69 +114,13 @@ internal static class WorldLayerBuildService
             return false;
         }
 
-        var hasGrid = false;
-        var minX = int.MaxValue;
-        var maxX = int.MinValue;
-        var minY = int.MaxValue;
-        var maxY = int.MinValue;
-        foreach (var cell in request.ActiveCells)
-        {
-            if (cell.GridX is not int gx || cell.GridY is not int gy)
-            {
-                continue;
-            }
-
-            hasGrid = true;
-            minX = Math.Min(minX, gx);
-            maxX = Math.Max(maxX, gx);
-            minY = Math.Min(minY, gy);
-            maxY = Math.Max(maxY, gy);
-        }
-
-        if (!hasGrid)
-        {
-            return false;
-        }
-
-        var pixelsPerCell = WorldMapLayerRenderer.HeightmapPixelsPerCell;
-        var width = (maxX - minX + 1) * pixelsPerCell;
-        var height = (maxY - minY + 1) * pixelsPerCell;
-        return width > MaxSingleBitmapDimension || height > MaxSingleBitmapDimension;
+        return HeightmapRenderer.RequiresTiledOverview(request.ActiveCells);
     }
 
     private static WorldMapLayerRenderer.LayerBitmap? BuildHeightmap(LayerBuildRequest request)
     {
-        // The cached heightmap is the water-free extent (WorldMapOverlayBuilder): a build that draws water computes
-        // afresh, so its extent admits the cells the engine hides whole whose water it keeps.
-        if (request.CachedGrayscale is not null &&
-            !request.ShowWater &&
-            request.CachedWidth > 0 &&
-            request.CachedHeight > 0 &&
-            request.SelectedWorldspace is not null &&
-            request.Data.Worldspaces.Count > 0 &&
-            ReferenceEquals(request.SelectedWorldspace, request.Data.Worldspaces[0]))
-        {
-            var waterMask = request.CachedWaterMask ?? new byte[request.CachedWidth * request.CachedHeight];
-            var pixels = HeightmapRenderer.ApplyTintAndWater(
-                request.CachedGrayscale,
-                waterMask,
-                request.CachedWidth,
-                request.CachedHeight,
-                request.ColorScheme,
-                request.ShowWater);
-            return new WorldMapLayerRenderer.LayerBitmap(
-                pixels,
-                request.CachedWidth,
-                request.CachedHeight,
-                request.Data.HeightmapMinCellX,
-                request.Data.HeightmapMaxCellY);
-        }
-
-        var computed = HeightmapRenderer.ComputeHeightmapData(
-            request.ActiveCells,
-            request.DefaultWaterHeight,
-            request.Cache,
-            includeHiddenLandWater: request.ShowWater);
+        var computed = HeightmapRenderer.GetLayerHeightmap(request.Data, request.SelectedWorldspace,
+            request.ActiveCells, request.DefaultWaterHeight, request.Cache, request.ShowWater);
         if (computed is null)
         {
             return null;
@@ -206,10 +148,6 @@ internal sealed record LayerBuildRequest(
     HeightmapColorScheme ColorScheme,
     bool ShowWater,
     WorldMapLayer Layer,
-    byte[]? CachedGrayscale,
-    byte[]? CachedWaterMask,
-    int CachedWidth,
-    int CachedHeight,
     WorldRenderCache Cache,
     LandscapeTexturePalette? Palette,
     int TexturePixelsPerCell = WorldMapLayerRenderer.TexturePixelsPerCell,

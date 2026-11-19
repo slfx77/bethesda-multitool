@@ -86,10 +86,6 @@ public sealed partial class WorldMapControl
             // WorldMapHeightmapBuilder (a separate path).
             false,
             _currentLayer,
-            _cachedGrayscale,
-            _cachedWaterMask,
-            _cachedHmWidth,
-            _cachedHmHeight,
             _data.RenderCache,
             null,
             WorldMapLayerRenderer.TexturePixelsPerCell,
@@ -781,10 +777,6 @@ public sealed partial class WorldMapControl
             // bitmap is drawn over it (scaled) as the toggle-able water pass.
             false,
             WorldMapLayer.TerrainTextures,
-            _cachedGrayscale,
-            _cachedWaterMask,
-            _cachedHmWidth,
-            _cachedHmHeight,
             _data.RenderCache,
             palette,
             WorldMapLayerRenderer.TexturePixelsPerCell,

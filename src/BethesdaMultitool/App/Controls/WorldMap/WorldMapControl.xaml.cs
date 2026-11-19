@@ -144,10 +144,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     // --- Cell browser ---
     // The browser list (items, search, filters, sort) lives inside the shared CellListControl (CellList).
-    private byte[]? _cachedGrayscale;
-    private int _cachedHmWidth, _cachedHmHeight;
-    private byte[]? _cachedWaterMask;
-
     // --- Cell grid lookup ---
     private Dictionary<(int x, int y), CellRecord>? _cellGridLookup;
     private CanvasBitmap? _cellHeightmapBitmap;
@@ -573,10 +569,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         _state.LoadData(data);
         _worldHeightmapDirty = true;
         _currentColorScheme = HeightmapColorScheme.DefaultForGame(data.Game, data.SourceFilePath);
-        _cachedGrayscale = data.HeightmapGrayscale;
-        _cachedWaterMask = data.HeightmapWaterMask;
-        _cachedHmWidth = data.HeightmapPixelWidth;
-        _cachedHmHeight = data.HeightmapPixelHeight;
 
         ColorSchemeComboBox.Items.Clear();
         foreach (var scheme in HeightmapColorScheme.Presets)
