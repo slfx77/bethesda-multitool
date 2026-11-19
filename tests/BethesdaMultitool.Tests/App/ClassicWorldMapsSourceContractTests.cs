@@ -98,6 +98,34 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("source.EntryForAsset(node.VirtualPath, node.Source)", pane);
     }
 
+    /// <summary>Arena chooses the shared split layout before loading, and another game's source resets that preference.</summary>
+    [Fact]
+    public void ArenaSplitDefault_IsAssignedForEachSourceBeforeOpening()
+    {
+        var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
+        var open = SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n");
+        SourceContract.AssertOrder(open, "host.SetScenePresenterFactory(",
+            "host.PreferSplitView = source.Profile.Game == BethesdaGame.Arena;", "_ = OpenSourceAsync(host, source);");
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "host.PreferSplitView ="));
+    }
+
+    /// <summary>Opening the same map from Assets activates its pane without requesting a solo layout.</summary>
+    [Fact]
+    public void ExplicitEntryNavigation_PreservesPreferredSplitForTheCurrentEntry()
+    {
+        var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
+        var pending = SourceContract.Extract(pane, "private void ApplyPendingEntry()", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "if (pending.Mode is null && string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal)) " +
+            "{ return; }", pending);
+        Assert.Contains("_ = SelectAsync(host, pending.EntryId, pending.Mode);", pending, StringComparison.Ordinal);
+        Assert.DoesNotContain("TrySetMode", pending, StringComparison.Ordinal);
+        var select = SourceContract.Extract(pane, "private async Task SelectAsync(", "\n    }\n");
+        Assert.Contains("await host.SelectEntryAsync(entryId, mode, CancellationToken.None)", select, StringComparison.Ordinal);
+        // Failed 3D loading still deliberately shows the available map alone.
+        Assert.Contains("host.TrySetMode(WorldViewerMode.Map2D)", select, StringComparison.Ordinal);
+    }
+
     /// <summary>
     ///     Daggerfall, Shadowkey, Stormhold and Dawnstar open unfiltered, including after another source; changing
     ///     entries retains the user's choice.

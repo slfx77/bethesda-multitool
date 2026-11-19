@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
@@ -56,5 +57,51 @@ public sealed class ArenaWorldDocumentSourceRetailTests
         var geometry = scene.DescribeElement!(ArenaWorldLegend.GeometryElement);
         Assert.NotNull(geometry);
         Assert.Contains(new KeyValuePair<string, string>("Size (voxels)", "50 x 50"), geometry.Properties);
+    }
+
+    /// <summary>The outer install folder opens generated city and wilderness entries with both real presentations.</summary>
+    [Theory]
+    [InlineData("arena/location/0:0")]
+    [InlineData("arena/location/0:0/wilderness")]
+    public async Task OuterInstallFolder_GeneratedEntryHasMatchingMapAndScene(string entryId)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var install = RealAssetPaths.SteamGameDirectory("The Elder Scrolls Arena", string.Empty);
+        Assert.SkipWhen(install is null, RealAssetPaths.SkipMessage("The Elder Scrolls: Arena outer install folder"));
+        var token = TestContext.Current.CancellationToken;
+        var plan = ExploreSourcePlanner.Create(install!, token);
+        Assert.Equal(Path.Combine(install!, "ARENA"), plan.AssetPath, ignoreCase: true);
+        await using var browse = BethesdaBrowseSource.Open(plan, cancellationToken: token);
+        Assert.Equal(BethesdaGame.Arena, browse.Session.Profile?.Game);
+        await using var source = ClassicWorldAdapters.TryOpen(browse.Session.Profile, browse.Session.SourcePath, 1);
+        Assert.NotNull(source);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(entryId, out var entry));
+        Assert.True(entry.HasMap2D);
+        Assert.True(entry.HasScene3D);
+        Assert.True(new WorldCatalogFilter(catalog, null).IsVisible(entry));
+        var search = new WorldCatalogFilter(catalog, "North Point");
+        Assert.True(search.Matches(entry));
+        Assert.All(catalog.GetGroupPath(entryId), group => Assert.True(search.IsVisible(group)));
+        if (entry.ParentId is { } parentId)
+        {
+            Assert.True(catalog.TryGetEntry(parentId, out var parent));
+            Assert.True(search.IsVisible(parent));
+        }
+
+        var map = await source.LoadMapAsync(entry, token);
+        var scene = await source.LoadSceneAsync(entry, token);
+        Assert.NotNull(map);
+        Assert.NotNull(scene);
+        Assert.Same(entry, map.Entry);
+        Assert.Same(entry, scene.Entry);
+        Assert.NotEmpty(map.Document.Layers);
+        Assert.True(map.Document.Coordinates.HasSameFrame(scene.Document.Coordinates));
+        var instance = Assert.Single(scene.Document.Instances);
+        Assert.NotNull(scene.Document.Content);
+        var model = await scene.Document.Content.LoadModelAsync(instance.ModelKey, token);
+        Assert.NotNull(model);
+        Assert.Contains(model.Meshes.SelectMany(static mesh => mesh.Primitives),
+            static primitive => primitive.Vertices.Count > 0 && primitive.Indices.Count > 0);
     }
 }
