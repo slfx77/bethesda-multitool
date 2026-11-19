@@ -171,6 +171,8 @@ internal sealed class FrameProfileAccumulator
     private double _refOpaqueIndirectArgumentBytes;
     private double _refOpaqueIndirectDraws;
     private double _refOpaqueIndirectExecuteCalls;
+    private double _refBlendedIndirectDraws;
+    private double _refBlendedIndirectExecuteCalls;
     private double _refOpaqueOrdinaryDraws;
     private double _refOpaquePsoTransitions;
     private double _refOpaqueSubmission;
@@ -402,6 +404,8 @@ internal sealed class FrameProfileAccumulator
             _refOpaqueDirectDraws += references.ReferenceOpaqueDirectDraws;
             _refOpaqueIndirectDraws += references.ReferenceOpaqueIndirectDraws;
             _refOpaqueIndirectExecuteCalls += references.ReferenceOpaqueIndirectExecuteCalls;
+            _refBlendedIndirectDraws += references.ReferenceBlendedIndirectDraws;
+            _refBlendedIndirectExecuteCalls += references.ReferenceBlendedIndirectExecuteCalls;
             _refOpaqueIndirectArgumentBytes += references.ReferenceOpaqueIndirectArgumentBytes;
             if (references.ReferenceOpaqueIndirectFallbackReason != 0)
             {
@@ -676,6 +680,8 @@ internal sealed class FrameProfileAccumulator
             ["refsOpaqueDirectDrawsAvg"] = Avg(_refOpaqueDirectDraws),
             ["refsOpaqueIndirectDrawsAvg"] = Avg(_refOpaqueIndirectDraws),
             ["refsOpaqueIndirectExecuteCallsAvg"] = Avg(_refOpaqueIndirectExecuteCalls),
+            ["refsBlendedIndirectDrawsAvg"] = Avg(_refBlendedIndirectDraws),
+            ["refsBlendedIndirectExecuteCallsAvg"] = Avg(_refBlendedIndirectExecuteCalls),
             ["refsOpaqueIndirectArgumentBytesAvg"] = Avg(_refOpaqueIndirectArgumentBytes),
             ["refsOpaqueIndirectFallbackHistogram"] = SnapshotHistogram(_refOpaqueIndirectFallbacks),
             ["refsOpaqueFrontToBackActiveRate"] =
@@ -925,6 +931,8 @@ internal sealed class FrameProfileAccumulator
         _refOpaqueDirectDraws = 0;
         _refOpaqueIndirectDraws = 0;
         _refOpaqueIndirectExecuteCalls = 0;
+        _refBlendedIndirectDraws = 0;
+        _refBlendedIndirectExecuteCalls = 0;
         _refOpaqueIndirectArgumentBytes = 0;
         _refOpaqueIndirectFallbacks.Clear();
         _refOpaqueFrontToBackActiveFrames = 0;

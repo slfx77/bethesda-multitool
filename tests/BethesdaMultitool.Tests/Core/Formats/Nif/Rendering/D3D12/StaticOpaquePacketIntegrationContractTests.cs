@@ -23,7 +23,7 @@ public sealed class StaticOpaquePacketIntegrationContractTests
             "EnvironmentVariables.IsEnabled(EnvironmentVariables.Viewer.ReferenceStaticOpaquePacket)",
             source,
             StringComparison.Ordinal);
-        Assert.Contains("if (OpaqueIndirectRequested || StaticOpaquePacketRequested)", source,
+        Assert.Contains("if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)", source,
             StringComparison.Ordinal);
         Assert.Contains("if (!StaticOpaquePacketRequested)", resolve, StringComparison.Ordinal);
         Assert.Contains("if (_opaqueIndirectSignature is null)", resolve, StringComparison.Ordinal);

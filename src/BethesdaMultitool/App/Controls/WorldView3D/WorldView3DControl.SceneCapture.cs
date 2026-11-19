@@ -1614,6 +1614,8 @@ public sealed partial class WorldView3DControl
             ["referenceOpaqueIndirectActive"] = referenceStats?.ReferenceOpaqueIndirectActive ?? false,
             ["referenceOpaqueDirectDraws"] = referenceStats?.ReferenceOpaqueDirectDraws ?? 0,
             ["referenceOpaqueIndirectDraws"] = referenceStats?.ReferenceOpaqueIndirectDraws ?? 0,
+            ["referenceBlendedIndirectDraws"] = referenceStats?.ReferenceBlendedIndirectDraws ?? 0,
+            ["referenceBlendedIndirectExecuteCalls"] = referenceStats?.ReferenceBlendedIndirectExecuteCalls ?? 0,
             ["referenceOpaqueIndirectExecuteCalls"] =
                 referenceStats?.ReferenceOpaqueIndirectExecuteCalls ?? 0,
             ["referenceOpaqueIndirectArgumentBytes"] =

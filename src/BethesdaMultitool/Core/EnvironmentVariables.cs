@@ -306,6 +306,13 @@ internal static class EnvironmentVariables
         /// </summary>
         public const string ReferenceOpaqueIndirect = "FALLOUT_VIEWER_REFERENCE_OPAQUE_INDIRECT";
 
+        /// <summary>
+        ///     Ordered ExecuteIndirect runs default on for Morrowind; exact 0 disables them and
+        ///     exact 1 opts in other games. Other values retain the game's default. Water and
+        ///     particles retain their existing boundaries; unavailable resources fall back to direct.
+        /// </summary>
+        public const string ReferenceBlendedIndirect = "FALLOUT_VIEWER_REFERENCE_BLENDED_INDIRECT";
+
         /// <summary>One hexadecimal REFR to audit for MODS texture provenance and direct FNV draw evidence.</summary>
         public const string ReferenceOverrideTrace = "FALLOUT_VIEWER_REFERENCE_OVERRIDE_TRACE";
 

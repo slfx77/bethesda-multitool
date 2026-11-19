@@ -10,6 +10,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 internal interface ITransparencyInterleave
 {
     /// <summary>
+    ///     True if draining may record commands at this depth. An unknown implementation always
+    ///     requests a flush; a false result must guarantee no commands before the next reference draw.
+    /// </summary>
+    bool MayDrawAtOrBeyond(float depth) => true;
+
+    /// <summary>
     ///     Draws every queued water batch with view-axis depth ≥ <paramref name="depth" />.
     ///     Returns true when at least one batch drew — the caller must then rebind its shared frame
     ///     state (per-frame CBV, bindless tables) before its next draw.

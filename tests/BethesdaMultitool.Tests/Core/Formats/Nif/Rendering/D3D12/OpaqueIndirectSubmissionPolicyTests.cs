@@ -112,7 +112,7 @@ public sealed class OpaqueIndirectSubmissionPolicyTests
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "if (OpaqueIndirectRequested || StaticOpaquePacketRequested)",
+            "if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)",
             source,
             StringComparison.Ordinal);
         Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException)", source,
