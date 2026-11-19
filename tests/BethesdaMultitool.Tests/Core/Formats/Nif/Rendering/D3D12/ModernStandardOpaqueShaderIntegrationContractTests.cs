@@ -334,11 +334,12 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
         // Both the normal build and shadow-only materialization must carry the immutable routing bit
         // into their batch. Residency may change later, but the authored classification must not.
         Assert.Equal(2, SourceContract.CountOccurrences(
-            renderer,
-            "sub, r.IsGrass, externalEmittanceFormId, out var usesModernStandardShader);"));
-        Assert.Equal(2, SourceContract.CountOccurrences(
+            renderer, "ResolveOpaqueBatch(state, sub, in r, externalEmittanceFormId,"));
+        Assert.Contains("sub, route.IsGrass, externalEmittanceFormId, out var usesModernStandardShader);",
+            renderer, StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(
             renderer, "state.Target.OpaqueBatches.GetOrCreate("));
-        Assert.Equal(2, SourceContract.CountOccurrences(
+        Assert.Equal(1, SourceContract.CountOccurrences(
             renderer, "usesModernStandardShader, externalEmittanceFormId);"));
         Assert.Contains("ResolveEffectTint(sub, batchState.ExternalEmittanceFormId)", renderer,
             StringComparison.Ordinal);

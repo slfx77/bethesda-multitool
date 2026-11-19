@@ -113,7 +113,7 @@ public sealed class OpaqueFrontToBackPolicyTests
             renderer,
             "var referenceBounds = new Vector4(",
             "OpaqueFrontToBackPolicy.TryGetNearestViewDepth(",
-            "state.Target.OpaqueBatches.GetOrCreate(",
+            "ResolveOpaqueBatch(state, sub, in r, externalEmittanceFormId, instancedGrass)",
             "ObserveFrontToBackDepth(",
             "batch.Instances.Add(relWorldMatrix);");
         SourceContract.AssertOrder(
@@ -136,7 +136,7 @@ public sealed class OpaqueFrontToBackPolicyTests
     }
 
     [Fact]
-    public void TelemetrySurvivesSnapshotTraceAggregateAndHarnessAdmission()
+    public void TelemetrySurvivesSnapshotTraceAndAggregate()
     {
         var stats = new WorldRenderStats
         {
@@ -175,7 +175,11 @@ public sealed class OpaqueFrontToBackPolicyTests
             StringComparison.Ordinal);
         Assert.Contains("_refOpaqueFrontToBackFallbacks.Clear();", accumulator,
             StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public void LocalHarnessAdmitsExpectedFrontToBackState()
+    {
         var harness = SourceContract.ReadLocalReference("scratchpad", "live_profiles", "run_live.ps1");
         Assert.Contains("[string]$ExpectedOpaqueFrontToBack = ''", harness,
             StringComparison.Ordinal);

@@ -174,8 +174,10 @@ public sealed class FnvTallGrassWindTests
             "_tallGrassWindSupported = FnvTallGrassWind.IsSupported(renderCache.Game);",
             renderer,
             StringComparison.Ordinal);
-        Assert.Contains("_tallGrassWindSupported && r.IsGrass && sub.IsTallGrass", renderer,
+        Assert.Contains("_tallGrassWindSupported && reference.IsGrass && sub.IsTallGrass", renderer,
             StringComparison.Ordinal);
+        Assert.Equal(2, SourceContract.CountOccurrences(renderer,
+            "ResolveOpaqueBatch(state, sub, in r, externalEmittanceFormId,"));
         Assert.Contains("_tallGrassWindSupported &&", renderer, StringComparison.Ordinal);
         Assert.Contains("draw.IsGrass && draw.Submesh.IsTallGrass", renderer, StringComparison.Ordinal);
         Assert.Contains("batchState.UsesTallGrassWind", renderer, StringComparison.Ordinal);

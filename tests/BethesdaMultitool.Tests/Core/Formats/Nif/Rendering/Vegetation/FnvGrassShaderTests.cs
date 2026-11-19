@@ -269,10 +269,12 @@ public sealed class FnvGrassShaderTests
         // splits into two batches (the PSO is part of the batch key).
         // This is the shared routing contract for FNV and alpha-to-coverage; keep it in one test.
         SourceContract.AssertContainsIgnoringWhitespace(
-            "if (r.IsGrass && sub.AlphaTest && !sub.IsDecal)", renderer);
+            "if (route.IsGrass && sub.AlphaTest && !sub.IsDecal)", renderer);
         var compactRenderer = string.Concat(renderer.Where(character => !char.IsWhiteSpace(character)));
-        Assert.Equal(2, SourceContract.CountOccurrences(
+        Assert.Equal(1, SourceContract.CountOccurrences(
             compactRenderer, "pso=_pipelines.GetGrassCutoutPso(sub.DoubleSided);"));
+        Assert.Equal(2, SourceContract.CountOccurrences(compactRenderer,
+            "ResolveOpaqueBatch(state,sub,inr,externalEmittanceFormId,"));
         Assert.Contains("SetInstancedGrassShaderProfile(", renderer, StringComparison.Ordinal);
 
         // Single-sampled scenes alias A2C onto the plain grass PSOs, so the per-game shader is not
