@@ -445,7 +445,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         return new ValueTask(_disposal);
     }
 
-    /// <summary>Hands a source to the host, with a 3D presenter for a three-dimensional game.</summary>
+    /// <summary>Hands a source to the host, showing Arena's map and scene together when both are available.</summary>
     /// <param name="source">The attached source.</param>
     private void Open(ClassicWorldSource source)
     {
@@ -456,6 +456,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             ? _ => host.Scene ??
                 WithFog(new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights, _framed)))
             : null);
+        host.PreferSplitView = source.Profile.Game == BethesdaGame.Arena;
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
             // D9: a Travels source's plain copy is hidden while the Fog switch is on, its faded copy while it is off.
@@ -1119,7 +1120,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>
     ///     Opens the entry Assets asked for once the catalog is shown: an implicit one only when the catalog lists it, an
     ///     explicit one (Open in Map Viewer) always, with its view. An entry already open is not reloaded; an explicit request
-    ///     switches it to its view when the entry offers it.
+    ///     activates its requested view while retaining the source's preferred split layout.
     /// </summary>
     private void ApplyPendingEntry()
     {
@@ -1134,13 +1135,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
-        if (string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal))
+        if (pending.Mode is null &&
+            string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal))
         {
-            if (pending.Mode is { } mode)
-            {
-                host.TrySetMode(mode);
-            }
-
             return;
         }
 
