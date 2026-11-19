@@ -125,13 +125,12 @@ public sealed class SkyrimBakedSpeechBindingTests
     }
 
     [Fact]
-    public void SpecialEditionHeadMorphCannotEnterTheOriginalLeBakedProfile()
+    public void SpecialEditionStaticShapeCannotSubstituteForABakedDynamicFace()
     {
         var rig = ActorSpeechRig.CreateBakedFace(Source(NifK5SkyrimSeFixtures.Scene(),
             ExpressionTri(differentialChannel: "HeadPitch")), TestContext.Current.CancellationToken);
         var head = Assert.Single(rig.Parts);
-        Assert.Equal(ActorSpeechPartStatus.Unreadable, head.Status);
-        Assert.Contains("original Skyrim LE NIF profile", head.Reason, StringComparison.Ordinal);
+        Assert.Equal(ActorSpeechPartStatus.NoGeometryMatch, head.Status);
         Assert.Empty(rig.GetCarrierParts(30));
         Assert.Empty(rig.Evaluate(SpeechRigFixture.Sample(("HeadPitch", 1f)),
             TestContext.Current.CancellationToken).PosedParts);
