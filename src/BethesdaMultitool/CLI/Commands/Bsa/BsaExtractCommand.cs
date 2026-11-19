@@ -46,7 +46,7 @@ internal static class BsaExtractCommand
         command.Options.Add(convertOption);
         command.Options.Add(verboseOption);
 
-        command.SetAction(async (parseResult, _) =>
+        command.SetAction(async (parseResult, cancellationToken) =>
         {
             var input = parseResult.GetValue(inputArg)!;
             var output = parseResult.GetValue(outputOption)!;
@@ -55,14 +55,14 @@ internal static class BsaExtractCommand
             var overwrite = parseResult.GetValue(overwriteOption);
             var convert = parseResult.GetValue(convertOption);
             var verbose = parseResult.GetValue(verboseOption);
-            return await RunExtractAsync(input, output, filter, folder, overwrite, convert, verbose);
+            return await RunExtractAsync(input, output, filter, folder, overwrite, convert, verbose, cancellationToken);
         });
 
         return command;
     }
 
     private static async Task<int> RunExtractAsync(string input, string output, string? filter, string? folder,
-        bool overwrite, bool convert = false, bool verbose = false)
+        bool overwrite, bool convert, bool verbose, CancellationToken cancellationToken)
     {
         if (!File.Exists(input))
         {
@@ -94,7 +94,7 @@ internal static class BsaExtractCommand
             int failed;
             if (reader.AsBsaExtractor is { } bsaExtractor)
             {
-                failed = await RunBsaExtractAsync(bsaExtractor, entries, output, overwrite, convert, verbose);
+                failed = await RunBsaExtractAsync(bsaExtractor, entries, output, overwrite, convert, verbose, cancellationToken);
             }
             else
             {
@@ -158,7 +158,7 @@ internal static class BsaExtractCommand
     ///     files that failed.
     /// </summary>
     private static async Task<int> RunBsaExtractAsync(BsaExtractor extractor, List<ArchiveEntry> entries,
-        string output, bool overwrite, bool convert, bool verbose)
+        string output, bool overwrite, bool convert, bool verbose, CancellationToken cancellationToken)
     {
         var ddxBatchAvailable = false;
         if (convert)
@@ -196,36 +196,24 @@ internal static class BsaExtractCommand
                     task.Description = $"[green]Extracting:[/] {Path.GetFileName(p.fileName)}";
                 });
 
-                return await extractor.ExtractFilteredAsync(output, selected.Contains, overwrite, progress);
+                return await extractor.ExtractFilteredAsync(output, selected.Contains, overwrite, progress, cancellationToken);
             });
 
         var ddxBatchConverted = 0;
         var ddxBatchFailed = 0;
         if (convert && ddxBatchAvailable)
         {
-            var ddxFiles = Directory.GetFiles(output, "*.ddx", SearchOption.AllDirectories);
+            var ddxFiles = results.Where(r => r.Success && r.Error == null && DdxBatchHelper.IsDdx(r.OutputPath))
+                .Select(r => r.OutputPath).ToArray();
             if (ddxFiles.Length > 0)
             {
                 AnsiConsole.MarkupLine("[cyan]Converting {0:N0} DDX textures (batch)...[/]", ddxFiles.Length);
-                var ddxOutputDir = Path.Combine(Path.GetTempPath(), $"ddx_batch_{Guid.NewGuid():N}");
-                try
+                var batch = await DdxBatchHelper.ConvertExtractedAsync(ddxFiles, overwrite, cancellationToken: cancellationToken);
+                ddxBatchConverted = batch.Converted;
+                ddxBatchFailed = batch.Failed + batch.Unsupported;
+                foreach (var error in batch.Errors.Take(5))
                 {
-                    var converter = new DdxConverter();
-                    var batchResult = await converter.ConvertBatchAsync(output, ddxOutputDir, pcFriendly: true);
-                    ddxBatchConverted = batchResult.Converted;
-                    ddxBatchFailed = batchResult.Failed;
-                    DdxBatchHelper.MergeConversions(output, ddxOutputDir);
-                }
-                catch (FileNotFoundException)
-                {
-                    AnsiConsole.MarkupLine("[yellow]DDXConv not available for batch conversion[/]");
-                }
-                finally
-                {
-                    if (Directory.Exists(ddxOutputDir))
-                    {
-                        Directory.Delete(ddxOutputDir, true);
-                    }
+                    AnsiConsole.MarkupLine("  [yellow]{0}[/]", Markup.Escape(error));
                 }
             }
         }
@@ -262,10 +250,10 @@ internal static class BsaExtractCommand
 
             AnsiConsole.MarkupLine("[blue]↻ Converted:[/] {0}", string.Join(", ", parts));
 
-            if (ddxBatchFailed > 0)
-            {
-                AnsiConsole.MarkupLine("[yellow]  DDX conversion failures:[/] {0:N0}", ddxBatchFailed);
-            }
+        }
+        if (ddxBatchFailed > 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]DDX conversion failures:[/] {0:N0}", ddxBatchFailed);
         }
 
         if (failed > 0)
@@ -279,7 +267,7 @@ internal static class BsaExtractCommand
             }
         }
 
-        return failed;
+        return failed + ddxBatchFailed;
     }
 
     /// <summary>
