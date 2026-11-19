@@ -109,9 +109,9 @@ public sealed class ActorSpeechPartSource
             throw new NotSupportedException("An original Skyrim expression HDPT requires an unmodified printable ASCII EDID.");
         }
         var nif = parsedNif ?? NifParser.Parse(nifBytes);
-        if (nif is null || nif.IsBigEndian || nif.BinaryVersion != 0x14020007 || nif.UserVersion != 12 || nif.BsVersion != 83)
+        if (nif is null || !SkyrimSpeechGeometry.SupportsProfile(nif))
         {
-            throw new NotSupportedException("Authored expression children require the original Skyrim LE NIF profile.");
+            throw new NotSupportedException("Authored expression children require the original Skyrim LE or SE NIF profile.");
         }
         var children = new Dictionary<int, List<int>>();
         var geometry = new Dictionary<int, int>();

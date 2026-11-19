@@ -296,12 +296,11 @@ public sealed class ActorSpeechRig
                 nifSha, triSha, document, [], [], channels, undriven);
         }
 
-        if (nif is null || nif.IsBigEndian || (bakedNeutral &&
-            (nif.BinaryVersion != 0x14020007 || nif.UserVersion != 12 || nif.BsVersion != 83)))
+        if (nif is null || nif.IsBigEndian || bakedNeutral && !SkyrimSpeechGeometry.SupportsProfile(nif))
         {
             return Unbound(source, ActorSpeechPartStatus.Unreadable, nif is null
                     ? "The NIF is not a supported NIF."
-                    : bakedNeutral ? "The baked face is not the supported original Skyrim LE NIF profile."
+                    : bakedNeutral ? "The baked face is not a supported original Skyrim LE or SE NIF profile."
                     : "The NIF is big-endian; the binding accepts only little-endian source geometry.",
                 nifSha, triSha, document, [], [], channels, undriven);
         }
@@ -318,8 +317,11 @@ public sealed class ActorSpeechRig
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                matches.Add(TriNifBinding.Bind(source.NifArray, source.NifLocator, blockIndex, document, reference,
-                    cancellationToken));
+                matches.Add(bakedNeutral && nif.BsVersion == 100
+                    ? SkyrimSpeechGeometry.BindSpecialEdition(source, nif, nifSha, blockIndex, document, reference,
+                        cancellationToken)
+                    : TriNifBinding.Bind(source.NifArray, source.NifLocator, blockIndex, document, reference,
+                        cancellationToken));
             }
             catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
             {
@@ -394,7 +396,8 @@ public sealed class ActorSpeechRig
         var candidates = new List<int>();
         for (var index = 0; index < nif.Blocks.Count; index++)
         {
-            if (nif.Blocks[index].TypeName is "NiTriShapeData" or "NiTriStripsData")
+            if (nif.Blocks[index].TypeName is "NiTriShapeData" or "NiTriStripsData" ||
+                nif.BsVersion == 100 && nif.Blocks[index].TypeName == "BSDynamicTriShape")
             {
                 candidates.Add(index);
             }
