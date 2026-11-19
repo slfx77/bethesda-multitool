@@ -258,7 +258,8 @@ public sealed partial class SingleFileTab
     private sealed record FileAnalysisArtifacts(AnalysisResult Result, byte[]? EsmFileBuffer);
 
     private async Task<FileAnalysisArtifacts> RunFileAnalysisWithArtifactsAsync(
-        string filePath, AnalysisFileType fileType, IProgress<AnalysisProgress> progress)
+        string filePath, AnalysisFileType fileType, IProgress<AnalysisProgress> progress,
+        CancellationToken cancellationToken)
     {
         switch (fileType)
         {
@@ -267,7 +268,8 @@ public sealed partial class SingleFileTab
                 var artifacts = await EsmFileAnalyzer.AnalyzeWithArtifactsAsync(
                     filePath,
                     progress,
-                    VerboseCheckBox.IsChecked == true);
+                    VerboseCheckBox.IsChecked == true,
+                    cancellationToken);
                 return new FileAnalysisArtifacts(artifacts.Result, artifacts.FileBuffer);
             }
             case AnalysisFileType.Minidump:
@@ -279,12 +281,12 @@ public sealed partial class SingleFileTab
                         FileType = fileType,
                         AnalysisProgress = progress,
                         GapRecovery = DmpGapRecoveryOptions.DiscoverOnly
-                    });
+                    }, cancellationToken);
                 return new FileAnalysisArtifacts(result, null);
             }
             case AnalysisFileType.SaveFile:
             {
-                var result = await AnalyzeSaveFileAsync(filePath, progress);
+                var result = await AnalyzeSaveFileAsync(filePath, progress, cancellationToken);
                 return new FileAnalysisArtifacts(result, null);
             }
             case AnalysisFileType.ClassicGameData:
@@ -293,7 +295,7 @@ public sealed partial class SingleFileTab
                 // finished record collection, so load it here and hand the parse phase the result.
                 var unified = await SemanticFileLoader.LoadAsync(
                     filePath,
-                    new SemanticFileLoadOptions { FileType = fileType });
+                    new SemanticFileLoadOptions { FileType = fileType }, cancellationToken);
                 _pendingClassicResult = unified;
                 return new FileAnalysisArtifacts(unified.RawResult, null);
             }
@@ -304,8 +306,10 @@ public sealed partial class SingleFileTab
 
     private async Task<UnifiedAnalysisResult> LoadSemanticResultAsync(
         IProgress<(int percent, string phase)> reconProgress,
-        byte[]? esmFileBuffer)
+        byte[]? esmFileBuffer,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (_pendingClassicResult != null)
         {
             // The analysis phase already produced the finished collection; re-running the loader
@@ -315,44 +319,40 @@ public sealed partial class SingleFileTab
             return classic;
         }
 
-        if (_session.IsEsmFile && esmFileBuffer != null)
+        var filePath = _session.FilePath!;
+        var fileType = _session.FileType;
+        var analysis = _analysisResult!;
+        var options = new SemanticFileLoadOptions { FileType = fileType, ParseProgress = reconProgress };
+        var loaded = await Task.Run(() => fileType == AnalysisFileType.EsmFile && esmFileBuffer != null
+            ? SemanticFileLoader.LoadFromAnalysisResult(filePath, analysis, fileType, options,
+                new ByteArrayMemoryAccessor(esmFileBuffer), esmFileBuffer.LongLength, cancellationToken)
+            : SemanticFileLoader.LoadFromAnalysisResult(filePath, analysis, fileType, options, cancellationToken),
+            cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
         {
-            return await Task.Run(() =>
-            {
-                var accessor = new ByteArrayMemoryAccessor(esmFileBuffer);
-                return SemanticFileLoader.LoadFromAnalysisResult(
-                    _session.FilePath!,
-                    _analysisResult!,
-                    _session.FileType,
-                    new SemanticFileLoadOptions
-                    {
-                        FileType = _session.FileType,
-                        ParseProgress = reconProgress
-                    },
-                    accessor,
-                    esmFileBuffer.LongLength);
-            });
+            // The result owns terrain and mapped files until the shared task publishes it.
+            loaded.Dispose();
+            cancellationToken.ThrowIfCancellationRequested();
         }
-
-        return await Task.Run(() => SemanticFileLoader.LoadFromAnalysisResult(
-            _session.FilePath!,
-            _analysisResult!,
-            _session.FileType,
-            reconProgress));
+        return loaded;
     }
 
-    private async Task<AnalysisResult> AnalyzeSaveFileAsync(string filePath, IProgress<AnalysisProgress> progress)
+    private async Task<AnalysisResult> AnalyzeSaveFileAsync(string filePath, IProgress<AnalysisProgress> progress,
+        CancellationToken cancellationToken)
     {
-        var (save, decodedForms, result) = await SingleFileAnalysisHelper.AnalyzeSaveFileAsync(filePath, progress);
+        var (save, decodedForms, result) = await SingleFileAnalysisHelper.AnalyzeSaveFileAsync(
+            filePath, progress, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         _pendingSaveData = save;
         _pendingDecodedForms = decodedForms;
         return result;
     }
 
     private async Task RunSemanticParsePipelineAsync(
-        byte[]? esmFileBuffer = null,
-        EsmLoadProfile? profile = null,
-        bool refreshCarvedFiles = true)
+        byte[]? esmFileBuffer,
+        EsmLoadProfile? profile,
+        CancellationToken cancellationToken,
+        bool refreshCarvedFiles)
     {
         var workflowStatus = CaptureStatus();
         SetPipelinePhase(AnalysisPipelinePhase.Parsing);
@@ -363,6 +363,7 @@ public sealed partial class SingleFileTab
         var reconProgress = new Progress<(int percent, string phase)>(p =>
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (cancellationToken.IsCancellationRequested) return;
                 SetAnalysisProgress(80 + p.percent * 0.15);
                 workflowStatus?.SetStatus(p.phase is "Complete" or "Analysis Complete"
                     ? "Finalizing semantic data..."
@@ -371,17 +372,25 @@ public sealed partial class SingleFileTab
 
         var actorService = _npcBrowserService;
         var semanticLoadTask = _semanticLoadTask = profile == null
-            ? LoadSemanticResultAsync(reconProgress, esmFileBuffer)
-            : profile.TimeAsync("Semantic parse", () => LoadSemanticResultAsync(reconProgress, esmFileBuffer));
+            ? LoadSemanticResultAsync(reconProgress, esmFileBuffer, cancellationToken)
+            : profile.TimeAsync("Semantic parse", () =>
+                LoadSemanticResultAsync(reconProgress, esmFileBuffer, cancellationToken));
 
         var loaded = await semanticLoadTask;
-        if (profile == null)
+        if (cancellationToken.IsCancellationRequested || !ReferenceEquals(semanticLoadTask, _semanticLoadTask))
         {
-            _session.AdoptSemanticSession(loaded);
+            // If another waiter already adopted this result, its resources belong to the session.
+            loaded.Dispose();
+            if (ReferenceEquals(semanticLoadTask, _semanticLoadTask)) _semanticLoadTask = null;
+            cancellationToken.ThrowIfCancellationRequested();
+            return;
         }
-        else
+
+        // A Records-tab waiter can finish first. Adopting twice would close its live terrain mapping.
+        if (!ReferenceEquals(_session.SemanticResult, loaded.Records))
         {
-            profile.Time("Session adoption", () => _session.AdoptSemanticSession(loaded));
+            if (profile == null) _session.AdoptSemanticSession(loaded);
+            else profile.Time("Session adoption", () => _session.AdoptSemanticSession(loaded));
         }
 
         if (_session.SemanticResult != null)
@@ -478,6 +487,10 @@ public sealed partial class SingleFileTab
             {
                 workflowStatus?.SetStatusResource("Status_ParsedRecords", _session.SemanticResult.TotalRecordsParsed);
             }
+        }
+        catch (OperationCanceledException) when (loadTask.IsCanceled)
+        {
+            // Closing or replacing a source ends every waiter on the same parse.
         }
         catch (Exception ex)
         {

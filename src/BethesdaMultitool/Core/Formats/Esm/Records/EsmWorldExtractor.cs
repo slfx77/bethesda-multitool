@@ -531,7 +531,8 @@ internal static class EsmWorldExtractor
     internal static void ExtractLandRecords(
         IMemoryAccessor accessor,
         long fileSize,
-        EsmRecordScanResult scanResult)
+        EsmRecordScanResult scanResult,
+        CancellationToken cancellationToken = default)
     {
         // Xbox 360 LAND records can be 20+ KB compressed (decompressed ~25 KB). The previous
         // fixed 16 KB rent silently truncated any LAND past that, dropping later subrecords —
@@ -552,10 +553,10 @@ internal static class EsmWorldExtractor
 
         try
         {
-            var landRecords = scanResult.MainRecords.Where(r => r.RecordType == "LAND").ToList();
-
-            foreach (var header in landRecords)
+            foreach (var header in scanResult.MainRecords)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (header.RecordType != "LAND") continue;
                 // Read the record data (after 24-byte header)
                 var dataStart = header.Offset + header.HeaderSize;
                 var dataSize = (int)header.DataSize;
@@ -638,6 +639,7 @@ internal static class EsmWorldExtractor
 
             foreach (var land in lands)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 CellGridSubrecord? match;
                 uint? parentCellFormId;
                 bool fromStructural;

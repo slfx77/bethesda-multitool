@@ -41,8 +41,9 @@ internal static class EsmDescriptorScanner
     ///     on large ESMs. Callers should throttle their own reporting.
     /// </param>
     internal static EsmDescriptorScanResult Scan(
-        ReadOnlySpan<byte> data, Action<long>? onBytesScanned = null)
+        ReadOnlySpan<byte> data, Action<long>? onBytesScanned = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var scanResult = new EsmRecordScanResult();
         var grupHeaders = new List<GrupHeaderInfo>();
         scanResult.PlacementGroups = grupHeaders;
@@ -56,7 +57,7 @@ internal static class EsmDescriptorScanner
         // 16-byte record headers, and 4-byte subrecord sizes. Walk it separately.
         if (GameProfiles.For(format.Game).IsTes3)
         {
-            return ScanTes3(data, scanResult, grupHeaders, formIdMap);
+            return ScanTes3(data, scanResult, grupHeaders, formIdMap, cancellationToken);
         }
 
         var tes4Header = EsmParser.ParseRecordHeader(data, bigEndian, format);
@@ -69,12 +70,13 @@ internal static class EsmDescriptorScanner
         while (offset + format.RecordHeaderSize <= data.Length)
         {
             onBytesScanned?.Invoke(offset);
+            cancellationToken.ThrowIfCancellationRequested();
             var sig = ReadSignature(data[(int)offset..], bigEndian);
 
             if (sig == "GRUP")
             {
                 var actualEnd = ParseGroupRecursive(data, offset, bigEndian, format, scanResult, grupHeaders,
-                    formIdMap, refrStates);
+                    formIdMap, refrStates, cancellationToken);
                 var groupHeader = EsmParser.ParseGroupHeader(data[(int)offset..], bigEndian, format);
                 if (groupHeader == null || groupHeader.GroupSize < format.GroupHeaderSize)
                 {
@@ -96,7 +98,7 @@ internal static class EsmDescriptorScanner
                 {
                     ScanToftBlock(data, offset + format.RecordHeaderSize,
                         offset + format.RecordHeaderSize + toftHeader.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates);
+                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
                     offset += format.RecordHeaderSize + toftHeader.DataSize;
                 }
                 else
@@ -129,7 +131,8 @@ internal static class EsmDescriptorScanner
         EsmRecordScanResult scanResult,
         List<GrupHeaderInfo> grupHeaders,
         Dictionary<uint, string> formIdMap,
-        Dictionary<long, RefrState> refrStates)
+        Dictionary<long, RefrState> refrStates,
+        CancellationToken cancellationToken)
     {
         var groupHeader = EsmParser.ParseGroupHeader(data[(int)groupOffset..], bigEndian, format);
         if (groupHeader == null || groupHeader.GroupSize < format.GroupHeaderSize)
@@ -151,12 +154,13 @@ internal static class EsmDescriptorScanner
 
         while (offset + format.RecordHeaderSize <= data.Length && offset < groupEnd)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sig = ReadSignature(data[(int)offset..], bigEndian);
 
             if (sig == "GRUP")
             {
                 var nestedEnd = ParseGroupRecursive(data, offset, bigEndian, format, scanResult, grupHeaders,
-                    formIdMap, refrStates);
+                    formIdMap, refrStates, cancellationToken);
                 var nestedHeader = EsmParser.ParseGroupHeader(data[(int)offset..], bigEndian, format);
                 if (nestedHeader == null || nestedHeader.GroupSize < format.GroupHeaderSize)
                 {
@@ -178,7 +182,7 @@ internal static class EsmDescriptorScanner
                 {
                     ScanToftBlock(data, offset + format.RecordHeaderSize,
                         offset + format.RecordHeaderSize + toftHeader.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates);
+                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
                     offset += format.RecordHeaderSize + toftHeader.DataSize;
                 }
                 else
@@ -210,11 +214,13 @@ internal static class EsmDescriptorScanner
         PluginFormat format,
         EsmRecordScanResult scanResult,
         Dictionary<uint, string> formIdMap,
-        Dictionary<long, RefrState> refrStates)
+        Dictionary<long, RefrState> refrStates,
+        CancellationToken cancellationToken)
     {
         var offset = start;
         while (offset + format.RecordHeaderSize <= end)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sig = ReadSignature(data[(int)offset..], bigEndian);
             if (sig == "GRUP")
             {
@@ -233,7 +239,7 @@ internal static class EsmDescriptorScanner
                 {
                     ScanToftBlock(data, offset + format.RecordHeaderSize,
                         offset + format.RecordHeaderSize + header.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates);
+                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
                     offset += format.RecordHeaderSize + header.DataSize;
                 }
                 else
@@ -267,7 +273,8 @@ internal static class EsmDescriptorScanner
         ReadOnlySpan<byte> data,
         EsmRecordScanResult scanResult,
         List<GrupHeaderInfo> grupHeaders,
-        Dictionary<uint, string> formIdMap)
+        Dictionary<uint, string> formIdMap,
+        CancellationToken cancellationToken)
     {
         const int tes3HeaderSize = 16;
         uint syntheticFormId = 1;
@@ -276,6 +283,7 @@ internal static class EsmDescriptorScanner
 
         while (offset + tes3HeaderSize <= data.Length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sig = ReadSignature(data[(int)offset..], false);
             if (!IsValidSignature(sig))
             {

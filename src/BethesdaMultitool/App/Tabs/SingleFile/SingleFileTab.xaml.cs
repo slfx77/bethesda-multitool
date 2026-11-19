@@ -952,6 +952,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             ResetAnalysisProgress();
             var progress = new Progress<AnalysisProgress>(p => DispatcherQueue.TryEnqueue(() =>
             {
+                if (cancellationToken.IsCancellationRequested) return;
                 AnalysisProgressBar.IsIndeterminate = false;
                 SetAnalysisProgress(fileType == AnalysisFileType.Minidump
                     ? p.PercentComplete * 0.8
@@ -962,9 +963,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             var profile = fileType == AnalysisFileType.EsmFile ? new EsmLoadProfile() : null;
             var artifacts = profile == null
-                ? await RunFileAnalysisWithArtifactsAsync(filePath, fileType, progress)
+                ? await RunFileAnalysisWithArtifactsAsync(filePath, fileType, progress, cancellationToken)
                 : await profile.TimeAsync("Analyze", () =>
-                    RunFileAnalysisWithArtifactsAsync(filePath, fileType, progress));
+                    RunFileAnalysisWithArtifactsAsync(filePath, fileType, progress, cancellationToken));
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -1041,7 +1042,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             if (_session.HasEsmRecords || _pendingClassicResult != null)
             {
-                await RunSemanticParsePipelineAsync(artifacts.EsmFileBuffer, profile, refreshCarvedFiles: false);
+                await RunSemanticParsePipelineAsync(artifacts.EsmFileBuffer, profile, cancellationToken,
+                    refreshCarvedFiles: false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -1134,6 +1136,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         {
             _pendingClassicResult?.Dispose();
             _pendingClassicResult = null;
+            _pendingSaveData = null;
+            _pendingDecodedForms = null;
             throw;
         }
         catch (Exception ex)
