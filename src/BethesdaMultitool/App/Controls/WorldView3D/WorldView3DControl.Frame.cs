@@ -2352,6 +2352,17 @@ public sealed partial class WorldView3DControl
                           inputs.ControllerMilliseconds;
         }
 
+        // Delivered-frame pacing always feeds the HUD, independently of diagnostic sampling.
+        // The caller publishes it after the HUD, preserving the previous-window display order.
+        result = result with { PacingMilliseconds = wallFrameMs };
+        if (!_profileLogging && _stallThresholdMilliseconds <= 0)
+        {
+            // These GC counters, copied stats and profile sample have no ordinary-view consumer.
+            // HUD/capture observers use the live renderers; GPU queries, back-buffer submission,
+            // scene milestones and memory adaptation have already completed above this point.
+            return;
+        }
+
         var gcGen0Collections = GC.CollectionCount(0);
         var gcGen1Collections = GC.CollectionCount(1);
         var gcGen2Collections = GC.CollectionCount(2);
@@ -2404,10 +2415,6 @@ public sealed partial class WorldView3DControl
             ManagedMemoryBytes: GC.GetTotalMemory(false),
             AllocatedBytes: allocatedBytes,
             DeltaSeconds: inputs.RawDeltaSeconds);
-
-        // The pacing window feeds the HUD, so OnRendering adds this sample after it writes the HUD,
-        // which keeps the HUD reading the window before this frame joins it (R1 C1).
-        result = result with { PacingMilliseconds = sample.TotalMilliseconds };
 
         if (_profileLogging)
         {

@@ -19,8 +19,8 @@ namespace BethesdaMultitool;
 /// <param name="HudVisibleReferences">Placed references drawn.</param>
 /// <param name="HudVisibleNavMesh">Navigation meshes drawn.</param>
 /// <param name="PacingMilliseconds">
-///     The frame's completion-to-completion time for the pacing window; null until the body has built its profile
-///     sample.
+///     The frame's completion-to-completion time for the pacing window; null until the body has presented the frame
+///     and measured its delivery interval. Independent of optional diagnostic sampling.
 /// </param>
 internal readonly record struct LiveFrameResult(
     float? WindSpeedDisplay,

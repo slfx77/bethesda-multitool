@@ -152,6 +152,9 @@ public static class Program
                 Console.WriteLine($"[BethesdaRendererProfiler] Profile JSONL: {options.ProfileJsonlOutputPath}");
                 RendererProfilerTrace.Event("startup", new Dictionary<string, object?>
                 {
+                    ["gcServer"] = System.Runtime.GCSettings.IsServerGC,
+                    ["gcLatencyMode"] = System.Runtime.GCSettings.LatencyMode.ToString(),
+                    ["processorCount"] = Environment.ProcessorCount,
                     ["input"] = options.InputPath,
                     ["dataDirectory"] = options.DataDirectory,
                     ["profileOutput"] = options.ProfileOutputPath,
