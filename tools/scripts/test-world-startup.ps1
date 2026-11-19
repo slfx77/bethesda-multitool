@@ -6,14 +6,14 @@ Requires English inspector and navigation control names. No keys, mouse, screens
 TimeoutSeconds bounds startup plus review;
 normal shutdown has an additional 30-second grace. A forced cleanup is always a failed check.
 World readiness and post-Present logging do not establish visual fidelity, settled coverage or motion performance.
-ClassicArena checks the generated town catalog, 2D/3D routing and the retained inspector expand/collapse path.
-It requires the Shared f81675fc inspector controls and leaves the inspector collapsed for review.
+ClassicArena checks a generated settlement and its wilderness, initial Split, solo 2D/3D and Split routing,
+useful separate view rectangles, and the retained inspector expand/collapse path. It leaves the inspector collapsed.
 OblivionMobileAtlas opens the supplied JAR in Assets and checks oh_empguard.cml's 50 frames and first 42x48 image.
 It leaves navigation and the Assets tree collapsed, with the image visible. This does not establish pixel parity.
 .EXAMPLE
 ./tools/scripts/test-world-startup.ps1 -InputFile 'D:/SteamLibrary/steamapps/common/Fallout76/Data/SeventySix.esm'
 .EXAMPLE
-./tools/scripts/test-world-startup.ps1 -ClassicArena -InputFile 'E:/SteamLibrary/steamapps/common/The Elder Scrolls Arena' -ArenaSettlement 'Old Gate'
+./tools/scripts/test-world-startup.ps1 -ClassicArena -InputFile 'E:/SteamLibrary/steamapps/common/The Elder Scrolls Arena' -ArenaSettlement 'North Point'
 .EXAMPLE
 ./tools/scripts/test-world-startup.ps1 -OblivionMobileAtlas -InputFile 'C:/games/OblivionJ2ME.jar' -ReviewSeconds 30
 #>
@@ -24,7 +24,7 @@ param(
     [ValidateNotNullOrEmpty()][string]$Worldspace = 'Appalachia',
     [switch]$ClassicArena,
     [switch]$OblivionMobileAtlas,
-    [ValidateNotNullOrEmpty()][string]$ArenaSettlement = 'Old Gate',
+    [ValidateNotNullOrEmpty()][string]$ArenaSettlement = 'North Point',
     [ValidateRange(1, 420)][int]$TimeoutSeconds = 420,
     [ValidateRange(0, 60)][int]$ReviewSeconds = 0
 )
@@ -163,30 +163,58 @@ function Set-ArenaView([string]$Mode) {
     }
     else { throw "World.ViewMode.$Mode exposes neither SelectionItem nor Invoke; no input fallback is permitted." }
     $expand.Collapse()
-    $null = Wait-OwnedState "Arena $Mode selected and loaded" {
-        $current = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.ViewMode'
-        if ($null -eq $current) { return $false }
-        $selection = (Get-OwnedPattern $current ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()
-        if ($selection.Count -ne 1 -or $selection[0].Current.AutomationId -ne "World.ViewMode.$Mode") { return $false }
-        $loading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Loading'
-        if ($null -ne $loading -and -not $loading.Current.IsOffscreen) { return $false }
-        $status = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Status'
-        if ($null -ne $status -and -not [string]::IsNullOrWhiteSpace($status.Current.Name)) {
-            throw "Arena view has a load error or unqualified warning: $($status.Current.Name)"
-        }
-        $viewId = if ($Mode -eq 'Scene3D') { 'WorldScene.Viewport' } else { 'World.Map' }
-        $view = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) $viewId
-        if ($null -eq $view -or $view.Current.IsOffscreen) { return $false }
-        if ($Mode -eq 'Scene3D') {
-            $nativeLoading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Loading'
-            if ($null -ne $nativeLoading -and -not $nativeLoading.Current.IsOffscreen) { return $false }
-            $message = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Message'
-            if ($null -ne $message -and -not $message.Current.IsOffscreen -and -not [string]::IsNullOrWhiteSpace($message.Current.Name)) {
-                throw "Arena native presenter reports: $($message.Current.Name)"
-            }
-        }
-        return $true
+    Wait-ArenaView $Mode
+}
+
+function Test-ArenaView([string]$Mode) {
+    $current = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.ViewMode'
+    if ($null -eq $current) { return $false }
+    $selection = (Get-OwnedPattern $current ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()
+    if ($selection.Count -ne 1 -or $selection[0].Current.AutomationId -ne "World.ViewMode.$Mode") { return $false }
+    $loading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Loading'
+    if ($null -ne $loading -and -not $loading.Current.IsOffscreen) { return $false }
+    $status = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Status'
+    if ($null -ne $status -and -not [string]::IsNullOrWhiteSpace($status.Current.Name)) {
+        throw "Arena view has a load error or unqualified warning: $($status.Current.Name)"
     }
+    $map = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Map'
+    $scene = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Scene'
+    $mapVisible = $null -ne $map -and -not $map.Current.IsOffscreen
+    $sceneVisible = $null -ne $scene -and -not $scene.Current.IsOffscreen
+    if ($mapVisible -ne ($Mode -ne 'Scene3D') -or $sceneVisible -ne ($Mode -ne 'Map2D')) { return $false }
+    foreach ($view in @($map, $scene)) {
+        if ($null -eq $view -or $view.Current.IsOffscreen) { continue }
+        $bounds = $view.Current.BoundingRectangle
+        if (-not [double]::IsFinite($bounds.Width) -or -not [double]::IsFinite($bounds.Height) -or
+            $bounds.Width -lt 160 -or $bounds.Height -lt 120) { return $false }
+    }
+    if ($Mode -eq 'Split') {
+        $mapBounds = $map.Current.BoundingRectangle
+        $sceneBounds = $scene.Current.BoundingRectangle
+        if (-not (Test-ArenaSeparateRectangles $mapBounds $sceneBounds)) { return $false }
+    }
+    if ($sceneVisible) {
+        $viewport = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Viewport'
+        if ($null -eq $viewport -or $viewport.Current.IsOffscreen -or
+            $viewport.Current.BoundingRectangle.Width -lt 160 -or $viewport.Current.BoundingRectangle.Height -lt 120) { return $false }
+        $nativeLoading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Loading'
+        if ($null -ne $nativeLoading -and -not $nativeLoading.Current.IsOffscreen) { return $false }
+        $message = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Message'
+        if ($null -ne $message -and -not $message.Current.IsOffscreen -and -not [string]::IsNullOrWhiteSpace($message.Current.Name)) {
+            throw "Arena native presenter reports: $($message.Current.Name)"
+        }
+    }
+    return $true
+}
+
+function Test-ArenaSeparateRectangles($First, $Second) {
+    # Accept horizontal or vertical splits, allowing only UIA's subpixel rounding at the boundary.
+    return $First.Right -le $Second.Left + 1 -or $Second.Right -le $First.Left + 1 -or
+        $First.Bottom -le $Second.Top + 1 -or $Second.Bottom -le $First.Top + 1
+}
+
+function Wait-ArenaView([string]$Mode) {
+    $null = Wait-OwnedState "Arena $Mode selected and loaded" { Test-ArenaView $Mode }
 }
 
 function Wait-ArenaInspector([bool]$Collapsed) {
@@ -214,45 +242,38 @@ function Test-ArenaSelectedRow($Row, [string]$Label, [string]$Identity) {
     return (Get-OwnedPattern $Row ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Current.IsSelected
 }
 
-function Open-ArenaSettlement {
-    $null = Wait-OwnedState 'Arena source mounted and attached' { $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') }
-    $explore = Wait-OwnedId 'Navigation.Explore'
-    $expand = Get-OwnedPattern $explore ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
-    $maps = Wait-OwnedId 'Explore.maps'
-    (Get-OwnedPattern $maps ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+function Open-ArenaEntry([string]$Label, [string]$Query) {
     $search = Wait-OwnedId 'World.Catalog.Search'
-    Wait-ArenaInspector $true
-    (Get-OwnedPattern $search ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($ArenaSettlement)
-    # Retained original catalog: arena/location/0:8, Old Gate, Town, 2D+3D
-    # (TestOutput/cli-compatibility-batch-20261113/retail-cli/data-catalog.stdout.txt:1028).
-    # New concise-caption builds use the authored name. Older outputs still show "Name (Town)" and do not qualify here.
-    $label = $ArenaSettlement
-    $row = Wait-OwnedState "generated town $label" {
+    (Get-OwnedPattern $search ([System.Windows.Automation.ValuePattern]::Pattern)).SetValue($Query)
+    $row = Wait-OwnedState "generated entry $Label" {
         $tree = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.Catalog.Tree'
         if ($null -eq $tree) { return $null }
         $condition = [System.Windows.Automation.AndCondition]::new(
-            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $label),
+            [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Label),
             [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TreeItem))
         $matches = $tree.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
-        if ($matches.Count -gt 1) { throw "The generated town label is ambiguous: $label" }
+        if ($matches.Count -gt 1) { throw "The generated entry label is ambiguous: $Label" }
         if ($matches.Count -eq 1 -and -not $matches[0].Current.IsOffscreen) { return $matches[0] }
     }
     $rowIdentity = $row.GetRuntimeId() -join ','
     # WorldCatalogPane loads entries from Tree.ItemInvoked, not from selection changes alone.
     (Get-OwnedPattern $row ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
-    $null = Wait-OwnedState "generated town $label selected" {
-        Test-ArenaSelectedRow $row $label $rowIdentity
+    $null = Wait-OwnedState "generated entry $Label selected" {
+        Test-ArenaSelectedRow $row $Label $rowIdentity
     }
-    Set-ArenaView 'Map2D'
-    Set-ArenaView 'Scene3D'
-    Set-ArenaView 'Map2D'
-    Set-ArenaView 'Scene3D'
+    # Observe the initial/default mode before any mode setter can hide an incorrect initial layout.
+    Wait-ArenaView 'Split'
     Wait-ArenaInspector $true
     $viewport = Wait-OwnedId 'WorldScene.Viewport'
     $viewportIdentity = $viewport.GetRuntimeId() -join ','
-    if (-not (Test-ArenaSelectedRow $row $label $rowIdentity)) {
-        throw 'The generated town is no longer selected before the inspector check.'
+    foreach ($mode in @('Map2D', 'Scene3D', 'Split')) {
+        Set-ArenaView $mode
+        Wait-ArenaInspector $true
+        if (-not (Test-ArenaSelectedRow $row $Label $rowIdentity)) { throw 'View mode changed the selected catalog entry.' }
+        if ($mode -ne 'Map2D') {
+            $currentView = Wait-OwnedId 'WorldScene.Viewport'
+            if (($currentView.GetRuntimeId() -join ',') -ne $viewportIdentity) { throw 'View mode replaced the native viewport control.' }
+        }
     }
     $collapsedViewportWidth = $viewport.Current.BoundingRectangle.Width
     foreach ($command in @('Expand', 'Collapse')) {
@@ -260,27 +281,33 @@ function Open-ArenaSettlement {
         (Get-OwnedPattern $button ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
         Wait-ArenaInspector ($command -eq 'Collapse')
         $null = Wait-OwnedState "Arena inspector $command retains the selected entry and native viewport" {
-            if (-not (Test-ArenaSelectedRow $row $label $rowIdentity)) {
+            if (-not (Test-ArenaSelectedRow $row $Label $rowIdentity)) {
                 throw 'Inspector toggle changed the selected catalog entry.'
             }
             $currentView = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Viewport'
             if ($null -eq $currentView -or $currentView.Current.IsOffscreen) { return $false }
             if (($currentView.GetRuntimeId() -join ',') -ne $viewportIdentity) { throw 'Inspector toggle replaced the native viewport control.' }
-            $currentCombo = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'World.ViewMode'
-            $mode = (Get-OwnedPattern $currentCombo ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()
-            if ($mode.Count -ne 1 -or $mode[0].Current.AutomationId -ne 'World.ViewMode.Scene3D') { throw 'Inspector toggle changed the selected view mode.' }
-            $loading = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Loading'
-            if ($null -ne $loading -and -not $loading.Current.IsOffscreen) { return $false }
-            $message = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'WorldScene.Message'
-            if ($null -ne $message -and -not $message.Current.IsOffscreen -and -not [string]::IsNullOrWhiteSpace($message.Current.Name)) {
-                throw "Arena native presenter reports after inspector toggle: $($message.Current.Name)"
-            }
+            if (-not (Test-ArenaView 'Split')) { return $false }
             $currentWidth = $currentView.Current.BoundingRectangle.Width
             if ($command -eq 'Expand') { return $currentWidth -lt $collapsedViewportWidth - 1 }
             return $currentWidth -ge $collapsedViewportWidth - 1
         }
     }
-    Write-Host "Arena functional route reached: $label; 2D -> 3D -> 2D -> 3D; inspector roundtrip retained entry/viewport UIA identities and released its width. No rendered-image fidelity claim."
+    Write-Host "Arena functional route reached: $Label; initial Split -> 2D -> 3D -> Split; separate useful views and inspector roundtrip retained entry/viewport identities. No rendered-image fidelity claim."
+}
+
+function Open-ArenaSettlement {
+    $null = Wait-OwnedState 'Arena source mounted and attached' { $observed.ContainsKey('Mounted') -and $observed.ContainsKey('Attached') }
+    $explore = Wait-OwnedId 'Navigation.Explore'
+    $expand = Get-OwnedPattern $explore ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
+    (Get-OwnedPattern (Wait-OwnedId 'Explore.maps') ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
+    Wait-ArenaInspector $true
+    # The original North Point city-state is arena/location/0:0. Search retains ancestors and
+    # auto-expands these few matches; the default wilderness detail names its (31, 31) window.
+    $townQuery = if ($ArenaSettlement -eq 'North Point') { "$ArenaSettlement City-state" } else { $ArenaSettlement }
+    Open-ArenaEntry $ArenaSettlement $townQuery
+    Open-ArenaEntry "$ArenaSettlement wilderness" "$ArenaSettlement wilderness (31,"
 }
 
 function Find-AtlasItem($Container, [string]$Name, $Type) {
@@ -471,5 +498,5 @@ finally {
 }
 if ($null -ne $failure) { throw $failure }
 if ($OblivionMobileAtlas) { Write-Host 'Oblivion mobile atlas Assets selection, 50 frames, first 42x48 image and normal shutdown passed; exit code 0.' }
-elseif ($ClassicArena) { Write-Host 'Arena generated-town navigation, 2D/3D routing, retained inspector roundtrip and normal shutdown passed; exit code 0.' }
+elseif ($ClassicArena) { Write-Host 'Arena generated settlement/wilderness, initial Split and solo modes, retained inspector roundtrip and normal shutdown passed; exit code 0.' }
 else { Write-Host 'World startup and normal shutdown passed; exit code 0.' }
