@@ -109,6 +109,34 @@ public sealed class FrameProfileAccumulatorSourceContractTests
     }
 
     [Fact]
+    public void Unprofiled_frames_publish_pacing_and_finish_native_work_before_skipping_diagnostic_allocations()
+    {
+        // WinUI's actual frame body is excluded from this portable target. Pin the gate at its
+        // integration boundary, rather than duplicating the condition in a test-only policy.
+        var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
+        var tail = SourceContract.Extract(frame, "var backBufferReadback = _profilerBackBufferReadback;",
+            "private readonly record struct ShadowContentKey(");
+        SourceContract.AssertOrder(tail,
+            "_gpuTimestampProfiler12?.ResolveActiveFrame(cmd);",
+            "_gpuReferencePipelineStatistics12?.ResolveActiveFrame(cmd);",
+            "recorder.EndFrame();",
+            "SubmitProfilerBackBufferReadback(backBufferReadback, recorder.LastSubmittedFenceValue);",
+            "surface.Present();",
+            "RecordLiveMemoryDemand(",
+            "_lastFrameCompletionTimestamp = frameCompletedTimestamp;",
+            "LatchSceneFirstPresentedFrame(frameNumber, frameCompletedTimestamp);",
+            "PacingMilliseconds = wallFrameMs",
+            "if (!_profileLogging && _stallThresholdMilliseconds <= 0)",
+            "return;",
+            "GC.CollectionCount(0)",
+            "groundStats?.Snapshot()",
+            "new FrameProfileSample(");
+        var publish = SourceContract.Extract(frame, "private void PublishLiveFrameResult(",
+            "private void RenderFrameD3D12(");
+        SourceContract.AssertOrder(publish, "UpdateHud(", "_performanceSampler.Add(pacingMilliseconds);");
+    }
+
+    [Fact]
     public void Frame_end_shadow_cpu_work_is_timed_outside_the_main_reference_stage()
     {
         var aggregate = Source();
