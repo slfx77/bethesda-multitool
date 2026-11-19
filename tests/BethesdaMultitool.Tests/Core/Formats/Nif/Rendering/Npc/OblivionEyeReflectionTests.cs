@@ -83,12 +83,12 @@ public sealed class OblivionEyeReflectionTests
         Assert.Equal(12288, cube.ByteSize);
         Assert.All(cube.MipLevels, mip =>
         {
-            Assert.Equal(bytes, mip.Bytes);
-            Assert.NotSame(bytes, mip.Bytes);
+            Assert.Equal(bytes, mip.Bytes.ToArray());
+            Assert.NotSame(bytes, mip.StorageIdentity);
         });
-        cube.MipLevels[0].Bytes[0] = 255;
-        Assert.Equal(0, bytes[0]);
-        Assert.Equal(0, cube.MipLevels[1].Bytes[0]);
+        Assert.Equal(6, cube.MipLevels.Select(mip => mip.StorageIdentity).Distinct().Count());
+        bytes[0] = 255;
+        Assert.All(cube.MipLevels, mip => Assert.Equal(0, mip.Bytes.Span[0]));
         Assert.Same(source, resolver.GetTexture(OblivionEyeCubePayload.SourcePath));
         Assert.False(source.IsCubemap);
         Assert.All(requested, path => Assert.Equal(OblivionEyeCubePayload.SourcePath, path));

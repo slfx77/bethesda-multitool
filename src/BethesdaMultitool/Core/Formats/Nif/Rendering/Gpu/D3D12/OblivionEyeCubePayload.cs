@@ -20,7 +20,7 @@ internal static class OblivionEyeCubePayload
         if (mip.Width != source.Width || mip.Height != source.Height) return null;
         var faces = new GpuTextureMipPayload[6];
         for (var face = 0; face < faces.Length; face++)
-            faces[face] = new GpuTextureMipPayload(mip.Width, mip.Height, (byte[])mip.Bytes.Clone());
+            faces[face] = new GpuTextureMipPayload(mip.Width, mip.Height, mip.Bytes.ToArray());
         return new GpuTexturePayload(source.Format, source.Width, source.Height, faces, 6);
     }
 }

@@ -30,12 +30,6 @@ internal enum GpuNormalDecodeMode
     Bc5SignedReconstructZ = 2
 }
 
-/// <summary>One mip level of a GPU texture payload: its dimensions and raw (possibly block-compressed) bytes.</summary>
-internal sealed record GpuTextureMipPayload(
-    int Width,
-    int Height,
-    byte[] Bytes);
-
 /// <summary>
 ///     A texture ready for GPU upload: its format, dimensions, and full mip chain. For cubemaps
 ///     (<see cref="ArraySize" /> = 6) <see cref="MipLevels" /> holds the six faces' chains
@@ -74,6 +68,36 @@ internal sealed record GpuTexturePayload(
         };
 
     public long ByteSize => MipLevels.Sum(static level => (long)level.Bytes.Length);
+
+    /// <summary>
+    ///     Managed storage retained by this payload, counting a shared encoded DDS only once.
+    ///     Unlike upload bytes, this includes headers and any unused bytes in a retained array.
+    /// </summary>
+    internal long RetainedByteSize
+    {
+        get
+        {
+            long bytes = 0;
+            for (var i = 0; i < MipLevels.Count; i++)
+            {
+                var level = MipLevels[i];
+                var alreadyCounted = false;
+                for (var previous = 0; previous < i; previous++)
+                {
+                    if (ReferenceEquals(level.StorageIdentity, MipLevels[previous].StorageIdentity))
+                    {
+                        alreadyCounted = true;
+                        break;
+                    }
+                }
+                if (!alreadyCounted)
+                {
+                    bytes += level.RetainedByteSize;
+                }
+            }
+            return bytes;
+        }
+    }
 
     public int BytesPerBlock => Format switch
     {

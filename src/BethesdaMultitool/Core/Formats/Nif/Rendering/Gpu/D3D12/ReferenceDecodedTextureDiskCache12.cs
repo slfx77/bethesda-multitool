@@ -128,7 +128,7 @@ internal sealed class ReferenceDecodedTextureDiskCache12 : DiskBlobCache
             writer.Write(level.Height);
             ValidateRange(level.Bytes.Length, 0, MaxMipBytes, "MipBytes");
             writer.Write(level.Bytes.Length);
-            writer.Write(level.Bytes);
+            writer.Write(level.Bytes.Span);
         }
 
         writer.Write((byte)(payload.StoredSrgb ? 1 : 0));

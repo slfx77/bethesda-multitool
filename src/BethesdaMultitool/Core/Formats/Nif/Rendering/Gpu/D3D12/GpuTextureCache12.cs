@@ -1202,7 +1202,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                     var sourceRows = GpuTextureFormatHelpers12.GetSourceRowCount(payload, level);
                     var dstRowPitch = footprints[mip].Footprint.RowPitch;
                     var dstBase = (byte*)cpuPtr + (long)footprints[mip].Offset;
-                    fixed (byte* src = level.Bytes)
+                    fixed (byte* src = level.Bytes.Span)
                     {
                         for (uint row = 0; row < sourceRows; row++)
                         {

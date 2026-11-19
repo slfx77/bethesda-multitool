@@ -174,7 +174,7 @@ public sealed class XboxNormalSpecularPairTests
         // Compare actual compressed output against the independently exercised pair converter.
         // This catches a fallback decoded under the original .dds spelling (which skips the mask).
         var expectedDds = NifTextureLoader.ConvertDdxNormalPairIfNeeded(normal, normalPath, _ => specular);
-        Assert.Equal(expectedDds.AsSpan(128).ToArray(), payload.MipLevels.SelectMany(level => level.Bytes).ToArray());
+        Assert.Equal(expectedDds.AsSpan(128).ToArray(), payload.MipLevels.SelectMany(level => level.Bytes.ToArray()).ToArray());
     }
 
     private static byte[] EncodeSolid(int width, int height, CompressionFormat format, Rgba32 color)

@@ -418,7 +418,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
                 _dependencies.Remember(AssetCacheIdentity.PathOf(path), receipts);
                 return payload is not null ? payload with { AssetReadReceipts = receipts } : null;
             },
-            static payload => payload.ByteSize,
+            static payload => payload.RetainedByteSize,
             StringComparer.OrdinalIgnoreCase);
     }
 
@@ -653,7 +653,9 @@ internal sealed class NifGpuTextureResolver : IDisposable
             // Undecodable as RGBA → fall through to the standard path (better polluted mips than none).
         }
 
-        var compressed = DdsGpuTexturePayloadParser.Parse(ddsData);
+        // Source reads return private arrays, as does DDX conversion. Keep their encoded storage
+        // through upload instead of copying every mip; parsing never changes the receipt bytes.
+        var compressed = DdsGpuTexturePayloadParser.ParseOwned(ddsData);
         if (compressed is not null)
         {
             return compressed with { Derivation = pairStatus, StoredSrgb = storedSrgb };

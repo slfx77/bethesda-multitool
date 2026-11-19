@@ -26,7 +26,7 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             gpu, DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 16, 2, 8);
         using var queue = new GpuDeletionQueue12(2);
         using var recorder = new GpuCommandRecorder12(gpu);
-        var payload = DdsGpuTexturePayloadParser.Parse(OneBlockDds());
+        var payload = DdsGpuTexturePayloadParser.ParseOwned(OneBlockDds());
         Assert.NotNull(payload);
         using var resolver = new NifGpuTextureResolver(_ => payload);
         using var cache = new GpuTextureCache12(gpu, recorder, heap, resolver, queue);
@@ -74,6 +74,7 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             Assert.True(entry.IsReady);
             Assert.False(cache.HasUploadFailure);
             Assert.False(cache.LiveUploadAdmissionBlocked);
+            AssertUploadedBlock(gpu, recorder, entry.Texture, payload.MipLevels[0].Bytes);
             var allocationBytes = checked((long)gpu.Device.GetResourceAllocationInfo(0, entry.Texture.Description)
                 .SizeInBytes);
             Assert.True(allocationBytes > payload.ByteSize);
@@ -163,6 +164,44 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             var allocationBytes = checked((long)gpu.Device.GetResourceAllocationInfo(0, replacement.Texture.Description)
                 .SizeInBytes);
             Assert.Equal(allocationBytes, cache.StreamedDefaultAllocationBytes);
+        }
+        finally
+        {
+            recorder.AbortFrame();
+            recorder.WaitForGpuIdle();
+        }
+    }
+
+    /// <summary>Reads the uploaded BC1 bytes back, including the nonzero offset of an owned DDS slice.</summary>
+    private static void AssertUploadedBlock(GpuDevice12 gpu, GpuCommandRecorder12 recorder,
+        ID3D12Resource texture, ReadOnlyMemory<byte> expected)
+    {
+        var footprints = new PlacedSubresourceFootPrint[1];
+        gpu.Device.GetCopyableFootprints(texture.Description, 0, 1, 0, footprints,
+            new uint[1], new ulong[1], out var length);
+        using var readback = gpu.Device.CreateCommittedResource<ID3D12Resource>(
+            HeapProperties.ReadbackHeapProperties, HeapFlags.None, ResourceDescription.Buffer(length),
+            ResourceStates.CopyDest);
+        try
+        {
+            recorder.BeginFrame();
+            var commands = recorder.CommandList;
+            const ResourceStates shaderRead = ResourceStates.PixelShaderResource | ResourceStates.NonPixelShaderResource;
+            commands.ResourceBarrierTransition(texture, shaderRead, ResourceStates.CopySource);
+            commands.CopyTextureRegion(new TextureCopyLocation(readback, footprints[0]), 0, 0, 0,
+                new TextureCopyLocation(texture, 0));
+            commands.ResourceBarrierTransition(texture, ResourceStates.CopySource, shaderRead);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            var actual = readback.Map<byte>(0, expected.Length);
+            try
+            {
+                Assert.True(actual.SequenceEqual(expected.Span));
+            }
+            finally
+            {
+                readback.Unmap(0);
+            }
         }
         finally
         {

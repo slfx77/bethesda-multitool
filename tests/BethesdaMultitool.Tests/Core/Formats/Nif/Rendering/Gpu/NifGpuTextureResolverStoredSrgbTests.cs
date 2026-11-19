@@ -43,8 +43,10 @@ public sealed class NifGpuTextureResolverStoredSrgbTests
             Assert.False(unorm.StoredSrgb);
             Assert.Equal(GpuTexturePayloadFormat.BC1, srgb.Format);
             Assert.Equal(GpuTexturePayloadFormat.BC1, unorm.Format);
-            Assert.Equal(Bc1Block, Assert.Single(srgb.MipLevels).Bytes);
-            Assert.Equal(Bc1Block, Assert.Single(unorm.MipLevels).Bytes);
+            Assert.Equal(Bc1Block, Assert.Single(srgb.MipLevels).Bytes.ToArray());
+            Assert.Equal(Bc1Block, Assert.Single(unorm.MipLevels).Bytes.ToArray());
+            Assert.Equal(srgbFile.Length, srgb.RetainedByteSize);
+            Assert.Equal(unormFile.Length, unorm.RetainedByteSize);
 
             // The parser alone: the same format and block for both files, and no flag on either.
             var parsedSrgb = DdsGpuTexturePayloadParser.Parse(srgbFile);
@@ -52,7 +54,7 @@ public sealed class NifGpuTextureResolverStoredSrgbTests
             Assert.NotNull(parsedSrgb);
             Assert.NotNull(parsedUnorm);
             Assert.Equal(parsedUnorm.Format, parsedSrgb.Format);
-            Assert.Equal(Assert.Single(parsedUnorm.MipLevels).Bytes, Assert.Single(parsedSrgb.MipLevels).Bytes);
+            Assert.Equal(Assert.Single(parsedUnorm.MipLevels).Bytes.ToArray(), Assert.Single(parsedSrgb.MipLevels).Bytes.ToArray());
             Assert.False(parsedSrgb.StoredSrgb);
             Assert.False(parsedUnorm.StoredSrgb);
         }
