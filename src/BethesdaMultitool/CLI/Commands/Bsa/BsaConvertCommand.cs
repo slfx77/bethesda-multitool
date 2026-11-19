@@ -105,7 +105,6 @@ internal static class BsaConvertCommand
 
         var tempDir = Path.Combine(Path.GetTempPath(), $"bsa_convert_{Guid.NewGuid():N}");
         var extractDir = Path.Combine(tempDir, "extracted");
-        var ddxOutputDir = Path.Combine(tempDir, "ddx_converted");
 
         try
         {
@@ -186,10 +185,12 @@ internal static class BsaConvertCommand
             var xmaConverted = 0;
             var nifConverted = 0;
 
-            // 4a: DDX -> DDS via batch DDXConv (single subprocess, internal Parallel.ForEach)
+            // 4a: Convert the DDX entries written by this extraction.
             if (ddxAvailable)
             {
-                ddxConverted = await ConvertDdxBatchAsync(extractDir, ddxOutputDir, verbose, cancellationToken);
+                var ddxFiles = extractResults.Where(r => r.Success && r.Error == null && DdxBatchHelper.IsDdx(r.OutputPath))
+                    .Select(r => r.OutputPath).ToArray();
+                ddxConverted = await ConvertDdxBatchAsync(ddxFiles, verbose, cancellationToken);
             }
 
             // 4b: XMA -> WAV via FFmpeg (parallel)
@@ -322,22 +323,19 @@ internal static class BsaConvertCommand
     }
 
     /// <summary>
-    ///     Convert DDX files to DDS using DDXConv batch mode (single subprocess, internal parallelism).
+    ///     Convert extracted DDX files to DDS before repacking the archive.
     ///     Returns the number of successfully converted files.
     /// </summary>
     private static async Task<int> ConvertDdxBatchAsync(
-        string extractDir, string ddxOutputDir, bool verbose, CancellationToken cancellationToken)
+        string[] ddxFiles, bool verbose, CancellationToken cancellationToken)
     {
-        var ddxFiles = Directory.GetFiles(extractDir, "*.ddx", SearchOption.AllDirectories);
         if (ddxFiles.Length == 0)
         {
             return 0;
         }
 
         AnsiConsole.MarkupLine("[yellow]Step 4a:[/] Converting {0:N0} DDX -> DDS (batch mode)...", ddxFiles.Length);
-        Directory.CreateDirectory(ddxOutputDir);
 
-        var ddxConverter = new DdxConverter();
         var batchResult = await AnsiConsole.Progress()
             .AutoClear(false)
             .Columns(
@@ -349,9 +347,8 @@ internal static class BsaConvertCommand
             {
                 var task = ctx.AddTask("[green]DDX -> DDS[/]", maxValue: ddxFiles.Length);
 
-                return await ddxConverter.ConvertBatchAsync(
-                    extractDir,
-                    ddxOutputDir,
+                return await DdxBatchHelper.ConvertExtractedAsync(
+                    ddxFiles, overwrite: true,
                     (inputPath, status, _) =>
                     {
                         task.Increment(1);
@@ -362,26 +359,17 @@ internal static class BsaConvertCommand
                             task.Description = $"[green]{safeName}[/] {safeStatus}";
                         }
                     },
-                    cancellationToken,
-                    true);
+                    cancellationToken);
             });
-
-        // Merge converted DDS files into extractDir, delete original DDX files
-        var merged = DdxBatchHelper.MergeConversions(extractDir, ddxOutputDir);
 
         AnsiConsole.MarkupLine("  Converted: {0:N0}, Failed: {1:N0}, Unsupported: {2:N0}",
             batchResult.Converted, batchResult.Failed, batchResult.Unsupported);
-        if (merged != batchResult.Converted)
-        {
-            AnsiConsole.MarkupLine("  [dim]Merged {0:N0} files (specular maps merged into normals by --pc-friendly)[/]",
-                merged);
-        }
 
         if (batchResult.Errors.Count > 0)
         {
             foreach (var error in batchResult.Errors.Take(5))
             {
-                AnsiConsole.MarkupLine("    [red]{0}[/]", error);
+                AnsiConsole.MarkupLine("    [red]{0}[/]", Markup.Escape(error));
             }
         }
 

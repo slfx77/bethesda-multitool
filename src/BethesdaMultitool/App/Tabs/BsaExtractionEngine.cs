@@ -171,7 +171,7 @@ internal sealed class BsaExtractionEngine
 
             lock (ddxEntries)
             {
-                ddxEntries[entry.FullPath] = entry;
+                ddxEntries[Path.GetRelativePath(options.OutputDir, outputPath)] = entry;
             }
 
             counters.AddSize(data.Length);
@@ -290,61 +290,28 @@ internal sealed class BsaExtractionEngine
             return;
         }
 
-        var ddxOutputDir = Path.Combine(Path.GetTempPath(), $"ddx_batch_{Guid.NewGuid():N}");
-        try
+        callbacks.OnStatusMessage($"Converting {ddxEntries.Count:N0} DDX textures (batch)...");
+        foreach (var ddxEntry in ddxEntries.Values)
         {
-            // Set all DDX entries to "Converting" status
-            callbacks.OnStatusMessage($"Converting {ddxEntries.Count:N0} DDX textures (batch)...");
-            foreach (var ddxEntry in ddxEntries.Values)
+            callbacks.OnStatusChanged(ddxEntry, BsaExtractionStatus.Converting);
+        }
+        var inputs = ddxEntries.Keys.Select(path => Path.Combine(outputDir, path)).ToArray();
+        await DdxBatchHelper.ConvertExtractedAsync(inputs, overwrite: true, (path, status, error) =>
+        {
+            var entry = ddxEntries[Path.GetRelativePath(outputDir, path)];
+            if (status == "OK")
             {
-                callbacks.OnStatusChanged(ddxEntry, BsaExtractionStatus.Converting);
+                counters.IncrementDdxBatchConverted();
+                entry.StatusMessage = "Converted";
+                callbacks.OnStatusChanged(entry, BsaExtractionStatus.Done);
             }
-
-            var converter = new DdxConverter();
-            await converter.ConvertBatchAsync(
-                outputDir, ddxOutputDir,
-                (inputPath, status, error) =>
-                {
-                    // Map batch callback to entry via relative path
-                    var relativePath = Path.GetRelativePath(outputDir, inputPath);
-                    BsaFileEntry? ddxEntry;
-                    lock (ddxEntries)
-                    {
-                        ddxEntries.TryGetValue(relativePath, out ddxEntry);
-                    }
-
-                    if (ddxEntry != null)
-                    {
-                        var isSuccess = status == "OK";
-                        if (isSuccess)
-                        {
-                            counters.IncrementDdxBatchConverted();
-                        }
-
-                        callbacks.OnStatusChanged(
-                            ddxEntry,
-                            isSuccess ? BsaExtractionStatus.Done : BsaExtractionStatus.Failed);
-                        ddxEntry.StatusMessage = isSuccess
-                            ? "Converted"
-                            : $"DDX failed ({error ?? status})";
-                    }
-                },
-                cancellationToken, pcFriendly: true);
-
-            // Merge converted DDS files back into output dir, delete raw DDX
-            DdxBatchHelper.MergeConversions(outputDir, ddxOutputDir);
-        }
-        catch (FileNotFoundException)
-        {
-            // DDXConv not available (shouldn't happen since we checked)
-        }
-        finally
-        {
-            if (Directory.Exists(ddxOutputDir))
+            else
             {
-                Directory.Delete(ddxOutputDir, true);
+                counters.IncrementFailed();
+                entry.StatusMessage = error ?? status;
+                callbacks.OnStatusChanged(entry, BsaExtractionStatus.Failed);
             }
-        }
+        }, cancellationToken);
     }
 
     /// <summary>
