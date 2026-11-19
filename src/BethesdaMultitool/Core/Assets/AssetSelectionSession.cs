@@ -96,9 +96,12 @@ internal sealed class AssetSelectionSession : IDisposable
         // Always probe first: expiry, finished reads and mount failures keep their existing semantics.
         var probe = Probe(path, freshness);
         return freshness == AssetProbeFreshness.Recent
-            ? _statIdentities.GetValue(probe, ComputeStatIdentity)
+            ? RecentStatIdentity(probe)
             : ComputeStatIdentity(probe);
     }
+
+    /// <summary>Uses the exact recent probe that the caller already revalidated.</summary>
+    internal string RecentStatIdentity(AssetSelectionReceipt probe) => _statIdentities.GetValue(probe, ComputeStatIdentity);
 
     /// <summary>Hashes the immutable observation using the established cache-key representation.</summary>
     /// <param name="probe">The observation returned by this session's required freshness probe.</param>
@@ -290,8 +293,15 @@ internal sealed class AssetSelectionSession : IDisposable
     internal static string Normalize(string path)
     {
         var normalized = path.Replace('/', '\\').TrimStart('\\');
-        if (normalized.Length == 0 || normalized.Contains(':') || normalized.Split('\\').Any(s => s is ".." or "." or ""))
+        if (normalized.Length == 0 || normalized.Contains(':'))
             throw new ArgumentException("Expected a data-relative asset path.", nameof(path));
+        var components = normalized.AsSpan();
+        foreach (var range in components.Split('\\'))
+        {
+            var component = components[range];
+            if (component.IsEmpty || component.SequenceEqual(".") || component.SequenceEqual(".."))
+                throw new ArgumentException("Expected a data-relative asset path.", nameof(path));
+        }
         return normalized;
     }
 

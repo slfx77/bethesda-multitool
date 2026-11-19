@@ -53,6 +53,7 @@ internal sealed class MeshArchiveSet : IDisposable
 
     private readonly DataFolderResolver _resolver;
     private readonly AssetSelectionSession _selection;
+    private MeshAdmissionKeys? _meshAdmissionKeys;
 
     // BMT's guard 2 for Fallout 4 precombined art (FO4-HIDE-ABSENT rule row 10), not an engine rule: a names-only
     // index over the mesh archives BsaDiscovery finds in the mounts' directories that this set does not mount. Built
@@ -705,7 +706,8 @@ internal sealed class MeshArchiveSet : IDisposable
     internal string GetCacheIdentity(string path)
     {
         var resolved = ResolveSelectedPath(Normalize(path), AssetProbeFreshness.Recent);
-        return AssetCacheIdentity.Qualify(_selection, path, resolved, freshness: AssetProbeFreshness.Recent);
+        var keys = LazyInitializer.EnsureInitialized(ref _meshAdmissionKeys, static () => new MeshAdmissionKeys());
+        return keys.Get(_selection, path, resolved);
     }
 
     private string ResolveSelectedPath(string path, AssetProbeFreshness freshness = AssetProbeFreshness.Current)

@@ -7,7 +7,18 @@ namespace BethesdaMultitool.Core.Assets;
 internal static class AssetCacheIdentity
 {
     internal const string Marker = "\u001easset=";
-    internal static string PathOf(string key) => key.Split(Marker, 2, StringSplitOptions.None)[0];
+    internal static string PathOf(string key)
+    {
+        var markerIndex = key.IndexOf(Marker, StringComparison.Ordinal);
+        return markerIndex < 0 ? key : key[..markerIndex];
+    }
+
+    internal static long? RetrySequence(AssetSelectionReceipt? receipt) =>
+        receipt is not null && (receipt.Status == AssetSelectionStatus.Unavailable ||
+            receipt.Attempts.Any(static attempt => attempt.Status != "read")) ? receipt.Sequence : null;
+
+    internal static string FromObservation(string key, string identity) =>
+        key + Marker + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
 
     /// <summary>
     ///     Qualifies <paramref name="key" /> with the stat identity of <paramref name="sourcePath" />, the sibling paths
@@ -39,11 +50,9 @@ internal static class AssetCacheIdentity
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
         {
             identity.Append(session.StatIdentity(path, freshness));
-            var receipt = session.LastReceipt(path);
             // A transient failure must be retried even when its file metadata did not change.
-            if (receipt is not null && (receipt.Status == AssetSelectionStatus.Unavailable ||
-                receipt.Attempts.Any(a => a.Status != "read"))) identity.Append(':').Append(receipt.Sequence);
+            if (RetrySequence(session.LastReceipt(path)) is { } sequence) identity.Append(':').Append(sequence);
         }
-        return key + Marker + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())));
+        return FromObservation(key, identity.ToString());
     }
 }
