@@ -152,7 +152,7 @@ public static class EsmFileAnalyzer
                     BytesProcessed = bytesScanned,
                     TotalBytes = scanTotal
                 });
-            });
+            }, cancellationToken);
             var grupHeaders = descriptorScan.GrupHeaders;
             var mainRecords = descriptorScan.ScanResult.MainRecords;
 
@@ -182,7 +182,7 @@ public static class EsmFileAnalyzer
 
             var (cellToWorldspace, landToWorldspace, cellToRefrMap, topicToInfoMap, landToCellMap,
                     pathgridToCellMap) =
-                BuildAllMaps(mainRecords, grupHeaders);
+                BuildAllMaps(mainRecords, grupHeaders, cancellationToken);
             if (verbose)
             {
                 logger.Info($"[ESM Analysis] Cell\u2192Worldspace map: {cellToWorldspace.Count} cells mapped " +
@@ -217,19 +217,19 @@ public static class EsmFileAnalyzer
                 PathgridToCellMap = pathgridToCellMap,
                 PersistentCellContainerFormIds = BuildPersistentCellContainerSet(
                     mainRecords.Where(r => r.RecordType == "CELL").Select(r => (r.Offset, r.FormId)),
-                    grupHeaders)
+                    grupHeaders, cancellationToken)
             };
 
             // Extract LAND records for heightmap rendering in World tab
             EsmWorldExtractor.ExtractLandRecords(new ByteArrayMemoryAccessor(fileData), fileInfo.Length,
-                result.EsmRecords);
+                result.EsmRecords, cancellationToken);
 
             // Log record counts for debugging
-            var npcRecords = mainRecords.Where(r => r.RecordType == "NPC_").ToList();
             if (verbose)
             {
+                var npcCount = mainRecords.Count(r => r.RecordType == "NPC_");
                 logger.Info(
-                    $"[ESM Analysis] Total records: {mainRecords.Count}, NPC_: {npcRecords.Count}");
+                    $"[ESM Analysis] Total records: {mainRecords.Count}, NPC_: {npcCount}");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -292,7 +292,8 @@ public static class EsmFileAnalyzer
     /// </summary>
     internal static HashSet<uint> BuildPersistentCellContainerSet(
         IEnumerable<(long Offset, uint FormId)> cellRecords,
-        List<GrupHeaderInfo> grupHeaders)
+        List<GrupHeaderInfo> grupHeaders,
+        CancellationToken cancellationToken = default)
     {
         var worldChildren = new SortedIntervalMap(
             grupHeaders.Where(g => g.GroupType == 1).ToList());
@@ -302,6 +303,7 @@ public static class EsmFileAnalyzer
         var containers = new HashSet<uint>();
         foreach (var (offset, formId) in cellRecords)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (worldChildren.FindContainingInterval(offset) >= 0 &&
                 exteriorBlocks.FindContainingInterval(offset) < 0)
             {
@@ -323,7 +325,8 @@ public static class EsmFileAnalyzer
         Dictionary<uint, List<uint>> TopicToInfo,
         Dictionary<uint, uint> LandToCell,
         Dictionary<uint, uint> PathgridToCell)
-        BuildAllMaps(List<DetectedMainRecord> records, List<GrupHeaderInfo> grupHeaders)
+        BuildAllMaps(List<DetectedMainRecord> records, List<GrupHeaderInfo> grupHeaders,
+            CancellationToken cancellationToken = default)
     {
         var cellToWorldspace = new Dictionary<uint, uint>();
         var landToWorldspace = new Dictionary<uint, uint>();
@@ -341,6 +344,7 @@ public static class EsmFileAnalyzer
 
         foreach (var record in records)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             switch (record.RecordType)
             {
                 case "CELL":

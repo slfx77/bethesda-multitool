@@ -16,6 +16,24 @@ public sealed class EsmDescriptorScannerTests
     private const uint CompressedFlag = 0x00040000u;
 
     [Fact]
+    public void CancelingDuringScanStopsBeforeTheNextGroupAndAllowsRetry()
+    {
+        var data = BuildSyntheticEsm();
+        using var opening = new CancellationTokenSource();
+        var callbacks = 0;
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            EsmDescriptorScanner.Scan(data, _ =>
+            {
+                callbacks++;
+                opening.Cancel();
+            }, opening.Token));
+
+        Assert.Equal(opening.Token, error.CancellationToken);
+        Assert.Equal(1, callbacks);
+        Assert.NotEmpty(EsmDescriptorScanner.Scan(data).ScanResult.MainRecords);
+    }
+
+    [Fact]
     public void Scan_MatchesParsedPipelineForSyntheticRecordsAndGrups()
     {
         var fileData = BuildSyntheticEsm();

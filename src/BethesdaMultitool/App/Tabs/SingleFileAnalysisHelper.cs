@@ -77,13 +77,12 @@ internal static class SingleFileAnalysisHelper
     ///     along with a minimal AnalysisResult.
     /// </summary>
     public static async Task<(SaveFile Save, Dictionary<int, DecodedFormData> DecodedForms, AnalysisResult Result)>
-        AnalyzeSaveFileAsync(string filePath, IProgress<AnalysisProgress> progress)
+        AnalyzeSaveFileAsync(string filePath, IProgress<AnalysisProgress> progress, CancellationToken cancellationToken)
     {
+        progress.Report(new AnalysisProgress { Phase = "Loading" });
+        var data = await File.ReadAllBytesAsync(filePath, cancellationToken).ConfigureAwait(false);
         return await Task.Run(() =>
         {
-            progress.Report(new AnalysisProgress { Phase = "Loading" });
-            var data = File.ReadAllBytes(filePath);
-
             progress.Report(new AnalysisProgress { Phase = "Parsing save file" });
             var save = SaveFileParser.Parse(data);
             var formIdArray = save.FormIdArray.ToArray();
@@ -92,6 +91,7 @@ internal static class SingleFileAnalysisHelper
             var decodedForms = new Dictionary<int, DecodedFormData>();
             for (var i = 0; i < save.ChangedForms.Count; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var form = save.ChangedForms[i];
                 if (form.Data.Length == 0)
                 {
@@ -112,7 +112,7 @@ internal static class SingleFileAnalysisHelper
                 FilePath = filePath,
                 FileSize = data.Length
             });
-        });
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
