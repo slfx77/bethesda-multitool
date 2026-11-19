@@ -298,6 +298,8 @@ internal static class RendererProfilerTrace
         Add("refOpaqueDirectDraws", stats.ReferenceOpaqueDirectDraws);
         Add("refOpaqueIndirectDraws", stats.ReferenceOpaqueIndirectDraws);
         Add("refOpaqueIndirectExecuteCalls", stats.ReferenceOpaqueIndirectExecuteCalls);
+        Add("refBlendedIndirectDraws", stats.ReferenceBlendedIndirectDraws);
+        Add("refBlendedIndirectExecuteCalls", stats.ReferenceBlendedIndirectExecuteCalls);
         Add("refOpaqueIndirectArgumentBytes", stats.ReferenceOpaqueIndirectArgumentBytes);
         Add("refOpaqueIndirectFallbackReason", stats.ReferenceOpaqueIndirectFallbackReason);
         Add("refOpaqueFrontToBackActive", stats.ReferenceOpaqueFrontToBackActive);

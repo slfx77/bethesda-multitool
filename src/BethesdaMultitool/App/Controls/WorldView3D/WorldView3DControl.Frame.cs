@@ -2468,6 +2468,9 @@ public sealed partial class WorldView3DControl
     {
         public Core.Formats.Nif.Rendering.D3D12.WaterRenderer12 Water { get; } = water;
 
+        public bool MayDrawAtOrBeyond(float depth) =>
+            Water.HasPendingTransparency && Water.PeekTransparencyDepth() >= depth;
+
         public bool DrainDownTo(float depth) => Water.DrainTransparencyDownTo(depth);
     }
 }

@@ -93,6 +93,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly ReferenceEnabledOverrideStore _enabledOverrides;
     private readonly ReferencePipelineFactory12 _pipelines;
     private readonly ID3D12CommandSignature? _opaqueIndirectSignature;
+    private readonly BlendedIndirectSubmission12? _blendedIndirect;
     // The published set is immutable between batch publications. Refresh-only rebuilds populate the
     // other set over several render-thread slices, then swap the aggregate in one assignment so no
     // draw pass can observe a partial opaque/blended/shadow snapshot.
@@ -657,6 +658,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // Opt-in until a settled direct/indirect capture proves both the CPU win and GPU non-regression.
     private static readonly bool OpaqueIndirectRequested =
         EnvironmentVariables.IsEnabled(EnvironmentVariables.Viewer.ReferenceOpaqueIndirect);
+    private static readonly string? BlendedIndirectOverride =
+        EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceBlendedIndirect);
 
     // Opt-in until the settled direct/packet capture proves the CPU saving and GPU non-regression.
     private static readonly bool StaticOpaquePacketRequested =
@@ -1061,7 +1064,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
 
-        if (OpaqueIndirectRequested || StaticOpaquePacketRequested)
+        var blendedIndirectRequested = BlendedIndirectSubmissionPolicy.IsEnabled(game, BlendedIndirectOverride);
+        if (OpaqueIndirectRequested || StaticOpaquePacketRequested || blendedIndirectRequested)
         {
             try
             {
@@ -1085,10 +1089,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Core.Diagnostics.Logger.Instance.Warn(
-                    "ReferenceRenderer12: opaque ExecuteIndirect disabled because command-signature " +
+                    "ReferenceRenderer12: ExecuteIndirect disabled because command-signature " +
                     "creation failed: {0}",
                     ex.Message);
             }
+        }
+        if (blendedIndirectRequested && _opaqueIndirectSignature is { } signature)
+        {
+            _blendedIndirect = new BlendedIndirectSubmission12(gpu, recorder, signature, LastStats);
         }
     }
 
@@ -4813,6 +4821,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var retired = new RetiredResourceDisposal();
             retired.Add(RetireOpaqueSubmissionPacket, "reference opaque submission packet");
             retired.Add(ReleaseBatchResidency, "reference batch and animation residency");
+            retired.Add(_blendedIndirect, "reference transparent indirect upload", stage: 1);
             retired.Add(_opaqueIndirectSignature, "reference indirect command signature", stage: 1);
             retired.Add(_pipelines, "reference pipelines", stage: 1);
             _retiredResources = retired;
@@ -7215,6 +7224,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 // Unified stream merge: draw every queued water batch at least as far as this draw
                 // first (sortKeys holds the NEGATED depth, indexed by ORIGINAL draw index). Water
                 // clobbers the per-frame CBV/bindless tables, so rebind and force a PSO re-set.
+                if (_blendedIndirect is not null && interleave is not null &&
+                    interleave.MayDrawAtOrBeyond(-sortKeys[order[i]]))
+                {
+                    _blendedIndirect.Flush(cmd, ref currentPso);
+                }
                 if (interleave is not null && interleave.DrainDownTo(-sortKeys[order[i]]))
                 {
                     if (BlendTraceFormId != 0)
@@ -7317,9 +7331,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     LastStats.ReferenceLiveParticleDraws++;
                 }
             }
+            _blendedIndirect?.Flush(cmd, ref currentPso);
         }
         finally
         {
+            _blendedIndirect?.DiscardPending();
             ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Return(reservations);
             ArrayPool<float>.Shared.Return(sortKeys);
             ArrayPool<int>.Shared.Return(order);
@@ -7394,9 +7410,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     LastStats.ReferenceLiveParticleDraws++;
                 }
             }
+            _blendedIndirect?.Flush(cmd, ref currentPso);
         }
         finally
         {
+            _blendedIndirect?.DiscardPending();
             ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Return(reservations);
             ArrayPool<float>.Shared.Return(sortKeys);
             ArrayPool<int>.Shared.Return(order);
@@ -7579,15 +7597,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 ? tallGrassWind
                 : BuildSoftParticleConstants(draw.Submesh, sceneDepthSampled),
         };
-        if (!ReferenceEquals(currentPso, pso))
-        {
-            cmd.SetPipelineState(pso);
-            currentPso = pso;
-        }
         unsafe { *(PerDrawConstants*)perDrawAlloc.CpuPtr = perDraw; }
-        cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
-
-        cmd.IASetVertexBuffers(0, draw.Submesh.EffectiveVertexBufferView);
         var indexBufferView = draw.Submesh.EffectiveIndexBufferView;
         if (draw.Submesh.EffectiveParticleCenters is { Length: > 1 } centers)
         {
@@ -7622,8 +7632,39 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 };
             }
         }
-        cmd.IASetIndexBuffer(indexBufferView);
-        cmd.DrawIndexedInstanced((uint)effectiveIndexCount, 1, 0, 0, 0);
+        // Particle geometry and its optional sorted indices retain the direct path. Every ordinary
+        // command still owns the exact per-draw constants and effective views selected above.
+        var vertexBufferView = draw.Submesh.EffectiveVertexBufferView;
+        var queued = false;
+        if (_blendedIndirect is not null && !draw.IsGrass &&
+            draw.Submesh.LiveParticles is null && draw.Submesh.EffectiveParticleCenters is null)
+        {
+            var indirectCommand = new OpaqueIndirectCommand12
+            {
+                PerDrawCbAddress = perDrawAlloc.GpuAddress,
+                VertexBufferView = vertexBufferView,
+                IndexBufferView = indexBufferView,
+                Draw = new OpaqueIndirectDrawIndexedArguments
+                {
+                    IndexCountPerInstance = (uint)effectiveIndexCount,
+                    InstanceCount = 1,
+                },
+            };
+            queued = _blendedIndirect.TryAppend(cmd, pso, in indirectCommand, ref currentPso);
+        }
+        if (!queued)
+        {
+            _blendedIndirect?.Flush(cmd, ref currentPso);
+            if (!ReferenceEquals(currentPso, pso))
+            {
+                cmd.SetPipelineState(pso);
+                currentPso = pso;
+            }
+            cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
+            cmd.IASetVertexBuffers(0, vertexBufferView);
+            cmd.IASetIndexBuffer(indexBufferView);
+            cmd.DrawIndexedInstanced((uint)effectiveIndexCount, 1, 0, 0, 0);
+        }
         ObserveFnvActiveAdtBaseDraw(draw.Submesh, textureState, 1);
         ObserveFnvAdTargetIndividualDraw(draw, textureState, alphaState, effectiveIndexCount);
         if (usesTallGrassWind)

@@ -215,6 +215,8 @@ internal sealed class WorldRenderStats
     internal int ReferenceOpaqueDirectDraws { get; set; }
     internal int ReferenceOpaqueIndirectDraws { get; set; }
     internal int ReferenceOpaqueIndirectExecuteCalls { get; set; }
+    internal int ReferenceBlendedIndirectDraws { get; set; }
+    internal int ReferenceBlendedIndirectExecuteCalls { get; set; }
     internal int ReferenceOpaqueIndirectArgumentBytes { get; set; }
     internal int ReferenceOpaqueIndirectFallbackReason { get; set; }
     internal bool ReferenceOpaqueFrontToBackActive { get; set; }
@@ -591,6 +593,8 @@ internal sealed class WorldRenderStats
         ReferenceOpaqueDirectDraws = 0;
         ReferenceOpaqueIndirectDraws = 0;
         ReferenceOpaqueIndirectExecuteCalls = 0;
+        ReferenceBlendedIndirectDraws = 0;
+        ReferenceBlendedIndirectExecuteCalls = 0;
         ReferenceOpaqueIndirectArgumentBytes = 0;
         ReferenceOpaqueIndirectFallbackReason = 0;
         ReferenceOpaqueFrontToBackActive = false;
@@ -873,6 +877,8 @@ internal sealed class WorldRenderStats
             ReferenceOpaqueDirectDraws = ReferenceOpaqueDirectDraws,
             ReferenceOpaqueIndirectDraws = ReferenceOpaqueIndirectDraws,
             ReferenceOpaqueIndirectExecuteCalls = ReferenceOpaqueIndirectExecuteCalls,
+            ReferenceBlendedIndirectDraws = ReferenceBlendedIndirectDraws,
+            ReferenceBlendedIndirectExecuteCalls = ReferenceBlendedIndirectExecuteCalls,
             ReferenceOpaqueIndirectArgumentBytes = ReferenceOpaqueIndirectArgumentBytes,
             ReferenceOpaqueIndirectFallbackReason = ReferenceOpaqueIndirectFallbackReason,
             ReferenceOpaqueFrontToBackActive = ReferenceOpaqueFrontToBackActive,
