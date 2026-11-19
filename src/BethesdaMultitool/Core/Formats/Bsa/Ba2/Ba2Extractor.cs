@@ -2,6 +2,7 @@
 // libfo76utils/src/ba2file.cpp). Decompression uses the framework's zlib and this repo's own
 // LZ4 block decoder. Not derived from any copyleft source.
 
+using System.Buffers;
 using System.IO.Compression;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
@@ -19,9 +20,12 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Ba2;
 /// </summary>
 public sealed class Ba2Extractor : IDisposable
 {
-    // Four bounds the simultaneous packed + decoded + file-write buffers for large DX10 entries.
+    // Four bounds the simultaneous extraction + file-write buffers for large DX10 entries.
     // Keep this aligned with BsaExtractionEngine's established archive-extraction fan-out.
     internal const int MaxConcurrentBulkExtractions = 4;
+    private const int MaxPooledPackedBytes = 4 * 1024 * 1024;
+    private static readonly ArrayPool<byte> PackedBuffers =
+        ArrayPool<byte>.Create(MaxPooledPackedBytes, MaxConcurrentBulkExtractions);
     private readonly Ba2CompressionFormat _compression;
 
     private readonly MemoryMappedFile _mappedFile;
@@ -104,21 +108,46 @@ public sealed class Ba2Extractor : IDisposable
         var header = Ba2DdsHeaderWriter.BuildHeader(tex, _version);
         var surfaceBytes = tex.Chunks.Sum(c => c.FullSize);
 
-        // Assemble straight into one pre-sized result buffer (header + decompressed mip chunks): the old
-        // MemoryStream + ToArray() made a second full copy of the whole texture on every extract.
+        // Read/decode each mip chunk into its final range. Only packed input needs scratch storage;
+        // no full decoded chunk is allocated and copied into this separately owned DDS result.
         var result = new byte[header.Length + (int)surfaceBytes];
         Buffer.BlockCopy(header, 0, result, 0, header.Length);
         var pos = header.Length;
 
         foreach (var chunk in tex.Chunks)
         {
-            var raw = ReadRegion((long)chunk.Offset, (int)(chunk.Compressed ? chunk.PackedSize : chunk.FullSize));
-            var surface = chunk.Compressed ? Decompress(raw, (int)chunk.FullSize) : raw;
-            Buffer.BlockCopy(surface, 0, result, pos, surface.Length);
-            pos += surface.Length;
+            var fullSize = (int)chunk.FullSize;
+            if (chunk.Compressed)
+            {
+                ReadCompressedChunk(chunk, result.AsSpan(pos, fullSize));
+            }
+            else
+            {
+                ReadRegion((long)chunk.Offset, result, pos, fullSize);
+            }
+            pos += fullSize;
         }
 
         return result;
+    }
+
+    private void ReadCompressedChunk(Ba2TextureChunk chunk, Span<byte> destination)
+    {
+        var packedSize = (int)chunk.PackedSize;
+        var pooled = packedSize is > 0 and <= MaxPooledPackedBytes;
+        var packed = pooled ? PackedBuffers.Rent(packedSize) : new byte[Math.Max(0, packedSize)];
+        try
+        {
+            ReadRegion((long)chunk.Offset, packed, 0, packedSize);
+            Decompress(packed, Math.Max(0, packedSize), destination);
+        }
+        finally
+        {
+            if (pooled)
+            {
+                PackedBuffers.Return(packed);
+            }
+        }
     }
 
     /// <summary>Reads <paramref name="length" /> bytes from the archive at absolute <paramref name="offset" />.</summary>
@@ -130,9 +159,23 @@ public sealed class Ba2Extractor : IDisposable
         }
 
         var buffer = new byte[length];
-        // Absolute position into the whole-file view (no per-call MapViewOfFile).
-        _view.ReadArray(offset, buffer, 0, length);
+        ReadRegion(offset, buffer, 0, length);
         return buffer;
+    }
+
+    private void ReadRegion(long offset, byte[] buffer, int bufferOffset, int length)
+    {
+        if (length <= 0)
+        {
+            return;
+        }
+        // Absolute position into the whole-file view (no per-call MapViewOfFile). Preserve the old
+        // fresh-array zero tail on a short mapped read, including when packed scratch was pooled.
+        var read = _view.ReadArray(offset, buffer, bufferOffset, length);
+        if (read < length)
+        {
+            Array.Clear(buffer, bufferOffset + read, length - read);
+        }
     }
 
     /// <summary>
@@ -148,27 +191,37 @@ public sealed class Ba2Extractor : IDisposable
         }
 
         var result = new byte[realSize];
+        Decompress(packed, packed.Length, result);
+        return result;
+    }
+
+    private void Decompress(byte[] packed, int packedSize, Span<byte> destination)
+    {
+        if (destination.IsEmpty)
+        {
+            return;
+        }
 
         if (_compression == Ba2CompressionFormat.Lz4)
         {
-            Lz4BlockDecoder.DecodeBlock(packed, result);
-            return result;
+            // Each BA2 chunk is independent. A destination slice keeps an invalid match from
+            // reaching the DDS header or a preceding mip chunk as linked LZ4 frame history.
+            Lz4BlockDecoder.DecodeBlock(packed.AsSpan(0, packedSize), destination);
+            return;
         }
 
-        using var compressedStream = new MemoryStream(packed);
+        using var compressedStream = new MemoryStream(packed, 0, packedSize, false);
         try
         {
-            using var zlib = new ZLibStream(compressedStream, CompressionMode.Decompress);
-            zlib.ReadExactly(result, 0, realSize);
+            using var zlib = new ZLibStream(compressedStream, CompressionMode.Decompress, true);
+            zlib.ReadExactly(destination);
         }
         catch
         {
             compressedStream.Position = 0;
             using var deflate = new DeflateStream(compressedStream, CompressionMode.Decompress);
-            deflate.ReadExactly(result, 0, realSize);
+            deflate.ReadExactly(destination);
         }
-
-        return result;
     }
 
     /// <summary>Extract one entry to disk under <paramref name="outputDir" /> at its virtual path.</summary>
