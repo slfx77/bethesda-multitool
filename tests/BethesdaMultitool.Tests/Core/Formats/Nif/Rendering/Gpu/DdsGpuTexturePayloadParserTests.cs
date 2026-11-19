@@ -131,8 +131,10 @@ public sealed class DdsGpuTexturePayloadParserTests
         Assert.Null(DdsGpuTexturePayloadParser.Parse(ddsData));
     }
 
-    [Fact]
-    public void Parse_LegacyUncompressedBgraCubemap_SwizzlesToRgbaCubePayload()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parse_LegacyUncompressedBgraCubemap_SwizzlesToRgbaCubePayload(bool ownsInput)
     {
         // Mirrors FO4's shipped mipblur_DefaultOutside1.dds as extracted from the v7 BA2: NO
         // FourCC (ddspf flags 0x41 = RGB|ALPHAPIXELS, 32-bit BGRA masks) and the cubemap + face
@@ -163,7 +165,7 @@ public sealed class DdsGpuTexturePayloadParserTests
             data[i + 3] = 0x40; // A
         }
 
-        var payload = DdsGpuTexturePayloadParser.Parse(data);
+        var payload = ownsInput ? DdsGpuTexturePayloadParser.ParseOwned(data) : DdsGpuTexturePayloadParser.Parse(data);
 
         Assert.NotNull(payload);
         Assert.True(payload.IsCubemap);
@@ -171,10 +173,13 @@ public sealed class DdsGpuTexturePayloadParserTests
         Assert.Equal(2, payload.MipCount);
         Assert.Equal(12, payload.MipLevels.Count);
         // BGRA memory order swizzled to the RGBA the R8G8B8A8_UNorm upload expects.
-        Assert.Equal(0x30, payload.MipLevels[0].Bytes[0]);
-        Assert.Equal(0x20, payload.MipLevels[0].Bytes[1]);
-        Assert.Equal(0x10, payload.MipLevels[0].Bytes[2]);
-        Assert.Equal(0x40, payload.MipLevels[0].Bytes[3]);
+        Assert.Equal(0x30, payload.MipLevels[0].Bytes.Span[0]);
+        Assert.Equal(0x20, payload.MipLevels[0].Bytes.Span[1]);
+        Assert.Equal(0x10, payload.MipLevels[0].Bytes.Span[2]);
+        Assert.Equal(0x40, payload.MipLevels[0].Bytes.Span[3]);
+        Assert.Equal(0x10, data[128]); // Source bytes still describe BGRA, including after owned parsing.
+        Assert.Equal(0x30, data[130]);
+        Assert.Equal(data.Length - 128, payload.RetainedByteSize);
     }
 
     private static void AssertMip(
@@ -187,7 +192,7 @@ public sealed class DdsGpuTexturePayloadParserTests
         Assert.Equal(width, mip.Width);
         Assert.Equal(height, mip.Height);
         Assert.Equal(byteLength, mip.Bytes.Length);
-        Assert.All(mip.Bytes, value => Assert.Equal(expectedFill, value));
+        Assert.All(mip.Bytes.ToArray(), value => Assert.Equal(expectedFill, value));
     }
 
     private static GpuNormalDecodeMode ExpectedNormalDecodeMode(GpuTexturePayloadFormat format)

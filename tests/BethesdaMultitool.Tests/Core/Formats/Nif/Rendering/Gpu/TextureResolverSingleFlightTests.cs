@@ -23,7 +23,7 @@ public sealed class TextureResolverSingleFlightTests
 
         var resolved = Assert.IsType<GpuTexturePayload>(payload);
         Assert.Equal(GpuTexturePayloadFormat.Rgba8, resolved.Format);
-        Assert.Same(texture.Pixels, resolved.MipLevels[0].Bytes);
+        Assert.Same(texture.Pixels, resolved.MipLevels[0].StorageIdentity);
     }
 
     [Fact]

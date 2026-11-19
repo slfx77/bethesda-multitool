@@ -11,8 +11,16 @@ internal static class DdsGpuTexturePayloadParser
     private const uint CapsCubemap = 0x200;
     private const uint CapsCubemapAllFaces = 0xFC00; // +X, -X, +Y, -Y, +Z, -Z
 
-    /// <summary>Parses DDS bytes into a GPU texture payload, returning <c>null</c> for unrecognized or truncated data.</summary>
-    public static GpuTexturePayload? Parse(byte[] ddsData)
+    /// <summary>Copies borrowed DDS mip bytes; later changes to the input cannot affect the payload.</summary>
+    public static GpuTexturePayload? Parse(byte[] ddsData) => ParseCore(ddsData, ownsInput: false);
+
+    /// <summary>
+    ///     Retains read-only slices of caller-owned encoded bytes. The caller must not subsequently mutate or
+    ///     return the array to a pool. Swizzled pixels still use a separate copy, preserving source read receipts.
+    /// </summary>
+    internal static GpuTexturePayload? ParseOwned(byte[] ddsData) => ParseCore(ddsData, ownsInput: true);
+
+    private static GpuTexturePayload? ParseCore(byte[] ddsData, bool ownsInput)
     {
         if (ddsData.Length < DdsHeaderSize ||
             ddsData[0] != 'D' ||
@@ -30,7 +38,14 @@ internal static class DdsGpuTexturePayloadParser
             return null;
         }
 
-        var mipCount = Math.Max(1, (int)BinaryPrimitives.ReadUInt32LittleEndian(ddsData.AsSpan(28, 4)));
+        var declaredMipCount = BinaryPrimitives.ReadUInt32LittleEndian(ddsData.AsSpan(28, 4));
+        // A 4096-square texture needs at most 13 levels. Keep the existing small repeated 1x1
+        // cube layouts, but never allocate a list from an unchecked on-disk count.
+        if (declaredMipCount > 32)
+        {
+            return null;
+        }
+        var mipCount = Math.Max(1, (int)declaredMipCount);
         var pixelFormatFlags = BinaryPrimitives.ReadUInt32LittleEndian(ddsData.AsSpan(80, 4));
         var caps = BinaryPrimitives.ReadUInt32LittleEndian(ddsData.AsSpan(108, 4));
         var caps2 = BinaryPrimitives.ReadUInt32LittleEndian(ddsData.AsSpan(112, 4));
@@ -112,26 +127,32 @@ internal static class DdsGpuTexturePayloadParser
                 var levelSize = isCompressed
                     ? GetCompressedLevelSize(mipWidth, mipHeight, bytesPerBlock)
                     : mipWidth * mipHeight * 4;
-                if (offset + levelSize > ddsData.Length)
+                if (levelSize > ddsData.Length - offset)
                 {
                     // A truncated 2D chain still uploads what it has; a truncated cubemap would
                     // desync the face-major subresource layout — reject it entirely.
                     return isCubemap || levels.Count == 0
                         ? null
-                        : new GpuTexturePayload(format.Value, width, height, levels);
+                        : Finish(format.Value, width, height, levels, faces, ddsData,
+                            dataOffset, offset, ownsInput && !swizzleBgra);
                 }
 
-                var bytes = new byte[levelSize];
-                Buffer.BlockCopy(ddsData, offset, bytes, 0, levelSize);
-                if (swizzleBgra)
+                if (ownsInput && !swizzleBgra)
                 {
-                    for (var i = 0; i < bytes.Length; i += 4)
-                    {
-                        (bytes[i], bytes[i + 2]) = (bytes[i + 2], bytes[i]);
-                    }
+                    levels.Add(new GpuTextureMipPayload(mipWidth, mipHeight, ddsData, offset, levelSize));
                 }
-
-                levels.Add(new GpuTextureMipPayload(mipWidth, mipHeight, bytes));
+                else
+                {
+                    var bytes = ddsData.AsSpan(offset, levelSize).ToArray();
+                    if (swizzleBgra)
+                    {
+                        for (var i = 0; i < bytes.Length; i += 4)
+                        {
+                            (bytes[i], bytes[i + 2]) = (bytes[i + 2], bytes[i]);
+                        }
+                    }
+                    levels.Add(new GpuTextureMipPayload(mipWidth, mipHeight, bytes));
+                }
 
                 offset += levelSize;
                 if (!isCubemap && mipWidth == 1 && mipHeight == 1)
@@ -146,7 +167,28 @@ internal static class DdsGpuTexturePayloadParser
 
         return levels.Count == 0
             ? null
-            : new GpuTexturePayload(format.Value, width, height, levels, faces);
+            : Finish(format.Value, width, height, levels, faces, ddsData,
+                dataOffset, offset, ownsInput && !swizzleBgra);
+    }
+
+    private static GpuTexturePayload Finish(GpuTexturePayloadFormat format, int width, int height,
+        List<GpuTextureMipPayload> levels, int faces, byte[] input, int dataOffset, int endOffset, bool sharesInput)
+    {
+        // An incomplete chain or a texture with a large trailer must not keep an arbitrarily
+        // oversized parent alive. Ordinary complete DDS files take the allocation-free path.
+        const int maximumUnusedTailBytes = 4096;
+        if (sharesInput && input.Length - endOffset > maximumUnusedTailBytes)
+        {
+            var compact = input.AsSpan(dataOffset, endOffset - dataOffset).ToArray();
+            var offset = 0;
+            for (var i = 0; i < levels.Count; i++)
+            {
+                var level = levels[i];
+                levels[i] = new GpuTextureMipPayload(level.Width, level.Height, compact, offset, level.Bytes.Length);
+                offset += level.Bytes.Length;
+            }
+        }
+        return new GpuTexturePayload(format, width, height, levels, faces);
     }
 
     /// <summary>

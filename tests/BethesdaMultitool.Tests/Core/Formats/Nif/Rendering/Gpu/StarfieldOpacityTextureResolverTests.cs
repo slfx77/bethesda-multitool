@@ -130,8 +130,8 @@ public sealed class StarfieldOpacityTextureResolverTests : IDisposable
         var retainedNormal = fresh.GetTexture(normalRequest);
         Assert.NotNull(retainedDiffuse);
         Assert.NotNull(retainedNormal);
-        Assert.Equal(Assert.Single(diffuse.MipLevels).Bytes, Assert.Single(retainedDiffuse.MipLevels).Bytes);
-        Assert.Equal(Assert.Single(normal.MipLevels).Bytes, Assert.Single(retainedNormal.MipLevels).Bytes);
+        Assert.Equal(Assert.Single(diffuse.MipLevels).Bytes.ToArray(), Assert.Single(retainedDiffuse.MipLevels).Bytes.ToArray());
+        Assert.Equal(Assert.Single(normal.MipLevels).Bytes.ToArray(), Assert.Single(retainedNormal.MipLevels).Bytes.ToArray());
 
         Assert.True(cache.TryLoad(oldOpacityKey + "|sf-opacity-path-v1", out var corrected, out var isNegative));
         Assert.False(isNegative);
@@ -180,7 +180,7 @@ public sealed class StarfieldOpacityTextureResolverTests : IDisposable
         Assert.Equal(GpuTexturePayloadFormat.Rgba8, payload.Format);
         Assert.Equal(2, payload.Width);
         Assert.Equal(1, payload.Height);
-        Assert.Equal(_opacityPixels, payload.MipLevels[0].Bytes);
+        Assert.Equal(_opacityPixels, payload.MipLevels[0].Bytes.ToArray());
     }
 
     /// <summary>Builds a distinctive preexisting cache entry whose source material has no matching role image.</summary>

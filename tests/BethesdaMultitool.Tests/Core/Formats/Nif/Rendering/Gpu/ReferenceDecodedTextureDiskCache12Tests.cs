@@ -120,7 +120,7 @@ public sealed class ReferenceDecodedTextureDiskCache12Tests
         {
             Assert.Equal(expected.MipLevels[i].Width, actual.MipLevels[i].Width);
             Assert.Equal(expected.MipLevels[i].Height, actual.MipLevels[i].Height);
-            Assert.Equal(expected.MipLevels[i].Bytes, actual.MipLevels[i].Bytes);
+            Assert.Equal(expected.MipLevels[i].Bytes.ToArray(), actual.MipLevels[i].Bytes.ToArray());
         }
     }
 }

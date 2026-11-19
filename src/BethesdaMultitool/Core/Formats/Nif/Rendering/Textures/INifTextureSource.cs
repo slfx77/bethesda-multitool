@@ -9,6 +9,7 @@ internal interface INifTextureSource : IDisposable
 {
     DecodedTexture? TryLoad(string path);
 
+    /// <summary>Reads a private, non-pooled array. The caller may retain its bytes after the source is disposed.</summary>
     byte[]? TryLoadRaw(string path);
 
     /// <summary>

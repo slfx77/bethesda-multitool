@@ -373,7 +373,7 @@ public sealed class AssetSelectionTests
         var expectedPixels = malformedPrimary ? fallbackPixels : primaryPixels;
         Assert.Equal(expectedPixels, cpuTexture.Pixels);
         Assert.Equal(GpuTexturePayloadFormat.Rgba8, gpuTexture.Format);
-        Assert.Equal(expectedPixels, Assert.Single(gpuTexture.MipLevels).Bytes);
+        Assert.Equal(expectedPixels, Assert.Single(gpuTexture.MipLevels).Bytes.ToArray());
         Assert.Equal(cpuTexture.Width, gpuTexture.Width);
         Assert.Equal(cpuTexture.Height, gpuTexture.Height);
         var expectedHash = Convert.ToHexStringLower(SHA256.HashData(malformedPrimary ? fallbackDds : primaryDds));
@@ -439,7 +439,7 @@ public sealed class AssetSelectionTests
 
         static void AssertAlpha(GpuTexturePayload payload, byte expected)
         {
-            var dds = CompressedDds("DXT5", payload.MipLevels.SelectMany(mip => mip.Bytes).ToArray());
+            var dds = CompressedDds("DXT5", payload.MipLevels.SelectMany(mip => mip.Bytes.ToArray()).ToArray());
             BinaryPrimitives.WriteUInt32LittleEndian(dds.AsSpan(28, 4), (uint)payload.MipCount);
             var decoded = DdsTextureDecoder.Decode(dds);
             Assert.NotNull(decoded);
