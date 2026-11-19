@@ -113,7 +113,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private int _opaquePacketCandidateFrames;
     private OpaqueBatchRegistry12 _opaqueBatches => _publishedBatchSet.OpaqueBatches;
     private List<BlendedReferenceDraw> _blendedDraws => _publishedBatchSet.BlendedDraws;
-    private readonly List<BlendedReferenceDraw> _waterPartitionedBlendedDraws = new(256);
     // Retained scratch for opaque-submission telemetry. Reference identity is the batch-key
     // contract for PSOs too, and retaining the set avoids a per-frame allocation on this hot path.
     private readonly HashSet<ID3D12PipelineState> _opaqueSubmissionPsos =
@@ -1871,22 +1870,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         int.TryParse(EnvironmentVariables.Get("FALLOUT_VIEWER_BLEND_SKIP_BLOCK"), out var blendSkip)
             ? blendSkip
             : -1;
-
-    /// <summary>Stable ascending sort for the blended index array: primary key from a parallel
-    /// float array, ties broken by the ORIGINAL draw index (the array is initialized 0..n-1, so
-    /// comparing element values IS comparing registration order) — the managed equivalent of the
-    /// engine's stable merge sort over alpha passes. Reused across frames; set
-    /// <see cref="Keys" /> before sorting.</summary>
-    private sealed class BlendedOrderComparer : IComparer<int>
-    {
-        public float[] Keys = [];
-
-        public int Compare(int left, int right)
-        {
-            var byKey = Keys[left].CompareTo(Keys[right]);
-            return byKey != 0 ? byKey : left.CompareTo(right);
-        }
-    }
 
     private readonly BlendedOrderComparer _blendedOrderComparer = new();
 
@@ -4850,7 +4833,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Release(_skinner.Clear);
         _shadowDraws.Clear();
         _mirrorDraws.Clear();
-        _waterPartitionedBlendedDraws.Clear();
         _opaqueRoutes.ReleaseScratch();
         _publishedBatchSet.BlendedDraws.Clear();
         _publishedBatchSet.DepthWritingBlendDraws.Clear();
@@ -7083,6 +7065,95 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         pendingPso = null;
     }
 
+    /// <summary>Selects original draw indices without copying the published draw structs.</summary>
+    private int SelectBlendedDrawIndices(
+        ReadOnlySpan<BlendedReferenceDraw> draws,
+        Span<int> order,
+        DeferredWaterPartition waterPartition,
+        IWaterHeightProbe? probe,
+        float cameraZ,
+        float maxQueuedWaterHeight)
+    {
+        if (waterPartition == DeferredWaterPartition.All || probe is null)
+        {
+            for (var i = 0; i < draws.Length; i++)
+            {
+                order[i] = i;
+            }
+            return draws.Length;
+        }
+
+        var selectedCount = 0;
+        var belowCount = 0;
+        var aboveCount = 0;
+        var surfaceSum = 0f;
+        for (var drawIndex = 0; drawIndex < draws.Length; drawIndex++)
+        {
+            ref readonly var draw = ref draws[drawIndex];
+            // Each draw is tested against the water surface local to its OWN XY — no single
+            // global plane works across a view containing several water bodies at different
+            // heights (see WaterTransparencyPartition for the measured failure).
+            var below = WaterTransparencyPartition.IsWhollyBelow(
+                probe,
+                draw.WorldBoundsCenterXY.X,
+                draw.WorldBoundsCenterXY.Y,
+                draw.WorldBoundsMaxZ,
+                cameraZ);
+            // The complement classification is GLOBAL on purpose: "no drawn surface can occlude
+            // this" must hold against every queued water body, so it tests the frame's highest
+            // queued surface (NaN outside the unified stream = the class is empty and
+            // NotWhollyBelow keeps its legacy meaning). Disjoint from below by construction —
+            // a draw wholly under its local surface cannot have its bottom above the maximum.
+            var above = !below && WaterTransparencyPartition.IsWhollyAboveAllWater(
+                draw.WorldBoundsMinZ, cameraZ, maxQueuedWaterHeight);
+            if (below)
+            {
+                belowCount++;
+                if (probe.TryGetWaterHeightAt(
+                        draw.WorldBoundsCenterXY.X, draw.WorldBoundsCenterXY.Y, out var surface))
+                {
+                    surfaceSum += surface;
+                }
+            }
+            else if (above)
+            {
+                aboveCount++;
+            }
+
+            if ((waterPartition == DeferredWaterPartition.WhollyBelow && below) ||
+                (waterPartition == DeferredWaterPartition.NotWhollyBelow && !below && !above) ||
+                (waterPartition == DeferredWaterPartition.WhollyAboveAllWater && above))
+            {
+                order[selectedCount++] = drawIndex;
+            }
+        }
+
+        // Recorded on the below-water leg only, so the pair describes one classification rather
+        // than the complement overwriting it. Without this the split was invisible to every
+        // user-facing surface, which is what let it sit dead outdoors unnoticed. The reported
+        // height is the mean surface across the submerged draws — with per-XY lookup there is no
+        // longer a single plane to quote.
+        if (waterPartition == DeferredWaterPartition.WhollyBelow)
+        {
+            LastBelowWaterBlendedDraws = belowCount;
+            LastPartitionedBlendedCandidates = draws.Length;
+            LastBelowWaterPartitionPlane = belowCount > 0 ? surfaceSum / belowCount : float.NaN;
+            // The below pass opens every partitioned frame (legacy split included), so this is
+            // the one place that can guarantee a legacy frame never shows the previous
+            // streaming frame's above-water count.
+            LastAboveWaterBlendedDraws = 0;
+        }
+
+        // The above-water leg draws LAST, so recording here cannot be overwritten by a later
+        // partition call this frame — same stale-count discipline as the below-water pair.
+        if (waterPartition == DeferredWaterPartition.WhollyAboveAllWater)
+        {
+            LastAboveWaterBlendedDraws = aboveCount;
+        }
+
+        return selectedCount;
+    }
+
     private void DrawBlended(
         ID3D12GraphicsCommandList cmd,
         int frameIndex,
@@ -7099,125 +7170,58 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (!_recorder.IsRecording || _capturedRecordingGeneration != _recorder.RecordingGeneration) { return; }
         if (_blendedDraws.Count == 0) return;
 
-        var draws = _blendedDraws;
-        if (waterPartition != DeferredWaterPartition.All && probe is not null)
-        {
-            _waterPartitionedBlendedDraws.Clear();
-            var belowCount = 0;
-            var aboveCount = 0;
-            var surfaceSum = 0f;
-            foreach (var draw in _blendedDraws)
-            {
-                // Each draw is tested against the water surface local to its OWN XY — no single
-                // global plane works across a view containing several water bodies at different
-                // heights (see WaterTransparencyPartition for the measured failure).
-                var below = WaterTransparencyPartition.IsWhollyBelow(
-                    probe,
-                    draw.WorldBoundsCenterXY.X,
-                    draw.WorldBoundsCenterXY.Y,
-                    draw.WorldBoundsMaxZ,
-                    cameraZ);
-                // The complement classification is GLOBAL on purpose: "no drawn surface can occlude
-                // this" must hold against every queued water body, so it tests the frame's highest
-                // queued surface (NaN outside the unified stream = the class is empty and
-                // NotWhollyBelow keeps its legacy meaning). Disjoint from below by construction —
-                // a draw wholly under its local surface cannot have its bottom above the maximum.
-                var above = !below && WaterTransparencyPartition.IsWhollyAboveAllWater(
-                    draw.WorldBoundsMinZ, cameraZ, maxQueuedWaterHeight);
-                if (below)
-                {
-                    belowCount++;
-                    if (probe.TryGetWaterHeightAt(
-                            draw.WorldBoundsCenterXY.X, draw.WorldBoundsCenterXY.Y, out var surface))
-                    {
-                        surfaceSum += surface;
-                    }
-                }
-                else if (above)
-                {
-                    aboveCount++;
-                }
-
-                if ((waterPartition == DeferredWaterPartition.WhollyBelow && below) ||
-                    (waterPartition == DeferredWaterPartition.NotWhollyBelow && !below && !above) ||
-                    (waterPartition == DeferredWaterPartition.WhollyAboveAllWater && above))
-                {
-                    _waterPartitionedBlendedDraws.Add(draw);
-                }
-            }
-
-            // Recorded on the below-water leg only, so the pair describes one classification rather
-            // than the complement overwriting it. Without this the split was invisible to every
-            // user-facing surface, which is what let it sit dead outdoors unnoticed. The reported
-            // height is the mean surface across the submerged draws — with per-XY lookup there is no
-            // longer a single plane to quote.
-            if (waterPartition == DeferredWaterPartition.WhollyBelow)
-            {
-                LastBelowWaterBlendedDraws = belowCount;
-                LastPartitionedBlendedCandidates = _blendedDraws.Count;
-                LastBelowWaterPartitionPlane = belowCount > 0 ? surfaceSum / belowCount : float.NaN;
-                // The below pass opens every partitioned frame (legacy split included), so this is
-                // the one place that can guarantee a legacy frame never shows the previous
-                // streaming frame's above-water count.
-                LastAboveWaterBlendedDraws = 0;
-            }
-
-            // The above-water leg draws LAST, so recording here cannot be overwritten by a later
-            // partition call this frame — same stale-count discipline as the below-water pair.
-            if (waterPartition == DeferredWaterPartition.WhollyAboveAllWater)
-            {
-                LastAboveWaterBlendedDraws = aboveCount;
-            }
-
-            if (_waterPartitionedBlendedDraws.Count == 0) return;
-            draws = _waterPartitionedBlendedDraws;
-        }
-
+        // The published list is immutable during this pass; selection retains its original indices.
+        ReadOnlySpan<BlendedReferenceDraw> draws = CollectionsMarshal.AsSpan(_blendedDraws);
         // Sort an INDEX array, not the draws themselves. BlendedReferenceDraw is ~220 bytes (two
         // Matrix4x4 plus a dozen vectors), and List.Sort moves the elements: at the measured ~7,000
         // blended draws that is ~90k comparisons each shuffling several hundred bytes, tens of MB of
         // pure memory traffic per frame. Permuting 4-byte indices is the same ordering for ~1/50th of
         // the movement, and leaves the draw list itself untouched.
-        var order = ArrayPool<int>.Shared.Rent(draws.Count);
-        var sortKeys = ArrayPool<float>.Shared.Rent(draws.Count);
-        var reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(draws.Count);
+        var order = ArrayPool<int>.Shared.Rent(draws.Length);
+        float[]? sortKeys = null;
+        GpuRingBuffer12.RingAllocation[]? reservations = null;
         try
         {
-            for (var i = 0; i < draws.Count; i++)
+            var count = SelectBlendedDrawIndices(
+                draws, order, waterPartition, probe, cameraZ, maxQueuedWaterHeight);
+            if (count == 0) return;
+            sortKeys = ArrayPool<float>.Shared.Rent(draws.Length);
+            reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(count);
+            for (var i = 0; i < count; i++)
             {
-                order[i] = i;
+                var drawIndex = order[i];
                 // View-axis depth (clip-space w of the draw's world bound center against the frame
                 // viewProj) — the engine's own alpha-sort metric, and the SAME metric the water
                 // batches carry, which is what lets the two streams merge. Negated so an ASCENDING
                 // sort yields farthest-first (back-to-front), which the blend pass and the
                 // nearest-first reservation plan both assume. Non-finite keys pin deterministically
                 // to the far end (drawn first) instead of NaN-poisoning the comparison.
-                var draw = draws[i];
+                ref readonly var draw = ref draws[drawIndex];
                 var depth = (draw.WorldBoundsCenterXY.X * _frameWColumn.X)
                             + (draw.WorldBoundsCenterXY.Y * _frameWColumn.Y)
                             + (draw.WorldBoundsCenterZ * _frameWColumn.Z)
                             + _frameWColumn.W;
-                sortKeys[i] = float.IsFinite(depth) ? -depth : float.NegativeInfinity;
+                sortKeys[drawIndex] = float.IsFinite(depth) ? -depth : float.NegativeInfinity;
             }
 
             // Sort the index array through a keyed comparer with an original-index tiebreak: the
             // engine sorts alpha passes with a STABLE merge sort, so equal depths keep registration
             // order — Array.Sort's introsort alone would let ties swap frame to frame.
             _blendedOrderComparer.Keys = sortKeys;
-            Array.Sort(order, 0, draws.Count, _blendedOrderComparer);
+            Array.Sort(order, 0, count, _blendedOrderComparer);
             // Reserve per-draw CBs nearest-first, then issue the surviving suffix back-to-front.
             // Optional particle-sort index allocations happen only after every survivor's CB is safe,
             // so later transient allocations can degrade sorting but can never evict a nearer object.
             var reservationStarted = StartTiming();
             var firstSelected = ReserveNearestBlendedDrawConstants(
-                frameIndex, draws, order, reservations, out var truncated);
+                frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated);
             cbUpdateMs += ElapsedMilliseconds(reservationStarted);
             LastFrameDrawsTruncated += truncated;
-            for (var i = firstSelected; i < draws.Count; i++)
+            for (var i = firstSelected; i < count; i++)
             {
                 // i walks the SORTED positions (reservations are keyed to them); order[i] maps back to
                 // the draw itself, which was never moved.
-                var draw = draws[order[i]];
+                ref readonly var draw = ref draws[order[i]];
                 if (draw.Submesh.OwnerMesh is { IsDisposed: true } || draw.Submesh.EffectiveIndexCount <= 0 ||
                     (_frameRefilterActive && !PassesExactCull(draw.ReferenceBounds)) ||
                     !PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)) continue;
@@ -7301,7 +7305,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 DrawBlendedSubmesh(
                     cmd,
                     frameIndex,
-                    draw,
+                    in draw,
                     pso,
                     reservations[i],
                     sceneDepthSampled,
@@ -7336,8 +7340,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         finally
         {
             _blendedIndirect?.DiscardPending();
-            ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Return(reservations);
-            ArrayPool<float>.Shared.Return(sortKeys);
+            if (reservations is not null)
+            {
+                ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Return(reservations);
+            }
+            if (sortKeys is not null)
+            {
+                ArrayPool<float>.Shared.Return(sortKeys);
+            }
             ArrayPool<int>.Shared.Return(order);
         }
     }
@@ -7360,7 +7370,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (_depthWritingBlendDraws.Count == 0) return;
 
         // Index sort, same reasoning as DrawBlended: permute 4-byte indices rather than ~220-byte draws.
-        var count = _depthWritingBlendDraws.Count;
+        ReadOnlySpan<BlendedReferenceDraw> draws = CollectionsMarshal.AsSpan(_depthWritingBlendDraws);
+        var count = draws.Length;
         var order = ArrayPool<int>.Shared.Rent(count);
         var sortKeys = ArrayPool<float>.Shared.Rent(count);
         var reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(count);
@@ -7369,19 +7380,19 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             for (var i = 0; i < count; i++)
             {
                 order[i] = i;
-                sortKeys[i] = -_depthWritingBlendDraws[i].DistanceSquared; // ascending => farthest first
+                sortKeys[i] = -draws[i].DistanceSquared; // ascending => farthest first
             }
 
             Array.Sort(sortKeys, order, 0, count);
 
             var reservationStarted = StartTiming();
             var firstSelected = ReserveNearestBlendedDrawConstants(
-                frameIndex, _depthWritingBlendDraws, order, reservations, out var truncated);
+                frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated);
             cbUpdateMs += ElapsedMilliseconds(reservationStarted);
             LastFrameDrawsTruncated += truncated;
             for (var i = firstSelected; i < count; i++)
             {
-                var draw = _depthWritingBlendDraws[order[i]];
+                ref readonly var draw = ref draws[order[i]];
                 if (draw.Submesh.OwnerMesh is { IsDisposed: true } || draw.Submesh.EffectiveIndexCount <= 0 ||
                     (_frameRefilterActive && !PassesExactCull(draw.ReferenceBounds)) ||
                     !PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)) continue;
@@ -7398,7 +7409,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 DrawBlendedSubmesh(
                     cmd,
                     frameIndex,
-                    draw,
+                    in draw,
                     pso,
                     reservations[i],
                     sceneDepthSampled: false,
@@ -7433,17 +7444,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </param>
     private int ReserveNearestBlendedDrawConstants(
         int frameIndex,
-        List<BlendedReferenceDraw> draws,
-        int[] order,
+        ReadOnlySpan<BlendedReferenceDraw> draws,
+        ReadOnlySpan<int> order,
         Span<GpuRingBuffer12.RingAllocation> reservations,
         out int truncated)
     {
-        var drawable = ArrayPool<byte>.Shared.Rent(draws.Count);
+        var drawable = ArrayPool<byte>.Shared.Rent(order.Length);
         try
         {
-            for (var i = 0; i < draws.Count; i++)
+            for (var i = 0; i < order.Length; i++)
             {
-                var draw = draws[order[i]];
+                ref readonly var draw = ref draws[order[i]];
                 drawable[i] = draw.Submesh.OwnerMesh is not { IsDisposed: true } &&
                               draw.Submesh.EffectiveIndexCount > 0 &&
                               (!_frameRefilterActive || PassesExactCull(draw.ReferenceBounds)) &&
@@ -7460,10 +7471,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 PerDrawByteSize,
                 GpuRingBuffer12.CbAlignment);
             var plan = BlendedDrawPriority.PlanNearestBackToFront(
-                drawable.AsSpan(0, draws.Count), capacity);
+                drawable.AsSpan(0, order.Length), capacity);
 
-            var firstReserved = draws.Count;
-            for (var i = draws.Count - 1; i >= plan.FirstSelected; i--)
+            var firstReserved = order.Length;
+            for (var i = order.Length - 1; i >= plan.FirstSelected; i--)
             {
                 if (drawable[i] == 0) continue;
                 if (_ringBuffer.TryAllocate(
@@ -7496,7 +7507,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private void DrawBlendedSubmesh(
         ID3D12GraphicsCommandList cmd,
         int frameIndex,
-        BlendedReferenceDraw draw,
+        in BlendedReferenceDraw draw,
         ID3D12PipelineState pso,
         GpuRingBuffer12.RingAllocation perDrawAlloc,
         bool sceneDepthSampled,
