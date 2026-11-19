@@ -98,6 +98,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // draw pass can observe a partial opaque/blended/shadow snapshot.
     private ReferenceBatchSet _publishedBatchSet = new();
     private ReferenceBatchSet _stagingBatchSet = new();
+    private readonly ReferenceOpaqueBatchCache<CachedSubmesh12, OpaqueBatchState> _opaqueRoutes = new();
     private GpuMeshResidencyPins12? _recordedMeshPins;
     private ulong _meshPinRecordingGeneration;
     private ulong _capturedRecordingGeneration;
@@ -3275,6 +3276,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         ref double instanceBucketingMs,
         ref double batchFinalizeMs)
     {
+        // Only this synchronous advance shares routing. A yielded cursor may resume after renderer
+        // settings or pipeline availability change, and must resolve those choices afresh.
+        _opaqueRoutes.Clear();
         try
         {
             const int referenceWorkChunk = 64;
@@ -3460,6 +3464,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             if (ReferenceEquals(_batchBuildState, state)) { _batchBuildState = null; }
             if (!ReferenceEquals(state.Target, _publishedBatchSet)) { state.Target.ReleaseMeshSnapshots(); }
             throw;
+        }
+        finally
+        {
+            _opaqueRoutes.Clear();
         }
     }
 
@@ -3714,32 +3722,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 continue;
             }
 
-            var pso = ResolveOpaquePipeline(
-                sub, r.IsGrass, externalEmittanceFormId, out var usesModernStandardShader);
-            if (instancedGrass)
-            {
-                pso = _pipelines.GetBlendDepthWritePipeline(
-                    sub.SrcBlendMode,
-                    sub.DstBlendMode,
-                    sub.DoubleSided,
-                    decal: false,
-                    grassRoute: true,
-                    depthTestOff: false,
-                    instancedGrass: true);
-                usesModernStandardShader = false;
-            }
-            else if (r.IsGrass && sub.AlphaTest && !sub.IsDecal)
-            {
-                pso = _pipelines.GetGrassCutoutPso(sub.DoubleSided);
-                usesModernStandardShader = false;
-            }
-
-            var usesGrassDistanceEnvelope =
-                GrassDistanceCullPolicy.UsesEnvelope(r.IsGrass, in _grassDistanceEnvelope);
-            var usesTallGrassWind = _tallGrassWindSupported && r.IsGrass && sub.IsTallGrass;
-            var batch = state.Target.OpaqueBatches.GetOrCreate(
-                sub, pso, usesGrassDistanceEnvelope, usesTallGrassWind, r.GrassWaveMultiplier,
-                usesModernStandardShader, externalEmittanceFormId);
+            var batch = ResolveOpaqueBatch(state, sub, in r, externalEmittanceFormId, instancedGrass);
             if (state.OpaqueFrontToBackView.Valid &&
                 !OpaqueBatchRegistry12.ObserveFrontToBackDepth(
                     batch,
@@ -3898,20 +3881,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var externalEmittanceFormId = sub.UsesExternalEmittance
                 ? r.ExternalEmittanceFormId ?? 0u
                 : 0u;
-            var pso = ResolveOpaquePipeline(
-                sub, r.IsGrass, externalEmittanceFormId, out var usesModernStandardShader);
-            if (r.IsGrass && sub.AlphaTest)
-            {
-                pso = _pipelines.GetGrassCutoutPso(sub.DoubleSided);
-                usesModernStandardShader = false;
-            }
-
-            var usesGrassDistanceEnvelope =
-                GrassDistanceCullPolicy.UsesEnvelope(r.IsGrass, in _grassDistanceEnvelope);
-            var usesTallGrassWind = _tallGrassWindSupported && r.IsGrass && sub.IsTallGrass;
-            var batch = state.Target.OpaqueBatches.GetOrCreate(
-                sub, pso, usesGrassDistanceEnvelope, usesTallGrassWind, r.GrassWaveMultiplier,
-                usesModernStandardShader, externalEmittanceFormId);
+            var batch = ResolveOpaqueBatch(state, sub, in r, externalEmittanceFormId, instancedGrass: false);
             batch.ShadowOnlyInstances.Add(relWorldMatrix);
             if (sub.PhysicsLiteSway is not null)
             {
@@ -3920,6 +3890,59 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             state.DrawableSubmeshPlacements++;
         }
 
+    }
+
+    private OpaqueBatchState ResolveOpaqueBatch(
+        BatchBuildState state,
+        CachedSubmesh12 sub,
+        in RenderableReference reference,
+        uint externalEmittanceFormId,
+        bool instancedGrass)
+    {
+        var usesTallGrassWind = _tallGrassWindSupported && reference.IsGrass && sub.IsTallGrass;
+        var route = new ReferenceOpaqueBatchRoute(
+            reference.IsGrass,
+            instancedGrass,
+            GrassDistanceCullPolicy.UsesEnvelope(reference.IsGrass, in _grassDistanceEnvelope),
+            usesTallGrassWind,
+            usesTallGrassWind ? FnvTallGrassWind.SanitizeWaveMultiplier(reference.GrassWaveMultiplier) : 0f,
+            externalEmittanceFormId,
+            (uint)MathF.Round(sub.TextureState.Z),
+            BitConverter.SingleToInt32Bits(sub.EffectiveSpecular.W));
+        return _opaqueRoutes.GetOrCreate(
+            sub, in route, (Renderer: this, Build: state),
+            static (material, key, context) => context.Renderer.CreateOpaqueBatch(context.Build, material, key));
+    }
+
+    private OpaqueBatchState CreateOpaqueBatch(
+        BatchBuildState state,
+        CachedSubmesh12 sub,
+        ReferenceOpaqueBatchRoute route)
+    {
+        var externalEmittanceFormId = route.ExternalEmittanceFormId;
+        var pso = ResolveOpaquePipeline(
+            sub, route.IsGrass, externalEmittanceFormId, out var usesModernStandardShader);
+        if (route.InstancedBlendGrass)
+        {
+            pso = _pipelines.GetBlendDepthWritePipeline(
+                sub.SrcBlendMode,
+                sub.DstBlendMode,
+                sub.DoubleSided,
+                decal: false,
+                grassRoute: true,
+                depthTestOff: false,
+                instancedGrass: true);
+            usesModernStandardShader = false;
+        }
+        else if (route.IsGrass && sub.AlphaTest && !sub.IsDecal)
+        {
+            pso = _pipelines.GetGrassCutoutPso(sub.DoubleSided);
+            usesModernStandardShader = false;
+        }
+
+        return state.Target.OpaqueBatches.GetOrCreate(
+            sub, pso, route.UsesGrassDistanceEnvelope, route.UsesTallGrassWind, route.GrassWaveMultiplier,
+            usesModernStandardShader, externalEmittanceFormId);
     }
 
     private ID3D12PipelineState ResolveOpaquePipeline(
@@ -4819,6 +4842,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _shadowDraws.Clear();
         _mirrorDraws.Clear();
         _waterPartitionedBlendedDraws.Clear();
+        _opaqueRoutes.ReleaseScratch();
         _publishedBatchSet.BlendedDraws.Clear();
         _publishedBatchSet.DepthWritingBlendDraws.Clear();
         _publishedBatchSet.OpaqueBatches.Begin();

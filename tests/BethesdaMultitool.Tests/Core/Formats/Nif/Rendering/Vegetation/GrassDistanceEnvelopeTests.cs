@@ -186,13 +186,17 @@ public sealed class GrassDistanceEnvelopeTests
             batches,
             StringComparison.Ordinal);
         Assert.Equal(
-            2,
+            1,
             SourceContract.CountOccurrences(
                 compactRenderer,
                 // Shader family and external emittance are both part of the batch identity.
                 "state.Target.OpaqueBatches.GetOrCreate(sub,pso," +
-                "usesGrassDistanceEnvelope,usesTallGrassWind," +
-                "r.GrassWaveMultiplier,usesModernStandardShader,externalEmittanceFormId)"));
+                "route.UsesGrassDistanceEnvelope,route.UsesTallGrassWind," +
+                "route.GrassWaveMultiplier,usesModernStandardShader,externalEmittanceFormId)"));
+        Assert.Equal(2, SourceContract.CountOccurrences(compactRenderer,
+            "ResolveOpaqueBatch(state,sub,inr,externalEmittanceFormId,"));
+        Assert.Contains("GrassDistanceCullPolicy.UsesEnvelope(reference.IsGrass,in_grassDistanceEnvelope)",
+            compactRenderer, StringComparison.Ordinal);
 
         // Both shared-ring and fallback-ring opaque copies route envelope batches through an exact
         // per-instance predicate even when generic/frustum refiltering is false. The generic exact
