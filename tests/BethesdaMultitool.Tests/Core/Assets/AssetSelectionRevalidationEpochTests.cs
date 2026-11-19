@@ -21,6 +21,27 @@ public sealed class AssetSelectionRevalidationEpochTests
     private static readonly byte[] PrimaryPayload = [1];
     private static readonly byte[] FallbackPayload = [9];
 
+    [Fact]
+    public void MeshKeyReusesEqualObservationsAcrossEpochsAndDetectsANewWinner()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", AssetOnly, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+        var keys = new MeshAdmissionKeys();
+
+        var before = keys.Get(session, AssetPath, AssetPath);
+        Assert.Equal(CurrentKey(session, AssetPath), before);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        Assert.Same(before, keys.Get(session, AssetPath, AssetPath));
+        files.Loose(AssetPath, LooseOverride);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var changed = keys.Get(session, before, AssetPath);
+        Assert.NotEqual(before, changed);
+        Assert.Equal(CurrentKey(session, AssetPath), changed);
+    }
+
     /// <summary>Repeated appearance variants reuse an unchanged observation's digest without delaying revalidation.</summary>
     [Fact]
     public void RecentStatDigestIsReusedOnlyWhileItsProbeIsCurrent()
@@ -205,16 +226,20 @@ public sealed class AssetSelectionRevalidationEpochTests
         }
 
         using var session = new AssetSelectionSession(AssetSourcePlan.FromPaths(paths), new ManualClock(), token);
+        var meshKeys = new MeshAdmissionKeys();
         var originalKey = RecentKey(session, AssetPath);
         Assert.Equal(CurrentKey(session, AssetPath), originalKey);
+        Assert.Equal(originalKey, meshKeys.Get(session, AssetPath, AssetPath));
 
         var failed = session.Read<byte[]>(AssetPath, bytes => bytes[0] == 1 ? null : bytes, cancellationToken: token);
         var retryKey = RecentKey(session, AssetPath);
+        Assert.Equal(retryKey, meshKeys.Get(session, AssetPath, AssetPath));
 
         Assert.Equal(withFallback ? AssetSelectionStatus.Selected : AssetSelectionStatus.Unavailable, failed.Receipt.Status);
         Assert.NotEqual(originalKey, retryKey);
         Assert.Equal(CurrentKey(session, AssetPath), retryKey);
         Assert.Equal(PrimaryPayload, session.Read(AssetPath, cancellationToken: token).Value);
+        Assert.Equal(originalKey, meshKeys.Get(session, retryKey, AssetPath));
         Assert.Equal(originalKey,
             AssetCacheIdentity.Qualify(session, retryKey, AssetPath, freshness: AssetProbeFreshness.Recent));
         Assert.Equal(originalKey, CurrentKey(session, AssetPath));
