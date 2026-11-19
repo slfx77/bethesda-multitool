@@ -13,6 +13,63 @@ internal static class HeightmapRenderer
     /// <summary>LAND heightmap grid dimension (33x33 vertices per cell).</summary>
     internal const int HmGridSize = 33;
 
+    // Live overview layers switch to coarse tiles beyond this single-bitmap dimension.
+    private const int MaxOverviewDimension = 8192;
+
+    internal static bool RequiresTiledOverview(List<CellRecord> cells)
+    {
+        var minX = int.MaxValue;
+        var maxX = int.MinValue;
+        var minY = int.MaxValue;
+        var maxY = int.MinValue;
+        foreach (var cell in cells)
+        {
+            if (cell.GridX is not int x || cell.GridY is not int y)
+            {
+                continue;
+            }
+
+            minX = Math.Min(minX, x);
+            maxX = Math.Max(maxX, x);
+            minY = Math.Min(minY, y);
+            maxY = Math.Max(maxY, y);
+            if (((long)maxX - minX + 1) * HmGridSize > MaxOverviewDimension ||
+                ((long)maxY - minY + 1) * HmGridSize > MaxOverviewDimension)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Creates the default world's cache without decoding terrain while the scene opens.</summary>
+    internal static Lazy<(byte[] Grayscale, byte[] WaterMask, int Width, int Height, int MinCellX, int MaxCellY)?>?
+        CreateOverviewCache(List<CellRecord>? cells, float? defaultWaterHeight, WorldWaterCatalog waterCatalog)
+    {
+        if (cells is not { Count: > 0 } || RequiresTiledOverview(cells))
+        {
+            return null;
+        }
+
+        return new(() => ComputeHeightmapData(cells, defaultWaterHeight, waterCatalog: waterCatalog));
+    }
+
+    internal static (byte[] Grayscale, byte[] WaterMask, int Width, int Height, int MinCellX, int MaxCellY)?
+        GetLayerHeightmap(WorldViewData? world, WorldspaceRecord? selectedWorldspace, List<CellRecord> cells,
+            float? defaultWaterHeight, WorldRenderCache? cache, bool showWater)
+    {
+        // Layer builds snapshot the selected world's cell list before running in the background.
+        // Water can extend beyond the drawn land, so only its dry overview reuses the raster.
+        if (!showWater && world?.DefaultHeightmap is { } defaultMap && world.Worldspaces.Count > 0 &&
+            ReferenceEquals(selectedWorldspace, world.Worldspaces[0]))
+        {
+            return defaultMap.Value;
+        }
+
+        return ComputeHeightmapData(cells, defaultWaterHeight, cache, includeHiddenLandWater: showWater);
+    }
+
     /// <summary>The 2D map's untinted water color: the heightmap overlay and the CLI preview.</summary>
     internal const byte WaterR = 30, WaterG = 55, WaterB = 120;
 
@@ -49,21 +106,18 @@ internal static class HeightmapRenderer
         var maxX = gridCells.Max(static c => c.GridX.GetValueOrDefault());
         var minY = gridCells.Min(static c => c.GridY.GetValueOrDefault());
         var maxY = gridCells.Max(static c => c.GridY.GetValueOrDefault());
-        var gridW = maxX - minX + 1;
-        var gridH = maxY - minY + 1;
-        var imgW = gridW * HmGridSize;
-        var imgH = gridH * HmGridSize;
+        var pixelWidth = ((long)maxX - minX + 1) * HmGridSize;
+        var pixelHeight = ((long)maxY - minY + 1) * HmGridSize;
 
-        // Guard against an oversized worldspace (e.g. FO76's APPALACHIA, or any worldspace with terrain
-        // cells scattered across a huge grid extent): the two byte buffers below are imgW*imgH each, so a
-        // multi-thousand-cell span allocates gigabytes and freezes/OOMs the app. Above the cap we skip
-        // the heightmap (the worldspace simply renders without the terrain-derived layers) rather than
-        // hang. long math avoids the int overflow a huge product would otherwise silently wrap to.
+        // Explicit renders and exports can still request a single raster. Compare by division because
+        // the product of two spans derived from signed 32-bit cell coordinates can overflow even a long.
         const long maxHeightmapPixels = 200_000_000L; // ~200 MB per byte buffer
-        if ((long)imgW * imgH > maxHeightmapPixels)
+        if (pixelWidth > maxHeightmapPixels / pixelHeight)
         {
             return null;
         }
+        var imgW = (int)pixelWidth;
+        var imgH = (int)pixelHeight;
 
         // Compute global height range (terrain cells only: a water-only cell draws no height)
         var globalMin = float.MaxValue;

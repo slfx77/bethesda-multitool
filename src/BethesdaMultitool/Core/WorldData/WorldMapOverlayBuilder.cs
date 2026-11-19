@@ -100,21 +100,9 @@ internal static class WorldMapOverlayBuilder
         var (boundsIndex, categoryIndex) = ObjectBoundsIndex.BuildCombined(semantic);
         var modelPathIndex = ObjectBoundsIndex.BuildModelPathIndex(semantic);
 
-        // Pre-compute grayscale heightmap and water mask for the first (default) worldspace
-        byte[]? hmGrayscale = null;
-        byte[]? hmWaterMask = null;
-        int hmWidth = 0, hmHeight = 0, hmMinX = 0, hmMaxY = 0;
-        float? defaultWaterHeight = null;
-        if (semantic.Worldspaces.Count > 0 && semantic.Worldspaces[0].Cells.Count > 0)
-        {
-            defaultWaterHeight = waterCatalog.Get(semantic.Worldspaces[0].FormId).Height;
-            var result = HeightmapRenderer.ComputeHeightmapData(
-                semantic.Worldspaces[0].Cells, defaultWaterHeight, waterCatalog: waterCatalog);
-            if (result.HasValue)
-            {
-                (hmGrayscale, hmWaterMask, hmWidth, hmHeight, hmMinX, hmMaxY) = result.Value;
-            }
-        }
+        var defaultWorld = semantic.Worldspaces.FirstOrDefault();
+        var defaultWaterHeight = defaultWorld is { Cells.Count: > 0 }
+            ? waterCatalog.Get(defaultWorld.FormId).Height : null;
 
         // Group map markers by worldspace using cell ownership (GRUP-based, not coordinates)
         var markersByWorldspace = GroupMarkersByWorldspace(semantic.Worldspaces, game);
@@ -177,12 +165,7 @@ internal static class WorldMapOverlayBuilder
             MapMarkers = semantic.MapMarkers,
             MarkersByWorldspace = markersByWorldspace,
             DefaultWaterHeight = defaultWaterHeight,
-            HeightmapGrayscale = hmGrayscale,
-            HeightmapWaterMask = hmWaterMask,
-            HeightmapPixelWidth = hmWidth,
-            HeightmapPixelHeight = hmHeight,
-            HeightmapMinCellX = hmMinX,
-            HeightmapMaxCellY = hmMaxY,
+            DefaultHeightmap = HeightmapRenderer.CreateOverviewCache(defaultWorld?.Cells, defaultWaterHeight, waterCatalog),
             SourceFilePath = sourceFilePath,
             Game = game,
             GameSettingsByEditorId = gameSettingsByEditorId,
@@ -337,20 +320,9 @@ internal static class WorldMapOverlayBuilder
         var (boundsIndex, categoryIndex) = ObjectBoundsIndex.BuildCombined(suppRecords);
         var modelPathIndex = ObjectBoundsIndex.BuildModelPathIndex(suppRecords);
 
-        byte[]? hmGrayscale = null;
-        byte[]? hmWaterMask = null;
-        int hmWidth = 0, hmHeight = 0, hmMinX = 0, hmMaxY = 0;
-        float? defaultWaterHeight = null;
-        if (suppRecords.Worldspaces.Count > 0 && suppRecords.Worldspaces[0].Cells.Count > 0)
-        {
-            defaultWaterHeight = waterCatalog.Get(suppRecords.Worldspaces[0].FormId).Height;
-            var hmResult = HeightmapRenderer.ComputeHeightmapData(
-                suppRecords.Worldspaces[0].Cells, defaultWaterHeight, waterCatalog: waterCatalog);
-            if (hmResult.HasValue)
-            {
-                (hmGrayscale, hmWaterMask, hmWidth, hmHeight, hmMinX, hmMaxY) = hmResult.Value;
-            }
-        }
+        var defaultWorld = suppRecords.Worldspaces.FirstOrDefault();
+        var defaultWaterHeight = defaultWorld is { Cells.Count: > 0 }
+            ? waterCatalog.Get(defaultWorld.FormId).Height : null;
 
         var markersByWorldspace = GroupMarkersByWorldspace(suppRecords.Worldspaces, game);
         var linkedCellFormIds = CollectLinkedCellFormIds(suppRecords.Worldspaces);
@@ -400,12 +372,7 @@ internal static class WorldMapOverlayBuilder
             MapMarkers = suppRecords.MapMarkers,
             MarkersByWorldspace = markersByWorldspace,
             DefaultWaterHeight = defaultWaterHeight,
-            HeightmapGrayscale = hmGrayscale,
-            HeightmapWaterMask = hmWaterMask,
-            HeightmapPixelWidth = hmWidth,
-            HeightmapPixelHeight = hmHeight,
-            HeightmapMinCellX = hmMinX,
-            HeightmapMaxCellY = hmMaxY,
+            DefaultHeightmap = HeightmapRenderer.CreateOverviewCache(defaultWorld?.Cells, defaultWaterHeight, waterCatalog),
             SourceFilePath = supplementaryEsmPath,
             Game = game,
             GameSettingsByEditorId = gameSettingsByEditorId,

@@ -110,9 +110,7 @@ public sealed partial class WorldMapControl
                 // silently used RenderSlope's 4096-calibrated defaults would not match what the user
                 // saw on screen (standing rule: capture must equal the live renderer).
                 single = WorldMapHeightmapBuilder.Build(
-                    MapCanvas, activeCells, _cachedGrayscale, _cachedWaterMask,
-                    _cachedHmWidth, _cachedHmHeight,
-                    _state.SelectedWorldspace, _data,
+                    MapCanvas, activeCells, _state.SelectedWorldspace, _data,
                     _currentDefaultWaterHeight, _currentColorScheme, terrainShowWater,
                     req.Layer, _data?.RenderCache,
                     CurrentHillshadeLightDir(), CurrentHillshadeZScale());
