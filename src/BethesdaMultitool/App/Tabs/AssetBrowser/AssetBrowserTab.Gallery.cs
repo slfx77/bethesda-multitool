@@ -220,6 +220,8 @@ public sealed partial class AssetBrowserTab
             RefreshKindCounts();
             ShowGalleryColumns();
             UpdateRecursiveBox();
+            // Up one level goes from the folder the gallery shows (ExploreLevels.Offer), so it follows every new scope.
+            UpdateUpOneLevel();
         }
 
         SynchronizeGallery();

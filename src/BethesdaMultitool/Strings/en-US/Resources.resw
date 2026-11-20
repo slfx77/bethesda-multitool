@@ -1591,7 +1591,8 @@ Type: {2}
   <data name="AssetKind_Raw" xml:space="preserve"><value>Other</value></data>
   <data name="Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey alternative skin, zero-based</value></data>
   <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} file(s) shown; {2:N0} excluded by the type filter</value></data>
-  <data name="Assets_OpenArchive.Content" xml:space="preserve"><value>Open archive</value></data>
+  <data name="Assets_OpenArchive.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open archive</value></data>
+  <data name="Assets_OpenArchiveLabel.Text" xml:space="preserve"><value>Open archive</value></data>
   <data name="AssetKind_Video" xml:space="preserve"><value>Video</value></data>
   <data name="AssetTypeFilter_Scope.Text" xml:space="preserve"><value>Counts are for what the open folder or plugin lists. Hiding a type also hides it in the tree.</value></data>
   <data name="AssetGallery_CopyName" xml:space="preserve"><value>Copy file name</value></data>
@@ -2030,9 +2031,10 @@ Creature type: {3}</value></data>
   <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
   <data name="Assets_QuestReturnNamed" xml:space="preserve"><value>Back to quest {0}</value></data>
   <data name="Assets_QuestReturnNamedName" xml:space="preserve"><value>Back to the quest page of {0}</value></data>
-  <data name="Assets_ArchiveReturn.Content" xml:space="preserve"><value>Back</value></data>
-  <data name="Assets_ArchiveReturnNamed" xml:space="preserve"><value>Back to {0}</value></data>
-  <data name="Assets_ArchiveReturnNamedName" xml:space="preserve"><value>Back to the folder {0}</value></data>
+  <data name="Assets_UpOneLevel.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Up one level</value></data>
+  <data name="Assets_UpOneLevelLabel.Text" xml:space="preserve"><value>Up one level</value></data>
+  <data name="Assets_UpOneLevelTip" xml:space="preserve"><value>Up to {0} (Alt+Up)</value></data>
+  <data name="Assets_UpOneLevelAtTop" xml:space="preserve"><value>Already at the top of what was opened</value></data>
   <data name="AssetMusic_LoopPasses.Header" xml:space="preserve"><value>Loop passes</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop passes for the song's exports</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Passes of the loop the exports play; 1 is once through.</value></data>

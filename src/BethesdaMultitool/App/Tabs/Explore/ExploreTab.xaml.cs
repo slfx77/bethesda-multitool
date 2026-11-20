@@ -288,9 +288,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Back (the Assets pane's button inside a container opened from a folder's tree): reopens that source through
-    ///     the same planner, then selects and reveals the container in its tree. When it does not open again, the
-    ///     container stays open with the opening's error and the way back stays.
+    ///     Up one level at the root of a container opened from a folder's tree (the Assets pane's button or Alt+Up):
+    ///     reopens that source through the same planner, then selects and reveals the container in its tree. When it
+    ///     does not open again, the container stays open with the opening's error and the way back stays.
     /// </summary>
     private async void OnArchiveReturnRequested()
     {
@@ -311,9 +311,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>
     ///     Opens through <see cref="OpenSourceAsync" /> and settles the way back from plain values: the route, whether
     ///     the source was replaced (the plan changed; nothing else sets it while an opening runs, see below) and the
-    ///     plans' paths before and after. Then Back shows what the trail answers. Load Order also assigns the plan,
-    ///     but its guard reads <c>_openCancellation</c>, which every opening sets synchronously when it starts, and
-    ///     every route here is refused while one runs, so no other assignment falls between the two reads.
+    ///     plans' paths before and after. Then Up one level shows what the trail answers. Load Order also assigns the
+    ///     plan, but its guard reads <c>_openCancellation</c>, which every opening sets synchronously when it starts,
+    ///     and every route here is refused while one runs, so no other assignment falls between the two reads.
     /// </summary>
     /// <param name="path">The file or folder to open.</param>
     /// <param name="route">The route, as far as the way back cares.</param>
@@ -327,27 +327,22 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         await OpenSourceAsync(path, autoOpen);
         var decision = _archiveTrail.Settle(route, !ReferenceEquals(_plan, before), before?.SourcePath,
             before?.AssetPath, selectedVirtualPath, _plan?.AssetPath);
-        ShowArchiveReturn(decision.BackName);
+        ShowLevels();
         return decision;
     }
 
-    /// <summary>Shows Back, named for the folder the tree showed before the container opened, or hides it.</summary>
-    /// <param name="backName">The trail's answer, or null to hide Back.</param>
-    private void ShowArchiveReturn(string? backName)
+    /// <summary>
+    ///     Gives the Assets pane the way back out of the current container (the trail's newest step, or none) after
+    ///     each opening; its Up one level button follows.
+    /// </summary>
+    private void ShowLevels()
     {
         if (_disposed)
         {
             return;
         }
 
-        if (backName is not null)
-        {
-            AssetsBrowser.ShowArchiveReturn(backName);
-        }
-        else
-        {
-            AssetsBrowser.HideArchiveReturn();
-        }
+        AssetsBrowser.SetLevelContext(_archiveTrail.Current);
     }
 
     /// <summary>

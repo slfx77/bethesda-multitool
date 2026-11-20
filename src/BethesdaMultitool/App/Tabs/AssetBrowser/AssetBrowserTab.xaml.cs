@@ -1015,6 +1015,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         ClearTypeFilterSource();
         AssetTreeView.RootNodes.Clear();
         OpenSelectedArchiveButton.IsEnabled = false;
+        // The source is gone: so is its way back, until Explore names the next one (ExploreTab.ShowLevels), so Up
+        // one level never shows the previous opening's state while the next one runs.
+        _levelHolding = null;
+        UpdateUpOneLevel();
         RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "No source opened.");
         AssetGalleryStatusText.Text = string.Empty;
         try

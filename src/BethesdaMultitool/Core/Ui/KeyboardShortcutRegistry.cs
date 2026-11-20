@@ -68,6 +68,7 @@ public static class KeyboardShortcutRegistry
         new("Asset Browser", "Ctrl+Shift+P", "Show or hide the preview panel"),
         new("Asset Browser", "Ctrl+Shift+M", "Open the selected map in the Map Viewer"),
         new("Asset Browser", "Alt+Left", "Back to the quest page that opened this view"),
+        new("Asset Browser", "Alt+Up", "Up one level"),
 
         // The legacy viewer handles these directly (BethesdaSceneViewerControl.Camera): keep this group in sync with
         // OnRenderPanelPointerPressed, OnRenderPanelPointerWheelChanged, OnRenderPanelDoubleTapped and
