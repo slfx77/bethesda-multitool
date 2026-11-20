@@ -72,9 +72,11 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
     // frame old: a key staged in an early slice is published unchanged, so a path whose asset identity changes
     // before publication is caught at admission instead (ReferenceMeshDemand12.NoteRequest, changed identities).
     private readonly Dictionary<string, string> _sourceKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<ReferenceMeshDemandIdentity12, string> _identityKeys = [];
+    private readonly Dictionary<ReferenceMeshDemandIdentity12, int> _identitySlots = [];
     private readonly HashSet<string> _paths = new(StringComparer.OrdinalIgnoreCase);
     private int _nextCell;
+    private int _nextPlacement;
+    private bool _hasCurrentCell;
     private int _completedPathCount;
     private bool _pathsOverflowed;
     private bool _advancing;
@@ -130,13 +132,13 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
     /// <summary>Gets the cells of the census.</summary>
     internal int CellsTotal { get; private set; }
 
-    /// <summary>Gets the cells this slice visited.</summary>
+    /// <summary>Gets the cell snapshots queried this slice, excluding a retained snapshot's continuation.</summary>
     internal int SliceCellsVisited { get; private set; }
 
     /// <summary>Gets the cells this slice visited whose placement index did not exist before.</summary>
     internal int SliceCellBakes { get; private set; }
 
-    /// <summary>Gets the slowest single cell of this slice, its query and placements included.</summary>
+    /// <summary>Gets the slowest cell portion of this slice, its query (if any) and placements included.</summary>
     internal double SliceMaxCellMilliseconds { get; private set; }
 
     /// <summary>Gets the placements this slice walked.</summary>
@@ -185,7 +187,10 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
         Phase = CensusPhase.Gathering;
     }
 
-    /// <summary>Gathers cells until the budget is spent; the first cell always runs.</summary>
+    /// <summary>
+    ///     Gathers until the budget is spent, yielding within dense cells. At least one placement (or empty cell)
+    ///     advances; a single cell query or placement callback can exceed the best-effort budget.
+    /// </summary>
     /// <param name="sliceStartTimestamp">Timestamp the budget counts from.</param>
     /// <param name="budgetMilliseconds">Slice budget.</param>
     /// <param name="currentWorldGeneration">The renderer's world generation now.</param>
@@ -217,7 +222,7 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
         {
             GatherFrames++;
             _sourceKeys.Clear();
-            _identityKeys.Clear();
+            _identitySlots.Clear();
             var request = Request;
             var first = true;
             while (_nextCell < _cells.Count && !_cancelRequested)
@@ -226,25 +231,31 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
                 {
                     break;
                 }
-                first = false;
                 var cellStarted = _timestamp();
-                _scratch.Clear();
-                var indexExisted = _queryCell(_cells[_nextCell], request, _scratch);
-                SliceCellsVisited++;
-                if (!indexExisted)
+                if (!_hasCurrentCell)
                 {
-                    SliceCellBakes++;
+                    _scratch.Clear();
+                    var indexExisted = _queryCell(_cells[_nextCell], request, _scratch);
+                    _hasCurrentCell = true;
+                    SliceCellsVisited++;
+                    if (!indexExisted)
+                    {
+                        SliceCellBakes++;
+                    }
                 }
-                var gathered = GatherCell(in request);
+                var gathered = GatherCell(in request, sliceStartTimestamp, budgetMilliseconds, ref first);
                 SliceMaxCellMilliseconds = Math.Max(SliceMaxCellMilliseconds, ElapsedMilliseconds(cellStarted));
                 if (!gathered)
                 {
                     break;
                 }
+                first = false;
+                _scratch.Clear();
+                _hasCurrentCell = false;
+                _nextPlacement = 0;
                 _nextCell++;
                 CellsDone = _nextCell;
             }
-            _scratch.Clear();
         }
         finally
         {
@@ -274,7 +285,7 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
         _completedPathCount = _paths.Count;
         _cells.Clear();
         _sourceKeys.Clear();
-        _identityKeys.Clear();
+        _identitySlots.Clear();
         _paths.Clear();
         Phase = CensusPhase.Published;
         return ReferenceMemoryCensusAdvanceResult12.Complete;
@@ -312,22 +323,32 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
         _cells.TrimExcess();
         _scratch.TrimExcess();
         _sourceKeys.TrimExcess();
-        _identityKeys.TrimExcess();
+        _identitySlots.TrimExcess();
         _paths.TrimExcess();
     }
 
-    /// <summary>Walks one cell's candidates already in the scratch list.</summary>
+    /// <summary>Resumes a cell snapshot, retaining its cursor when the slice expires.</summary>
     /// <param name="request">The census being gathered.</param>
-    /// <returns>False when the census overflowed or a cancel was requested.</returns>
-    private bool GatherCell(in ReferenceMemoryCensusRequest12 request)
+    /// <param name="sliceStartTimestamp">Timestamp the budget counts from.</param>
+    /// <param name="budgetMilliseconds">Slice budget.</param>
+    /// <param name="first">Whether this slice has yet to walk a placement or finish an empty cell.</param>
+    /// <returns>False when the budget expires, the census overflows or a cancel is requested.</returns>
+    private bool GatherCell(in ReferenceMemoryCensusRequest12 request, long sliceStartTimestamp,
+        double budgetMilliseconds, ref bool first)
     {
         var candidates = CollectionsMarshal.AsSpan(_scratch);
-        for (var i = 0; i < candidates.Length; i++)
+        while (_nextPlacement < candidates.Length && !_cancelRequested)
         {
-            ref readonly var reference = ref candidates[i];
+            if (!first && ElapsedMilliseconds(sliceStartTimestamp) >= budgetMilliseconds)
+            {
+                return false;
+            }
+            first = false;
+            ref readonly var reference = ref candidates[_nextPlacement];
             SlicePlacementsWalked++;
             if (!_filter(in reference, in request))
             {
+                _nextPlacement++;
                 continue;
             }
             // Copied out before the source-key call, which may pump on this thread (VERIFY.md 2(d)).
@@ -337,35 +358,30 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
             var combinedOrigin = reference.CombinedGeometryOrigin;
             var generated = reference.BendableSplineMesh;
             var boundsCenter = reference.BoundsCenter;
-            if (!TryGetKey(modelPath, alternateTextures, flamesOff, combinedOrigin, generated, out var key))
-            {
-                return false;
-            }
-            var slot = Builder.SlotFor(key);
+            var slot = GetPlacementSlot(modelPath, alternateTextures, flamesOff, combinedOrigin, generated);
             if (slot < 0 || !Builder.TryAdd(slot, new Vector2(boundsCenter.X, boundsCenter.Y)))
             {
                 return false;
             }
             PlacementsIncluded++;
+            _nextPlacement++;
         }
         return !_cancelRequested;
     }
 
-    /// <summary>Keys one placement as admission does: a generated mesh by its own key, else by identity.</summary>
+    /// <summary>Reuses an exact admission identity's builder slot for this slice. Generated meshes use their own key.</summary>
     /// <param name="modelPath">Copied model path.</param>
     /// <param name="alternateTextures">Copied appearance set.</param>
     /// <param name="flamesOff">Copied flame mode.</param>
     /// <param name="combinedOrigin">Copied combined-geometry origin.</param>
     /// <param name="generated">Copied generated mesh.</param>
-    /// <param name="key">The complete admission key.</param>
-    /// <returns>False when the path bound overflowed or a cancel was requested during the source-key call.</returns>
-    private bool TryGetKey(string modelPath, AlternateTextureSet? alternateTextures, bool flamesOff,
-        Vector3? combinedOrigin, BendableSplineRenderMesh? generated, out string key)
+    /// <returns>The case-insensitive builder slot, or -1 on overflow or cancellation.</returns>
+    private int GetPlacementSlot(string modelPath, AlternateTextureSet? alternateTextures, bool flamesOff,
+        Vector3? combinedOrigin, BendableSplineRenderMesh? generated)
     {
         if (generated is not null)
         {
-            key = generated.CacheKey;
-            return true;
+            return Builder.SlotFor(generated.CacheKey);
         }
         if (!_sourceKeys.TryGetValue(modelPath, out var sourceKey))
         {
@@ -373,8 +389,7 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
             sourceKey = _sourceKey(modelPath);
             if (_cancelRequested)
             {
-                key = string.Empty;
-                return false;
+                return -1;
             }
             _sourceKeys[modelPath] = sourceKey;
             if (!_paths.Contains(modelPath))
@@ -382,20 +397,18 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
                 if (_paths.Count >= _maxKeys)
                 {
                     _pathsOverflowed = true;
-                    key = string.Empty;
-                    return false;
+                    return -1;
                 }
                 _paths.Add(modelPath);
             }
         }
         var identity = _identity(sourceKey, alternateTextures, flamesOff, combinedOrigin);
-        if (!_identityKeys.TryGetValue(identity, out var cached))
+        if (!_identitySlots.TryGetValue(identity, out var slot))
         {
-            cached = identity.ToCacheKey();
-            _identityKeys[identity] = cached;
+            slot = Builder.SlotFor(identity.ToCacheKey());
+            _identitySlots.Add(identity, slot);
         }
-        key = cached;
-        return true;
+        return slot;
     }
 
     /// <summary>Stops the census at once and clears every list it owns, keeping their capacity.</summary>
@@ -416,10 +429,12 @@ internal sealed class ReferenceMemoryCensusGatherer12<TCell>
         _cells.Clear();
         _scratch.Clear();
         _sourceKeys.Clear();
-        _identityKeys.Clear();
+        _identitySlots.Clear();
         _paths.Clear();
         Builder.Clear();
         _nextCell = 0;
+        _nextPlacement = 0;
+        _hasCurrentCell = false;
         _completedPathCount = 0;
         _pathsOverflowed = false;
         _cancelRequested = false;
