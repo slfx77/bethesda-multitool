@@ -1114,6 +1114,7 @@
   <data name="Dialogue_TestOrder_ReadTip_Morrowind" xml:space="preserve"><value>Morrowind.exe tests a topic's responses in the order this line counts and says the first that passes (Morrowind rules 1, 3 and 4, read in the game's program; two details of the merge are inferred).</value></data>
   <data name="Dialogue_Story_Note_Skyrim" xml:space="preserve"><value>In story order (ours): each person's lines by the quest stage they need, earliest first. Their other lines each stay right after the line of theirs the file has before it, or first.</value></data>
   <data name="Dialogue_TestOrder_ReadTip_Skyrim" xml:space="preserve"><value>With Skyrim.esm alone, Skyrim walks a topic's responses in the file's order (read in TESV.exe; Skyrim.esm stores no PNAM).</value></data>
+  <data name="Dialogue_Story_Note_Fallout3" xml:space="preserve"><value>In story order (ours): each person's lines that need a stage of their own quest are put earliest first; the others stay where the file has them.</value></data>
   <data name="Dialogue_More_Stored" xml:space="preserve"><value>Stored in the record</value></data>
   <data name="Dialogue_ResponseCount_Many" xml:space="preserve"><value>{0} responses</value></data>
   <data name="Dialogue_Short_More" xml:space="preserve"><value>{0} and {1} more</value></data>
