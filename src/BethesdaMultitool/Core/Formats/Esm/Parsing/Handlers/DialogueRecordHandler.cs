@@ -82,6 +82,11 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
                     byte topicFlags = 0;
                     var priority = 0f;
 
+                    // Every QSTI in stored order (each quest once) and each INFC with the QSTI before it and its INFX:
+                    // the groups and the linked responses New Vegas walks (New Vegas rules 1 and 3, NewVegasWalkOrder).
+                    var questOrder = new List<uint>();
+                    var infoLinks = new List<DialogueInfoLink>();
+
                     foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
                     {
                         var subData = data.AsSpan(sub.DataOffset, sub.DataLength);
@@ -101,7 +106,31 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
                                 speakerFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
                                 break;
                             case "QSTI" when sub.DataLength == 4:
-                                questFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
+                                {
+                                    var quest = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
+                                    questFormId = quest;
+                                    if (!questOrder.Contains(quest))
+                                    {
+                                        questOrder.Add(quest);
+                                    }
+
+                                    break;
+                                }
+                            case "INFC" when sub.DataLength == 4:
+                                infoLinks.Add(new DialogueInfoLink
+                                {
+                                    QuestFormId = questFormId,
+                                    InfoFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian)
+                                });
+                                break;
+                            case "INFX" when sub.DataLength == 4 && infoLinks.Count > 0:
+                                // An INFX edits the last INFC before it: that response's desired index.
+                                infoLinks[^1] = infoLinks[^1] with
+                                {
+                                    Index = record.IsBigEndian
+                                        ? BinaryPrimitives.ReadInt32BigEndian(subData)
+                                        : BinaryPrimitives.ReadInt32LittleEndian(subData)
+                                };
                                 break;
                             case "PNAM" when sub.DataLength == 4:
                                 priority = record.IsBigEndian
@@ -131,6 +160,8 @@ internal sealed class DialogueRecordHandler(RecordParserContext context) : Recor
                         FullName = fullName,
                         SpeakerFormId = speakerFormId,
                         QuestFormId = questFormId,
+                        QuestOrder = questOrder,
+                        InfoLinks = infoLinks,
                         TopicType = topicType,
                         Flags = topicFlags,
                         Priority = priority,
