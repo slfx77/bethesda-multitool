@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue;
@@ -19,12 +21,22 @@ internal sealed class QuestStageScales
     internal static readonly QuestStageScales None = new(new Dictionary<uint, int[]>());
 
     private readonly Dictionary<uint, int[]> _stages;
+    private readonly Dictionary<string, int[]> _journals;
 
-    private QuestStageScales(Dictionary<uint, int[]> stages, bool bigEndianQuests = false)
+    private QuestStageScales(Dictionary<uint, int[]> stages, bool bigEndianQuests = false,
+        Dictionary<string, int[]>? journals = null)
     {
         _stages = stages;
         BigEndianQuests = bigEndianQuests;
+        _journals = journals ?? new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    ///     A Morrowind journal's entry indexes in the tree's order (case ignored), or null when no Journal topic of
+    ///     that name was read.
+    /// </summary>
+    internal IReadOnlyList<int>? ForJournal(string? journal) =>
+        journal is not null && _journals.TryGetValue(journal, out var indexes) ? indexes : null;
 
     /// <summary>
     ///     Whether the parse holds a big-endian (Xbox 360) quest: its stages are not read here (the QUST records are
@@ -40,11 +52,13 @@ internal sealed class QuestStageScales
     /// <summary>
     ///     The scales of a parse: the typed quests', then, for Oblivion, the QUST records' stored INDX subrecords (a
     ///     big-endian record, or one whose subrecords cannot be read, is left out: its responses get no key). Call it
-    ///     while the plugin is open.
+    ///     while the plugin is open. With <paramref name="journals" /> (the dialogue tree the tab shows; for Morrowind
+    ///     the merged view's) each Journal topic's entry indexes too (<see cref="FromJournalTree" />).
     /// </summary>
-    internal static QuestStageScales Read(RecordCollection records)
+    internal static QuestStageScales Read(RecordCollection records, DialogueTreeResult? journals = null)
     {
         ArgumentNullException.ThrowIfNull(records);
+        var journalIndexes = FromJournalTree(journals);
         var bigEndian = records.Quests.Any(quest => quest.IsBigEndian) ||
                         records.GenericRecords.Any(record => record.IsBigEndian && record.RecordType == "QUST");
         var stages = new Dictionary<uint, int[]>();
@@ -55,7 +69,7 @@ internal sealed class QuestStageScales
 
         if (records.Game != BethesdaGame.Oblivion)
         {
-            return new QuestStageScales(stages, bigEndian);
+            return new QuestStageScales(stages, bigEndian, journalIndexes);
         }
 
         var read = new List<(uint FormId, IReadOnlyList<RawSubrecord> Subrecords)>();
@@ -77,13 +91,14 @@ internal sealed class QuestStageScales
             stages.TryAdd(formId, indexes);
         }
 
-        return new QuestStageScales(stages, bigEndian);
+        return new QuestStageScales(stages, bigEndian, journalIndexes);
     }
 
     /// <summary>
     ///     Scales from (quest, stages) pairs, as a parse would give them; a quest listed twice keeps the last.
     /// </summary>
-    internal static QuestStageScales From(IEnumerable<(uint Quest, IEnumerable<int> Stages)> quests)
+    internal static QuestStageScales From(IEnumerable<(uint Quest, IEnumerable<int> Stages)> quests,
+        IEnumerable<(string Journal, IEnumerable<int> Indexes)>? journals = null)
     {
         ArgumentNullException.ThrowIfNull(quests);
         var stages = new Dictionary<uint, int[]>();
@@ -92,7 +107,43 @@ internal sealed class QuestStageScales
             stages[quest] = [.. indexes];
         }
 
-        return new QuestStageScales(stages);
+        var journalIndexes = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (journal, indexes) in journals ?? [])
+        {
+            journalIndexes[journal] = [.. indexes];
+        }
+
+        return new QuestStageScales(stages, journals: journalIndexes);
+    }
+
+    /// <summary>
+    ///     Each Morrowind Journal topic of <paramref name="tree" /> (DialogTopicRecord.Tes3DialogType Journal) by its
+    ///     name, case ignored: its responses' entry indexes (Tes3InfoDetail.DispositionOrIndex, the DATA index of a
+    ///     journal entry) in the tree's order; a name listed twice keeps the last. Empty without a tree.
+    /// </summary>
+    internal static Dictionary<string, int[]> FromJournalTree(DialogueTreeResult? tree)
+    {
+        var result = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        if (tree is null)
+        {
+            return result;
+        }
+
+        foreach (var topic in tree.OrphanTopics.Concat(tree.QuestTrees.Values.SelectMany(quest => quest.Topics)))
+        {
+            if (topic.Topic?.Tes3DialogType != Tes3DialogType.Journal ||
+                (topic.TopicName ?? topic.Topic?.EditorId) is not { Length: > 0 } name)
+            {
+                continue;
+            }
+
+            result[name] =
+            [
+                .. topic.InfoChain.Select(node => node.Info.Tes3?.DispositionOrIndex).OfType<int>()
+            ];
+        }
+
+        return result;
     }
 
     /// <summary>

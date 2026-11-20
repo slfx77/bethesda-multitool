@@ -54,6 +54,7 @@ public sealed partial class SingleFileTab
         _dialogueSearchDebounceToken = null;
         _dialogueWhenContext = null;
         _dialogueStageScales = QuestStageScales.None;
+        _dialogueOrderRead = false;
     }
 
     #endregion
@@ -172,6 +173,12 @@ public sealed partial class SingleFileTab
     /// <summary>Each quest's stored stages, the story key's scale, read when the tab is populated.</summary>
     private QuestStageScales _dialogueStageScales = QuestStageScales.None;
 
+    /// <summary>
+    ///     Whether the loaded set's order is the order the game tests the responses in (StoryOrderRules.OrderIsRead),
+    ///     decided when the tab is populated (a load-order change populates it again).
+    /// </summary>
+    private bool _dialogueOrderRead;
+
     /// <summary>Bumped by every step and every clear: an older plan's result goes unused.</summary>
     private int _dialoguePlanGeneration;
 
@@ -262,6 +269,7 @@ public sealed partial class SingleFileTab
             RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_BuildingDialogueViewer");
 
             Tes3DialogueContext? tes3 = null;
+            IReadOnlyList<string> loadedPlugins = [Path.GetFileName(_session.FilePath ?? "")];
             if (result.IsTes3)
             {
                 // Morrowind: the whole load order, topics merged by name (the selection view is FO3/FNV/Skyrim
@@ -275,6 +283,7 @@ public sealed partial class SingleFileTab
                     Path.GetFileName(_session.FilePath ?? ""),
                     .. entries.Select(entry => entry.DisplayName)
                 ];
+                loadedPlugins = pluginNames;
                 var generation = _session.DialogueLoadOrderGeneration;
                 (result, tes3) = await Task.Run(() =>
                 {
@@ -333,8 +342,20 @@ public sealed partial class SingleFileTab
 
             // Each quest's stored stages, the scale of the story order's key (Oblivion's read from the stored QUST
             // records while the plugin is open, as the new-game facts above are).
-            _dialogueStageScales = await Task.Run(() => QuestStageScales.Read(whenRecords), cancellationToken);
+            var journalTree = tes3?.Dialogue.Tree;
+            _dialogueStageScales = await Task.Run(() => QuestStageScales.Read(whenRecords, journalTree),
+                cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Whether this load's order is the order the game tests the responses in (Core decides: Morrowind when
+            // every master the opened file names is loaded; its TES3 header is read off the UI thread).
+            var storyRule = StoryOrderRules.For(whenRecords.Game);
+            var openedPath = _session.IsEsmFile ? _session.FilePath : null;
+            var masters = storyRule is { ReadsOrder: true }
+                ? await Task.Run(() => Tes3PluginMasters.TryReadFile(openedPath), cancellationToken)
+                : null;
+            cancellationToken.ThrowIfCancellationRequested();
+            _dialogueOrderRead = StoryOrderRules.OrderIsRead(storyRule, masters, loadedPlugins);
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
 
@@ -791,7 +812,7 @@ public sealed partial class SingleFileTab
         }
 
         _ = ApplyDialoguePlanAsync(generation, stored, order, _dialogueStageScales, PlanInputs(), selectedInfo,
-            anchorRow, focusList);
+            anchorRow, focusList, _dialogueOrderRead);
     }
 
     /// <summary>
@@ -814,7 +835,8 @@ public sealed partial class SingleFileTab
     }
 
     private async Task ApplyDialoguePlanAsync(int generation, DialogueStoredChain stored, ResponseOrderSource order,
-        QuestStageScales scales, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList)
+        QuestStageScales scales, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList,
+        bool orderIsRead)
     {
         DialogueStoryChain story;
         ResponseListPlan plan;
@@ -825,7 +847,7 @@ public sealed partial class SingleFileTab
             (story, plan) = await Task.Run(() =>
             {
                 var arranged = DialogueStoryChain.Arrange(stored, scales, inputs.Game,
-                    memoryDump: order == ResponseOrderSource.MemoryDump);
+                    memoryDump: order == ResponseOrderSource.MemoryDump, orderIsRead: orderIsRead);
                 var records = arranged.Nodes.Select(node => node.Info).ToList();
                 return (arranged, ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
                     inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game, arranged));

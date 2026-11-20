@@ -14,5 +14,15 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///     key keep their places, so the second sentence would not be true there).
 /// </param>
 /// <param name="GameName">The game's name in the Details line's tooltip.</param>
+/// <param name="ReadsOrder">
+///     Whether the order the game tests the responses in is read, so that the Details line says "The game tests this
+///     response 1st of 3." where the load qualifies (StoryOrderRules.OrderIsRead); else "1st of 3 in the file.".
+/// </param>
+/// <param name="ReadTipKey">The string key of the read line's tooltip (its provenance), or null.</param>
+/// <param name="NoKeyNoteKey">
+///     The (i) note where the rule applies but no shown line has a key; null keeps today's order note
+///     (ResponseRowPlan.OrderNote).
+/// </param>
 internal sealed record StoryOrderRule(SliceOrder NamedSlices, string NoteKey, string StagesOnlyNoteKey,
-    string GameName);
+    string GameName, bool ReadsOrder = false, string? ReadTipKey = null,
+    string? NoKeyNoteKey = "Dialogue_Story_Note_NoKey");
