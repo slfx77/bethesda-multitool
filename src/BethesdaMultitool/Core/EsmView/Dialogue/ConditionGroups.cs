@@ -6,8 +6,11 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
 /// <summary>
 ///     The code's combination rule for a CTDA list (ConditionDescriber.DescribeAll): a condition with the OR flag
-///     (type bit 0x01) joins the next into its group, and the groups are joined by AND. Its source in a game's program
-///     is not read (R2 of QUEST-DIALOGUE-UI); here it is three-valued.
+///     (type bit 0x01) joins the next into its group, and the groups are joined by AND; here it is three-valued.
+///     New Vegas: READ, "New Vegas rule 6: OR binds an item to the next one; groups ANDed; short-circuit; empty list
+///     true; ... Read by both." (DIALOGUE-SYSTEM-RE L1-NV/A-verify/VERIFY.md, the game's Xbox 360 MemDebug program of
+///     August 22, 2010: TESCondition::IsTrue, confirmed). Its three-valued Kleene form gives the same decided result
+///     whatever the short-circuit order. Every other game: its program's rule is not read (R2 of QUEST-DIALOGUE-UI).
 /// </summary>
 internal static class ConditionGroups
 {
