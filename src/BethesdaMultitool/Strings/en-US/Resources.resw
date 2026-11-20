@@ -1001,6 +1001,31 @@
   <data name="Dialogue_ResponseCount_One" xml:space="preserve"><value>1 response</value></data>
   <data name="Dialogue_Order_MergedNote" xml:space="preserve"><value>Our merge of the load order: topics by name, responses by id, each after the response it names. Morrowind.exe was not read for it.</value></data>
   <data name="Dialogue_Order_DumpNote" xml:space="preserve"><value>The order the game held in memory when the dump was made.</value></data>
+  <data name="Dialogue_Program_NewVegas" xml:space="preserve"><value>the game's Xbox 360 program of August 22, 2010</value></data>
+  <data name="Dialogue_Rule_Sentence" xml:space="preserve"><value>{0} rule {1}: {2}.</value></data>
+  <data name="Dialogue_Rule_Evidence_ReadByBoth" xml:space="preserve"><value>read in {0} and confirmed by a second reader</value></data>
+  <data name="Dialogue_Rule_Evidence_ReadByOne" xml:space="preserve"><value>read in {0} by one reader</value></data>
+  <data name="Dialogue_Rule_Evidence_Inferred" xml:space="preserve"><value>inferred from {0}</value></data>
+  <data name="Dialogue_Rule_Evidence_Ours" xml:space="preserve"><value>our rule</value></data>
+  <data name="Dialogue_Rule_Parts" xml:space="preserve"><value>Its parts: {0}.</value></data>
+  <data name="Dialogue_Rule_Part" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Dialogue_Rule_PartEvidence_ReadByBoth" xml:space="preserve"><value>confirmed by a second reader</value></data>
+  <data name="Dialogue_Rule_PartEvidence_ReadByOne" xml:space="preserve"><value>read by one reader</value></data>
+  <data name="Dialogue_Rule_PartEvidence_Inferred" xml:space="preserve"><value>inferred</value></data>
+  <data name="Dialogue_Rule_Game_FalloutNewVegas" xml:space="preserve"><value>New Vegas</value></data>
+  <data name="Dialogue_Rule_Part_Whole" xml:space="preserve"><value>the whole rule</value></data>
+  <data name="Dialogue_Rule_NV1_Sort" xml:space="preserve"><value>the sort of the quest groups by priority</value></data>
+  <data name="Dialogue_Rule_NV1_AtLoad" xml:space="preserve"><value>that the sort runs when the data files load</value></data>
+  <data name="Dialogue_Rule_NV3_Links" xml:space="preserve"><value>reading, dropping and inserting the linked responses</value></data>
+  <data name="Dialogue_Rule_NV3_Index" xml:space="preserve"><value>that INFX is the place a linked response takes</value></data>
+  <data name="Dialogue_Rule_NV7_LinkFrom" xml:space="preserve"><value>the link-from test of the menu</value></data>
+  <data name="Dialogue_Rule_NV7_History" xml:space="preserve"><value>the conversation history</value></data>
+  <data name="Dialogue_Rule_NV9_Kept" xml:space="preserve"><value>the refused response kept</value></data>
+  <data name="Dialogue_Rule_NV9_NoSwap" xml:space="preserve"><value>that no refusal topic replaces it</value></data>
+  <data name="Dialogue_Rule_NV10_SortFilter" xml:space="preserve"><value>the filter and the priority sort</value></data>
+  <data name="Dialogue_Rule_NV10_Names" xml:space="preserve"><value>the order of topics of equal priority</value></data>
+  <data name="Dialogue_Rule_NV13_Said" xml:space="preserve"><value>the said mark</value></data>
+  <data name="Dialogue_Rule_NV13_Reset" xml:space="preserve"><value>that resetting a quest clears its Say Once responses</value></data>
   <data name="Dialogue_SharedBlockHeader" xml:space="preserve"><value>For every response here</value></data>
   <data name="Dialogue_Legend_True" xml:space="preserve"><value>holds</value></data>
   <data name="Dialogue_Legend_False" xml:space="preserve"><value>does not</value></data>

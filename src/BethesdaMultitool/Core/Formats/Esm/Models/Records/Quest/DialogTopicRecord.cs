@@ -24,6 +24,20 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>Parent quest FormID.</summary>
     public uint? QuestFormId { get; init; }
 
+    /// <summary>
+    ///     The quests of the DIAL's QSTI subrecords in stored order, each once (Fallout 3 and New Vegas plugins; empty
+    ///     elsewhere). New Vegas creates one response group per quest in this order before its priority sort (New
+    ///     Vegas rule 1). <see cref="QuestFormId" /> keeps the LAST QSTI, as before.
+    /// </summary>
+    public List<uint> QuestOrder { get; init; } = [];
+
+    /// <summary>
+    ///     The DIAL's INFC subrecords in stored order, each with the quest of the QSTI before it and the INFX after
+    ///     it (Fallout 3 and New Vegas plugins; empty elsewhere): the responses New Vegas walks in this topic although
+    ///     they live in another (New Vegas rule 3).
+    /// </summary>
+    public List<DialogueInfoLink> InfoLinks { get; init; } = [];
+
     /// <summary>Speaker NPC FormID from TNAM subrecord (topic-level default speaker).</summary>
     public uint? SpeakerFormId { get; init; }
 
