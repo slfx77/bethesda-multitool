@@ -121,12 +121,13 @@ public sealed class DaggerfallTopViewRetailTests
     }
 
     /// <summary>
-    ///     ⚑ The three named dungeons (dungeons-3, -7 and -8, CONFIRMED by both harnesses): the start storey 6, 2 and 7 is
-    ///     offered and is the layer the map opens on; no triangle leaves the ladder (the largest overhang, 256, inside the
-    ///     512 padding); the editor set covers no lattice point (the set built with nothing hidden covers exactly the same
-    ///     points); and with both sides kept the topmost surface is a back (a ceiling seen from above) on at least 95% of the
-    ///     covered points (measured 97.37 to 99.96%: a measurement check, not a pin; the facing is the map-space winding
-    ///     sign, review DR-N6, the fronts-only set's own sign on at least 99.9% of its triangles).
+    ///     ⚑ The three named dungeons (dungeons-3, -7 and -8, CONFIRMED by both harnesses): the start storey 6, 2 and 7
+    ///     is offered and is the layer the map opens on; no triangle leaves the ladder (the largest overhang, 256,
+    ///     inside the 512 padding); the editor set covers no lattice point (the set built with nothing hidden, its
+    ///     flats laid as in the map's own, covers exactly the same points); and with both sides kept the topmost
+    ///     surface is a back (a ceiling seen from above) on at least 95% of the covered points (measured 97.37 to
+    ///     99.96%: a measurement check, not a pin; the facing is the map-space winding sign, review DR-N6, the
+    ///     fronts-only set's own sign on at least 99.9% of its triangles).
     /// </summary>
     /// <param name="region">The region.</param>
     /// <param name="name">The location's name.</param>
@@ -156,7 +157,7 @@ public sealed class DaggerfallTopViewRetailTests
         var ladder = all.Ladder;
         var scene = DaggerfallDungeonTopView.Scene(level, source.Content);
         var shown = await WorldTopDown.BuildAsync(scene, source.Content.LoadModelAsync,
-            new TopDownBuildOptions(ladder), token);
+            DaggerfallDungeonTopView.Options(ladder) with { HiddenLayerSets = new HashSet<string>() }, token);
         var bothSides = await WorldTopDown.BuildAsync(scene, source.Content.LoadModelAsync,
             DaggerfallDungeonTopView.Options(ladder) with { DrawsBothSides = true }, token);
         long covered = 0, editorDifferences = 0, backs = 0, bothCovered = 0;
@@ -239,8 +240,10 @@ public sealed class DaggerfallTopViewRetailTests
 
     /// <summary>
     ///     ⚑ The wilderness top view through the same route (the wilderness package pins no top-view census): Holham's
-    ///     builds its ground and its 35 resolved city blocks (the wilderness retail tests' block count), the scenery chunks
-    ///     left out (billboards), none failed, nothing outside the ladder.
+    ///     builds its ground, its 16 scenery chunks (since DF-FLATS-TOP-VIEWS: their flats laid flat as sprites) and
+    ///     its 35 resolved city blocks (the wilderness retail tests' block count), none failed, no model outside the
+    ///     ladder, and lays at least its 22,005 nature flats (DaggerfallWildernessRetailTests pins that sprite count;
+    ///     the city blocks' flats add to it). ⚠ Near miss: the chunks left out (1 + 35 instances, nothing laid).
     /// </summary>
     [Fact]
     public async Task Holham_WildernessTopView_BuildsEveryInstance()
@@ -254,9 +257,10 @@ public sealed class DaggerfallTopViewRetailTests
         var picture = Assert.Single(await source.BuildTopViewsAsync(entry, token));
 
         var census = picture.CreateSet(token).Census;
-        Assert.Equal(1 + 35, census.Instances);
+        Assert.Equal(1 + 16 + 35, census.Instances);
         Assert.Empty(census.FailedInstances);
         Assert.Equal(0L, census.TrianglesOutsideLadder);
+        Assert.True(census.LaidBillboardNodes >= 22_005, $"{census.LaidBillboardNodes} laid flats");
     }
 
     /// <summary>

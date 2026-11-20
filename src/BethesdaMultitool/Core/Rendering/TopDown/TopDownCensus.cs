@@ -43,6 +43,12 @@ internal sealed class TopDownCensus
     /// <summary>Nodes the walk skipped as camera-facing (billboards and sky, and every node under them).</summary>
     public int BillboardNodes { get; internal set; }
 
+    /// <summary>
+    ///     Billboard nodes the walk drew laid flat (<see cref="TopDownBuildOptions.LayBillboard" />); the nodes under
+    ///     them are counted in <see cref="BillboardNodes" />.
+    /// </summary>
+    public int LaidBillboardNodes { get; internal set; }
+
     /// <summary>Primitives the walk skipped because they are not drawn (a purpose other than render).</summary>
     public long NonRenderPrimitives { get; internal set; }
 
@@ -68,10 +74,18 @@ internal sealed class TopDownCensus
     public long MinifiedTriangles { get; internal set; }
 
     /// <summary>
-    ///     Kept triangles whose map-space bounding box leaves the ladder's bounds on any side; the rasterizer draws only
-    ///     what lies inside, so a nonzero count names surfaces the top view cuts off.
+    ///     Kept triangles whose map-space bounding box leaves the ladder's bounds on any side; the rasterizer draws
+    ///     only what lies inside, so a nonzero count names surfaces the top view cuts off. Laid billboards are counted
+    ///     apart (<see cref="LaidBillboardTrianglesOutsideLadder" />), so an adapter's ladder can still be pinned to
+    ///     hold every model.
     /// </summary>
     public long TrianglesOutsideLadder { get; internal set; }
+
+    /// <summary>
+    ///     Kept triangles of laid billboards (<see cref="TopDownBuildOptions.LayBillboard" />) whose map-space bounding
+    ///     box leaves the ladder's bounds; the rasterizer draws only what lies inside.
+    /// </summary>
+    public long LaidBillboardTrianglesOutsideLadder { get; internal set; }
 
     /// <summary>
     ///     Triangles of the source set a height cut dropped whole, no corner below it
@@ -153,6 +167,7 @@ internal sealed class TopDownCensus
             DroppedByReflectionRule = DroppedByReflectionRule,
             HiddenNodes = HiddenNodes,
             BillboardNodes = BillboardNodes,
+            LaidBillboardNodes = LaidBillboardNodes,
             NonRenderPrimitives = NonRenderPrimitives,
             RefusedSkinTriangles = RefusedSkinTriangles,
             OtherCoordinateSetMaterials = OtherCoordinateSetMaterials,

@@ -47,10 +47,16 @@ internal sealed record DaggerfallDungeonTopViewLayers(
 ///     <para>
 ///         <b>Scene.</b> <see cref="Scene" /> is <see cref="DaggerfallDungeonSceneBuilder.Build" />'s own document (one
 ///         identity instance of the dungeon's composed geometry), so the top view walks the 3D view's instance, never a
-///         copy (design review DR-S9). Fronts only: <see cref="TopDownBuildOptions.DrawsBothSides" /> stays off, because the
-///         XnGine materials are double-sided and with both sides a ceiling's back is the top on 97% and more (dungeons-3).
-///         The hidden sets are the adapter's (the editor set: the models FALL.EXE never loads or deletes off the grid
-///         origin, which cover no pixel center from above in the three named dungeons, dungeons-8).
+///         copy (design review DR-S9). Fronts only: <see cref="TopDownBuildOptions.DrawsBothSides" /> stays off,
+///         because the XnGine materials are double-sided and with both sides a ceiling's back is the top on 97% and
+///         more (dungeons-3). The hidden sets are the adapter's (the editor set: the models FALL.EXE never loads or
+///         deletes off the grid origin, which cover no pixel center from above in the three named dungeons,
+///         dungeons-8). The flats the scene places (TEXTURE.199 markers excepted, which build no sprite) are drawn as
+///         their sprites laid flat at the game's size, each at the height of its stored point
+///         (<see cref="DaggerfallTopViewFlats.LayAtStoredPoint" />: the height of the Objects layer's dot, which sits
+///         on the sprite's bottom edge, and of the start storey), so a flat shows in the slice of its stored point's
+///         storey: the review measured that slice differing from the storey of the floor the flat stands on for 175 of
+///         the 7,763 non-editor retail placements (2.25%), against 369 (4.75%) at the sprite's top.
 ///     </para>
 ///     <para>
 ///         <b>Storeys.</b> <see cref="Storeys" /> reads no mesh (the layers exist before any tile builds): the storey of
@@ -162,7 +168,10 @@ internal static class DaggerfallDungeonTopView
             FinestPixelsPerCell);
     }
 
-    /// <summary>The options: the ladder, the adapter's hidden sets, fronts only.</summary>
+    /// <summary>
+    ///     The options: the ladder, the adapter's hidden sets, the flats laid flat
+    ///     at their stored points (<see cref="DaggerfallTopViewFlats.LayAtStoredPoint" />), fronts only.
+    /// </summary>
     /// <param name="ladder">The ladder.</param>
     /// <returns>The options.</returns>
     public static TopDownBuildOptions Options(TopDownLevelLadder ladder)
@@ -170,6 +179,7 @@ internal static class DaggerfallDungeonTopView
         ArgumentNullException.ThrowIfNull(ladder);
         return new TopDownBuildOptions(ladder)
         {
+            LayBillboard = DaggerfallTopViewFlats.LayAtStoredPoint,
             HiddenLayerSets = new HashSet<string>(DaggerfallWorldDocumentSource.HiddenLayerSets, StringComparer.Ordinal)
         };
     }
