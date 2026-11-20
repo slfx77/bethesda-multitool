@@ -65,6 +65,13 @@ internal static class BuildDataFixtures
     /// <summary>The Fallout: New Vegas Xbox 360 retail disc's game partition, Sample-relative.</summary>
     public const string NewVegasX360FinalData = "Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data";
 
+    /// <summary>
+    ///     The Fallout: New Vegas PlayStation 3 retail build's data folder, Sample-relative (its archives are named in
+    ///     capitals; its textures are 3PZO containers named <c>.ddx</c>).
+    /// </summary>
+    public const string NewVegasPs3FinalData =
+        "Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA";
+
     /// <summary>The New Vegas PC Steam build.</summary>
     public static readonly BuildDataTree NewVegasPc = new(
         "FNV PC Final (Steam, 2022-05-24)",
@@ -88,8 +95,17 @@ internal static class BuildDataFixtures
         NewVegasX360FinalData,
         ["Fallout - Textures.bsa"]);
 
+    /// <summary>
+    ///     The New Vegas PlayStation 3 retail build; its two texture archives ship 3PZO containers named <c>.ddx</c>.
+    /// </summary>
+    public static readonly BuildDataTree NewVegasPs3Final = new(
+        "FNV PlayStation 3 Final",
+        NewVegasPs3FinalData,
+        ["FALLOUT - TEXTURES.BSA", "FALLOUT - TEXTURES2.BSA"]);
+
     /// <summary>Every known build.</summary>
-    public static IReadOnlyList<BuildDataTree> Trees { get; } = [NewVegasPc, NewVegasX360July2010, NewVegasX360Final];
+    public static IReadOnlyList<BuildDataTree> Trees { get; } =
+        [NewVegasPc, NewVegasX360July2010, NewVegasX360Final, NewVegasPs3Final];
 
     /// <summary>
     ///     The facade's own archive-handle registry, kept warm for the life of the test process so each retail archive

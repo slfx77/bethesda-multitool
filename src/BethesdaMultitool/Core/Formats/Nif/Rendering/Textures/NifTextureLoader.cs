@@ -33,13 +33,20 @@ internal static class NifTextureLoader
     }
 
     /// <summary>
-    ///     If the data is a DDX texture (Xbox 360 format), convert it to DDS in memory.
+    ///     If the data is a DDX texture (Xbox 360 format), convert it to DDS in memory. A PlayStation 3 3PZO container
+    ///     is rebuilt into its PC DDS instead (<see cref="Ps3TextureContainer" />), never handed to DDXConv; a refused
+    ///     one keeps its bytes, which the DDS decoder then declines like any bytes that are not a DDS.
     /// </summary>
     internal static byte[] ConvertDdxIfNeeded(byte[] data)
     {
         if (data.Length < 4)
         {
             return data;
+        }
+
+        if (Ps3TextureContainer.IsContainer(data))
+        {
+            return Ps3TextureContainer.TryRebuild(data, out var dds, out _) ? dds : data;
         }
 
         var is3Xdo = data[0] == '3' &&
@@ -87,6 +94,13 @@ internal static class NifTextureLoader
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(loadCompanion);
+
+        // A PlayStation 3 container rebuilds to the PC file itself: the Xbox 360 `_s` fold never applies to it.
+        if (Ps3TextureContainer.IsContainer(data))
+        {
+            observePair?.Invoke("single-source");
+            return ConvertDdxIfNeeded(data);
+        }
 
         var normalDds = ConvertDdxIfNeeded(data);
         // Pairing is an Xbox DDX storage convention, not a generic BC5 convention. Modern PC

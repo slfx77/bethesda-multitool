@@ -36,6 +36,13 @@ internal sealed class NifGpuTextureResolver : IDisposable
     // Invalidate only that role; diffuse, normal and other texture payloads keep their keys.
     private const string StarfieldOpacityPathCacheRevision = "|sf-opacity-path-v1";
 
+    // Persistent-cache revision scoped to the requests that can resolve through a `.ddx` entry (a `.ddx` request, or a
+    // `.dds` request with its `.ddx` spelling in a source). Until PS3-3PZO a New Vegas PS3 3PZO container there
+    // decoded to nothing and the negative was stored. The key is formed before any byte is read, so the Xbox 360
+    // `.ddx` entries (bytes and decode unchanged) are decoded once more too; every request with no `.ddx` spelling in
+    // its source set keeps its key and its warm entry.
+    internal const string DdxSpellingCacheRevision = "|ddx-3pzo-v1";
+
     /// <summary>
     ///     RGBA fallback decodes that produce more than this many bytes (mip 0 + chain) are
     ///     logged at warning level. The uncompressed fallback path allocates <c>w*h*4</c> per
@@ -341,9 +348,42 @@ internal sealed class NifGpuTextureResolver : IDisposable
             return string.Concat(_sourceSetIdentity, "|", cachePath, StarfieldOpacityPathCacheRevision);
         }
 
-        return CanDecodePairedXboxNormal(sourcePath, ExistsExactlyInAnySource)
+        var key = CanDecodePairedXboxNormal(sourcePath, ExistsExactlyInAnySource)
             ? string.Concat(_sourceSetIdentity, "|", cachePath, XboxNormalSpecularCacheRevision)
             : string.Concat(_sourceSetIdentity, "|", cachePath);
+        return ScopeDdxSpellingRevision(key, sourcePath, ExistsExactlyInAnySource);
+    }
+
+    /// <summary>
+    ///     Appends <see cref="DdxSpellingCacheRevision" /> to a persistent key when the request can resolve through a
+    ///     <c>.ddx</c> entry: a <c>.ddx</c> request, or a <c>.dds</c> request whose <c>.ddx</c> spelling exists
+    ///     exactly in a source (metadata only; the spelling <see cref="LoadTextureUncached" /> falls back to). Any
+    ///     other key comes back unchanged.
+    /// </summary>
+    /// <param name="key">The key built so far.</param>
+    /// <param name="sourcePath">The request's archive path, its variant markers stripped.</param>
+    /// <param name="existsExactly">Whether a path exists exactly in a source (no extension fallback).</param>
+    /// <returns>The key, with the revision when a <c>.ddx</c> spelling exists.</returns>
+    internal static string ScopeDdxSpellingRevision(string key, string sourcePath, Func<string, bool> existsExactly)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(sourcePath);
+        ArgumentNullException.ThrowIfNull(existsExactly);
+        string ddxPath;
+        if (sourcePath.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
+        {
+            ddxPath = sourcePath;
+        }
+        else if (sourcePath.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
+        {
+            ddxPath = string.Concat(sourcePath.AsSpan(0, sourcePath.Length - 4), ".ddx");
+        }
+        else
+        {
+            return key;
+        }
+
+        return existsExactly(ddxPath) ? string.Concat(key, DdxSpellingCacheRevision) : key;
     }
 
     /// <summary>

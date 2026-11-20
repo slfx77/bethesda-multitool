@@ -1,10 +1,13 @@
 #if WINDOWS_GUI
+using System.Globalization;
 using System.Threading.Channels;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Ddx;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Orchestration;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -272,7 +275,35 @@ internal sealed class BsaExtractionEngine
         // Wait for XMA/NIF conversions to finish
         await conversionTask;
 
+        KeepArchiveTwins(selectedEntries, options, ddxEntries, counters, callbacks);
         return ddxEntries;
+    }
+
+    /// <summary>
+    ///     Keeps a PS3 3PZO .ddx whose .dds twin is among the same extraction's outputs as the archive holds it
+    ///     (<see cref="DdxBatchHelper.WithoutArchiveTwins" />): it leaves the batch, its row says so, and the status
+    ///     line names both files. The New Vegas PS3 archive holds two such stems, whose .dds is a different picture.
+    /// </summary>
+    private static void KeepArchiveTwins(IReadOnlyList<BsaFileEntry> selectedEntries, ExtractionOptions options,
+        Dictionary<string, BsaFileEntry> ddxEntries, ExtractionCounters counters, ProgressCallbacks callbacks)
+    {
+        var outputs = selectedEntries.Select(entry => ComputeOutputPath(options.OutputDir, entry.FullPath,
+            Path.GetExtension(entry.FileName).ToLowerInvariant(), options));
+        var ddxPaths = ddxEntries.Keys.Select(path => Path.Combine(options.OutputDir, path)).ToArray();
+        _ = DdxBatchHelper.WithoutArchiveTwins(ddxPaths, outputs, out var twins);
+        IStringCatalog strings = MainWindow.Instance?.DisplayLanguage ??
+                                 ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+        foreach (var (ddx, dds) in twins)
+        {
+            var key = Path.GetRelativePath(options.OutputDir, ddx);
+            var entry = ddxEntries[key];
+            ddxEntries.Remove(key);
+            var text = strings.Format("BsaExtractor_ArchiveTwinKept", ddx, dds);
+            entry.StatusMessage = text;
+            counters.IncrementSucceeded();
+            callbacks.OnStatusChanged(entry, BsaExtractionStatus.Done);
+            callbacks.OnStatusMessage(text);
+        }
     }
 
     /// <summary>

@@ -205,6 +205,15 @@ internal static class BsaExtractCommand
         {
             var ddxFiles = results.Where(r => r.Success && r.Error == null && DdxBatchHelper.IsDdx(r.OutputPath))
                 .Select(r => r.OutputPath).ToArray();
+            // A PS3 .ddx whose .dds twin this extraction wrote or kept stays as the archive holds it, in every mode.
+            ddxFiles = DdxBatchHelper.WithoutArchiveTwins(ddxFiles,
+                results.Where(r => r.Success).Select(r => r.OutputPath), out var twins);
+            foreach (var (ddx, dds) in twins)
+            {
+                AnsiConsole.MarkupLine("[yellow]{0}[/]",
+                    Markup.Escape(CliText.Format("Cli_DdxBatch_ArchiveTwinKept", ddx, dds)));
+            }
+
             if (ddxFiles.Length > 0)
             {
                 AnsiConsole.MarkupLine("[cyan]Converting {0:N0} DDX textures (batch)...[/]", ddxFiles.Length);

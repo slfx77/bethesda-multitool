@@ -289,8 +289,10 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
 
                     var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
                     var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
-                    StatusTextBlock.Text =
-                        $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.";
+                    var pzoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Pzo);
+                    StatusTextBlock.Text = pzoCount == 0
+                        ? $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR."
+                        : $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR, {pzoCount} 3PZO.";
                 },
                 CancellationToken.None);
         }
@@ -341,7 +343,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                         RelativePath = relativePath,
                         FileSize = fileSize,
                         FormatDescription = formatDesc,
-                        IsSelected = formatDesc is DdxHeaderFormat.Xdo or DdxHeaderFormat.Xdr
+                        IsSelected = formatDesc is DdxHeaderFormat.Xdo or DdxHeaderFormat.Xdr or DdxHeaderFormat.Pzo
                     };
 
                     // Update progress every 100 files

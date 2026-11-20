@@ -42,6 +42,56 @@ internal static class DdxBatchHelper
     internal static bool IsDdx(string path) =>
         string.Equals(Path.GetExtension(path), ".ddx", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    ///     The <c>.ddx</c> files of one extraction to convert: all but a PlayStation 3 3PZO container whose <c>.dds</c>
+    ///     twin (the same path with the extension <c>.dds</c>) is among the same extraction's outputs. Such a pair is
+    ///     kept as the archive holds it, in every mode (the New Vegas PS3 archive holds two, <c>pipboyarm01</c> and
+    ///     <c>_n</c>, whose <c>.dds</c> is a different, PS3-only picture). An Xbox 360 <c>.ddx</c> with a twin, or a
+    ///     file whose mark cannot be read, goes to the converter exactly as before (four bytes are read, nothing more).
+    /// </summary>
+    /// <param name="ddxPaths">The extracted <c>.ddx</c> files.</param>
+    /// <param name="extractedPaths">Every file the same extraction wrote or kept.</param>
+    /// <param name="kept">Each <c>.ddx</c> left as it is, with its <c>.dds</c> twin.</param>
+    /// <returns>The <c>.ddx</c> files to convert, in their order.</returns>
+    internal static string[] WithoutArchiveTwins(string[] ddxPaths, IEnumerable<string> extractedPaths,
+        out List<(string Ddx, string Dds)> kept)
+    {
+        ArgumentNullException.ThrowIfNull(ddxPaths);
+        ArgumentNullException.ThrowIfNull(extractedPaths);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var outputs = new HashSet<string>(extractedPaths.Select(Path.GetFullPath), comparer);
+        var convert = new List<string>(ddxPaths.Length);
+        kept = [];
+        foreach (var ddx in ddxPaths)
+        {
+            var dds = Path.ChangeExtension(ddx, ".dds");
+            if (outputs.Contains(Path.GetFullPath(dds)) && IsPs3ContainerFile(ddx))
+            {
+                kept.Add((ddx, dds));
+            }
+            else
+            {
+                convert.Add(ddx);
+            }
+        }
+
+        return [.. convert];
+    }
+
+    /// <summary>Whether the file opens with the 3PZO mark; false when its four bytes cannot be read.</summary>
+    private static bool IsPs3ContainerFile(string path)
+    {
+        try
+        {
+            return Ps3TextureContainer.IsContainerFile(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+                                          NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     // Suffixes are engine labels. Keep the spelling of the actual host paths for I/O.
     private static IEnumerable<(string Source, string? Specular)> PairTextures(
         List<string> selected, StringComparer comparer)
@@ -66,12 +116,14 @@ internal static class DdxBatchHelper
 
         internal async ValueTask ConvertAsync(string source, string? specular, CancellationToken token)
         {
-            var texture = await DecodeAsync(source, token);
-            var spec = specular == null ? null : await DecodeAsync(specular, token);
+            var (texture, rebuilt) = await DecodeAsync(source, token);
+            var (spec, specRebuilt) = specular == null ? ((byte[]?)null, false) : await DecodeAsync(specular, token);
             // DDS height and width occupy bytes 12 through 19. A differently sized specular
             // cannot supply per-texel alpha and must be published as a separate texture.
-            var combine = texture != null && spec != null && texture.AsSpan(12, 8).SequenceEqual(spec.AsSpan(12, 8));
-            if (texture != null && source.EndsWith("_n.ddx", StringComparison.OrdinalIgnoreCase))
+            // A texture rebuilt from a PS3 container is the PC file already: never merged, never paired.
+            var combine = !rebuilt && !specRebuilt && texture != null && spec != null &&
+                          texture.AsSpan(12, 8).SequenceEqual(spec.AsSpan(12, 8));
+            if (texture != null && !rebuilt && source.EndsWith("_n.ddx", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
@@ -96,22 +148,29 @@ internal static class DdxBatchHelper
             if (!combine && spec != null) { await PublishAsync(specular!, spec, token); }
         }
 
-        private async Task<byte[]?> DecodeAsync(string source, CancellationToken token)
+        /// <summary>
+        ///     The decoded DDS, and whether it was rebuilt from a PlayStation 3 3PZO container (the one PS3 check of
+        ///     this batch: such a file is never handed to DDXConv); null, with the reason reported, when nothing
+        ///     decoded.
+        /// </summary>
+        private async Task<(byte[]? Dds, bool Rebuilt)> DecodeAsync(string source, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (!overwrite && File.Exists(Path.ChangeExtension(source, ".dds")))
             {
                 Report(source, "SKIP", null);
-                return null;
+                return (null, false);
             }
             try
             {
                 var input = await File.ReadAllBytesAsync(source, token);
-                return new DdxParser(false).ConvertDdxToDds(input);
+                return Ps3TextureContainer.IsContainer(input)
+                    ? (Ps3TextureContainer.Rebuild(input), true)
+                    : (new DdxParser(false).ConvertDdxToDds(input), false);
             }
             catch (NotSupportedException ex) { Report(source, "UNSUPPORTED", ex.Message); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Report(source, "FAIL", ex.Message); }
-            return null;
+            return (null, false);
         }
 
         private async Task<bool> PublishAsync(string source, byte[] bytes, CancellationToken token)
