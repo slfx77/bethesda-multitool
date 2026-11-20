@@ -9,15 +9,21 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Opens physical archive leaves through the workspace's existing source replacement workflow: the Open archive
-///     button, or a double-click on the leaf in the tree. Explore keeps the way back to the folder (Back,
-///     <see cref="ArchiveReturnRequested" />).
+///     button, or a double-click on the leaf in the tree. Explore keeps the way back to the folder; the pane's Up one
+///     level button follows <see cref="ExploreLevels.Offer" /> (<see cref="ArchiveReturnRequested" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
+    /// <summary>The way back out of the current container (Explore's trail), or null outside one.</summary>
+    private ExploreArchiveTrail.Step? _levelHolding;
+
     /// <summary>Lets the workspace retain ownership of cancellation, record state and source retirement.</summary>
     internal event Action<AssetArchiveOpenRequest>? ArchiveOpenRequested;
 
-    /// <summary>Asks Explore to return to the folder the current container was opened from (the Back button).</summary>
+    /// <summary>
+    ///     Asks Explore to return to the folder the current container was opened from (Up one level at the tree's
+    ///     root).
+    /// </summary>
     internal event Action? ArchiveReturnRequested;
 
     /// <summary>Admits only the exact selected node from the currently attached source.</summary>
@@ -28,8 +34,16 @@ public sealed partial class AssetBrowserTab
             ? AssetArchiveOpenRequest.TryCreate(selection, snapshot, node)
             : null;
 
-    /// <summary>Refreshes the explicit command without opening or copying an archive payload.</summary>
-    private void UpdateArchiveOpenCommand() => OpenSelectedArchiveButton.IsEnabled = ArchiveOpenRequested is not null && CurrentArchiveOpenRequest() is not null;
+    /// <summary>
+    ///     Refreshes the explicit command without opening or copying an archive payload, and Up one level, whose
+    ///     fallback level (before the gallery shows a folder) is the selection's.
+    /// </summary>
+    private void UpdateArchiveOpenCommand()
+    {
+        OpenSelectedArchiveButton.IsEnabled =
+            ArchiveOpenRequested is not null && CurrentArchiveOpenRequest() is not null;
+        UpdateUpOneLevel();
+    }
 
     /// <summary>Revalidates the source at invocation and delegates replacement to its existing owner.</summary>
     /// <param name="sender">The explicit archive-open button.</param>
@@ -88,27 +102,73 @@ public sealed partial class AssetBrowserTab
         return null;
     }
 
-    /// <summary>Shows Back, named for the folder the current container was opened from.</summary>
-    /// <param name="folderName">The folder's name as the file system spells it.</param>
-    internal void ShowArchiveReturn(string folderName)
+    /// <summary>
+    ///     Takes Explore's answer after each opening: the way back out of the current container (null outside one);
+    ///     Up one level follows.
+    /// </summary>
+    /// <param name="holding">The trail's newest step, or null.</param>
+    internal void SetLevelContext(ExploreArchiveTrail.Step? holding)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
         if (_disposed)
         {
             return;
         }
 
-        RuntimeLocalization.Set(ArchiveReturnButton, ContentControl.ContentProperty, "Assets_ArchiveReturnNamed",
-            folderName);
-        RuntimeLocalization.Set(ArchiveReturnButton, AutomationProperties.NameProperty,
-            "Assets_ArchiveReturnNamedName", folderName);
-        ArchiveReturnButton.Visibility = Visibility.Visible;
+        _levelHolding = holding;
+        UpdateUpOneLevel();
     }
 
-    /// <summary>Hides Back (no container was opened from a folder's tree, or another source replaced it).</summary>
-    internal void HideArchiveReturn()
+    /// <summary>
+    ///     What Up one level offers now. The level is the folder the gallery shows (with Include subfolders on, a tile
+    ///     selected from a subfolder leaves it unchanged; a plugin that lists its actors is its own level), else,
+    ///     before the gallery shows one, the tree selection's level. With no tree shown only the way back counts.
+    /// </summary>
+    /// <returns>The offer, or null to hide the button.</returns>
+    private ExploreLevelOffer? CurrentLevelOffer()
     {
-        ArchiveReturnButton.Visibility = Visibility.Collapsed;
+        if (CurrentAssetSelection is null || _session is not { } session)
+        {
+            return ExploreLevels.Offer(null, null, _levelHolding);
+        }
+
+        var selected = AssetTreeView.SelectedNode?.Content is AssetNode node && IsCurrentAssetNode(node)
+            ? node
+            : null;
+        var level = _galleryProjection?.Folder ?? ExploreLevels.Level(session.Root, selected);
+        return ExploreLevels.Offer(session.Root, level, _levelHolding);
+    }
+
+    /// <summary>
+    ///     Shows Up one level while a tree is shown or a way back exists, enabled when a level is above. The help text
+    ///     names where it goes, or, disabled, why (a disabled WinUI button shows no tooltip: the reason reaches UI
+    ///     Automation and screen readers only).
+    /// </summary>
+    private void UpdateUpOneLevel()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var offer = CurrentLevelOffer();
+        UpOneLevelButton.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
+        UpOneLevelButton.IsEnabled = offer is { UpEnabled: true };
+        if (offer is { UpName: { } place })
+        {
+            RuntimeLocalization.Set(UpOneLevelButton, ToolTipService.ToolTipProperty, "Assets_UpOneLevelTip", place);
+            RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelTip",
+                place);
+            return;
+        }
+
+        RuntimeLocalization.SetRaw(UpOneLevelButton, ToolTipService.ToolTipProperty, null);
+        if (offer is null)
+        {
+            RuntimeLocalization.SetRaw(UpOneLevelButton, AutomationProperties.HelpTextProperty, null);
+            return;
+        }
+
+        RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelAtTop");
     }
 
     /// <summary>
@@ -131,14 +191,38 @@ public sealed partial class AssetBrowserTab
         return RevealNode(node);
     }
 
-    /// <summary>The Back button: asks Explore to return to the folder.</summary>
+    /// <summary>The Up one level button.</summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The click.</param>
-    private void ArchiveReturn_Click(object sender, RoutedEventArgs args)
+    private void UpOneLevel_Click(object sender, RoutedEventArgs args) => GoUpOneLevel();
+
+    /// <summary>Alt+Up while focus is inside the asset columns: Up one level, handled only when it acted.</summary>
+    /// <param name="sender">The accelerator.</param>
+    /// <param name="args">The invocation.</param>
+    private void UpOneLevel_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        args.Handled = GoUpOneLevel();
+
+    /// <summary>
+    ///     Up one level, decided again at the moment it acts: selects the parent folder, or asks Explore to leave the
+    ///     container for the folder it was opened from; at the root of what was opened it does nothing.
+    /// </summary>
+    /// <returns>Whether it acted.</returns>
+    private bool GoUpOneLevel()
     {
-        if (!_disposed)
+        if (_disposed || CurrentLevelOffer() is not { } offer)
         {
-            ArchiveReturnRequested?.Invoke();
+            return false;
+        }
+
+        switch (offer.Up)
+        {
+            case ExploreUpAction.SelectParent when offer.UpNode is { } parent:
+                return RevealNode(parent);
+            case ExploreUpAction.LeaveContainer when ArchiveReturnRequested is { } leave:
+                leave.Invoke();
+                return true;
+            default:
+                return false;
         }
     }
 }

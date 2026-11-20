@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -6,31 +7,59 @@ namespace BethesdaMultitool.Tests.App;
 
 /// <summary>
 ///     Pins the WinUI wiring of opening a container from a folder's tree and the way back, which cannot run headless:
-///     the double-click takes the Open archive button's own request, Back is one named button, and Explore keeps the
-///     trail step only for a source that was replaced. The trail itself runs for real in ExploreArchiveTrailTests and
-///     the classification in AssetTreeBuilderContainerTests; these pins name members and their order only.
+///     the double-click takes the Open archive button's own request, Up one level is one named button whose level is
+///     the folder the gallery shows, and Explore keeps the trail step only for a source that was replaced. The trail
+///     and the levels run for real in ExploreArchiveTrailTests and ExploreLevelsTests, the classification in
+///     AssetTreeBuilderContainerTests; these pins hold only what a regression would break.
 /// </summary>
 public sealed class ArchiveReturnSourceContractTests
 {
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
-    /// <summary>The tree takes a double-click; Back is a collapsed, named button with its AutomationId.</summary>
+    /// <summary>
+    ///     The tree takes a double-click; Up one level is a collapsed, disabled, named button, and Alt+Up is its
+    ///     accelerator, listed for F1. The near misses: the old Back button left beside it, an accelerator with no
+    ///     registry row.
+    /// </summary>
     [Fact]
-    public void Markup_HasTheDoubleClickAndTheBackButton()
+    public void Markup_HasTheDoubleClickAndUpOneLevel()
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
         var tree = Assert.Single(document.Descendants(), element =>
             (string?)element.Attribute(Xaml + "Name") == "AssetTreeView");
         Assert.Equal("AssetTreeView_DoubleTapped", (string?)tree.Attribute("DoubleTapped"));
 
-        var back = Assert.Single(document.Descendants(), element =>
+        var up = Assert.Single(document.Descendants(), element =>
+            (string?)element.Attribute(Xaml + "Name") == "UpOneLevelButton");
+        Assert.Equal("Button", up.Name.LocalName);
+        Assert.Equal("Assets.UpOneLevel", (string?)up.Attribute("AutomationProperties.AutomationId"));
+        Assert.Equal("Collapsed", (string?)up.Attribute("Visibility"));
+        Assert.Equal("UpOneLevel_Click", (string?)up.Attribute("Click"));
+        Assert.DoesNotContain(document.Descendants(), element =>
             (string?)element.Attribute(Xaml + "Name") == "ArchiveReturnButton");
-        Assert.Equal("Button", back.Name.LocalName);
-        Assert.Equal("Assets.ArchiveReturn", (string?)back.Attribute("AutomationProperties.AutomationId"));
-        Assert.Equal("Assets_ArchiveReturn", (string?)back.Attributes()
-            .Single(attribute => attribute.Name.LocalName == "RuntimeLocalization.Uid"));
-        Assert.Equal("Collapsed", (string?)back.Attribute("Visibility"));
-        Assert.Equal("ArchiveReturn_Click", (string?)back.Attribute("Click"));
+
+        var accelerator = Assert.Single(document.Descendants(), element =>
+            element.Name.LocalName == "KeyboardAccelerator" && (string?)element.Attribute("Key") == "Up");
+        Assert.Equal("Menu", (string?)accelerator.Attribute("Modifiers"));
+        Assert.Equal("UpOneLevel_Invoked", (string?)accelerator.Attribute("Invoked"));
+        Assert.Single(KeyboardShortcutRegistry.ForGroup("Asset Browser"), s => s.Keys == "Alt+Up");
+    }
+
+    /// <summary>
+    ///     The level is the folder the gallery shows (M1 of the review: with Include subfolders on, the tree's
+    ///     selection is a tile's leaf and Up one level went DOWN), and every new gallery scope refreshes the button.
+    ///     The near misses: a level taken from the tree's selection first, and a button left on the previous scope.
+    /// </summary>
+    [Fact]
+    public void UpOneLevel_FollowsTheGallerysFolder()
+    {
+        var archives = SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs");
+        var offer = SourceContract.Extract(archives, "private ExploreLevelOffer? CurrentLevelOffer()", "\n    }\n");
+        SourceContract.AssertOrder(offer, "_galleryProjection?.Folder ??", "ExploreLevels.Level(",
+            "ExploreLevels.Offer(");
+        var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
+        var show = SourceContract.Extract(gallery, "private void ShowGallery(AssetNode node)", "\n    }\n");
+        SourceContract.AssertOrder(show, "projection.TryShowScope(", "UpdateUpOneLevel();");
     }
 
     /// <summary>
@@ -58,8 +87,9 @@ public sealed class ArchiveReturnSourceContractTests
 
     /// <summary>
     ///     Every opening asks the trail once it has finished (ExploreArchiveTrail.Settle, tested for real in
-    ///     ExploreArchiveTrailTests) and Back shows its answer; Back reveals the container only when the trail says
-    ///     it left a step. The near misses are a trail decided in the tab, and a reveal before the folder is attached.
+    ///     ExploreArchiveTrailTests) and Up one level shows its answer; leaving a container reveals the container only
+    ///     when the trail says it left a step. The near misses are a trail decided in the tab, and a reveal before the
+    ///     folder is attached.
     /// </summary>
     [Fact]
     public void Explore_AsksTheTrailAfterEachOpening()
@@ -69,7 +99,7 @@ public sealed class ArchiveReturnSourceContractTests
         var tracked = SourceContract.Extract(explore, "private async Task<ExploreTrailDecision> OpenTrackedAsync(",
             "\n    }\n");
         SourceContract.AssertOrder(tracked, "var before = _plan;", "await OpenSourceAsync(path, autoOpen);",
-            "_archiveTrail.Settle(", "ShowArchiveReturn(decision.BackName);");
+            "_archiveTrail.Settle(", "ShowLevels();");
         var enter = SourceContract.Extract(explore, "private async void OnArchiveOpenRequested(", "\n    }\n");
         Assert.Contains("OpenTrackedAsync(request.Path, ExploreOpeningRoute.Tree, request.Node.VirtualPath)", enter,
             StringComparison.Ordinal);
