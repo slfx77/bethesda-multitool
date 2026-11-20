@@ -125,11 +125,25 @@ internal sealed class FalloutProFile
     /// <summary>The second flag word, on every type but <see cref="FalloutProType.Tile" />.</summary>
     public required uint? ExtendedFlags { get; init; }
 
-    /// <summary>Script id, or null when the type carries no script field.</summary>
+    /// <summary>
+    ///     The script word as stored, or null when the type carries no script field: its high byte a type, its low 24
+    ///     bits a 0-BASED <c>SCRIPTS.LST</c> line (<see cref="ScriptLine" />), <see cref="NoScript" /> for none.
+    /// </summary>
     public required uint? ScriptId { get; init; }
 
     /// <summary>True when the prototype names a script.</summary>
     public bool HasScript => ScriptId is not null and not NoScript;
+
+    /// <summary>The script word's high byte (4 on Killian Darkwater's 0x0400002E), or null without a script.</summary>
+    public int? ScriptType => HasScript ? (int)(ScriptId!.Value >> 24) : null;
+
+    /// <summary>
+    ///     The prototype's script as a 0-BASED <c>SCRIPTS.LST</c> line: the word's low 24 bits, no decrement (the
+    ///     loader compares with -1 for none, then takes <c>word &amp; 0xFFFFFF</c>: FALLOUTW 0x489c04, FALLOUT2
+    ///     0x499f74). Killian Darkwater's 00000079.PRO holds 0x0400002E: line 46, Killian.int. Unlike a map header's
+    ///     word, which is 1-based. Null without a script.
+    /// </summary>
+    public int? ScriptLine => HasScript ? (int)(ScriptId!.Value & 0xFFFFFF) : null;
 
     /// <summary>Item or scenery subtype; null for the other four types.</summary>
     public required int? Subtype { get; init; }

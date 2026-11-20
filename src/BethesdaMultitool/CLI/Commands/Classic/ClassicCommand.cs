@@ -2720,18 +2720,18 @@ public static class ClassicCommand
     /// <summary>
     ///     Describes a Fallout <c>.MAP</c>: its header, the tile grid of each present elevation,
     ///     and the decoded scripts. Reports the remaining object section, which needs prototype
-    ///     information to decode.
+    ///     information to decode. The map's own script is named through the SCRIPTS.LST of the install
+    ///     <paramref name="input" /> belongs to (the header word is 1-based, 0 for none).
     /// </summary>
-    private static void RunFalloutMapInfo(byte[] bytes, string name)
+    private static void RunFalloutMapInfo(byte[] bytes, string name, string input)
     {
         var map = FalloutMapFile.Parse(bytes, name);
 
         AnsiConsole.MarkupLine(
             "[bold cyan]{0}[/] — [grey]Fallout map v{1}, {2} of 3 elevations (flags 0x{3:X})[/]",
             Markup.Escape(map.MapName), map.Version, map.Elevations.Count, map.ElevationFlags);
-        AnsiConsole.MarkupLine("  player starts on tile {0}, elevation {1}, facing {2}; script {3}",
-            map.PlayerPosition, map.PlayerElevation, map.PlayerOrientation,
-            map.HasScript ? map.ScriptId.ToString(CultureInfo.InvariantCulture) : "none");
+        AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_ClassicMap_FalloutStart", map.PlayerPosition,
+            map.PlayerElevation, map.PlayerOrientation, FalloutMapScriptName.Describe(map, input))));
 
         var table = new Table().Border(TableBorder.Rounded)
             .AddColumn("Elevation")
@@ -2791,7 +2791,7 @@ public static class ClassicCommand
 
         if (FalloutMapFile.IsMapFile(bytes))
         {
-            RunFalloutMapInfo(bytes, name);
+            RunFalloutMapInfo(bytes, name, input);
             return;
         }
 

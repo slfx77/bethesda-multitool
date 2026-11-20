@@ -17,7 +17,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Fallout;
 /// </summary>
 public sealed class FalloutMapFileTests
 {
-    private static byte[] Map(uint flags = 0xC, string name = "CARAVAN.MAP", uint script = FalloutMapFile.NoScript,
+    private static byte[] Map(uint flags = 0xC, string name = "CARAVAN.MAP", uint script = 0,
         ushort roof = 1, ushort floor = 1, int trailing = 0)
     {
         var count = FalloutMapFile.ElevationCount(flags);
@@ -53,7 +53,9 @@ public sealed class FalloutMapFileTests
         Assert.Equal("CARAVAN.MAP", map.MapName); // the header name equals the file name on 72/72
         Assert.Equal(21_302u, map.PlayerPosition);
         Assert.Equal(2u, map.PlayerOrientation);
-        Assert.Equal(659u, map.ScriptId);
+        Assert.Equal(659u, map.ScriptWord);
+        Assert.Equal(658, map.ScriptLine);
+        Assert.Equal(659, map.ListNumber);
         Assert.True(map.HasScript);
     }
 
@@ -69,10 +71,25 @@ public sealed class FalloutMapFileTests
         Assert.Equal("CAVES.MAP", FalloutMapFile.Parse(b, "CAVES.MAP").MapName);
     }
 
-    [Fact]
-    public void Parse_TreatsMinusOneAsNoScript()
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(0xFFFFFFFFu)]
+    public void Parse_TreatsZeroAndBelowAsNoScript(uint word)
     {
-        Assert.False(FalloutMapFile.Parse(Map(), "M.MAP").HasScript);
+        // The retail maps without a script hold 0 (6 of 72, 6 of 155) and none holds -1; the loader's jle skips both.
+        var map = FalloutMapFile.Parse(Map(script: word), "M.MAP");
+
+        Assert.False(map.HasScript);
+        Assert.Null(map.ScriptLine);
+        Assert.Null(map.ListNumber);
+        Assert.Equal(word, map.ScriptWord);
+    }
+
+    [Fact]
+    public void Parse_ReadsWordOneAsTheFirstLine()
+    {
+        // The edge of the 1-based reading: word 1 is line 0, the first SCRIPTS.LST line; a 0-based reader names line 1.
+        Assert.Equal(0, FalloutMapFile.Parse(Map(script: 1), "M.MAP").ScriptLine);
     }
 
     [Theory]

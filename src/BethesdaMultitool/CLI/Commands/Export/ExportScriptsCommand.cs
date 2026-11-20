@@ -50,6 +50,12 @@ namespace BethesdaMultitool.CLI.Commands.Export;
 ///         before the install is loaded; see <see cref="OblivionMobileScriptListingWriter" /> for the writer's refusals.
 ///     </para>
 ///     <para>
+///         A Fallout (1997) or Fallout 2 (1998) install, or its data directory, is taken too: each compiled script
+///         (<c>SCRIPTS\*.INT</c>) goes to its listing, the install's game choosing the opcode table, new files only;
+///         a lone <c>.INT</c> is refused, because it does not say which game it is. See
+///         <see cref="FalloutScriptExport" />.
+///     </para>
+///     <para>
 ///         Selection: each <c>--id</c> is a FormID when it starts with <c>0x</c>, otherwise an EditorID matched
 ///         exactly, ignoring case; every script matching any <c>--id</c> is exported (a memory dump can hold the
 ///         same FormID twice), and <c>-f</c> narrows the result to EditorIDs containing its text. Without either,
@@ -185,7 +191,20 @@ internal static class ExportScriptsCommand
                     Path.GetFullPath(request.InputPath), request, validated, output, error, cancellationToken);
             }
 
+            // A Fallout or Fallout 2 install (or its data directory): its game, never a script, chooses the table.
+            if (FalloutScriptExport.IsInstall(request.InputPath, out var falloutGame, out var falloutRoot))
+            {
+                return FalloutScriptExport.Run(falloutRoot, falloutGame, request, validated.Extension,
+                    validated.Decompiled, validated.Selectors, output, error, cancellationToken);
+            }
+
             WriteError(error, $"{request.InputPath} is a directory; pass an ESM/ESP plugin or a DMP memory dump.");
+            return 1;
+        }
+
+        if (FalloutScriptExport.IsLoneScript(request.InputPath))
+        {
+            WriteError(error, CliText.Format("Cli_FalloutScripts_SingleFile", Path.GetFileName(request.InputPath)));
             return 1;
         }
 

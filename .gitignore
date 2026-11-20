@@ -120,3 +120,7 @@ tools/scripts/*
 !tools/scripts/gate1c/
 !tools/scripts/gate2/
 !tools/scripts/redguard/
+# Fallout (1997) and Fallout 2 (1998) script opcodes: the table the script reader's two generated opcode files come
+# from (340 values per game, with each name's source) and its generator, for anyone writing an .INT reader.
+!tools/scripts/gen_fallout_opcodes.py
+!tools/scripts/fallout_opcode_table.json
