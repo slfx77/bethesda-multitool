@@ -20,6 +20,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         discards — PKPT byte 1 (Linked Start) and PKW3 byte 20 (the weapon FormID) — so the profile can't
 ///         recover them; FNV keeps BuildPackage for those, and the parity gate strips them from the reference.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-TOPIC-QUEST-SHOW, 2026-11-17;
+///         <see cref="OblivionTopicQuestPackageFields" />): its PKDT, which the decoder keeps as raw bytes (the
+///         reading above found no "Type" in it and named every Oblivion package "Find"), read by its size; the
+///         schedule by xEdit's names; its PLDT and PTDT by their own labels; and no Repeatable, Linked Start or Use
+///         Weapon row. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class PackageProfile : IRecordProfile
 {
@@ -29,6 +36,11 @@ internal sealed class PackageProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionTopicQuestPackageFields.Package(formId, editorId, tree, resolver);
+        }
+
         var pkdt = TopBySignature(tree, "PKDT");
         var data = pkdt is not null
             ? new PackageData { Type = (byte)(Int(ChildByLabel(pkdt, "Type")) ?? 0) }

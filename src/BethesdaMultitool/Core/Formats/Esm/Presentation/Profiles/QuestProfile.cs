@@ -34,6 +34,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         index is read through the INDX struct the Fallout 4 schema nests it in, and an objective's text is
 ///         its NNAM "Display Text". No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-TOPIC-QUEST-SHOW, 2026-11-17;
+///         <see cref="OblivionTopicQuestPackageFields" />): its 2-byte DATA's flags by xEdit's names and priority, the
+///         script, the stages by Oblivion's "Stage index" label, the targets (QSTA) and the icon, and no Quest Delay
+///         or Objectives row. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class QuestProfile : IRecordProfile
 {
@@ -46,6 +52,11 @@ internal sealed class QuestProfile : IRecordProfile
         if (Fallout4ProfileFields.Applies(game))
         {
             return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionTopicQuestPackageFields.Quest(formId, editorId, displayName, tree, resolver);
         }
 
         var data = TopBySignature(tree, "DATA");

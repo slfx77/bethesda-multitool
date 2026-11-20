@@ -53,9 +53,10 @@ public sealed class QuestStageEntrySectionTests
 
     private static readonly string[] ExpectedBuilderItems = ["[10]|Flags 0x01", "[20]|Flags 0x00"];
 
+    // Oblivion's QSDT is xEdit's boolean "Complete Quest" (OB-TOPIC-QUEST-SHOW); 0 reads "No".
     private static readonly string[] ExpectedOblivionItems =
     [
-        "Flags|0x00",
+        "Complete Quest|No",
         "Log Entry|Kill the rat.",
         "Result Script|No source (SCTX); Reconstruction (SCDA), 1 line",
         "|PayFine"
@@ -63,7 +64,7 @@ public sealed class QuestStageEntrySectionTests
 
     private static readonly string[] ExpectedDumpItems =
     [
-        "Flags|0x00",
+        "Complete Quest|No",
         "Log Entry|Kill the rat.",
         "Result Script|Recovered source (dump fragment), 1 line",
         "|PayFine"
