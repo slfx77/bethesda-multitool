@@ -163,20 +163,33 @@ public sealed class StoryOrderTests
     }
 
     /// <summary>
-    ///     StoryOrderRules.For is Oblivion's order (by stored place) and null for EVERY other game in STORY-OB, so no
-    ///     other game's rows move. Near miss: a rule for New Vegas, Fallout 3, Skyrim or Morrowind.
+    ///     StoryOrderRules.For gives a rule to the games in RuledGames only and null to EVERY other game, so no other
+    ///     game's rows move: Oblivion (by stored place, the file's Details line), Morrowind (reversed, then beside the
+    ///     neighbor; its order read where the load qualifies). Near miss: a rule for any game not listed, or none for
+    ///     a listed one.
     /// </summary>
     [Fact]
-    public void Only_oblivion_has_a_rule()
+    public void Only_the_listed_games_have_a_rule()
     {
         var oblivion = StoryOrderRules.For(BethesdaGame.Oblivion);
+        var morrowind = StoryOrderRules.For(BethesdaGame.Morrowind);
 
         Assert.NotNull(oblivion);
         Assert.Equal(SliceOrder.ByStoredPlace, oblivion.NamedSlices);
         Assert.Equal("Dialogue_Story_Note_Oblivion", oblivion.NoteKey);
-        Assert.All(Enum.GetValues<BethesdaGame>().Where(game => game != BethesdaGame.Oblivion),
+        Assert.False(oblivion.ReadsOrder);
+        Assert.Equal("Dialogue_Story_Note_NoKey", oblivion.NoKeyNoteKey);
+        Assert.NotNull(morrowind);
+        Assert.Equal(SliceOrder.ReversedBeside, morrowind.NamedSlices);
+        Assert.Equal("Dialogue_Story_Note_Morrowind", morrowind.NoteKey);
+        Assert.True(morrowind.ReadsOrder);
+        Assert.Null(morrowind.NoKeyNoteKey);
+        Assert.All(RuledGames, game => Assert.NotNull(StoryOrderRules.For(game)));
+        Assert.All(Enum.GetValues<BethesdaGame>().Where(game => !RuledGames.Contains(game)),
             game => Assert.Null(StoryOrderRules.For(game)));
     }
+
+    private static readonly BethesdaGame[] RuledGames = [BethesdaGame.Oblivion, BethesdaGame.Morrowind];
 
     private static int[] Arrange(params StoryItem[] items) =>
         StoryOrder.Arrange(items, StoryOrderRules.For(BethesdaGame.Oblivion)!);

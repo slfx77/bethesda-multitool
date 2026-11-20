@@ -66,10 +66,24 @@ internal static class StoryOrder
         order switch
         {
             SliceOrder.ByStoredPlace => ByStoredPlace(places, items),
+            SliceOrder.ReversedBeside => ReversedBeside(places, items),
             SliceOrder.KeyedOnly => KeyedOnly(places, items),
             _ => throw new NotSupportedException(
-                $"{order} is added by its game's package (STORY-SK, STORY-MW); STORY-OB has Oblivion's only.")
+                $"{order} is added by its game's package (STORY-SK); STORY-MW has Oblivion's and Morrowind's.")
         };
+
+    /// <summary>
+    ///     Morrowind (review/mwalt.py, DIALOGUE-STORY-ORDER A.2 item 4): the slice's lines in reverse stored order,
+    ///     then <see cref="Beside" /> on that sequence: the keyed lines by key (equal keys: in the reversed order),
+    ///     each keyless line right after the keyed line before it in the reversed order (at the front when none is). A
+    ///     slice without a keyed line comes out reversed.
+    /// </summary>
+    private static List<int> ReversedBeside(List<int> places, IReadOnlyList<StoryItem> items)
+    {
+        var reversed = new List<int>(places);
+        reversed.Reverse();
+        return Beside(reversed, items);
+    }
 
     /// <summary>
     ///     Oblivion: the keyless lines stored after every keyed line first (reverse stored order), then the keyed lines
@@ -94,8 +108,10 @@ internal static class StoryOrder
     }
 
     /// <summary>
-    ///     The keyed lines by key (equal keys: stored order), each keyless line right after the keyed line stored
-    ///     before it (in stored order when several follow one keyed line; at the front when none is before it).
+    ///     The keyed lines by key (equal keys: their order in <paramref name="sequence" />, which is the stored order
+    ///     for Oblivion and the reversed order for Morrowind), each keyless line right after the keyed line before it
+    ///     in the sequence (in the sequence's order when several follow one keyed line; at the front when none is
+    ///     before it).
     /// </summary>
     private static List<int> Beside(List<int> sequence, IReadOnlyList<StoryItem> items)
     {
@@ -120,7 +136,14 @@ internal static class StoryOrder
         }
 
         var result = new List<int>(front);
-        foreach (var i in sequence.Where(i => items[i].Key is not null).OrderBy(i => items[i].Key).ThenBy(i => i))
+        var place = new Dictionary<int, int>(sequence.Count);
+        for (var n = 0; n < sequence.Count; n++)
+        {
+            place[sequence[n]] = n;
+        }
+
+        foreach (var i in sequence.Where(i => items[i].Key is not null).OrderBy(i => items[i].Key)
+                     .ThenBy(i => place[i]))
         {
             result.Add(i);
             result.AddRange(following[i]);

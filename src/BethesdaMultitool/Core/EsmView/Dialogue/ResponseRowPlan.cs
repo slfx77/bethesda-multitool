@@ -22,13 +22,15 @@ internal enum ResponseOrderSource
 
 /// <summary>
 ///     Which order a row's Details line names (DIALOGUE-STORY-ORDER B.2): none (a game without story order, one row,
-///     or a list story order left as stored), or the order the file stores them in ("1st of 3 in the file.":
-///     Oblivion). The order the game tests them in is added with its first use (STORY-MW).
+///     or a list story order left as stored), the order the file stores them in ("1st of 3 in the file.": Oblivion),
+///     or the order the game tests them in, where that order is read ("The game tests this response 1st of 3.":
+///     Morrowind with every master of the opened file loaded, by Morrowind rules 1, 3 and 4).
 /// </summary>
 internal enum TestOrderKind
 {
     None,
-    File
+    File,
+    Read
 }
 
 /// <summary>One stored response part (TRDT and NAM1): its text and its emotion, in words when not neutral.</summary>
@@ -62,8 +64,10 @@ internal sealed record ResponseRow(
     internal int StoredPosition { get; init; }
 
     /// <summary>
-    ///     The opened row's Details line naming its place in the order the file stores them in ("1st of 3 in the
-    ///     file."), or null where none is drawn (a game without story order, one row, or a list left as stored).
+    ///     The opened row's Details line naming its place in its topic's whole chain, in the order the file stores
+    ///     them in ("1st of 3 in the file.") or in the order the game tests them in where that is read ("The game
+    ///     tests this response 1st of 3."), or null where none is drawn (a game without story order, one row, a list
+    ///     left as stored, or a chain whose whole places are not known).
     /// </summary>
     internal string? TestOrderText { get; init; }
 
@@ -201,11 +205,9 @@ internal static class ResponseRowPlan
         // split: second fix list A1), only where the order was arranged (each fact once: Q15) and the places are
         // known.
         var testOrder = story is { Rule: not null, Arranged: true, Source.WholeCount: not null } && shown.Count >= 2
-            ? TestOrderKind.File
+            ? story.TestOrder
             : TestOrderKind.None;
-        var testOrderTip = story is { Rule: { } rule } && testOrder == TestOrderKind.File
-            ? strings.Format("Dialogue_TestOrder_FileTip", rule.GameName)
-            : null;
+        var testOrderTip = TestOrderTooltip(testOrder, story?.Rule, strings);
         var wholeCount = story?.Source.WholeCount ?? shown.Count;
         var rows = new List<ResponseRow>(shown.Count);
         var firstWithWords = new Dictionary<string, ResponseRow>(StringComparer.Ordinal);
@@ -490,9 +492,10 @@ internal static class ResponseRowPlan
     /// <summary>
     ///     The count's (i) note on the order (DIALOGUE-STORY-ORDER A.1, B.3; STORY-OB fix list S1, S2): none for fewer
     ///     than two rows; a game with story order where it was applied: its two sentences, or the first alone where a
-    ///     slice whose speaker is not named holds a key; with a rule and no keyed line: "In the order the file stores
-    ///     them: no line here can be ordered by its own quest's stages."; every other game today's note
-    ///     (<see cref="OrderNote" />), New Vegas included.
+    ///     slice whose speaker is not named holds a key; with a rule and no keyed line: the rule's no-key note ("In the
+    ///     order the file stores them: no line here can be ordered by its own quest's stages."), or today's note where
+    ///     the rule has none (Morrowind: STORY-MW); every other game today's note (<see cref="OrderNote" />), New Vegas
+    ///     included.
     /// </summary>
     private static string? OrderNoteFor(int count, ResponseOrderSource order, DialogueStoryChain? story,
         IStringCatalog strings)
@@ -509,15 +512,16 @@ internal static class ResponseRowPlan
 
         if (!story.Arranged)
         {
-            return strings.GetString("Dialogue_Story_Note_NoKey");
+            return rule.NoKeyNoteKey is { } noKey ? strings.GetString(noKey) : OrderNote(count, order, strings);
         }
 
         return strings.GetString(story.NotNamedKeyed ? rule.StagesOnlyNoteKey : rule.NoteKey);
     }
 
     /// <summary>
-    ///     A row's Details line: "{1st} of {n} in the file." in English (Ordinals.En), "{1} of {n} in the file." with
-    ///     the plain number where the culture has no ordinal rule here (Dialogue_TestOrder_Plain); null for None.
+    ///     A row's Details line: File "{1st} of {n} in the file.", Read "The game tests this response {1st} of {n}." in
+    ///     English (Ordinals.En); where the culture has no ordinal rule here, the plain number (File through
+    ///     Dialogue_TestOrder_Plain, Read through the same key); null for None.
     /// </summary>
     private static string? TestOrderLine(TestOrderKind kind, int position, int count, IStringCatalog strings)
     {
@@ -528,12 +532,33 @@ internal static class ResponseRowPlan
 
         var culture = strings.Culture;
         var total = count.ToString(culture);
-        if (!Ordinals.HasRule(culture))
+        var ordinal = Ordinals.HasRule(culture) ? Ordinals.En(position) : position.ToString(culture);
+        if (kind == TestOrderKind.Read)
         {
-            return strings.Format("Dialogue_TestOrder_Plain", position.ToString(culture), total);
+            return strings.Format("Dialogue_TestOrder_Read", ordinal, total);
         }
 
-        return strings.Format("Dialogue_TestOrder_File", Ordinals.En(position), total);
+        return strings.Format(Ordinals.HasRule(culture) ? "Dialogue_TestOrder_File" : "Dialogue_TestOrder_Plain",
+            ordinal, total);
+    }
+
+    /// <summary>
+    ///     The Details line's tooltip: File "The order the file stores them in. How {game} orders them is not read.";
+    ///     Read the rule's provenance (its ReadTipKey); null for None or without a rule.
+    /// </summary>
+    private static string? TestOrderTooltip(TestOrderKind kind, StoryOrderRule? rule, IStringCatalog strings)
+    {
+        if (rule is null)
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            TestOrderKind.File => strings.Format("Dialogue_TestOrder_FileTip", rule.GameName),
+            TestOrderKind.Read when rule.ReadTipKey is { } tip => strings.GetString(tip),
+            _ => null
+        };
     }
 
     private static string Joined(ResponseRow row) => string.Join(" ", row.Parts.Select(part => part.Text));
