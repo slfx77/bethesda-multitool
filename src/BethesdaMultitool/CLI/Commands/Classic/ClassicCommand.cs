@@ -1828,6 +1828,7 @@ public static class ClassicCommand
             }
 
             PrintMesh(archive.Parse(index), index);
+            PrintPlacements(path, id);
             return;
         }
 
@@ -1859,6 +1860,28 @@ public static class ClassicCommand
         foreach (var failure in failures)
         {
             AnsiConsole.MarkupLine("[red]unparsed[/] {0}", Markup.Escape(failure));
+        }
+    }
+
+    /// <summary>
+    ///     Where the game's blocks place a Daggerfall model, in the words of the Explore &gt; Assets preview: the line,
+    ///     then its detail. Nothing is printed when no BLOCKS.BSA beside the archive counts completely, so no claim is
+    ///     made without one (the 1.0 CD keeps it loose beside PACKED.DAT, and answers as an install does).
+    /// </summary>
+    /// <param name="archivePath">The ARCH3D.BSA path, loose or served from a PACKED.DAT beside it.</param>
+    /// <param name="objectId">The model's object id.</param>
+    private static void PrintPlacements(string archivePath, uint objectId)
+    {
+        if (Path.GetDirectoryName(Path.GetFullPath(archivePath)) is not { } directory
+            || DaggerfallModelPlacementIndex.TryDescribe(directory, objectId) is not { } placement)
+        {
+            return;
+        }
+
+        AnsiConsole.MarkupLine("  {0}", Markup.Escape(DaggerfallModelPlacementText.Line(CliText.Catalog, placement)));
+        foreach (var line in DaggerfallModelPlacementText.DetailLines(CliText.Catalog, placement))
+        {
+            AnsiConsole.MarkupLine("    [grey]{0}[/]", Markup.Escape(line));
         }
     }
 

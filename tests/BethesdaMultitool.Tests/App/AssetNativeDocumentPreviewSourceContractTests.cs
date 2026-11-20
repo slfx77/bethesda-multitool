@@ -103,7 +103,11 @@ public sealed class AssetNativeDocumentPreviewSourceContractTests
             .ToArray();
         Assert.NotEmpty(identities);
         Assert.DoesNotContain(identities, identity => identity.Contains("Notes", StringComparison.Ordinal));
-        Assert.DoesNotContain(markup.Descendants(), element => element.Name.LocalName is "Expander" or "Flyout");
+        Assert.DoesNotContain(markup.Descendants(), element => element.Name.LocalName is "Expander");
+        var flyout = Assert.Single(markup.Descendants(), element => element.Name.LocalName is "Flyout");
+        Assert.Equal("AssetPreviewPlacementInfo", (string?)flyout.Parent?.Parent?.Attribute(xaml + "Name"));
+        Assert.Equal("AssetPreviewPlacementDetail",
+            (string?)Assert.Single(flyout.Elements()).Attribute(xaml + "Name"));
     }
 
     /// <summary>Source close drains the preview before the lease goes; retirement drains before the presenter is disposed.</summary>

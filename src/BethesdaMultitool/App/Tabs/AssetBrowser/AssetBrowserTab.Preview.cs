@@ -932,8 +932,17 @@ public sealed partial class AssetBrowserTab
         SetPreviewStatus(string.Empty);
     }
 
-    /// <summary>Writes untranslated preview status text, replacing any keyed binding.</summary>
+    /// <summary>
+    ///     Writes untranslated preview status text, replacing any keyed binding, and hides the Info button a model's
+    ///     placement line shows beside the line, clearing its detail (tooltip, help text and flyout text).
+    /// </summary>
     /// <param name="text">The message, or empty to clear the line.</param>
-    private void SetPreviewStatus(string text) =>
+    private void SetPreviewStatus(string text)
+    {
         RuntimeLocalization.SetRaw(AssetPreviewStatusText, TextBlock.TextProperty, text);
+        AssetPreviewPlacementInfo.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetRaw(AssetPreviewPlacementInfo, ToolTipService.ToolTipProperty, null);
+        RuntimeLocalization.SetRaw(AssetPreviewPlacementInfo, AutomationProperties.HelpTextProperty, string.Empty);
+        RuntimeLocalization.SetRaw(AssetPreviewPlacementDetail, TextBlock.TextProperty, string.Empty);
+    }
 }

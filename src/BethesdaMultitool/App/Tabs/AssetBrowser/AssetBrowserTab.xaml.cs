@@ -813,15 +813,26 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     {
                         var prepared = AssetNifPreviewSource.Load(session, node, token, out _, out var winningSource);
                         return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage,
-                            Source: (string?)winningSource);
+                            Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null);
                     }
-                    return (Scene: isLevel ? ClassicLevelPreviewSource.TryLoad(session, node, token)
-                        : ClassicMeshPreviewSource.TryLoad(session, node, token), Warning: (string?)null, Source: (string?)null);
+
+                    if (isLevel)
+                    {
+                        return (Scene: ClassicLevelPreviewSource.TryLoad(session, node, token), Warning: (string?)null,
+                            Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null);
+                    }
+
+                    // A Daggerfall model's placement note reads BLOCKS.BSA once per install, here, off the window's
+                    // thread; a tile never asks for it.
+                    var mesh = ClassicMeshPreviewSource.TryLoad(session, node, token);
+                    return (Scene: mesh, Warning: (string?)null, Source: (string?)null,
+                        Placement: mesh is null ? null : ClassicMeshPlacementNote.TryDescribe(session, node));
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
                     ArgumentException or NotSupportedException or InvalidOperationException)
                 {
-                    return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message, Source: (string?)null);
+                    return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message, Source: (string?)null,
+                        Placement: (ClassicMeshPlacementNote?)null);
                 }
             },
             prepared =>
@@ -875,6 +886,21 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 if (prepared.Warning is { } warning)
                 {
                     RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelIncomplete", node.Name, warning);
+                }
+                else if (prepared.Placement is { } placement)
+                {
+                    // One short line says where the game's blocks place the model; the counts by kind, a few blocks
+                    // and what was not searched sit behind the Info button beside it (its tooltip, help text and
+                    // flyout), which SetPreviewStatus hides again on the next selection.
+                    var (name, nodes) = (node.Name, scene.Nodes.Count);
+                    RuntimeLocalization.Bind(AssetPreviewStatusText, TextBlock.TextProperty,
+                        catalog => placement.Status(catalog, name, nodes));
+                    RuntimeLocalization.Bind(AssetPreviewPlacementInfo, ToolTipService.ToolTipProperty,
+                        placement.Detail);
+                    RuntimeLocalization.Bind(AssetPreviewPlacementInfo, AutomationProperties.HelpTextProperty,
+                        placement.Detail);
+                    RuntimeLocalization.Bind(AssetPreviewPlacementDetail, TextBlock.TextProperty, placement.Detail);
+                    AssetPreviewPlacementInfo.Visibility = Visibility.Visible;
                 }
                 else
                 {
