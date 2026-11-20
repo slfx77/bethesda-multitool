@@ -30,12 +30,13 @@ public sealed class ApplicationSettingsSourceContractTests
         SourceContract.AssertOrder(initialize,
             "new SettingsView(MainWindow.Instance!.Localization, \"BethesdaMultitool\", root)",
             ".AddAppearance()",
+            ".AddSection(ViewerBackdropSettingsCard.CreateSection())",
             ".AddLanguage()",
             ".AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)",
             ".AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail))",
             "SharedPreferencesHost.Content = _settings;",
             "_settings.InitializeAsync()");
-        Assert.Equal(1, SourceContract.CountOccurrences(tab, ".AddSection("));
+        Assert.Equal(2, SourceContract.CountOccurrences(tab, ".AddSection("));
         Assert.DoesNotContain("ThemeLanguageSettings", tab, StringComparison.Ordinal);
     }
 

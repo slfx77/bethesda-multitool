@@ -29,6 +29,10 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
 
     private readonly object _frameGate = new();
     private readonly Dictionary<BethesdaGame, ReferencePipelineFactory12> _referencePipelines = [];
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213", Justification =
+        "Dispose transfers the pass to RetiredResourceDisposal stage 1 after GPU retirement, " +
+        "before the descriptor heap it frees its slot into.")]
+    private BethesdaViewerBackdropPass12? _backdrop;
     private bool _deviceTerminal;
     private bool _disposed;
     private RetiredResourceDisposal? _retiredResources;
@@ -63,6 +67,19 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
     internal GpuDeletionQueue12 DeletionQueue { get; }
 
     internal bool IsSoftwareAdapter => Gpu.IsSoftwareAdapter;
+
+    /// <summary>
+    ///     The Viewer background pass (the image kind of Settings, Viewer background), made on the first frame that
+    ///     draws a picture; on the UI thread inside the complete-frame gate, as every heap mutation of this context.
+    /// </summary>
+    internal BethesdaViewerBackdropPass12 Backdrop
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _backdrop ??= new BethesdaViewerBackdropPass12(Gpu, RootSignature, DescriptorHeap, DeletionQueue);
+        }
+    }
 
     /// <summary>True only after device termination has completed and live GPU resources may be retired.</summary>
     internal bool IsDeviceTerminal => _deviceTerminal;
@@ -240,6 +257,11 @@ internal sealed class BethesdaSceneViewerGraphicsContext12 : IDisposable
                 _retiredResources.Add(pipelines, $"{game} reference pipelines", 1);
             }
             _referencePipelines.Clear();
+            if (_backdrop is not null)
+            {
+                _retiredResources.Add(_backdrop, "viewer background pass", 1);
+                _backdrop = null;
+            }
             // Recorder-held retirements may return descriptors or enqueue deletion work.
             // Keep those allocators/queues alive until the recorder has drained every child.
             _retiredResources.Add(() => Recorder.DisposeAfterGpuIdleAttempt(), "command recorder");

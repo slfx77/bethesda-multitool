@@ -31,9 +31,17 @@ public sealed class NativeBethesdaViewerPresentationSourceContractTests
 
         SourceContract.AssertOrder(
             lifecycle,
-            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose)",
+            "var backdrop = ViewerBackdropState.Effective;",
+            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop)",
             "commandList.ClearRenderTargetView(",
+            "BethesdaViewerPresentationPolicy.TakesViewerBackdrop(scene.Purpose)",
+            "graphics.Backdrop.Draw(",
+            "BethesdaViewerFrameConstants12.Bind(",
             "session.Render(frame);");
+        Assert.DoesNotContain(
+            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose)",
+            lifecycle,
+            StringComparison.Ordinal);
         Assert.DoesNotContain(
             "new Color4(0.025f, 0.03f, 0.04f, 1f)",
             lifecycle,

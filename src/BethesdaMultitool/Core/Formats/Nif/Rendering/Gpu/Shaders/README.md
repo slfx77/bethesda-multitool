@@ -46,6 +46,7 @@ bare file name in `GpuShaderCompiler12`. Consequences:
 | `Water/` | Per-game water pixel shaders (`water_fnv` also Skyrim/default, `water_oblivion`, `water_fo4` plus its strict FO76 float-optics output ABI, `water_morrowind`, retail-program `water_fnv001`; selected by `WaterProfile.PixelShaderFile` plus the typed FO76 gate, shared plumbing in `Include/water_common.hlsli`) + shared VS + noise/simulation compute |
 | `Terrain/` | Landscape (`terrain_textured.*` live; `terrain.*` legacy, kept compiling) |
 | `Sky/` | Sky dome geometry + celestial billboards |
+| `Viewer/` | The live model previews' background picture (`viewer_backdrop.*`, Settings > Viewer background) |
 | `Post/` | Tonemap + bloom |
 | `Overlay/` | Debug overlays (cell grid, collision lines, `triangle.*` device smoke test) |
 | `Sprite/` | Headless CLI sprite renderer (SKIN2000.pso replica) |

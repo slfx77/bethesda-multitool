@@ -1291,10 +1291,16 @@
                     CornerRadius="4">
                 <local:BethesdaSceneViewerControl x:Name="NpcSceneViewer" />
                 <WebView2 x:Name="NpcModelViewer" Visibility="Collapsed" />
-                <ProgressRing x:Name="NpcModelLoadingRing"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Margin="0,0,0,40"
-                              Visibility="Collapsed" />
+                <!-- Over the preview: its own surface keeps it visible on any Viewer background. -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="0,0,0,40"
+                        Padding="12"
+                        CornerRadius="8"
+                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                        Visibility="{x:Bind NpcModelLoadingRing.Visibility, Mode=OneWay}">
+                  <ProgressRing x:Name="NpcModelLoadingRing"
+                                Visibility="Collapsed" />
+                </Border>
                 <InfoBar x:Name="NpcNativeViewerWarning"
                          Severity="Warning"
                          IsClosable="False"

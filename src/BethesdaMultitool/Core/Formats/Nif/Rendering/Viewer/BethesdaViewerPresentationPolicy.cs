@@ -76,6 +76,72 @@ internal static class BethesdaViewerPresentationPolicy
             : NeutralSceneClearColor;
     }
 
+    /// <summary>
+    ///     Whether a purpose's live view takes the person's Viewer background (Settings): exactly the purposes that
+    ///     take the navy (a raw NIF, one classic model, an actor). A classic level and every other purpose never do.
+    /// </summary>
+    /// <param name="purpose">The scene's purpose.</param>
+    /// <returns>True when the view draws the setting.</returns>
+    internal static bool TakesViewerBackdrop(BethesdaViewerScenePurpose purpose) =>
+        purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.ClassicMesh ||
+        IsActorAppearance(purpose);
+
+    /// <summary>
+    ///     The LIVE viewer's frame clear with the person's Viewer background: for a purpose that takes it, the chosen
+    ///     color's scene value (<see cref="SceneClearForDisplayColor" />) for the color kind, else the navy (the image
+    ///     kind is drawn over this clear by the background pass); every other purpose keeps the neutral near-black.
+    ///     Read by the live panel's frame only: no tile, thumbnail or windowless capture calls it.
+    /// </summary>
+    /// <param name="purpose">The scene's purpose.</param>
+    /// <param name="backdrop">The setting the live views use (<see cref="ViewerBackdrop.ForEnvironment" />).</param>
+    /// <returns>The scene clear, alpha 1.</returns>
+    internal static Vector4 ResolveSceneClearColor(BethesdaViewerScenePurpose purpose, ViewerBackdrop backdrop)
+    {
+        ArgumentNullException.ThrowIfNull(backdrop);
+        if (!TakesViewerBackdrop(purpose))
+        {
+            return NeutralSceneClearColor;
+        }
+
+        return backdrop.Kind == ViewerBackdropKind.Color
+            ? SceneClearForDisplayColor(backdrop.Rgb)
+            : NavySceneClearColor;
+    }
+
+    /// <summary>
+    ///     The scene clear GammaAces shows as the display color <paramref name="rgb" /> (0xRRGGBB, sRGB): each channel
+    ///     through <see cref="InverseGammaAces" />. For #1A1A2E it is <see cref="NavySceneClearColor" /> to five
+    ///     decimals, the way that constant was made.
+    /// </summary>
+    /// <param name="rgb">The display color.</param>
+    /// <returns>The scene clear, alpha 1.</returns>
+    internal static Vector4 SceneClearForDisplayColor(uint rgb) =>
+        new(
+            InverseGammaAces(((rgb >> 16) & 0xFFu) / 255f),
+            InverseGammaAces(((rgb >> 8) & 0xFFu) / 255f),
+            InverseGammaAces((rgb & 0xFFu) / 255f),
+            1f);
+
+    /// <summary>
+    ///     The inverse of the viewer's GammaAces display transform for one channel: the display value is decoded with
+    ///     the power 2.2, the ACES fit m = x (2.51 x + 0.03) / (x (2.43 x + 0.59) + 0.14) is solved for x (the root of
+    ///     (2.43 m - 2.51) x^2 + (0.59 m - 0.03) x + 0.14 m = 0 that is 0 or more), and x is encoded with the power
+    ///     1 / 2.2. 0 gives 0, 1 gives the scene value GammaAces shows as exactly 1. The background pass's shader
+    ///     (viewer_backdrop.frag.hlsl) evaluates the same expression per texel.
+    /// </summary>
+    /// <param name="displayValue">The display value, 0 to 1 (clamped; not finite reads as 0).</param>
+    /// <returns>The scene value.</returns>
+    internal static float InverseGammaAces(float displayValue)
+    {
+        var display = float.IsFinite(displayValue) ? Math.Clamp((double)displayValue, 0.0, 1.0) : 0.0;
+        var mapped = Math.Pow(display, 2.2);
+        var a = (2.43 * mapped) - 2.51;
+        var b = (0.59 * mapped) - 0.03;
+        var c = 0.14 * mapped;
+        var linear = (-b - Math.Sqrt((b * b) - (4.0 * a * c))) / (2.0 * a);
+        return (float)Math.Pow(Math.Max(linear, 0.0), 1.0 / 2.2);
+    }
+
     /// <summary>Resolves the initial orbit without inferring actor identity from asset names.</summary>
     internal static BethesdaViewerOrbitPreset ResolveInitialOrbit(
         BethesdaViewerScenePurpose purpose,

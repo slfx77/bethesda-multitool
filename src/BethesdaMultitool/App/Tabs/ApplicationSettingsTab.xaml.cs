@@ -7,8 +7,9 @@ using Slfx77.Multitool.WinUI.Settings;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Mounts the common settings page at BMT's existing persistent navigation destination: the shared Appearance and
-///     Language sections, then the shared thumbnail cache section over the application's one pixel store
+///     Mounts the common settings page at BMT's existing persistent navigation destination: the shared Appearance
+///     section, BMT's Viewer background card (<see cref="ViewerBackdropSettingsCard" />), the shared Language
+///     section, then the shared thumbnail cache section over the application's one pixel store
 ///     (<see cref="ApplicationThumbnailStorage.Thumbnails" />, which also clears and turns off the actor tile manifests
 ///     and the poster descriptions), then BMT's own Performance card over the window's
 ///     <see cref="MainWindow.ViewerDetail" /> store (<see cref="PerformanceSettingsCard" />).
@@ -26,6 +27,7 @@ public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposab
         if (_settings is not null) return;
         _settings = new SettingsView(MainWindow.Instance!.Localization, "BethesdaMultitool", root)
             .AddAppearance()
+            .AddSection(ViewerBackdropSettingsCard.CreateSection())
             .AddLanguage()
             .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)
             .AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail));
