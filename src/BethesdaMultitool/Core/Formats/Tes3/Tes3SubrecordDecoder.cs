@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -33,6 +34,11 @@ internal static class Tes3SubrecordDecoder
                 return One("Description", c.ReadRemainingString());
             case "SCRI":
                 return One("Script", c.ReadRemainingString());
+            case "NAME" when recordType == "INFO" && data.Length > 0:
+                // An INFO's NAME is its response text (Tes3RecordParser keeps it in the table as well as the
+                // name preview). Read as text whatever its bytes: the generic fallback below showed a response
+                // with a byte above 0x7E or a line break as hex, and one of 4 bytes or fewer as numbers.
+                return One("value", c.ReadRemainingString());
             case "SCTX" when recordType == "SCPT":
                 // Script source is intentionally multiline. The generic printable-text fallback
                 // rejects CR/LF control bytes and used to reduce valid source to a hex preview.
@@ -434,13 +440,13 @@ internal static class Tes3SubrecordDecoder
     {
         // Strip storage terminators, but preserve authored trailing line breaks/indentation. The
         // general TES3 string cursor trims trailing whitespace, which is appropriate for fixed-width
-        // names but would subtly rewrite source text.
+        // names but would subtly rewrite source text. Decoded as the cursor decodes (Windows-1252).
         while (!data.IsEmpty && data[^1] == 0)
         {
             data = data[..^1];
         }
 
-        return Encoding.ASCII.GetString(data);
+        return EsmStringUtils.DecodeGameText(data);
     }
 
     private static bool IsMostlyPrintable(ReadOnlySpan<byte> data)

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 
@@ -45,6 +46,13 @@ public static class SchemaRecordDecoder
 
     private static readonly (string?, object?, uint?) NoValue = (null, null, null);
 
+    /// <summary>Decodes one record's subrecords by its schema into the tree of decoded nodes.</summary>
+    /// <param name="tes3Text">
+    ///     Morrowind (TES3) text rules, passed by Tes3RecordParser only: a string field decodes as Windows-1252 (the
+    ///     app's game-text decode, EsmStringUtils.DecodeGameText) instead of ASCII, and a localized-string field (the
+    ///     schema's BOOK TEXT) holds its text, since no Morrowind plugin has string tables. Every other caller
+    ///     leaves it false and decodes exactly as before.
+    /// </param>
     public static IReadOnlyList<DecodedNode> Decode(
         RecordDef schema,
         IReadOnlyList<RawSubrecord> subrecords,
@@ -54,12 +62,16 @@ public static class SchemaRecordDecoder
         ushort? formVersion = null,
         Action<SchemaFormIdObservation>? observeFormId = null,
         LocalizedStringTables? localizedStrings = null,
-        SchemaDecodeDiagnostics? diagnostics = null)
+        SchemaDecodeDiagnostics? diagnostics = null,
+        bool tes3Text = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(subrecords);
 
-        var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion, localizedStrings);
+        var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion, localizedStrings)
+        {
+            Tes3Text = tes3Text
+        };
         ctx.Observations = observeFormId is null ? null : [];
 
         var output = new List<DecodedNode>();
@@ -1275,16 +1287,29 @@ public static class SchemaRecordDecoder
                 return Fits(2, available, out size) ? Scalar((float)ctx.ReadHalf(data, offset)) : NoValue;
             case PrimType.ZString:
             case PrimType.StringKC:
-            {
-                // FixedSize 0 (or null) marks a variable-length / null-terminated string — read what's
-                // available (for a signed member that's the whole subrecord). Only a POSITIVE FixedSize is a
-                // fixed-width field. (Treating 0 literally would read an empty string, silently dropping every
-                // EDID/FULL/NNAM/DESC value.)
-                size = field.FixedSize is { } fs and > 0 ? fs : available;
-                var count = Math.Min(size, Math.Max(available, 0));
-                var s = DecodeString(data, offset, count);
-                return (s, s, null);
-            }
+                {
+                    // FixedSize 0 (or null) marks a variable-length / null-terminated string — read what's
+                    // available (for a signed member that's the whole subrecord). Only a POSITIVE FixedSize is a
+                    // fixed-width field. (Treating 0 literally would read an empty string, silently dropping every
+                    // EDID/FULL/NNAM/DESC value.)
+                    size = field.FixedSize is { } fs and > 0 ? fs : available;
+                    var count = Math.Min(size, Math.Max(available, 0));
+                    // Morrowind: a fixed-width field ends at its first NUL, as Tes3Cursor reads it (the bytes after it are
+                    // stale: 196 such fields in Morrowind.esm); a variable-length one keeps its inner NULs (SCVR lists).
+                    var s = ctx.Tes3Text
+                        ? DecodeGameString(data, offset, count, field.FixedSize is > 0)
+                        : DecodeString(data, offset, count);
+                    return (s, s, null);
+                }
+            case PrimType.LString when ctx.Tes3Text:
+                {
+                    // Morrowind has no string tables: the field (BOOK TEXT, the only one the TES3 schema declares) holds
+                    // its text, read like a zstring. Without this it showed "<lstring #n>" from the text's first bytes.
+                    size = field.FixedSize is { } lfs and > 0 ? lfs : available;
+                    var text = DecodeGameString(data, offset, Math.Min(size, Math.Max(available, 0)),
+                        field.FixedSize is > 0);
+                    return (text, text, null);
+                }
             case PrimType.LString:
             {
                 // Localized string: a 4-byte string-table id on lstring plugins. With the plugin's own tables and
@@ -1465,6 +1490,33 @@ public static class SchemaRecordDecoder
         }
 
         return Encoding.ASCII.GetString(data, offset, len);
+    }
+
+    /// <summary>
+    ///     <see cref="DecodeString" /> for Morrowind text (<see cref="DecodeContext.Tes3Text" />): the same bounds and
+    ///     trailing-NUL trim, decoded as Windows-1252 by the app's game-text decode. With
+    ///     <paramref name="cutAtFirstNul" /> (a fixed-width field) the text ends at its first NUL instead.
+    /// </summary>
+    private static string DecodeGameString(byte[] data, int offset, int count, bool cutAtFirstNul)
+    {
+        if (count <= 0 || offset >= data.Length)
+        {
+            return string.Empty;
+        }
+
+        count = Math.Min(count, data.Length - offset);
+        var len = count;
+        if (cutAtFirstNul && Array.IndexOf(data, (byte)0, offset, count) is var nul and >= 0)
+        {
+            len = nul - offset;
+        }
+
+        while (len > 0 && data[offset + len - 1] == 0)
+        {
+            len--; // trim trailing NUL padding
+        }
+
+        return EsmStringUtils.DecodeGameText(data.AsSpan(offset, len));
     }
 
     // ---- Starfield (SF-SCHEMA R-D1 to R-D8; reached only when the context's game is Starfield) ----
@@ -2535,6 +2587,12 @@ public static class SchemaRecordDecoder
 
         /// <summary>Whether the Starfield rules apply (SF-SCHEMA R-D9: every other game keeps HEAD's decode).</summary>
         public bool IsStarfield => Game == BethesdaGame.Starfield;
+
+        /// <summary>
+        ///     Morrowind's text rules (Decode's <c>tes3Text</c>): strings decode as Windows-1252 and a
+        ///     localized-string field holds its text. False for every other caller.
+        /// </summary>
+        public bool Tes3Text { get; init; }
 
         /// <summary>
         ///     The BFCB string of the component block being decoded (Starfield, R-D4), or null outside a block. Read by

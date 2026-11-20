@@ -673,11 +673,12 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
 
         // Schema-driven DecodedTree (the GUI Records tab renders this via EsmBrowserTreeBuilder's
         // early-return, identical to the TES4 family). The legacy Fields above stay for the CLI/report/
-        // semdiff surfaces. TES3 is little-endian and refs are strings, so no FormID resolver is needed.
+        // semdiff surfaces. TES3 is little-endian and refs are strings, so no FormID resolver is needed. Its text
+        // is Windows-1252, decoded as the cursor and the record-data readers decode it (tes3Text).
         IReadOnlyList<DecodedNode>? tree = null;
         if (_schema != null && _schema.TryGetValue(type, out var def))
         {
-            tree = SchemaRecordDecoder.Decode(def, rawSubs);
+            tree = SchemaRecordDecoder.Decode(def, rawSubs, tes3Text: true);
         }
 
         return (new GenericEsmRecord

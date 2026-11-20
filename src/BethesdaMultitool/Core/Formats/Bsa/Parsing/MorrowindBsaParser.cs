@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Bsa.Parsing;
 
@@ -325,6 +326,11 @@ public static class MorrowindBsaParser
             : ".nif";
     }
 
+    /// <summary>
+    ///     An entry name up to its NUL, decoded as Windows-1252 as the TES3 cursor decodes a plugin's strings
+    ///     (EsmStringUtils.DecodeGameText), so a model or icon path read from a record names its entry by the same
+    ///     characters (no name of the Steam Morrowind, Tribunal or Bloodmoon archive holds a byte above 0x7F).
+    /// </summary>
     private static string ReadCString(byte[] buffer, int offset)
     {
         if (offset < 0 || offset >= buffer.Length)
@@ -338,6 +344,6 @@ public static class MorrowindBsaParser
             end++;
         }
 
-        return Encoding.ASCII.GetString(buffer, offset, end - offset);
+        return EsmStringUtils.DecodeGameText(buffer.AsSpan(offset, end - offset));
     }
 }

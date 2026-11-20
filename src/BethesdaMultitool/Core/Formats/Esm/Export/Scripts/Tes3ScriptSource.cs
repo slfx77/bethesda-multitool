@@ -13,8 +13,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Export.Scripts;
 /// <summary>
 ///     The scripts of a Morrowind (TES3) plugin for <c>export scripts</c>, Morrowind only. A TES3 load keeps its SCPT
 ///     records as generic records (<see cref="RecordCollection.GenericRecords" />): the parser never fills
-///     <see cref="RecordCollection.Scripts" />, and its decoded fields hold the source text read as ASCII (a byte above
-///     0x7F reads '?'). So each SCPT's subrecords are read again from the plugin, at the record's own offset, and the
+///     <see cref="RecordCollection.Scripts" />, and its decoded fields hold the source text with its trailing NULs
+///     stripped. So each SCPT's subrecords are read again from the plugin, at the record's own offset, and the
 ///     export's <see cref="ScriptRecord" /> is built from the stored bytes:
 ///     <list type="bullet">
 ///         <item>
@@ -51,8 +51,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Export.Scripts;
 ///         The test that a load is Morrowind is the records' TES3 framing (<see cref="RecordCollection.IsTes3" />),
 ///         never the load's game label alone: a real TES3 plugin loads with its game Unknown today and only that flag
 ///         set. Each record is checked before it is used: the bytes at its offset must be a SCPT whose SCHD name reads,
-///         by the loader's rule (ASCII to the first zero, trailing white space trimmed), as the record's id. So a load
-///         whose offsets are not this file's (a merged load order) fails instead of exporting another file's bytes. A
+///         by the loader's rule (Windows-1252 to the first zero, trailing white space trimmed, as Tes3Cursor reads
+///         it), as the record's id. So a load whose offsets are not this file's (a merged load order) fails instead
+///         of exporting another file's bytes. A
 ///         SCPT that also stores a NAME (the loader then takes NAME as its id) is placed by its signature only and
 ///         keeps the loader's id.
 ///     </para>
@@ -244,7 +245,7 @@ internal static class Tes3ScriptSource
             var field = schd.AsSpan(0, ScriptNameLength);
             var zero = field.IndexOf((byte)0);
             var nameBytes = zero >= 0 ? field[..zero] : field;
-            var loaderId = Encoding.ASCII.GetString(nameBytes).TrimEnd();
+            var loaderId = EsmStringUtils.DecodeGameText(nameBytes).TrimEnd();
             if (loaderId.Length > 0 && !string.Equals(loaderId, record.EditorId, StringComparison.Ordinal))
             {
                 throw new InvalidDataException(
