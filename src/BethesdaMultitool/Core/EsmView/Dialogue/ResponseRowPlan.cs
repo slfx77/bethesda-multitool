@@ -20,11 +20,23 @@ internal enum ResponseOrderSource
     PluginChain
 }
 
+/// <summary>
+///     Which order a row's Details line names (DIALOGUE-STORY-ORDER B.2): none (a game without story order, one row,
+///     or a list story order left as stored), or the order the file stores them in ("1st of 3 in the file.":
+///     Oblivion). The order the game tests them in is added with its first use (STORY-MW).
+/// </summary>
+internal enum TestOrderKind
+{
+    None,
+    File
+}
+
 /// <summary>One stored response part (TRDT and NAM1): its text and its emotion, in words when not neutral.</summary>
 internal sealed record ResponsePart(string Text, string? EmotionWords, int EmotionType, int EmotionValue);
 
 /// <summary>
-///     One row of the Dialogue tab's response list (QUEST-DIALOGUE-UI P3-1): its number in the source's order, the
+///     One row of the Dialogue tab's response list (QUEST-DIALOGUE-UI P3-1): its number in the list's order (story
+///     order where the game has one, DIALOGUE-STORY-ORDER; else the source's order), the
 ///     INFO, the speaker as resolved, the stored parts, when it is said, the number of an earlier row with the same
 ///     words, the flag words, whether the row shows its own mark, and the INFO it shares its lines with (Skyrim DNAM).
 ///     The computed texts are set by <see cref="ResponseRowPlan" />; the row's accessible name is made from them.
@@ -42,6 +54,21 @@ internal sealed record ResponseRow(
 {
     /// <summary>The speaker's FormID as stored, for More (null when the data names none).</summary>
     internal uint? SpeakerFormId { get; init; }
+
+    /// <summary>
+    ///     The row's place in the source's order, 1 for the first (equal to <see cref="Number" /> where the list keeps
+    ///     the source's order; 0 for a follow-up response, which has no place in the list).
+    /// </summary>
+    internal int StoredPosition { get; init; }
+
+    /// <summary>
+    ///     The opened row's Details line naming its place in the order the file stores them in ("1st of 3 in the
+    ///     file."), or null where none is drawn (a game without story order, one row, or a list left as stored).
+    /// </summary>
+    internal string? TestOrderText { get; init; }
+
+    /// <summary>The Details line's tooltip ("The order the file stores them in. How Oblivion ..."), or null.</summary>
+    internal string? TestOrderTip { get; init; }
 
     /// <summary>The number in the display culture.</summary>
     internal string NumberText { get; init; } = "";
@@ -104,11 +131,15 @@ internal sealed record ResponseListPlan(
     ///     short form's rule (Dialogue_Short_Note, when a short line is shown); null when there is none.
     /// </summary>
     internal string? InfoNote { get; init; }
+
+    /// <summary>Which order the rows' Details line names (None: no line).</summary>
+    internal TestOrderKind TestOrder { get; init; }
 }
 
 /// <summary>
 ///     Plans a topic's response rows up front, by arithmetic: every row's mark is needed for the shared mark and the
-///     legend. No row is dropped and no order is applied but the source's (design 2.9, M1, M5, S3).
+///     legend. No row is dropped and no order is applied but the source's or, where the game has one, the story order
+///     the step's DialogueStoryChain gives (design 2.9, M1, M5, S3; DIALOGUE-STORY-ORDER B.1).
 /// </summary>
 internal static class ResponseRowPlan
 {
@@ -127,11 +158,23 @@ internal static class ResponseRowPlan
     ///     The game of the records: each row's flag words are the flags the response stores, read for it
     ///     (StoredInfoFlags). Unknown (left out) reads the model's flags only.
     /// </param>
+    /// <param name="story">
+    ///     The step's story chain, whose rows <paramref name="shown" /> are, in its order (DialogueStoryChain.Arrange),
+    ///     or null: then every row's stored place is its number and no Details line is drawn. Where the story order was
+    ///     applied (a rule, two or more rows, a keyed line) each row gets the Details line and the count's note begins
+    ///     with the story sentence; with a rule and no keyed line, the no-key sentence and no Details line.
+    /// </param>
     internal static ResponseListPlan Build(IReadOnlyList<DialogueRecord> shown, ResponseOrderSource order,
         Func<uint?, string> speakerName, Func<DialogueRecord, ResponseWhen> when, PlayerLine? header,
-        IStringCatalog strings, Func<uint, string?>? subtitle = null, BethesdaGame game = BethesdaGame.Unknown)
+        IStringCatalog strings, Func<uint, string?>? subtitle = null, BethesdaGame game = BethesdaGame.Unknown,
+        DialogueStoryChain? story = null)
     {
         ArgumentNullException.ThrowIfNull(shown);
+        if (story is not null && story.Nodes.Count != shown.Count)
+        {
+            throw new ArgumentException("The story chain holds another number of rows than the shown list.",
+                nameof(story));
+        }
         ArgumentNullException.ThrowIfNull(speakerName);
         ArgumentNullException.ThrowIfNull(when);
         ArgumentNullException.ThrowIfNull(strings);
@@ -154,11 +197,30 @@ internal static class ResponseRowPlan
         var own = whens.Select(entry => entry.WithoutLines(shared)).ToList();
         var counts = ConditionShortForm.Counts(own);
 
+        // The Details line (B.2): the row's place in its topic's WHOLE chain (counted before any filter or Choice
+        // split: second fix list A1), only where the order was arranged (each fact once: Q15) and the places are
+        // known.
+        var testOrder = story is { Rule: not null, Arranged: true, Source.WholeCount: not null } && shown.Count >= 2
+            ? TestOrderKind.File
+            : TestOrderKind.None;
+        var testOrderTip = story is { Rule: { } rule } && testOrder == TestOrderKind.File
+            ? strings.Format("Dialogue_TestOrder_FileTip", rule.GameName)
+            : null;
+        var wholeCount = story?.Source.WholeCount ?? shown.Count;
         var rows = new List<ResponseRow>(shown.Count);
         var firstWithWords = new Dictionary<string, ResponseRow>(StringComparer.Ordinal);
         for (var i = 0; i < shown.Count; i++)
         {
-            var row = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts, game);
+            var storedIndex = story?.StoredPositions[i] ?? i;
+            var storedPosition = storedIndex + 1;
+            var wholePlace = story?.Source.WholePlaceOf(storedIndex) ?? storedPosition;
+            var plain = Row(shown[i], i + 1, speakerName, own[i], sharedMark is null, strings, subtitle, counts, game);
+            var row = plain with
+            {
+                StoredPosition = storedPosition,
+                TestOrderText = TestOrderLine(testOrder, wholePlace, wholeCount, strings),
+                TestOrderTip = testOrderTip
+            };
             if (row.Parts.Count > 0 && row.TextNote is null)
             {
                 var words = Joined(row);
@@ -176,7 +238,7 @@ internal static class ResponseRowPlan
         }
 
         var sharedShort = ConditionShortForm.ForShared(shared, sharedMark, strings);
-        var orderNote = OrderNote(shown.Count, order, strings);
+        var orderNote = OrderNoteFor(shown.Count, order, story, strings);
         // The short form's rule is said once when any shown row has a condition (R1: a row whose conditions are all in
         // script terms has no short line, and this note says so once).
         var shortNote = shared.Count > 0 || rows.Exists(row => row.When.Lines.Count > 0)
@@ -190,7 +252,8 @@ internal static class ResponseRowPlan
         {
             SharedMarkDetail = sharedMark?.Detail,
             SharedShort = sharedShort,
-            InfoNote = infoNote.Length == 0 ? null : infoNote
+            InfoNote = infoNote.Length == 0 ? null : infoNote,
+            TestOrder = testOrder
         };
     }
 
@@ -287,8 +350,9 @@ internal static class ResponseRowPlan
 
     /// <summary>
     ///     "Copy response": "2. Newheim the Portly: line", then "When: " and the lines every row shares and the row's
-    ///     own, joined by '; ' (what the opened row's Details lists), then the mark when the row shows one, one per
-    ///     line; null for a row without text (nothing is copied).
+    ///     own, joined by '; ' (what the opened row's Details lists), then the mark when the row shows one, then the
+    ///     Details line of its place ("1st of 3 in the file.") where one is drawn, one per line; null for a row without
+    ///     text (nothing is copied).
     /// </summary>
     internal static string? CopyText(ResponseRow row, IStringCatalog strings,
         IReadOnlyList<ConditionLine>? shared = null)
@@ -315,6 +379,11 @@ internal static class ResponseRowPlan
         if (row.MarkText is not null)
         {
             lines.Add(row.MarkText);
+        }
+
+        if (row.TestOrderText is not null)
+        {
+            lines.Add(row.TestOrderText);
         }
 
         return string.Join(Environment.NewLine, lines);
@@ -416,6 +485,55 @@ internal static class ResponseRowPlan
             ResponseOrderSource.PluginChain => strings.GetString("Dialogue_Order_FileOrderNote"),
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     The count's (i) note on the order (DIALOGUE-STORY-ORDER A.1, B.3; STORY-OB fix list S1, S2): none for fewer
+    ///     than two rows; a game with story order where it was applied: its two sentences, or the first alone where a
+    ///     slice whose speaker is not named holds a key; with a rule and no keyed line: "In the order the file stores
+    ///     them: no line here can be ordered by its own quest's stages."; every other game today's note
+    ///     (<see cref="OrderNote" />), New Vegas included.
+    /// </summary>
+    private static string? OrderNoteFor(int count, ResponseOrderSource order, DialogueStoryChain? story,
+        IStringCatalog strings)
+    {
+        if (count < 2)
+        {
+            return null;
+        }
+
+        if (story is not { Rule: { } rule })
+        {
+            return OrderNote(count, order, strings);
+        }
+
+        if (!story.Arranged)
+        {
+            return strings.GetString("Dialogue_Story_Note_NoKey");
+        }
+
+        return strings.GetString(story.NotNamedKeyed ? rule.StagesOnlyNoteKey : rule.NoteKey);
+    }
+
+    /// <summary>
+    ///     A row's Details line: "{1st} of {n} in the file." in English (Ordinals.En), "{1} of {n} in the file." with
+    ///     the plain number where the culture has no ordinal rule here (Dialogue_TestOrder_Plain); null for None.
+    /// </summary>
+    private static string? TestOrderLine(TestOrderKind kind, int position, int count, IStringCatalog strings)
+    {
+        if (kind == TestOrderKind.None)
+        {
+            return null;
+        }
+
+        var culture = strings.Culture;
+        var total = count.ToString(culture);
+        if (!Ordinals.HasRule(culture))
+        {
+            return strings.Format("Dialogue_TestOrder_Plain", position.ToString(culture), total);
+        }
+
+        return strings.Format("Dialogue_TestOrder_File", Ordinals.En(position), total);
     }
 
     private static string Joined(ResponseRow row) => string.Join(" ", row.Parts.Select(part => part.Text));
