@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Text;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -7,6 +7,13 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 ///     A forward-only little-endian reader over a TES3 subrecord's bytes. Every read is
 ///     bounds-checked; reading past the end yields a zero/empty value and leaves the cursor at the
 ///     end, so a malformed or short subrecord degrades gracefully instead of throwing.
+///     <para>
+///         Strings, ids included, decode as Windows-1252 through the app's game-text decode
+///         (<see cref="EsmStringUtils.DecodeGameText" />): the five masters' bytes are Windows-1252 (measured;
+///         Morrowind.exe not read). Every byte maps to one character, so an id read here and the same id read
+///         by <see cref="Tes3RecordDataReader" /> or
+///         <see cref="Tes3InfoDetailReader" /> are the same string.
+///     </para>
 /// </summary>
 internal ref struct Tes3Cursor(ReadOnlySpan<byte> data)
 {
@@ -116,7 +123,7 @@ internal ref struct Tes3Cursor(ReadOnlySpan<byte> data)
         var slice = _data.Slice(_pos, avail);
         _pos += length; // advance by the declared width even if it overruns the buffer
         _pos = Math.Min(_pos, _data.Length);
-        return DecodeAscii(slice);
+        return DecodeText(slice);
     }
 
     /// <summary>Read everything remaining as a NUL-trimmed string (variable-length text fields).</summary>
@@ -124,10 +131,14 @@ internal ref struct Tes3Cursor(ReadOnlySpan<byte> data)
     {
         var slice = _data[_pos..];
         _pos = _data.Length;
-        return DecodeAscii(slice);
+        return DecodeText(slice);
     }
 
-    private static string DecodeAscii(ReadOnlySpan<byte> bytes)
+    /// <summary>
+    ///     The text up to the first NUL, decoded as Windows-1252 (the game's own bytes, never '?'), trailing
+    ///     whitespace trimmed as before.
+    /// </summary>
+    private static string DecodeText(ReadOnlySpan<byte> bytes)
     {
         var nul = bytes.IndexOf((byte)0);
         if (nul >= 0)
@@ -135,6 +146,6 @@ internal ref struct Tes3Cursor(ReadOnlySpan<byte> data)
             bytes = bytes[..nul];
         }
 
-        return Encoding.ASCII.GetString(bytes).TrimEnd();
+        return EsmStringUtils.DecodeGameText(bytes).TrimEnd();
     }
 }

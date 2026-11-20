@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Semantic;
 
@@ -236,10 +237,13 @@ internal static class EsmLoadOrderResolver
         };
     }
 
-    /// <summary>ASCII up to the first NUL (TES3 fixed-size and zstring fields are both NUL-padded).</summary>
+    /// <summary>
+    ///     The text up to the first NUL (TES3 fixed-size and zstring fields are both NUL-padded), decoded as
+    ///     Windows-1252 like every other Morrowind string (EsmStringUtils.DecodeGameText).
+    /// </summary>
     private static string ReadFixedString(ReadOnlySpan<byte> data)
     {
         var nul = data.IndexOf((byte)0);
-        return Encoding.ASCII.GetString(nul >= 0 ? data[..nul] : data);
+        return EsmStringUtils.DecodeGameText(nul >= 0 ? data[..nul] : data);
     }
 }

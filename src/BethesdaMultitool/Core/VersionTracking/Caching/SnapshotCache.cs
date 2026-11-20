@@ -22,8 +22,10 @@ public class SnapshotCache : ITrackableResource
     ///     Forces re-extraction of all cached snapshots.
     ///     3: NV-INFO-FLAGS, a plugin INFO's InfoFlags is the Flags 1 byte its DATA stores (a version 2 plugin
     ///     snapshot holds 0).
+    ///     4: MW-TEXT-ENCODING, a Morrowind plugin's strings (cell, region and map-marker names) read as Windows-1252
+    ///     (a version 3 snapshot holds '?' for every byte above 0x7F).
     /// </summary>
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 4;
 
     private readonly string _cacheDir;
     private long _hits;

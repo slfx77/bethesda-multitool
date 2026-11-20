@@ -30,7 +30,8 @@ public sealed class SnapshotMapperFlagsTests
 
         // Near miss: today's 0 (the model's InfoFlags, which the plugin parser never sets).
         Assert.Equal<byte>(0x01, snapshot.Dialogues[info.FormId].InfoFlags);
-        // A cached version 2 snapshot holds that 0: the cache's schema moved so it is extracted again.
-        Assert.Equal(3, SnapshotCache.SchemaVersion);
+        // A cached version 2 snapshot holds that 0: the cache's schema moved so it is extracted again (to 3; 4 since
+        // MW-TEXT-ENCODING, whose Morrowind strings a version 3 snapshot holds as '?').
+        Assert.Equal(4, SnapshotCache.SchemaVersion);
     }
 }
