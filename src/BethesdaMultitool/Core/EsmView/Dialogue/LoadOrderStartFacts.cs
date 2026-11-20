@@ -21,4 +21,21 @@ internal sealed record LoadOrderStartFacts(
         new Dictionary<uint, float>(),
         new Dictionary<uint, ActorStartFacts>(),
         new HashSet<uint>());
+
+    /// <summary>
+    ///     The facts that answer one template group of <paramref name="actor" />: its own for a group it authors, the
+    ///     template actor's for an inherited group, null when no record of the load order answers it (the chain ends
+    ///     in a leveled list, a missing record, a cycle or missing flags, or the supplier is not among the actors).
+    /// </summary>
+    internal ActorStartFacts? Supplier(ActorStartFacts actor, ActorGroupSource group)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(group);
+        if (group.IsOwn)
+        {
+            return actor;
+        }
+
+        return group.Actor is { } id && Actors.TryGetValue(id, out var supplier) ? supplier : null;
+    }
 }

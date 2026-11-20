@@ -12,16 +12,14 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue.Rules;
 ///     package's walk in Python: out/sim.txt, out/doc_extra.txt; the master 245,650,747 bytes, SHA-256 50991d36...).
 ///     Each number is a prediction until this runs: the helper read the file, this reads BMT's records.
 ///     <para>
-///         Doc Mitchell's pins freeze a GAP OF BMT, not a fact of the game. In the game the design's results hold:
-///         Doc's NPC_ 0x104C0C names a template (TPLT 0xA060F) but his ACBS template flags are 0x0000, so he takes
-///         nothing from it; his own factions are 0x15EC58, 0x104C6E and 0x251D8, not vTopsBartenderFaction 0x1672B1,
-///         so the entry 0x12954A "Get you a drink?" (VDialogueTops, walk index 106, GetInFaction 0x1672B1 on the
-///         Subject) is False for him (NV-CHOOSE-CORE review, q1.py and out/sim_review.txt). BMT's existing condition
-///         rules read any template as hiding the actor's facts (LoadOrderStartFactsReader: UsesTemplate =
-///         Template is &gt; 0, the ACBS template flags ignored; 529 NPC_ of the master name a template without Use
-///         Factions), so 0x12954A is Unknown and every Doc state is Undetermined with 0x12954A first. The correction is
-///         its own package, ACTOR-TEMPLATE-FLAGS (it changes marks a person sees today); when it lands these pins flip
-///         to the design's results (each test's comment names which).
+///         Doc Mitchell's pins follow the game since ACTOR-TEMPLATE-FLAGS: Doc's NPC_ 0x104C0C names a template
+///         (TPLT 0xA060F) but his ACBS template flags are 0x0000, so he takes nothing from it (TESNPC::
+///         CopyFromTemplateForm copies a group only when its flag is set); his own factions are 0x15EC58, 0x104C6E and
+///         0x251D8, not vTopsBartenderFaction 0x1672B1, so the entry 0x12954A "Get you a drink?" (VDialogueTops, walk
+///         index 106, GetInFaction 0x1672B1 on the Subject) is False for him (NV-CHOOSE-CORE review, q1.py and
+///         out/sim_review.txt; ACTOR-TEMPLATE-FLAGS measure/fnv.txt). Before that package BMT read any template as
+///         hiding the actor's facts (UsesTemplate = Template is &gt; 0; 529 NPC_ of the master name a template without
+///         Use Factions), so 0x12954A was Unknown and every Doc state Undetermined with 0x12954A first.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -43,10 +41,11 @@ public sealed class NewVegasDialogueRulesRetailTests
     ///     match is 0x1057E8 (not a candidate; the stored first match 0x107222 equals the read order's, the review's
     ///     note).
     ///     <para>
-    ///         Pinned as BMT decides today. When ACTOR-TEMPLATE-FLAGS lands (0x12954A then False for Doc), these flip:
-    ///         plain new game Undetermined 0x107222, 0x107223, 0x10558F (MayFallBack false); variable 13 = 0
-    ///         Determined 0x107222 (row 143 Says this); variable 13 = 1 Determined 0x10558F (row 145 Says this); and
-    ///         the verdict at index 106 Not said. The row strings of the other indices do not change.
+    ///         Pinned with ACTOR-TEMPLATE-FLAGS (0x12954A False for Doc, whose template flags are 0x0000): plain new
+    ///         game Undetermined 0x107222, 0x107223, 0x10558F (MayFallBack false); variable 13 = 0 Determined 0x107222
+    ///         (row 143 Says this); variable 13 = 1 Determined 0x10558F (row 145 Says this); the verdict at index 106
+    ///         Not said. Near miss: the rule before that package (any template hides the facts) gave Undetermined with
+    ///         0x12954A first at every state and index 106 Depends on play. The other rows did not move.
     ///     </para>
     /// </summary>
     [Fact]
@@ -76,18 +75,18 @@ public sealed class NewVegasDialogueRulesRetailTests
 
         Assert.True(order.Entries.Count == 5_305 && plain.Verdicts.Count == 5_305, report);
         Assert.Equal(5, order.Entries.Count(entry => entry.LinkedFromTopic is not null));
-        Assert.True(Describe(plain) == "Undetermined 12954A,107222,107223,10558F fallback False", report);
-        Assert.True(Describe(zero) == "Undetermined 12954A,107222 fallback False", report);
-        Assert.True(Describe(one) == "Undetermined 12954A,10558F fallback False", report);
+        Assert.True(Describe(plain) == "Undetermined 107222,107223,10558F fallback False", report);
+        Assert.True(Describe(zero) == "Determined 107222 fallback False", report);
+        Assert.True(Describe(one) == "Determined 10558F fallback False", report);
         Assert.Equal("143 DependsOnPlay,144 DependsOnPlay,145 DependsOnPlay,146 NotReached," +
                      "1479 NotSaid,1480 NotReached,1481 NotReached", Rows(order, plain));
-        Assert.Equal("143 DependsOnPlay,144 NotReached,145 NotReached,146 NotReached," +
+        Assert.Equal("143 SaysThis,144 NotReached,145 NotReached,146 NotReached," +
                      "1479 NotSaid,1480 NotReached,1481 NotReached", Rows(order, zero));
-        Assert.Equal("143 NotSaid,144 NotSaid,145 DependsOnPlay,146 NotReached," +
+        Assert.Equal("143 NotSaid,144 NotSaid,145 SaysThis,146 NotReached," +
                      "1479 NotSaid,1480 NotReached,1481 NotReached", Rows(order, one));
         Assert.Equal(0x0012954Au, order.Entries[106].Info.FormId);
-        Assert.Equal(RowVerdict.DependsOnPlay, plain.Verdicts[106]);
-        Assert.Equal(0x0012954Au, plain.Candidates[0].Info.FormId);
+        Assert.Equal(RowVerdict.NotSaid, plain.Verdicts[106]);
+        Assert.Equal(0x00107222u, plain.Candidates[0].Info.FormId);
         Assert.DoesNotContain(one.Candidates, entry => entry.Info.FormId is 0x00107220 or 0x001057E8);
         Assert.DoesNotContain(zero.Candidates, entry => entry.Info.FormId == 0x001057E8);
     }

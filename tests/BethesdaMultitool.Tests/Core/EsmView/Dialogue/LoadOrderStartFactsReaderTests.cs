@@ -71,7 +71,7 @@ public sealed class LoadOrderStartFactsReaderTests
         Assert.Null(npc.VoiceType);
         Assert.Equal(2, npc.Factions[0x40]);
         Assert.Equal(5, npc.Items[0x70]);
-        Assert.False(npc.UsesTemplate);
+        Assert.Same(ActorTemplateSources.None, npc.Template);
         var creature = facts.Actors[0x31];
         Assert.True(creature.IsCreature);
         Assert.False(creature.IsFemale);
@@ -101,10 +101,11 @@ public sealed class LoadOrderStartFactsReaderTests
     }
 
     /// <summary>
-    ///     Fallout 3 and New Vegas typed records: quest flags and conditions, a global's value, an NPC with a template
-    ///     (so its template-dependent facts are not trusted), ACBS flags bit 0x01 Female on the NPC and not on a
-    ///     creature (Biped). Near misses: a template test on the ACBS template flags instead of TPLT (no flag set
-    ///     here, so UsesTemplate would be false); a creature's bit read as female.
+    ///     Fallout 3 and New Vegas typed records: quest flags and conditions, a global's value, an NPC that names a
+    ///     template (TPLT 0x99, not in the records) with ACBS template flags 0x0000, so every group is its own (the
+    ///     game copies a group only when its flag is set), ACBS flags bit 0x01 Female on the NPC and not on a creature
+    ///     (Biped). Near misses: any TPLT read as hiding the facts (the old UsesTemplate); a template that is not
+    ///     loaded read as Unknown though no flag asks for it; a creature's bit read as female.
     /// </summary>
     [Fact]
     public void Typed_records_are_read()
@@ -138,7 +139,9 @@ public sealed class LoadOrderStartFactsReaderTests
         Assert.Equal(0x15, facts.QuestFlags[0x10]);
         Assert.Equal(7f, facts.Globals[0x20]);
         var npc = facts.Actors[0x30];
-        Assert.True(npc.UsesTemplate);
+        Assert.Equal((ushort)0, npc.Template.Flags);
+        Assert.Equal(0x99u, npc.Template.Template);
+        Assert.True(npc.Template.Traits.IsOwn && npc.Template.Factions.IsOwn && npc.Template.Inventory.IsOwn);
         Assert.True(npc.IsFemale);
         Assert.Equal(1, npc.Factions[0x40]);
         Assert.Equal(0x70u, npc.VoiceType);
