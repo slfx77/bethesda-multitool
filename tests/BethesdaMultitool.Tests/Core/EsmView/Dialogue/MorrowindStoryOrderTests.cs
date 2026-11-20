@@ -284,11 +284,12 @@ public sealed class MorrowindStoryOrderTests
         var masters = Tes3PluginMasters.Read(TribunalHeader);
 
         Assert.Equal(TribunalMasters, masters);
-        Assert.False(StoryOrderRules.OrderIsRead(rule, masters, TribunalAlone));
-        Assert.True(StoryOrderRules.OrderIsRead(rule, masters, TribunalWithMaster));
-        Assert.True(StoryOrderRules.OrderIsRead(rule, [], MorrowindAlone));
-        Assert.False(StoryOrderRules.OrderIsRead(rule, null, MorrowindAlone));
-        Assert.False(StoryOrderRules.OrderIsRead(StoryOrderRules.For(BethesdaGame.Oblivion), [], MorrowindAlone));
+        Assert.False(StoryOrderRules.OrderIsRead(rule, "Tribunal.esm", 0, masters, TribunalAlone));
+        Assert.True(StoryOrderRules.OrderIsRead(rule, "Tribunal.esm", 1, masters, TribunalWithMaster));
+        Assert.True(StoryOrderRules.OrderIsRead(rule, "Morrowind.esm", 0, [], MorrowindAlone));
+        Assert.False(StoryOrderRules.OrderIsRead(rule, "Morrowind.esm", 0, null, MorrowindAlone));
+        Assert.False(StoryOrderRules.OrderIsRead(StoryOrderRules.For(BethesdaGame.Oblivion), "Oblivion.esm", 0,
+            [], OblivionAlone));
 
         var story = DialogueStoryChain.Arrange(new DialogueStoredChain(CycleNodes()), Scales(),
             BethesdaGame.Morrowind, orderIsRead: false);
@@ -310,6 +311,7 @@ public sealed class MorrowindStoryOrderTests
     private static readonly string[] TribunalAlone = ["Tribunal.esm"];
     private static readonly string[] TribunalWithMaster = ["morrowind.ESM", "Tribunal.esm"];
     private static readonly string[] MorrowindAlone = ["Morrowind.esm"];
+    private static readonly string[] OblivionAlone = ["Oblivion.esm"];
 
     /// <summary>
     ///     A TES3 header record: HEDR (300 bytes of zeros), MAST "Morrowind.esm" with its zero, DATA (8 bytes):

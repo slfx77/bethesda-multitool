@@ -23,6 +23,10 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///     The (i) note where the rule applies but no shown line has a key; null keeps today's order note
 ///     (ResponseRowPlan.OrderNote).
 /// </param>
+/// <param name="MasterFileName">
+///     The game's master whose file order is the game's walk when it is loaded alone (Skyrim: "Skyrim.esm",
+///     StoryOrderRules.MasterAlone); null where the masters the opened file names decide instead (Morrowind).
+/// </param>
 internal sealed record StoryOrderRule(SliceOrder NamedSlices, string NoteKey, string StagesOnlyNoteKey,
     string GameName, bool ReadsOrder = false, string? ReadTipKey = null,
-    string? NoKeyNoteKey = "Dialogue_Story_Note_NoKey");
+    string? NoKeyNoteKey = "Dialogue_Story_Note_NoKey", string? MasterFileName = null);

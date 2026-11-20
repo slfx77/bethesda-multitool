@@ -23,13 +23,24 @@ internal sealed class QuestStageScales
     private readonly Dictionary<uint, int[]> _stages;
     private readonly Dictionary<string, int[]> _journals;
 
+    /// <summary>The form version from which a Skyrim record is Skyrim Special Edition's (measured: 44).</summary>
+    internal const ushort SpecialEditionFormVersion = 44;
+
     private QuestStageScales(Dictionary<uint, int[]> stages, bool bigEndianQuests = false,
-        Dictionary<string, int[]>? journals = null)
+        Dictionary<string, int[]>? journals = null, bool skyrimSpecialEdition = false)
     {
         _stages = stages;
         BigEndianQuests = bigEndianQuests;
         _journals = journals ?? new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        SkyrimSpecialEdition = skyrimSpecialEdition;
     }
+
+    /// <summary>
+    ///     Whether the parse is Skyrim Special Edition's (a QUST record of form version 44 or more; every Special
+    ///     Edition plugin's QUST records carry it, and a mixed load order is gated as a whole): story order was
+    ///     measured on the original Skyrim.esm only, so it gets no rule (DialogueStoryChain.Arrange).
+    /// </summary>
+    internal bool SkyrimSpecialEdition { get; }
 
     /// <summary>
     ///     A Morrowind journal's entry indexes in the tree's order (case ignored), or null when no Journal topic of
@@ -67,15 +78,25 @@ internal sealed class QuestStageScales
             stages[quest.FormId] = [.. quest.Stages.Select(stage => stage.Index)];
         }
 
-        if (records.Game != BethesdaGame.Oblivion)
+        if (records.Game is not (BethesdaGame.Oblivion or BethesdaGame.Skyrim))
         {
             return new QuestStageScales(stages, bigEndian, journalIndexes);
         }
 
+        // Skyrim, like Oblivion, is read by the schema parser, which fills no typed quest: its stages are the QUST
+        // records' INDX (an unsigned 16-bit index).
+        var skyrim = records.Game == BethesdaGame.Skyrim;
+        var specialEdition = false;
         var read = new List<(uint FormId, IReadOnlyList<RawSubrecord> Subrecords)>();
         foreach (var record in records.GenericRecords)
         {
-            if (record.IsBigEndian || record.RecordType != "QUST" || stages.ContainsKey(record.FormId))
+            if (record.RecordType != "QUST")
+            {
+                continue;
+            }
+
+            specialEdition |= skyrim && record.Descriptor?.FormVersion >= SpecialEditionFormVersion;
+            if (record.IsBigEndian || stages.ContainsKey(record.FormId))
             {
                 continue;
             }
@@ -86,19 +107,19 @@ internal sealed class QuestStageScales
             }
         }
 
-        foreach (var (formId, indexes) in FromOblivionSubrecords(read))
+        foreach (var (formId, indexes) in skyrim ? FromSkyrimSubrecords(read) : FromOblivionSubrecords(read))
         {
             stages.TryAdd(formId, indexes);
         }
 
-        return new QuestStageScales(stages, bigEndian, journalIndexes);
+        return new QuestStageScales(stages, bigEndian, journalIndexes, specialEdition);
     }
 
     /// <summary>
     ///     Scales from (quest, stages) pairs, as a parse would give them; a quest listed twice keeps the last.
     /// </summary>
     internal static QuestStageScales From(IEnumerable<(uint Quest, IEnumerable<int> Stages)> quests,
-        IEnumerable<(string Journal, IEnumerable<int> Indexes)>? journals = null)
+        IEnumerable<(string Journal, IEnumerable<int> Indexes)>? journals = null, bool skyrimSpecialEdition = false)
     {
         ArgumentNullException.ThrowIfNull(quests);
         var stages = new Dictionary<uint, int[]>();
@@ -113,7 +134,34 @@ internal sealed class QuestStageScales
             journalIndexes[journal] = [.. indexes];
         }
 
-        return new QuestStageScales(stages, journals: journalIndexes);
+        return new QuestStageScales(stages, journals: journalIndexes, skyrimSpecialEdition: skyrimSpecialEdition);
+    }
+
+    /// <summary>
+    ///     Skyrim's QUST layout (xEdit wbDefinitionsTES5.pas, little-endian): each INDX is one stage, its index an
+    ///     UNSIGNED 16-bit value followed by its flags (an INDX shorter than 2 bytes is skipped). A FormID listed twice
+    ///     keeps the last.
+    /// </summary>
+    internal static Dictionary<uint, int[]> FromSkyrimSubrecords(
+        IEnumerable<(uint FormId, IReadOnlyList<RawSubrecord> Subrecords)> quests)
+    {
+        ArgumentNullException.ThrowIfNull(quests);
+        var result = new Dictionary<uint, int[]>();
+        foreach (var (formId, subrecords) in quests)
+        {
+            var indexes = new List<int>();
+            foreach (var subrecord in subrecords)
+            {
+                if (subrecord.Signature == "INDX" && subrecord.Data.Length >= 2)
+                {
+                    indexes.Add(BinaryPrimitives.ReadUInt16LittleEndian(subrecord.Data));
+                }
+            }
+
+            result[formId] = [.. indexes];
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -165,8 +165,8 @@ public sealed class StoryOrderTests
     /// <summary>
     ///     StoryOrderRules.For gives a rule to the games in RuledGames only and null to EVERY other game, so no other
     ///     game's rows move: Oblivion (by stored place, the file's Details line), Morrowind (reversed, then beside the
-    ///     neighbor; its order read where the load qualifies). Near miss: a rule for any game not listed, or none for
-    ///     a listed one.
+    ///     neighbor; its order read where the load qualifies), the original Skyrim (beside the stored neighbor; read
+    ///     for Skyrim.esm alone). Near miss: a rule for any game not listed, or none for a listed one.
     /// </summary>
     [Fact]
     public void Only_the_listed_games_have_a_rule()
@@ -184,12 +184,18 @@ public sealed class StoryOrderTests
         Assert.Equal("Dialogue_Story_Note_Morrowind", morrowind.NoteKey);
         Assert.True(morrowind.ReadsOrder);
         Assert.Null(morrowind.NoKeyNoteKey);
+        var skyrim = StoryOrderRules.For(BethesdaGame.Skyrim);
+        Assert.NotNull(skyrim);
+        Assert.Equal(SliceOrder.BesideNeighbor, skyrim.NamedSlices);
+        Assert.Equal("Dialogue_Story_Note_Skyrim", skyrim.NoteKey);
+        Assert.Equal("Skyrim.esm", skyrim.MasterFileName);
         Assert.All(RuledGames, game => Assert.NotNull(StoryOrderRules.For(game)));
         Assert.All(Enum.GetValues<BethesdaGame>().Where(game => !RuledGames.Contains(game)),
             game => Assert.Null(StoryOrderRules.For(game)));
     }
 
-    private static readonly BethesdaGame[] RuledGames = [BethesdaGame.Oblivion, BethesdaGame.Morrowind];
+    private static readonly BethesdaGame[] RuledGames =
+        [BethesdaGame.Oblivion, BethesdaGame.Morrowind, BethesdaGame.Skyrim];
 
     private static int[] Arrange(params StoryItem[] items) =>
         StoryOrder.Arrange(items, StoryOrderRules.For(BethesdaGame.Oblivion)!);

@@ -348,14 +348,16 @@ public sealed partial class SingleFileTab
             cancellationToken.ThrowIfCancellationRequested();
 
             // Whether this load's order is the order the game tests the responses in (Core decides: Morrowind when
-            // every master the opened file names is loaded; its TES3 header is read off the UI thread).
+            // every master the opened file names is loaded, its TES3 header read off the UI thread; Skyrim when
+            // Skyrim.esm is the opened file with no load-order entry).
             var storyRule = StoryOrderRules.For(whenRecords.Game);
             var openedPath = _session.IsEsmFile ? _session.FilePath : null;
-            var masters = storyRule is { ReadsOrder: true }
+            var masters = storyRule is { ReadsOrder: true, MasterFileName: null }
                 ? await Task.Run(() => Tes3PluginMasters.TryReadFile(openedPath), cancellationToken)
                 : null;
             cancellationToken.ThrowIfCancellationRequested();
-            _dialogueOrderRead = StoryOrderRules.OrderIsRead(storyRule, masters, loadedPlugins);
+            _dialogueOrderRead = StoryOrderRules.OrderIsRead(storyRule, openedPath, _session.LoadOrder.Entries.Count,
+                masters, loadedPlugins);
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
 
