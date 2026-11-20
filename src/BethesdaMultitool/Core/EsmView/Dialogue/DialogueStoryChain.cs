@@ -34,8 +34,8 @@ internal sealed class DialogueStoryChain
     internal IReadOnlyList<int> StoredPositions { get; }
 
     /// <summary>
-    ///     The game's story order, or null where the responses keep the source's order (every game but Oblivion and
-    ///     Morrowind, a memory dump and a big-endian master).
+    ///     The game's story order, or null where the responses keep the source's order (every game but Oblivion,
+    ///     Morrowind and the original Skyrim, a memory dump, a big-endian master and Skyrim Special Edition).
     /// </summary>
     internal StoryOrderRule? Rule { get; }
 
@@ -54,7 +54,7 @@ internal sealed class DialogueStoryChain
     /// <summary>
     ///     Which order the rows' Details line names where the order was arranged (DIALOGUE-STORY-ORDER B.2): Read where
     ///     the rule reads its order and the load qualifies (Morrowind with every master of the opened file loaded:
-    ///     Morrowind rules 1, 3 and 4), else File; None without a rule.
+    ///     Morrowind rules 1, 3 and 4; Skyrim with Skyrim.esm alone), else File; None without a rule.
     /// </summary>
     internal TestOrderKind TestOrder { get; }
 
@@ -83,8 +83,11 @@ internal sealed class DialogueStoryChain
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(scales);
         var nodes = stored.Nodes;
-        // A memory dump keeps the order it held; a big-endian (Xbox 360) master's stages are not read (A2).
-        var rule = memoryDump || scales.BigEndianQuests ? null : StoryOrderRules.For(game);
+        // A memory dump keeps the order it held; a big-endian (Xbox 360) master's stages are not read (A2); story
+        // order was measured on the original Skyrim only (D.3).
+        var rule = memoryDump || scales.BigEndianQuests || scales.SkyrimSpecialEdition
+            ? null
+            : StoryOrderRules.For(game);
         int[] order;
         var arranged = false;
         var notNamedKeyed = false;
@@ -94,7 +97,9 @@ internal sealed class DialogueStoryChain
         }
         else
         {
-            var items = game == BethesdaGame.Morrowind ? Tes3Items(nodes, scales) : Items(nodes, scales, game);
+            var items = game == BethesdaGame.Morrowind
+                ? Tes3Items(nodes, scales)
+                : Items(nodes, stored.Topic, scales, game);
             foreach (var item in items)
             {
                 arranged |= item.Key is not null;
@@ -120,15 +125,21 @@ internal sealed class DialogueStoryChain
         return rule.ReadsOrder && orderIsRead ? TestOrderKind.Read : TestOrderKind.File;
     }
 
-    /// <summary>Each response's quest, speaker and key on its own quest's stages (STORY-OB).</summary>
-    private static StoryItem[] Items(IReadOnlyList<InfoDialogueNode> nodes, QuestStageScales scales,
-        BethesdaGame game)
+    /// <summary>
+    ///     Each response's quest, speaker and key on its own quest's stages (STORY-OB): the INFO's quest, else the one
+    ///     it takes from its topic (DialogueQuestOwnership.TopicQuestFor: Skyrim's QNAM, the rule the Dialogue tab's
+    ///     quest view and the record details use).
+    /// </summary>
+    private static StoryItem[] Items(IReadOnlyList<InfoDialogueNode> nodes, TopicDialogueNode? topic,
+        QuestStageScales scales, BethesdaGame game)
     {
         var items = new StoryItem[nodes.Count];
         for (var i = 0; i < items.Length; i++)
         {
             var info = nodes[i].Info;
-            var quest = info.QuestFormId is > 0 ? info.QuestFormId : null;
+            var quest = info.QuestFormId is > 0
+                ? info.QuestFormId
+                : DialogueQuestOwnership.TopicQuestFor(info, topic, game);
             var key = StageKey.For(info, quest, scales.For(quest), game).Value;
             items[i] = new StoryItem(i, quest, info.SpeakerFormId is > 0 ? info.SpeakerFormId : null, key);
         }

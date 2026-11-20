@@ -66,10 +66,10 @@ internal static class StoryOrder
         order switch
         {
             SliceOrder.ByStoredPlace => ByStoredPlace(places, items),
+            SliceOrder.BesideNeighbor => Beside(places, items),
             SliceOrder.ReversedBeside => ReversedBeside(places, items),
             SliceOrder.KeyedOnly => KeyedOnly(places, items),
-            _ => throw new NotSupportedException(
-                $"{order} is added by its game's package (STORY-SK); STORY-MW has Oblivion's and Morrowind's.")
+            _ => throw new ArgumentOutOfRangeException(nameof(order), order, null)
         };
 
     /// <summary>
