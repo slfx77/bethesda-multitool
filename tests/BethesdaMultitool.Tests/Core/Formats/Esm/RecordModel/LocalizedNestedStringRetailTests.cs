@@ -28,8 +28,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///         Each pin names its plugin and string tables by size and SHA-256 and skips on another file (a Steam depot
 ///         update), so only the pinned files can fail the counts. Two discriminating controls re-resolve the walked
 ///         ids: the kind by signature, and for an override record the master's tables (read alone through
-///         <see cref="LocalizedStringTables.TryLoad" />; the master itself is not loaded). GMST is excluded: its DATA
-///         is a union BMT keeps raw (owner call 7.5). SeventySix.esm needs about 9 GB to load and is not pinned here.
+///         <see cref="LocalizedStringTables.TryLoad" />; the master itself is not loaded). GMST is excluded from this
+///         test (owner call 7.5): its DATA is a union that Skyrim keeps raw, and that Fallout 4 and Fallout 76 decode
+///         by xEdit's decider since VIEWS-FO4-REST (Fallout4GameSettingDecodeTests and Fallout4PackageTopicRetailTests
+///         pin those string settings). SeventySix.esm needs about 9 GB to load and is not pinned here.
 ///     </para>
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]

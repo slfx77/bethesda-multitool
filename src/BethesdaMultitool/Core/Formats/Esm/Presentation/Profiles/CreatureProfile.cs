@@ -26,6 +26,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         16-byte ACBS by Oblivion's flag names, AIDT, attack reach, turning speed, base scale, foot weight, the
 ///         spells, inventory, AI packages, factions and models. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 have no CREA record (VIEWS-FO4-REST, 2026-11-20): their generated schemas declare
+///         none and neither master stores one (measured: 0 in Fallout4.esm and SeventySix.esm), so no record of
+///         theirs has a CREA tree and none reaches this profile; their creatures are NPC_ records (NpcProfile).
+///     </para>
 /// </summary>
 internal sealed class CreatureProfile : IRecordProfile
 {

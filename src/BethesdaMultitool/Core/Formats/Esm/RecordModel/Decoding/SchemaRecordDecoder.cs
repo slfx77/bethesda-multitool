@@ -25,7 +25,8 @@ public readonly record struct RawSubrecord(string Signature, byte[] Data);
 ///     </para>
 ///     <para>
 ///         Localized string fields resolve through the plugin's own tables when the caller passes them
-///         (<see cref="LStringFieldKinds" />).
+///         (<see cref="LStringFieldKinds" />). A Fallout 4 or Fallout 76 GMST DATA takes its arm by the EDID's first
+///         character (TrySelectGameSettingVariant), so a string setting resolves as those fields do.
 ///     </para>
 ///     <para>
 ///         Starfield records (SF-SCHEMA; docs/formats/starfield-record-layouts-20261029.md) take their own walk, entered
@@ -472,6 +473,12 @@ public static class SchemaRecordDecoder
             case FieldDef field:
                 {
                     var (value, raw, formId) = DecodeScalar(field, data, 0, data.Length, ctx, leMap, out _);
+                    if (sig == "EDID" && value is not null)
+                    {
+                        // The GMST DATA decider reads the setting's first character (TrySelectGameSettingVariant).
+                        ctx.EditorId = value;
+                    }
+
                     return new DecodedNode
                     {
                         Label = label,
@@ -507,6 +514,12 @@ public static class SchemaRecordDecoder
                 var decoded = DecodeSignedMember(selected, sig, data, ctx);
                 return decoded with { Label = label, Signature = sig };
             }
+            case UnionDef union when TrySelectGameSettingVariant(union, data.Length, ctx, out var setting):
+                {
+                    // Fallout 4 and Fallout 76 GMST DATA: the arm the setting's name selects, labeled "Value".
+                    var decoded = DecodeSignedMember(setting, sig, data, ctx);
+                    return decoded with { Label = label, Signature = sig };
+                }
             case EmptyDef:
                 return new DecodedNode { Label = label, Value = "(present)", Signature = sig };
             default:
@@ -557,6 +570,43 @@ public static class SchemaRecordDecoder
         }
 
         selected = active;
+        return true;
+    }
+
+    /// <summary>
+    ///     The arm of a Fallout 4 or Fallout 76 GMST DATA (VIEWS-FO4-REST): xEdit's wbGMSTUnionDecider
+    ///     (Sample/Reference_Code/TES5Edit/Core/wbDefinitionsCommon.pas lines 4272 to 4296) by the EDID's first
+    ///     character, case-sensitive: 's' the localized string, 'i' the S32, 'f' the float, 'b' the U32 boolean,
+    ///     'u' the U32 (Fallout 76 only; Fallout 4 reads 'u' as the S32, as xEdit does), anything else the S32. Only a
+    ///     4-byte DATA is decoded (every retail one: 2,039 in Fallout4.esm, 2,824 in SeventySix.esm, measured), and a
+    ///     string setting only with the plugin's own tables, where it resolves like every other lstring (.STRINGS);
+    ///     without them it stays raw, as before. Every other game keeps HEAD's raw DATA (owner call 7.2 of SF-SCHEMA
+    ///     scoped the decider to Starfield; this extends it to Fallout 4 and Fallout 76 only).
+    /// </summary>
+    private static bool TrySelectGameSettingVariant(
+        UnionDef union, int payloadLength, DecodeContext ctx, out MemberDef variant)
+    {
+        variant = null!;
+        if (ctx.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Fallout76) || payloadLength != 4 ||
+            !string.Equals(union.DeciderName, "wbGMSTUnionDecider", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var index = (ctx.EditorId is { Length: > 0 } editorId ? editorId[0] : '\0') switch
+        {
+            's' => 0,
+            'f' => 2,
+            'b' => 3,
+            'u' when ctx.Game == BethesdaGame.Fallout76 => 4,
+            _ => 1
+        };
+        if ((index == 0 && ctx.LocalizedStrings is null) || index >= union.Variants.Count)
+        {
+            return false;
+        }
+
+        variant = union.Variants[index];
         return true;
     }
 
@@ -2600,7 +2650,10 @@ public static class SchemaRecordDecoder
         /// </summary>
         public string? ComponentName { get; set; }
 
-        /// <summary>The last EDID string the walk decoded (Starfield, R-D6: the GMST DATA decider reads its prefix).</summary>
+        /// <summary>
+        ///     The last EDID string the walk decoded: the GMST DATA deciders read its first character (Starfield, R-D6;
+        ///     Fallout 4 and Fallout 76, TrySelectGameSettingVariant).
+        /// </summary>
         public string? EditorId { get; set; }
 
         /// <summary>The optional issue sink (Starfield only, R-D8); null when the caller passes none.</summary>

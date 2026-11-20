@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///     Grows one entry at a time alongside <c>SchemaTreeEnricher.ProfiledTypes</c> (the enricher decides
 ///     which typed-primary records get a tree; this decides which get curated display) as the rollout
 ///     proceeds. Today: NPC_, ARMO, WEAP, CREA, QUST, PACK and DIAL. The QUST, WEAP, ARMO and NPC_ profiles take
-///     a Fallout 4 and Fallout 76 branch of their own (FO4-PROFILES, <see cref="Fallout4ProfileFields" />).
+///     a Fallout 4 and Fallout 76 branch of their own (FO4-PROFILES, <see cref="Fallout4ProfileFields" />), and so do
+///     PACK and DIAL (VIEWS-FO4-REST, <see cref="Fallout4PackageTopicFields" />); neither game has a CREA record.
 /// </summary>
 internal static class RecordProfiles
 {

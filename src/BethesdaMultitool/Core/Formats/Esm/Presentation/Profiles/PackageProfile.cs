@@ -27,6 +27,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         schedule by xEdit's names; its PLDT and PTDT by their own labels; and no Repeatable, Linked Start or Use
 ///         Weapon row. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 take their own branch (VIEWS-FO4-REST, 2026-11-20;
+///         <see cref="Fallout4PackageTopicFields" />): PKDT's type, flags, interrupt override and preferred speed, the
+///         schedule as stored, and the owner quest, combat style and package template. Neither game stores PKPT, PLD2,
+///         PTDT, PTD2 or PKW3, and its PLDT is a data input's value, so the reading above showed rows of fields they do
+///         not have. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class PackageProfile : IRecordProfile
 {
@@ -39,6 +46,11 @@ internal sealed class PackageProfile : IRecordProfile
         if (game == BethesdaGame.Oblivion)
         {
             return OblivionTopicQuestPackageFields.Package(formId, editorId, tree, resolver);
+        }
+
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            return Fallout4PackageTopicFields.Package(formId, editorId, tree, resolver);
         }
 
         var pkdt = TopBySignature(tree, "PKDT");

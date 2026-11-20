@@ -29,6 +29,14 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         no row of a field Oblivion's DIAL does not store. <see cref="RecordDetailBuilders.BuildDialogTopic" />
 ///         sends an Oblivion topic to the same view. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 take their own branch (VIEWS-FO4-REST, 2026-11-20;
+///         <see cref="Fallout4PackageTopicFields" />): DATA's category, subtype and topic flags, the SNAM subtype code,
+///         the priority, the stored info count, the QNAM quest, branch and keyword. Their DIAL stores no QSTI, TNAM or
+///         DATA "Type", so the reading above named every topic "Topic" with no quest.
+///         <see cref="RecordDetailBuilders.BuildDialogTopic" /> sends their typed topics to the same view. No other
+///         game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class DialogTopicProfile : IRecordProfile
 {
@@ -41,6 +49,11 @@ internal sealed class DialogTopicProfile : IRecordProfile
         if (game == BethesdaGame.Oblivion)
         {
             return OblivionTopicQuestPackageFields.Topic(formId, editorId, displayName, tree, resolver, records);
+        }
+
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            return Fallout4PackageTopicFields.Topic(formId, editorId, displayName, tree, resolver, records);
         }
 
         var data = TopBySignature(tree, "DATA");

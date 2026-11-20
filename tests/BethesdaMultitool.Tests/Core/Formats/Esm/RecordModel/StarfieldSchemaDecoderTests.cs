@@ -451,8 +451,11 @@ public class StarfieldSchemaDecoderTests
         Assert.Equal("Value", value.Label);
         LStringKind? expectedTable = editorId.StartsWith('s') ? LStringKind.Strings : null;
         Assert.Equal(expectedTable, value.StringTable);
-        // Near miss: HEAD keeps the decider-chosen union raw.
-        Assert.Equal("<4 bytes>", Assert.Single(Fallout4(Gmst(), subrecords), n => n.Signature == "DATA").Value);
+        // Near miss: HEAD keeps the decider-chosen union raw, as Skyrim still does (Fallout 4 and Fallout 76 take
+        // their own decider since VIEWS-FO4-REST: Fallout4GameSettingDecodeTests).
+        var skyrim = SchemaRecordDecoder.Decode(Gmst(), subrecords, game: BethesdaGame.Skyrim,
+            formVersion: FormVersion);
+        Assert.Equal("<4 bytes>", Assert.Single(skyrim, n => n.Signature == "DATA").Value);
     }
 
     // ---- S7: diagnostics (R-D8) ----
