@@ -138,6 +138,12 @@ internal sealed class NifModelTextureSource
     /// <summary>Diagnostic code for a DDX whose relayout threw (kept as its original only).</summary>
     public const string DdxRelayoutDiagnostic = "bmt.nif.ddx-relayout-failed";
 
+    /// <summary>
+    ///     Diagnostic code for a PlayStation 3 3PZO container whose rebuild was refused or exceeds the companion budget
+    ///     (kept as its original only, container <c>3pzo</c>).
+    /// </summary>
+    public const string Ps3TextureDiagnostic = "bmt.nif.ps3-texture";
+
     /// <summary>The derivation recipe of a gate-failing relayout.</summary>
     public const string DdxRecoveryRecipe = "bmt.ddx-recovery";
 
@@ -736,7 +742,8 @@ internal sealed class NifModelTextureSource
         }
 
         var facts = new JsonObject { ["resolution"] = resolution };
-        var container = DetectContainer(bytes, match.Reference.Path);
+        var content = RebuildPs3(name, bytes, facts);
+        var container = DetectContainer(content, match.Reference.Path);
         var location = new SceneSourceLocation(match.Reference.SourceId, assetReference: match.Reference);
         SceneImageSource source;
         byte? ddxFormat = null;
@@ -745,14 +752,14 @@ internal sealed class NifModelTextureSource
         switch (container)
         {
             case "dds":
-                (source, ddsCompression, domain) = BuildDds(name, bytes, location, origin, facts);
+                (source, ddsCompression, domain) = BuildDds(name, content, location, origin, facts);
                 break;
             case "ddx":
-                (source, ddxFormat) = BuildDdx(name, bytes, location, origin, facts);
+                (source, ddxFormat) = BuildDdx(name, content, location, origin, facts);
                 break;
             default:
                 source = new SceneImageSource(container, new SceneTextureDescriptor(),
-                    new SceneImagePayload(container, bytes), location, origin: origin);
+                    new SceneImagePayload(container, content), location, origin: origin);
                 break;
         }
 
@@ -778,6 +785,48 @@ internal sealed class NifModelTextureSource
         _bySha[(read.Sha256!, origin)] = record.Index;
         _byReference[(match.Reference, origin)] = record.Index;
         return record.Index;
+    }
+
+    /// <summary>
+    ///     A PlayStation 3 3PZO companion rebuilt into its PC DDS (<see cref="Ps3TextureContainer" />), which then
+    ///     takes the DDS route like any PC texture, so a writer keeps the rebuilt DDS and the Xbox 360 specular
+    ///     companion rule (a <c>ddx</c> container) never applies to it; any other bytes come back as they are. A
+    ///     refused container, or a rebuild over the companion budget, keeps its original bytes as a <c>3pzo</c> image
+    ///     with no descriptor and a <see cref="Ps3TextureDiagnostic" />. The facts record the container, the rule and
+    ///     the outcome.
+    /// </summary>
+    private byte[] RebuildPs3(string name, byte[] bytes, JsonObject facts)
+    {
+        if (!Ps3TextureContainer.IsContainer(bytes))
+        {
+            return bytes;
+        }
+
+        var ps3 = new JsonObject
+        {
+            ["container"] = Ps3TextureContainer.Magic,
+            ["rule"] = Ps3TextureContainer.RebuildVersion
+        };
+        facts["ps3"] = ps3;
+        if (!Ps3TextureContainer.TryRebuild(bytes, out var dds, out var refusal))
+        {
+            ps3["refusal"] = refusal;
+            _diagnostics.Add(Ps3TextureDiagnostic,
+                $"Texture '{name}': the PS3 3PZO container was refused ({refusal}); its original bytes are kept.");
+            return bytes;
+        }
+
+        if (!_cache.TryAccount(dds.Length))
+        {
+            ps3["kept"] = "no: the rebuilt DDS exceeds the companion byte budget";
+            _diagnostics.Add(Ps3TextureDiagnostic,
+                $"Texture '{name}': the rebuilt DDS ({dds.Length} bytes) exceeds the companion byte budget; the " +
+                "original container is kept.");
+            return bytes;
+        }
+
+        ps3["outputBytes"] = dds.Length;
+        return dds;
     }
 
     /// <summary>
@@ -1156,6 +1205,12 @@ internal sealed class NifModelTextureSource
         if (bytes.StartsWith("3XDO"u8) || bytes.StartsWith("3XDR"u8))
         {
             return "ddx";
+        }
+
+        // Only a refused PlayStation 3 container reaches here with its mark (RebuildPs3 rebuilds every other one).
+        if (Ps3TextureContainer.IsContainer(bytes))
+        {
+            return "3pzo";
         }
 
         return bytes.StartsWith(PngSignature) ? "png" : ContainerFromName(path);

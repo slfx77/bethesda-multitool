@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Modeling.Nif;
 using DDXConv;
 using Slfx77.Multitool.Core.Documents;
@@ -62,6 +63,12 @@ internal sealed record AssetTextureDecode(
 ///         0x43 k_1_5_5_5, and the PC builds ship the 0x86 strips as A8R8G8B8 at the same size (10 strips in New Vegas,
 ///         6 in Fallout 3).
 ///     </para>
+///     <para>
+///         A PlayStation 3 3PZO container (New Vegas's <c>.ddx</c> on that console) is rebuilt into its PC DDS
+///         (<see cref="Ps3TextureContainer" />) and decoded as a DDS: the rebuild is the PC file byte for byte on
+///         19,588 of the 19,590 textures with a PC twin, so its picture is exact and unlabeled; a refusal states its
+///         reason.
+///     </para>
 /// </summary>
 internal static class AssetTextureDecoding
 {
@@ -82,18 +89,32 @@ internal static class AssetTextureDecoding
     /// <summary>The localization key of a texture container with no reader; its argument is the container's magic.</summary>
     internal const string NoReaderKey = "AssetGallery_TextureNoReader";
 
+    /// <summary>
+    ///     The localization key of a PlayStation 3 container the rebuild refused; its argument is the reason.
+    /// </summary>
+    internal const string Ps3RefusedKey = "AssetGallery_Ps3TextureRefused";
+
+    /// <summary>
+    ///     The localization key of a rebuilt PlayStation 3 texture whose DDS the decoder does not read; no argument.
+    /// </summary>
+    internal const string Ps3UndecodedKey = "AssetGallery_Ps3TextureUndecoded";
+
     /// <summary>Whether the bytes open with the DDS magic.</summary>
     internal static bool IsDds(ReadOnlySpan<byte> bytes) => bytes.StartsWith("DDS "u8);
 
     /// <summary>Whether the bytes open with an Xbox 360 DDX magic DDXConv reads (3XDO or 3XDR).</summary>
     internal static bool IsDdx(ReadOnlySpan<byte> bytes) => bytes.StartsWith("3XDO"u8) || bytes.StartsWith("3XDR"u8);
 
+    /// <summary>Whether the bytes open with the PlayStation 3 texture container's mark (3PZO).</summary>
+    internal static bool IsPs3Container(ReadOnlySpan<byte> bytes) => Ps3TextureContainer.IsContainer(bytes);
+
     /// <summary>
-    ///     Whether the bytes are a texture container this decode owns: a DDS, a DDX, or one of Oblivion's Xbox 360
-    ///     containers it declines. Anything else (a PNG, a TGA, a classic image) belongs to the sprite pipeline.
+    ///     Whether the bytes are a texture container this decode owns: a DDS, a DDX, a PlayStation 3 3PZO, or one of
+    ///     Oblivion's Xbox 360 containers it declines. Anything else (a PNG, a TGA, a classic image) belongs to the
+    ///     sprite pipeline.
     /// </summary>
     internal static bool IsTextureContainer(ReadOnlySpan<byte> bytes) =>
-        IsDds(bytes) || IsDdx(bytes) || DeclinedMagic(bytes) is not null;
+        IsDds(bytes) || IsDdx(bytes) || IsPs3Container(bytes) || DeclinedMagic(bytes) is not null;
 
     /// <summary>
     ///     Decodes one texture file. Never throws for a file it cannot decode: an unreadable conversion is a failure with
@@ -107,6 +128,11 @@ internal static class AssetTextureDecoding
     internal static AssetTextureDecode Decode(byte[] bytes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(bytes);
+        if (IsPs3Container(bytes))
+        {
+            return DecodePs3(bytes);
+        }
+
         if (IsDdx(bytes))
         {
             return DecodeDdx(bytes, cancellationToken);
@@ -129,6 +155,24 @@ internal static class AssetTextureDecoding
         }
 
         return bytes.StartsWith("XDDC"u8) ? "XDDC" : null;
+    }
+
+    /// <summary>
+    ///     Rebuilds a PlayStation 3 3PZO container into its PC DDS and decodes it as a DDS, unlabeled (the rebuild is
+    ///     lossless); a refusal is a failure stating the refusal's sentence, and a rebuilt DDS the decoder does not
+    ///     read says so.
+    /// </summary>
+    private static AssetTextureDecode DecodePs3(byte[] container)
+    {
+        if (!Ps3TextureContainer.TryRebuild(container, out var dds, out var refusal))
+        {
+            return new AssetTextureDecode(null, null, DocumentText.Resource(Ps3RefusedKey, refusal), false);
+        }
+
+        var texture = DdsTextureDecoder.Decode(dds);
+        return texture is null
+            ? new AssetTextureDecode(null, null, DocumentText.Resource(Ps3UndecodedKey), false)
+            : new AssetTextureDecode(texture, null, null, false);
     }
 
     /// <summary>

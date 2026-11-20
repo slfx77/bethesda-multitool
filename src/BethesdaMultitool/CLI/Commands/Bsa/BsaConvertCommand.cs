@@ -190,6 +190,15 @@ internal static class BsaConvertCommand
             {
                 var ddxFiles = extractResults.Where(r => r.Success && r.Error == null && DdxBatchHelper.IsDdx(r.OutputPath))
                     .Select(r => r.OutputPath).ToArray();
+                // A PS3 .ddx whose .dds twin this extraction wrote stays as the archive holds it (both files kept).
+                ddxFiles = DdxBatchHelper.WithoutArchiveTwins(ddxFiles,
+                    extractResults.Where(r => r.Success).Select(r => r.OutputPath), out var twins);
+                foreach (var (ddx, dds) in twins)
+                {
+                    AnsiConsole.MarkupLine("  [yellow]{0}[/]",
+                        Markup.Escape(CliText.Format("Cli_DdxBatch_ArchiveTwinKept", ddx, dds)));
+                }
+
                 ddxConverted = await ConvertDdxBatchAsync(ddxFiles, verbose, cancellationToken);
             }
 

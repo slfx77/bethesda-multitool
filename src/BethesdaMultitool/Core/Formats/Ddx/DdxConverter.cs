@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using BethesdaMultitool.Core.Orchestration;
 using DDXConv;
 
 namespace BethesdaMultitool.Core.Formats.Ddx;
 
 /// <summary>
-///     Converts DDX files using DDXConv as a compiled-in library.
+///     Converts DDX files using DDXConv as a compiled-in library. A PlayStation 3 3PZO container (New Vegas's
+///     <c>.ddx</c> on that console) is rebuilt into its PC DDS by <see cref="Ps3TextureContainer" /> at every entry
+///     point here instead, never handed to DDXConv; a refused one fails with the refusal's sentence as its message.
 /// </summary>
 public class DdxConverter(bool verbose = false, bool saveAtlas = false)
 {
@@ -32,8 +35,12 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         Processed++;
         try
         {
-            var parser = new DdxParser(_verbose);
-            parser.ConvertDdxToDds(inputPath, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+            if (!TryRebuildPs3File(inputPath, outputPath))
+            {
+                var parser = new DdxParser(_verbose);
+                parser.ConvertDdxToDds(inputPath, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+            }
+
             Succeeded++;
             return true;
         }
@@ -58,9 +65,9 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         Processed++;
         try
         {
-            var parser = new DdxParser(_verbose);
-            var ddsData = parser.ConvertDdxToDds(ddxData,
-                new ConversionOptions { SaveAtlas = _saveAtlas });
+            var ddsData = Ps3TextureContainer.IsContainer(ddxData)
+                ? Ps3TextureContainer.Rebuild(ddxData)
+                : new DdxParser(_verbose).ConvertDdxToDds(ddxData, new ConversionOptions { SaveAtlas = _saveAtlas });
 
             Succeeded++;
             return new ConversionResult
@@ -109,6 +116,8 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
             var converted = 0;
             var failed = 0;
             var unsupported = 0;
+            // DDS files rebuilt from PS3 containers are the PC files already: the PC-friendly merge never touches them.
+            var rebuilt = new ConcurrentDictionary<string, byte>(OutputPathComparer);
 
             ParallelWork.ForEach("ddx-convert", ddxFiles, ConcurrencyPolicy.FullCores, ddxFile =>
             {
@@ -118,8 +127,16 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
 
                 try
                 {
-                    var parser = new DdxParser(_verbose);
-                    parser.ConvertDdxToDds(ddxFile, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+                    if (TryRebuildPs3File(ddxFile, outputPath))
+                    {
+                        rebuilt.TryAdd(Path.GetFullPath(outputPath), 0);
+                    }
+                    else
+                    {
+                        var parser = new DdxParser(_verbose);
+                        parser.ConvertDdxToDds(ddxFile, outputPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+                    }
+
                     Interlocked.Increment(ref converted);
                     progressCallback?.Invoke(ddxFile, "OK", null);
                 }
@@ -145,6 +162,12 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
                 ParallelWork.ForEach("ddx-pc-merge", normalMaps, ConcurrencyPolicy.FullCores, normalMap =>
                 {
                     var specMap = normalMap.Replace("_n.dds", "_s.dds", StringComparison.Ordinal);
+                    if (rebuilt.ContainsKey(Path.GetFullPath(normalMap)) ||
+                        rebuilt.ContainsKey(Path.GetFullPath(specMap)))
+                    {
+                        return;
+                    }
+
                     try
                     {
                         DdsPostProcessor.MergeNormalSpecularMaps(normalMap, File.Exists(specMap) ? specMap : null);
@@ -259,8 +282,12 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            var parser = new DdxParser(_verbose);
-            parser.ConvertDdxToDds(inputPath, temporaryPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+            if (!TryRebuildPs3File(inputPath, temporaryPath))
+            {
+                var parser = new DdxParser(_verbose);
+                parser.ConvertDdxToDds(inputPath, temporaryPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
@@ -286,5 +313,29 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
     public Task<ConversionResult> ConvertFromMemoryWithResultAsync(byte[] ddxData)
     {
         return Task.Run(() => ConvertFromMemoryWithResult(ddxData));
+    }
+
+    /// <summary>The comparer of output paths on this file system: ignoring case on Windows.</summary>
+    private static StringComparer OutputPathComparer =>
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>
+    ///     The one PlayStation 3 check of every file conversion here: a file that opens with the 3PZO mark is rebuilt
+    ///     into its PC DDS (<see cref="Ps3TextureContainer" />) at <paramref name="outputPath" />; any other file is
+    ///     left to DDXConv, exactly as before.
+    /// </summary>
+    /// <param name="inputPath">The source file.</param>
+    /// <param name="outputPath">Where the DDS is written.</param>
+    /// <returns>True when the file was a 3PZO container and its DDS was written.</returns>
+    /// <exception cref="InvalidDataException">The container was refused; the message is the reason.</exception>
+    private static bool TryRebuildPs3File(string inputPath, string outputPath)
+    {
+        if (!Ps3TextureContainer.IsContainerFile(inputPath))
+        {
+            return false;
+        }
+
+        File.WriteAllBytes(outputPath, Ps3TextureContainer.Rebuild(File.ReadAllBytes(inputPath)));
+        return true;
     }
 }

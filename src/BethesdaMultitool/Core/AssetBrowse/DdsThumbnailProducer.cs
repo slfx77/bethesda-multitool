@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
@@ -9,7 +10,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <remarks>The caller retains its source lease and runs this synchronous producer on a worker. A hit still
 /// reads and hashes original bytes; only decoding and scaling are avoided. No source payload is persisted.
 /// The identity is <see cref="PersistentThumbnailKey" />'s, under this producer's own recipe: <see cref="Recipe" /> for
-/// a DDS and <see cref="DdxRecipe" /> for an Xbox 360 DDX. The decode is <see cref="AssetTextureDecoding" />'s, the
+/// a DDS, <see cref="DdxRecipe" /> for an Xbox 360 DDX and <see cref="Ps3Recipe" /> for a PlayStation 3 3PZO
+/// container. The decode is <see cref="AssetTextureDecoding" />'s, the
 /// preview pane's too, so a tile and the pane draw the same pixels; a DDX picture whose base level is approximate is
 /// drawn with its label and never stored, so a later hit cannot lose the label.</remarks>
 internal sealed class DdsThumbnailProducer
@@ -39,6 +41,15 @@ internal sealed class DdsThumbnailProducer
     /// </summary>
     internal static string DdxRecipe { get; } =
         DdxRecipeFor(NifModelTextureSource.DdxConvVersion, NifDdxGate.RulesVersion);
+
+    /// <summary>
+    ///     The recipe of a tile decoded from a PlayStation 3 3PZO container: <see cref="Recipe" /> and the rebuild
+    ///     rule's version (<see cref="Ps3TextureContainer.RebuildVersion" />). Before this recipe a 3PZO tile was keyed
+    ///     under <see cref="Recipe" /> and decoded to nothing, so nothing was stored for it; under its own identity no
+    ///     entry keyed the old way, and none a later rebuild rule leaves behind, is ever served for a 3PZO. DDS and DDX
+    ///     keys are unchanged, so no stored DDS or DDX tile is decoded again.
+    /// </summary>
+    internal static string Ps3Recipe { get; } = Recipe + ";ps3-3pzo(" + Ps3TextureContainer.RebuildVersion + ")";
 
     /// <summary>Retains optional shared storage without opening, creating or reading a directory.</summary>
     /// <param name="cache">The application's shared 512 MiB default owner, or an explicitly configured test owner.</param>
@@ -126,8 +137,8 @@ internal sealed class DdsThumbnailProducer
         }
         var imageInfo = Describe(read.Data);
         // A DDX tile's pixels come from DDXConv and whether it is stored at all from the DDX gate, so its identity names
-        // both; a DDS keeps the plain recipe.
-        var recipe = AssetTextureDecoding.IsDdx(read.Data) ? DdxRecipe : Recipe;
+        // both; a PS3 3PZO tile's identity names the rebuild rule; a DDS keeps the plain recipe.
+        var recipe = RecipeFor(read.Data);
         var key = PersistentThumbnailKey.TryCreate(recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
             deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
@@ -158,6 +169,17 @@ internal sealed class DdsThumbnailProducer
         }
         cancellationToken.ThrowIfCancellationRequested();
         return new AssetThumbnailResult(thumbnail, imageInfo, null, decoded.Diagnostic, false);
+    }
+
+    /// <summary>The recipe a texture's bytes are keyed under: a DDX's, a PS3 3PZO's, else the DDS recipe.</summary>
+    private static string RecipeFor(ReadOnlySpan<byte> bytes)
+    {
+        if (AssetTextureDecoding.IsDdx(bytes))
+        {
+            return DdxRecipe;
+        }
+
+        return AssetTextureDecoding.IsPs3Container(bytes) ? Ps3Recipe : Recipe;
     }
 
     /// <summary>Preserves first-readable VFS resolution without substituting stat metadata or a second payload read.</summary>
@@ -196,14 +218,19 @@ internal sealed class DdsThumbnailProducer
 
     /// <summary>
     ///     The full size a texture's header states without decoding: a plain DDS header (height at +12, width at +16,
-    ///     little-endian), else an Xbox 360 DDX header's fetch constant (<see cref="NifDdxHeader" />); null for anything
-    ///     else.
+    ///     little-endian), else a PlayStation 3 3PZO header (the same fields big-endian, at +20 and +24), else an Xbox
+    ///     360 DDX header's fetch constant (<see cref="NifDdxHeader" />); null for anything else.
     /// </summary>
     private static AssetImageInfo? Describe(byte[] data)
     {
         if (DescribeDdsHeader(data) is { } dds)
         {
             return dds;
+        }
+
+        if (Ps3TextureContainer.TryReadSize(data, out var width, out var height))
+        {
+            return AssetImageInfo.Single(width, height);
         }
 
         return NifDdxHeader.TryRead(data, out var header, out _) ? AssetImageInfo.Single(header.Width, header.Height) : null;
