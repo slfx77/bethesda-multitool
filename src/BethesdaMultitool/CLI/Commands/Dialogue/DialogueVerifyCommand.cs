@@ -46,7 +46,7 @@ internal static class DialogueVerifyCommand
         CancellationToken cancellationToken)
     {
         // Load DMP
-        AnsiConsole.MarkupLine("[blue]Loading DMP:[/] {0}", Path.GetFileName(dmpPath));
+        AnsiConsole.MarkupLine("[blue]Loading DMP:[/] {0}", DialogueCliMarkup.Literal(Path.GetFileName(dmpPath)));
         var dmpResult = await DialogueCommand.LoadAndParseAsync(dmpPath, cancellationToken);
         if (dmpResult == null)
         {
@@ -54,7 +54,7 @@ internal static class DialogueVerifyCommand
         }
 
         // Load ESM
-        AnsiConsole.MarkupLine("[blue]Loading ESM:[/] {0}", Path.GetFileName(esmPath));
+        AnsiConsole.MarkupLine("[blue]Loading ESM:[/] {0}", DialogueCliMarkup.Literal(Path.GetFileName(esmPath)));
         var esmResult = await DialogueCommand.LoadAndParseAsync(esmPath, cancellationToken);
         if (esmResult == null)
         {
@@ -88,7 +88,8 @@ internal static class DialogueVerifyCommand
 
             if (questFormId == null)
             {
-                AnsiConsole.MarkupLine("[red]Error:[/] Invalid quest FormID: {0}", questFilter);
+                AnsiConsole.MarkupLine("[red]Error:[/] Invalid quest FormID: {0}",
+                    DialogueCliMarkup.Literal(questFilter));
                 return;
             }
         }
@@ -183,7 +184,7 @@ internal static class DialogueVerifyCommand
         if (outputPath != null)
         {
             await ExportVerifyReportAsync(result, outputPath);
-            AnsiConsole.MarkupLine("[green]Report saved:[/] {0}", outputPath);
+            AnsiConsole.MarkupLine("[green]Report saved:[/] {0}", DialogueCliMarkup.Literal(outputPath));
         }
     }
 

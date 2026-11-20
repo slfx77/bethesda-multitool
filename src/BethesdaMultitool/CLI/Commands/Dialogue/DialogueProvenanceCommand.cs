@@ -41,13 +41,13 @@ internal static class DialogueProvenanceCommand
         var formId = CliHelpers.ParseFormId(formIdText) ?? 0;
         if (formId == 0)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", formIdText);
+            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", DialogueCliMarkup.Literal(formIdText));
             return;
         }
 
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
+            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", DialogueCliMarkup.Literal(input));
             return;
         }
 
@@ -138,7 +138,8 @@ internal static class DialogueProvenanceCommand
                 : "(none)");
         table.AddRow("Header",
             report.ResultScriptRecovery.Signature != null
-                ? $"{report.ResultScriptRecovery.Signature} / 0x{report.ResultScriptRecovery.RecordFormId ?? 0:X8}"
+                ? $"{DialogueCliMarkup.Literal(report.ResultScriptRecovery.Signature)} / " +
+                  $"0x{report.ResultScriptRecovery.RecordFormId ?? 0:X8}"
                 : "(none)");
         table.AddRow("Link From", FormatFormList(dialogue.LinkFromTopics, parsed, formIdMap));
         table.AddRow("Link To", FormatFormList(dialogue.LinkToTopics, parsed, formIdMap));
