@@ -28,6 +28,12 @@ internal static class DialogueStatsCommand
 
     private static async Task RunStatsAsync(string input, CancellationToken cancellationToken)
     {
+        // A Fallout or Fallout 2 install directory takes its own route; every other input keeps the route below.
+        if (await FalloutDialogueRoute.TryRunStatsAsync(input, cancellationToken))
+        {
+            return;
+        }
+
         var loaded = await DialogueCommand.LoadAndParseAsync(input, cancellationToken);
         if (loaded == null)
         {

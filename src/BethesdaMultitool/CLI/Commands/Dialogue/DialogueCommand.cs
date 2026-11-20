@@ -61,6 +61,11 @@ public static class DialogueCommand
     {
         if (Directory.Exists(input))
         {
+            if (FalloutDialogueRoute.RefuseInstall(input))
+            {
+                return null;
+            }
+
             AnsiConsole.MarkupLine("[red]Error:[/] Only dialogue topic, tree and npc read a folder: {0}",
                 Markup.Escape(input));
             return null;
@@ -101,7 +106,13 @@ public static class DialogueCommand
             return await LoadAndParseAsync(input, cancellationToken, whileOpen);
         }
 
-        // The headers decide before anything is loaded: a folder is Morrowind's Data Files or nothing.
+        // The headers decide before anything is loaded: a folder is Morrowind's Data Files or nothing (a Fallout or
+        // Fallout 2 install is named: dialogue tree and dialogue stats read one).
+        if (FalloutDialogueRoute.RefuseInstall(input))
+        {
+            return null;
+        }
+
         if (!await EsmLoadOrderResolver.IsTes3DirectoryAsync(input, cancellationToken))
         {
             AnsiConsole.MarkupLine("[red]Error:[/] A folder is read for Morrowind's Data Files only: {0}",

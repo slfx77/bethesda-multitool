@@ -2533,16 +2533,95 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_12" xml:space="preserve"><value>Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_13" xml:space="preserve"><value>The square PNG edge in pixels, 32 to 4096 (default 512)</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics and what the GUI's Quest picker reaches (quests, shared topics and lines under a quest node)</value></data>
-  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or a Fallout or Fallout 2 install or its data folder (the counts of its scripts' conversations)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, Morrowind's Data Files folder, or a Fallout or Fallout 2 install or its data folder (its scripts' conversations)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before. For a Fallout or Fallout 2 install: one script by its file name (KILLIAN), with each row's whole condition</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_npcArg_Help" xml:space="preserve"><value>NPC FormID (hex) or partial name. Omit for --list.</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_listOpt_Help" xml:space="preserve"><value>List all NPCs with dialogue</value></data>
+  <data name="Dialogue_Fallout_NoNewLine" xml:space="preserve"><value>No new line</value></data>
+  <data name="Dialogue_Fallout_NoReply" xml:space="preserve"><value>No reply follows.</value></data>
+  <data name="Dialogue_Fallout_RunTime" xml:space="preserve"><value>Goes to a procedure chosen at run time: {0}</value></data>
+  <data name="Dialogue_Fallout_Candidates" xml:space="preserve"><value>candidates, the procedures stored into it by name ({0}): {1}</value></data>
+  <data name="Dialogue_Fallout_NoCandidates" xml:space="preserve"><value>No procedure is stored into it by name: no candidates.</value></data>
+  <data name="Dialogue_Fallout_Gate_Min" xml:space="preserve"><value>Intelligence {0}+</value></data>
+  <data name="Dialogue_Fallout_Gate_Max" xml:space="preserve"><value>Intelligence {0} or less</value></data>
+  <data name="Dialogue_Fallout_Gate_ByScript" xml:space="preserve"><value>Intelligence: set by the script</value></data>
+  <data name="Dialogue_Fallout_ListAndNumber" xml:space="preserve"><value>list {0}, message {1}</value></data>
+  <data name="Dialogue_Fallout_NoSuchMessage" xml:space="preserve"><value>list {0}, message {1} (no such message)</value></data>
+  <data name="Dialogue_Fallout_OneOf" xml:space="preserve"><value>One of messages {0} to {1}: {2}</value></data>
+  <data name="Dialogue_Fallout_OneOfUnlisted" xml:space="preserve"><value>list {0}, one of messages {1} to {2}</value></data>
+  <data name="Dialogue_Fallout_RangeMissing" xml:space="preserve"><value>{0} (missing: {1})</value></data>
+  <data name="Dialogue_Fallout_ScriptVariable_OnPath" xml:space="preserve"><value>message = script variable {0}: {1} on this path</value></data>
+  <data name="Dialogue_Fallout_ScriptVariable_Stored" xml:space="preserve"><value>message = script variable {0}: {1} stored by the script</value></data>
+  <data name="Dialogue_Fallout_ScriptVariable_None" xml:space="preserve"><value>list {0}, message = script variable {1}</value></data>
+  <data name="Dialogue_Fallout_Number" xml:space="preserve"><value>#{0}</value></data>
+  <data name="Dialogue_Fallout_NumberAndText" xml:space="preserve"><value>#{0} {1}</value></data>
+  <data name="Dialogue_Fallout_Or" xml:space="preserve"><value>{0} or {1}</value></data>
+  <data name="Dialogue_Fallout_StoredWhen" xml:space="preserve"><value>{0} when {1}</value></data>
+  <data name="Dialogue_Fallout_ShortMore" xml:space="preserve"><value>{0} +{1}</value></data>
+  <data name="Dialogue_Fallout_ByCondition" xml:space="preserve"><value>Message {0} or {1}, by a condition</value></data>
+  <data name="Dialogue_Fallout_ByConditionTexts" xml:space="preserve"><value>Message {0} or {1}, by a condition: {2} / {3}</value></data>
+  <data name="Dialogue_Fallout_FloatsOverSpeaker" xml:space="preserve"><value>floats over the speaker</value></data>
+  <data name="Dialogue_Fallout_FloatsOverPlayer" xml:space="preserve"><value>floats over the player</value></data>
+  <data name="Dialogue_Fallout_FloatsOverOther" xml:space="preserve"><value>floats over another object ({0})</value></data>
+  <data name="Dialogue_Fallout_Computed" xml:space="preserve"><value>a computed condition</value></data>
+  <data name="Dialogue_Fallout_ComputedEarlier" xml:space="preserve"><value>a value the script computed earlier</value></data>
+  <data name="Dialogue_Fallout_NotNamed" xml:space="preserve"><value>Not named in SCRIPTS.LST</value></data>
+  <data name="Dialogue_Fallout_Term_Is" xml:space="preserve"><value>{0} is {1}</value></data>
+  <data name="Dialogue_Fallout_Term_IsNot" xml:space="preserve"><value>{0} is not {1}</value></data>
+  <data name="Dialogue_Fallout_Term_Not" xml:space="preserve"><value>not ({0})</value></data>
+  <data name="Dialogue_Fallout_Term_NotFirst" xml:space="preserve"><value>not ({0} ...)</value></data>
+  <data name="Dialogue_Fallout_Term_NotValue" xml:space="preserve"><value>not {0}</value></data>
+  <data name="Dialogue_Fallout_Term_Local" xml:space="preserve"><value>local {0}</value></data>
+  <data name="Dialogue_Fallout_Term_MapVariable" xml:space="preserve"><value>map variable {0}</value></data>
+  <data name="Dialogue_Fallout_Term_ScriptVariable" xml:space="preserve"><value>script variable {0}</value></data>
+  <data name="Dialogue_Fallout_Term_GlobalVariable" xml:space="preserve"><value>global variable {0}</value></data>
+  <data name="Dialogue_Fallout_Term_Stat" xml:space="preserve"><value>stat {0}</value></data>
+  <data name="Dialogue_Fallout_Term_Skill" xml:space="preserve"><value>skill {0}</value></data>
+  <data name="Dialogue_Fallout_Term_Speakers" xml:space="preserve"><value>speaker's {0}</value></data>
+  <data name="Dialogue_Fallout_Term_NoSuchName" xml:space="preserve"><value>(no such name)</value></data>
+  <data name="Dialogue_Fallout_Term_NoSuchString" xml:space="preserve"><value>string 0x{0:X} (no such entry)</value></data>
+  <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
+  <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
+  <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>
+  <data name="Cli_FalloutDialogue_ScriptUnlisted" xml:space="preserve"><value>Script {0}  not in SCRIPTS.LST: list and message numbers only, never a text  ({1})</value></data>
+  <data name="Cli_FalloutDialogue_Counts" xml:space="preserve"><value>procedures: {0}; with a line: {1}, reached: {2}; steps: {3}; more reached only as a choice: {4}</value></data>
+  <data name="Cli_FalloutDialogue_CarriedBy" xml:space="preserve"><value>carried by {0}</value></data>
+  <data name="Cli_FalloutDialogue_CarrierPrototype" xml:space="preserve"><value>{0} (prototype)</value></data>
+  <data name="Cli_FalloutDialogue_CarrierPlaced" xml:space="preserve"><value>{0} in {1}</value></data>
+  <data name="Cli_FalloutDialogue_CarrierPlacedMany" xml:space="preserve"><value>{0} in {1} ({2} objects)</value></data>
+  <data name="Cli_FalloutDialogue_CarrierMore" xml:space="preserve"><value>and {0} more</value></data>
+  <data name="Cli_FalloutDialogue_NotReached" xml:space="preserve"><value>procedures with a line that nothing reaches: {0}</value></data>
+  <data name="Cli_FalloutDialogue_NoConversation" xml:space="preserve"><value>No reply or option is reached from start or a handler: no conversation.</value></data>
+  <data name="Cli_FalloutDialogue_Start" xml:space="preserve"><value>Start {0}</value></data>
+  <data name="Cli_FalloutDialogue_Node" xml:space="preserve"><value>Node {0}</value></data>
+  <data name="Cli_FalloutDialogue_Choice" xml:space="preserve"><value>Choice {0}</value></data>
+  <data name="Cli_FalloutDialogue_Via" xml:space="preserve"><value>[{0}]</value></data>
+  <data name="Cli_FalloutDialogue_When" xml:space="preserve"><value>when {0}</value></data>
+  <data name="Cli_FalloutDialogue_WhenMore" xml:space="preserve"><value>when {0} +{1}</value></data>
+  <data name="Cli_FalloutDialogue_Float" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Cli_FalloutDialogue_Option" xml:space="preserve"><value>Option {0} -&gt; {1}</value></data>
+  <data name="Cli_FalloutDialogue_Conditions" xml:space="preserve"><value>conditions: {0}</value></data>
+  <data name="Cli_FalloutDialogue_Cut" xml:space="preserve"><value>(the walk stopped at its bound of {0} events)</value></data>
+  <data name="Cli_FalloutDialogue_NotEntered" xml:space="preserve"><value>calls not entered again: {0}</value></data>
+  <data name="Cli_FalloutDialogue_NotRead" xml:space="preserve"><value>{0}: not read ({1})</value></data>
+  <data name="Cli_FalloutDialogue_NoScript" xml:space="preserve"><value>No script named {0} in this install (a file name such as KILLIAN, ignoring case); nothing was written.</value></data>
+  <data name="Cli_FalloutDialogue_OutputExists" xml:space="preserve"><value>Output already exists: {0}; nothing was written.</value></data>
+  <data name="Cli_FalloutDialogue_Reading" xml:space="preserve"><value>Reading the scripts, prototypes and maps of {0} at {1}...</value></data>
+  <data name="Cli_FalloutDialogue_Written" xml:space="preserve"><value>Dialogue tree written to: {0}</value></data>
+  <data name="Cli_FalloutDialogue_OtherCommand" xml:space="preserve"><value>{0} is a {1} install: dialogue tree and dialogue stats read one; this command reads plugins and memory dumps.</value></data>
+  <data name="Cli_FalloutDialogue_StatsHeader" xml:space="preserve"><value>{0} at {1}: scripts: {2:N0}; not read: {3:N0}</value></data>
+  <data name="Cli_FalloutDialogue_StatsScripts" xml:space="preserve"><value>Scripts with a reply or option call: {0:N0}; with one reached from start or a handler: {1:N0} (listed {2:N0}, not in SCRIPTS.LST {3:N0}); none reached: {4:N0}</value></data>
+  <data name="Cli_FalloutDialogue_StatsProcedures" xml:space="preserve"><value>Procedures with a line, in those scripts: {0:N0}; not reached: {1:N0}</value></data>
+  <data name="Cli_FalloutDialogue_StatsSteps" xml:space="preserve"><value>Steps (each Start and every reached procedure with a line or option of its own): {0:N0}; more reached only as a choice: {1:N0}; walks stopped at their bound: {2:N0}</value></data>
+  <data name="Cli_FalloutDialogue_StatsMoments" xml:space="preserve"><value>Steps with a line (the steps and the option targets): {0:N0}: one line {1:N0}; alternatives of one moment {2:N0}; a sequence {3:N0} (two of the procedure's own lines on one path {4:N0}; a line of a called procedure {5:N0})</value></data>
+  <data name="Cli_FalloutDialogue_StatsOptions" xml:space="preserve"><value>Options of reached procedures: {0:N0}: to a step with a line {1:N0}; no new line but options {2:N0}; a run-time call {3:N0} (scripts: {4:N0}); a float only {5:N0}; no reply {6:N0}; no procedure {7:N0}</value></data>
+  <data name="Cli_FalloutDialogue_StatsFloats" xml:space="preserve"><value>float_msg: {0:N0}: over the speaker {1:N0}, the player {2:N0}, another object {3:N0}; display_msg (said by no one): {4:N0}; scripts with floats and no reply or option call: {5:N0}</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help" xml:space="preserve"><value>Analyze dialogue lines with no speaker attribution</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_limitOpt_Help" xml:space="preserve"><value>Max sample lines to show</value></data>
