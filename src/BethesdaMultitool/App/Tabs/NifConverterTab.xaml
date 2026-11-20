@@ -441,11 +441,18 @@
                   x:Name="NifModelViewer"
                   Visibility="Collapsed"
                   DefaultBackgroundColor="Transparent" />
-                <ProgressRing
-                  x:Name="NifModelLoadingRing"
+                <!-- Over the preview: its own surface keeps it visible on any Viewer background. -->
+                <Border
+                  Padding="12"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  Visibility="Collapsed" />
+                  CornerRadius="8"
+                  Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                  Visibility="{x:Bind NifModelLoadingRing.Visibility, Mode=OneWay}">
+                  <ProgressRing
+                    x:Name="NifModelLoadingRing"
+                    Visibility="Collapsed" />
+                </Border>
                 <!-- Placeholder text when no model loaded -->
                 <TextBlock
                   x:Name="NifViewerPlaceholderText"

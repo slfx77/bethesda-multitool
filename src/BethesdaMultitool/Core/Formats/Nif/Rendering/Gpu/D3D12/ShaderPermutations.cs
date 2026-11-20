@@ -173,6 +173,8 @@ internal static class ShaderPermutations
         new("sky_geo.frag.hlsl", "main", "ps_5_1", None, "sky gradient dome"),
         new("sky_billboard.vert.hlsl", "main", "vs_5_1", None, "sun / moon billboards"),
         new("sky_billboard.frag.hlsl", "main", "ps_5_1", None, "sun / moon billboards"),
+        new("viewer_backdrop.vert.hlsl", "main", "vs_5_1", None, "live model preview background picture"),
+        new("viewer_backdrop.frag.hlsl", "main", "ps_5_1", None, "live model preview background picture"),
         new("tonemap.vert.hlsl", "main", "vs_5_1", None, "post-process fullscreen triangle"),
         new("tonemap.frag.hlsl", "main", "ps_5_1", None, "tonemap composite"),
         new("tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1", None, "straight-alpha actor capture composite"),

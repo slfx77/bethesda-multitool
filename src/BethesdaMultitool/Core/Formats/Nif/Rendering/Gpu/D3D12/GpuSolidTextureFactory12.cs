@@ -47,6 +47,38 @@ internal sealed unsafe class GpuSolidTextureFactory12
         }
 
         var mips = generateMips ? BuildMipChain(width, height, rgba) : [rgba];
+        return CreateFromMipChain(width, height, mips);
+    }
+
+    /// <summary>
+    ///     Uploads an RGBA8 mip chain built by the caller (level 0 first, each level half the one above, at least 1,
+    ///     as <see cref="BuildMipChain" /> makes it) as a frame-independent pinned texture entry, on the same one-shot
+    ///     direct-queue path as <see cref="CreateFromRgba" />. The Viewer background builds its chain off the UI thread
+    ///     and calls this on it, so only the copy runs there.
+    /// </summary>
+    /// <param name="width">Level 0's width.</param>
+    /// <param name="height">Level 0's height.</param>
+    /// <param name="mips">The chain; each level at least its width x height x 4 bytes.</param>
+    /// <returns>The pinned entry.</returns>
+    /// <exception cref="ArgumentException">The chain is empty or a level is too small.</exception>
+    internal GpuTextureCache12.Entry CreateFromMipChain(int width, int height, List<byte[]> mips)
+    {
+        ArgumentNullException.ThrowIfNull(mips);
+        if (mips.Count == 0)
+        {
+            throw new ArgumentException("The mip chain is empty.", nameof(mips));
+        }
+
+        for (var level = 0; level < mips.Count; level++)
+        {
+            var levelBytes = Math.Max(width >> level, 1) * Math.Max(height >> level, 1) * 4;
+            if (mips[level].Length < levelBytes)
+            {
+                throw new ArgumentException(
+                    $"Mip {level} too small: {mips[level].Length} bytes for {levelBytes}.", nameof(mips));
+            }
+        }
+
         var mipCount = (ushort)mips.Count;
         var desc = ResourceDescription.Texture2D(
             Format.R8G8B8A8_UNorm, (uint)width, (uint)height,

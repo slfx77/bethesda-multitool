@@ -44,6 +44,7 @@ public sealed partial class BethesdaSceneViewerControl
         RenderPanel.PointerWheelChanged += OnRenderPanelPointerWheelChanged;
         Viewport.KeyDown += OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped += OnRenderPanelDoubleTapped;
+        ViewerBackdropState.Changed += OnViewerBackdropChanged;
     }
 
     /// <summary>Detaches the same gesture handlers before unmount or final disposal.</summary>
@@ -56,6 +57,18 @@ public sealed partial class BethesdaSceneViewerControl
         RenderPanel.PointerWheelChanged -= OnRenderPanelPointerWheelChanged;
         Viewport.KeyDown -= OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped -= OnRenderPanelDoubleTapped;
+        ViewerBackdropState.Changed -= OnViewerBackdropChanged;
+    }
+
+    /// <summary>Draws one more frame after the Viewer background changed (raised on the UI thread).</summary>
+    /// <param name="sender">The state.</param>
+    /// <param name="e">Nothing.</param>
+    private void OnViewerBackdropChanged(object? sender, EventArgs e)
+    {
+        if (!_disposed)
+        {
+            InvalidateViewport();
+        }
     }
 
     private void InitializeRenderSession()
@@ -323,7 +336,8 @@ public sealed partial class BethesdaSceneViewerControl
             var sceneRtv = surface.MsaaColorRtv;
             var sceneDsv = surface.DepthStencilView;
 
-            var sceneClear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose);
+            var backdrop = ViewerBackdropState.Effective;
+            var sceneClear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop);
             commandList.ClearRenderTargetView(
                 sceneRtv,
                 new Color4(sceneClear.X, sceneClear.Y, sceneClear.Z, sceneClear.W));
@@ -331,6 +345,26 @@ public sealed partial class BethesdaSceneViewerControl
             commandList.OMSetRenderTargets(sceneRtv, sceneDsv);
             commandList.RSSetViewport(new Viewport(0f, 0f, surface.Width, surface.Height, 0f, 1f));
             commandList.RSSetScissorRect((int)surface.Width, (int)surface.Height);
+            if (BethesdaViewerPresentationPolicy.TakesViewerBackdrop(scene.Purpose) &&
+                ViewerBackdropState.Picture is { } picture)
+            {
+                try
+                {
+                    graphics.Backdrop.Draw(
+                        commandList,
+                        graphics.Recorder.FrameIndex,
+                        graphics.RingBuffer,
+                        picture,
+                        surface.Width,
+                        surface.Height);
+                }
+                catch (Exception backdropError) when (backdropError is not OutOfMemoryException)
+                {
+                    // The clear above is already the navy for the image kind; the state drops the picture.
+                    ViewerBackdropState.ReportDrawFailure(backdropError);
+                }
+            }
+
             BethesdaViewerFrameConstants12.Bind(
                 commandList,
                 graphics.Recorder.FrameIndex,
