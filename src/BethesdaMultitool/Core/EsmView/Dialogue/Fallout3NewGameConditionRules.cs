@@ -27,11 +27,15 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///         (not stored: not completed, ours), GetQuestVariable only when a step set it (no plugin stores a
 ///         start value); GetGlobalValue (GLOB FLTV). Fallout 3's table has no
 ///         GetObjectiveCompleted or GetObjectiveDisplayed. For the established speaker, only when the condition
-///         runs on the Subject: GetIsID (its FormID), GetIsCreature (CREA or NPC_); and, only for a speaker without
-///         a template (TPLT): GetInFaction (SNAM), GetFactionRank (SNAM rank; -1 outside the faction, the editor's
-///         documented value, ours), GetIsRace and GetIsClass (RNAM, CNAM; 0 for a creature, which stores neither:
-///         ours), GetIsSex (NPC_ ACBS bit 0x01; Unknown for a creature, whose bit is Biped), GetIsVoiceType (VTCK),
-///         GetItemCount (CNTO; Unknown when the inventory holds a leveled list). Every other function is Unknown.
+///         runs on the Subject: GetIsID (its FormID), GetIsCreature (CREA or NPC_); and, from the record that
+///         supplies the function's template group (its own when the record names no template or its flag for the
+///         group is clear, else the actor its template chain ends at; Unknown when the chain ends in a leveled list,
+///         a missing record, a cycle or missing flags; ActorStartFacts.Template, GroupOf): GetInFaction (SNAM,
+///         Use Factions), GetFactionRank (SNAM rank; -1 outside the faction, the editor's documented value, ours),
+///         GetIsRace and GetIsClass (RNAM, CNAM, Use Traits; 0 for a creature, which stores neither: ours), GetIsSex
+///         (NPC_ ACBS bit 0x01, Use Traits; Unknown for a creature, whose bit is Biped), GetIsVoiceType (VTCK, Use
+///         Traits), GetItemCount (CNTO, Use Inventory; Unknown when that inventory holds a leveled list). Every
+///         other function is Unknown.
 ///     </para>
 /// </summary>
 internal sealed class Fallout3NewGameConditionRules : NewGameConditionRules
@@ -111,7 +115,8 @@ internal sealed class Fallout3NewGameConditionRules : NewGameConditionRules
             return actor.IsCreature ? 1 : 0;
         }
 
-        if (actor.UsesTemplate)
+        // Each function reads the record that supplies its template group: its own, or the template's.
+        if (state.Facts.Supplier(actor, GroupOf(function, actor.Template)) is not { } data)
         {
             return null;
         }
@@ -119,18 +124,31 @@ internal sealed class Fallout3NewGameConditionRules : NewGameConditionRules
         var parameter = condition.Parameter1;
         return function switch
         {
-            "GetInFaction" => (float?)Flag(actor.Factions.ContainsKey(parameter)),
-            "GetFactionRank" => actor.Factions.TryGetValue(parameter, out var rank) ? rank : -1,
-            "GetIsRace" => actor.IsCreature ? 0 : Match(actor.Race, parameter),
-            "GetIsClass" => actor.IsCreature ? 0 : Match(actor.Class, parameter),
-            "GetIsSex" => Sex(actor, parameter),
-            "GetIsVoiceType" => Match(actor.VoiceType, parameter),
-            "GetItemCount" => actor.Items.Keys.Any(state.Facts.LeveledLists.Contains)
+            "GetInFaction" => (float?)Flag(data.Factions.ContainsKey(parameter)),
+            "GetFactionRank" => data.Factions.TryGetValue(parameter, out var rank) ? rank : -1,
+            "GetIsRace" => actor.IsCreature ? 0 : Match(data.Race, parameter),
+            "GetIsClass" => actor.IsCreature ? 0 : Match(data.Class, parameter),
+            "GetIsSex" => Sex(data, parameter),
+            "GetIsVoiceType" => Match(data.VoiceType, parameter),
+            "GetItemCount" => data.Items.Keys.Any(state.Facts.LeveledLists.Contains)
                 ? null
-                : actor.Items.GetValueOrDefault(parameter),
+                : data.Items.GetValueOrDefault(parameter),
             _ => null
         };
     }
+
+    /// <summary>
+    ///     The template group a function's data belongs to in Fallout 3, OURS: taken from New Vegas's program
+    ///     (TESNPC::CopyFromTemplateForm and TESCreature's copy; Fallout 3's program was not read), with xEdit's
+    ///     wbDefinitionsFO3 labels agreeing (SNAM Use Factions; RNAM, CNAM, VTCK and the ACBS Female flag Use Traits;
+    ///     CNTO Use Inventory, for NPC_ and CREA alike). Any other function is Unknown whatever its group.
+    /// </summary>
+    private static ActorGroupSource GroupOf(string function, ActorTemplateSources template) => function switch
+    {
+        "GetInFaction" or "GetFactionRank" => template.Factions,
+        "GetItemCount" => template.Inventory,
+        _ => template.Traits
+    };
 
     /// <summary>1 for true, 0 for false: a yes-or-no function's value.</summary>
     private static float Flag(bool value) => value ? 1 : 0;

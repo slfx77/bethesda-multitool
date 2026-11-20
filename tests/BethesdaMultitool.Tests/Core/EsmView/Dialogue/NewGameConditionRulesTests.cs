@@ -250,9 +250,9 @@ public sealed class NewGameConditionRulesTests
     }
 
     /// <summary>
-    ///     A Fallout 3 or New Vegas speaker with a template (TPLT) may take its factions from the template, which is
-    ///     not read: Unknown. The same speaker without a template: True. GetIsID still decides. Near miss: reading the
-    ///     templated record's own SNAM list (True).
+    ///     A Fallout 3 or New Vegas speaker whose Use Factions group comes from a template chain that ends in a leveled
+    ///     list (no record answers it): Unknown. The same speaker answering from its own record: True. GetIsID still
+    ///     decides. Near miss: reading the templated record's own SNAM list (True).
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout3)]
@@ -454,16 +454,22 @@ public sealed class NewGameConditionRulesTests
     private static LoadOrderStartFacts Facts(Dictionary<uint, float> globals)
     {
         var none = new Dictionary<uint, sbyte>();
+
+        // Use Factions from a template whose chain ends in a leveled list (ACTOR-TEMPLATE-FLAGS): no record answers.
+        var templated = new ActorTemplateSources(0x0004, LeveledList, ActorGroupSource.Own,
+            new ActorGroupSource("LeveledTemplate", null), ActorGroupSource.Own);
         var actors = new Dictionary<uint, ActorStartFacts>
         {
             [Speaker] = new(false, new Dictionary<uint, sbyte> { [Faction] = 2 }, Race, Class, Voice, true,
-                new Dictionary<uint, int> { [Item] = 3 }, false),
+                new Dictionary<uint, int> { [Item] = 3 }, ActorTemplateSources.None),
             [TemplatedSpeaker] = new(false, new Dictionary<uint, sbyte> { [Faction] = 1 }, Race, Class, Voice, true,
-                new Dictionary<uint, int>(), true),
+                new Dictionary<uint, int>(), templated),
             [LeveledSpeaker] = new(false, none, Race, Class, Voice, false,
-                new Dictionary<uint, int> { [LeveledList] = 1 }, false),
-            [BareSpeaker] = new(false, none, null, null, null, false, new Dictionary<uint, int>(), false),
-            [Creature] = new(true, none, null, null, null, false, new Dictionary<uint, int>(), false)
+                new Dictionary<uint, int> { [LeveledList] = 1 }, ActorTemplateSources.None),
+            [BareSpeaker] = new(false, none, null, null, null, false, new Dictionary<uint, int>(),
+                ActorTemplateSources.None),
+            [Creature] = new(true, none, null, null, null, false, new Dictionary<uint, int>(),
+                ActorTemplateSources.None)
         };
         return new LoadOrderStartFacts(
             new Dictionary<uint, byte> { [RunningQuest] = 0x01, [StoppedQuest] = 0x00 },

@@ -37,11 +37,15 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///         (not stored: not completed, ours), GetObjectiveCompleted and GetObjectiveDisplayed (not stored: 0, ours; no
 ///         objective state is kept yet), GetQuestVariable only when a step set it (no plugin stores a
 ///         start value); GetGlobalValue (GLOB FLTV). For the established speaker, only when the condition
-///         runs on the Subject: GetIsID (its FormID), GetIsCreature (CREA or NPC_); and, only for a speaker without
-///         a template (TPLT): GetInFaction (SNAM), GetFactionRank (SNAM rank; -1 outside the faction, the editor's
-///         documented value, ours), GetIsRace and GetIsClass (RNAM, CNAM; 0 for a creature, which stores neither:
-///         ours), GetIsSex (NPC_ ACBS bit 0x01; Unknown for a creature, whose bit is Biped), GetIsVoiceType (VTCK),
-///         GetItemCount (CNTO; Unknown when the inventory holds a leveled list). Every other function is Unknown.
+///         runs on the Subject: GetIsID (its FormID), GetIsCreature (CREA or NPC_); and, from the record that
+///         supplies the function's template group (its own when the record names no template or its flag for the
+///         group is clear, else the actor its template chain ends at; Unknown when the chain ends in a leveled list,
+///         a missing record, a cycle or missing flags; ActorStartFacts.Template, GroupOf): GetInFaction (SNAM,
+///         Use Factions), GetFactionRank (SNAM rank; -1 outside the faction, the editor's documented value, ours),
+///         GetIsRace and GetIsClass (RNAM, CNAM, Use Traits; 0 for a creature, which stores neither: ours), GetIsSex
+///         (NPC_ ACBS bit 0x01, Use Traits; Unknown for a creature, whose bit is Biped), GetIsVoiceType (VTCK, Use
+///         Traits), GetItemCount (CNTO, Use Inventory; Unknown when that inventory holds a leveled list). Every
+///         other function is Unknown.
 ///     </para>
 ///     <para>
 ///         For the chooser, with a <see cref="NewVegasConversationState" /> given (DIALOGUE-SYSTEM-RE package D.6):
@@ -140,7 +144,8 @@ internal sealed class NewVegasNewGameConditionRules : NewGameConditionRules
             return actor.IsCreature ? 1 : 0;
         }
 
-        if (actor.UsesTemplate)
+        // Each function reads the record that supplies its template group: its own, or the template's.
+        if (state.Facts.Supplier(actor, GroupOf(function, actor.Template)) is not { } data)
         {
             return null;
         }
@@ -148,15 +153,15 @@ internal sealed class NewVegasNewGameConditionRules : NewGameConditionRules
         var parameter = condition.Parameter1;
         return function switch
         {
-            "GetInFaction" => (float?)Flag(actor.Factions.ContainsKey(parameter)),
-            "GetFactionRank" => actor.Factions.TryGetValue(parameter, out var rank) ? rank : -1,
-            "GetIsRace" => actor.IsCreature ? 0 : Match(actor.Race, parameter),
-            "GetIsClass" => actor.IsCreature ? 0 : Match(actor.Class, parameter),
-            "GetIsSex" => Sex(actor, parameter),
-            "GetIsVoiceType" => Match(actor.VoiceType, parameter),
-            "GetItemCount" => actor.Items.Keys.Any(state.Facts.LeveledLists.Contains)
+            "GetInFaction" => (float?)Flag(data.Factions.ContainsKey(parameter)),
+            "GetFactionRank" => data.Factions.TryGetValue(parameter, out var rank) ? rank : -1,
+            "GetIsRace" => actor.IsCreature ? 0 : Match(data.Race, parameter),
+            "GetIsClass" => actor.IsCreature ? 0 : Match(data.Class, parameter),
+            "GetIsSex" => Sex(data, parameter),
+            "GetIsVoiceType" => Match(data.VoiceType, parameter),
+            "GetItemCount" => data.Items.Keys.Any(state.Facts.LeveledLists.Contains)
                 ? null
-                : actor.Items.GetValueOrDefault(parameter),
+                : data.Items.GetValueOrDefault(parameter),
             _ => null
         };
     }
@@ -200,6 +205,23 @@ internal sealed class NewVegasNewGameConditionRules : NewGameConditionRules
         return function == "HasFriendDisposition" ||
                (function == "GetDisposition" && condition.ComparisonOperator is ">" or ">=");
     }
+
+    /// <summary>
+    ///     The template group a function's data belongs to in New Vegas's program (Xbox 360 MemDebug; PDB names).
+    ///     TESNPC::CopyFromTemplateForm (0x824461A0) guards each block with TESActorBaseData::GetTemplateUseFlag
+    ///     (0x822CCA38): Use Traits (bit 0) copies the race (TESNPC+0x120), the class (+0x140) and the ACBS Female
+    ///     bit, read by two readers (this package's decompile and its review), and calls SetVoiceType (0x822CCFA0),
+    ///     read by one (the review); Use Factions (bit 2) calls CopyFactionList (0x822CDAC0: clear, then add each
+    ///     template entry), read by one (the review); Use Inventory (bit 8) calls TESContainer::CopyComponent
+    ///     (0x822D23F0: a replace), read by two. TESCreature's copy (0x82436C78) makes the same calls under bits 0
+    ///     (voice), 2 and 8, read by one (the review). Any other function is Unknown whatever its group.
+    /// </summary>
+    private static ActorGroupSource GroupOf(string function, ActorTemplateSources template) => function switch
+    {
+        "GetInFaction" or "GetFactionRank" => template.Factions,
+        "GetItemCount" => template.Inventory,
+        _ => template.Traits
+    };
 
     /// <summary>1 for true, 0 for false: a yes-or-no function's value.</summary>
     private static float Flag(bool value) => value ? 1 : 0;

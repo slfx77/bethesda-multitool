@@ -594,7 +594,7 @@ public sealed class DialogueResponseWhenTests
                 new Dictionary<uint, ActorStartFacts>
                 {
                     [Newheim] = new(false, new Dictionary<uint, sbyte>(), null, null, null, false,
-                        new Dictionary<uint, int>(), false)
+                        new Dictionary<uint, int>(), ActorTemplateSources.None)
                 },
                 new HashSet<uint>())
         };

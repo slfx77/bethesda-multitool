@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -16,8 +17,10 @@ internal static class LoadOrderStartFactsReader
     /// <summary>
     ///     Fallout 3 and New Vegas: QuestRecord.Flags (QUST DATA flags), QuestRecord.Conditions (the quest's top-level
     ///     CTDAs), GlobalRecord.Value (GLOB FLTV), NpcRecord and CreatureRecord (SNAM, RNAM, CNAM, VTCK, NPC_ ACBS
-    ///     flags bit 0x01 Female per xEdit, CNTO, TPLT), the leveled lists. A CREA's ACBS bit 0x01 is Biped, never
-    ///     read as female.
+    ///     flags bit 0x01 Female per xEdit, CNTO, TPLT and the ACBS template flags), the leveled lists. A CREA's ACBS
+    ///     bit 0x01 is Biped, never read as female. For a record with a TPLT each group a condition reads (Use Traits,
+    ///     Use Factions, Use Inventory) is walked by <see cref="ActorTemplateResolver" />, the chain the Actor details
+    ///     show, over these same records (a merged load order: a template in another loaded plugin is found).
     /// </summary>
     internal static LoadOrderStartFacts FromTyped(RecordCollection records)
     {
@@ -39,6 +42,7 @@ internal static class LoadOrderStartFactsReader
         }
 
         var actors = new Dictionary<uint, ActorStartFacts>();
+        var resolver = new ActorTemplateResolver(records);
         foreach (var npc in records.Npcs)
         {
             actors.TryAdd(npc.FormId, new ActorStartFacts(
@@ -49,7 +53,7 @@ internal static class LoadOrderStartFactsReader
                 npc.VoiceType,
                 ((npc.Stats?.Flags ?? 0) & 0x01) != 0,
                 npc.Inventory.GroupBy(i => i.ItemFormId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count)),
-                npc.Template is > 0));
+                TemplateSources(resolver, npc.FormId, false, npc.Stats?.TemplateFlags, npc.Template)));
         }
 
         foreach (var creature in records.Creatures)
@@ -62,12 +66,48 @@ internal static class LoadOrderStartFactsReader
                 creature.VoiceType,
                 false,
                 creature.Inventory.GroupBy(i => i.ItemFormId).ToDictionary(g => g.Key, g => g.Sum(i => i.Count)),
-                creature.Template is > 0));
+                TemplateSources(resolver, creature.FormId, true, creature.Stats?.TemplateFlags, creature.Template)));
         }
 
         return new LoadOrderStartFacts(quests, questConditions, globals, actors,
             records.LeveledLists.Select(list => list.FormId).ToHashSet());
     }
+
+    /// <summary>
+    ///     A typed record's template: no TPLT (or 0), every group its own whatever its flags (New Vegas's program
+    ///     copies nothing without a template: TESNPC::CopyFromTemplateForm returns at once; Fallout 3: ours, its
+    ///     program was not read); else each group as the resolver walks it, without a player level, so a chain that
+    ///     reaches a leveled list stays "LeveledTemplate".
+    /// </summary>
+    private static ActorTemplateSources TemplateSources(ActorTemplateResolver resolver, uint formId, bool creature,
+        ushort? flags, uint? template)
+    {
+        if (template is not > 0)
+        {
+            return new ActorTemplateSources(flags, null, ActorGroupSource.Own, ActorGroupSource.Own,
+                ActorGroupSource.Own);
+        }
+
+        return new ActorTemplateSources(flags, template,
+            Source(resolver.Resolve(formId, creature, ActorTemplateGroup.UseTraits)),
+            Source(resolver.Resolve(formId, creature, ActorTemplateGroup.UseFactions)),
+            Source(resolver.Resolve(formId, creature, ActorTemplateGroup.UseInventory)));
+    }
+
+    /// <summary>
+    ///     The resolver's answer for one group: "Authored" (own), "Inherited" (the supplying actor), or the reason
+    ///     there is none, through the default arm. The other statuses ActorTemplateResolver and ActorSourceIdentity
+    ///     return, all Unknown here: LeveledTemplate, TemplateCycle, Truncated, TemplateFlagsMissing,
+    ///     TemplateMissing, TemplateWrongType, TemplateDeleted, TemplateTypeConflict, TemplateNotParsed,
+    ///     TemplateAmbiguous, MasterNotLoaded, NotInCapture, UnsupportedGame and any reason a caller's
+    ///     ResolveMissingReason gives.
+    /// </summary>
+    private static ActorGroupSource Source(ActorTemplateGroupResolution resolution) => resolution.Status switch
+    {
+        "Authored" => ActorGroupSource.Own,
+        "Inherited" when resolution.SourceActor is { } actor => new ActorGroupSource("Inherited", actor),
+        _ => new ActorGroupSource(resolution.Status, null)
+    };
 
     /// <summary>
     ///     Oblivion: from each QUST, GLOB, NPC_, CREA and LVLI GenericEsmRecord's stored subrecords. A record whose
@@ -196,6 +236,6 @@ internal static class LoadOrderStartFactsReader
             }
         }
 
-        return new ActorStartFacts(isCreature, factions, race, cls, null, female, items, false);
+        return new ActorStartFacts(isCreature, factions, race, cls, null, female, items, ActorTemplateSources.None);
     }
 }
