@@ -1732,6 +1732,21 @@ Creature type: {3}</value></data>
   <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
   <data name="AssetPreview_MeshFormat" xml:space="preserve"><value>{0} · {1:N0} nodes</value></data>
   <data name="AssetPreview_MeshFormatNoWind" xml:space="preserve"><value>{0} · {1:N0} nodes · no wind drawn</value></data>
+  <data name="AssetPreview_MeshFormatPlacement" xml:space="preserve"><value>{0} · {1:N0} nodes · {2}</value></data>
+  <data name="ModelPlacement_Never" xml:space="preserve"><value>Never placed by the game's blocks.</value></data>
+  <data name="ModelPlacement_NeverLoadedOnly" xml:space="preserve"><value>Never placed by the game's blocks ({0:N0} in dungeon lists the game never loads).</value></data>
+  <data name="ModelPlacement_PlacedOnce" xml:space="preserve"><value>Placed by the game's blocks once ({0}).</value></data>
+  <data name="ModelPlacement_Placed" xml:space="preserve"><value>Placed by the game's blocks {0:N0} times ({1}).</value></data>
+  <data name="ModelPlacement_KindCount" xml:space="preserve"><value>{0} {1:N0}</value></data>
+  <data name="ModelPlacement_KindOutside" xml:space="preserve"><value>outside</value></data>
+  <data name="ModelPlacement_KindInterior" xml:space="preserve"><value>interiors</value></data>
+  <data name="ModelPlacement_KindDungeon" xml:space="preserve"><value>dungeons</value></data>
+  <data name="ModelPlacement_DetailKinds" xml:space="preserve"><value>Outside, in town and wilderness blocks: {0:N0}. Building interiors: {1:N0}. Dungeons: {2:N0}.</value></data>
+  <data name="ModelPlacement_DetailNeverLoaded" xml:space="preserve"><value>Also {0:N0} in dungeon lists the game never loads.</value></data>
+  <data name="ModelPlacement_DetailBlocks" xml:space="preserve"><value>In {0:N0} block(s), first {1}.</value></data>
+  <data name="ModelPlacement_DetailProgramLoad" xml:space="preserve"><value>FALL.EXE's code also loads this model by number.</value></data>
+  <data name="AssetPreview_PlacementInfo.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Where the game places this model</value></data>
+  <data name="ModelPlacement_DetailLimit" xml:space="preserve"><value>Counted in BLOCKS.BSA. Quest files, saved games and the models the program loads by number were not searched.</value></data>
   <data name="AssetPreview_AssemblingModel" xml:space="preserve"><value>Assembling {0}...</value></data>
   <data name="AssetPreview_LoadingModel" xml:space="preserve"><value>Loading {0}...</value></data>
   <data name="AssetPreview_ModelUnavailable" xml:space="preserve"><value>{0} could not be previewed. {1}</value></data>

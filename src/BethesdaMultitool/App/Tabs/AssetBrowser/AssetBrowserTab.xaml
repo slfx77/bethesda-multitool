@@ -565,6 +565,7 @@
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
                       x:Name="AssetPreviewStatusText"
@@ -582,6 +583,30 @@
                       live:RuntimeLocalization.Uid="AssetPreview_OpenInMapsCompact"
                       Click="OpenInMaps_Click"
                       AutomationProperties.AutomationId="Assets.PreviewOpenInMaps" />
+                    <!--  Where the game's blocks place a Daggerfall model (DF-MODEL-PLACEMENTS): the detail behind the
+                          status line's placement words, reachable by keyboard as Dialogue's "About this list" is; shown
+                          only beside a placement line; its tooltip, help text and flyout text are set from code  -->
+                    <Button
+                      x:Name="AssetPreviewPlacementInfo"
+                      Grid.Column="2"
+                      Visibility="Collapsed"
+                      VerticalAlignment="Center"
+                      Style="{StaticResource SubtleButtonStyle}"
+                      Padding="4,2,4,2" MinWidth="24" MinHeight="24"
+                      live:RuntimeLocalization.Uid="AssetPreview_PlacementInfo"
+                      AutomationProperties.AutomationId="Assets.PreviewPlacementInfo">
+                      <FontIcon Glyph="&#xE946;" FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <Button.Flyout>
+                        <Flyout>
+                          <TextBlock
+                            x:Name="AssetPreviewPlacementDetail"
+                            MaxWidth="360"
+                            TextWrapping="Wrap"
+                            AutomationProperties.AutomationId="Assets.PreviewPlacementDetail" />
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
                   </Grid>
                 </Grid>
               </layout:CollapsiblePanel.PanelContent>
