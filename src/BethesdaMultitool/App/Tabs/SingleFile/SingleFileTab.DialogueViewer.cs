@@ -53,6 +53,7 @@ public sealed partial class SingleFileTab
         _dialogueSearchDebounceToken?.Dispose();
         _dialogueSearchDebounceToken = null;
         _dialogueWhenContext = null;
+        _dialogueStageScales = QuestStageScales.None;
     }
 
     #endregion
@@ -156,8 +157,20 @@ public sealed partial class SingleFileTab
     /// <summary>The shown step's player line as Draw gave it (the header's, and More's "Prompt" comparison).</summary>
     private PlayerLine? _currentDialoguePlayerLine;
 
-    /// <summary>The INFO node of each shown row, in the list's order (the plan's rows are built from them).</summary>
+    /// <summary>
+    ///     The INFO node of each shown row, in the list's order (the plan's rows are built from them): the rows of the
+    ///     step's DialogueStoryChain, the list the ListView's indexes address. Nothing is planned from it (M1).
+    /// </summary>
     private List<InfoDialogueNode> _dialogueChain = [];
+
+    /// <summary>
+    ///     The step's shown responses in the source's order: every plan arranges from it, and the header and the footer
+    ///     read it (DIALOGUE-STORY-ORDER B.5).
+    /// </summary>
+    private DialogueStoredChain _dialogueStoredChain = DialogueStoredChain.Empty;
+
+    /// <summary>Each quest's stored stages, the story key's scale, read when the tab is populated.</summary>
+    private QuestStageScales _dialogueStageScales = QuestStageScales.None;
 
     /// <summary>Bumped by every step and every clear: an older plan's result goes unused.</summary>
     private int _dialoguePlanGeneration;
@@ -316,6 +329,11 @@ public sealed partial class SingleFileTab
             _dialogueWhenContext = await Task.Run(
                 () => DialogueResponseWhen.CreateContext(whenRecords, whenResolver, whenStrings, tes3),
                 cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Each quest's stored stages, the scale of the story order's key (Oblivion's read from the stored QUST
+            // records while the plugin is open, as the new-game facts above are).
+            _dialogueStageScales = await Task.Run(() => QuestStageScales.Read(whenRecords), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
@@ -513,15 +531,17 @@ public sealed partial class SingleFileTab
         _visitedTopicFormIds.Add(topic.TopicFormId);
         DialogueErrorBar.IsOpen = false;
 
-        var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-            topic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
-            strictQuestFilter: _dialogueQuestFilter != null);
-        _selectedResponseNode = resolution.Selected is { } selected && filteredInfoChain.Contains(selected)
+        // The shown responses with each one's place in the topic's whole chain (the Details line counts in it).
+        var stored = new DialogueStoredChain(DialogueViewerHelper.FilterInfoChain(
+                topic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
+                strictQuestFilter: _dialogueQuestFilter != null),
+            topic, DialogueStoredChain.WholeChainOf(topic, _session.DialogueTes3?.Dialogue));
+        _selectedResponseNode = resolution.Selected is { } selected && stored.Contains(selected)
             ? selected
             : null;
 
-        UpdateDialogueHeader(topic, filteredInfoChain);
-        ShowDialoguePlan(filteredInfoChain, anchorRow, focusList);
+        UpdateDialogueHeader(topic, stored);
+        ShowDialoguePlan(stored, anchorRow, focusList);
         SyncDialogueTreeSelection(topic);
     }
 
@@ -612,18 +632,19 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     The fixed header (2.4): the breadcrumb (the quest, and for a reply step the topic it came from), the title,
     ///     the player's line (drawn only when it differs from the title), its More, and the speech challenge line. The
-    ///     count, the legend and the shared lines are drawn when the plan returns.
+    ///     count, the legend and the shared lines are drawn when the plan returns. Everything here reads the step's
+    ///     responses in the source's order (DialogueHeaderFacts), whatever order the rows stand in (B.5).
     /// </summary>
-    private void UpdateDialogueHeader(TopicDialogueNode topic, List<InfoDialogueNode> filteredInfoChain)
+    private void UpdateDialogueHeader(TopicDialogueNode topic, DialogueStoredChain stored)
     {
         var s = DialogueStrings;
         var crumbs = new List<DialogueCrumb>();
         string? plainQuest = null;
+        var facts = DialogueHeaderFacts.For(stored, topic, _session.DialogueTree,
+            _dialogueSpeakerFilter != null || _dialogueQuestFilter != null, DialogueGame);
         if (_session.DialogueTree != null)
         {
-            var hasFilter = _dialogueSpeakerFilter != null || _dialogueQuestFilter != null;
-            var questFormId = DialogueViewerHelper.ResolveHeaderQuest(
-                topic, filteredInfoChain, _session.DialogueTree, hasFilter);
+            var questFormId = facts.Quest;
             if (questFormId is > 0)
             {
                 var questName = _dialogueShowEditorIds
@@ -661,7 +682,7 @@ public sealed partial class SingleFileTab
         // The player's line: "You:" for an authored prompt of a topic the player picks, else the topic's label with
         // the tooltip that says so (2.8); hidden when it says the title again (S4).
         _currentDialoguePlayerLine = _currentDialogueStep is { } step
-            ? DialogueStepRules.Draw(step, topic, _currentDialogueSource, filteredInfoChain, DialogueGame,
+            ? DialogueStepRules.Draw(step, topic, _currentDialogueSource, facts.Visible, DialogueGame,
                 _currentDialogueSourceTopic)
             : null;
         DialoguePlayerLine.Inlines.Clear();
@@ -704,7 +725,7 @@ public sealed partial class SingleFileTab
         // The records behind the step (the source INFO's rows, else the topic's DIAL rows) are the "This step"
         // section of the opened row's Details (P3-MINIMAL A.4 item 5; the footer's for a topic without rows).
 
-        var challenge = filteredInfoChain.FirstOrDefault(i => FlagsOf(i.Info).IsSpeechChallenge);
+        var challenge = facts.Challenge;
         DialogueChallengeHost.Child = challenge is null
             ? null
             : DialogueTreeRenderer.CreateSpeechChallengeBanner(
@@ -724,18 +745,22 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     Plans the step's rows on a background task (2.9) from inputs captured here on the UI thread, then shows
-    ///     them. A newer step makes an older plan's result go unused.
+    ///     them. A newer step makes an older plan's result go unused. The rows stand in story order where the game has
+    ///     one (DialogueStoryChain.Arrange, DIALOGUE-STORY-ORDER A.2), arranged in the same background task from
+    ///     <paramref name="stored" />, the step's responses in the source's order; a story chain is never arranged
+    ///     again (M1). Until the plan returns the list is empty and so is the chain its indexes address.
     /// </summary>
-    private void ShowDialoguePlan(List<InfoDialogueNode> chain, int? anchorRow, bool focusList)
+    private void ShowDialoguePlan(DialogueStoredChain stored, int? anchorRow, bool focusList)
     {
         var generation = ++_dialoguePlanGeneration;
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
         var selectedInfo = _selectedResponseNode?.Info.FormId;
-        _dialogueChain = chain;
+        _dialogueStoredChain = stored;
+        _dialogueChain = [];
         _dialogueRowCallbacks = null;
         _dialogueInfoById = [];
-        foreach (var node in DialogueViewerHelper.EnumerateInfoAndFollowUps(chain))
+        foreach (var node in DialogueViewerHelper.EnumerateInfoAndFollowUps(stored.Nodes))
         {
             _dialogueInfoById.TryAdd(node.Info.FormId, node.Info);
         }
@@ -752,7 +777,6 @@ public sealed partial class SingleFileTab
 
         ResetDialogueFooter();
 
-        var records = chain.Select(node => node.Info).ToList();
         var order = ResponseOrderSource.StoredPlugin;
         if (_session.DialogueTes3 is not null)
         {
@@ -766,7 +790,8 @@ public sealed partial class SingleFileTab
             order = ResponseOrderSource.MemoryDump;
         }
 
-        _ = ApplyDialoguePlanAsync(generation, records, order, PlanInputs(), selectedInfo, anchorRow, focusList);
+        _ = ApplyDialoguePlanAsync(generation, stored, order, _dialogueStageScales, PlanInputs(), selectedInfo,
+            anchorRow, focusList);
     }
 
     /// <summary>
@@ -788,15 +813,23 @@ public sealed partial class SingleFileTab
             DialogueGame);
     }
 
-    private async Task ApplyDialoguePlanAsync(int generation, List<DialogueRecord> records,
-        ResponseOrderSource order, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList)
+    private async Task ApplyDialoguePlanAsync(int generation, DialogueStoredChain stored, ResponseOrderSource order,
+        QuestStageScales scales, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList)
     {
+        DialogueStoryChain story;
         ResponseListPlan plan;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            plan = await Task.Run(() => ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
-                inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game));
+            // Story order (ours) is arranged with the plan, off the UI thread; a failure of either reaches the catch.
+            (story, plan) = await Task.Run(() =>
+            {
+                var arranged = DialogueStoryChain.Arrange(stored, scales, inputs.Game,
+                    memoryDump: order == ResponseOrderSource.MemoryDump);
+                var records = arranged.Nodes.Select(node => node.Info).ToList();
+                return (arranged, ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
+                    inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game, arranged));
+            });
         }
         catch (Exception exception)
         {
@@ -815,6 +848,9 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        // A newer step bumped the generation and its own plan assigns its rows: this result is dropped whole, the
+        // rows and the chain together, so the list's indexes and _dialogueChain's are never out of step.
+        _dialogueChain = [.. story.Nodes];
         Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
             $"[Dialogue] Plan shown: {plan.Rows.Count} rows in {clock.ElapsedMilliseconds} ms"));
         ApplyListSummary(plan);
@@ -1204,8 +1240,8 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        UpdateDialogueHeader(topic, _dialogueChain);
-        ShowDialoguePlan(_dialogueChain, anchorRow: null, focusList: false);
+        UpdateDialogueHeader(topic, _dialogueStoredChain);
+        ShowDialoguePlan(_dialogueStoredChain, anchorRow: null, focusList: false);
     }
 
     /// <summary>The shared row menu (M2): Copy line and Copy response, for the row it opened on.</summary>
@@ -1481,7 +1517,7 @@ public sealed partial class SingleFileTab
         }
 
         AddTes3KeywordTopics(panel, chain);
-        AddUnlockedTopics(panel, chain);
+        AddUnlockedTopics(panel, new DialogueStoredChain(chain));
         if (choices.Count == 0)
         {
             AddEndLine(panel, node, topic, s);
@@ -1612,7 +1648,8 @@ public sealed partial class SingleFileTab
         }
 
         var s = DialogueStrings;
-        var chain = _dialogueChain;
+        // The footer reads the step's responses in the source's order (B.5): its unlocked topics and their sources.
+        var chain = _dialogueStoredChain.ToList();
         if (chain.Count == 0)
         {
             ResetDialogueFooter();
@@ -1672,7 +1709,7 @@ public sealed partial class SingleFileTab
                     s.GetString("Dialogue_Replies_PickRow")));
             }
 
-            AddUnlockedTopics(DialogueFooterPanel, chain);
+            AddUnlockedTopics(DialogueFooterPanel, _dialogueStoredChain);
         }
 
         if (state.End == DialogueFooterEnd.ReturnLink)
@@ -1736,9 +1773,12 @@ public sealed partial class SingleFileTab
         }
     }
 
-    private void AddUnlockedTopics(StackPanel panel, List<InfoDialogueNode> filteredInfoChain)
+    /// <summary>
+    ///     The topics the responses unlock, each from its first STORED source response (DialogueFooterFacts).
+    /// </summary>
+    private void AddUnlockedTopics(StackPanel panel, DialogueStoredChain stored)
     {
-        var addedTopics = DialogueConversationBuilder.CollectUnlockedTopics(filteredInfoChain);
+        var addedTopics = DialogueFooterFacts.UnlockedTopics(stored);
         if (addedTopics.Count == 0)
         {
             return;
@@ -1747,10 +1787,8 @@ public sealed partial class SingleFileTab
         panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
             DialogueStrings.GetString("Dialogue_UnlockedTopics"), new Thickness(0, 8, 0, 2)));
 
-        foreach (var (_, addedTopic) in addedTopics)
+        foreach (var (addedTopic, sourceInfo) in addedTopics)
         {
-            var sourceInfo = filteredInfoChain.FirstOrDefault(i =>
-                i.AddedTopics.Any(a => a.TopicFormId == addedTopic.TopicFormId));
             if (sourceInfo != null)
             {
                 panel.Children.Add(
@@ -1909,6 +1947,7 @@ public sealed partial class SingleFileTab
         _currentDialoguePlayerLine = null;
         _selectedResponseNode = null;
         _dialogueChain = [];
+        _dialogueStoredChain = DialogueStoredChain.Empty;
         DialogueConversationList.ItemsSource = null;
         ResetDialogueFooter();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
@@ -2065,11 +2104,13 @@ public sealed partial class SingleFileTab
         // Re-render current conversation with new display mode and restore selection
         if (_currentDialogueTopic != null)
         {
-            var filteredInfoChain = DialogueViewerHelper.FilterInfoChain(
-                _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
-                strictQuestFilter: _dialogueQuestFilter != null);
-            UpdateDialogueHeader(_currentDialogueTopic, filteredInfoChain);
-            ShowDialoguePlan(filteredInfoChain, anchorRow: null, focusList: false);
+            var stored = new DialogueStoredChain(DialogueViewerHelper.FilterInfoChain(
+                    _currentDialogueTopic, _dialogueQuestFilter, _dialogueSpeakerFilter, DialogueGame,
+                    strictQuestFilter: _dialogueQuestFilter != null),
+                _currentDialogueTopic,
+                DialogueStoredChain.WholeChainOf(_currentDialogueTopic, _session.DialogueTes3?.Dialogue));
+            UpdateDialogueHeader(_currentDialogueTopic, stored);
+            ShowDialoguePlan(stored, anchorRow: null, focusList: false);
             SyncDialogueTreeSelection(_currentDialogueTopic);
         }
     }

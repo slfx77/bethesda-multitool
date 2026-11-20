@@ -581,6 +581,34 @@ public sealed class DialogueStepRulesTests
         Assert.Equal("I'll be on my way.", walk.Step.Prompt);
     }
 
+    /// <summary>
+    ///     STORY-OB: Heirloom in story order shows 0x2E91 first, but the player's line reads the STORED chain (the
+    ///     header's DialogueHeaderFacts.Visible): the step's prompt is the first stored response's, so it is the
+    ///     authored wording and drawn as the player's ("You:"). Near miss: Draw given the shown rows, whose first
+    ///     prompt is another text, so the line is drawn as the topic's label.
+    /// </summary>
+    [Fact]
+    public void The_players_line_reads_the_stored_first_prompt()
+    {
+        var nodes = StoryOrderFixtures.Heirloom();
+        nodes[0] = nodes[0] with { Info = nodes[0].Info with { PromptText = "Stored prompt" } };
+        nodes[2] = nodes[2] with { Info = nodes[2].Info with { PromptText = "Story prompt" } };
+        var topic = StoryOrderFixtures.Topic(nodes);
+        var stored = new DialogueStoredChain(topic.InfoChain);
+        var story = DialogueStoryChain.Arrange(stored, StoryOrderFixtures.FlagonScales(), BethesdaGame.Oblivion);
+        var facts = DialogueHeaderFacts.For(stored, topic, new DialogueTreeResult(), true, BethesdaGame.Oblivion);
+        var step = DialogueStepRules.TopicButton(topic, "Stored prompt", null, StoryOrderFixtures.Flagon, null);
+
+        var drawn = DialogueStepRules.Draw(step, topic, null, facts.Visible, BethesdaGame.Oblivion);
+        var fromRows = DialogueStepRules.Draw(step, topic, null, story.Nodes, BethesdaGame.Oblivion);
+
+        Assert.Equal(0x2E91u, story.Nodes[0].Info.FormId);
+        Assert.NotNull(drawn);
+        Assert.True(drawn.SaidByPlayer);
+        Assert.NotNull(fromRows);
+        Assert.False(fromRows.SaidByPlayer);
+    }
+
     // Fixtures
 
     private static PlayerLine? Drawn(DialogueStep step, IReadOnlyDictionary<uint, TopicDialogueNode> index,

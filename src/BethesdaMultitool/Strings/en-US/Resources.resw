@@ -1102,6 +1102,12 @@
   <data name="Dialogue_NoResponsesFiltered" xml:space="preserve"><value>No responses under this filter.</value></data>
   <data name="Dialogue_Tes3_Rank" xml:space="preserve"><value>Rank: {0}</value></data>
   <data name="Dialogue_Order_FileOrderNote" xml:space="preserve"><value>Each response names the one before it; this is that order.</value></data>
+  <data name="Dialogue_Story_Note_Oblivion" xml:space="preserve"><value>In story order (ours): each person's lines by the quest stage they need, earliest first. A line that needs no stage of its own quest goes first if the file has it after the staged lines, last if before them, and otherwise stays after the line before it.</value></data>
+  <data name="Dialogue_Story_Note_ByStage" xml:space="preserve"><value>In story order (ours): each person's lines by the quest stage they need, earliest first.</value></data>
+  <data name="Dialogue_Story_Note_NoKey" xml:space="preserve"><value>In the order the file stores them: no line here can be ordered by its own quest's stages.</value></data>
+  <data name="Dialogue_TestOrder_File" xml:space="preserve"><value>{0} of {1} in the file.</value></data>
+  <data name="Dialogue_TestOrder_FileTip" xml:space="preserve"><value>The order the file stores them in. How {0} orders them is not read.</value></data>
+  <data name="Dialogue_TestOrder_Plain" xml:space="preserve"><value>{0} of {1} in the file.</value></data>
   <data name="Dialogue_More_Stored" xml:space="preserve"><value>Stored in the record</value></data>
   <data name="Dialogue_ResponseCount_Many" xml:space="preserve"><value>{0} responses</value></data>
   <data name="Dialogue_Short_More" xml:space="preserve"><value>{0} and {1} more</value></data>

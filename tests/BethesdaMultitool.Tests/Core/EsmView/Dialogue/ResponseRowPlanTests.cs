@@ -3,9 +3,11 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using Slfx77.Multitool.Core.Localization;
 using Xunit;
+using F = BethesdaMultitool.Tests.Core.EsmView.Dialogue.StoryOrderFixtures;
 
 namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 
@@ -356,6 +358,209 @@ public sealed class ResponseRowPlanTests
         Assert.Null(plan.Rows[1].ShortText);
         Assert.Equal(English().GetString("Dialogue_Short_Note"), plan.InfoNote);
     }
+
+    /// <summary>
+    ///     STORY-OB: Heirloom in story order. The rows are numbered 1, 2, 3 in story order (0x2E91, 0x2E5A, 0x2E56),
+    ///     each keeps its stored place (3, 2, 1) and its Details line says it ("3rd of 3 in the file.", the tooltip
+    ///     naming the order's provenance); the plan names the file's order and the (i) note is Oblivion's sentence.
+    ///     Near miss: today's numbering, 0x2E56 as row 1, and no Details line.
+    /// </summary>
+    [Fact]
+    public void Story_order_numbers_the_rows_and_each_keeps_its_place_in_the_file()
+    {
+        var (story, plan) = Heirloom(BethesdaGame.Oblivion);
+
+        Assert.Equal(HeirloomStory, plan.Rows.Select(row => row.InfoFormId));
+        Assert.Equal(OneTwoThree, plan.Rows.Select(row => row.Number));
+        Assert.Equal(ThreeTwoOne, plan.Rows.Select(row => row.StoredPosition));
+        Assert.Equal(HeirloomDetails, plan.Rows.Select(row => row.TestOrderText));
+        Assert.All(plan.Rows, row => Assert.Equal(
+            "The order the file stores them in. How Oblivion orders them is not read.", row.TestOrderTip));
+        Assert.Equal(TestOrderKind.File, plan.TestOrder);
+        Assert.Equal(English().GetString("Dialogue_Story_Note_Oblivion"), plan.OrderNote);
+        Assert.Equal(plan.OrderNote, plan.InfoNote);
+        Assert.Equal("In story order (ours): each person's lines by the quest stage they need, earliest first. A " +
+                     "line that needs no stage of its own quest goes first if the file has it after the staged " +
+                     "lines, last if before them, and otherwise stays after the line before it.", plan.OrderNote);
+        Assert.True(story.Arranged);
+    }
+
+    /// <summary>
+    ///     "Same words as n" names the earlier SHOWN row: stored 1 and 2 say the same words and story order shows
+    ///     stored 2 as row 2, stored 1 as row 3, so row 3 is "Same words as 2". Near miss: row 2 "Same words as 1"
+    ///     (the stored order's reading).
+    /// </summary>
+    [Fact]
+    public void Same_words_names_the_earlier_shown_row()
+    {
+        var nodes = F.Heirloom();
+        nodes[1] = nodes[1] with
+        {
+            Info = nodes[1].Info with { Responses = [new DialogueResponse { Text = F.Thanks }] }
+        };
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(nodes), F.FlagonScales(),
+            BethesdaGame.Oblivion);
+
+        var plan = Build(story, BethesdaGame.Oblivion, English());
+
+        Assert.Equal(0x2E5Au, plan.Rows[1].InfoFormId);
+        Assert.Null(plan.Rows[1].SameWordsAs);
+        Assert.Equal(0x2E56u, plan.Rows[2].InfoFormId);
+        Assert.Equal(2, plan.Rows[2].SameWordsAs);
+    }
+
+    /// <summary>
+    ///     A step that selected 0x2E56 (stored row 1) opens it again after the permutation: row index 2. Near miss:
+    ///     index 0, the stored place.
+    /// </summary>
+    [Fact]
+    public void The_selected_response_is_found_by_form_id_after_the_permutation()
+    {
+        var (_, plan) = Heirloom(BethesdaGame.Oblivion);
+
+        Assert.Equal(((int?)2, (int?)2), ResponseRowPlan.AfterShown(plan, 0x2E56, anchorRow: 0));
+    }
+
+    /// <summary>
+    ///     Copy response ends with the Details line. Near miss: the copy without it, or with the stored number as the
+    ///     row's number ("3. Newheim ...").
+    /// </summary>
+    [Fact]
+    public void Copy_response_appends_the_details_line()
+    {
+        var (_, plan) = Heirloom(BethesdaGame.Oblivion);
+
+        Assert.Equal(string.Join(Environment.NewLine,
+                "3. Speaker 218944: " + F.Thanks,
+                "1st of 3 in the file."),
+            ResponseRowPlan.CopyText(plan.Rows[2], English()));
+    }
+
+    /// <summary>
+    ///     A culture without an ordinal rule here gets the plain number ("3 of 3 in the file.", the English catalog's
+    ///     fallback words). Near miss: "3rd" in a German display.
+    /// </summary>
+    [Fact]
+    public void A_culture_without_an_ordinal_rule_gets_the_plain_number()
+    {
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(F.Heirloom()), F.FlagonScales(),
+            BethesdaGame.Oblivion);
+
+        var plan = Build(story, BethesdaGame.Oblivion, ApplicationStrings.Create(CultureInfo.GetCultureInfo("de-DE")));
+
+        Assert.Equal("3 of 3 in the file.", plan.Rows[0].TestOrderText);
+    }
+
+    /// <summary>
+    ///     Oblivion with no shown line keyed (three lines that test no stage: the sentence is true by its words) keeps
+    ///     the stored order, says so in the (i) note, and draws NO Details line (each fact once, PRINCIPLES Q15: the
+    ///     row number already says the file's place). Near miss: Oblivion's story sentence, or "1st of 3 in the
+    ///     file." under row 1.
+    /// </summary>
+    [Fact]
+    public void No_keyed_line_says_the_file_order()
+    {
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(F.NoStageTests()), F.FlagonScales(),
+            BethesdaGame.Oblivion);
+
+        var plan = Build(story, BethesdaGame.Oblivion, English());
+
+        Assert.Equal(NoStageStored, plan.Rows.Select(row => row.InfoFormId));
+        Assert.Equal("In the order the file stores them: no line here can be ordered by its own quest's stages.",
+            plan.OrderNote);
+        Assert.Equal(TestOrderKind.None, plan.TestOrder);
+        Assert.All(plan.Rows, row => Assert.Null(row.TestOrderText));
+    }
+
+    /// <summary>
+    ///     The 3-cycle (StoryOrderFixtures.Cycle: stored A 33, B none, C 22; shown C, A, B): the Details lines read
+    ///     "3rd", "1st", "2nd" of 3. Near miss: the inverse permutation's "2nd", "3rd", "1st".
+    /// </summary>
+    [Fact]
+    public void A_three_cycle_names_each_rows_place_in_the_file()
+    {
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(F.Cycle()), F.FlagonScales(),
+            BethesdaGame.Oblivion);
+
+        var plan = Build(story, BethesdaGame.Oblivion, English());
+
+        Assert.Equal(CycleDetails, plan.Rows.Select(row => row.TestOrderText));
+        Assert.NotEqual(CycleInverseDetails, plan.Rows.Select(row => row.TestOrderText));
+    }
+
+    /// <summary>
+    ///     A keyed slice whose speaker is not named orders only its keyed lines (a keyless line keeps its place), so
+    ///     the (i) note is its first sentence alone (fix list S1). Near miss: the two sentences, whose second would not
+    ///     be true here.
+    /// </summary>
+    [Fact]
+    public void A_keyed_not_named_slice_gets_the_first_sentence_alone()
+    {
+        var nodes = F.Cycle()
+            .Select(node => node with { Info = node.Info with { SpeakerFormId = null } })
+            .ToArray();
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(nodes), F.FlagonScales(),
+            BethesdaGame.Oblivion);
+
+        var plan = Build(story, BethesdaGame.Oblivion, English());
+
+        Assert.True(story.NotNamedKeyed);
+        Assert.Equal("In story order (ours): each person's lines by the quest stage they need, earliest first.",
+            plan.OrderNote);
+        Assert.Equal(0x3002u, plan.Rows[1].InfoFormId);
+    }
+
+    /// <summary>
+    ///     Every other game keeps its rows and its note: New Vegas, Fallout 3 and Skyrim in stored order with no order
+    ///     note and no (i) note at all (HEAD's: the Info button stays collapsed; fix list S3), none with a Details
+    ///     line; a plan without a story chain is today's (each stored place its number). Near miss: Heirloom's 3, 2,
+    ///     1, a New Vegas sentence, or a Details line for another game.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.Skyrim)]
+    internal void Another_game_keeps_its_rows_and_draws_no_details_line(BethesdaGame game)
+    {
+        var (_, plan) = Heirloom(game);
+        var today = ResponseRowPlan.Build(F.Heirloom().Select(node => node.Info).ToList(),
+            ResponseOrderSource.StoredPlugin, Name, _ => ResponseWhen.None, null, English(), game: game);
+
+        Assert.Equal(HeirloomStored, plan.Rows.Select(row => row.InfoFormId));
+        Assert.Null(plan.OrderNote);
+        Assert.Null(plan.InfoNote);
+        Assert.Equal(TestOrderKind.None, plan.TestOrder);
+        Assert.All(plan.Rows, row => Assert.Null(row.TestOrderText));
+        Assert.All(plan.Rows, row => Assert.Equal(row.Number, row.StoredPosition));
+        Assert.Equal(HeirloomStored, today.Rows.Select(row => row.InfoFormId));
+        Assert.All(today.Rows, row => Assert.Equal(row.Number, row.StoredPosition));
+        Assert.All(today.Rows, row => Assert.Null(row.TestOrderText));
+    }
+
+    private static readonly uint[] HeirloomStored = [0x2E56, 0x2E5A, 0x2E91];
+    private static readonly uint[] HeirloomStory = [0x2E91, 0x2E5A, 0x2E56];
+    private static readonly uint[] NoStageStored = [0x4001, 0x4002, 0x4003];
+    private static readonly int[] OneTwoThree = [1, 2, 3];
+    private static readonly int[] ThreeTwoOne = [3, 2, 1];
+
+    private static readonly string[] HeirloomDetails =
+        ["3rd of 3 in the file.", "2nd of 3 in the file.", "1st of 3 in the file."];
+
+    private static readonly string[] CycleDetails =
+        ["3rd of 3 in the file.", "1st of 3 in the file.", "2nd of 3 in the file."];
+
+    private static readonly string[] CycleInverseDetails =
+        ["2nd of 3 in the file.", "3rd of 3 in the file.", "1st of 3 in the file."];
+
+    private static (DialogueStoryChain Story, ResponseListPlan Plan) Heirloom(BethesdaGame game)
+    {
+        var story = DialogueStoryChain.Arrange(new DialogueStoredChain(F.Heirloom()), F.FlagonScales(), game);
+        return (story, Build(story, game, English()));
+    }
+
+    private static ResponseListPlan Build(DialogueStoryChain story, BethesdaGame game, IStringCatalog strings) =>
+        ResponseRowPlan.Build(story.Nodes.Select(node => node.Info).ToList(), ResponseOrderSource.StoredPlugin, Name,
+            _ => ResponseWhen.None, null, strings, game: game, story: story);
 
     private static ResponseListPlan Build(IReadOnlyList<DialogueRecord> shown, ResponseOrderSource order) =>
         ResponseRowPlan.Build(shown, order, Name, _ => ResponseWhen.None, null, English());

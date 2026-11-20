@@ -317,14 +317,29 @@ internal static class DialogueConversationBuilder
     }
 
     /// <summary>
-    ///     The words Details opens with: each part's emotion words (numbered when the response has two or more parts),
-    ///     the flag words, and "Same words as n"; null when there are none.
+    ///     The words Details opens with: the row's place in the file's order where the game has story order ("1st of 3
+    ///     in the file.", its tooltip the order's provenance; DIALOGUE-STORY-ORDER B.2), each part's emotion words
+    ///     (numbered when the response has two or more parts), the flag words, and "Same words as n"; null when there
+    ///     are none.
     /// </summary>
     public static StackPanel? DetailsWords(ResponseRow row, IStringCatalog strings)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(strings);
         var panel = new StackPanel { Spacing = 2 };
+        if (row.TestOrderText is { } testOrder)
+        {
+            var line = DialogueTreeRenderer.Caption(testOrder);
+            AutomationProperties.SetAutomationId(line, "Dialogue.TestOrder");
+            if (row.TestOrderTip is { } tip)
+            {
+                ToolTipService.SetToolTip(line, tip);
+                AutomationProperties.SetHelpText(line, tip);
+            }
+
+            panel.Children.Add(line);
+        }
+
         for (var i = 0; i < row.Parts.Count; i++)
         {
             if (row.Parts[i].EmotionWords is not { } emotion)
