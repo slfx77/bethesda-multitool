@@ -2,8 +2,10 @@ using System.Globalization;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -16,9 +18,9 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 ///     that mirrors the app's Skyrim speaker (SkyrimDialogueExtractor: the first positive GetIsID or ANAM in the
 ///     record's order), the topic's QNAM as the quest and the staged C#: they are PREDICTIONS until this runs.
 ///     It reads the parse (RealAssetEsmCache's RecordCollection); the GUI reads Skyrim through the load-order selection
-///     view (SelectedDialogueAttribution sets each INFO's quest from its DIAL and rebuilds the generic records), which
-///     needs the app's session and is not built headless here: LOOK steps 2 and 8 show that path (second fix list
-///     C4c).
+///     view, whose records are rebased clones and whose dialogue tree SelectedDialogueViewBuilder rebuilds:
+///     <see cref="The_window_route_reads_story_order_and_the_files_places" /> builds that view as the window does
+///     (STORY-SK-WINDOW; LOOK steps 2 and 8 still show it in the window).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -26,6 +28,7 @@ public sealed class SkyrimStoryOrderRetailTests
 {
     private static readonly uint[] DragonrendStored = [0x0003FA3F, 0x00055981, 0x0003FA40];
     private static readonly uint[] DragonrendStory = [0x0003FA40, 0x00055981, 0x0003FA3F];
+    private static readonly uint[] DragonrendFormIdOrder = [0x0003FA3F, 0x0003FA40, 0x00055981];
     private static readonly uint[] DragonrendSpeakers = [0x0003C57C, 0x0003C57C, 0x0003C57C];
     private static readonly uint[] MaraStored = [0x00026B5C, 0x00026B75, 0x00026B7F];
     private static readonly uint[] MaraStory = [0x00026B5C, 0x00026B7F, 0x00026B75];
@@ -133,6 +136,58 @@ public sealed class SkyrimStoryOrderRetailTests
         Assert.Equal(0x000C5846u, story.Nodes[0].Info.FormId);
         Assert.Equal("The game tests this response 13th of 16.", plan.Rows[0].TestOrderText);
         Assert.NotEqual("The game tests this response 5th of 5.", plan.Rows[0].TestOrderText);
+    }
+
+    /// <summary>
+    ///     STORY-SK-WINDOW, the WINDOW'S route: Skyrim.esm opened alone is read through the load-order selection view
+    ///     (LoadOrder.GetSelectedViewAsync: PrimaryPluginOrder with no supplementary plugin, then
+    ///     LoadOrderSelectionView.FromParsedSources with the parse and its scan), the scales from the view's records
+    ///     and the Details line's order from StoryOrderRules.OrderIsRead, as the populate reads them.
+    ///     MQ204PaarDragonrend3Topic: stored 190, 180, 140 (the file's order), story 140, 180, 190 (Read);
+    ///     CWMission04PrisonerTopic in the file's order; TG03Hellos under Maven: row 1 0x000C5846, "13th of 16".
+    ///     Near misses, the build 40R window: FormID order (0x3FA3F, 0x3FA40, 0x55981; 0x15C73 first) and no key.
+    /// </summary>
+    [Fact]
+    public async Task The_window_route_reads_story_order_and_the_files_places()
+    {
+        var path = RealAssetPaths.Masters.Skyrim();
+        BucketBTestGuard.SkipUnlessEnabled();
+        Assert.SkipUnless(path is not null, RealAssetPaths.SkipMessage("Skyrim.esm"));
+
+        // Never disposed: RealAssetEsmCache owns the result and keeps its file open, as the window's session does.
+        var loaded = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var order = PrimaryPluginOrder.Create(path, [], PluginLoadOrder.ReadMasters);
+        var records = LoadOrderSelectionView.FromParsedSources(order, [(order.Entries[0], loaded.Records, scan)])
+            .Records;
+        var scales = QuestStageScales.Read(records);
+        var orderIsRead = StoryOrderRules.OrderIsRead(StoryOrderRules.For(records.Game), path, 0, null,
+            [Path.GetFileName(path)]);
+        var topics = Topics(records);
+
+        var dragonrend = Stored(topics[0x000556CD]);
+        var dragonrendStory = DialogueStoryChain.Arrange(dragonrend, scales, records.Game, orderIsRead: orderIsRead);
+        var prisoner = Stored(topics[0x00015C71]);
+        var maven = DialogueStoryChain.Arrange(Stored(topics[0x00025D3C], 0x0001336A), scales, records.Game,
+            orderIsRead: orderIsRead);
+        var plan = ResponseRowPlan.Build(maven.Nodes.Select(node => node.Info).ToList(),
+            ResponseOrderSource.StoredPlugin, id => string.Create(CultureInfo.InvariantCulture, $"Speaker {id}"),
+            _ => ResponseWhen.None, null, ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US")),
+            game: BethesdaGame.Skyrim, story: maven);
+
+        Assert.Equal(BethesdaGame.Skyrim, records.Game);
+        Assert.True(orderIsRead);
+        Assert.False(scales.SkyrimSpecialEdition);
+        Assert.Equal(DragonrendStored, Ids(dragonrend.Nodes));
+        Assert.NotEqual(DragonrendFormIdOrder, Ids(dragonrend.Nodes));
+        Assert.True(dragonrendStory.Arranged);
+        Assert.Equal(DragonrendStory, Ids(dragonrendStory.Nodes));
+        Assert.Equal(TestOrderKind.Read, dragonrendStory.TestOrder);
+        Assert.Equal(PrisonerStored, Ids(prisoner.Nodes));
+        Assert.NotEqual(0x00015C73u, prisoner.Nodes[0].Info.FormId);
+        Assert.Equal(5, maven.Nodes.Count);
+        Assert.Equal(0x000C5846u, maven.Nodes[0].Info.FormId);
+        Assert.Equal("The game tests this response 13th of 16.", plan.Rows[0].TestOrderText);
     }
 
     private static async Task<(DialogueStoredChain Stored, DialogueStoryChain Story)> ArrangeAsync(uint topicId)

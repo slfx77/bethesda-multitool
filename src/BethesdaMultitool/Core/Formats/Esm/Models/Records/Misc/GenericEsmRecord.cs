@@ -98,8 +98,10 @@ public record GenericEsmRecord : IReflectedEsmModel
     /// <summary>
     ///     On a clone the FormID rebaser made (selection and load-order views), the original record's stored-byte
     ///     source with the FormID mapping applied to it; null on every other record. Set only by
-    ///     <c>RecordCollectionFormIdRebaser</c> and read only by the Papyrus script reader: <see cref="TreeSource" />,
-    ///     <see cref="Descriptor" />, <see cref="DecodedTree" /> and <see cref="ReadSubrecords" /> do not consult it.
+    ///     <c>RecordCollectionFormIdRebaser</c>. <see cref="TreeSource" />, <see cref="Descriptor" />,
+    ///     <see cref="DecodedTree" /> and <see cref="ReadSubrecords" /> do not consult it: a reader that needs a
+    ///     clone's stored bytes falls back to it itself (RecordScriptData, OblivionWorldObjectFields,
+    ///     QuestStageScales; see <see cref="StoredSubrecordOrigin" />).
     /// </summary>
     internal StoredSubrecordOrigin? RebasedOrigin { get; init; }
 

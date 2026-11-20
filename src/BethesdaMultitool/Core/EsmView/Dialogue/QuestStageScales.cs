@@ -63,8 +63,9 @@ internal sealed class QuestStageScales
     /// <summary>
     ///     The scales of a parse: the typed quests', then, for Oblivion, the QUST records' stored INDX subrecords (a
     ///     big-endian record, or one whose subrecords cannot be read, is left out: its responses get no key). Call it
-    ///     while the plugin is open. With <paramref name="journals" /> (the dialogue tree the tab shows; for Morrowind
-    ///     the merged view's) each Journal topic's entry indexes too (<see cref="FromJournalTree" />).
+    ///     while the plugin is open (a rebased clone reads its origin's file, which must be open too). With
+    ///     <paramref name="journals" /> (the dialogue tree the tab shows; for Morrowind the merged view's) each Journal
+    ///     topic's entry indexes too (<see cref="FromJournalTree" />).
     /// </summary>
     internal static QuestStageScales Read(RecordCollection records, DialogueTreeResult? journals = null)
     {
@@ -95,13 +96,19 @@ internal sealed class QuestStageScales
                 continue;
             }
 
-            specialEdition |= skyrim && record.Descriptor?.FormVersion >= SpecialEditionFormVersion;
+            // A clone the FormID rebaser made (the load-order selection view, which the Dialogue tab reads for every
+            // Skyrim plugin, Skyrim.esm alone included) has no source or descriptor of its own: its form version and
+            // stored subrecords are its RebasedOrigin's, as RecordScriptData.Inspect reads a clone's VMAD. An INDX
+            // holds a stage index, not a FormID, so nothing read here goes through the origin's FormID mapping; the
+            // quest is keyed by the clone's own (mapped) FormID.
+            var descriptor = record.Descriptor ?? record.RebasedOrigin?.Descriptor;
+            specialEdition |= skyrim && descriptor?.FormVersion >= SpecialEditionFormVersion;
             if (record.IsBigEndian || stages.ContainsKey(record.FormId))
             {
                 continue;
             }
 
-            if (record.ReadSubrecords() is { } subrecords)
+            if ((record.ReadSubrecords() ?? record.RebasedOrigin?.ReadSubrecords()) is { } subrecords)
             {
                 read.Add((record.FormId, subrecords));
             }

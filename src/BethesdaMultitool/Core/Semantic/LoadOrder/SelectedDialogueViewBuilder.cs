@@ -57,10 +57,19 @@ internal static class SelectedDialogueViewBuilder
         return tree with { Edges = edges, OrderingIssues = issues };
     }
 
+    /// <summary>
+    ///     Orders a topic's INFOs by their PNAM links. INFOs PNAM leaves unordered (a tie: several ready at once, or
+    ///     a cycle) keep the incoming chain's order, the stored order DialogueTreeBuilder gives (DialogueInfoOrder),
+    ///     never their FormIDs' (STORY-SK-WINDOW: Skyrim.esm, Fallout3.esm and FalloutNV.esm store no PNAM, so FormID
+    ///     order replaced the file's order in their topics). The issues still list their INFOs by FormID.
+    /// </summary>
     private static void OrderForDisplay(TopicDialogueNode topic, List<DialogueOrderingIssue> issues)
     {
         if (topic.InfoChain.Count == 0) { return; }
         var nodes = topic.InfoChain.ToDictionary(i => i.Info.FormId);
+        var stored = topic.InfoChain.Select(i => i.Info.FormId).ToArray();
+        var positions = new Dictionary<uint, int>(stored.Length);
+        for (var position = 0; position < stored.Length; position++) { positions[stored[position]] = position; }
         var successors = new Dictionary<uint, List<uint>>();
         var degree = nodes.Keys.ToDictionary(id => id, _ => 0);
         foreach (var node in topic.InfoChain)
@@ -80,19 +89,25 @@ internal static class SelectedDialogueViewBuilder
         {
             issues.Add(new(topic.TopicFormId, "predecessor-fork", new[] { previous }.Concat(next).ToArray()));
         }
-        var ready = new SortedSet<uint>(degree.Where(p => p.Value == 0).Select(p => p.Key));
-        if (ready.Count > 1) { issues.Add(new(topic.TopicFormId, "unconstrained-display-order", ready.ToArray())); }
+        // Ready INFOs by their place in the stored order; the issue keeps the FormID order it always listed.
+        var ready = new SortedSet<int>(degree.Where(p => p.Value == 0).Select(p => positions[p.Key]));
+        if (ready.Count > 1)
+        {
+            issues.Add(new(topic.TopicFormId, "unconstrained-display-order",
+                ready.Select(position => stored[position]).Order().ToArray()));
+        }
         var ordered = new List<InfoDialogueNode>(nodes.Count);
         while (ready.Count > 0)
         {
-            var id = ready.Min;
-            ready.Remove(id);
+            var first = ready.Min;
+            ready.Remove(first);
+            var id = stored[first];
             ordered.Add(nodes[id]);
             if (!successors.TryGetValue(id, out var following)) { continue; }
             foreach (var next in following)
             {
                 degree[next]--;
-                if (degree[next] == 0) { ready.Add(next); }
+                if (degree[next] == 0) { ready.Add(positions[next]); }
             }
         }
         var visited = ordered.Select(n => n.Info.FormId).ToHashSet();
@@ -100,7 +115,7 @@ internal static class SelectedDialogueViewBuilder
         if (cyclic.Length > 0)
         {
             issues.Add(new(topic.TopicFormId, "predecessor-cycle-or-dependent-on-cycle", cyclic));
-            ordered.AddRange(cyclic.Select(id => nodes[id]));
+            ordered.AddRange(stored.Where(id => !visited.Contains(id)).Select(id => nodes[id]));
         }
         topic.InfoChain.Clear();
         topic.InfoChain.AddRange(ordered);

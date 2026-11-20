@@ -8,9 +8,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 ///     Where a record the FormID rebaser cloned (a selection or load-order view) still finds its stored subrecords:
 ///     the original record's <see cref="DecodedTreeSource" /> and descriptor, with the FormID mapping the rebase
 ///     applied to that record's file. The clone's own TreeSource and Descriptor stay null, so its decoded tree, its
-///     <c>ReadSubrecords</c> and every existing reader of the clone are unchanged; only the Papyrus script reader
-///     (<c>RecordScriptData</c>) reads through this, and maps every FormID it reads through <see cref="MapFormId" />
-///     before a view resolves or links it.
+///     <c>ReadSubrecords</c> are null; a reader of a clone's stored bytes falls back to this when its own read is
+///     null (the Papyrus script reader <c>RecordScriptData</c>, Oblivion's world-object views
+///     <c>OblivionWorldObjectFields</c> and the dialogue story order's <c>QuestStageScales</c>) and maps every
+///     FormID it reads through <see cref="MapFormId" /> before a view resolves or links it (a QUST INDX, a stage
+///     index, is not a FormID and is not mapped).
 ///     <para>
 ///         A read after the original file was closed returns null: <see cref="DecodedTreeSource.ReadSubrecords" />
 ///         catches the ObjectDisposedException a closed memory-mapped view throws (and IO, InvalidData and
