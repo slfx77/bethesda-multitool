@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
@@ -22,6 +23,17 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///         bit), and FO4 dropped the TCLT/NAME topic-linking subrecords (flow is scene/quest driven).
 ///         PC plugins are little-endian; numeric reads still honor the containing record's explicit byte
 ///         order rather than inferring a platform from the selected game.
+///     </para>
+///     <para>
+///         <b>Read for Fallout 4 alone</b> (<c>context.Game == BethesdaGame.Fallout4</c>), never for Fallout 76,
+///         whose program and data are not read yet: the DIAL SNAM subtype and DATA flag byte
+///         (<see cref="DialogTopicRecord.Subtype4CC" />, <see cref="DialogTopicRecord.TopicFlags" />; the subtype
+///         decides, Fallout 4 rule 12), the INFO RNAM prompt into <see cref="DialogueRecord.PromptText" /> (the
+///         option's button text, rule 31), DNAM into <see cref="DialogueRecord.SharedInfoFormId" />, and
+///         <see cref="DialogueRecord.Fallout4" />: the whole ENAM word, its reset word, the form flags, GNAM,
+///         TSCE, INTV and INCC (rules 13, 19, 26, 36 and the program's flag names, scout-verify item 6). For
+///         Fallout 76 the output is today's, byte for byte. That the game speaks a DNAM line's borrowed words is
+///         Skyrim's rule, not read in Fallout 4.
 ///     </para>
 /// </summary>
 internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
@@ -45,6 +57,9 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
         byte category = 0;
         uint? questFormId = null;
         var priority = 0f;
+        var fallout4 = context.Game == BethesdaGame.Fallout4;
+        string? subtype = null;
+        byte? topicFlags = null;
 
         foreach (var sub in subs)
         {
@@ -64,6 +79,15 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                 // "Miscellaneous" (7) collides with the model's FNV-era "Radio" (7), so fold it onto 6.
                 case "DATA" when sub.Data.Length >= 2:
                     category = sub.Data[1] == 7 ? (byte)6 : sub.Data[1];
+                    if (fallout4)
+                    {
+                        topicFlags = sub.Data[0];
+                    }
+
+                    break;
+                // SNAM: the subtype 4CC (Fallout 4 only; rule 12: the 4CC decides, never the DATA word).
+                case "SNAM" when fallout4 && sub.Data.Length >= 4:
+                    subtype = System.Text.Encoding.ASCII.GetString(sub.Data, 0, 4);
                     break;
             }
         }
@@ -76,14 +100,41 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
             TopicType = category,
             Priority = priority,
             QuestFormId = questFormId is > 0 ? questFormId : null,
+            Subtype4CC = subtype,
+            TopicFlags = topicFlags,
             IsBigEndian = isBigEndian
         };
     }
 
+    /// <summary>
+    ///     Builds one INFO without its record header's form flags (read as 0); see the overload with them.
+    /// </summary>
     public DialogueRecord BuildInfo(
         uint formId, string? editorId, uint? topicFormId, ushort infoIndex,
         IReadOnlyList<RawSubrecord> subs, bool isBigEndian, RecordParserContext context)
     {
+        return BuildInfo(formId, editorId, topicFormId, infoIndex, subs, isBigEndian, context, 0);
+    }
+
+    /// <summary>
+    ///     Builds one INFO. <paramref name="recordFlags" /> is the record header's form flags, kept in
+    ///     <see cref="Fallout4InfoData.RecordFlags" /> for Fallout 4 only (0x40 an INFO group, Fallout 4 rule 19).
+    /// </summary>
+    internal static DialogueRecord BuildInfo(
+        uint formId, string? editorId, uint? topicFormId, ushort infoIndex,
+        IReadOnlyList<RawSubrecord> subs, bool isBigEndian, RecordParserContext context, uint recordFlags)
+    {
+        ArgumentNullException.ThrowIfNull(subs);
+        ArgumentNullException.ThrowIfNull(context);
+        var fallout4 = context.Game == BethesdaGame.Fallout4;
+        ushort enamWord = 0;
+        ushort? resetWord = null;
+        string? prompt = null;
+        uint? sharedInfo = null;
+        uint? group = null;
+        uint? startScene = null;
+        uint? startPhase = null;
+        uint? challenge = null;
         uint? previousInfo = null;
         byte infoFlags = 0;
         var responses = new List<DialogueResponse>();
@@ -110,12 +161,32 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
 
             switch (sub.Signature)
             {
-                // ENAM: response flags (u16) + reset hours (u16). Decode the word before taking its
+                // ENAM: response flags (u16) + reset word (u16). Decode the word before taking its
                 // low byte so big-endian records do not select the high byte. FO4 bit positions differ
                 // from Oblivion/Skyrim (bit 0 is "Start Scene on End", not Goodbye), so remap explicitly.
                 case "ENAM" when sub.Data.Length >= 2:
-                    infoFlags = RemapInfoFlags(
-                        (byte)BinaryUtils.ReadUInt16(sub.Data, 0, isBigEndian));
+                    enamWord = BinaryUtils.ReadUInt16(sub.Data, 0, isBigEndian);
+                    infoFlags = RemapInfoFlags((byte)enamWord);
+                    resetWord = sub.Data.Length >= 4 ? BinaryUtils.ReadUInt16(sub.Data, 2, isBigEndian) : null;
+                    break;
+                // The Fallout 4 reads (rules 12, 13, 19, 31, 36), gated on the game: Fallout 76 keeps today's model.
+                case "RNAM" when fallout4 && prompt is null:
+                    prompt = context.ReadPromptText(sub.Data);
+                    break;
+                case "DNAM" when fallout4 && sub.Data.Length >= 4 && sharedInfo is null:
+                    sharedInfo = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "GNAM" when fallout4 && sub.Data.Length >= 4 && group is null:
+                    group = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "TSCE" when fallout4 && sub.Data.Length >= 4 && startScene is null:
+                    startScene = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "INTV" when fallout4 && sub.Data.Length >= 4 && startPhase is null:
+                    startPhase = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "INCC" when fallout4 && sub.Data.Length >= 4 && challenge is null:
+                    challenge = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
                 case "PNAM" when sub.Data.Length >= 4:
                     previousInfo = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
@@ -184,6 +255,20 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
             SpeakerFactionFormId = speakerFactionFormId,
             SpeakerRaceFormId = speakerRaceFormId,
             SpeakerVoiceTypeFormId = speakerVoiceTypeFormId,
+            PromptText = string.IsNullOrEmpty(prompt) ? null : prompt,
+            SharedInfoFormId = sharedInfo is > 0 ? sharedInfo : null,
+            Fallout4 = fallout4
+                ? new Fallout4InfoData
+                {
+                    Flags = enamWord,
+                    ResetWord = resetWord,
+                    RecordFlags = recordFlags,
+                    GroupFormId = group is > 0 ? group : null,
+                    StartSceneFormId = startScene is > 0 ? startScene : null,
+                    StartScenePhase = startPhase,
+                    ChallengeLevel = challenge
+                }
+                : null,
             IsBigEndian = isBigEndian
         };
     }
@@ -251,6 +336,8 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
     ///     <see cref="DialogueRecord" /> model's FNV bit layout. FO4 bits: Start Scene on End(0x01)
     ///     Random(0x02) SayOnce(0x04) RequiresPlayerActivation(0x08) Unknown(0x10) RandomEnd(0x20) — there
     ///     is no plain Goodbye bit (flow is scene driven), so only Random/SayOnce/RandomEnd carry over.
+    ///     For Fallout 4 the whole word is kept in <see cref="Fallout4InfoData.Flags" /> (the program's names:
+    ///     <c>Fallout4InfoFlags</c>).
     /// </summary>
     private static byte RemapInfoFlags(byte fo4)
     {

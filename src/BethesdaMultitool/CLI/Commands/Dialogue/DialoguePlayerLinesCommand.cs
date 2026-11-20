@@ -149,7 +149,11 @@ internal static class DialoguePlayerLinesCommand
         return matches[0];
     }
 
-    private static void Render(uint npcFormId, string npcName,
+    /// <summary>
+    ///     Renders one NPC's player lines to <paramref name="console" /> (internal for the F4-SCENE-READ test that pins
+    ///     a Fallout 4 topic with RNAM counting as having a player line).
+    /// </summary>
+    internal static void Render(uint npcFormId, string npcName,
         List<DialogueRecord> npcDialogues,
         Dictionary<uint, DialogTopicRecord> topicById,
         Dictionary<uint, string> lookup,

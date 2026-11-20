@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
@@ -47,6 +48,14 @@ public record RecordCollection : IReflectedEsmModel
 
     /// <summary>Hierarchical dialogue tree: Quest → Topic → INFO chains with cross-topic links.</summary>
     public DialogueTreeResult? DialogueTree { get; init; }
+
+    /// <summary>
+    ///     Fallout 4 SCEN records as scenes (a conversation is a scene: phases, actions, the four player options), in
+    ///     file order; empty for every other game, Fallout 76 included. A read-only list rather than a
+    ///     <c>List&lt;T&gt;</c> record list: SCEN stays a generic record of the Records tab, and the scenes are not a
+    ///     typed parse of their own record type.
+    /// </summary>
+    public IReadOnlyList<SceneRecord> Scenes { get; init; } = [];
 
     /// <summary>Parsed Note records.</summary>
     public List<NoteRecord> Notes { get; init; } = [];
@@ -528,6 +537,7 @@ public record RecordCollection : IReflectedEsmModel
             DialogTopics = MergeList(DialogTopics, overlay.DialogTopics, r => r.FormId),
             Dialogues = MergeList(Dialogues, overlay.Dialogues, r => r.FormId),
             DialogueTree = overlay.DialogueTree ?? DialogueTree,
+            Scenes = MergeList(Scenes.ToList(), overlay.Scenes.ToList(), r => r.FormId),
             Notes = MergeList(Notes, overlay.Notes, r => r.FormId),
             Books = MergeList(Books, overlay.Books, r => r.FormId),
             Terminals = MergeList(Terminals, overlay.Terminals, r => r.FormId),

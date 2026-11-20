@@ -236,7 +236,10 @@ internal static class ResponseRowPlan
         string? note = null;
         if (parts.Count == 0)
         {
-            if (info.SharedInfoFormId is > 0)
+            // A Fallout 4 INFO keeps the order it had before F4-SCENE-READ read its DNAM: the subtitles CSV's text
+            // first (its fix list item 8), then the shared note. Every other game (Skyrim) keeps the shared note first.
+            if (info.SharedInfoFormId is > 0 &&
+                (info.Fallout4 is null || subtitle?.Invoke(info.FormId) is not { Length: > 0 }))
             {
                 note = strings.GetString("Dialogue_TextShared");
             }
