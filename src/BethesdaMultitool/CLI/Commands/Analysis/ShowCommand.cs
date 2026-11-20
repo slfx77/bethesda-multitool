@@ -43,7 +43,9 @@ public static class ShowCommand
         new BaseEffectShowRenderer(),
         new PerkShowRenderer(),
         new ProjectileShowRenderer(),
-        // World objects
+        // World objects. An Oblivion activator, door, furniture, light, static or tree takes Oblivion's own fields
+        // first (OB-WORLDOBJ-SHOW); the typed renderers after it show every other game's.
+        new OblivionWorldObjectShowRenderer(),
         new DoorShowRenderer(),
         new LightShowRenderer(),
         new FurnitureShowRenderer(),

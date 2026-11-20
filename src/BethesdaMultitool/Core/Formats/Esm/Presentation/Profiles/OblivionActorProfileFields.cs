@@ -539,8 +539,9 @@ internal static class OblivionActorProfileFields
     }
 
     // A float as stored: the shortest text that reads back to the same float, with ".0" on a whole number (9.0, 1.3,
-    // 0.58), never rounded to a fixed number of decimals.
-    private static string? AsStored(float? value)
+    // 0.58), never rounded to a fixed number of decimals. The Oblivion world-object views print their floats by this
+    // rule too (OblivionWorldObjectFields, OB-WORLDOBJ-SHOW).
+    internal static string? AsStored(float? value)
     {
         if (value is not { } number)
         {

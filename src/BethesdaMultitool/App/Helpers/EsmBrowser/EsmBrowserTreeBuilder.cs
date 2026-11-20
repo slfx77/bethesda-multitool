@@ -826,6 +826,27 @@ internal static class EsmBrowserTreeBuilder
             return PanelRowRules.Apply(Tes3RecordPropertyAdapter.Convert(tes3Record, allRecords, resolver));
         }
 
+        // An Oblivion activator, door, furniture, light, static or tree shows Oblivion's own fields, read from its
+        // stored subrecords (OB-WORLDOBJ-SHOW), never the New Vegas rows of the typed record the load keeps for the
+        // world viewer. The rows the typed route adds after the record's own are kept.
+        if (resolver != null &&
+            OblivionWorldObjectFields.TryBuildForRecord(record, allRecords, resolver, out var oblivionModel) &&
+            oblivionModel != null)
+        {
+            var oblivionRows = RecordDetailPropertyAdapter.Convert(oblivionModel);
+            var (oblivionFormId, _, _, _) = EsmPropertyFormatter.ExtractRecordIdentity(record);
+            // The placements and usage rows are References rows: they go right after the view's own References rows
+            // (else at the end), so the panel opens one References heading (PropertySectionLayout opens one at every
+            // category change); Count and Use, Statistics rows, follow at the end.
+            var oblivionReferences = new List<EsmPropertyEntry>();
+            EsmWorldPropertyBuilder.AddWorldPlacements(oblivionReferences, record, record.GetType(), placementIndex);
+            AddUsageReferences(oblivionReferences, oblivionFormId, usageIndex, resolver);
+            var lastReference = oblivionRows.FindLastIndex(row => row.Category == "References");
+            oblivionRows.InsertRange(lastReference < 0 ? oblivionRows.Count : lastReference + 1, oblivionReferences);
+            AddCountAndUse(oblivionRows, oblivionFormId, placementIndex, usageIndex);
+            return PanelRowRules.Apply(oblivionRows);
+        }
+
         // Unified curated display: when a presentation profile exists for this schema-decoded record's
         // type, build the SAME sectioned RecordDetailModel the typed FNV path produces — so every game's
         // records (NPC_ today) render with FNV-quality curation instead of the generic flat field tree.
