@@ -72,7 +72,7 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         and kept with the level; its city blocks are the RMB scene reader's block documents read objects only. Its model
 ///         keys name their location, so a key asked for after its level left the cache rebuilds the level (review WR-06).
 ///         The 2D map's top view is a <see cref="TopDownTileSource" /> whose lazy build runs inside this source's gate and
-///         reads the level's ground and the objects-only blocks through gate-free internals, never
+///         reads the level's ground, its scenery chunks and the objects-only blocks through gate-free internals, never
 ///         <see cref="LoadModelAsync" /> (review WR-04); it needs no input lease, because the build reads the companions
 ///         under the gate, which disposal takes only after every tile source is retired, and a tile's render reads only the
 ///         built surfaces.
@@ -1339,13 +1339,22 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>A model of a wilderness's top-view scene, read gate-free: its ground or an objects-only city block.</summary>
+    /// <summary>
+    ///     A model of a wilderness's top-view scene, read gate-free: its ground, one of its scenery chunks (the level's
+    ///     own, built once and kept with it, as the 3D view's) or an objects-only city block.
+    /// </summary>
     private async Task<ModelDocument?> TopViewModelAsync(DaggerfallWildernessLevel level, string key,
         CancellationToken cancellationToken)
     {
-        if (DaggerfallWorldIds.TryParseWildernessModel(key, out _, out _, out _, out _, out var chunk) && chunk < 0)
+        if (DaggerfallWorldIds.TryParseWildernessModel(key, out _, out _, out _, out _, out var chunk))
         {
-            return (await WildernessGroundAsync(level, cancellationToken).ConfigureAwait(false)).Document;
+            if (chunk < 0)
+            {
+                return (await WildernessGroundAsync(level, cancellationToken).ConfigureAwait(false)).Document;
+            }
+
+            var scenery = await WildernessSceneryAsync(level, cancellationToken).ConfigureAwait(false);
+            return chunk < scenery.Chunks.Count ? scenery.Chunks[chunk] : null;
         }
 
         return DaggerfallWorldIds.TryParseBlockObjectsModel(key, out var entryName, out var climate)

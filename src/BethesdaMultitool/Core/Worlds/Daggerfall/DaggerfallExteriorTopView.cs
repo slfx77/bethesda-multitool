@@ -24,24 +24,29 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         document's screen background, which a top view never reads.
 ///     </para>
 ///     <para>
-///         <b>What is drawn.</b> The hidden sets are the adapter's (<see cref="DaggerfallWorldDocumentSource.HiddenLayerSets" />,
-///         the editor set; the RMB reader fills only <c>scene.terrain</c>, which stays drawn). Fronts only: every placed plane
-///         stores its corners right-handed about its authored normal (verifier towns-9: 0 against on 89,180 town planes).
-///         Approximations, each stated: A-T1 flats, persons, scenery sprites and every billboard are not drawn (they stand
-///         upright and face the camera; the markers stand for the buildings); A-T2 at 0.25 pixel a block unit model
-///         textures are box-averaged where a pixel spans more than one texel (<see cref="TopDownCensus.MinifiedTriangles" />
-///         counts them; owner call O-4); A-T3 the ground FALL.EXE leaves to the terrain (tile 0xFF, or record (t &amp; 0x3F)
-///         &gt;= 0x38) is transparent, because the exterior entry has no terrain (its wilderness entry draws it); A-T4 the
-///         ground's tile edges lie one block unit south of the ladder's pixel edges (the ground's corners lie one unit south
-///         of the block square), so every tile owns exactly 64 finest rows and samples exactly, but its edges are not
-///         pixel-aligned.
+///         <b>What is drawn.</b> The hidden sets are the adapter's
+///         (<see cref="DaggerfallWorldDocumentSource.HiddenLayerSets" />, the editor set; the RMB reader fills only
+///         <c>scene.terrain</c>, which stays drawn). Fronts only: every placed plane stores its corners right-handed
+///         about its authored normal (verifier towns-9: 0 against on 89,180 town planes). Approximations, each stated:
+///         A-T1 flats, persons and scenery sprites (every billboard the scene places) are drawn as their sprites laid
+///         flat, as FALL.EXE's flat matrix lays them under a camera looking straight down, north up, at the game's size
+///         and at the height of their top (<see cref="DaggerfallTopViewFlats" />; until DF-FLATS-TOP-VIEWS they were
+///         not drawn at all); A-T2 at 0.25 pixel a block unit model textures are box-averaged where a pixel spans more
+///         than one texel (<see cref="TopDownCensus.MinifiedTriangles" /> counts them; owner call O-4); A-T3 the ground
+///         FALL.EXE leaves to the terrain (tile 0xFF, or record (t &amp; 0x3F) &gt;= 0x38) is transparent, because the
+///         exterior entry has no terrain (its wilderness entry draws it); A-T4 the ground's tile edges lie one block
+///         unit south of the ladder's pixel edges (the ground's corners lie one unit south of the block square), so
+///         every tile owns exactly 64 finest rows and samples exactly, but its edges are not pixel-aligned.
 ///     </para>
 ///     <para>
-///         <b>Ladder.</b> <see cref="Ladder" /> is the map's default frame (<see cref="DaggerfallExteriorMapBuilder.DefaultFrame" />,
-///         the grid padded by 256 block units), in 256-unit ground tiles at 64 pixels a tile down to 1: the padding holds the
-///         ground's one-unit spill south of row 0 and the largest retail model spill past the grid (Arkbridge, 16 units), so
-///         <see cref="TopDownCensus.TrianglesOutsideLadder" /> is 0 on retail (Bucket-B pin). No cell grid: a sloped roof
-///         breaks the direct path's precondition, so every coarse level renders by reduction.
+///         <b>Ladder.</b> <see cref="Ladder" /> is the map's default frame
+///         (<see cref="DaggerfallExteriorMapBuilder.DefaultFrame" />, the grid padded by 256 block units), in 256-unit
+///         ground tiles at 64 pixels a tile down to 1: the padding holds the ground's one-unit spill south of row 0 and
+///         the largest retail model spill past the grid (Arkbridge, 16 units), so
+///         <see cref="TopDownCensus.TrianglesOutsideLadder" /> is 0 on retail (Bucket-B pin; a laid flat that reaches
+///         past the ladder, as the retail sub-block flats stored block-absolute can, is counted apart in
+///         <see cref="TopDownCensus.LaidBillboardTrianglesOutsideLadder" /> and drawn where it lies inside). No cell
+///         grid: a sloped roof breaks the direct path's precondition, so every coarse level renders by reduction.
 ///     </para>
 ///     <para>
 ///         <b>Failure.</b> A block whose model does not load leaves the set without it and a census entry; the tile source
@@ -83,13 +88,17 @@ internal static class DaggerfallExteriorTopView
             (int)Math.Round(frame.Width / TileUnits), (int)Math.Round(frame.Height / TileUnits), FinestPixelsPerTile);
     }
 
-    /// <summary>The options: the ladder and the adapter's hidden sets; fronts only, no cell grid, no tie priority.</summary>
+    /// <summary>
+    ///     The options: the ladder, the adapter's hidden sets and the flats laid flat
+    ///     (<see cref="DaggerfallTopViewFlats.Lay" />); fronts only, no cell grid, no tie priority.
+    /// </summary>
     /// <param name="layout">The location's layout.</param>
     /// <returns>The options.</returns>
     public static TopDownBuildOptions Options(DaggerfallExteriorLayout layout)
     {
         return new TopDownBuildOptions(Ladder(layout))
         {
+            LayBillboard = DaggerfallTopViewFlats.Lay,
             HiddenLayerSets = new HashSet<string>(DaggerfallWorldDocumentSource.HiddenLayerSets, StringComparer.Ordinal)
         };
     }

@@ -10,11 +10,14 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 /// <remarks>
 ///     <para>
 ///         <b>Walk.</b> From the roots of the document's default scene (or, without one, every node no node lists as a
-///         child), each node once, its world transform its local transform times its parent's, the instance's transform at
-///         the root. A node that is not visible, a billboard node and a camera-facing or sky node are skipped with every node
-///         under them (visibility and facing are inherited); a primitive whose purpose is not render is skipped. A skinned
-///         primitive is taken in its bind pose: its stored positions at the instance's transform, the node chain ignored, as
-///         glTF skinning ignores a skinned mesh's node; morph targets at weight 0. The walk is Battlespire's
+///         child), each node once, its world transform its local transform times its parent's, the instance's transform
+///         at the root. A node that is not visible, a billboard node and a camera-facing or sky node are skipped with
+///         every node under them (visibility and facing are inherited); a primitive whose purpose is not render is
+///         skipped. Where the adapter lays billboards flat (<see cref="TopDownBuildOptions.LayBillboard" />), a
+///         billboard node it lays has its own mesh walked at the laid transform (its triangles marked
+///         <see cref="TopDownTriangle.LaidBillboard" />) and only the nodes under it are skipped. A skinned primitive
+///         is taken in its bind pose: its stored positions at the instance's transform, the node chain ignored, as glTF
+///         skinning ignores a skinned mesh's node; morph targets at weight 0. The walk is Battlespire's
 ///         (<c>BattlespireWorldSurfaces.Draws</c>), which the Battlespire slice replaces with this one.
 ///     </para>
 ///     <para>
@@ -31,9 +34,10 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         single-sided.
 ///     </para>
 ///     <para>
-///         <b>Outside the ladder.</b> A kept triangle whose map bounding box leaves the ladder's bounds on any side is kept
-///         and counted (<see cref="TopDownCensus.TrianglesOutsideLadder" />): the rasterizer draws only the part inside, so
-///         an adapter's test can demand none.
+///         <b>Outside the ladder.</b> A kept triangle whose map bounding box leaves the ladder's bounds on any side is
+///         kept and counted (<see cref="TopDownCensus.TrianglesOutsideLadder" />, a laid billboard's apart in
+///         <see cref="TopDownCensus.LaidBillboardTrianglesOutsideLadder" />): the rasterizer draws only the part
+///         inside, so an adapter's test can demand none.
 ///     </para>
 /// </remarks>
 internal sealed class TopDownSurfaceBuilder
@@ -118,6 +122,19 @@ internal sealed class TopDownSurfaceBuilder
             if (node.Billboard is not null || (node.Presentation is { } presentation &&
                                                 (presentation.IsSky || presentation.Billboard != SceneBillboardMode.None)))
             {
+                if (Laid(document, node, parent) is { } laid)
+                {
+                    _census.LaidBillboardNodes++;
+                    _census.BillboardNodes += MarkSubtree(document, node, visited);
+                    foreach (var primitive in document.Meshes[laid.Mesh].Primitives)
+                    {
+                        AddPrimitive(document, node, primitive, laid.Transform, laid.Transform, resources.Materials,
+                            resources.Images, true);
+                    }
+
+                    continue;
+                }
+
                 _census.BillboardNodes += 1 + MarkSubtree(document, node, visited);
                 continue;
             }
@@ -127,7 +144,8 @@ internal sealed class TopDownSurfaceBuilder
             {
                 foreach (var primitive in document.Meshes[mesh].Primitives)
                 {
-                    AddPrimitive(document, node, primitive, world, transform, resources.Materials, resources.Images);
+                    AddPrimitive(document, node, primitive, world, transform, resources.Materials, resources.Images,
+                        false);
                 }
             }
 
@@ -182,8 +200,24 @@ internal sealed class TopDownSurfaceBuilder
         return marked;
     }
 
+    /// <summary>
+    ///     The laid transform and mesh of a billboard node the adapter lays flat
+    ///     (<see cref="TopDownBuildOptions.LayBillboard" />), or null to skip the node: no adapter rule, no typed
+    ///     billboard, no mesh, or the rule declines it.
+    /// </summary>
+    private (Matrix4x4 Transform, int Mesh)? Laid(ModelDocument document, SceneNode node, Matrix4x4 parent)
+    {
+        if (_options.LayBillboard is not { } lay || node.Billboard is null || node.MeshIndex is not { } mesh ||
+            mesh < 0 || mesh >= document.Meshes.Count)
+        {
+            return null;
+        }
+
+        return lay(document, node, node.LocalTransform * parent) is { } transform ? (transform, mesh) : null;
+    }
+
     private void AddPrimitive(ModelDocument document, SceneNode node, ScenePrimitive primitive, Matrix4x4 world,
-        Matrix4x4 instance, Dictionary<int, int> materials, Dictionary<int, int> images)
+        Matrix4x4 instance, Dictionary<int, int> materials, Dictionary<int, int> images, bool laidBillboard)
     {
         if (primitive.Purpose != ScenePrimitivePurpose.Render)
         {
@@ -236,7 +270,7 @@ internal sealed class TopDownSurfaceBuilder
                 continue;
             }
 
-            var triangle = Triangle(primitive, materialIndex, i0, i1, i2, positions);
+            var triangle = Triangle(primitive, materialIndex, i0, i1, i2, positions, laidBillboard);
             if (_options.TiePriority is { } priority)
             {
                 var (duDx, duDy, dvDx, dvDy) = triangle.Gradients();
@@ -254,7 +288,14 @@ internal sealed class TopDownSurfaceBuilder
 
             if (TopDownSurfaceSet.LeavesLadder(triangle, _options.Ladder))
             {
-                _census.TrianglesOutsideLadder++;
+                if (laidBillboard)
+                {
+                    _census.LaidBillboardTrianglesOutsideLadder++;
+                }
+                else
+                {
+                    _census.TrianglesOutsideLadder++;
+                }
             }
 
             _triangles.Add(triangle);
@@ -264,7 +305,7 @@ internal sealed class TopDownSurfaceBuilder
     }
 
     private TopDownTriangle Triangle(ScenePrimitive primitive, int materialIndex, int i0, int i1, int i2,
-        Vector3[] positions)
+        Vector3[] positions, bool laidBillboard)
     {
         var a = _projection.ToMap(positions[i0]);
         var b = _projection.ToMap(positions[i1]);
@@ -285,7 +326,7 @@ internal sealed class TopDownSurfaceBuilder
 
         return new TopDownTriangle(a.X, a.Y, b.X, b.Y, c.X, c.Y, _projection.Height(positions[i0]),
             _projection.Height(positions[i1]), _projection.Height(positions[i2]), u0, v0, u1, v1, u2, v2, materialIndex,
-            colors, 0);
+            colors, 0, laidBillboard);
     }
 
     /// <summary>A vertex's texture coordinates through the material's binding transform (identity without one).</summary>

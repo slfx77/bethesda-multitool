@@ -88,7 +88,10 @@ internal static class DaggerfallWildernessSceneBuilder
     ///     the city blocks.
     /// </summary>
     /// <param name="level">The level.</param>
-    /// <param name="scenery">Whether to place the scenery chunks (the top view, whose billboards are no surfaces, does not).</param>
+    /// <param name="scenery">
+    ///     Whether to place the scenery chunks (the 3D view and, since DF-FLATS-TOP-VIEWS, the top view, which lays
+    ///     their flats down as sprites, both do).
+    /// </param>
     /// <returns>The instances.</returns>
     public static WorldSceneInstance[] Instances(DaggerfallWildernessLevel level, bool scenery)
     {

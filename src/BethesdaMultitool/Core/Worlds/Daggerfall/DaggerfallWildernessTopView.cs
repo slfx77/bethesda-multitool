@@ -10,14 +10,18 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <summary>
 ///     The textured top view of a Daggerfall wilderness (owner rulings 2026-10-13 and 2026-10-26: 2D follows 3D): the
 ///     up-facing front of every surface of the very scene the 3D view draws (<see cref="WorldTopDown" />), the ground and
-///     the city's roofs, rendered as lazily built tiles.
+///     the city's roofs, and its scenery and the city's flats as their sprites laid flat
+///     (<see cref="DaggerfallTopViewFlats" />), rendered as lazily built tiles.
 /// </summary>
 /// <remarks>
-///     The ladder runs from 64 pixels a terrain tile (approximation A8: a tile shows texels 1 to 63 of its 64 x 64 record,
-///     62 across, so a pixel is within one texel) down to 1, over the 255 x 255 drawn tiles from the block's north-west
-///     corner. The scene it walks is the 3D scene without its scenery chunks: their billboards stand upright and are no
-///     surfaces from above (<see cref="Scene" />). The hidden sets are the adapter's
-///     (<see cref="DaggerfallWorldDocumentSource.HiddenLayerSets" />).
+///     The ladder runs from 64 pixels a terrain tile (approximation A8: a tile shows texels 1 to 63 of its 64 x 64
+///     record, 62 across, so a pixel is within one texel) down to 1, over the 255 x 255 drawn tiles from the block's
+///     north-west corner. The scene it walks is the 3D scene, its scenery chunks included (<see cref="Scene" />): every
+///     nature flat is drawn as its sprite laid flat at the game's size and at the height of its top
+///     (<see cref="DaggerfallTopViewFlats" />; until DF-FLATS-TOP-VIEWS the chunks were left out, their billboards
+///     standing upright). A flat on the block's north rows reaches past the ladder's north edge and is drawn where it
+///     lies inside (<see cref="TopDownCensus.LaidBillboardTrianglesOutsideLadder" /> counts it). The hidden sets are
+///     the adapter's (<see cref="DaggerfallWorldDocumentSource.HiddenLayerSets" />).
 /// </remarks>
 internal static class DaggerfallWildernessTopView
 {
@@ -41,17 +45,21 @@ internal static class DaggerfallWildernessTopView
             FinestPixelsPerTile);
     }
 
-    /// <summary>The options: the ladder and the adapter's hidden sets.</summary>
+    /// <summary>
+    ///     The options: the ladder, the adapter's hidden sets and the flats laid flat
+    ///     (<see cref="DaggerfallTopViewFlats.Lay" />).
+    /// </summary>
     /// <returns>The options.</returns>
     public static TopDownBuildOptions Options()
     {
         return new TopDownBuildOptions(Ladder())
         {
+            LayBillboard = DaggerfallTopViewFlats.Lay,
             HiddenLayerSets = new HashSet<string>(DaggerfallWorldDocumentSource.HiddenLayerSets, StringComparer.Ordinal)
         };
     }
 
-    /// <summary>The scene the top view walks: the 3D scene's ground and city blocks, without its scenery chunks.</summary>
+    /// <summary>The scene the top view walks: the 3D scene's ground, its scenery chunks and its city blocks.</summary>
     /// <param name="level">The level.</param>
     /// <returns>The scene.</returns>
     public static WorldSceneDocument Scene(DaggerfallWildernessLevel level)
@@ -61,7 +69,7 @@ internal static class DaggerfallWildernessTopView
             DaggerfallWorldFrame.WorldUp, DaggerfallWildernessUnits.Units,
             DaggerfallWildernessSceneBuilder.Bounds())
         {
-            Instances = DaggerfallWildernessSceneBuilder.Instances(level, false)
+            Instances = DaggerfallWildernessSceneBuilder.Instances(level, true)
         };
     }
 

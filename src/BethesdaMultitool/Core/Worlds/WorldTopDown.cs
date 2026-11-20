@@ -20,8 +20,10 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         set without that instance and a census entry with the reason, so the map still opens.
 ///     </para>
 ///     <para>
-///         <see cref="WorldSceneDocument.Billboards" /> and <see cref="WorldSceneDocument.ChunkSource" /> are not read: no
-///         classic adapter streams chunks, and billboards are markers on a map.
+///         <see cref="WorldSceneDocument.Billboards" /> and <see cref="WorldSceneDocument.ChunkSource" /> are not read:
+///         no classic adapter streams chunks, and billboards are markers on a map. A billboard node inside a model is
+///         skipped, unless the adapter lays it flat (<see cref="TopDownBuildOptions.LayBillboard" />: Daggerfall's
+///         flats, drawn as their sprites, <c>DaggerfallTopViewFlats</c>).
 ///     </para>
 /// </remarks>
 internal static class WorldTopDown

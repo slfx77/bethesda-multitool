@@ -225,7 +225,7 @@ public sealed class DaggerfallDungeonTopViewTests
     /// <summary>
     ///     The top view hides the editor set as the 3D default does: built over the 3D scene with the adapter's hidden sets,
     ///     it lacks exactly the two triangles of W0000001's list-2 square (a list FALL.EXE never loads); built with nothing
-    ///     hidden, it holds them. ⚠ Near miss: <c>scene.editor</c> shown.
+    ///     hidden (the flats laid flat in both), it holds them. ⚠ Near miss: <c>scene.editor</c> shown.
     /// </summary>
     [Fact]
     public async Task DungeonTopView_HidesTheEditorSet()
@@ -243,7 +243,7 @@ public sealed class DaggerfallDungeonTopViewTests
         var hidden = await WorldTopDown.BuildAsync(scene, source.Content.LoadModelAsync,
             DaggerfallDungeonTopView.Options(ladder), token);
         var shown = await WorldTopDown.BuildAsync(scene, source.Content.LoadModelAsync,
-            new TopDownBuildOptions(ladder), token);
+            DaggerfallDungeonTopView.Options(ladder) with { HiddenLayerSets = new HashSet<string>() }, token);
 
         Assert.Empty(hidden.Census.FailedInstances);
         Assert.Equal(2L, shown.Census.TrianglesKept - hidden.Census.TrianglesKept);

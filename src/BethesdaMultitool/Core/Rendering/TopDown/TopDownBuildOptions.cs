@@ -1,12 +1,14 @@
 using System.Collections.Frozen;
+using System.Numerics;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Rendering.TopDown;
 
 /// <summary>
 ///     What an adapter tells the top-view builder about its world (textured 2D maps design, section 3.6): the ladder, the
 ///     layer sets the top view hides, how a tie between coplanar surfaces resolves, whether a surface's back shows from
-///     above, and the cell grid of the direct path.
+///     above, how a billboard is drawn, and the cell grid of the direct path.
 /// </summary>
 /// <param name="Ladder">The resolution ladder; the finest level decides footprints and the triangle bins.</param>
 internal sealed record TopDownBuildOptions(TopDownLevelLadder Ladder)
@@ -30,6 +32,18 @@ internal sealed record TopDownBuildOptions(TopDownLevelLadder Ladder)
     ///     either side up; off by default (no adapter sets it yet).
     /// </summary>
     public bool DrawsBothSides { get; init; }
+
+    /// <summary>
+    ///     How the top view draws a billboard node (a node with a typed <see cref="SceneNode.Billboard" />), or null,
+    ///     the default, to skip every billboard with the nodes under it (it stands upright and faces the camera, so it
+    ///     is no surface from above). Given the document, the billboard node and its placed world transform (its local
+    ///     transform times its parent's), the adapter returns the node-to-document transform that lays the node's own
+    ///     mesh flat with its front up, as its engine would draw it under a camera looking straight down, or null to
+    ///     skip that node; the laid mesh is then walked as any surface
+    ///     (<see cref="TopDownCensus.LaidBillboardNodes" />), the nodes under it skipped. Daggerfall's flats:
+    ///     <c>DaggerfallTopViewFlats.Lay</c>.
+    /// </summary>
+    public Func<ModelDocument, SceneNode, Matrix4x4, Matrix4x4?>? LayBillboard { get; init; }
 
     /// <summary>
     ///     The cell grid of the direct path (<see cref="TopDownSurfaceSet.HasDirectPath" />), or null for a world whose

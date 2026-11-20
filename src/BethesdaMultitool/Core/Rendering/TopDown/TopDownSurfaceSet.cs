@@ -436,7 +436,14 @@ internal sealed class TopDownSurfaceSet
 
         if (LeavesLadder(triangle, Ladder))
         {
-            census.TrianglesOutsideLadder++;
+            if (triangle.LaidBillboard)
+            {
+                census.LaidBillboardTrianglesOutsideLadder++;
+            }
+            else
+            {
+                census.TrianglesOutsideLadder++;
+            }
         }
 
         kept.Add(triangle);
@@ -481,8 +488,9 @@ internal sealed class TopDownSurfaceSet
     }
 
     /// <summary>
-    ///     One triangle of a clipped part: the source's material and tie priority, its corners' values, and, when the source
-    ///     names vertex colors, a new color triple appended after this set's (index <c>_colors.Length + n</c>).
+    ///     One triangle of a clipped part: the source's material, tie priority and laid-billboard mark, its corners'
+    ///     values, and, when the source names vertex colors, a new color triple appended after this set's (index
+    ///     <c>_colors.Length + n</c>).
     /// </summary>
     private TopDownTriangle Piece(in TopDownTriangle source, in TopDownCutCorner a, in TopDownCutCorner b, in TopDownCutCorner c,
         List<(Vector4 A, Vector4 B, Vector4 C)> added)
@@ -495,7 +503,7 @@ internal sealed class TopDownSurfaceSet
         }
 
         return new TopDownTriangle(a.X, a.Y, b.X, b.Y, c.X, c.Y, a.H, b.H, c.H, a.U, a.V, b.U, b.V, c.U, c.V,
-            source.Material, colors, source.TiePriority);
+            source.Material, colors, source.TiePriority, source.LaidBillboard);
     }
 
     private int BinIndex(double pixel, int count)
@@ -528,6 +536,11 @@ internal sealed class TopDownSurfaceSet
 /// <param name="Material">The material index.</param>
 /// <param name="Colors">The vertex color index, -1 for white corners.</param>
 /// <param name="TiePriority">The tie priority, higher winning an equal height.</param>
+/// <param name="LaidBillboard">
+///     Whether the triangle is a billboard's, laid flat by the adapter
+///     (<see cref="TopDownBuildOptions.LayBillboard" />); only the outside-the-ladder counts read it
+///     (<see cref="TopDownCensus.LaidBillboardTrianglesOutsideLadder" />).
+/// </param>
 internal readonly record struct TopDownTriangle(
     double X0,
     double Y0,
@@ -546,7 +559,8 @@ internal readonly record struct TopDownTriangle(
     double V2,
     int Material,
     int Colors,
-    int TiePriority)
+    int TiePriority,
+    bool LaidBillboard = false)
 {
     /// <summary>The barycentric tolerance a point on an edge is covered within (against cracks).</summary>
     public const double EdgeTolerance = 1e-7;
