@@ -1149,7 +1149,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         ArgumentNullException.ThrowIfNull(generated);
         if (_disposed) return null;
 
-        PruneCompletedDecodeTasks();
         StartQueuedDecodes();
 
         var cacheKey = generated.CacheKey;
@@ -1259,7 +1258,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
         if (_disposed) return null;
 
-        PruneCompletedDecodeTasks();
         StartQueuedDecodes();
 
         var decodePath = ReferenceMeshDecoder12.NormalizeModelPath(modelPath);
@@ -1271,7 +1269,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             _liveDemand.NoteRequest(cacheKey);
         }
         var detachFlames = flamesOff && _flameIdentity is not null;
-        priority = MemoryDemandPriority(cacheKey, priority);
         // TryGet bumps the hit to MRU — the old explicit Touch.
         if (_meshLru.TryGet(cacheKey, out var existing))
         {
@@ -2001,24 +1998,26 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _uploadMillisecondsPerByte += (observed - _uploadMillisecondsPerByte) * UploadThroughputAlpha;
     }
 
-    private void QueueDecode(string modelPath, Node node, float priority)
+    private void QueueDecode(string cacheKey, Node node, float priority)
     {
         if (node.DecodeTask is not null || node.ResolvedNull)
         {
             return;
         }
 
+        // Only queue offers need the nearest placement of this mesh, including distance updates for queued work.
+        priority = MemoryDemandPriority(cacheKey, priority);
         if (node.DecodeQueued)
         {
             // Re-offer the current distance every frame the mesh stays visible: the queue promotes
             // the key when this priority is nearer (lazy decrease-key), so a mesh first sighted at
             // the far edge does not stay parked behind the whole far-field backlog as the camera
             // approaches it.
-            _decodeQueue.Enqueue(modelPath, priority);
+            _decodeQueue.Enqueue(cacheKey, priority);
             return;
         }
 
-        if (!_decodeQueue.Enqueue(modelPath, priority))
+        if (!_decodeQueue.Enqueue(cacheKey, priority))
         {
             return;
         }
@@ -2136,6 +2135,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             }
         });
 
+        // Unthrottled captures can start many tasks in one frame. Prune when the tracker grows and at frame reset.
+        PruneCompletedDecodeTasks();
         _decodeTasks.Add(task);
 
         return task;
