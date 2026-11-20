@@ -104,7 +104,7 @@ internal static class DialoguePlayerLinesCommand
         fileConsole.Profile.Width = 240;
         Render(npcFormId, npcName, npcDialogues, topicById, lookup, includePromptless, fileConsole);
         await writer.FlushAsync(cancellationToken);
-        AnsiConsole.MarkupLine("[green]Report written to:[/] {0}", outputPath);
+        AnsiConsole.MarkupLine("[green]Report written to:[/] {0}", DialogueCliMarkup.Literal(outputPath));
     }
 
     private static uint ResolveNpcFormId(string npcFilter,
@@ -140,7 +140,7 @@ internal static class DialoguePlayerLinesCommand
             foreach (var id in matches.Take(10))
             {
                 AnsiConsole.MarkupLine("  0x{0:X8}  {1}  ({2} lines)", id,
-                    lookup.GetValueOrDefault(id, "?"), bySpeaker[id].Count);
+                    DialogueCliMarkup.Literal(lookup.GetValueOrDefault(id, "?")), bySpeaker[id].Count);
             }
 
             return 0;

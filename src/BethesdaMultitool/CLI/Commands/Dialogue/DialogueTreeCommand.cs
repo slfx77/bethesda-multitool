@@ -102,7 +102,7 @@ internal static class DialogueTreeCommand
                 await using var tes3File = new FileStream(output, FileMode.CreateNew);
                 await using var tes3Writer = new StreamWriter(tes3File);
                 await tes3Writer.WriteAsync(tes3Report.AsMemory(), cancellationToken);
-                AnsiConsole.MarkupLine("[green]Dialogue tree written to:[/] {0}", output);
+                AnsiConsole.MarkupLine("[green]Dialogue tree written to:[/] {0}", DialogueCliMarkup.Literal(output));
             }
             else
             {
@@ -133,7 +133,7 @@ internal static class DialogueTreeCommand
                 : CliHelpers.ParseFormId(questFilter) ?? 0;
             if (questFormId == 0)
             {
-                AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", questFilter);
+                AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", DialogueCliMarkup.Literal(questFilter));
                 return;
             }
 
@@ -171,7 +171,7 @@ internal static class DialogueTreeCommand
             await using var file = new FileStream(output, FileMode.CreateNew);
             await using var writer = new StreamWriter(file);
             await writer.WriteAsync(report.AsMemory(), cancellationToken);
-            AnsiConsole.MarkupLine("[green]Dialogue tree written to:[/] {0}", output);
+            AnsiConsole.MarkupLine("[green]Dialogue tree written to:[/] {0}", DialogueCliMarkup.Literal(output));
         }
         else
         {
@@ -249,7 +249,7 @@ internal static class DialogueTreeCommand
                 foreach (var id in matches.Take(10))
                 {
                     AnsiConsole.MarkupLine("  0x{0:X8}  {1}  ({2} lines)", id,
-                        lookup.GetValueOrDefault(id, "?"), bySpeaker[id].Count);
+                        DialogueCliMarkup.Literal(lookup.GetValueOrDefault(id, "?")), bySpeaker[id].Count);
                 }
 
                 return;

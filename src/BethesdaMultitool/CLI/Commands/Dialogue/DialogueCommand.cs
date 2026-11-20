@@ -320,7 +320,7 @@ public static class DialogueCommand
         var formId = CliHelpers.ParseFormId(formIdStr) ?? 0;
         if (formId == 0)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", formIdStr);
+            AnsiConsole.MarkupLine("[red]Error:[/] Invalid FormID: {0}", DialogueCliMarkup.Literal(formIdStr));
             return;
         }
 
@@ -336,32 +336,7 @@ public static class DialogueCommand
         AnsiConsole.WriteLine();
 
         // Topic details
-        var detailTable = new Table().Border(TableBorder.Rounded).HideHeaders();
-        detailTable.AddColumn("Property");
-        detailTable.AddColumn("Value");
-
-        detailTable.AddRow("FormID", $"0x{topic.FormId:X8}");
-        detailTable.AddRow("EditorID", topic.EditorId ?? "(none)");
-        detailTable.AddRow("Display Name", topic.FullName ?? "(none)");
-        detailTable.AddRow("Type", topic.TopicTypeName);
-        detailTable.AddRow("Flags",
-            $"0x{topic.Flags:X2}" +
-            (topic.IsRumors ? " [Rumors]" : "") +
-            (topic.IsTopLevel ? " [TopLevel]" : ""));
-        detailTable.AddRow("Speaker",
-            topic.SpeakerFormId is > 0
-                ? $"0x{topic.SpeakerFormId:X8} ({formIdMap.GetValueOrDefault(topic.SpeakerFormId.Value, "?")})"
-                : "(none)");
-        detailTable.AddRow("Quest",
-            topic.QuestFormId is > 0
-                ? $"0x{topic.QuestFormId:X8} ({formIdMap.GetValueOrDefault(topic.QuestFormId.Value, "?")})"
-                : "(none)");
-        detailTable.AddRow("Priority", $"{topic.Priority:F1}");
-        detailTable.AddRow("Response Count", $"{topic.ResponseCount}");
-        detailTable.AddRow("Offset", $"0x{topic.Offset:X}");
-        detailTable.AddRow("Endianness", topic.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)");
-
-        AnsiConsole.Write(detailTable);
+        AnsiConsole.Write(BuildTopicTable(topic, formIdMap));
         AnsiConsole.WriteLine();
 
         // Child INFO records
@@ -413,37 +388,7 @@ public static class DialogueCommand
             var infoTable = new Table().Border(TableBorder.Simple).HideHeaders();
             infoTable.AddColumn("Property");
             infoTable.AddColumn("Value");
-
-            infoTable.AddRow("FormID", $"0x{info.FormId:X8}");
-            infoTable.AddRow("EditorID", info.EditorId ?? "(none)");
-
-            if (info.SpeakerFormId is > 0)
-            {
-                infoTable.AddRow("Speaker",
-                    $"0x{info.SpeakerFormId:X8} ({formIdMap.GetValueOrDefault(info.SpeakerFormId.Value, "?")})");
-            }
-
-            if (!string.IsNullOrEmpty(info.PromptText))
-            {
-                infoTable.AddRow("Prompt", info.PromptText);
-            }
-
-            if (FlagWords(info, result.Game) is { Count: > 0 } flagWords)
-            {
-                infoTable.AddRow("Flags", Markup.Escape(string.Join(", ", flagWords)));
-            }
-
-            foreach (var resp in info.Responses)
-            {
-                var emotionStr = resp.EmotionType != 0
-                    ? $" [dim](Emotion: {resp.EmotionType}, Value: {resp.EmotionValue})[/]"
-                    : "";
-                var soundStr = resp.SoundFormId is > 0
-                    ? $" [dim](Sound: 0x{resp.SoundFormId.Value:X8} " +
-                      $"{formIdMap.GetValueOrDefault(resp.SoundFormId.Value, "?")})[/]"
-                    : "";
-                infoTable.AddRow($"Response #{resp.ResponseNumber}", (resp.Text ?? "(empty)") + emotionStr + soundStr);
-            }
+            AddInfoRecordRows(infoTable, info, result.Game, formIdMap);
 
             var responseWhen = whenContext is null
                 ? ResponseWhen.None
@@ -510,6 +455,86 @@ public static class DialogueCommand
             AnsiConsole.Write(infoTable);
             AnsiConsole.WriteLine();
         }
+    }
+
+    /// <summary>
+    ///     The topic table of <c>dialogue topic</c>. Every stored text (EditorID, Display Name, the speaker and quest
+    ///     names) and the Flags cell are literal (<see cref="DialogueCliMarkup" />): a stored "[" prints as itself
+    ///     instead of ending the command. Bracket-free text prints as before.
+    /// </summary>
+    /// <param name="topic">The topic.</param>
+    /// <param name="formIdMap">Names by FormID for the speaker and quest cells.</param>
+    /// <returns>The table, its rows in the command's order.</returns>
+    internal static Table BuildTopicTable(DialogTopicRecord topic, Dictionary<uint, string> formIdMap)
+    {
+        var detailTable = new Table().Border(TableBorder.Rounded).HideHeaders();
+        detailTable.AddColumn("Property");
+        detailTable.AddColumn("Value");
+
+        detailTable.AddRow("FormID", $"0x{topic.FormId:X8}");
+        detailTable.AddRow("EditorID", DialogueCliMarkup.Literal(topic.EditorId ?? "(none)"));
+        detailTable.AddRow("Display Name", DialogueCliMarkup.Literal(topic.FullName ?? "(none)"));
+        detailTable.AddRow("Type", DialogueCliMarkup.Literal(topic.TopicTypeName));
+        detailTable.AddRow("Flags", DialogueCliMarkup.TopicFlags(topic));
+        detailTable.AddRow("Speaker",
+            topic.SpeakerFormId is > 0 ? FormRefCell(topic.SpeakerFormId.Value, formIdMap) : "(none)");
+        detailTable.AddRow("Quest",
+            topic.QuestFormId is > 0 ? FormRefCell(topic.QuestFormId.Value, formIdMap) : "(none)");
+        detailTable.AddRow("Priority", $"{topic.Priority:F1}");
+        detailTable.AddRow("Response Count", $"{topic.ResponseCount}");
+        detailTable.AddRow("Offset", $"0x{topic.Offset:X}");
+        detailTable.AddRow("Endianness", topic.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)");
+        return detailTable;
+    }
+
+    /// <summary>
+    ///     An INFO's record rows in <c>dialogue topic</c>, before its When, script and link rows: FormID, EditorID,
+    ///     speaker, prompt, flags and each response with its emotion and sound. Record text is literal
+    ///     (<see cref="DialogueCliMarkup" />), so a prompt such as "[Speech 30] ..." prints with its brackets.
+    /// </summary>
+    /// <param name="infoTable">The INFO's table, its two columns added.</param>
+    /// <param name="info">The INFO.</param>
+    /// <param name="game">The game whose stored flag words are printed.</param>
+    /// <param name="formIdMap">Names by FormID for the speaker and sound cells.</param>
+    internal static void AddInfoRecordRows(Table infoTable, DialogueRecord info, BethesdaGame game,
+        Dictionary<uint, string> formIdMap)
+    {
+        infoTable.AddRow("FormID", $"0x{info.FormId:X8}");
+        infoTable.AddRow("EditorID", DialogueCliMarkup.Literal(info.EditorId ?? "(none)"));
+
+        if (info.SpeakerFormId is > 0)
+        {
+            infoTable.AddRow("Speaker", FormRefCell(info.SpeakerFormId.Value, formIdMap));
+        }
+
+        if (!string.IsNullOrEmpty(info.PromptText))
+        {
+            infoTable.AddRow("Prompt", DialogueCliMarkup.Literal(info.PromptText));
+        }
+
+        if (FlagWords(info, game) is { Count: > 0 } flagWords)
+        {
+            infoTable.AddRow("Flags", Markup.Escape(string.Join(", ", flagWords)));
+        }
+
+        foreach (var resp in info.Responses)
+        {
+            var emotionStr = resp.EmotionType != 0
+                ? $" [dim](Emotion: {resp.EmotionType}, Value: {resp.EmotionValue})[/]"
+                : "";
+            var soundStr = resp.SoundFormId is > 0
+                ? $" [dim](Sound: 0x{resp.SoundFormId.Value:X8} " +
+                  $"{DialogueCliMarkup.Literal(formIdMap.GetValueOrDefault(resp.SoundFormId.Value, "?"))})[/]"
+                : "";
+            infoTable.AddRow($"Response #{resp.ResponseNumber}",
+                DialogueCliMarkup.Literal(resp.Text ?? "(empty)") + emotionStr + soundStr);
+        }
+    }
+
+    /// <summary>"0x0010ABCD (Name)", the name literal: the speaker, quest and INFO speaker cells.</summary>
+    private static string FormRefCell(uint formId, Dictionary<uint, string> formIdMap)
+    {
+        return $"0x{formId:X8} ({DialogueCliMarkup.Literal(formIdMap.GetValueOrDefault(formId, "?"))})";
     }
 
     /// <summary>

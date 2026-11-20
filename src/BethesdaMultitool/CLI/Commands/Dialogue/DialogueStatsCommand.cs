@@ -228,7 +228,7 @@ internal static class DialogueStatsCommand
                 var name = formIdMap.GetValueOrDefault(group.Key) ??
                            result.FormIdToDisplayName?.GetValueOrDefault(group.Key);
                 speakerTable.AddRow(
-                    name ?? "(unknown)",
+                    DialogueCliMarkup.Literal(name ?? "(unknown)"),
                     $"0x{group.Key:X8}",
                     $"{group.Count():N0}");
             }

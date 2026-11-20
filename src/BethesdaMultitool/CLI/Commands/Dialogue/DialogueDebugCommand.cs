@@ -38,7 +38,7 @@ internal static class DialogueDebugCommand
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
+            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", DialogueCliMarkup.Literal(input));
             return;
         }
 
