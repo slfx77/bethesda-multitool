@@ -40,6 +40,7 @@ public static class DialogueCommand
         command.Subcommands.Add(DialogueAudioCommand.Create());
         command.Subcommands.Add(DialogueAudioCatalogCommand.Create());
         command.Subcommands.Add(DialogueSpeakCommand.Create());
+        command.Subcommands.Add(DialogueSceneCommand.Create());
 
         return command;
     }

@@ -48,6 +48,20 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>The stored TES3 dialog type; null for other games. TopicType keeps the folded value.</summary>
     public Tes3DialogType? Tes3DialogType { get; init; }
 
+    /// <summary>
+    ///     Fallout 4 DIAL SNAM, the topic's subtype 4CC as stored ("GREE", "SCEN", ...): the subtype the program
+    ///     reads (Fallout 4 rule 12: the 4CC table decides, never the DATA word). Null for every other game and when
+    ///     not stored.
+    /// </summary>
+    public string? Subtype4CC { get; init; }
+
+    /// <summary>
+    ///     Fallout 4 DIAL DATA byte 0, the topic flags as stored (bit 0 the topic's Do All Before Repeating, Fallout 4
+    ///     rule 23). Kept apart from <see cref="Flags" />, which holds the older games' Rumors and TopLevel bits. Null
+    ///     for every other game and when not stored.
+    /// </summary>
+    public byte? TopicFlags { get; init; }
+
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }
 

@@ -1,0 +1,53 @@
+using BethesdaMultitool.Core.Games;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
+
+/// <summary>
+///     F4-SCENE-READ test 12, PER GAME: every new read is gated on <see cref="BethesdaGame.Fallout4" /> (the game
+///     value, never a family). Fallout 76 runs the same extractor (IDialogueExtractor.cs: <c>Fallout4 or
+///     Fallout76</c>), and its program and data are not read yet, so the same INFO and SCEN bytes under Fallout 76 must
+///     keep today's model. The Fallout 4 half is the control: the same bytes do give the new reads there, so the
+///     Fallout 76 half cannot pass on bytes that never held them.
+/// </summary>
+public sealed class Fallout4SceneGateTests
+{
+    /// <summary>
+    ///     The sample plugin under Fallout 76: no PromptText, no SharedInfoFormId, no Fallout 4 INFO data, ENAM's
+    ///     three-bit remap only, no DIAL subtype or flag byte, no scenes. Under Fallout 4 (control): all of them.
+    ///     Near miss: the Fallout 4 reads applied to Fallout 76.
+    /// </summary>
+    [Fact]
+    public void Fallout76_KeepsTodaysModel_ForTheSameBytes()
+    {
+        var fallout76 = Fallout4ScenePluginBytes.SamplePlugin(BethesdaGame.Fallout76);
+        var fallout4 = Fallout4ScenePluginBytes.SamplePlugin(BethesdaGame.Fallout4);
+
+        var shared76 = Assert.Single(fallout76.Dialogues, info => info.FormId == 0x01000A30);
+        var shared4 = Assert.Single(fallout4.Dialogues, info => info.FormId == 0x01000A30);
+        var flagged76 = Assert.Single(fallout76.Dialogues, info => info.FormId == 0x01000A13);
+        var flagged4 = Assert.Single(fallout4.Dialogues, info => info.FormId == 0x01000A13);
+        var topic76 = Assert.Single(fallout76.DialogTopics, topic => topic.FormId == 0x01000913);
+        var topic4 = Assert.Single(fallout4.DialogTopics, topic => topic.FormId == 0x01000913);
+
+        // Control: the Fallout 4 reads are there for Fallout 4.
+        Assert.Equal("Hi", shared4.PromptText);
+        Assert.Equal(0x01000A03u, shared4.SharedInfoFormId);
+        Assert.Equal((ushort)0x0005, flagged4.Fallout4!.Flags);
+        Assert.Equal("SCEN", topic4.Subtype4CC);
+        Assert.Equal((byte)0x01, topic4.TopicFlags);
+        Assert.Single(fallout4.Scenes);
+
+        // Fallout 76: today's model.
+        Assert.Null(shared76.PromptText);
+        Assert.Null(shared76.SharedInfoFormId);
+        Assert.Null(shared76.Fallout4);
+        Assert.Null(flagged76.Fallout4);
+        Assert.Equal((byte)0x04, flagged76.InfoFlags);
+        Assert.Equal(flagged4.InfoFlags, flagged76.InfoFlags);
+        Assert.Null(topic76.Subtype4CC);
+        Assert.Null(topic76.TopicFlags);
+        Assert.Equal(topic4.TopicType, topic76.TopicType);
+        Assert.Empty(fallout76.Scenes);
+    }
+}

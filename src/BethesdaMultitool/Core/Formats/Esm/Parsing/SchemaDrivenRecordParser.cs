@@ -1,5 +1,6 @@
 using System.Buffers;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
@@ -37,6 +38,10 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
     private readonly Dictionary<string, RecordDef> _byType = BuildIndex(schema);
     private readonly RecordParserContext _context = context;
     private readonly List<DialogueRecord> _infos = [];
+
+    // Fallout 4 only: its SCEN records as scenes and its quests' alias names (F4-SCENE-READ).
+    private readonly Dictionary<uint, Dictionary<int, string>> _questAliases = [];
+    private readonly List<SceneRecord> _scenes = [];
 
     // Typed dialogue, built game-aware from DIAL/INFO so the Dialogue tab works (the shared
     // DialogueTreeBuilder consumes these). Populated as a side effect while decoding records.
@@ -92,6 +97,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             DialogTopics = _topics,
             Dialogues = _infos,
             DialogueTree = dialogueTree,
+            Scenes = Fallout4SceneReader.WithAliasNames(_scenes, _questAliases),
             FormIdToEditorId = _context.FormIdToEditorId,
             FormIdToDisplayName = _context.FormIdToFullName,
             TotalRecordsProcessed = generic.Count
@@ -211,6 +217,11 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
     ///     decode, so the Dialogue tab has data. Each schema game has its own extractor: Oblivion (inline
     ///     text, 20-byte CTDA), Skyrim (localized text, TRDT, 32-byte CTDA), and FO4/FO76 (localized text,
     ///     TRDA, 32-byte CTDA — FO76's INFO layout is identical to FO4's). No-op for every other type.
+    ///     <para>
+    ///         Fallout 4 alone (the game value, never a family; Fallout 76 is read later, after its own program): a
+    ///         SCEN becomes a <see cref="SceneRecord" /> (<see cref="Fallout4SceneReader" />), a QUST gives its alias
+    ///         names, and an INFO's form flags reach <see cref="Fallout4DialogueExtractor" />.
+    ///     </para>
     /// </summary>
     private void ExtractDialogue(DetectedMainRecord record, string? editorId, IReadOnlyList<RawSubrecord> subrecords)
     {
@@ -223,7 +234,13 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                 var link = _infoLink.TryGetValue(record.FormId, out var l) ? l : default;
                 var topic = link.Topic == 0 ? (uint?)null : link.Topic;
                 _infos.Add(BuildInfo(
-                    record.FormId, editorId, topic, link.Index, subrecords, record.IsBigEndian));
+                    record.FormId, editorId, topic, link.Index, subrecords, record.IsBigEndian, record.Flags));
+                break;
+            case "SCEN" when _context.Game == BethesdaGame.Fallout4:
+                _scenes.Add(Fallout4SceneReader.Read(record.FormId, editorId, subrecords, record.IsBigEndian));
+                break;
+            case "QUST" when _context.Game == BethesdaGame.Fallout4:
+                _questAliases[record.FormId] = Fallout4SceneReader.ReadQuestAliases(subrecords, record.IsBigEndian);
                 break;
         }
     }
@@ -236,10 +253,14 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
 
     private DialogueRecord BuildInfo(
         uint formId, string? editorId, uint? topic, ushort index, IReadOnlyList<RawSubrecord> subs,
-        bool isBigEndian)
+        bool isBigEndian, uint recordFlags)
     {
-        return DialogueExtractors.For(_context.Game).BuildInfo(
-            formId, editorId, topic, index, subs, isBigEndian, _context);
+        // The form flags (0x40 an INFO group) are kept for Fallout 4 only; the extractor gates on the game.
+        var extractor = DialogueExtractors.For(_context.Game);
+        return extractor is Fallout4DialogueExtractor
+            ? Fallout4DialogueExtractor.BuildInfo(
+                formId, editorId, topic, index, subs, isBigEndian, _context, recordFlags)
+            : extractor.BuildInfo(formId, editorId, topic, index, subs, isBigEndian, _context);
     }
 
     private static Dictionary<string, RecordDef> BuildIndex(IReadOnlyList<RecordDef> schema)

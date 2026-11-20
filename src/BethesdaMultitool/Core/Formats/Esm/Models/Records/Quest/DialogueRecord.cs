@@ -199,8 +199,10 @@ public record DialogueRecord : IReflectedEsmModel
     // ESM linking subrecords
 
     /// <summary>
-    ///     Skyrim DNAM: the INFO whose lines this response shares (it stores no NAM1 of its own); null when not
-    ///     stored and for every other game (QUEST-DIALOGUE-UI P3-1; xEdit "Shared INFO").
+    ///     Skyrim and Fallout 4 DNAM: the INFO whose lines this response shares (it usually stores no NAM1 of its own);
+    ///     null when not stored and for every other game, Fallout 76 included (QUEST-DIALOGUE-UI P3-1; xEdit "Shared
+    ///     INFO"; read for Fallout 4 by F4-SCENE-READ). That Fallout 4 speaks the shared words is Skyrim's rule, not
+    ///     read in Fallout 4.
     /// </summary>
     public uint? SharedInfoFormId { get; init; }
 
@@ -240,6 +242,12 @@ public record DialogueRecord : IReflectedEsmModel
     ///     other game.
     /// </summary>
     public Tes3InfoDetail? Tes3 { get; init; }
+
+    /// <summary>
+    ///     The Fallout 4 INFO as stored beyond the shared fields (the whole ENAM word, the form flags, GNAM, TSCE,
+    ///     INTV, INCC); null for every other game, Fallout 76 included.
+    /// </summary>
+    public Fallout4InfoData? Fallout4 { get; init; }
 
     /// <summary>Whether this INFO was already said by the player (runtime bSaidOnce — DMP only).</summary>
     public bool SaidOnce { get; init; }
