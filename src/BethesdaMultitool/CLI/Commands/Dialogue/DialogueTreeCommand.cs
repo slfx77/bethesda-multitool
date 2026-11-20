@@ -80,6 +80,14 @@ internal static class DialogueTreeCommand
     private static async Task RunTreeAsync(string input, int? limit, string? questFilter, string? output, string[]? loadOrder, bool allowMissing,
         CancellationToken cancellationToken)
     {
+        // A Fallout or Fallout 2 install directory takes its own route (-q names a script there); every other input,
+        // and any explicit load order, keeps the route below.
+        if (FalloutDialogueRoute.TakesTree(input, loadOrder)
+            && await FalloutDialogueRoute.TryRunTreeAsync(input, limit, questFilter, output, cancellationToken))
+        {
+            return;
+        }
+
         var selected = await SelectedViewCli.LoadAsync(input, loadOrder, allowMissing, cancellationToken);
         var loaded = selected == null ? await DialogueCommand.LoadFileOrDataFilesAsync(input, cancellationToken)
             : (selected.Records, selected.Records.FormIdToEditorId);
