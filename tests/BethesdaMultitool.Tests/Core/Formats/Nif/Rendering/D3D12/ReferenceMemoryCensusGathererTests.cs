@@ -14,13 +14,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
 ///     The sliced census gatherer (FO76-REFS-MOTION 3.1, C.5, C.6, C.10), driven with synthetic cells named by
-///     strings and a frozen clock, so a zero budget is spent after exactly one cell.
+///     strings and a frozen clock. Zero-budget slices advance one placement or empty cell.
 /// </summary>
 public sealed class ReferenceMemoryCensusGathererTests
 {
     private const int World = 1;
 
-    /// <summary>Zero budget: one cell per slice until complete; an infinite one completes in one slice.</summary>
+    /// <summary>Single-placement cells advance once per zero-budget slice; infinity completes in one slice.</summary>
     [Fact]
     public void BudgetAlwaysRunsOneCellAndStopsWhenSpent()
     {
@@ -59,7 +59,8 @@ public sealed class ReferenceMemoryCensusGathererTests
         sameSlice.AddCell("c0", Placement(1, "a.nif"), Placement(2, "a.nif"));
         var gatherer = sameSlice.Create();
         gatherer.Begin(Request(), sameSlice.CellNames);
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete, gatherer.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete,
+            gatherer.Advance(0, double.PositiveInfinity, World));
         Assert.Equal(1, sameSlice.SourceKeyCalls);
         Assert.Equal(1, gatherer.Builder.SlotCount);
         Assert.Equal(2, gatherer.Builder.PlacementCount);
@@ -74,6 +75,28 @@ public sealed class ReferenceMemoryCensusGathererTests
         Assert.Equal(2, twoSlices.SourceKeyCalls);
         Assert.Equal(1, sliced.SliceSourceKeyCalls);
         Assert.Equal(1, sliced.DistinctPaths);
+    }
+
+    /// <summary>Resolved aliases share their builder slot while different appearances retain their own placements.</summary>
+    [Fact]
+    public void ResolvedAliasesReuseSlotsAndPreserveVariantPositionOrder()
+    {
+        var harness = new Harness { SourceKeyOf = path => path == "b.nif" ? "COMMON" : "common" };
+        harness.AddCell("c0", Placement(1, "a.nif"), Placement(2, "b.nif") with { FlamesOff = true },
+            Placement(3, "b.nif"), Placement(4, "a.nif"), Placement(5, "b.nif") with { FlamesOff = true });
+        var gatherer = harness.Create();
+        gatherer.Begin(Request(), harness.CellNames);
+
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete,
+            gatherer.Advance(0, double.PositiveInfinity, World));
+        Assert.Equal(2, harness.SourceKeyCalls);
+        Assert.Equal(2, gatherer.Builder.SlotCount);
+        Assert.Equal("common", gatherer.Builder.KeyAt(0));
+        var variant = new ReferenceMeshDemandIdentity12("COMMON", false, null, true, null);
+        Assert.Equal(variant.ToCacheKey(), gatherer.Builder.KeyAt(1));
+        Assert.Equal(new[] { new Vector2(1, 0), new Vector2(3, 0), new Vector2(4, 0) },
+            gatherer.Builder.PositionsAt(0).ToArray());
+        Assert.Equal(new[] { new Vector2(2, 0), new Vector2(5, 0) }, gatherer.Builder.PositionsAt(1).ToArray());
     }
 
     /// <summary>A generated spline is keyed by its own cache key, as admission does, with no source lookup.</summary>
@@ -98,7 +121,8 @@ public sealed class ReferenceMemoryCensusGathererTests
         var gatherer = harness.Create();
         gatherer.Begin(Request(), harness.CellNames);
 
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete, gatherer.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete,
+            gatherer.Advance(0, double.PositiveInfinity, World));
         Assert.Equal(3, gatherer.SlicePlacementsWalked);
         Assert.Equal(2, gatherer.PlacementsIncluded);
         Assert.Equal(2, harness.SourceKeyCalls);
@@ -189,7 +213,8 @@ public sealed class ReferenceMemoryCensusGathererTests
         placements.AddCell("c0", Placement(1, "a.nif"), Placement(2, "a.nif"), Placement(3, "a.nif"));
         var byPlacements = placements.Create(maxPlacements: 2);
         byPlacements.Begin(Request(), placements.CellNames);
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed, byPlacements.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed,
+            byPlacements.Advance(0, double.PositiveInfinity, World));
         Assert.Equal(CensusPhase.Overflowed, byPlacements.Phase);
 
         // One path, three admission identities: plain, detached flames and a combined-geometry origin.
@@ -201,14 +226,16 @@ public sealed class ReferenceMemoryCensusGathererTests
             Placement(3, "a.nif") with { IsCombinedArt = true });
         var byKeys = keys.Create(maxKeys: 2);
         byKeys.Begin(Request(), keys.CellNames);
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed, byKeys.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed,
+            byKeys.Advance(0, double.PositiveInfinity, World));
         Assert.True(byKeys.Builder.Overflowed);
 
         var paths = new Harness();
         paths.AddCell("c0", Placement(1, "a.nif"), Placement(2, "b.nif"), Placement(3, "c.nif"));
         var byPaths = paths.Create(maxKeys: 2);
         byPaths.Begin(Request(), paths.CellNames);
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed, byPaths.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Overflowed,
+            byPaths.Advance(0, double.PositiveInfinity, World));
     }
 
     [Fact]
@@ -303,7 +330,8 @@ public sealed class ReferenceMemoryCensusGathererTests
         harness.AddCell("c0", Placement(1, "a.nif"), Placement(2, "a.nif"), Placement(3, "a.nif"));
         var gatherer = harness.Create();
         gatherer.Begin(Request(), harness.CellNames);
-        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete, gatherer.Advance(0, 0, World));
+        Assert.Equal(ReferenceMemoryCensusAdvanceResult12.Complete,
+            gatherer.Advance(0, double.PositiveInfinity, World));
         gatherer.Builder.Clear();
         Assert.Equal(4, gatherer.Builder.RetainedCapacity);
 
