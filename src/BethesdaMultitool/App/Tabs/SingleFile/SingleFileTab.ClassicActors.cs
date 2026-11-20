@@ -28,6 +28,7 @@ public sealed partial class SingleFileTab
 {
     /// <summary>The list currently on screen, so a selection can find its actor again.</summary>
     private ClassicActorList? _classicActors;
+    private FalloutCritterPictures? _falloutCritterPictures;
 
     /// <summary>
     ///     The source of the picture drawing in flight or last finished, or null. The tab owns it: whatever removes it
@@ -115,6 +116,10 @@ public sealed partial class SingleFileTab
         // An actor's pictures are drawn off the UI thread; a newer selection drops the drawing.
         if (_classicActors.Actors[index].Picture is { } picture && _session.FilePath is { Length: > 0 } root)
         {
+            if (_session.SemanticResult is { Game: BethesdaGame.Fallout1 or BethesdaGame.Fallout2 } records)
+            {
+                _falloutCritterPictures ??= new FalloutCritterPictures(records.Game, root);
+            }
             _ = ShowClassicActorPicturesAsync(root, picture);
         }
     }
@@ -136,9 +141,10 @@ public sealed partial class SingleFileTab
         var cancellation = new CancellationTokenSource();
         _classicActorPictureCancellation = cancellation;
         var token = cancellation.Token;
+        var fallout = _falloutCritterPictures;
         try
         {
-            var pictures = await Task.Run(() => ClassicActorPictureSource.Draw(root, picture, token), token);
+            var pictures = await Task.Run(() => ClassicActorPictureSource.Draw(root, picture, token, fallout), token);
             if (ReferenceEquals(cancellation, _classicActorPictureCancellation))
             {
                 PresentClassicActorPictures(pictures);
@@ -200,6 +206,14 @@ public sealed partial class SingleFileTab
         }
 
         ClassicActorPictures.Visibility = Visibility.Visible;
+    }
+
+    private void ReleaseClassicActorSource()
+    {
+        ReleaseClassicActorPictureDrawing();
+        _falloutCritterPictures?.Dispose();
+        _falloutCritterPictures = null;
+        _classicActors = null;
     }
 
     /// <summary>Cancels a running drawing and hides the pictures and their caption.</summary>

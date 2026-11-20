@@ -2126,6 +2126,7 @@ public sealed partial class SingleFileTab
 
     private void ResetNpcBrowser()
     {
+        ReleaseClassicActorSource();
         ClearNpcHavokSelection();
         CancelActorDetails();
         _actorInspector = null;

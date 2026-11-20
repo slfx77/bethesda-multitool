@@ -96,7 +96,10 @@ internal static class FalloutArtId
             yield break;
         }
 
-        var stem = Path.GetFileNameWithoutExtension(listEntry);
+        // Fallout 2 appends alias and run metadata after the base name (for example "hapowr,21,1").
+        var comma = listEntry.IndexOf(',');
+        var stem = Path.GetFileNameWithoutExtension((comma < 0 ? listEntry : listEntry[..comma]).Trim());
+        if (string.IsNullOrWhiteSpace(stem)) yield break;
         var animation = AnimationCode(fid);
         var weapon = WeaponCode(fid);
         var rotation = Rotation(fid);

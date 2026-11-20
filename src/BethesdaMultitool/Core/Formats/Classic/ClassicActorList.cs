@@ -250,6 +250,7 @@ internal static class ClassicActorLists
         {
             BethesdaGame.Stormhold or BethesdaGame.Dawnstar => TravelsActorListBuilder.Build(records, game),
             BethesdaGame.OblivionMobile => OblivionMobileActorListBuilder.Build(records, game.ToString()),
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => FalloutCritterActors.Build(records, game),
             _ => null
         };
     }
