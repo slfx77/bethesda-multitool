@@ -69,7 +69,11 @@ internal sealed record FalloutMapScript(int List, uint ScriptId, bool IsPadding,
 ///             A 236-byte header: <c>+0</c> version (<b>19 on all 72 Fallout 1 maps, 20 on all 155 Fallout 2
 ///             maps</b>); <c>+4</c> a NUL-TERMINATED name in 16 bytes that equals the file's own name;
 ///             <c>+20</c> player start hex, <c>+24</c> elevation, <c>+28</c> orientation; <c>+32</c> the LOCAL
-///             variable count; <c>+36</c> script id (-1 = none); <c>+40</c> elevation flags — a SET bit means
+///             variable count; <c>+36</c> the map's script, a 1-BASED <c>SCRIPTS.LST</c> number with 0 for none
+///             (the loader skips a word of 0 or below and takes word - 1: FALLOUTW 0x474908, FALLOUT2 0x4825b6; 66 of
+///             the 72 Fallout and 149 of the 155 Fallout 2 maps hold one, 6 and 6 hold 0, none holds -1, and word - 1
+///             names the map's own script on 29 and 100 maps where the raw word names it on none); <c>+40</c>
+///             elevation flags: a SET bit means
 ///             that elevation is ABSENT; <c>+44</c> 1 on every map; <c>+48</c> the GLOBAL variable count;
 ///             <c>+52</c> map id; <c>+56</c> a time stamp; then 44 unused dwords.
 ///         </item>
@@ -150,9 +154,6 @@ internal sealed class FalloutMapFile
     /// <summary>The most elevations a map can carry.</summary>
     public const int MaxElevations = 3;
 
-    /// <summary>A script id of -1: the map runs no script.</summary>
-    public const uint NoScript = 0xFFFFFFFF;
-
     /// <summary>The bits of a tile word that index the art list.</summary>
     public const int ArtIndexMask = 0xFFF;
 
@@ -190,8 +191,20 @@ internal sealed class FalloutMapFile
     /// <summary>Direction the player starts facing.</summary>
     public required uint PlayerOrientation { get; init; }
 
-    /// <summary>The map's script, or <see cref="NoScript" />.</summary>
-    public required uint ScriptId { get; init; }
+    /// <summary>
+    ///     The header's script word at +36 as stored: a 1-BASED <c>SCRIPTS.LST</c> number, 0 for none. Read
+    ///     <see cref="ScriptLine" /> for the line it names.
+    /// </summary>
+    public required uint ScriptWord { get; init; }
+
+    /// <summary>
+    ///     The map's script as a 0-based <c>SCRIPTS.LST</c> line: the word minus one, or null when the word is 0 or
+    ///     below (read as signed, as the loader's <c>jle</c> reads it).
+    /// </summary>
+    public int? ScriptLine => unchecked((int)ScriptWord) > 0 ? unchecked((int)ScriptWord) - 1 : null;
+
+    /// <summary>The map script's message list number (the word itself, 1-based), or null without a script.</summary>
+    public int? ListNumber => ScriptLine + 1;
 
     /// <summary>Raw elevation flags; a SET bit means that elevation is absent.</summary>
     public required uint ElevationFlags { get; init; }
@@ -233,7 +246,7 @@ internal sealed class FalloutMapFile
     public required ReadOnlyMemory<byte> Undecoded { get; init; }
 
     /// <summary>True when the map runs a script.</summary>
-    public bool HasScript => ScriptId != NoScript;
+    public bool HasScript => ScriptLine is not null;
 
     /// <summary>All top-level objects across the elevations.</summary>
     public IEnumerable<FalloutMapObject> Objects => Elevations.SelectMany(e => e.Objects);
@@ -397,7 +410,7 @@ internal sealed class FalloutMapFile
             PlayerPosition = BinaryPrimitives.ReadUInt32BigEndian(span[20..]),
             PlayerElevation = BinaryPrimitives.ReadUInt32BigEndian(span[24..]),
             PlayerOrientation = BinaryPrimitives.ReadUInt32BigEndian(span[28..]),
-            ScriptId = BinaryPrimitives.ReadUInt32BigEndian(span[36..]),
+            ScriptWord = BinaryPrimitives.ReadUInt32BigEndian(span[36..]),
             ElevationFlags = flags,
             MapId = BinaryPrimitives.ReadUInt32BigEndian(span[52..]),
             TimeStamp = BinaryPrimitives.ReadUInt32BigEndian(span[56..]),
