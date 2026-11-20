@@ -511,15 +511,14 @@ public sealed class ResponseRowPlanTests
     }
 
     /// <summary>
-    ///     Every other game keeps its rows and its note: New Vegas and Fallout 3 in stored order with no order note
-    ///     and no (i) note at all (HEAD's: the Info button stays collapsed; fix list S3), none with a Details line; a
-    ///     plan without a story chain is today's (each stored place its number). Skyrim has a rule since STORY-SK
-    ///     (SkyrimStoryOrderTests). Near miss: Heirloom's 3, 2, 1, a New Vegas sentence, or a Details line for
-    ///     another game.
+    ///     Every other game keeps its rows and its note: New Vegas in stored order with no order note and no (i) note
+    ///     at all (HEAD's: the Info button stays collapsed; fix list S3), no Details line; a plan without a story chain
+    ///     is today's (each stored place its number). Skyrim and Fallout 3 have a rule since STORY-SK and STORY-FO3
+    ///     (SkyrimStoryOrderTests, Fallout3StoryOrderTests). Near miss: Heirloom's 3, 2, 1, a New Vegas sentence, or a
+    ///     Details line.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    [InlineData(BethesdaGame.Fallout3)]
     internal void Another_game_keeps_its_rows_and_draws_no_details_line(BethesdaGame game)
     {
         var (_, plan) = Heirloom(game);

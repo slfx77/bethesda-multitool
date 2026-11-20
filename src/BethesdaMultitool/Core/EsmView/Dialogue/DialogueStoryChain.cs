@@ -35,7 +35,8 @@ internal sealed class DialogueStoryChain
 
     /// <summary>
     ///     The game's story order, or null where the responses keep the source's order (every game but Oblivion,
-    ///     Morrowind and the original Skyrim, a memory dump, a big-endian master and Skyrim Special Edition).
+    ///     Morrowind, the original Skyrim and Fallout 3, a memory dump, a big-endian master and Skyrim Special
+    ///     Edition).
     /// </summary>
     internal StoryOrderRule? Rule { get; }
 

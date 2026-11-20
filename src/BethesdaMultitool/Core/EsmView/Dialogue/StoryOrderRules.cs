@@ -4,8 +4,8 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
 /// <summary>
 ///     The games whose Dialogue tab lists a topic's responses in story order (ours; DIALOGUE-STORY-ORDER D). STORY-OB
-///     adds Oblivion, STORY-MW Morrowind, STORY-SK the original Skyrim; Fallout 3 is a later package; New Vegas,
-///     Fallout 4, Fallout 76, Starfield and every other game keep the source's order (null).
+///     adds Oblivion, STORY-MW Morrowind, STORY-SK the original Skyrim, STORY-FO3 Fallout 3; New Vegas, Fallout 4,
+///     Fallout 76, Starfield and every other game keep the source's order (null).
 /// </summary>
 internal static class StoryOrderRules
 {
@@ -30,12 +30,20 @@ internal static class StoryOrderRules
         new(SliceOrder.BesideNeighbor, "Dialogue_Story_Note_Skyrim", "Dialogue_Story_Note_ByStage", "Skyrim",
             ReadsOrder: true, ReadTipKey: "Dialogue_TestOrder_ReadTip_Skyrim", MasterFileName: "Skyrim.esm");
 
+    /// <summary>
+    ///     Fallout 3 (D.4): only the keyed lines are ordered, among the places they hold, in every slice (the evidence
+    ///     for moving a line without a key is thin: DIALOGUE-STORY-ORDER S10); its Details line is the file's.
+    /// </summary>
+    private static readonly StoryOrderRule Fallout3 =
+        new(SliceOrder.KeyedOnly, "Dialogue_Story_Note_Fallout3", "Dialogue_Story_Note_Fallout3", "Fallout 3");
+
     /// <summary>The game's story order, or null when its responses keep the source's order.</summary>
     internal static StoryOrderRule? For(BethesdaGame game) => game switch
     {
         BethesdaGame.Oblivion => Oblivion,
         BethesdaGame.Morrowind => Morrowind,
         BethesdaGame.Skyrim => Skyrim,
+        BethesdaGame.Fallout3 => Fallout3,
         _ => null
     };
 
