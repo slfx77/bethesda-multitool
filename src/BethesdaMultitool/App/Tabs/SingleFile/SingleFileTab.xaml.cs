@@ -122,11 +122,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _searchDebounceToken?.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try
-        {
-            _classicActorPictureCancellation?.Dispose();
-            _classicActorPictureCancellation = null;
-        }
+        try { ReleaseClassicActorSource(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { await HexViewer.DisposeAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }

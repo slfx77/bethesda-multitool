@@ -16,6 +16,7 @@ namespace BethesdaMultitool.Core.Formats.Fallout;
 internal sealed class FalloutMapArt
 {
     private readonly Func<string, byte[]?> _read;
+    private readonly bool _retainSprites;
     private readonly Dictionary<int, FalloutProList?> _lists = new();
     private readonly Dictionary<string, FalloutFrmFile?> _sprites = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _missing = new(StringComparer.OrdinalIgnoreCase);
@@ -23,10 +24,11 @@ internal sealed class FalloutMapArt
 
     /// <summary>Wraps a reader; the palette is loaded up front because nothing draws without it.</summary>
     /// <exception cref="InvalidDataException">When <c>COLOR.PAL</c> is not readable through <paramref name="read" />.</exception>
-    public FalloutMapArt(Func<string, byte[]?> read)
+    public FalloutMapArt(Func<string, byte[]?> read, bool retainSprites = true)
     {
         ArgumentNullException.ThrowIfNull(read);
         _read = read;
+        _retainSprites = retainSprites;
         var paletteBytes = read(FalloutPalette.FileName)
                            ?? throw new InvalidDataException($"{FalloutPalette.FileName} is not reachable, so no tile can be coloured.");
         Palette = FalloutPalette.Parse(paletteBytes, FalloutPalette.FileName);
@@ -75,7 +77,7 @@ internal sealed class FalloutMapArt
             }
         }
 
-        _byFid[fid] = found;
+        if (_retainSprites) _byFid[fid] = found;
         return found;
     }
 
@@ -124,7 +126,7 @@ internal sealed class FalloutMapArt
             _missing.Add(path);
         }
 
-        _sprites[path] = sprite;
+        if (_retainSprites) _sprites[path] = sprite;
         return sprite;
     }
 }

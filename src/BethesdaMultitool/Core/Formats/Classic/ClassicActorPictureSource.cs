@@ -44,17 +44,25 @@ internal static class ClassicActorPictureSource
     /// <param name="installRoot">The install: the JAR, or the folder it was unpacked into.</param>
     /// <param name="picture">The actor's picture description.</param>
     /// <param name="cancellationToken">Checked before the drawing and handed to the Travels drawing.</param>
+    /// <param name="fallout">Optional reader for this Fallout install, shared across consecutive selections or a batch.</param>
     /// <returns>The pictures; never throws for a missing or unreadable install, archive member or picture (the caption says what failed).</returns>
     /// <exception cref="ArgumentNullException">The picture is null.</exception>
     /// <exception cref="ArgumentException">The install root is blank, or a Travels key is malformed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The picture names another game.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     public static ClassicActorPictureSet Draw(string installRoot, ClassicActorPicture picture,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, FalloutCritterPictures? fallout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
         ArgumentNullException.ThrowIfNull(picture);
         cancellationToken.ThrowIfCancellationRequested();
+        if (picture.Game is nameof(BethesdaGame.Fallout1) or nameof(BethesdaGame.Fallout2))
+        {
+            if (fallout is not null) return fallout.Draw(picture.Key, cancellationToken);
+            var game = picture.Game == nameof(BethesdaGame.Fallout1) ? BethesdaGame.Fallout1 : BethesdaGame.Fallout2;
+            using var reader = new FalloutCritterPictures(game, installRoot);
+            return reader.Draw(picture.Key, cancellationToken);
+        }
         return picture.Game switch
         {
             OblivionMobileActorListBuilder.PictureGame => OblivionMobileActorListBuilder.DrawSet(installRoot, picture.Key),
