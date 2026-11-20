@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
 
@@ -404,11 +405,27 @@ internal static class RecordDetailBuilders
         return description.Parameter2 is { Resolved: true, FormId: { } second } ? second : null;
     }
 
+    /// <summary>
+    ///     The DIAL model of a typed topic. An Oblivion topic (whose typed record carries only the DATA byte and the
+    ///     first QSTI) is shown from its decoded DIAL by Oblivion's own view, the one the Records panel builds through
+    ///     DialogTopicProfile (OB-TOPIC-QUEST-SHOW), when the record set holds that DIAL with a tree.
+    /// </summary>
     internal static RecordDetailModel BuildDialogTopic(
         DialogTopicRecord topic,
         RecordCollection? records,
         FormIdResolver resolver)
     {
+        if (records?.Game == BethesdaGame.Oblivion &&
+            records.GenericRecords.FirstOrDefault(record =>
+                record.FormId == topic.FormId && record.RecordType == "DIAL" && record.Tes3 is null) is
+            {
+                DecodedTree: { Count: > 0 } tree
+            } dial)
+        {
+            return OblivionTopicQuestPackageFields.Topic(dial.FormId, dial.EditorId ?? topic.EditorId,
+                dial.FullName ?? topic.FullName, tree, resolver, records);
+        }
+
         var sections = new List<RecordDetailSection>
         {
             RecordDetailHelpers.Section("Identity",

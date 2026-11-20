@@ -22,6 +22,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         Responses / Journal Index / Dummy Prompt are runtime-only (TESTopic DMP struct), so they default to
 ///         0 / 0 / null in an ESM load — exactly what the typed builder yields there.
 ///     </para>
+///     <para>
+///         Oblivion takes its own branch (OB-TOPIC-QUEST-SHOW, 2026-11-17;
+///         <see cref="OblivionTopicQuestPackageFields" />): its DATA is one byte, the topic type, which the reading
+///         above looked for as a "Type" child and so named every Oblivion topic "Topic"; its associated quests; and
+///         no row of a field Oblivion's DIAL does not store. <see cref="RecordDetailBuilders.BuildDialogTopic" />
+///         sends an Oblivion topic to the same view. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class DialogTopicProfile : IRecordProfile
 {
@@ -31,6 +38,11 @@ internal sealed class DialogTopicProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (game == BethesdaGame.Oblivion)
+        {
+            return OblivionTopicQuestPackageFields.Topic(formId, editorId, displayName, tree, resolver, records);
+        }
+
         var data = TopBySignature(tree, "DATA");
         var topicType = (byte)(Int(ChildByLabel(data, "Type")) ?? 0);
         var flags = (byte)(Int(ChildByLabel(data, "Flags")) ?? 0);

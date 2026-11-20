@@ -12,6 +12,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///     A quest's Stages section with each log entry's flags, log text and result script, replacing the
 ///     index-and-flags list the QUST builders produce (BuildQuest, QuestProfile), so both stay byte-exact for the
 ///     profile parity gate. A quest without stage entries keeps the builders' section.
+///     <para>
+///         An Oblivion log entry's QSDT is one boolean, xEdit's "Complete Quest" (wbDefinitionsTES4.pas line 3248),
+///         not a flags byte: it is shown as "Complete Quest: Yes" or "No" (another stored value as its number), as
+///         the Records tab's Quest mode names it (OB-TOPIC-QUEST-SHOW, 2026-11-17).
+///     </para>
 /// </summary>
 internal static class QuestStageEntrySection
 {
@@ -19,7 +24,8 @@ internal static class QuestStageEntrySection
 
     /// <summary>Replaces the model's Stages section (or appends one) when there are entries.</summary>
     internal static RecordDetailModel Append(
-        RecordDetailModel model, IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput = false)
+        RecordDetailModel model, IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput = false,
+        BethesdaGame game = BethesdaGame.Unknown)
     {
         if (entries.Count == 0)
         {
@@ -28,7 +34,7 @@ internal static class QuestStageEntrySection
 
         var sections = model.Sections.ToList();
         var index = sections.FindIndex(section => section.Title == Title);
-        var built = Build(entries, isMemoryDumpInput);
+        var built = Build(entries, isMemoryDumpInput, game);
         if (index >= 0)
         {
             sections[index] = built;
@@ -71,10 +77,11 @@ internal static class QuestStageEntrySection
         var fromDump = record.TreeSource?.IsMemoryDumpSource == true;
         var entries = QuestStageEntryReader.Read(subrecords, record.IsBigEndian, game, record.EditorId,
             record.FormId, formId => resolver.GetEditorId(formId) ?? resolver.GetDisplayName(formId), fromDump);
-        return Append(model, entries, fromDump);
+        return Append(model, entries, fromDump, game);
     }
 
-    internal static RecordDetailSection Build(IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput)
+    internal static RecordDetailSection Build(
+        IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput, BethesdaGame game = BethesdaGame.Unknown)
     {
         var perStage = entries.GroupBy(entry => entry.StageIndex)
             .ToDictionary(group => group.Key, group => group.Count());
@@ -87,7 +94,7 @@ internal static class QuestStageEntrySection
                 {
                     Kind = RecordDetailEntryKind.List,
                     Label = Label(entry, perStage[entry.StageIndex]),
-                    Items = Items(entry, isMemoryDumpInput),
+                    Items = Items(entry, isMemoryDumpInput, game),
                     ExpandByDefault = expand
                 })
                 .ToList()
@@ -102,7 +109,7 @@ internal static class QuestStageEntrySection
             : $"{stage} Log Entry {entry.EntryOrdinal.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    private static List<RecordDetailListItem> Items(QuestStageEntry entry, bool isMemoryDumpInput)
+    private static List<RecordDetailListItem> Items(QuestStageEntry entry, bool isMemoryDumpInput, BethesdaGame game)
     {
         var items = new List<RecordDetailListItem>();
         if (entry.EntryOrdinal == 0)
@@ -112,7 +119,9 @@ internal static class QuestStageEntrySection
             return items;
         }
 
-        items.Add(new RecordDetailListItem { Label = "Flags", Value = $"0x{entry.Flags:X2}" });
+        items.Add(game == BethesdaGame.Oblivion
+            ? new RecordDetailListItem { Label = "Complete Quest", Value = CompleteQuest(entry.Flags, game) }
+            : new RecordDetailListItem { Label = "Flags", Value = $"0x{entry.Flags:X2}" });
         items.Add(new RecordDetailListItem
         {
             Label = "Log Entry",
@@ -149,6 +158,18 @@ internal static class QuestStageEntrySection
         }
 
         return items;
+    }
+
+    // Oblivion's QSDT, a boolean (xEdit's wbBoolEnum), by the rule QuestStageFlagNames holds: no word for 0 ("No"),
+    // Complete Quest for 1 ("Yes"), any other stored value its number.
+    private static string CompleteQuest(byte value, BethesdaGame game)
+    {
+        return QuestStageFlagNames.Words(value, game) switch
+        {
+            [] => "No",
+            [{ LabelKey: QuestStageFlagNames.CompleteQuestKey }] => "Yes",
+            _ => value.ToString(CultureInfo.InvariantCulture)
+        };
     }
 
     private static string LineCount(string text)
