@@ -10,6 +10,8 @@ using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Xngine;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -207,13 +209,107 @@ internal static class ClassicMeshPreviewSource
 
         return ResolveGame(session) switch
         {
-            BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes),
+            BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes, null),
             BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
             BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
             _ => IsNumberedXnGineBsaRecord(session, node)
                 ? LoadDaggerfall(session, node, bytes, archiveDirectory)
-                : LoadWithoutInstall(node.Name, bytes)
+                : LoadOutsideInstall(session, node, bytes)
         };
+    }
+
+    /// <summary>
+    ///     A mesh whose session names no install and is no numbered archive: a session opened ABOVE an install (a
+    ///     folder that holds the game's folder), a folder holding a lone file, or a mesh archive copied out of the
+    ///     game. The XnGine game identity the <c>mesh</c> commands take decides the game
+    ///     (<see cref="IdentifyOutsideInstall" />): the container the entry sits in, the install around the node's own
+    ///     file, then the record's own bytes.
+    ///     Battlespire is drawn by <see cref="LoadBattlespire" /> with <c>BSI.BSA</c> read from the GAMEDATA of the
+    ///     install around the node's own file, else beside that file, else beside the opened archive
+    ///     (<see cref="BattlespireTextureDirectory" />); every other answer keeps <see cref="LoadWithoutInstall" />,
+    ///     whose 8-byte plane header is the layout of Daggerfall, Redguard and an undecided record alike.
+    ///     <para>
+    ///         ⛔ Until BS-LOOSE-3D-LAYOUT every such mesh took <see cref="LoadWithoutInstall" />, so a Battlespire
+    ///         record was walked with 8-byte plane headers. None of the 4,755 retail meshes walks that way (3D.BS6's
+    ///         1CAVE.3D fails at plane 0, corner 0): the parse threw, and the pane and the gallery tile showed no mesh.
+    ///     </para>
+    /// </summary>
+    private static BethesdaViewerScene LoadOutsideInstall(AssetBrowseSession session, AssetNode node, byte[] bytes)
+    {
+        // The bytes first: only a record that walks with 10-byte plane headers can be Battlespire (every identity step
+        // needs the record to walk with its game's headers), so a Daggerfall or Redguard mesh pays no container read
+        // and no install probe, and takes the 8-byte route it always took.
+        var content = XnGineContentFacts.Measure(bytes);
+        if (!content.WalksWithBattlespireLayout)
+        {
+            return LoadWithoutInstall(node.Name, bytes);
+        }
+
+        var loose = ClassicCompanionDirectory.LooseFilePath(session, node);
+        var install = loose is null ? null : ClassicModelInstall.Detect(loose);
+        var container = ClassicContainerFacts.TryDescribe(session.FileSystem, node.VirtualPath);
+        if (Identify(container, install, content) != BethesdaGame.Battlespire)
+        {
+            return LoadWithoutInstall(node.Name, bytes);
+        }
+
+        return LoadBattlespire(session, node.Name, bytes, BattlespireTextureDirectory(install, loose));
+    }
+
+    /// <summary>
+    ///     Where <see cref="LoadOutsideInstall" /> reads <c>BSI.BSA</c> for a Battlespire mesh: the GAMEDATA of the
+    ///     Battlespire install found around the mesh's own file
+    ///     (<see cref="ClassicCompanionDirectory.ArchiveDirectory" /> with the profile's loose root, so a mesh in a
+    ///     subfolder of the install is textured too), else the folder holding the mesh's own file, else null (the
+    ///     session's archive directory).
+    /// </summary>
+    /// <param name="install">The install around the mesh's own file, or null.</param>
+    /// <param name="looseFilePath">The mesh's own file on disk, or null.</param>
+    /// <returns>The directory, or null.</returns>
+    internal static string? BattlespireTextureDirectory(ClassicModelInstall? install, string? looseFilePath)
+    {
+        if (install is { Game: BethesdaGame.Battlespire })
+        {
+            return ClassicCompanionDirectory.ArchiveDirectory(install.Root, GameProfiles.For(BethesdaGame.Battlespire));
+        }
+
+        return looseFilePath is null ? null : Path.GetDirectoryName(looseFilePath);
+    }
+
+    /// <summary>
+    ///     The game the XnGine identity establishes for a record outside a recognized install
+    ///     (<see cref="XnGineGameIdentity.Resolve" />, no <c>bmt.game</c>): (2) the container facts, (3) the install
+    ///     <see cref="ClassicModelInstall.Detect" /> finds around the record's own file, passed as the shell passes it
+    ///     (<see cref="BethesdaModelWorkflow.CreateAppOptions" />), (4) the record's bytes. A step counts only when the
+    ///     record walks with its game's plane headers, and a record that walks only with 10-byte headers is Battlespire
+    ///     by content (4,755 of 4,755 Battlespire meshes; no ARCH3D record and no Redguard file). Unknown when the
+    ///     record walks with neither size (the 8-byte parse then says why) or when no step answers.
+    /// </summary>
+    /// <param name="container">The facts of the archive the entry sits in, or null for a loose file.</param>
+    /// <param name="looseFilePath">The node's own file on disk, or null when it has none there.</param>
+    /// <param name="bytes">The whole record.</param>
+    /// <returns>The established game, or <see cref="BethesdaGame.Unknown" />.</returns>
+    internal static BethesdaGame IdentifyOutsideInstall(ClassicContainerFacts? container, string? looseFilePath,
+        byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        var install = looseFilePath is null ? null : ClassicModelInstall.Detect(looseFilePath);
+        return Identify(container, install, XnGineContentFacts.Measure(bytes));
+    }
+
+    /// <summary>
+    ///     The body of <see cref="IdentifyOutsideInstall" /> over a detected install and measured content.
+    /// </summary>
+    private static BethesdaGame Identify(ClassicContainerFacts? container, ClassicModelInstall? install,
+        XnGineContentFacts content)
+    {
+        if (content.WalksWithNeitherLayout)
+        {
+            return BethesdaGame.Unknown;
+        }
+
+        var options = BethesdaModelWorkflow.CreateAppOptions(null, classicInstall: install);
+        return XnGineGameIdentity.Resolve(options, container, content).Game;
     }
 
     /// <summary>
@@ -223,8 +319,8 @@ internal static class ClassicMeshPreviewSource
     ///     archive's own directory (its record type word, read by <see cref="XnGineBsaParser.Parse" />, which reads the
     ///     trailing directory only) and the node's numbered name, never from a file name. So an ARCH3D archive opened
     ///     outside a recognized install takes Daggerfall's rule at the record's own id (DF-PLANE-UV fix B4), while a
-    ///     loose mesh file, or a session opened on a folder, keeps <see cref="LoadWithoutInstall" />: there the game is
-    ///     not known at this point.
+    ///     loose mesh file, or a session opened on a folder, goes to <see cref="LoadOutsideInstall" />, where the
+    ///     XnGine game identity decides (a Battlespire record by its 10-byte plane headers; the rest as before).
     /// </summary>
     /// <param name="session">The browse session.</param>
     /// <param name="node">The mesh node.</param>
@@ -319,7 +415,15 @@ internal static class ClassicMeshPreviewSource
     ///     id 0 (what <c>BattlespireMeshArchive.ParseLoose</c> reads a loose file as), textured through
     ///     <c>BSI.BSA</c>.
     /// </summary>
-    private static BethesdaViewerScene LoadBattlespire(AssetBrowseSession session, string name, byte[] bytes)
+    /// <param name="session">The browse session.</param>
+    /// <param name="name">The node's name.</param>
+    /// <param name="bytes">The whole record.</param>
+    /// <param name="textureDirectory">
+    ///     Where <c>BSI.BSA</c> is read from, or null for the session's archive directory (an opened install, GAMEDATA
+    ///     or archive). <see cref="LoadOutsideInstall" /> names <see cref="BattlespireTextureDirectory" />'s.
+    /// </param>
+    private static BethesdaViewerScene LoadBattlespire(AssetBrowseSession session, string name, byte[] bytes,
+        string? textureDirectory)
     {
         var mesh = XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Battlespire);
         var decomposed = XnGineMeshDecomposer.Decompose(mesh);
@@ -329,7 +433,8 @@ internal static class ClassicMeshPreviewSource
         // opened archive, or in GAMEDATA when Explore opened the install root, and handed to the
         // viewer as generated textures. ⛔ This took the PARENT of every source path, which for an
         // install root is the directory above the game, so a mesh opened from Explore came out bare.
-        var archiveDirectory = ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
+        var archiveDirectory = textureDirectory
+                               ?? ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
         using var textures = BattlespireTextureResolver.Open(ArchiveReader.Opener, archiveDirectory ?? string.Empty);
         var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
         var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, name, (archive, record) =>
