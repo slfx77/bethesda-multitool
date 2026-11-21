@@ -5,9 +5,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 
 /// <summary>
 ///     The Records tab's Quest view of one QUST record of Oblivion, Fallout 3 or New Vegas (QuestSummaryBuilder): the
-///     facts the record holds, its stages with every log entry in the record's own order (stage index order, entries
-///     as stored), its objectives, the speakers of its dialogue and the number of its topics, and the flat list of
-///     rows the view draws.
+///     facts the record holds, the quest's own conditions, its stages with every log entry in the record's own order
+///     (stage index order, entries as stored), its objectives with their targets, the speakers of its dialogue and the
+///     number of its topics, and the flat list of rows the view draws.
 /// </summary>
 /// <param name="Title">The quest's name (FULL), else its Editor ID, else its Form ID.</param>
 /// <param name="EditorId">The quest's Editor ID, or null.</param>
@@ -16,6 +16,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 /// <param name="Script">The quest script's name (SCRI), or null.</param>
 /// <param name="ScriptFormId">The quest script's Form ID, or null.</param>
 /// <param name="Facts">The facts line above the list, in order: start game enabled, priority, script.</param>
+/// <param name="Conditions">
+///     The quest's own conditions (the CTDA before its first stage or objective) as lines, no truth; empty when it
+///     stores none and for a quest read from its subrecords (Oblivion).
+/// </param>
 /// <param name="Stages">The stages in index order.</param>
 /// <param name="Objectives">The objectives in index order (none for Oblivion, whose QUST has none).</param>
 /// <param name="Speakers">The speakers of the quest's dialogue, as the app gathered them.</param>
@@ -30,6 +34,7 @@ internal sealed record QuestSummary(
     string? Script,
     uint? ScriptFormId,
     IReadOnlyList<QuestFact> Facts,
+    IReadOnlyList<ConditionLine> Conditions,
     IReadOnlyList<QuestStageView> Stages,
     IReadOnlyList<QuestObjectiveView> Objectives,
     IReadOnlyList<QuestSpeakerView> Speakers,
@@ -61,8 +66,23 @@ internal sealed record QuestEntryView(
 /// <summary>A QSDT flag in words: xEdit's label (IsXEditLabel, with its note), or the value as a number.</summary>
 internal sealed record QuestFlagWord(string Text, bool IsXEditLabel);
 
-/// <summary>One objective: its index (QOBJ) and its text (NNAM), or null when it stores none.</summary>
-internal sealed record QuestObjectiveView(int Index, string? Text);
+/// <summary>
+///     One objective: its index (QOBJ), its text (NNAM) or null when it stores none, and its targets (QSTA) in stored
+///     order.
+/// </summary>
+internal sealed record QuestObjectiveView(int Index, string? Text, IReadOnlyList<QuestTargetView> Targets);
+
+/// <summary>
+///     One objective target as the QUST stores it (QSTA, then its own CTDA): its one-based ordinal within the
+///     objective, the record it points at and that record's name, its condition lines (no truth: nothing is
+///     evaluated) and its QSTA flag byte in words (xEdit's label, or the value as a number).
+/// </summary>
+internal sealed record QuestTargetView(
+    int Ordinal,
+    uint FormId,
+    string Name,
+    IReadOnlyList<ConditionLine> Conditions,
+    IReadOnlyList<QuestFlagWord> FlagWords);
 
 /// <summary>One speaker of the quest's dialogue: the record and its name.</summary>
 internal sealed record QuestSpeakerView(uint FormId, string Name);
@@ -83,7 +103,13 @@ internal enum QuestViewRowKind
     Speakers,
 
     /// <summary>The quest's topics in the Dialogue tab.</summary>
-    Dialogue
+    Dialogue,
+
+    /// <summary>The quest's own conditions, as When lines, under the Conditions header.</summary>
+    Conditions,
+
+    /// <summary>One target of an objective, after the objective's row.</summary>
+    ObjectiveTarget
 }
 
 /// <summary>
@@ -100,10 +126,12 @@ internal sealed record QuestViewRow(QuestViewRowKind Kind, string NameLead)
     /// <summary>The number in the first column: the stage index on a stage's first row, an objective's index.</summary>
     public string? Number { get; init; }
 
-    /// <summary>"Entry 2" when the stage holds two or more log entries; else null.</summary>
+    /// <summary>
+    ///     "Entry 2" when the stage holds two or more log entries, "Target 1" on an objective target's row; else null.
+    /// </summary>
     public string? EntryLabel { get; init; }
 
-    /// <summary>The log text, the objective text, the speakers' names or the topic count.</summary>
+    /// <summary>The log text, the objective text, a target's name, the speakers' names or the topic count.</summary>
     public string? Text { get; init; }
 
     /// <summary>True when Text is ours and says that nothing is stored ("No log entry").</summary>

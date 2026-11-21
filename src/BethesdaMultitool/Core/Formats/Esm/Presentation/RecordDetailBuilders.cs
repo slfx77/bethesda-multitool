@@ -230,6 +230,17 @@ internal static class RecordDetailBuilders
         return RecordDetailHelpers.Model("ARMO", armor.FormId, armor.EditorId, armor.FullName, sections);
     }
 
+    /// <summary>
+    ///     Builds the QUST detail model. A Fallout 3 or New Vegas quest that stores its own conditions
+    ///     (QuestRecord.Conditions: the CTDA before its first INDX or QOBJ; <see cref="OwnConditionsRead" />) gets the
+    ///     shared Conditions section (<see cref="BuildConditionsSection" />) right after Identity, in stored order,
+    ///     named through the collection's condition context, else the default game's, said to be assumed
+    ///     (QUEST-CONDITIONS-GUI). A stage entry's and an objective target's conditions are the Quest view's
+    ///     (QuestSummaryBuilder), not rows of this model.
+    /// </summary>
+    /// <param name="quest">The quest.</param>
+    /// <param name="resolver">EditorID/display-name source.</param>
+    /// <param name="records">The loaded collection: the quest script's references and the condition context.</param>
     internal static RecordDetailModel BuildQuest(QuestRecord quest, FormIdResolver resolver, RecordCollection? records = null)
     {
         var references = records?.Scripts.FirstOrDefault(script => script.FormId == quest.Script)?.ReferencedObjects ?? [];
@@ -276,8 +287,25 @@ internal static class RecordDetailBuilders
                 quest.RelatedNpcFormIds.Select(id => RecordDetailHelpers.ListLinkItem(id, resolver)).ToList())
         };
 
+        if (quest.Conditions.Count > 0 && OwnConditionsRead(records?.Game))
+        {
+            sections.Insert(1, BuildConditionsSection(quest.Conditions, records is not null
+                ? ConditionDisplayContext.From(records, resolver)
+                : ConditionDisplayContext.ForResolver(resolver, GameProfiles.DefaultGame, gameAssumed: true)));
+        }
+
         return RecordDetailHelpers.Model("QUST", quest.FormId, quest.EditorId, quest.FullName, sections);
     }
+
+    /// <summary>
+    ///     Whether a typed quest's Conditions are its own for this game: Fallout 3 and New Vegas, whose QUST stores
+    ///     them before the first INDX or QOBJ and whose typed parse scopes CTDA by INDX, QOBJ and QSTA; Unknown (a
+    ///     memory dump, New Vegas here) and no collection (the default game, New Vegas) too. Starfield's typed quests
+    ///     are parsed the same way, but its CTDA after NEXT or in an alias would read as the quest's own (the
+    ///     review's count: 5,595 in 1,150 of Starfield.esm's 2,077 quests), so it, and every other game, shows none.
+    /// </summary>
+    private static bool OwnConditionsRead(BethesdaGame? game) =>
+        game is null or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Unknown;
 
     /// <summary>
     ///     Builds the PACK detail model. The Conditions section lists the package's CTDA conditions in stored

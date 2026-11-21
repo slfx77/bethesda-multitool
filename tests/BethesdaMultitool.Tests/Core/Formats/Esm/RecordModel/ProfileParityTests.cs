@@ -115,14 +115,15 @@ public class ProfileParityTests
             (npc, records, resolver) => RecordDetailBuilders.BuildNpc(npc, resolver, records.Game)),
 
         // QUST: Variables and RelatedNpcFormIds are cross-record enrichment the profile cannot
-        // (and should not) reproduce from the record's own tree.
+        // (and should not) reproduce from the record's own tree. The quest's own Conditions are stripped
+        // too: QuestProfile decodes no CTDA, so it has no Conditions section to compare (QUEST-CONDITIONS-GUI).
         Case("QUST", "quests", 50, new QuestProfile(),
             records => records.Quests,
             quest => quest.FormId,
             quest => quest.EditorId,
             quest => quest.FullName,
             (quest, _, resolver) => RecordDetailBuilders.BuildQuest(
-                quest with { Variables = [], RelatedNpcFormIds = [] }, resolver)),
+                quest with { Variables = [], RelatedNpcFormIds = [], Conditions = [] }, resolver)),
 
         // DIAL: DummyPrompt is enrichment-derived and the tree cannot reproduce it, so it is
         // stripped from the typed reference (the profile omits it; FNV keeps BuildDialogTopic for
@@ -138,9 +139,8 @@ public class ProfileParityTests
 
         // PACK: the profile is given a null display name, and two fields decoded from
         // schema-"Unused" bytes are not recoverable from the tree, so they are stripped from the
-        // typed reference rather than asserted. Conditions are stripped too, as QUST strips Variables:
-        // the typed Conditions section names quest variables through cross-record enrichment, and
-        // PackageProfile does not decode CTDA yet.
+        // typed reference rather than asserted. Conditions are stripped too: PackageProfile does not
+        // decode CTDA yet, so it has no Conditions section to compare.
         Case("PACK", "packages", 50, new PackageProfile(),
             records => records.Packages,
             package => package.FormId,

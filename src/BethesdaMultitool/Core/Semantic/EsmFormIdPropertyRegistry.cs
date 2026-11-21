@@ -185,6 +185,7 @@ internal static class EsmFormIdPropertyRegistry
         "SubWeatherFormIds",
         "SunPresetOverrideFormId",
         "SubTerminal",
+        "TargetFormId",
         "Template",
         "TextureFormId",
         "TextureSetFormId",

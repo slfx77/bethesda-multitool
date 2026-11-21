@@ -14,6 +14,16 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 /// </summary>
 internal static class ConditionPhrases
 {
+    /// <summary>
+    ///     The functions whose phrase names who the condition runs on (<see cref="Phrase" />'s cases that call
+    ///     <see cref="Who" />), by name in the game's own condition table.
+    /// </summary>
+    private static readonly HashSet<string> RoleFunctions = new(StringComparer.Ordinal)
+    {
+        "GetIsID", "GetIsRace", "GetIsClass", "GetInFaction", "GetFactionRank", "GetIsSex", "GetIsVoiceType",
+        "GetIsCreature", "GetItemCount"
+    };
+
     /// <summary>The members' phrases joined left to right by Dialogue_When_Or.</summary>
     internal static IReadOnlyList<PhrasePart> Group(IReadOnlyList<DialogueCondition> members,
         ResponseWhenContext context)
@@ -30,6 +40,34 @@ internal static class ConditionPhrases
         for (var i = 1; i < members.Count; i++)
         {
             parts = Compose(or, parts, Member(members[i], context));
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    ///     An objective target's group (a QUST QSTA's own CTDA, QUEST-CONDITIONS-GUI): as <see cref="Group" />, except
+    ///     that a member whose phrase would name the Speaker or the Listener (<see cref="RoleFunctions" /> run on the
+    ///     Subject or the Target) keeps its compact text, marked raw. Those are dialogue words; nothing read from a
+    ///     program says what the Subject or the Target is on a target's condition. Measured: FalloutNV.esm 2 such
+    ///     conditions (VMS21's GetIsID on the Subject, VMQHouse's GetItemCount on the Target), Fallout3.esm 6 (MS12's
+    ///     GetInFaction on the Subject).
+    /// </summary>
+    internal static IReadOnlyList<PhrasePart> TargetGroup(IReadOnlyList<DialogueCondition> members,
+        ResponseWhenContext context)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        ArgumentNullException.ThrowIfNull(context);
+        if (members.Count == 0)
+        {
+            return [];
+        }
+
+        var or = context.Strings.GetString("Dialogue_When_Or");
+        var parts = TargetMember(members[0], context);
+        for (var i = 1; i < members.Count; i++)
+        {
+            parts = Compose(or, parts, TargetMember(members[i], context));
         }
 
         return parts;
@@ -123,6 +161,15 @@ internal static class ConditionPhrases
         Append(parts, new PhrasePart(format[text..]));
         return parts;
     }
+
+    /// <summary>
+    ///     A target's member: its compact text, marked raw, when its phrase would name a role; else its phrase.
+    /// </summary>
+    private static IReadOnlyList<PhrasePart> TargetMember(DialogueCondition condition, ResponseWhenContext context) =>
+        RoleFunctions.Contains(ConditionFunctionTable.For(context.Game).GetName(condition.FunctionIndex)) &&
+        Who(condition, context) is not null
+            ? [new PhrasePart(CompactText(condition, context), Raw: true)]
+            : Member(condition, context);
 
     private static IReadOnlyList<PhrasePart>? Phrase(DialogueCondition condition, ResponseWhenContext context)
     {

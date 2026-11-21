@@ -16,8 +16,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 
 /// <summary>
 ///     What the Quest view reads from one QUST record: its identity, DATA flags and priority, SCRI, its stage log
-///     entries (QuestStageEntryReader, with each entry's conditions), its objectives, and the speakers the record model
-///     carries (QuestRecord.RelatedNpcFormIds, the app's dialogue reverse lookup; empty for a schema record).
+///     entries (QuestStageEntryReader, with each entry's conditions), its objectives (with their QSTA targets and each
+///     target's conditions where the typed parse read them), the speakers the record model carries
+///     (QuestRecord.RelatedNpcFormIds, the app's dialogue reverse lookup; empty for a schema record), and the quest's
+///     own conditions (QuestRecord.Conditions: the CTDA before the first INDX or QOBJ; null for a schema record).
 /// </summary>
 internal sealed record QuestSummarySource(
     uint FormId,
@@ -28,7 +30,8 @@ internal sealed record QuestSummarySource(
     uint? ScriptFormId,
     IReadOnlyList<QuestStageEntry> Entries,
     IReadOnlyList<QuestObjective> Objectives,
-    IReadOnlyList<uint> RecordSpeakers);
+    IReadOnlyList<uint> RecordSpeakers,
+    IReadOnlyList<DialogueCondition>? QuestConditions = null);
 
 /// <summary>
 ///     Builds the Records tab's Quest view of a QUST record (DESIGN-P3 4.4) for Oblivion, Fallout 3 and New Vegas, the
@@ -39,7 +42,11 @@ internal sealed record QuestSummarySource(
 ///     only for the lines that name this quest; the speakers are gathered by the app; the topic count is the Quest
 ///     picker's. Stages are in index order, the record's own order (xEdit sorts the Stages array by index), never a
 ///     play order; a stage's entries keep their stored order. Condition lines are the dialogue phrases with no truth
-///     (nothing is evaluated).
+///     (nothing is evaluated): a stage entry's, the quest's own (Fallout 3 and New Vegas: the Conditions section before
+///     Stages) and an objective target's (a row per QSTA after its objective, in stored order, with its flag byte in
+///     xEdit's words: QUEST-CONDITIONS-GUI). The phrases are the Dialogue tab's ("Speaker" and "Listener" name the Run
+///     On Subject and Target, as there), except on a target: a target's condition whose phrase would name either keeps
+///     its compact text (ConditionPhrases.TargetGroup).
 /// </summary>
 internal static class QuestSummaryBuilder
 {
@@ -77,7 +84,7 @@ internal static class QuestSummaryBuilder
         if (dataObject is QuestRecord quest)
         {
             return new QuestSummarySource(quest.FormId, quest.EditorId, quest.FullName, quest.Flags, quest.Priority,
-                quest.Script, quest.StageEntries, quest.Objectives, quest.RelatedNpcFormIds);
+                quest.Script, quest.StageEntries, quest.Objectives, quest.RelatedNpcFormIds, quest.Conditions);
         }
 
         if (dataObject is not GenericEsmRecord { RecordType: "QUST" } record ||
@@ -214,10 +221,12 @@ internal static class QuestSummaryBuilder
             .Select(group => new QuestStageView(group.Key,
                 group.Select(entry => Entry(entry, source.EditorId, context)).ToList()))
             .ToList();
+        var conditions = Lines(source.QuestConditions ?? [], context, ConditionPhrases.Group);
         var objectives = source.Objectives
             .OrderBy(item => item.Index)
             .Select(item => new QuestObjectiveView(item.Index,
-                string.IsNullOrEmpty(item.DisplayText) ? null : item.DisplayText))
+                string.IsNullOrEmpty(item.DisplayText) ? null : item.DisplayText,
+                item.Targets.Select((target, i) => Target(target, i + 1, context)).ToList()))
             .ToList();
         var speakerViews = speakers
             .Where(id => id != 0)
@@ -225,9 +234,10 @@ internal static class QuestSummaryBuilder
             .Select(id => new QuestSpeakerView(id, resolver.GetBestNameWithRefChain(id) ?? $"0x{id:X8}"))
             .ToList();
 
-        var rows = Rows(stages, objectives, speakerViews, topicCount, source.FormId, s);
+        var rows = Rows(conditions, source.QuestConditions?.Count ?? 0, stages, objectives, speakerViews, topicCount,
+            source.FormId, s);
         return new QuestSummary(title, source.EditorId, startGameEnabled, source.Priority, script, scriptFormId,
-            facts, stages, objectives, speakerViews, topicCount, source.FormId, rows);
+            facts, conditions, stages, objectives, speakerViews, topicCount, source.FormId, rows);
     }
 
     /// <summary>
@@ -251,12 +261,70 @@ internal static class QuestSummaryBuilder
             .ToList();
     }
 
+    /// <summary>
+    ///     A condition list as lines: one per group (an OR group is one line), each the group's words by
+    ///     <paramref name="phrases" /> (ConditionPhrases.Group, or TargetGroup for a target), no truth.
+    /// </summary>
+    private static List<ConditionLine> Lines(IReadOnlyList<DialogueCondition> conditions,
+        ResponseWhenContext context,
+        Func<IReadOnlyList<DialogueCondition>, ResponseWhenContext, IReadOnlyList<PhrasePart>> phrases)
+    {
+        return ConditionGroups.Split(conditions)
+            .Select(group => new ConditionLine(
+                phrases(conditions.Skip(group.Start).Take(group.Count).ToList(), context), null))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     One QSTA target: the record's name (its own, else its base record's, else its Form ID), its conditions as
+    ///     lines and its flag byte in words (<see cref="TargetFlagWords" />).
+    /// </summary>
+    private static QuestTargetView Target(QuestObjectiveTarget target, int ordinal, ResponseWhenContext context)
+    {
+        var formId = target.TargetFormId;
+        var name = context.Resolver.GetBestNameWithRefChain(formId) ?? $"0x{formId:X8}";
+        var lines = Lines(target.Conditions, context, ConditionPhrases.TargetGroup);
+        return new QuestTargetView(ordinal, formId, name, lines, TargetFlagWords(target.Flags, context));
+    }
+
+    /// <summary>
+    ///     A QSTA flag byte in words, only where xEdit's definitions in the repository name it: New Vegas
+    ///     (wbDefinitionsFNV.pas line 7465) names bit 0x01 "Compass Marker Ignores Locks" in a flags byte, Fallout 3
+    ///     (wbDefinitionsFO3.pas line 6763) the same words for the boolean byte's 1. Any other bit (New Vegas) or value
+    ///     (Fallout 3 and the other games) is its number. xEdit's labels; the games' programs were not read for them.
+    /// </summary>
+    private static List<QuestFlagWord> TargetFlagWords(byte flags, ResponseWhenContext context)
+    {
+        var s = context.Strings;
+        var words = new List<QuestFlagWord>();
+        if (flags == 0)
+        {
+            return words;
+        }
+
+        var named = context.Game switch
+        {
+            BethesdaGame.FalloutNewVegas => (byte)(flags & 0x01),
+            BethesdaGame.Fallout3 when flags == 0x01 => (byte)0x01,
+            _ => (byte)0
+        };
+        if (named != 0)
+        {
+            words.Add(new QuestFlagWord(s.GetString("Quest_TargetFlag_IgnoresLocks"), true));
+        }
+
+        var rest = (byte)(flags & ~named);
+        if (rest != 0)
+        {
+            words.Add(new QuestFlagWord(s.Format("Quest_StageFlag_Value", rest.ToString(s.Culture)), false));
+        }
+
+        return words;
+    }
+
     private static QuestEntryView Entry(QuestStageEntry entry, string? questEditorId, ResponseWhenContext context)
     {
-        var lines = ConditionGroups.Split(entry.Conditions)
-            .Select(group => new ConditionLine(
-                ConditionPhrases.Group(entry.Conditions.GetRange(group.Start, group.Count), context), null))
-            .ToList();
+        var lines = Lines(entry.Conditions, context, ConditionPhrases.Group);
         var flags = QuestStageFlagNames.Words(entry.Flags, context.Game)
             .Select(word => word.LabelKey is { } key
                 ? new QuestFlagWord(context.Strings.GetString(key), true)
@@ -285,11 +353,26 @@ internal static class QuestSummaryBuilder
         return command.InsideIf ? strings.Format("Quest_InsideIf", word) : word;
     }
 
-    private static List<QuestViewRow> Rows(List<QuestStageView> stages, List<QuestObjectiveView> objectives,
-        List<QuestSpeakerView> speakers, int? topicCount, uint questFormId, IStringCatalog s)
+    private static List<QuestViewRow> Rows(List<ConditionLine> conditions, int conditionCount,
+        List<QuestStageView> stages, List<QuestObjectiveView> objectives, List<QuestSpeakerView> speakers,
+        int? topicCount, uint questFormId, IStringCatalog s)
     {
         var culture = s.Culture;
         var rows = new List<QuestViewRow>();
+        if (conditions.Count > 0)
+        {
+            // The quest's own conditions first: the header counts the stored conditions, the row has a line per group.
+            rows.Add(new QuestViewRow(QuestViewRowKind.SectionHeader, s.GetString("Quest_Conditions"))
+            {
+                CountText = conditionCount.ToString(culture)
+            });
+            rows.Add(new QuestViewRow(QuestViewRowKind.Conditions, s.GetString("Quest_RowName_Conditions"))
+            {
+                When = conditions,
+                WhenText = WhenName(conditions, s)
+            });
+        }
+
         if (stages.Count > 0)
         {
             rows.Add(new QuestViewRow(QuestViewRowKind.SectionHeader, s.GetString("Quest_Stages"))
@@ -321,6 +404,22 @@ internal static class QuestSummaryBuilder
                     Number = index,
                     Text = objective.Text
                 });
+                foreach (var target in objective.Targets)
+                {
+                    var ordinal = target.Ordinal.ToString(culture);
+                    rows.Add(new QuestViewRow(QuestViewRowKind.ObjectiveTarget,
+                        s.Format("Quest_RowName_Target", index, ordinal))
+                    {
+                        EntryLabel = s.Format("Quest_Target", ordinal),
+                        Text = target.Name,
+                        When = target.Conditions,
+                        WhenText = WhenName(target.Conditions, s),
+                        Flags = target.FlagWords,
+                        FlagText = target.FlagWords.Count > 0
+                            ? string.Join(", ", target.FlagWords.Select(flag => flag.Text))
+                            : null
+                    });
+                }
             }
         }
 
@@ -363,9 +462,7 @@ internal static class QuestSummaryBuilder
             Text = entry.LogText ?? s.GetString("Quest_NoLogEntry"),
             TextIsPlaceholder = entry.LogText is null,
             When = entry.Conditions,
-            WhenText = entry.Conditions.Count > 0
-                ? s.Format("Quest_RowName_When", string.Join("; ", entry.Conditions.Select(line => line.Text)))
-                : null,
+            WhenText = WhenName(entry.Conditions, s),
             WhatItDoesText = entry.WhatItDoes.Count > 0
                 ? s.Format("Quest_WhatItDoes", string.Join(", ", entry.WhatItDoes))
                 : null,
@@ -374,4 +471,9 @@ internal static class QuestSummaryBuilder
             StartsStage = first
         };
     }
+
+    /// <summary>"When: " and the lines joined by "; ", for a row's name; null without lines.</summary>
+    private static string? WhenName(IReadOnlyList<ConditionLine> lines, IStringCatalog s) => lines.Count > 0
+        ? s.Format("Quest_RowName_When", string.Join("; ", lines.Select(line => line.Text)))
+        : null;
 }
