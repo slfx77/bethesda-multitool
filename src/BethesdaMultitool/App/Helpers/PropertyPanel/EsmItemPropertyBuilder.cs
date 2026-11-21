@@ -18,7 +18,8 @@ namespace BethesdaMultitool;
 internal static class EsmItemPropertyBuilder
 {
     /// <summary>
-    ///     Processes multi-line script text (SourceText, DecompiledText) into an expandable property.
+    ///     Processes script text (SourceText, DecompiledText) into an expandable property whose one sub-item is the
+    ///     text as code (ScriptTextEntries.TextItem): a script record's own text is shown whole.
     /// </summary>
     internal static void AddScriptText(
         List<EsmPropertyEntry> properties,
@@ -30,7 +31,7 @@ internal static class EsmItemPropertyBuilder
         var lines = textContent.Split('\n');
         var subItems = new List<EsmPropertyEntry>
         {
-            new() { Name = "", Value = textContent }
+            ScriptTextEntries.TextItem(textContent, scriptRecord != null)
         };
 
         // Expand SourceText by default; fall back to DecompiledText when no source
@@ -50,7 +51,8 @@ internal static class EsmItemPropertyBuilder
     }
 
     /// <summary>
-    ///     Processes compiled bytecode (SCDA) into an expandable hex panel property.
+    ///     Processes compiled bytecode (SCDA) into an expandable property whose one sub-item is its hex as code
+    ///     (ScriptTextEntries.CompiledItem, 16 bytes a line, shown whole).
     /// </summary>
     internal static void AddCompiledData(
         List<EsmPropertyEntry> properties,
@@ -58,17 +60,9 @@ internal static class EsmItemPropertyBuilder
         string propertyName,
         byte[] compiledBytes)
     {
-        var hexLines = new List<string>();
-        for (var i = 0; i < compiledBytes.Length; i += 16)
-        {
-            var lineBytes = compiledBytes.Skip(i).Take(16);
-            hexLines.Add(string.Join(" ", lineBytes.Select(b => b.ToString("X2"))));
-        }
-
-        var hexBlock = string.Join("\n", hexLines);
         var subItems = new List<EsmPropertyEntry>
         {
-            new() { Name = "", Value = hexBlock }
+            ScriptTextEntries.CompiledItem(compiledBytes)
         };
 
         properties.Add(new EsmPropertyEntry

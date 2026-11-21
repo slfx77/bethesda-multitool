@@ -29,7 +29,8 @@ public sealed partial class SingleFileTab
     private static Style InlineLinkStyle => _inlineLinkStyle ??= BuildInlineLinkStyle();
 
     /// <summary>
-    ///     Creates a HyperlinkButton styled as an inline underlined link (no button chrome).
+    ///     Creates a HyperlinkButton styled as an inline underlined link (no button chrome), in the app's code face
+    ///     when <paramref name="monospace" /> (the World map's form IDs), else the body face (R2-1).
     /// </summary>
     private HyperlinkButton CreateFormIdLink(string text, uint formId, int fontSize, bool monospace = false)
     {
@@ -40,9 +41,12 @@ public sealed partial class SingleFileTab
             Text = text,
             TextDecorations = TextDecorations.Underline,
             FontSize = fontSize,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
             TextWrapping = TextWrapping.Wrap
         };
+        if (monospace)
+        {
+            textBlock.FontFamily = CodeBlockView.CodeFontFamily;
+        }
 
         var link = new HyperlinkButton
         {

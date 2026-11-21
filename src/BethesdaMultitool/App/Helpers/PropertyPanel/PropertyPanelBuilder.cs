@@ -31,11 +31,15 @@ internal static class PropertyPanelBuilder
     /// <summary>The left column of a heading's list: its items align with the section's names (column 1).</summary>
     private const double HeadingIndent = 18;
 
+    /// <summary>The automation id of the panel's code blocks (their Copy buttons add ".Copy").</summary>
+    private const string RecordCodeBlockId = "Record.CodeBlock";
+
     /// <summary>
     ///     Builds the main property panel Grid from a list of property entries: the sections in their order, then the
     ///     one Advanced area (an Expander, collapsed) with the developer facts and, when
     ///     <paramref name="showGoToOffset" />, the Go to Offset button. Values are in the type ramp's Body; only the
-    ///     Advanced values and code blocks are fixed-width (design P3 4.1, 4.3).
+    ///     Advanced values (Consolas) and code blocks (CodeBlockView, the app's code face) are fixed-width (design P3
+    ///     4.1, 4.3; R2-1).
     /// </summary>
     internal static Grid BuildGrid(List<EsmPropertyEntry> properties, Callbacks callbacks, bool showGoToOffset)
     {
@@ -363,6 +367,11 @@ internal static class PropertyPanelBuilder
         // would otherwise materialize every row on SELECT and hang the UI thread populating a
         // non-virtualized grid; deferring (+ the row cap in BuildSubItemsGrid) keeps selection instant.
         mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // A list whose first item is code (a script record's Source Text) is that block's label row: its Copy sits
+        // at the row's right end while the list is open (R2-1), before the block in the tree's order (Tab reaches the
+        // label row, Copy, then the block); a later code item's label is the item before it.
+        var headerCopy = AddHeaderCopy(mainGrid, prop, headerRow);
         var subItemsContainer = new Border
         {
             // Bottom margin keeps the last list item from butting against the next category header's
@@ -395,6 +404,11 @@ internal static class PropertyPanelBuilder
                 }
 
                 subItemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                if (headerCopy is not null)
+                {
+                    headerCopy.Visibility = subItemsContainer.Visibility;
+                }
+
                 expandIcon.Text = expansion.Glyph;
                 bandEntry.IsExpanded = expanded;
                 bands.Apply();
@@ -404,6 +418,31 @@ internal static class PropertyPanelBuilder
         Grid.SetColumnSpan(expander, 5);
         mainGrid.Children.Insert(mainGrid.Children.IndexOf(expandIcon), expander);
     }
+
+    /// <summary>
+    ///     The Copy of a list's first item when that item is code: on the list's own row (its label), at the right end,
+    ///     shown while the list is open. Null when the first item is not code.
+    /// </summary>
+    private static Button? AddHeaderCopy(Grid mainGrid, EsmPropertyEntry prop, int headerRow)
+    {
+        if (prop.SubItems is not [var first, ..] || !IsValueOnlyCode(first))
+        {
+            return null;
+        }
+
+        var copy = CodeBlockView.BuildCopyButton(CodeBlockPlan.For(first.Value, first.CodeKind), prop.Name,
+            RecordCodeBlockId);
+        copy.Visibility = prop.IsExpandedByDefault ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(copy, headerRow);
+        Grid.SetColumn(copy, 4);
+        mainGrid.Children.Add(copy);
+        return copy;
+    }
+
+    /// <summary>A sub-item drawn as a code block: a value only (no name, link or columns) that is code.</summary>
+    private static bool IsValueOnlyCode(EsmPropertyEntry sub) =>
+        sub is { Col1: null, Col2: null, Col3: null, Col4: null, LinkedFormId: null }
+        && string.IsNullOrEmpty(sub.Name) && CodeBlockPlan.IsCodeValue(sub.IsCode, sub.Value);
 
     private static void AddSimpleRow(
         Grid mainGrid, EsmPropertyEntry prop, ref int currentRow, SectionBands bands, Callbacks callbacks)
@@ -445,6 +484,24 @@ internal static class PropertyPanelBuilder
             Grid.SetColumnSpan(link, 3);
             mainGrid.Children.Add(link);
         }
+        else if (prop.IsCode && prop.Value.Length > 0)
+        {
+            // A declared code block (a result script, RecordDetailEntryKind.CodeBlock): the name is its label row,
+            // with Copy at the row's right end; the block is a row of its own under it, indented, on its own surface,
+            // with no band (the band runs behind the label row only; R2-1).
+            var plan = CodeBlockPlan.For(prop.Value, prop.CodeKind);
+            var copy = CodeBlockView.BuildCopyButton(plan, prop.Name, RecordCodeBlockId);
+            Grid.SetRow(copy, currentRow);
+            Grid.SetColumn(copy, 4);
+            mainGrid.Children.Add(copy);
+            currentRow++;
+            mainGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var block = CodeBlockView.Build(plan, prop.Name, RecordCodeBlockId, insideListRow: false);
+            Grid.SetRow(block, currentRow);
+            Grid.SetColumn(block, 1);
+            Grid.SetColumnSpan(block, 4);
+            mainGrid.Children.Add(block);
+        }
         else
         {
             // A link the panel cannot follow here (the navigation index not built yet, a master's record) keeps its
@@ -457,11 +514,6 @@ internal static class PropertyPanelBuilder
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true
             };
-            if (prop.IsCode)
-            {
-                // A declared code block (a result script) stays fixed-width, as at HEAD.
-                valueText.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
-            }
             Grid.SetRow(valueText, currentRow);
             Grid.SetColumn(valueText, 2);
             Grid.SetColumnSpan(valueText, 3);
@@ -519,6 +571,14 @@ internal static class PropertyPanelBuilder
         {
             var sub = items[subIndex];
             subItemsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (IsValueOnlyCode(sub))
+            {
+                // A code surface is not a line of the banding: no band; its label row is the line (R2-1).
+                AddCodeSubItem(subItemsGrid, items, subIndex, subRow, prop);
+                subRow++;
+                continue;
+            }
+
             var rowBand = new Border();
             Grid.SetRow(rowBand, subRow);
             Grid.SetColumnSpan(rowBand, 5);
@@ -554,6 +614,11 @@ internal static class PropertyPanelBuilder
                     Grid.SetColumnSpan(link, 4);
                     subItemsGrid.Children.Add(link);
                 }
+            }
+            else if (subIndex + 1 < renderCount && IsValueOnlyCode(items[subIndex + 1]))
+            {
+                // The code item's label row: its summary trims before the Copy button at the row's end (N7).
+                AddCodeLabelSubItem(subItemsGrid, sub, items[subIndex + 1], subRow);
             }
             else
             {
@@ -728,47 +793,103 @@ internal static class PropertyPanelBuilder
     }
 
     /// <summary>
-    ///     A sub-item that is only a value. A value of several lines is a code block (a script's source text, a
-    ///     compiled script's hex): Caption in Consolas, the one fixed-width text of the panel outside Advanced (design
-    ///     P3
-    ///     4.1); any other value is Body.
+    ///     A sub-item that is only a value and not code, drawn as at HEAD: Body; a value of several lines that no
+    ///     producer marked as code (an NPC's FaceGen "Raw Hex", a list item's text) Caption in Consolas: fixed-width
+    ///     data, no code block, in a 400 px scroller when its list is not open by default (N1).
     /// </summary>
-    private static void AddValueOnlySubItem(
-        Grid grid, EsmPropertyEntry sub, int row, EsmPropertyEntry parentProp)
+    private static void AddValueOnlySubItem(Grid grid, EsmPropertyEntry sub, int row, EsmPropertyEntry parentProp)
     {
-        var isCodeBlock = sub.IsCode || (sub.Value != null && sub.Value.Contains('\n'));
+        var isMultiLine = sub.Value != null && sub.Value.Contains('\n');
         var valText = new TextBlock
         {
             Text = sub.Value,
-            Style = TextStyle(isCodeBlock ? "CaptionTextBlockStyle" : "BodyTextBlockStyle"),
+            Style = TextStyle(isMultiLine ? "CaptionTextBlockStyle" : "BodyTextBlockStyle"),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             Padding = new Thickness(0, 1, 0, 1)
         };
-        if (isCodeBlock)
+        if (isMultiLine)
         {
             valText.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas");
         }
 
-        FrameworkElement element;
-        if (isCodeBlock && !parentProp.IsExpandedByDefault)
-        {
-            element = new ScrollViewer
+        FrameworkElement element = isMultiLine && !parentProp.IsExpandedByDefault
+            ? new ScrollViewer
             {
                 Content = valText,
                 MaxHeight = 400,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            };
-        }
-        else
-        {
-            element = valText;
-        }
-
+            }
+            : valText;
         Grid.SetRow(element, row);
         Grid.SetColumn(element, 1);
         Grid.SetColumnSpan(element, 4);
         grid.Children.Add(element);
+    }
+
+    /// <summary>
+    ///     A sub-item that is code (a stage's result script, a script record's text or hex): a code block
+    ///     (CodeBlockView; the plan's one cap: an inline script scrolls past 20 lines, a script record's own source is
+    ///     whole) in the value columns, <see cref="CodeBlockPlan.Indent" /> right of its label. Its Copy is on the
+    ///     label's row: the item before it when that one is named (AddCodeLabelSubItem), else the list's own row
+    ///     (AddHeaderCopy). The block's name is its label ("Result Script", "Source Text").
+    /// </summary>
+    private static void AddCodeSubItem(
+        Grid grid, List<EsmPropertyEntry> items, int index, int row, EsmPropertyEntry parentProp)
+    {
+        var sub = items[index];
+        var plan = CodeBlockPlan.For(sub.Value, sub.CodeKind);
+        var labelIndex = CodeBlockPlan.LabelIndex([.. items.Select(item => item.Name)], index);
+        var label = labelIndex >= 0 ? items[labelIndex].Name : parentProp.Name;
+        var block = CodeBlockView.Build(plan, label, RecordCodeBlockId, insideListRow: false);
+        Grid.SetRow(block, row);
+        Grid.SetColumn(block, 1);
+        Grid.SetColumnSpan(block, 4);
+        grid.Children.Add(block);
+    }
+
+    /// <summary>
+    ///     The label row of a code item (N7): its name, then its summary ("Source (SCTX), 1 line") cut with an ellipsis
+    ///     before the Copy button at the row's end; the whole summary is the text's tooltip and accessible name.
+    /// </summary>
+    private static void AddCodeLabelSubItem(Grid grid, EsmPropertyEntry sub, EsmPropertyEntry code, int row)
+    {
+        var subNameText = new TextBlock
+        {
+            Text = sub.Name,
+            Style = TextStyle("BodyTextBlockStyle"),
+            Foreground = SecondaryBrush(),
+            Padding = new Thickness(0, 1, 16, 1),
+            IsTextSelectionEnabled = true
+        };
+        Grid.SetRow(subNameText, row);
+        Grid.SetColumn(subNameText, 1);
+        Grid.SetColumnSpan(subNameText, 2);
+        grid.Children.Add(subNameText);
+
+        var line = new Grid { ColumnSpacing = 8 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var summary = new TextBlock
+        {
+            Text = sub.Value,
+            Style = TextStyle("BodyTextBlockStyle"),
+            Padding = new Thickness(0, 1, 4, 1),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTipService.SetToolTip(summary, sub.Value);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(summary, sub.Value);
+        line.Children.Add(summary);
+        var copy = CodeBlockView.BuildCopyButton(CodeBlockPlan.For(code.Value, code.CodeKind), sub.Name,
+            RecordCodeBlockId);
+        Grid.SetColumn(copy, 1);
+        line.Children.Add(copy);
+        Grid.SetRow(line, row);
+        Grid.SetColumn(line, 3);
+        Grid.SetColumnSpan(line, 2);
+        grid.Children.Add(line);
     }
 
     private static void AddNameValueSubItem(Grid grid, EsmPropertyEntry sub, int row)

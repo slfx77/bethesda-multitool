@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Papyrus;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -44,6 +45,7 @@ public sealed class EsmPropertyEntry
         CodeMeaning = source.CodeMeaning;
         CodeText = source.CodeText;
         IsCode = source.IsCode;
+        CodeKind = source.CodeKind;
     }
 
     public string Name { get; init; } = "";
@@ -129,8 +131,14 @@ public sealed class EsmPropertyEntry
     public string? CodeText { get; init; }
 
     /// <summary>
-    ///     A value that is code (a script's text, a result script): drawn fixed-width, as at HEAD
-    ///     (RecordDetailEntryKind.CodeBlock).
+    ///     A value that is code (a script's text, a result script): drawn as a code block, on its own surface under
+    ///     its label in the app's code face (RecordDetailEntryKind.CodeBlock, RecordDetailListItem.IsCode; R2-1).
     /// </summary>
     public bool IsCode { get; init; }
+
+    /// <summary>
+    ///     For a code value: a script inside another record (capped at CodeBlockPlan.MaxInlineLines lines, then it
+    ///     scrolls) or a script record's own text (shown whole).
+    /// </summary>
+    internal CodeBlockKind CodeKind { get; init; }
 }

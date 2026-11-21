@@ -153,7 +153,8 @@ internal static class QuestStageEntrySection
             items.Add(new RecordDetailListItem { Label = label, Value = summary });
             if (!string.IsNullOrEmpty(text))
             {
-                items.Add(new RecordDetailListItem { Label = "", Value = text });
+                // The script's text, marked as code at its source: a one-line script is a code block too.
+                items.Add(new RecordDetailListItem { Label = "", Value = text, IsCode = true });
             }
         }
 

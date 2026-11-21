@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Ui;
 using static BethesdaMultitool.Core.Formats.Esm.Presentation.RecordDetailHelpers;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
@@ -204,7 +205,7 @@ internal static class Tes3DialogueRecordViews
 
     /// <summary>
     ///     The model as detail rows (the Dialogue tab's panel): one row per list item, one per other entry, each with
-    ///     its link.
+    ///     its link; a code block entry (the INFO's result text) stays code (R2-1).
     /// </summary>
     internal static List<DialogueRecordDetailBuilder.DetailRow> Flatten(RecordDetailModel model)
     {
@@ -221,7 +222,10 @@ internal static class Tes3DialogueRecordViews
                 continue;
             }
 
-            rows.Add(new DialogueRecordDetailBuilder.DetailRow(entry.Label, entry.Value, entry.LinkedFormId));
+            rows.Add(new DialogueRecordDetailBuilder.DetailRow(entry.Label, entry.Value, entry.LinkedFormId)
+            {
+                Code = entry.Kind == RecordDetailEntryKind.CodeBlock ? CodeRole.Block : CodeRole.None
+            });
         }
 
         return rows;

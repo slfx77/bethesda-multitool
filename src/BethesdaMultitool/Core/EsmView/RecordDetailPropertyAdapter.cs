@@ -37,7 +37,8 @@ internal static class RecordDetailPropertyAdapter
                                 Name = item.Label,
                                 Value = item.Value,
                                 LinkedFormId = item.LinkedFormId,
-                                ScriptLink = item.ScriptLink
+                                ScriptLink = item.ScriptLink,
+                                IsCode = item.IsCode
                             }).ToList()
                         });
                         break;

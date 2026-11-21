@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Formats.Subtitles;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
@@ -135,10 +136,15 @@ internal static class DialogueRecordDetailBuilder
         {
             for (var i = 0; i < info.Conditions.Count; i++)
             {
-                rows.Add(new DetailRow(
+                // A condition row is in script terms (GetItemCount(FGC03Tankard) == 95): the code face (R2-1).
+                var conditionRow = new DetailRow(
                     info.Conditions.Count > 1 ? $"Condition {i + 1}" : "Condition",
                     DialogueConditionDisplayFormatter.FormatCondition(
-                        info.Conditions[i], resolveFormName, resolveEditorId, game)));
+                        info.Conditions[i], resolveFormName, resolveEditorId, game))
+                {
+                    Code = CodeRole.Phrase
+                };
+                rows.Add(conditionRow);
             }
 
             // Condition Refs — one per line with navigable links
@@ -223,7 +229,7 @@ internal static class DialogueRecordDetailBuilder
                 var scriptText = script.SourceText ?? script.DecompiledText;
                 if (!string.IsNullOrWhiteSpace(scriptText))
                 {
-                    rows.Add(new DetailRow(label, scriptText));
+                    rows.Add(new DetailRow(label, scriptText) { Code = CodeRole.Block });
                 }
                 else if (script.CompiledData is { Length: > 0 })
                 {
@@ -504,9 +510,14 @@ internal static class DialogueRecordDetailBuilder
     }
 
     /// <summary>
-    ///     A single row in a record detail panel: label, display value, and optional link target.
+    ///     A single row in a record detail panel: label, display value, and optional link target; <see cref="Code" />
+    ///     says whether the value is code (a condition in script terms, a result script) and how it is drawn.
     /// </summary>
-    internal readonly record struct DetailRow(string Label, string? Value, uint? LinkFormId = null);
+    internal readonly record struct DetailRow(string Label, string? Value, uint? LinkFormId = null)
+    {
+        /// <summary>Whether the value is code: a phrase in the code face, or a script's text as a code block.</summary>
+        public CodeRole Code { get; init; }
+    }
 
     /// <summary>
     ///     The rows of <paramref name="rows" /> that <paramref name="shown" /> does not hold already (the same label,

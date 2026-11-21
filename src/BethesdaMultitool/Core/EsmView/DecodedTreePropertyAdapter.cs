@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -13,7 +14,8 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     nodes become expandable sub-trees, and FormID nodes resolve to a name at display time via the
 ///     <see cref="FormIdResolver" /> so references render as clickable links. A Morrowind (TES3) tree has no FormID
 ///     nodes: with a <see cref="Tes3IdIndex" />, its string leaves that <see cref="Tes3ReferenceFields" /> names as
-///     references resolve as editor ids in their field's record types instead.
+///     references resolve as editor ids in their field's record types instead. A leaf that is a script's text is
+///     code (<see cref="CodeKindOf" />, R2-1): a SCPT's source shown whole, a Morrowind INFO's result capped.
 /// </summary>
 internal static class DecodedTreePropertyAdapter
 {
@@ -94,6 +96,8 @@ internal static class DecodedTreePropertyAdapter
 
         // An enum or flags value the decoder marked (DecodedNode.CodeMeaning): the record panel shows the meaning and
         // puts the code in its Advanced area (PanelRowRules, top-level rows only). The value text stays as decoded.
+        // A script's text decoded as text is code; a raw node ("<1255 bytes>": Oblivion's SCTX) is not.
+        var code = node.IsRaw ? null : CodeKindOf(recordType, signature, tes3Ids != null);
         return new EsmPropertyEntry
         {
             Name = node.Label,
@@ -101,7 +105,21 @@ internal static class DecodedTreePropertyAdapter
             Category = "Fields",
             LinkedFormId = linked,
             CodeMeaning = linked is null ? node.CodeMeaning : null,
-            CodeText = linked is null ? node.CodeText : null
+            CodeText = linked is null ? node.CodeText : null,
+            IsCode = code is not null && value.Length > 0,
+            CodeKind = code ?? CodeBlockKind.Inline
         };
     }
+
+    /// <summary>
+    ///     The code kind of a decoded leaf, or null when it is no script text: a SCPT's SCTX is the record's own source
+    ///     (shown whole); a Morrowind INFO's BNAM is its result script (inline, capped). Every other leaf: null.
+    /// </summary>
+    internal static CodeBlockKind? CodeKindOf(string recordType, string? signature, bool isTes3) =>
+        (recordType, signature, isTes3) switch
+        {
+            ("SCPT", "SCTX", _) => CodeBlockKind.RecordSource,
+            ("INFO", "BNAM", true) => CodeBlockKind.Inline,
+            _ => null
+        };
 }
