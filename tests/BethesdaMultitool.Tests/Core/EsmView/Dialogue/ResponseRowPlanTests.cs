@@ -423,6 +423,48 @@ public sealed class ResponseRowPlanTests
     }
 
     /// <summary>
+    ///     NV-ANSWER (DESIGN-WALK-R3 2.5, M6): ENTERING a step whose answer names a row scrolls to that row and selects
+    ///     nothing; a restore keeps the step's own selection (it wins over the named row) and its anchor; a re-show
+    ///     scrolls nowhere; a named row the plan does not hold is ignored. Near miss: the named row selected ((1, 1)),
+    ///     the long opened row the owner rejected.
+    /// </summary>
+    [Fact]
+    public void Entering_brings_the_named_row_into_view_and_selects_nothing()
+    {
+        var (_, plan) = Heirloom(BethesdaGame.Oblivion);
+
+        Assert.Equal(((int?)null, (int?)1), ResponseRowPlan.AfterShown(plan, null, anchorRow: null, bringIntoView: 1));
+        Assert.Equal(((int?)2, (int?)2), ResponseRowPlan.AfterShown(plan, 0x2E56, anchorRow: 0, bringIntoView: 1));
+        Assert.Equal(((int?)null, (int?)0), ResponseRowPlan.AfterShown(plan, null, anchorRow: 0));
+        Assert.Equal(((int?)null, (int?)null), ResponseRowPlan.AfterShown(plan, null, anchorRow: null));
+        Assert.Equal(((int?)null, (int?)null), ResponseRowPlan.AfterShown(plan, null, anchorRow: null,
+            bringIntoView: 7));
+    }
+
+    /// <summary>
+    ///     Copy response copies a conversation row's verdict where a reading list's row copies its mark (NV-ANSWER:
+    ///     the verdict stands for the mark), so after the When line and BEFORE the Details line of its place; nothing
+    ///     for a row without one. Near miss: the verdict left out, put after the Details line, or added to the row's
+    ///     accessible name.
+    /// </summary>
+    [Fact]
+    public void Copy_response_copies_the_verdict_in_place_of_the_mark()
+    {
+        var (_, plan) = Heirloom(BethesdaGame.Oblivion);
+        var row = plan.Rows[0] with { Verdict = "May be said. Play decides: the test." };
+        Assert.NotNull(row.TestOrderText);
+
+        var copied = ResponseRowPlan.CopyText(row, English());
+
+        Assert.NotNull(copied);
+        Assert.EndsWith(Environment.NewLine + "May be said. Play decides: the test." + Environment.NewLine +
+            row.TestOrderText, copied, StringComparison.Ordinal);
+        Assert.DoesNotContain("May be said", ResponseRowPlan.CopyText(plan.Rows[0], English()),
+            StringComparison.Ordinal);
+        Assert.Equal(plan.Rows[0].ToString(), row.ToString());
+    }
+
+    /// <summary>
     ///     Copy response ends with the Details line. Near miss: the copy without it, or with the stored number as the
     ///     row's number ("3. Newheim ...").
     /// </summary>

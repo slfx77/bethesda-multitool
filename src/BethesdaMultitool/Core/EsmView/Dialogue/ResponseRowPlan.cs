@@ -94,6 +94,12 @@ internal sealed record ResponseRow(
     /// </summary>
     internal string? MarkText { get; init; }
 
+    /// <summary>
+    ///     In a conversation (NV-ANSWER), the row's verdict line of "How the game picks" ("May be said. Play decides:
+    ///     ..."), what Copy response copies in place of a mark; null in a reading list. The row's name does not say it.
+    /// </summary>
+    internal string? Verdict { get; init; }
+
     /// <summary>The row's conditions in one short line (ConditionShortForm), or null when it has none.</summary>
     internal ShortWhen? Short { get; init; }
 
@@ -356,9 +362,9 @@ internal static class ResponseRowPlan
 
     /// <summary>
     ///     "Copy response": "2. Newheim the Portly: line", then "When: " and the lines every row shares and the row's
-    ///     own, joined by '; ' (what the opened row's Details lists), then the mark when the row shows one, then the
-    ///     Details line of its place ("1st of 3 in the file.") where one is drawn, one per line; null for a row without
-    ///     text (nothing is copied).
+    ///     own, joined by '; ' (what the opened row's Details lists), then the mark when the row shows one (inside a
+    ///     conversation the row's verdict, which stands for the mark: NV-ANSWER), then the Details line of its place
+    ///     ("1st of 3 in the file.") where one is drawn, one per line; null for a row without text (nothing is copied).
     /// </summary>
     internal static string? CopyText(ResponseRow row, IStringCatalog strings,
         IReadOnlyList<ConditionLine>? shared = null)
@@ -387,6 +393,11 @@ internal static class ResponseRowPlan
             lines.Add(row.MarkText);
         }
 
+        if (row.Verdict is not null)
+        {
+            lines.Add(row.Verdict);
+        }
+
         if (row.TestOrderText is not null)
         {
             lines.Add(row.TestOrderText);
@@ -407,16 +418,24 @@ internal static class ResponseRowPlan
 
     /// <summary>
     ///     Which row is selected and which row the list scrolls to once a plan is shown (M1): the step's selected
-    ///     response when the plan holds it, and the list scrolls to it; else no selection, and the list scrolls to
-    ///     the anchor row clamped to the plan (a restore's first visible row), or nowhere.
+    ///     response when the plan holds it, and the list scrolls to it; else, when the step is ENTERED with a row the
+    ///     answer names (<paramref name="bringIntoView" />, NV-ANSWER: the first named row), no selection and the list
+    ///     scrolls to that row (never selected: DESIGN-WALK-R3 M6); else no selection, and the list scrolls to the
+    ///     anchor row clamped to the plan (a restore's first visible row), or nowhere. A restore and a re-show pass no
+    ///     <paramref name="bringIntoView" />.
     /// </summary>
     internal static (int? Selected, int? ScrollTo) AfterShown(ResponseListPlan plan, uint? selectedInfo,
-        int? anchorRow)
+        int? anchorRow, int? bringIntoView = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (selectedInfo is { } info && IndexOf(plan, info) is { } index)
         {
             return (index, index);
+        }
+
+        if (bringIntoView is { } named && named >= 0 && named < plan.Rows.Count)
+        {
+            return (null, named);
         }
 
         if (anchorRow is { } anchor && plan.Rows.Count > 0)

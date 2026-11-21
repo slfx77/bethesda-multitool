@@ -66,6 +66,10 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 ///     0x01 (Rumors: New Vegas rule 14, "answered from INFOGENERAL", read by one), never SpeechChallengeFailure 0xFD or
 ///     InfoRefusal 0x118 (rule 10: never listed). The strict callers (NPC conversations, combat, types 1 to 7) were not
 ///     read as the menu was. Across plugins the walk is not read: the merged records are walked as BMT loads them.
+///     NV-ANSWER: each line that names a stored condition group carries it (WalkLine.Group), an open one its test
+///     when it has a fact (WalkLine.Test, the case split's input); <see cref="KindFor" /> makes a step from the NPC
+///     picker a walk (GREETING the greeting kind, any other walked topic the menu kind with its previous topic not
+///     stated) and <see cref="TestWords" /> words a line's test as the When block does.
 /// </summary>
 internal sealed class NewVegasDialogueRules : DialogueRuleSet
 {
@@ -178,6 +182,28 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
     internal override ConversationState NewGame(uint? speaker, SpeakerSource source) =>
         NewVegasConversationState.NewGame(_records, speaker, source);
 
+    /// <summary>
+    ///     The new-game state over a new-game record already built for these records (the pane's When context holds
+    ///     one: NewGameState.For of the same load order), so the 5,394 actors' facts are not read again (fix list S6).
+    ///     A record of another game: built anew.
+    /// </summary>
+    internal override ConversationState NewGame(uint? speaker, SpeakerSource source, NewGameState known)
+    {
+        ArgumentNullException.ThrowIfNull(known);
+        if (known.Game != Game)
+        {
+            return NewGame(speaker, source);
+        }
+
+        return new NewVegasConversationState
+        {
+            Game = Game,
+            Speaker = speaker,
+            SpeakerSource = speaker is null ? SpeakerSource.None : source,
+            Quests = known
+        };
+    }
+
     internal override WalkOrder? Order(TopicDialogueNode topic)
     {
         ArgumentNullException.ThrowIfNull(topic);
@@ -198,6 +224,57 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         return Walk(order, talk, walkKind);
     }
 
+    internal override WalkKind? KindFor(TopicDialogueNode topic, DialogueStepEntry entry, ConversationState state)
+    {
+        ArgumentNullException.ThrowIfNull(topic);
+        ArgumentNullException.ThrowIfNull(state);
+        if (entry != DialogueStepEntry.Picker || state is not NewVegasConversationState talk || talk.Speaker is null ||
+            TopicOf(topic) is not { } dial || !Walked(dial))
+        {
+            return null;
+        }
+
+        return dial.FormId == GreetingTopic ? NewVegasWalkKind.Greeting : NewVegasWalkKind.MenuIn(talk);
+    }
+
+    internal override IReadOnlyList<PhrasePart>? TestWords(WalkLine line, WalkOrder order, ResponseWhenContext words)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(words);
+        if (line.Group is { Count: > 0 } group)
+        {
+            if (group.Count == 1)
+            {
+                return ConditionPhrases.Group(group, words);
+            }
+
+            // An OR group reads as its short line: its first member and "or n others" (fix list N18).
+            var orGroup = new ConditionLine(ConditionPhrases.Group(group, words), null)
+            {
+                Alternatives = group.Count,
+                ShortParts = ConditionPhrases.Group([group[0]], words)
+            };
+            return [new PhrasePart(ConditionShortForm.Words(orGroup, words.Strings))];
+        }
+
+        switch (line.Text)
+        {
+            case "LinkFrom":
+                return [new PhrasePart(words.Strings.GetString("Dialogue_Test_LinkFrom"))];
+            case "Intelligence":
+                return [new PhrasePart(words.Strings.GetString("Dialogue_Test_Intelligence"))];
+        }
+
+        if (line.Step == WalkStep.QuestNotRunning && line.Entries.Count == 1 && line.Entries[0] >= 0 &&
+            line.Entries[0] < order.Entries.Count && order.Entries[line.Entries[0]].Quest is { } quest)
+        {
+            return ConditionPhrases.QuestRunning(quest, words);
+        }
+
+        return null;
+    }
+
     /// <summary>
     ///     The walk of design A.4.1 over <paramref name="order" /> (its entries' Index their place in the list): the
     ///     verdict of every entry, the numbered lines, and the result. Deterministic: it depends only on the order, the
@@ -213,9 +290,10 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         var lines = new List<WalkLine>();
         WalkLine? firstUnknown = null;
 
-        WalkLine Line(WalkStep step, IReadOnlyList<int> at, string text, DialogueRuleRef rule)
+        WalkLine Line(WalkStep step, IReadOnlyList<int> at, string text, DialogueRuleRef rule,
+            IReadOnlyList<DialogueCondition>? group = null, WalkTest? open = null)
         {
-            var line = new WalkLine(lines.Count + 1, step, at, text, rule);
+            var line = new WalkLine(lines.Count + 1, step, at, text, rule) { Group = group, Test = open };
             lines.Add(line);
             return line;
         }
@@ -232,6 +310,7 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         var poolIfReached = false;
         int? determined = null;
         var refusals = new List<Refusal>();
+        var afterStop = new List<WalkLine>();
         for (var at = 0; at < entries.Count; at++)
         {
             var entry = entries[at];
@@ -239,6 +318,13 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
             if (ended)
             {
                 verdicts[at] = test.Truth == ConditionTruth.False ? RowVerdict.NotSaid : RowVerdict.NotReached;
+                if (test.Truth == ConditionTruth.False)
+                {
+                    // NV-ANSWER (S4): why it is not said, kept beside the walk, never numbered in it.
+                    var why = new WalkLine(0, test.Step, [entry.Index], test.Text, test.Rule) { Group = test.Group };
+                    afterStop.Add(why);
+                }
+
                 continue;
             }
 
@@ -250,7 +336,7 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
             if (test.Truth == ConditionTruth.False)
             {
                 verdicts[at] = RowVerdict.NotSaid;
-                Line(test.Step, [entry.Index], test.Text, test.Rule);
+                Line(test.Step, [entry.Index], test.Text, test.Rule, test.Group);
                 continue;
             }
 
@@ -270,7 +356,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
                     }
                     else
                     {
-                        Unknown(Line(WalkStep.MayEndRandomRun, [entry.Index], test.Text, NewVegasRules.RandomPool));
+                        Unknown(Line(WalkStep.MayEndRandomRun, [entry.Index], test.Text, NewVegasRules.RandomPool,
+                            test.Group, test.Open));
                         mayHaveEnded = true;
                     }
 
@@ -296,7 +383,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
                 }
                 else
                 {
-                    Unknown(Line(WalkStep.DependsOnPlay, [entry.Index], test.Text, test.Rule));
+                    Unknown(Line(WalkStep.DependsOnPlay, [entry.Index], test.Text, test.Rule, test.Group,
+                        test.Open));
                     mayHaveEnded = true;
                 }
 
@@ -320,7 +408,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
                 maybePool.Add(at);
                 candidates.Add(at);
                 verdicts[at] = RowVerdict.DependsOnPlay;
-                Unknown(Line(WalkStep.MayJoinPool, [entry.Index], passes ? "" : test.Text, NewVegasRules.RandomPool));
+                Unknown(Line(WalkStep.MayJoinPool, [entry.Index], passes ? "" : test.Text, NewVegasRules.RandomPool,
+                    passes ? null : test.Group, passes ? null : test.Open));
             }
 
             if (flags.IsRandomEnd && passes)
@@ -336,8 +425,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
             }
         }
 
-        return Result(entries, verdicts, lines, firstUnknown, new WalkTally(certainPool, maybePool, candidates,
-            determined, refusals, maybeNothing));
+        var tally = new WalkTally(certainPool, maybePool, candidates, determined, refusals, maybeNothing);
+        return Result(entries, verdicts, lines, firstUnknown, tally) with { AfterStop = afterStop };
     }
 
     /// <summary>The end of design A.4.1's walk: the result kind from what the walk tallied.</summary>
@@ -472,7 +561,7 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
             {
                 var gate = Conditions(questConditions, state);
                 parts.Add(new Part(gate.Truth, WalkStep.DoesNotPass, gate.FirstFalse, gate.FirstUnknown,
-                    NewVegasRules.QuestGate));
+                    NewVegasRules.QuestGate, gate.FalseGroup, gate.UnknownGroup, gate.UnknownTest));
             }
         }
 
@@ -485,7 +574,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
 
         var own = Conditions(info.Conditions, state);
         var before = ConditionGroups.All(parts.Select(part => part.Truth));
-        parts.Add(new Part(own.Truth, WalkStep.DoesNotPass, own.FirstFalse, own.FirstUnknown, OwnRule(own)));
+        parts.Add(new Part(own.Truth, WalkStep.DoesNotPass, own.FirstFalse, own.FirstUnknown, OwnRule(own),
+            own.FalseGroup, own.UnknownGroup, own.UnknownTest));
         var truth = ConditionGroups.All(parts.Select(part => part.Truth));
         var refusal = RefusalOf(before, own);
         var refusalRule = own.StatedDisposition ? StatedDispositionRefusal : NewVegasRules.NoPassingResponse;
@@ -497,11 +587,13 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         if (truth == ConditionTruth.False)
         {
             var failing = parts.Find(part => part.Truth == ConditionTruth.False);
-            return new EntryTest(truth, failing.FalseStep, failing.FalseText, failing.Rule, refusal, refusalRule);
+            return new EntryTest(truth, failing.FalseStep, failing.FalseText, failing.Rule, refusal, refusalRule,
+                failing.FalseGroup);
         }
 
         var open = parts.Find(part => part.Truth == ConditionTruth.Unknown);
-        return new EntryTest(truth, WalkStep.DependsOnPlay, open.UnknownText, open.Rule, refusal, refusalRule);
+        return new EntryTest(truth, WalkStep.DependsOnPlay, open.UnknownText, open.Rule, refusal, refusalRule,
+            open.UnknownGroup, open.UnknownTest);
     }
 
     /// <summary>
@@ -642,14 +734,18 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         var unknownOnDisposition = true;
         var anyUnknownOnDisposition = false;
         var statedDisposition = false;
+        List<DialogueCondition>? falseGroup = null;
+        List<DialogueCondition>? unknownGroup = null;
+        WalkTest? unknownTest = null;
         foreach (var (start, count) in ConditionGroups.Split(conditions))
         {
-            var members = new List<(ConditionTruth Truth, bool MarksRefusal, string Function)>(count);
+            var members =
+                new List<(ConditionTruth Truth, bool MarksRefusal, string Function, DialogueCondition Item)>(count);
             for (var k = start; k < start + count; k++)
             {
                 var (outcome, marksRefusal) = rules.Evaluate(conditions[k], state.Quests, state.Speaker, state);
                 var function = table.GetName(conditions[k].FunctionIndex);
-                members.Add((outcome.Truth, marksRefusal, function));
+                members.Add((outcome.Truth, marksRefusal, function, conditions[k]));
                 statedDisposition |= function == "GetDisposition" && outcome.Truth != ConditionTruth.Unknown;
             }
 
@@ -662,6 +758,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
                     firstFalse = members[0].Function;
                 }
 
+                falseGroup ??= members.ConvertAll(member => member.Item);
+
                 falseOnDisposition &= members.Exists(member => member.MarksRefusal);
             }
             else if (group == ConditionTruth.Unknown)
@@ -672,6 +770,15 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
                     firstUnknown = undecided[0].Function;
                 }
 
+                if (unknownGroup is null)
+                {
+                    // The group's first undecided member is the test a case split may suppose (WalkTest: none for
+                    // a function drawn at each call or a comparand that is not known).
+                    unknownGroup = members.ConvertAll(member => member.Item);
+                    unknownTest = WalkTest.For(undecided[0].Item, undecided[0].Function, count,
+                        rules.Comparand(undecided[0].Item, state.Quests, state));
+                }
+
                 // If this group fails, every member failed, its disposition test with it: the mark is set.
                 var holdsTest = members.Exists(member => member.MarksRefusal);
                 unknownOnDisposition &= holdsTest;
@@ -680,7 +787,7 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         }
 
         return new ListTruth(ConditionGroups.All(groups), firstFalse, firstUnknown, falseOnDisposition,
-            unknownOnDisposition, anyUnknownOnDisposition, statedDisposition);
+            unknownOnDisposition, anyUnknownOnDisposition, statedDisposition, falseGroup, unknownGroup, unknownTest);
     }
 
     private DialogTopicRecord? TopicOf(TopicDialogueNode topic) =>
@@ -689,13 +796,19 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
     private WalkOrder? OrderOf(DialogTopicRecord topic) =>
         NewVegasWalkOrder.For(Game, topic, _stored.GetValueOrDefault(topic.FormId) ?? [], _quests, _infos);
 
-    /// <summary>One part of an entry's truth, with the line kind and text it gives when false or undecided.</summary>
+    /// <summary>
+    ///     One part of an entry's truth, with the line kind and text it gives when false or undecided, and for a
+    ///     condition list its first false and first undecided group with the undecided group's test (NV-ANSWER).
+    /// </summary>
     private readonly record struct Part(
         ConditionTruth Truth,
         WalkStep FalseStep,
         string FalseText,
         string UnknownText,
-        DialogueRuleRef Rule);
+        DialogueRuleRef Rule,
+        IReadOnlyList<DialogueCondition>? FalseGroup = null,
+        IReadOnlyList<DialogueCondition>? UnknownGroup = null,
+        WalkTest? UnknownTest = null);
 
     /// <summary>Whether an entry's failure sets rule 9's refusal mark: never, on some outcomes, or certainly.</summary>
     private enum RefusalChance
@@ -706,7 +819,8 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
     }
 
     /// <summary>
-    ///     An entry's truth, the line that explains it, and its refusal chance with the rule that states it.
+    ///     An entry's truth, the line that explains it, and its refusal chance with the rule that states it; the
+    ///     condition group the line names and its open test (NV-ANSWER).
     /// </summary>
     private readonly record struct EntryTest(
         ConditionTruth Truth,
@@ -714,12 +828,17 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         string Text,
         DialogueRuleRef Rule,
         RefusalChance Chance,
-        DialogueRuleRef RefusalRule);
+        DialogueRuleRef RefusalRule,
+        IReadOnlyList<DialogueCondition>? Group = null,
+        WalkTest? Open = null);
 
     /// <summary>An entry whose failure may set the refusal mark (its place in the walk), and the rule.</summary>
     private readonly record struct Refusal(int At, bool Certain, DialogueRuleRef Rule);
 
-    /// <summary>A condition list's truth, its first false and undecided function, rule 9's facts.</summary>
+    /// <summary>
+    ///     A condition list's truth, its first false and undecided function, rule 9's facts, and the first false and
+    ///     first undecided group with that group's open test (NV-ANSWER).
+    /// </summary>
     private readonly record struct ListTruth(
         ConditionTruth Truth,
         string FirstFalse,
@@ -727,7 +846,10 @@ internal sealed class NewVegasDialogueRules : DialogueRuleSet
         bool FalseOnDisposition,
         bool UnknownOnDisposition,
         bool AnyUnknownOnDisposition,
-        bool StatedDisposition);
+        bool StatedDisposition,
+        IReadOnlyList<DialogueCondition>? FalseGroup,
+        IReadOnlyList<DialogueCondition>? UnknownGroup,
+        WalkTest? UnknownTest);
 
     /// <summary>What the walk tallied (design A.4.1's state variables), as places in the walk's entry list.</summary>
     private sealed record WalkTally(

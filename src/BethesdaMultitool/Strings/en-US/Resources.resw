@@ -1388,6 +1388,84 @@
   <data name="Dialogue_NewGame_MarkName" xml:space="preserve"><value>{0}. {1}</value></data>
   <data name="Dialogue_Cli_When" xml:space="preserve"><value>When</value></data>
   <data name="Dialogue_Cli_NewGame" xml:space="preserve"><value>At a new game</value></data>
+  <data name="Dialogue_State_AskedNewGame" xml:space="preserve"><value>Asked this at a new game</value></data>
+  <data name="Dialogue_Answer_Says" xml:space="preserve"><value>{0}, {1} says {2}.</value></data>
+  <data name="Dialogue_Answer_Pool" xml:space="preserve"><value>{0}, {1} says {2}, picked at random.</value></data>
+  <data name="Dialogue_Answer_Open" xml:space="preserve"><value>{0}, {1} says {2}. Play decides which.</value></data>
+  <data name="Dialogue_Answer_Refused" xml:space="preserve"><value>{0}, nothing {1} could say passes. The game keeps {2}, marked refused.</value></data>
+  <data name="Dialogue_Answer_Nothing" xml:space="preserve"><value>{0}, {1} says nothing here: no response passes.</value></data>
+  <data name="Dialogue_Rows_One" xml:space="preserve"><value>response {0}</value></data>
+  <data name="Dialogue_Rows_Two" xml:space="preserve"><value>response {0} or {1}</value></data>
+  <data name="Dialogue_Rows_Three" xml:space="preserve"><value>response {0}, {1} or {2}</value></data>
+  <data name="Dialogue_Rows_Count" xml:space="preserve"><value>1 of {0} responses</value></data>
+  <data name="Dialogue_Rows_Unlisted" xml:space="preserve"><value>a response this list does not hold</value></data>
+  <data name="Dialogue_Rows_OrNothing" xml:space="preserve"><value>{0}, or nothing</value></data>
+  <data name="Dialogue_Walk_Header" xml:space="preserve"><value>How the game picks</value></data>
+  <data name="Dialogue_Verdict_Says" xml:space="preserve"><value>The game says this response here.</value></data>
+  <data name="Dialogue_Verdict_Pool" xml:space="preserve"><value>One of {0} the game picks from at random.</value></data>
+  <data name="Dialogue_Verdict_Open" xml:space="preserve"><value>May be said. Play decides: {0}.</value></data>
+  <data name="Dialogue_Verdict_OpenAfter" xml:space="preserve"><value>Said unless {0} is said first.</value></data>
+  <data name="Dialogue_Verdict_SplitOut" xml:space="preserve"><value>Not said here, whether or not {0}.</value></data>
+  <data name="Dialogue_Verdict_NotReached" xml:space="preserve"><value>Not reached: the game stops at {0} or earlier.</value></data>
+  <data name="Dialogue_Verdict_NotSaid" xml:space="preserve"><value>Not said here. Does not hold: {0}.</value></data>
+  <data name="Dialogue_Verdict_EndsRun" xml:space="preserve"><value>Not said here: it passes, but only ends the random run.</value></data>
+  <data name="Dialogue_Verdict_Refused" xml:space="preserve"><value>Kept as refused: nothing here passes. What the menu then shows is not read.</value></data>
+  <data name="Dialogue_Verdict_PoolMember" xml:space="preserve"><value>In the random pool the game picks from here.</value></data>
+  <data name="Dialogue_Verdict_PoolOpen" xml:space="preserve"><value>May join the random pool. Play decides: {0}.</value></data>
+  <data name="Dialogue_Verdict_PoolReached" xml:space="preserve"><value>Joins the random pool if the walk reaches it.</value></data>
+  <data name="Dialogue_Verdict_MayEndRun" xml:space="preserve"><value>Not said here: if it passes, it only ends the random run.</value></data>
+  <data name="Dialogue_Walk_Line_InOrder" xml:space="preserve"><value>In the game's order: quest by quest, highest priority first.</value></data>
+  <data name="Dialogue_Walk_Line_Hidden" xml:space="preserve"><value>{0} responses not listed here do not pass.</value></data>
+  <data name="Dialogue_Walk_Line_Hidden_One" xml:space="preserve"><value>1 response not listed here does not pass.</value></data>
+  <data name="Dialogue_Walk_Line_HiddenOpen" xml:space="preserve"><value>{0} responses not listed here depend on play.</value></data>
+  <data name="Dialogue_Walk_Line_HiddenOpen_One" xml:space="preserve"><value>1 response not listed here depends on play.</value></data>
+  <data name="Dialogue_Walk_Line_HiddenPasses" xml:space="preserve"><value>{0} responses not listed here pass.</value></data>
+  <data name="Dialogue_Walk_Line_HiddenPasses_One" xml:space="preserve"><value>1 response not listed here passes.</value></data>
+  <data name="Dialogue_Walk_HiddenTip" xml:space="preserve"><value>They fail: {0}.</value></data>
+  <data name="Dialogue_Walk_HiddenTip_Condition" xml:space="preserve"><value>{0} on a condition</value></data>
+  <data name="Dialogue_Walk_HiddenTip_Quest" xml:space="preserve"><value>{0} on a quest that is not running</value></data>
+  <data name="Dialogue_Walk_HiddenTip_LinkFrom" xml:space="preserve"><value>{0} on the topic the player came from</value></data>
+  <data name="Dialogue_Walk_HiddenTip_Intelligence" xml:space="preserve"><value>{0} on the player's Intelligence</value></data>
+  <data name="Dialogue_Walk_Line_Fails" xml:space="preserve"><value>Response {0} does not pass. Does not hold: {1}.</value></data>
+  <data name="Dialogue_Walk_Line_Open" xml:space="preserve"><value>Response {0} depends on play: {1}.</value></data>
+  <data name="Dialogue_Walk_Line_Passes" xml:space="preserve"><value>Response {0} passes.</value></data>
+  <data name="Dialogue_Walk_Line_JoinsPool" xml:space="preserve"><value>Response {0} passes and is random: it joins the pool.</value></data>
+  <data name="Dialogue_Walk_Line_MayJoin" xml:space="preserve"><value>Response {0} may join the random pool: {1}.</value></data>
+  <data name="Dialogue_Walk_Line_EndsRun" xml:space="preserve"><value>Response {0} ends the random run.</value></data>
+  <data name="Dialogue_Walk_Line_PassesEnds" xml:space="preserve"><value>Response {0} passes but ends the random run: it is not said.</value></data>
+  <data name="Dialogue_Walk_Line_MayEnd" xml:space="preserve"><value>Response {0} may end the random run unsaid: {1}.</value></data>
+  <data name="Dialogue_Walk_Line_Says" xml:space="preserve"><value>The game says {0}; later ones are not tried.</value></data>
+  <data name="Dialogue_Walk_Line_SaysRandom" xml:space="preserve"><value>The game says one of responses {0} at random.</value></data>
+  <data name="Dialogue_Walk_Line_SaysFirst" xml:space="preserve"><value>The game says the first of responses {0} that passes.</value></data>
+  <data name="Dialogue_Walk_Line_IfHolds" xml:space="preserve"><value>If {0} holds: {1}.</value></data>
+  <data name="Dialogue_Walk_Line_IfNot" xml:space="preserve"><value>If it does not hold: {0}.</value></data>
+  <data name="Dialogue_Then_Says" xml:space="preserve"><value>the game says {0}</value></data>
+  <data name="Dialogue_Then_OneOf" xml:space="preserve"><value>the game says {0}, as play decides</value></data>
+  <data name="Dialogue_Then_Nothing" xml:space="preserve"><value>nothing is said</value></data>
+  <data name="Dialogue_Then_Pool" xml:space="preserve"><value>the game picks {0} at random</value></data>
+  <data name="Dialogue_Walk_Line_Refused" xml:space="preserve"><value>Nothing passes. Response {0} failed only on disposition: the game keeps it, marked refused.</value></data>
+  <data name="Dialogue_Walk_Line_MayRefuse" xml:space="preserve"><value>If nothing passes, response {0} is kept, marked refused.</value></data>
+  <data name="Dialogue_Walk_Line_Nothing" xml:space="preserve"><value>Nothing passes: nothing is said.</value></data>
+  <data name="Dialogue_Walk_Line_More" xml:space="preserve"><value>{0} more lines</value></data>
+  <data name="Dialogue_Walk_Line_Beyond" xml:space="preserve"><value>The app tried open tests in turn (ours); others stay open, and a response named here may still be ruled out by them.</value></data>
+  <data name="Dialogue_Walk_Evidence" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Dialogue_Rule_Split" xml:space="preserve"><value>The app tried both outcomes of this test (ours); each is walked by the rules above.</value></data>
+  <data name="Dialogue_Test_LinkFrom" xml:space="preserve"><value>the topic the player came from</value></data>
+  <data name="Dialogue_Test_Intelligence" xml:space="preserve"><value>the player's Intelligence</value></data>
+  <data name="Dialogue_Test_EarlierEnd" xml:space="preserve"><value>whether an earlier response ended the walk</value></data>
+  <data name="Dialogue_Test_Unnamed" xml:space="preserve"><value>a test of this response</value></data>
+  <data name="Dialogue_List_And" xml:space="preserve"><value>{0} and {1}</value></data>
+  <data name="Dialogue_List_Unlisted" xml:space="preserve"><value>{0} others not listed here</value></data>
+  <data name="Dialogue_List_Unlisted_One" xml:space="preserve"><value>1 other not listed here</value></data>
+  <data name="Dialogue_State_NewGame_Detail" xml:space="preserve"><value>A new game (ours): the plugins as stored, before any script runs; every quest at stage 0; nothing said. Not known: quest variables, the player's values, the clock.</value></data>
+  <data name="Dialogue_LineState_TrueHere" xml:space="preserve"><value>Holds here</value></data>
+  <data name="Dialogue_LineState_FalseHere" xml:space="preserve"><value>Does not hold here</value></data>
+  <data name="Dialogue_Answer_Note" xml:space="preserve"><value>The line above the list is the game's pick by New Vegas rules 1 to 9, read in {0}; the state it starts from and the trying of open tests are ours.</value></data>
+  <data name="Dialogue_Answer_Hint_NoSpeaker" xml:space="preserve"><value>Browse by NPC to see which response a character says.</value></data>
+  <data name="Dialogue_Answer_Hint_Kind" xml:space="preserve"><value>Which response is said is not read for this kind of topic.</value></data>
+  <data name="Dialogue_Answer_Hint_Load" xml:space="preserve"><value>Which response is said needs the plugin with every master it names, not a memory dump.</value></data>
+  <data name="Dialogue_Rule_NV5_Threshold" xml:space="preserve"><value>the threshold taken from the game setting</value></data>
+  <data name="Dialogue_Rule_NV6_StatedDisposition" xml:space="preserve"><value>a stated disposition read as toward the player</value></data>
   <data name="Dialogue_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Dialogue topic tree</value></data>
   <data name="Dialogue_BrowseBy.Text" xml:space="preserve"><value>Browse by:</value></data>
   <data name="Dialogue_SearchMatches" xml:space="preserve"><value>{0:N0} topics match "{1}"</value></data>

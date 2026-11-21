@@ -39,7 +39,16 @@ internal enum RowItem
     RowMenu,
     PaneStates,
     WordsColumn,
-    AudioPanel
+    AudioPanel,
+
+    /// <summary>NV-ANSWER: the one sentence of what the character says here, the header's last line.</summary>
+    AnswerLine,
+
+    /// <summary>NV-ANSWER: the opened row's verdict, the first line of "How the game picks".</summary>
+    RowVerdict,
+
+    /// <summary>NV-ANSWER: the walk's numbered lines and the state's lines under "How the game picks".</summary>
+    WalkLines
 }
 
 /// <summary>Where a <see cref="RowItem" /> is drawn.</summary>
@@ -67,8 +76,9 @@ internal enum RowRegion
 /// <summary>
 ///     The design's table A.4, as revised by the main session's R2 (the opened row is light), as DATA: where each of
 ///     the 34 things the pane showed before P3-MINIMAL now is, so nothing is dropped without the table saying where it
-///     went. It documents the drawing; it does not guard it (the review's S5): the builder draws by its own code, and
-///     a look checks that the two agree.
+///     went, and the three NV-ANSWER adds (DIALOGUE-SYSTEM-RE DESIGN-WALK-R3 2.2, 2.6: the sentence up front, the
+///     verdict and the walk's lines in Details). It documents the drawing; it does not guard it (the review's S5): the
+///     builder draws by its own code, and a look checks that the two agree.
 /// </summary>
 internal static class ResponseRowRegions
 {
@@ -77,7 +87,8 @@ internal static class ResponseRowRegions
     {
         RowItem.StepRecords or RowItem.ResponseRecords or RowItem.ReplyRecords or RowItem.FollowUpRecords
             or RowItem.Legend or RowItem.EmotionWords or RowItem.FlagWords or RowItem.SameWordsAs
-            or RowItem.WhenLines or RowItem.ScriptLines or RowItem.Tes3LineNotes or RowItem.FollowUps =>
+            or RowItem.WhenLines or RowItem.ScriptLines or RowItem.Tes3LineNotes or RowItem.FollowUps
+            or RowItem.RowVerdict or RowItem.WalkLines =>
             RowRegion.Details,
         RowItem.Audio or RowItem.Replies or RowItem.TopicsAndEndLine => RowRegion.Opened,
         RowItem.Footer => RowRegion.Footer,

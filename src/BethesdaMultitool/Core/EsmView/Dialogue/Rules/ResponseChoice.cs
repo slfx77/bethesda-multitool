@@ -23,4 +23,12 @@ internal sealed record ResponseChoice(
     WalkLine? Reason,
     ResponseChoice? Inner,
     IReadOnlyList<WalkLine> Walk,
-    IReadOnlyList<RowVerdict> Verdicts);
+    IReadOnlyList<RowVerdict> Verdicts)
+{
+    /// <summary>
+    ///     NV-ANSWER (fix list S4): for each entry the walk passes after its stop that is decided NOT to pass, the line
+    ///     that names its first failing test (its condition group), unnumbered and not part of <see cref="Walk" />, so
+    ///     a row's verdict can say why it is not said. Empty for a walk that never stops early.
+    /// </summary>
+    public IReadOnlyList<WalkLine> AfterStop { get; init; } = [];
+}

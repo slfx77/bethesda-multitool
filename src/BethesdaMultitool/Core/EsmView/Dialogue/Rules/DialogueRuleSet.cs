@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 
@@ -12,7 +13,8 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 ///     <para>
 ///         The members that decide whether a topic is asked, the greeting, the topic list and a step (Asked, Greeting,
 ///         Offered, Apply of design A.5) arrive with the stepping packages (MW-STEP, NV-STEP); this package lays out
-///         the walk and chooses.
+///         the walk and chooses. NV-ANSWER adds the walk kind of a step and the words of a walk line's test
+///         (<see cref="KindFor" />, <see cref="TestWords" />), which every rule set implements.
 ///     </para>
 /// </summary>
 internal abstract class DialogueRuleSet
@@ -40,8 +42,55 @@ internal abstract class DialogueRuleSet
         return records.Game == BethesdaGame.FalloutNewVegas ? new NewVegasDialogueRules(records) : null;
     }
 
+    /// <summary>
+    ///     Whether every master the loaded plugins name is loaded (DESIGN-WALK-R3 2.1, fix list N20): with a selected
+    ///     load-order view, its count of missing masters is 0; for a TES4 file opened alone, its own header names no
+    ///     master (PluginLoadOrder.ReadMasters). False when neither is known or the header cannot be read. It reads a
+    ///     file: call it off the UI thread.
+    /// </summary>
+    internal static bool MastersComplete(int? missingMasters, string? openedPath)
+    {
+        if (missingMasters is { } missing)
+        {
+            return missing == 0;
+        }
+
+        if (string.IsNullOrEmpty(openedPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            return PluginLoadOrder.ReadMasters(openedPath).Count == 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The new-game state of this load order, talking to <paramref name="speaker" />.</summary>
     internal abstract ConversationState NewGame(uint? speaker, SpeakerSource source);
+
+    /// <summary>
+    ///     The same, over a new-game record <paramref name="known" /> already built for this load order (NV-ANSWER,
+    ///     fix list S6); the base builds anew.
+    /// </summary>
+    internal virtual ConversationState NewGame(uint? speaker, SpeakerSource source, NewGameState known) =>
+        NewGame(speaker, source);
 
     /// <summary>The order the game walks the topic's responses in, or null when it cannot be laid out.</summary>
     internal abstract WalkOrder? Order(TopicDialogueNode topic);
@@ -52,4 +101,17 @@ internal abstract class DialogueRuleSet
     ///     the walk cannot be laid out.
     /// </summary>
     internal abstract ResponseChoice? Choose(TopicDialogueNode topic, ConversationState state, WalkKind kind);
+
+    /// <summary>
+    ///     How the game walks the topic for a step entered as <paramref name="entry" /> at the state, or null when the
+    ///     step is no conversation for this game's rules (DESIGN-WALK-R3 2.1: in NV-ANSWER only a step from the NPC
+    ///     picker is one), when the topic is a kind the rules do not walk, and for another game's state.
+    /// </summary>
+    internal abstract WalkKind? KindFor(TopicDialogueNode topic, DialogueStepEntry entry, ConversationState state);
+
+    /// <summary>
+    ///     The words of the test a walk line names (its condition group in the When block's words, an OR group as its
+    ///     short line), or null when the line names none this game's rules can word.
+    /// </summary>
+    internal abstract IReadOnlyList<PhrasePart>? TestWords(WalkLine line, WalkOrder order, ResponseWhenContext words);
 }

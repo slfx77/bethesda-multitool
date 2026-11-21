@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -122,10 +123,12 @@ internal static class DialogueTreeRenderer
     ///     the row's mark in words and its icon, and on the right the legend when a line has a state (the only legend
     ///     of the pane: one row is open); then the lines every row shares under "For every response here" and the
     ///     row's own under "This response" (the sub-headings only when both exist), each group's lines in script
-    ///     terms last. Null when the row has no line and no mark.
+    ///     terms last. Null when the row has no line and no mark. Inside a conversation (<paramref name="here" />,
+    ///     NV-ANSWER) the lines are judged in the conversation's state: their states read "Holds here", "Does not hold
+    ///     here" and "Play decides", and the heading has no mark (the verdict of "How the game picks" stands for it).
     /// </summary>
     public static StackPanel? BuildFullWhen(ResponseWhen own, IReadOnlyList<ConditionLine> shared,
-        Action<uint> navigate, IStringCatalog strings)
+        Action<uint> navigate, IStringCatalog strings, bool here = false)
     {
         ArgumentNullException.ThrowIfNull(own);
         ArgumentNullException.ThrowIfNull(shared);
@@ -174,9 +177,66 @@ internal static class DialogueTreeRenderer
         panel.Children.Add(heading);
         var both = shared.Count > 0 && own.Lines.Count > 0;
         AddLineGroup(panel, both ? strings.GetString("Dialogue_SharedBlockHeader") : null, shared, navigate, strings,
-            banded: true);
+            here: here, banded: true);
         AddLineGroup(panel, both ? strings.GetString("Dialogue_When_This") : null, own.Lines, navigate, strings,
-            banded: true);
+            here: here, banded: true);
+        return panel;
+    }
+
+    /// <summary>
+    ///     "How the game picks" (NV-ANSWER, DIALOGUE-SYSTEM-RE DESIGN-WALK-R3 2.6; Dialogue.Walk, Caption, heading
+    ///     level 4), first in the opened row's Details inside a conversation: the row's verdict in Body
+    ///     (Dialogue.Verdict), then the walk's numbered lines in Caption (Dialogue.WalkLine; each line's tooltip and
+    ///     help text its rule's provenance), banded by visible line (R2-3), then the state's lines. Text only: no
+    ///     control, no link, no icon, no color of its own.
+    /// </summary>
+    public static StackPanel BuildWalkBlock(string? verdict, AnswerPlan answer, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        ArgumentNullException.ThrowIfNull(strings);
+        var panel = new StackPanel { Spacing = 2 };
+        var heading = Caption(strings.GetString("Dialogue_Walk_Header"));
+        AutomationProperties.SetAutomationId(heading, "Dialogue.Walk");
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level4);
+        panel.Children.Add(heading);
+        if (verdict is not null)
+        {
+            var line = Body(verdict);
+            AutomationProperties.SetAutomationId(line, "Dialogue.Verdict");
+            panel.Children.Add(line);
+        }
+
+        var ordinal = 0;
+        foreach (var walkLine in answer.Lines)
+        {
+            var text = walkLine.Number is { } number
+                ? strings.Format("Dialogue_Copy_Numbered", number.ToString(strings.Culture), walkLine.Text)
+                : walkLine.Text;
+            var block = Caption(text);
+            block.Foreground = ThemeBrush("TextFillColorPrimaryBrush");
+            AutomationProperties.SetAutomationId(block, "Dialogue.WalkLine");
+            var host = new Grid();
+            host.Children.Add(block);
+            if (walkLine.Provenance.Length > 0)
+            {
+                ToolTipService.SetToolTip(host, walkLine.Provenance);
+                AutomationProperties.SetHelpText(block, walkLine.Provenance);
+            }
+
+            if (RowBandPlan.IsShadedOrdinal(ordinal))
+            {
+                BandBrushes.Paint(host);
+            }
+
+            ordinal++;
+            panel.Children.Add(host);
+        }
+
+        foreach (var stateLine in answer.StateLines)
+        {
+            panel.Children.Add(Caption(stateLine));
+        }
+
         return panel;
     }
 
@@ -488,9 +548,10 @@ internal static class DialogueTreeRenderer
     }
 
     /// <summary>
-    ///     One When line: its state icon (raw to UI Automation), then a TextBlock of Runs and Hyperlinks.
+    ///     One When line: its state icon (raw to UI Automation), then a TextBlock of Runs and Hyperlinks; its state in
+    ///     words in its name ("Holds here" inside a conversation, <paramref name="here" />).
     /// </summary>
-    private static Grid BuildLine(ConditionLine line, Action<uint> navigate, IStringCatalog strings)
+    private static Grid BuildLine(ConditionLine line, Action<uint> navigate, IStringCatalog strings, bool here)
     {
         var grid = new Grid { ColumnSpacing = 6 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -535,8 +596,9 @@ internal static class DialogueTreeRenderer
         grid.Children.Add(block);
         var state = line.Truth switch
         {
-            ConditionTruth.True => strings.GetString("Dialogue_LineState_True"),
-            ConditionTruth.False => strings.GetString("Dialogue_LineState_False"),
+            ConditionTruth.True => strings.GetString(here ? "Dialogue_LineState_TrueHere" : "Dialogue_LineState_True"),
+            ConditionTruth.False => strings.GetString(
+                here ? "Dialogue_LineState_FalseHere" : "Dialogue_LineState_False"),
             ConditionTruth.Unknown => strings.GetString("Dialogue_LineState_Unknown"),
             _ => null
         };
@@ -560,7 +622,7 @@ internal static class DialogueTreeRenderer
     ///     unshaded (R2-3); a follow-up's When lines are its own parts, one line with it.
     /// </summary>
     private static void AddLineGroup(StackPanel panel, string? subHeading, IReadOnlyList<ConditionLine> lines,
-        Action<uint> navigate, IStringCatalog strings, bool banded = false)
+        Action<uint> navigate, IStringCatalog strings, bool banded = false, bool here = false)
     {
         if (lines.Count == 0)
         {
@@ -577,7 +639,7 @@ internal static class DialogueTreeRenderer
         var ordinal = 0;
         foreach (var line in lines.Where(line => !line.IsScript).Concat(lines.Where(line => line.IsScript)))
         {
-            var built = BuildLine(line, navigate, strings);
+            var built = BuildLine(line, navigate, strings, here);
             built.Padding = new Thickness(indent, 0, 0, 0);
             if (banded && RowBandPlan.IsShadedOrdinal(ordinal))
             {

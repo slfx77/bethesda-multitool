@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -53,6 +54,9 @@ public sealed partial class SingleFileTab
         _dialogueSearchDebounceToken?.Dispose();
         _dialogueSearchDebounceToken = null;
         _dialogueWhenContext = null;
+        _dialogueRuleSet = null;
+        _dialogueAnswer = null;
+        _dialogueAnnouncedAnswer = null;
         _dialogueStageScales = QuestStageScales.None;
         _dialogueOrderRead = false;
     }
@@ -224,6 +228,19 @@ public sealed partial class SingleFileTab
     private uint? _dialogueQuestFilter;
     private CancellationTokenSource? _dialogueSearchDebounceToken;
     private ResponseWhenContext? _dialogueWhenContext;
+
+    /// <summary>
+    ///     New Vegas's dialogue rules for the loaded set (NV-ANSWER, DESIGN-WALK-R3 2.1), made once per populate: null
+    ///     for every other game, a memory dump and a load order missing a master.
+    /// </summary>
+    private DialogueRuleSet? _dialogueRuleSet;
+
+    /// <summary>The shown step's answer when it is a conversation (its sentence, verdicts, walk lines), else
+    ///     null.</summary>
+    private AnswerPlan? _dialogueAnswer;
+
+    /// <summary>The answer sentence last announced (a live region speaks only a changed sentence), or null.</summary>
+    private string? _dialogueAnnouncedAnswer;
     private BethesdaGame DialogueGame => _session.EffectiveRecords?.Game ?? _session.SemanticResult?.Game ?? GameProfiles.DefaultGame;
 
     /// <summary>The flags a response stores, read for the shown records' game (StoredInfoFlags).</summary>
@@ -338,6 +355,17 @@ public sealed partial class SingleFileTab
             _dialogueWhenContext = await Task.Run(
                 () => DialogueResponseWhen.CreateContext(whenRecords, whenResolver, whenStrings, tes3),
                 cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // New Vegas's chooser (NV-ANSWER, DESIGN-WALK-R3 2.1): a rule set only for plugins with every master
+            // loaded, the masters read off the UI thread (the opened file's header when no view is selected).
+            var ruleSource = _session.IsEsmFile ? DialogueSourceKind.Plugins : DialogueSourceKind.MemoryDump;
+            var missingMasters = selectedView?.Order.MissingMasters.Count;
+            var rulesPath = _session.IsEsmFile ? _session.FilePath : null;
+            _dialogueRuleSet = whenRecords.Game == BethesdaGame.FalloutNewVegas
+                ? await Task.Run(() => DialogueRuleSet.For(whenRecords, ruleSource,
+                    DialogueRuleSet.MastersComplete(missingMasters, rulesPath)), cancellationToken)
+                : null;
             cancellationToken.ThrowIfCancellationRequested();
 
             // Each quest's stored stages, the scale of the story order's key (Oblivion's read from the stored QUST
@@ -486,7 +514,7 @@ public sealed partial class SingleFileTab
                         greeting, null, speakerPicker.SpeakerFormId, DialogueGame);
                     NavigateToDialogueStep(
                         DialogueStepRules.SpeakerGreeting(greeting, speakerPicker.SpeakerFormId, filteredChain),
-                        pushToStack: false, greeting);
+                        pushToStack: false, greeting, entering: true);
                 }
             }
 
@@ -494,7 +522,7 @@ public sealed partial class SingleFileTab
         }
 
         NavigateToDialogueStep(DialogueStepRules.Picker(topic, questFilter, speakerFilter), pushToStack: false,
-            topic);
+            topic, entering: true);
     }
 
     #endregion
@@ -523,10 +551,12 @@ public sealed partial class SingleFileTab
     ///     whose topic no longer resolves shows the stale state, never the old topic; with no dialogue index yet
     ///     (a repopulate is running) nothing is drawn or cleared. The rows are planned in the background and
     ///     appear when the plan returns; then the list scrolls to <paramref name="anchorRow" /> (the selected row
-    ///     first) and, with <paramref name="focusList" />, takes the focus (design 2.8, M7, S2).
+    ///     first) and, with <paramref name="focusList" />, takes the focus (design 2.8, M7, S2). Only a step ENTERED
+    ///     (<paramref name="entering" />: the picker's click) brings the answer's first named row into view
+    ///     (NV-ANSWER); a restore and a re-show do not.
     /// </summary>
     private void NavigateToDialogueStep(DialogueStep step, bool pushToStack, TopicDialogueNode? node = null,
-        int? anchorRow = null, bool focusList = false)
+        int? anchorRow = null, bool focusList = false, bool entering = false)
     {
         var resolution = DialogueStepRules.Resolve(step, _session.DialogueFormIdIndex, node);
         if (!resolution.Ready)
@@ -564,7 +594,7 @@ public sealed partial class SingleFileTab
             : null;
 
         UpdateDialogueHeader(topic, stored);
-        ShowDialoguePlan(stored, anchorRow, focusList);
+        ShowDialoguePlan(stored, anchorRow, focusList, entering);
         SyncDialogueTreeSelection(topic);
     }
 
@@ -758,6 +788,7 @@ public sealed partial class SingleFileTab
         DialogueSharedShortHost.Child = null;
         DialogueSharedShortHost.Visibility = Visibility.Collapsed;
         _dialogueSharedLines = [];
+        ApplyAnswer(null);
         SetDialoguePaneState(PaneContent.Content);
     }
 
@@ -770,11 +801,14 @@ public sealed partial class SingleFileTab
     ///     them. A newer step makes an older plan's result go unused. The rows stand in story order where the game has
     ///     one (DialogueStoryChain.Arrange, DIALOGUE-STORY-ORDER A.2), arranged in the same background task from
     ///     <paramref name="stored" />, the step's responses in the source's order; a story chain is never arranged
-    ///     again (M1). Until the plan returns the list is empty and so is the chain its indexes address.
+    ///     again (M1). Until the plan returns the list is empty and so is the chain its indexes address. A step from
+    ///     the NPC picker under a New Vegas rule set is a conversation (NV-ANSWER): its answer is planned in the same
+    ///     task, and only when <paramref name="entering" /> its first named row is brought into view.
     /// </summary>
-    private void ShowDialoguePlan(DialogueStoredChain stored, int? anchorRow, bool focusList)
+    private void ShowDialoguePlan(DialogueStoredChain stored, int? anchorRow, bool focusList, bool entering = false)
     {
         var generation = ++_dialoguePlanGeneration;
+        _dialogueAnswer = null;
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
         var selectedInfo = _selectedResponseNode?.Info.FormId;
@@ -812,8 +846,13 @@ public sealed partial class SingleFileTab
             order = ResponseOrderSource.MemoryDump;
         }
 
+        // A conversation's inputs, captured here on the UI thread (DESIGN-WALK-R3 2.1; AnswerPlanner.Start decides).
+        var talk = _dialogueRuleSet is { } rules && _currentDialogueStep is { } step &&
+                   _currentDialogueTopic is { } topic && _dialogueWhenContext is { } words
+            ? new DialogueTalkInputs(rules, topic, step.Entry, step.SpeakerFilter, words)
+            : null;
         _ = ApplyDialoguePlanAsync(generation, stored, order, _dialogueStageScales, PlanInputs(), selectedInfo,
-            anchorRow, focusList, _dialogueOrderRead);
+            anchorRow, focusList, _dialogueOrderRead, talk, entering);
     }
 
     /// <summary>
@@ -837,21 +876,48 @@ public sealed partial class SingleFileTab
 
     private async Task ApplyDialoguePlanAsync(int generation, DialogueStoredChain stored, ResponseOrderSource order,
         QuestStageScales scales, DialoguePlanInputs inputs, uint? selectedInfo, int? anchorRow, bool focusList,
-        bool orderIsRead)
+        bool orderIsRead, DialogueTalkInputs? talk, bool entering)
     {
         DialogueStoryChain story;
         ResponseListPlan plan;
+        AnswerPlan? answer;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             // Story order (ours) is arranged with the plan, off the UI thread; a failure of either reaches the catch.
-            (story, plan) = await Task.Run(() =>
+            (story, plan, answer) = await Task.Run(() =>
             {
                 var arranged = DialogueStoryChain.Arrange(stored, scales, inputs.Game,
                     memoryDump: order == ResponseOrderSource.MemoryDump, orderIsRead: orderIsRead);
                 var records = arranged.Nodes.Select(node => node.Info).ToList();
-                return (arranged, ResponseRowPlan.Build(records, order, inputs.SpeakerName, inputs.When,
-                    inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game, arranged));
+
+                ResponseListPlan Rows(Func<DialogueRecord, ResponseWhen> when) => ResponseRowPlan.Build(records,
+                    order, inputs.SpeakerName, when, inputs.Header, inputs.Strings, inputs.Subtitle, inputs.Game,
+                    arranged);
+
+                // A conversation (NV-ANSWER): its rows judged in its state and its answer planned with them (Core).
+                // The answer fails by itself (fix list S5): the rows show as a reading list, the log says why.
+                if (talk is not null)
+                {
+                    try
+                    {
+                        var start = AnswerPlanner.Start(talk.Rules, talk.Topic, talk.Entry, talk.Speaker,
+                            talk.Words.State);
+                        if (start is not null)
+                        {
+                            var (rows, said) = AnswerPlanner.ForStep(start, talk.Words, Rows,
+                                inputs.SpeakerName(talk.Speaker));
+                            return (arranged, rows, (AnswerPlan?)said);
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        Core.Diagnostics.Logger.Instance.Warn(
+                            "[Dialogue] Planning the answer failed; the rows show without it: {0}", exception);
+                    }
+                }
+
+                return (arranged, Rows(inputs.When), (AnswerPlan?)null);
             });
         }
         catch (Exception exception)
@@ -876,11 +942,15 @@ public sealed partial class SingleFileTab
         _dialogueChain = [.. story.Nodes];
         Core.Diagnostics.Logger.Instance.Debug(string.Create(CultureInfo.InvariantCulture,
             $"[Dialogue] Plan shown: {plan.Rows.Count} rows in {clock.ElapsedMilliseconds} ms"));
+        _dialogueAnswer = answer;
         ApplyListSummary(plan);
+        ApplyAnswer(answer);
 
         // Which row is selected and which row the list scrolls to: Core's rule (ResponseRowPlan.AfterShown); the
-        // list's own SelectionChanged during the replacement is not a person's selection (M1).
-        var (selectedIndex, target) = ResponseRowPlan.AfterShown(plan, selectedInfo, anchorRow);
+        // list's own SelectionChanged during the replacement is not a person's selection (M1). Entering a
+        // conversation brings the answer's first named row into view and selects nothing (NV-ANSWER, M6).
+        var (selectedIndex, target) = ResponseRowPlan.AfterShown(plan, selectedInfo, anchorRow,
+            entering ? answer?.BringIntoView : null);
         _replacingDialoguePlan = true;
         try
         {
@@ -958,7 +1028,10 @@ public sealed partial class SingleFileTab
         RuntimeLocalization.SetRaw(DialogueCountText, TextBlock.TextProperty, plan.CountText);
         DialogueListSummary.Visibility = plan.Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         AnnounceLiveChange(DialogueCountText);
-        var choiceRule = _session.DialogueTes3 is null ? null : DialogueStrings.GetString("Dialogue_Tes3ChoiceRule");
+        // The source's note: Morrowind's choice rule; New Vegas's answer note, or why no answer is shown (NV-ANSWER).
+        var choiceRule = _session.DialogueTes3 is null
+            ? AnswerNote()
+            : DialogueStrings.GetString("Dialogue_Tes3ChoiceRule");
         var note = DialogueInfoNote.Join(plan.InfoNote, choiceRule);
         ToolTipService.SetToolTip(DialogueCountText, note);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DialogueCountText, note ?? "");
@@ -977,6 +1050,36 @@ public sealed partial class SingleFileTab
             DialogueSharedShortHost.Visibility = Visibility.Collapsed;
         }
     }
+
+    /// <summary>
+    ///     The header's last line (Dialogue.Answer, NV-ANSWER; DESIGN-WALK-R3 2.2): the one sentence of what the
+    ///     character says here, plain text, a polite live region named by its words; collapsed when the step is no
+    ///     conversation (another game, a dump, a missing master, a topic kind not walked, no speaker, a reply step).
+    /// </summary>
+    private void ApplyAnswer(AnswerPlan? answer)
+    {
+        var text = answer?.Text ?? "";
+        RuntimeLocalization.SetRaw(DialogueAnswerText, TextBlock.TextProperty, text);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DialogueAnswerText, text);
+        DialogueAnswerText.Visibility = answer is null ? Visibility.Collapsed : Visibility.Visible;
+
+        // Announced only when the sentence changes: a re-show (a theme change, the editor-ID switch) says it once
+        // already (fix list N4); a header cleared for the next step does not reset it.
+        if (answer is not null && !string.Equals(text, _dialogueAnnouncedAnswer, StringComparison.Ordinal))
+        {
+            _dialogueAnnouncedAnswer = text;
+            AnnounceLiveChange(DialogueAnswerText);
+        }
+    }
+
+    /// <summary>
+    ///     The count's Info note of New Vegas's chooser: the answer's sentence of rules, else why no answer is shown
+    ///     where a person can act on it (AnswerPlanner.Hint); null for every other game.
+    /// </summary>
+    private string? AnswerNote() =>
+        _dialogueAnswer?.Note ?? AnswerPlanner.Hint(DialogueGame, _dialogueRuleSet is not null,
+            _currentDialogueStep?.SpeakerFilter is not null, _currentDialogueStep?.Entry == DialogueStepEntry.Picker,
+            DialogueStrings);
 
     /// <summary>Phases 0, 1 and 2 of a realized row; a recycled container is cleared.</summary>
     private void DialogueConversationList_ContainerContentChanging(ListViewBase sender,
@@ -1390,19 +1493,28 @@ public sealed partial class SingleFileTab
         }
 
         var shared = _dialogueSharedLines;
-        return DialogueTreeRenderer.BuildDetails(() => RowDetailsContent(row, node, shared), DialogueStrings);
+        var answer = _dialogueAnswer;
+        return DialogueTreeRenderer.BuildDetails(() => RowDetailsContent(row, node, shared, answer),
+            DialogueStrings);
     }
 
-    private StackPanel RowDetailsContent(ResponseRow row, InfoDialogueNode node, IReadOnlyList<ConditionLine> shared)
+    private StackPanel RowDetailsContent(ResponseRow row, InfoDialogueNode node, IReadOnlyList<ConditionLine> shared,
+        AnswerPlan? answer)
     {
         var s = DialogueStrings;
         var panel = new StackPanel { Spacing = 8 };
+        if (answer is not null)
+        {
+            // In a conversation "How the game picks" comes first (NV-ANSWER, DESIGN-WALK-R3 2.6).
+            panel.Children.Add(DialogueTreeRenderer.BuildWalkBlock(row.Verdict, answer, s));
+        }
+
         if (DialogueConversationBuilder.DetailsWords(row, s) is { } words)
         {
             panel.Children.Add(words);
         }
 
-        if (DialogueTreeRenderer.BuildFullWhen(row.When, shared, NavigateToFormId, s) is { } when)
+        if (DialogueTreeRenderer.BuildFullWhen(row.When, shared, NavigateToFormId, s, answer is not null) is { } when)
         {
             panel.Children.Add(when);
         }
@@ -1965,6 +2077,9 @@ public sealed partial class SingleFileTab
         _selectedResponseNode = null;
         _dialogueChain = [];
         _dialogueStoredChain = DialogueStoredChain.Empty;
+        _dialogueAnswer = null;
+        _dialogueAnnouncedAnswer = null;
+        ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
         ResetDialogueFooter();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
@@ -2171,6 +2286,17 @@ internal sealed record DialogueCrumb(string Label, uint? QuestFormId, TopicDialo
     /// <summary>The crumb's text, which the BreadcrumbBar shows and names it by.</summary>
     public override string ToString() => Label;
 }
+
+/// <summary>
+///     What a background plan reads to make a step a conversation (NV-ANSWER), captured on the UI thread: the rule
+///     set, the topic, how the step was entered, the speaker filter and the When context the rows are worded in.
+/// </summary>
+internal sealed record DialogueTalkInputs(
+    DialogueRuleSet Rules,
+    TopicDialogueNode Topic,
+    DialogueStepEntry Entry,
+    uint? Speaker,
+    ResponseWhenContext Words);
 
 /// <summary>What a background plan of the response rows reads, captured on the UI thread.</summary>
 internal sealed record DialoguePlanInputs(
