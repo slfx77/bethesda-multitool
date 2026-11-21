@@ -400,7 +400,7 @@ internal static class DialogueTreeRenderer
             Text = "\u203A",
             Style = TextStyle("BodyStrongTextBlockStyle"),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeBrush("AccentTextFillColorPrimaryBrush")
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush")
         };
         AutomationProperties.SetAccessibilityView(arrow, AccessibilityView.Raw);
         contentPanel.Children.Add(arrow);

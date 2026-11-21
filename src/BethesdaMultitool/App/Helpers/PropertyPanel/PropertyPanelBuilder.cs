@@ -806,9 +806,9 @@ internal static class PropertyPanelBuilder
     }
 
     /// <summary>
-    ///     A FormID link of the panel in the type ramp's Body and the theme's hyperlink color (the link factory draws
-    ///     it fixed-width in two fixed colors for the other panes that share it), with the link's stored text as its
-    ///     tooltip and HelpText when the panel labels it by its target's name.
+    ///     A FormID link of the panel in the type ramp's Body and the app's link color (the link factory draws it
+    ///     fixed-width for the other panes that share it), with the link's stored text as its tooltip and HelpText
+    ///     when the panel labels it by its target's name.
     /// </summary>
     private static void UseBodyText(HyperlinkButton link, string? tooltip)
     {
@@ -816,8 +816,8 @@ internal static class PropertyPanelBuilder
         {
             text.ClearValue(TextBlock.FontFamilyProperty);
             text.ClearValue(TextBlock.FontSizeProperty);
-            // The theme's hyperlink foreground (inherited from the HyperlinkButton, which follows its visual states and
-            // High Contrast) in place of the factory's two fixed colors.
+            // The app's link foreground (inherited from the HyperlinkButton, which follows its visual states and
+            // High Contrast); the factory sets none, so this only guards against a local color.
             text.ClearValue(TextBlock.ForegroundProperty);
             text.Style = TextStyle("BodyTextBlockStyle");
         }
@@ -974,7 +974,10 @@ internal static class PropertyPanelBuilder
     {
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var categoryBgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color) { Opacity = 0.12 };
+        var categoryBgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color)
+        {
+            Opacity = PropertyRowBanding.SectionHeaderOpacity
+        };
         var categoryBg = new Border
         {
             Background = categoryBgBrush,
@@ -1055,7 +1058,10 @@ internal static class PropertyPanelBuilder
     {
         var foregroundBrush = (Microsoft.UI.Xaml.Media.SolidColorBrush)
             Application.Current.Resources["TextFillColorPrimaryBrush"];
-        return new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color) { Opacity = 0.05 };
+        return new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color)
+        {
+            Opacity = PropertyRowBanding.RowBandOpacity
+        };
     }
 
     /// <summary>

@@ -19,6 +19,12 @@ internal readonly record struct RowBand(bool OwnRowShaded, int FirstInnerOrdinal
 /// </summary>
 internal static class PropertyRowBanding
 {
+    /// <summary>A shaded row's band: the primary text color at this opacity over the card.</summary>
+    internal const double RowBandOpacity = 0.05;
+
+    /// <summary>A section heading's band: the primary text color at this opacity over the card.</summary>
+    internal const double SectionHeaderOpacity = 0.12;
+
     /// <summary>Whether the row at this ordinal of its section (0 first) is shaded: every second row.</summary>
     internal static bool IsShaded(int ordinal) => ordinal % 2 == 1;
 

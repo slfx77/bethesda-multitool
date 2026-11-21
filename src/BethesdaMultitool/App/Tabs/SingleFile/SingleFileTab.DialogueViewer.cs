@@ -721,7 +721,6 @@ public sealed partial class SingleFileTab
                 {
                     Text = s.GetString("Dialogue_PlayerLine_You"),
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = DialogueTreeRenderer.ThemeBrush("AccentTextFillColorPrimaryBrush")
                 });
                 DialoguePlayerLine.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " " + line.Text });
                 name = s.GetString("Dialogue_PlayerLine_You") + " " + line.Text;

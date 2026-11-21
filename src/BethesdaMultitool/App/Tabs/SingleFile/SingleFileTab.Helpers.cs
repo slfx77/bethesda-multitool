@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -92,7 +93,10 @@ public sealed partial class SingleFileTab
     {
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var categoryBgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color) { Opacity = 0.12 };
+        var categoryBgBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color)
+        {
+            Opacity = PropertyRowBanding.SectionHeaderOpacity
+        };
         var categoryBg = new Border { Background = categoryBgBrush };
         Grid.SetRow(categoryBg, row);
         Grid.SetColumnSpan(categoryBg, columnSpan);
@@ -145,7 +149,10 @@ public sealed partial class SingleFileTab
     {
         var foregroundBrush = (Microsoft.UI.Xaml.Media.SolidColorBrush)
             Application.Current.Resources["TextFillColorPrimaryBrush"];
-        return new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color) { Opacity = 0.05 };
+        return new Microsoft.UI.Xaml.Media.SolidColorBrush(foregroundBrush.Color)
+        {
+            Opacity = PropertyRowBanding.RowBandOpacity
+        };
     }
 
     #endregion
