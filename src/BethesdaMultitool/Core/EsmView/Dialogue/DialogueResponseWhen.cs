@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -14,7 +15,8 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 ///     group. The gate's lines come first. The mark never says which response the game picks: no game's order among
 ///     responses is applied. The rules judge only the speaker the data establishes (each game's
 ///     NewGameConditionRules.EstablishedSpeaker); a group that only says the speaker is the card's own speaker is
-///     hidden when that established speaker is the header's, and still counts.
+///     hidden when that established speaker is the header's, and still counts. Inside a conversation (NV-ANSWER) the
+///     lines are judged in the conversation's state instead and carry no mark: the row's verdict stands for it.
 /// </summary>
 internal static class DialogueResponseWhen
 {
@@ -42,7 +44,19 @@ internal static class DialogueResponseWhen
     ///     The mark's reason names the first group that is false, else the first group play decides, in the order
     ///     the lines show.
     /// </summary>
-    internal static ResponseWhen Describe(DialogueRecord info, ResponseWhenContext context)
+    internal static ResponseWhen Describe(DialogueRecord info, ResponseWhenContext context) =>
+        Describe(info, context, null, null);
+
+    /// <summary>
+    ///     The lines of one INFO as <see cref="Describe(DialogueRecord, ResponseWhenContext)" /> gives them, or, with
+    ///     a <paramref name="conversation" /> (NV-ANSWER, DIALOGUE-SYSTEM-RE DESIGN-WALK-R3 2.6), judged in the SAME
+    ///     state as the chooser: the speaker talked to, the clock not known (the game's rules read for that state),
+    ///     the gate of <paramref name="gate" />, the quest of the group the response is walked in (none: no gate
+    ///     block), and no mark (the row's verdict stands for it). A reading list passes no conversation and is
+    ///     unchanged.
+    /// </summary>
+    internal static ResponseWhen Describe(DialogueRecord info, ResponseWhenContext context,
+        ConversationState? conversation, uint? gate)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(context);
@@ -54,7 +68,17 @@ internal static class DialogueResponseWhen
         var rules = context.Rules;
         var state = context.State;
         var judged = rules is not null && state is not null;
-        var speaker = judged ? state!.Speaker ?? rules!.EstablishedSpeaker(info) : null;
+        var talking = judged && conversation is not null;
+        uint? speaker = null;
+        if (talking)
+        {
+            speaker = conversation!.Speaker;
+        }
+        else if (judged)
+        {
+            speaker = state!.Speaker ?? rules!.EstablishedSpeaker(info);
+        }
+
         var lines = new List<ConditionLine>();
         var truths = new List<ConditionTruth>();
         ConditionLine? firstFalse = null;
@@ -81,19 +105,20 @@ internal static class DialogueResponseWhen
             }
         }
 
-        if (judged && rules!.ResponseQuest(info) is { } quest)
+        var gateQuest = talking ? gate : rules?.ResponseQuest(info);
+        if (judged && gateQuest is { } quest)
         {
             // The quest block: every line added here is shown, so its count is the block's.
-            var gate = rules.QuestRuns(quest, state!) switch
+            var running = rules!.QuestRuns(quest, state!) switch
             {
                 true => ConditionTruth.True,
                 false => ConditionTruth.False,
                 null => ConditionTruth.Unknown
             };
-            Add(new ConditionLine(ConditionPhrases.QuestRunning(quest, context), gate), true);
+            Add(new ConditionLine(ConditionPhrases.QuestRunning(quest, context), running), true);
             if (state!.Facts.QuestConditions.TryGetValue(quest, out var questConditions))
             {
-                foreach (var line in GroupLines(questConditions, context, speaker))
+                foreach (var line in GroupLines(questConditions, context, speaker, conversation))
                 {
                     Add(line, true);
                 }
@@ -105,7 +130,7 @@ internal static class DialogueResponseWhen
         foreach (var (start, count) in ConditionGroups.Split(conditions))
         {
             var members = conditions.GetRange(start, count);
-            var line = GroupLine(members, context, speaker);
+            var line = GroupLine(members, context, speaker, conversation);
             var hidden = ConditionPhrases.IsOwnSpeaker(members, info.SpeakerFormId, context.Game) &&
                          (!judged || speaker == info.SpeakerFormId);
             Add(line, !hidden);
@@ -114,6 +139,12 @@ internal static class DialogueResponseWhen
         if (!judged)
         {
             return new ResponseWhen(lines, null, null, null, null, null);
+        }
+
+        if (talking)
+        {
+            // Inside a conversation the row's verdict ("How the game picks") stands for the mark.
+            return new ResponseWhen(lines, null, null, null, null, null, questLineCount);
         }
 
         var s = context.Strings;
@@ -132,11 +163,11 @@ internal static class DialogueResponseWhen
     }
 
     private static IEnumerable<ConditionLine> GroupLines(IReadOnlyList<DialogueCondition> conditions,
-        ResponseWhenContext context, uint? speaker)
+        ResponseWhenContext context, uint? speaker, ConversationState? conversation)
     {
         foreach (var (start, count) in ConditionGroups.Split(conditions))
         {
-            yield return GroupLine(conditions.Skip(start).Take(count).ToList(), context, speaker);
+            yield return GroupLine(conditions.Skip(start).Take(count).ToList(), context, speaker, conversation);
         }
     }
 
@@ -145,10 +176,11 @@ internal static class DialogueResponseWhen
     ///     member count and its first stored member's phrase, the words of its short form (ConditionShortForm).
     /// </summary>
     private static ConditionLine GroupLine(IReadOnlyList<DialogueCondition> members, ResponseWhenContext context,
-        uint? speaker)
+        uint? speaker, ConversationState? conversation)
     {
         ConditionTruth? truth = context.Rules is { } rules && context.State is { } state
-            ? ConditionGroups.Any(members.Select(condition => rules.Evaluate(condition, state, speaker).Truth))
+            ? ConditionGroups.Any(members.Select(condition =>
+                rules.Evaluate(condition, state, speaker, conversation).Outcome.Truth))
             : null;
         return new ConditionLine(ConditionPhrases.Group(members, context), truth)
         {

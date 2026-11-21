@@ -49,7 +49,7 @@ internal abstract class NewGameConditionRules
         var marksRefusal = MarksRefusal(function, condition);
         if (ValueOf(function, condition, state, speaker, conversation) is not { } value)
         {
-            return (ConditionOutcome.Unknown, marksRefusal);
+            return (Stated(condition, state, conversation), marksRefusal);
         }
 
         float target;
@@ -73,6 +73,20 @@ internal abstract class NewGameConditionRules
         }
 
         return (new ConditionOutcome(holds ? ConditionTruth.True : ConditionTruth.False, value), marksRefusal);
+    }
+
+    /// <summary>
+    ///     The value <paramref name="condition" /> compares with: its stored value, or with type bit 0x04 the value of
+    ///     the global it names as this game reads it for <paramref name="conversation" /> (null: not known, for New
+    ///     Vegas's chooser a clock global). The case split's statements use it (NV-ANSWER).
+    /// </summary>
+    internal float? Comparand(DialogueCondition condition, NewGameState state, ConversationState? conversation)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentNullException.ThrowIfNull(state);
+        return condition.UsesGlobalComparison
+            ? GlobalValue(condition.ComparisonGlobalFormId, state, conversation)
+            : condition.ComparisonValue;
     }
 
     /// <summary>The comparison in single precision, as the CTDA stores both sides; null for another operator.</summary>
@@ -117,4 +131,23 @@ internal abstract class NewGameConditionRules
 
     /// <summary>Whether a failing condition sets the game's refusal mark; none but New Vegas's (rule 9).</summary>
     protected virtual bool MarksRefusal(string function, DialogueCondition condition) => false;
+
+    /// <summary>
+    ///     THE ONE PLACE that reads a conversation's statements (DESIGN-WALK-R3 3.4, fix list N19): for a function the
+    ///     state gives no value, the statements about the condition's quantity decide it (the fact rule,
+    ///     FactStatements.Decide) or leave it open. No conversation, or nothing stated: open, as before. Today's marks
+    ///     pass no conversation, so they never read a statement.
+    /// </summary>
+    private ConditionOutcome Stated(DialogueCondition condition, NewGameState state, ConversationState? conversation)
+    {
+        if (conversation is null || conversation.Facts.IsEmpty ||
+            !conversation.Facts.TryGetValue(QuantityKey.Of(condition), out var facts) ||
+            Comparand(condition, state, conversation) is not { } target ||
+            facts.Decide(condition.ComparisonOperator, target) is not { } holds)
+        {
+            return ConditionOutcome.Unknown;
+        }
+
+        return new ConditionOutcome(holds ? ConditionTruth.True : ConditionTruth.False, null);
+    }
 }

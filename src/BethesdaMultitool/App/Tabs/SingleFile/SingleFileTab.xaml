@@ -797,6 +797,14 @@
                     <Border x:Name="DialogueSharedShortHost"
                             Visibility="Collapsed"
                             AutomationProperties.AutomationId="Dialogue.SharedShort" />
+                    <!--  New Vegas: what the character says here, one sentence of plain text, set from code; collapsed
+                          for every step that is no conversation (NV-ANSWER, DESIGN-WALK-R3 2.2)  -->
+                    <TextBlock x:Name="DialogueAnswerText"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               TextWrapping="Wrap" Visibility="Collapsed"
+                               IsTextSelectionEnabled="False"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Dialogue.Answer" />
                     <Rectangle Height="1" Margin="0,4,0,0"
                                HorizontalAlignment="Stretch"
                                Fill="{ThemeResource DividerStrokeColorDefaultBrush}"

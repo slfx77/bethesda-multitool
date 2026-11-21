@@ -25,4 +25,27 @@ internal abstract record ConversationState
 
     /// <summary>True while no step was taken.</summary>
     public bool IsNewGame => Steps.IsEmpty;
+
+    /// <summary>
+    ///     What is stated about each quantity (the fact rule, <see cref="FactStatements" />; DIALOGUE-SYSTEM-RE
+    ///     DESIGN-WALK-R3 2.4). Read in ONE place: NewGameConditionRules.Evaluate with a conversation, where the state
+    ///     gives a function no value. In NV-ANSWER only the case split fills it (CaseSplit); empty at a new game.
+    /// </summary>
+    public ImmutableDictionary<QuantityKey, FactStatements> Facts { get; init; } =
+        ImmutableDictionary<QuantityKey, FactStatements>.Empty;
+
+    /// <summary>
+    ///     This state with one more statement: <paramref name="test" /> supposed to hold, or not to hold (its operator
+    ///     negated). Every test of the same quantity is then decided where the statements decide it.
+    /// </summary>
+    internal ConversationState Suppose(WalkTest test, bool holds)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        var op = holds
+            ? test.Operator
+            : FactStatements.Negation(test.Operator) ??
+              throw new ArgumentException("A test takes one of the six comparison operators.", nameof(test));
+        var known = Facts.GetValueOrDefault(test.Quantity) ?? FactStatements.Empty;
+        return this with { Facts = Facts.SetItem(test.Quantity, known.With(op, test.Value)) };
+    }
 }

@@ -52,6 +52,9 @@ public sealed class ResponseRowRegionsTests
     [InlineData(32, RowItem.PaneStates, RowRegion.UpFront)]
     [InlineData(33, RowItem.WordsColumn, RowRegion.Removed)]
     [InlineData(34, RowItem.AudioPanel, RowRegion.SpeechPanel)]
+    [InlineData(35, RowItem.AnswerLine, RowRegion.UpFront)]
+    [InlineData(36, RowItem.RowVerdict, RowRegion.Details)]
+    [InlineData(37, RowItem.WalkLines, RowRegion.Details)]
     internal void Each_item_of_the_table_has_its_region(int number, RowItem item, RowRegion region)
     {
         Assert.Equal(number, (int)item);
@@ -60,14 +63,16 @@ public sealed class ResponseRowRegionsTests
 
     /// <summary>
     ///     Every item has a region and nothing is dropped but the words column (its words moved, items 16 to 18); the
-    ///     opened row outside Details holds exactly three items. Near miss: a new item falling to Removed by default.
+    ///     opened row outside Details holds exactly three items. NV-ANSWER adds three (the sentence up front, the
+    ///     verdict and the walk's lines in Details): 37. Near miss: a new item falling to Removed by default, or the
+    ///     walk's lines in the opened row outside Details.
     /// </summary>
     [Fact]
     public void Nothing_is_removed_but_the_words_column()
     {
         var items = Enum.GetValues<RowItem>();
 
-        Assert.Equal(34, items.Length);
+        Assert.Equal(37, items.Length);
         Assert.Equal(RowItem.WordsColumn, Assert.Single(items, item => ResponseRowRegions.Region(item) ==
             RowRegion.Removed));
         Assert.Equal(OpenedOutsideDetails,
