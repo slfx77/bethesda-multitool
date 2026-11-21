@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -20,7 +21,8 @@ internal sealed record DialogueDetailSection(
 ///     Static UI element builders for the Dialogue tab's conversation pane (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): the
 ///     short condition line, the full When list with its state icons, links and the legend, the one Details
 ///     expander, the choice buttons' content and the secondary labels. Every element uses the
-///     platform's type ramp and theme brushes; no text inside a row is selectable (M2).
+///     platform's type ramp and theme brushes; no text inside a row is selectable (M2) but a code block's
+///     (CodeBlockView, R2-1). The app's code face is for code only: script terms and scripts.
 /// </summary>
 internal static class DialogueTreeRenderer
 {
@@ -29,6 +31,9 @@ internal static class DialogueTreeRenderer
 
     private const string FalseGlyph = "\uE711";
     private const string UnknownGlyph = "\uE9CE";
+
+    /// <summary>The automation id of a code block in Details (its Copy button adds ".Copy").</summary>
+    private const string DialogueCodeBlockId = "Dialogue.CodeBlock";
 
     /// <summary>A theme TextBlock style of the type ramp.</summary>
     internal static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
@@ -214,7 +219,8 @@ internal static class DialogueTreeRenderer
             Header = header,
             IsExpanded = false,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
+            // Stretched, so a code block in Details is as wide as Details and its Copy at the label row's end (N3).
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(0, 4, 0, 0)
         };
         AutomationProperties.SetName(expander, header);
@@ -262,7 +268,8 @@ internal static class DialogueTreeRenderer
     ///     under "Stored in the record" when both exist, the record's stored rows, each set a visible two-column grid.
     /// </summary>
     public static StackPanel BuildDetailSection(DialogueDetailSection section,
-        Func<string, uint, int, bool, FrameworkElement>? createLink, IStringCatalog strings)
+        Func<string, uint, int, bool, FrameworkElement>? createLink, IStringCatalog strings,
+        bool insideListRow = true)
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(strings);
@@ -277,7 +284,7 @@ internal static class DialogueTreeRenderer
         panel.Children.Add(title);
         if (section.Lead.Count > 0)
         {
-            panel.Children.Add(BuildDetailGrid(section.Lead, createLink));
+            panel.Children.Add(BuildDetailGrid(section.Lead, createLink, insideListRow));
         }
 
         if (section.Stored.Count > 0)
@@ -287,20 +294,23 @@ internal static class DialogueTreeRenderer
                 panel.Children.Add(Caption(strings.GetString("Dialogue_More_Stored")));
             }
 
-            panel.Children.Add(BuildDetailGrid(section.Stored, createLink));
+            panel.Children.Add(BuildDetailGrid(section.Stored, createLink, insideListRow));
         }
 
         return panel;
     }
 
     /// <summary>
-    ///     The stored rows as a two-column Grid, visible: a label in Caption secondary, its value in Caption Consolas
-    ///     or a link; a linked row without a value draws its label as the link (Morrowind Keywords and found Added
-    ///     Topics), in the label's column.
+    ///     The stored rows as a two-column Grid, visible: a label in Caption secondary, its value in Caption or a link
+    ///     in the body face; a linked row without a value draws its label as the link (Morrowind Keywords and found
+    ///     Added Topics), in the label's column. A row in script terms (DetailRow.Code Phrase: "Condition 1") takes
+    ///     the app's code face; a script (Code Block: a result script) is a code block under its label, with Copy at
+    ///     the label row's right end, not a tab stop and not selectable when <paramref name="insideListRow" /> (the
+    ///     conversation's opened row: every caller today; R2-6's details column passes false).
     /// </summary>
     public static Grid BuildDetailGrid(
         IReadOnlyList<DialogueRecordDetailBuilder.DetailRow> rows,
-        Func<string, uint, int, bool, FrameworkElement>? createLink = null)
+        Func<string, uint, int, bool, FrameworkElement>? createLink = null, bool insideListRow = true)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var detailGrid = new Grid { ColumnSpacing = 12 };
@@ -319,7 +329,7 @@ internal static class DialogueTreeRenderer
 
             if (createLink != null && LinkedSubItemValueRule.LabelIsLink(entry.Value, entry.LinkFormId))
             {
-                var labelLink = createLink(entry.Label, entry.LinkFormId.GetValueOrDefault(), 12, true);
+                var labelLink = createLink(entry.Label, entry.LinkFormId.GetValueOrDefault(), 12, false);
                 labelLink.Margin = new Thickness(0, 1, 0, 1);
                 Grid.SetRow(labelLink, row);
                 Grid.SetColumn(labelLink, 0);
@@ -334,11 +344,25 @@ internal static class DialogueTreeRenderer
             Grid.SetColumn(nameBlock, 0);
             detailGrid.Children.Add(nameBlock);
 
-            if (entry.LinkFormId is > 0 && createLink != null)
+            if (entry is { Code: CodeRole.Block, Value: { Length: > 0 } script })
+            {
+                var plan = CodeBlockPlan.For(script, CodeBlockKind.Inline);
+                var copy = CodeBlockView.BuildCopyButton(plan, entry.Label, DialogueCodeBlockId);
+                Grid.SetRow(copy, row);
+                Grid.SetColumn(copy, 1);
+                detailGrid.Children.Add(copy);
+                row++;
+                detailGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var block = CodeBlockView.Build(plan, entry.Label, DialogueCodeBlockId, insideListRow);
+                Grid.SetRow(block, row);
+                Grid.SetColumnSpan(block, 2);
+                detailGrid.Children.Add(block);
+            }
+            else if (entry.LinkFormId is > 0 && createLink != null)
             {
                 var link = createLink(
                     entry.Value ?? $"0x{entry.LinkFormId.Value:X8}",
-                    entry.LinkFormId.Value, 12, true);
+                    entry.LinkFormId.Value, 12, false);
                 Grid.SetRow(link, row);
                 Grid.SetColumn(link, 1);
                 detailGrid.Children.Add(link);
@@ -349,10 +373,14 @@ internal static class DialogueTreeRenderer
                 {
                     Text = entry.Value ?? "",
                     Style = TextStyle("CaptionTextBlockStyle"),
-                    FontFamily = new FontFamily("Consolas"),
                     TextWrapping = TextWrapping.Wrap,
                     Padding = new Thickness(0, 1, 0, 1)
                 };
+                if (entry.Code == CodeRole.Phrase)
+                {
+                    valueBlock.FontFamily = CodeBlockView.CodeFontFamily;
+                }
+
                 Grid.SetRow(valueBlock, row);
                 Grid.SetColumn(valueBlock, 1);
                 detailGrid.Children.Add(valueBlock);
@@ -521,7 +549,7 @@ internal static class DialogueTreeRenderer
             }
             else if (part.Raw)
             {
-                block.Inlines.Add(new Run { Text = part.Text, FontFamily = new FontFamily("Consolas") });
+                block.Inlines.Add(new Run { Text = part.Text, FontFamily = CodeBlockView.CodeFontFamily });
             }
             else
             {
@@ -553,7 +581,7 @@ internal static class DialogueTreeRenderer
 
     /// <summary>
     ///     A group of When lines, indented under its sub-heading when it has one: the phrased lines in stored order,
-    ///     then the lines in script terms (Consolas runs), each with its state icon and tooltip.
+    ///     then the lines in script terms (runs in the app's code face), each with its state icon and tooltip.
     /// </summary>
     private static void AddLineGroup(StackPanel panel, string? subHeading, IReadOnlyList<ConditionLine> lines,
         Action<uint> navigate, IStringCatalog strings)

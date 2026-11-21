@@ -2061,6 +2061,7 @@ Creature type: {3}</value></data>
   <data name="Tree_Noun_Entries" xml:space="preserve"><value>entries</value></data>
   <data name="Tree_TypeTooltip" xml:space="preserve"><value>Record type: {0}</value></data>
   <data name="Tree_CopyName" xml:space="preserve"><value>Copy name</value></data>
+  <data name="CodeBlock_CopyName" xml:space="preserve"><value>Copy {0}</value></data>
   <data name="Tree_CopyEditorId" xml:space="preserve"><value>Copy editor ID</value></data>
   <data name="Tree_CopyFormId" xml:space="preserve"><value>Copy form ID</value></data>
   <data name="Assets_QuestReturn.Content" xml:space="preserve"><value>Back to the quest</value></data>

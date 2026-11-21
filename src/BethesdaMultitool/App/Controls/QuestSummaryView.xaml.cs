@@ -342,7 +342,8 @@ public sealed partial class QuestSummaryView : UserControl
                     var run = new Run { Text = part.Text };
                     if (part.Raw)
                     {
-                        run.FontFamily = new FontFamily("Consolas");
+                        // Script terms take the app's one code face (App.xaml AppCodeFontFamily; R2-1).
+                        run.FontFamily = CodeBlockView.CodeFontFamily;
                     }
 
                     block.Inlines.Add(run);

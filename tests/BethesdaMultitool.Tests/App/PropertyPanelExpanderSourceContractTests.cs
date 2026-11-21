@@ -86,9 +86,10 @@ public sealed class PropertyPanelExpanderSourceContractTests
     ///     The developer facts and Go to Offset sit in one Advanced Expander, last and collapsed (design P3 4.3): the
     ///     panel builds the Go to Offset button inside it (its resource bound live, the callback the header button's
     ///     handler became) and the header's XAML button is gone, so nothing else names GoToOffsetButton. The record
-    ///     panel's builders are fixed-width only in the Advanced values and code blocks (three Consolas uses between
-    ///     BuildGrid and the Callbacks class: Advanced, a value-only code item, a declared code row; the record
-    ///     breakdown cards below keep theirs). The open-in-Dialogue link
+    ///     panel's builders are fixed-width only in the Advanced values, an unmarked value of several lines and code
+    ///     blocks (two Consolas uses between BuildGrid and the Callbacks class: Advanced and the unmarked value; code
+    ///     blocks read the app's code face in CodeBlockView, R2-1; the record breakdown cards below keep theirs). The
+    ///     open-in-Dialogue link
     ///     goes through the record navigation, NavigateToFormId (P3-0's ruling S1). A source contract because App/**
     ///     is compiled by no test; the section rule itself is tested for real in PropertySectionLayoutTests and the
     ///     row rules in PanelRowRulesTests. Near miss: a Go to Offset left in the header (two buttons), Consolas left
@@ -114,14 +115,15 @@ public sealed class PropertyPanelExpanderSourceContractTests
 
         var recordPanel = SourceContract.Extract(panel, "internal static Grid BuildGrid(",
             "internal sealed class Callbacks");
-        Assert.Equal(3, SourceContract.CountOccurrences(recordPanel, "FontFamily(\"Consolas\")"));
+        // The Advanced values and an unmarked multi-line value: code reads the app's code face (CodeBlockView, R2-1).
+        Assert.Equal(2, SourceContract.CountOccurrences(recordPanel, "FontFamily(\"Consolas\")"));
 
         // M1: a link the panel does not draw keeps its stored text; S1: a count only where the record stated one;
         // the links' editor ID and form ID are also their HelpText, and they take the theme's hyperlink color.
         var simple = SourceContract.Extract(panel, "private static void AddSimpleRow(",
             "private static void AddOpenInDialogueLink(");
         SourceContract.AssertContainsIgnoringWhitespace("Text = PanelRowRules.UnlinkedText(prop),", simple);
-        SourceContract.AssertContainsIgnoringWhitespace("if (prop.IsCode)", simple);
+        SourceContract.AssertContainsIgnoringWhitespace("if (prop.IsCode && prop.Value.Length > 0)", simple);
         SourceContract.AssertContainsIgnoringWhitespace("var showsCount = PropertySectionLayout.ShowsCount(prop);",
             SourceContract.Extract(panel, "private static void AddExpandableRow(",
                 "private static void AddSimpleRow("));

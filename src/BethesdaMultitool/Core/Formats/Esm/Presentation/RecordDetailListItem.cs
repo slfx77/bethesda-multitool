@@ -10,4 +10,10 @@ internal sealed record RecordDetailListItem
 
     /// <summary>The Papyrus script (and fragment function) a script or fragment row names; else null.</summary>
     public PapyrusScriptLink? ScriptLink { get; init; }
+
+    /// <summary>
+    ///     A value that is a script's text (a stage's result script): drawn as code in the record panel, whatever its
+    ///     number of lines (QUEST-DIALOGUE-UI R2-1).
+    /// </summary>
+    public bool IsCode { get; init; }
 }

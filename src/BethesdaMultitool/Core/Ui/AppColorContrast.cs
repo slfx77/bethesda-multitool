@@ -2,13 +2,17 @@ using System.Globalization;
 
 namespace BethesdaMultitool.Core.Ui;
 
-/// <summary>The WCAG 2.2 criterion a role answers to: 1.4.3 text (4.5), large text (3), 1.4.11 non-text (3).</summary>
+/// <summary>
+///     The WCAG 2.2 criterion a role answers to: 1.4.3 text (4.5), large text (3), 1.4.11 non-text (3); and the code
+///     block's edge, held at its stated floor (<see cref="AppColorContrast.SurfaceEdgeFloor" />).
+/// </summary>
 internal enum ContrastKind
 {
     Text,
     LargeText,
     NonText,
-    Exempt
+    Exempt,
+    SurfaceEdge
 }
 
 /// <summary>A link's state: the HyperlinkButton template fills its content under the pointer and pressed.</summary>
@@ -37,7 +41,14 @@ internal sealed record ContrastSurface(string Name, ArgbColor Color, bool HoldsL
 
 /// <summary>A role on one surface of one stack, the state fill composited (the color under the role's text).</summary>
 internal sealed record ContrastPair(
-    ContrastRole Role, ContrastTheme Theme, ContrastBase Base, string SurfaceName, ArgbColor Background);
+    ContrastRole Role, ContrastTheme Theme, ContrastBase Base, string SurfaceName, ArgbColor Background)
+{
+    /// <summary>
+    ///     What a translucent foreground is drawn over when that is not <see cref="Background" />: a stroke drawn over
+    ///     its parent, compared with the surface inside it (the code block's edge, R2-1). Null: the background.
+    /// </summary>
+    public ArgbColor? Under { get; init; }
+}
 
 /// <summary>A pair's ratio for one foreground color and whether it meets the role's threshold.</summary>
 internal sealed record ContrastResult(ContrastPair Pair, ArgbColor Foreground, double Ratio, bool Passes)
@@ -117,11 +128,35 @@ internal static class AppColorContrast
             "ours (the open point of the design's section F); gives the pane #DCDCDC")
     ];
 
-    /// <summary>4.5 for text, 3 for large text and non-text parts, none for an exempt (disabled) role.</summary>
+    /// <summary>
+    ///     The code block's edge floor (R2-1, design R2 section 1, its pairs.py): WinUI's
+    ///     ControlStrongStrokeColorDefault is the strongest stroke key and still no key reaches 3 to 1 on every pair.
+    ///     Dark passes 3 everywhere; LIGHT FALLS SHORT OF 3 TO 1: the lowest pair is 2.94 (the stroke over the card
+    ///     against the code surface, measured base). Accepted because the surface groups text and is no control a
+    ///     person must find to operate; its label, indent and code face identify it too. No app color is added to
+    ///     pass it; a key or color change that lowers it below this floor fails AppColorContrast's tests.
+    /// </summary>
+    internal const double SurfaceEdgeFloor = 2.90;
+
+    /// <summary>
+    ///     The code block's two roles, WinUI's own keys (no app color): its text, TextFillColorPrimary, and its edge,
+    ///     ControlStrongStrokeColorDefault.
+    /// </summary>
+    internal static readonly ContrastRole[] CodeSurfaceRoles =
+    [
+        new("TextFillColorPrimaryBrush", ContrastKind.Text, ContrastState.Rest),
+        new("ControlStrongStrokeColorDefaultBrush", ContrastKind.SurfaceEdge, ContrastState.Rest)
+    ];
+
+    /// <summary>
+    ///     4.5 for text, 3 for large text and non-text parts, the stated floor for the code block's edge, none for an
+    ///     exempt (disabled) role.
+    /// </summary>
     internal static double Threshold(ContrastKind kind) => kind switch
     {
         ContrastKind.Text => 4.5,
         ContrastKind.LargeText or ContrastKind.NonText => 3.0,
+        ContrastKind.SurfaceEdge => SurfaceEdgeFloor,
         _ => 0.0
     };
 
@@ -144,6 +179,53 @@ internal static class AppColorContrast
     /// <summary>CardBackgroundFillColorSecondary: #08FFFFFF dark (2018), #80F6F6F6 light (7627).</summary>
     internal static ArgbColor CardBackgroundFillColorSecondary(ContrastTheme theme) =>
         Pick(theme, "#08FFFFFF", "#80F6F6F6");
+
+    /// <summary>SolidBackgroundFillColorSecondary, the code surface: #1C1C1C dark (2029), #EEEEEE (7638).</summary>
+    internal static ArgbColor SolidBackgroundFillColorSecondary(ContrastTheme theme) =>
+        Pick(theme, "#FF1C1C1C", "#FFEEEEEE");
+
+    /// <summary>ControlStrongStrokeColorDefault, the code edge: #8BFFFFFF dark (2009), #72000000 (7618).</summary>
+    internal static ArgbColor ControlStrongStrokeColorDefault(ContrastTheme theme) =>
+        Pick(theme, "#8BFFFFFF", "#72000000");
+
+    /// <summary>The color of one of <see cref="CodeSurfaceRoles" /> in a theme (WinUI's generic.xaml).</summary>
+    internal static ArgbColor CodeSurfaceForeground(ContrastRole role, ContrastTheme theme)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        return role.Kind == ContrastKind.SurfaceEdge
+            ? ControlStrongStrokeColorDefault(theme)
+            : TextFillColorPrimary(theme);
+    }
+
+    /// <summary>
+    ///     The code block's pairs (R2-1) over every backdrop of a theme: its text on the surface, and its edge, drawn
+    ///     over the block's parent (Border's inner sizing: the fill stops inside the stroke), against that parent
+    ///     outside and against the surface inside, for each parent the block sits on (the pane, the Fields card, the
+    ///     Details body, a band). 27 dark pairs (3 backdrops x 9), 18 light ones (2 x 9).
+    /// </summary>
+    internal static ContrastPair[] CodeSurfacePairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        var surface = SolidBackgroundFillColorSecondary(theme);
+        foreach (var baseColor in Bases(theme))
+        {
+            pairs.Add(new ContrastPair(CodeSurfaceRoles[0], theme, baseColor, "code surface", surface));
+            foreach (var parent in Stack(theme, awtCard, baseColor.Color)
+                         .Where(s => s.Name is "pane" or "card" or "Details body" or "band"))
+            {
+                pairs.Add(new ContrastPair(CodeSurfaceRoles[1], theme, baseColor,
+                    "code edge over " + parent.Name + ", outside", parent.Color));
+                var inside = new ContrastPair(CodeSurfaceRoles[1], theme, baseColor,
+                    "code edge over " + parent.Name + ", inside", surface)
+                {
+                    Under = parent.Color
+                };
+                pairs.Add(inside);
+            }
+        }
+
+        return [.. pairs];
+    }
 
     /// <summary>
     ///     The fill the HyperlinkButton template puts under its content in a state
@@ -226,12 +308,13 @@ internal static class AppColorContrast
 
     /// <summary>
     ///     The ratio of <paramref name="foreground" /> on the pair's background (a translucent foreground composited
-    ///     over it first) and whether it meets the role's threshold (an exempt role always does).
+    ///     over it first, or over <see cref="ContrastPair.Under" /> when the pair names one) and whether it meets the
+    ///     role's threshold (an exempt role always does).
     /// </summary>
     internal static ContrastResult Evaluate(ContrastPair pair, ArgbColor foreground)
     {
         ArgumentNullException.ThrowIfNull(pair);
-        var drawn = foreground.IsOpaque ? foreground : WcagContrast.Over(foreground, pair.Background);
+        var drawn = foreground.IsOpaque ? foreground : WcagContrast.Over(foreground, pair.Under ?? pair.Background);
         var ratio = WcagContrast.Ratio(drawn, pair.Background);
         return new ContrastResult(pair, foreground, ratio, ratio >= Threshold(pair.Role.Kind));
     }

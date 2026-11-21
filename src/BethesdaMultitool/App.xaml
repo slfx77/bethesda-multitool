@@ -254,6 +254,23 @@
         <Setter Property="Background"
                 Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
       </Style>
+
+      <!--  Code (QUEST-DIALOGUE-UI R2-1): the one face every script text, condition in script terms and code block
+            reads, and the code block's surface. The surface is WinUI's own secondary solid fill; its edge is the
+            stroke WinUI gives a boundary a person must see (AppColorContrast.CodeSurfacePairs holds its floor).
+            ThemeResource setters, so a block follows its own element's theme and High Contrast.  -->
+      <FontFamily x:Key="AppCodeFontFamily">Consolas</FontFamily>
+      <Style x:Key="AppCodeBlockStyle"
+             TargetType="Border">
+        <Setter Property="Background"
+                Value="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush"
+                Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness"
+                Value="1" />
+        <Setter Property="CornerRadius"
+                Value="4" />
+      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>
