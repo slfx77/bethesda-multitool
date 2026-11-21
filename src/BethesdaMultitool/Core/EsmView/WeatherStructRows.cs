@@ -1,0 +1,284 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+
+namespace BethesdaMultitool.Core.EsmView;
+
+/// <summary>
+///     The Records view's rows for a struct field of a typed weather (WTHR), which the reflection route shows
+///     (EsmBrowserTreeBuilder.BuildProperties; no presenter, profile or decoded tree covers WeatherRecord in any game):
+///     the time-of-day image-space or volumetric references (a WeatherTimeBands of FormIDs), DATA (WeatherData),
+///     Oblivion's HDR (WeatherHdr), Skyrim's glare rows and directional ambient (WeatherColor, a WeatherTimeBands of
+///     WeatherAmbientCube). Each becomes an expandable row with one sub-row per stored member and its value, as a
+///     decoded record's struct shows (DecodedTreePropertyAdapter); a member the record does not store (a null optional
+///     band or byte) has no row, nor has a base band (Sunrise, Day, Sunset, Night) whose FormID is 0, and a reference
+///     member links to its record. Before, the route printed the model's
+///     own record text (EsmPropertyFormatter.FormatPropertyValue's value.ToString()), in which every absent member is
+///     empty: a Fallout 3 weather's "HighNoon = , Midnight = , ..." (Fallout 3 stores the four bands \0IAD..\3IAD
+///     only) and "CloudSpeedLower = , ..." (DATA bytes 1 and 2, which Oblivion alone reads). A list item that is a
+///     weather color, cloud alpha or cloud layer takes the same members as one line (<see cref="ItemText" />).
+///     Labels are the model's member names, spaced by the caller's label function (the panel's FormatPropertyName),
+///     so no text is new; numbers are written in the invariant culture (floats with two decimals, as the panel's
+///     other float rows).
+/// </summary>
+internal static class WeatherStructRows
+{
+    private const string MemberSeparator = "; ";
+
+    // Sunrise, Day, Sunset, Night: the bands every WeatherTimeBands holds; the optional bands follow them.
+    private const int BaseBandCount = 4;
+
+    /// <summary>
+    ///     The expandable row of a weather struct field: <paramref name="displayName" />, a sub-row per stored member.
+    ///     Null when <paramref name="value" /> is no weather struct (the caller's other rules then apply).
+    /// </summary>
+    internal static EsmPropertyEntry? Row(string displayName, string? category, object? value,
+        Func<string, string> label, FormIdResolver? resolver)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        var members = Members(value, label, resolver);
+        if (members is null)
+        {
+            return null;
+        }
+
+        return new EsmPropertyEntry
+        {
+            Name = displayName,
+            Value = "",
+            Category = category,
+            IsExpandable = true,
+            SubItems = members
+        };
+    }
+
+    /// <summary>
+    ///     A list item's text when it is a weather struct (an item of Colors, Cloud Colors, Cloud Layers or Cloud Layer
+    ///     Alphas): its stored members as "Label: value", joined by "; ". Null for any other item.
+    /// </summary>
+    internal static string? ItemText(object? item, Func<string, string> label, FormIdResolver? resolver)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        var members = Members(item, label, resolver);
+        return members is null ? null : Line(members);
+    }
+
+    private static List<EsmPropertyEntry>? Members(object? value, Func<string, string> label,
+        FormIdResolver? resolver)
+    {
+        return value switch
+        {
+            WeatherTimeBands<uint> references => References(references, label, resolver),
+            WeatherTimeBands<WeatherRgba> colors =>
+                Bands(colors, label, (name, rgba) => Member(name, Rgba(rgba, label, true))),
+            WeatherTimeBands<float> alphas =>
+                Bands(alphas, label, (name, opacity) => Member(name, Number(opacity))),
+            WeatherTimeBands<WeatherAmbientCube> cubes =>
+                Bands(cubes, label, (name, ambient) => Member(name, Cube(ambient, label))),
+            WeatherColor color => Members(color.Bands, label, resolver),
+            WeatherCloudAlpha alpha => Members(alpha.Bands, label, resolver),
+            WeatherData data => Data(data, label),
+            WeatherHdr hdr => Hdr(hdr, label),
+            WeatherCloudLayer layer => CloudLayer(layer, label, resolver),
+            _ => null
+        };
+    }
+
+    // The four base bands always; the optional bands (New Vegas High Noon and Midnight, the Creation transition
+    // bands) only when the record stores them, in the model's authored order.
+    private static List<EsmPropertyEntry> Bands<T>(WeatherTimeBands<T> bands, Func<string, string> label,
+        Func<string, T, EsmPropertyEntry> member) where T : struct
+    {
+        var rows = new List<EsmPropertyEntry>
+        {
+            member(label(nameof(bands.Sunrise)), bands.Sunrise),
+            member(label(nameof(bands.Day)), bands.Day),
+            member(label(nameof(bands.Sunset)), bands.Sunset),
+            member(label(nameof(bands.Night)), bands.Night)
+        };
+        AddStored(rows, label(nameof(bands.HighNoon)), bands.HighNoon, member);
+        AddStored(rows, label(nameof(bands.Midnight)), bands.Midnight, member);
+        AddStored(rows, label(nameof(bands.EarlySunrise)), bands.EarlySunrise, member);
+        AddStored(rows, label(nameof(bands.LateSunrise)), bands.LateSunrise, member);
+        AddStored(rows, label(nameof(bands.EarlySunset)), bands.EarlySunset, member);
+        AddStored(rows, label(nameof(bands.LateSunset)), bands.LateSunset, member);
+        return rows;
+    }
+
+    // A base band whose FormID is 0 has no row: the Fallout 3 and New Vegas reader fills a base band the record does
+    // not store with 0 (MiscEnvironmentHandler's GetValueOrDefault for \0IAD..\3IAD; UrbanOvercast01Intro01 stores
+    // \1IAD alone), so a zero there cannot be told from an absent band. An optional band keeps an authored zero, which
+    // the reader preserves (null when absent).
+    private static List<EsmPropertyEntry> References(WeatherTimeBands<uint> bands, Func<string, string> label,
+        FormIdResolver? resolver)
+    {
+        var rows = Bands(bands, label, (name, formId) => Reference(name, formId, resolver));
+        return [.. rows.Where((row, index) => index >= BaseBandCount || row.LinkedFormId is not null)];
+    }
+
+    private static void AddStored<T>(List<EsmPropertyEntry> rows, string name, T? value,
+        Func<string, T, EsmPropertyEntry> member) where T : struct
+    {
+        if (value is { } stored)
+        {
+            rows.Add(member(name, stored));
+        }
+    }
+
+    // DATA in stored order. Cloud Speed Lower and Upper are Oblivion's bytes 1 and 2 (null in every later game, where
+    // the bytes are unused); the wind tail is Fallout 4's bytes 17 to 19. DATA stores the lightning color as three
+    // bytes, so its row shows R, G and B: the model's alpha is the reader's constant 255.
+    private static List<EsmPropertyEntry> Data(WeatherData data, Func<string, string> label)
+    {
+        var rows = new List<EsmPropertyEntry> { ByteMember(label(nameof(data.WindSpeed)), data.WindSpeed) };
+        AddStored(rows, label(nameof(data.CloudSpeedLower)), data.CloudSpeedLower, ByteMember);
+        AddStored(rows, label(nameof(data.CloudSpeedUpper)), data.CloudSpeedUpper, ByteMember);
+        rows.Add(ByteMember(label(nameof(data.TransDelta)), data.TransDelta));
+        rows.Add(ByteMember(label(nameof(data.SunGlare)), data.SunGlare));
+        rows.Add(ByteMember(label(nameof(data.SunDamage)), data.SunDamage));
+        rows.Add(ByteMember(label(nameof(data.PrecipitationBeginFadeIn)), data.PrecipitationBeginFadeIn));
+        rows.Add(ByteMember(label(nameof(data.PrecipitationEndFadeOut)), data.PrecipitationEndFadeOut));
+        rows.Add(ByteMember(label(nameof(data.ThunderLightningBeginFadeIn)), data.ThunderLightningBeginFadeIn));
+        rows.Add(ByteMember(label(nameof(data.ThunderLightningEndFadeOut)), data.ThunderLightningEndFadeOut));
+        rows.Add(ByteMember(label(nameof(data.ThunderLightningFrequency)), data.ThunderLightningFrequency));
+        rows.Add(ByteMember(label(nameof(data.Flags)), data.Flags));
+        rows.Add(Member(label(nameof(data.LightningColor)), Rgba(data.LightningColor, label, false)));
+        AddStored(rows, label(nameof(data.WindDirection)), data.WindDirection, ByteMember);
+        AddStored(rows, label(nameof(data.WindDirectionRange)), data.WindDirectionRange, ByteMember);
+        AddStored(rows, label(nameof(data.WindTurbulence)), data.WindTurbulence, ByteMember);
+        return rows;
+    }
+
+    // Oblivion's HNAM: fourteen floats in stored order.
+    private static List<EsmPropertyEntry> Hdr(WeatherHdr hdr, Func<string, string> label)
+    {
+        return
+        [
+            Member(label(nameof(hdr.EyeAdaptSpeed)), Number(hdr.EyeAdaptSpeed)),
+            Member(label(nameof(hdr.BlurRadius)), Number(hdr.BlurRadius)),
+            Member(label(nameof(hdr.BlurPasses)), Number(hdr.BlurPasses)),
+            Member(label(nameof(hdr.EmissiveMult)), Number(hdr.EmissiveMult)),
+            Member(label(nameof(hdr.TargetLum)), Number(hdr.TargetLum)),
+            Member(label(nameof(hdr.UpperLumClamp)), Number(hdr.UpperLumClamp)),
+            Member(label(nameof(hdr.BrightScale)), Number(hdr.BrightScale)),
+            Member(label(nameof(hdr.BrightClamp)), Number(hdr.BrightClamp)),
+            Member(label(nameof(hdr.LumRampNoTex)), Number(hdr.LumRampNoTex)),
+            Member(label(nameof(hdr.LumRampMin)), Number(hdr.LumRampMin)),
+            Member(label(nameof(hdr.LumRampMax)), Number(hdr.LumRampMax)),
+            Member(label(nameof(hdr.SunlightDimmer)), Number(hdr.SunlightDimmer)),
+            Member(label(nameof(hdr.GrassDimmer)), Number(hdr.GrassDimmer)),
+            Member(label(nameof(hdr.TreeDimmer)), Number(hdr.TreeDimmer))
+        ];
+    }
+
+    // One cloud slot: its index, texture and speeds, then its color and opacity bands in brackets.
+    private static List<EsmPropertyEntry> CloudLayer(WeatherCloudLayer layer, Func<string, string> label,
+        FormIdResolver? resolver)
+    {
+        var rows = new List<EsmPropertyEntry>
+        {
+            Member(label(nameof(layer.SourceIndex)), layer.SourceIndex.ToString(CultureInfo.InvariantCulture))
+        };
+        if (!string.IsNullOrEmpty(layer.Texture))
+        {
+            rows.Add(Member(label(nameof(layer.Texture)), layer.Texture));
+        }
+
+        rows.Add(Member(label(nameof(layer.SpeedU)), Number(layer.SpeedU)));
+        rows.Add(Member(label(nameof(layer.SpeedV)), Number(layer.SpeedV)));
+        if (Members(layer.Color, label, resolver) is { } color)
+        {
+            rows.Add(Member(label(nameof(layer.Color)), "[" + Line(color) + "]"));
+        }
+
+        if (Members(layer.Opacity, label, resolver) is { } opacity)
+        {
+            rows.Add(Member(label(nameof(layer.Opacity)), "[" + Line(opacity) + "]"));
+        }
+
+        return rows;
+    }
+
+    // A reference member links to its record and shows its name beside the FormID; an authored zero is shown, unlinked.
+    private static EsmPropertyEntry Reference(string name, uint formId, FormIdResolver? resolver)
+    {
+        var hex = string.Create(CultureInfo.InvariantCulture, $"0x{formId:X8}");
+        if (formId == 0)
+        {
+            return Member(name, hex);
+        }
+
+        var target = resolver?.GetBestName(formId);
+        return new EsmPropertyEntry
+        {
+            Name = name,
+            Value = string.IsNullOrEmpty(target) ? hex : target + " (" + hex + ")",
+            LinkedFormId = formId
+        };
+    }
+
+    private static string Cube(WeatherAmbientCube cube, Func<string, string> label)
+    {
+        var members = new List<EsmPropertyEntry>
+        {
+            Member(label(nameof(cube.PositiveX)), Rgba(cube.PositiveX, label, true)),
+            Member(label(nameof(cube.NegativeX)), Rgba(cube.NegativeX, label, true)),
+            Member(label(nameof(cube.PositiveY)), Rgba(cube.PositiveY, label, true)),
+            Member(label(nameof(cube.NegativeY)), Rgba(cube.NegativeY, label, true)),
+            Member(label(nameof(cube.PositiveZ)), Rgba(cube.PositiveZ, label, true)),
+            Member(label(nameof(cube.NegativeZ)), Rgba(cube.NegativeZ, label, true))
+        };
+        if (cube.Specular is { } specular)
+        {
+            members.Add(Member(label(nameof(cube.Specular)), Rgba(specular, label, true)));
+        }
+
+        if (cube.FresnelPower is { } fresnel)
+        {
+            members.Add(Member(label(nameof(cube.FresnelPower)), Number(fresnel)));
+        }
+
+        return Line(members);
+    }
+
+    private static string Rgba(WeatherRgba color, Func<string, string> label, bool withAlpha)
+    {
+        var channels = new List<string>
+        {
+            Channel(label(nameof(color.R)), color.R),
+            Channel(label(nameof(color.G)), color.G),
+            Channel(label(nameof(color.B)), color.B)
+        };
+        if (withAlpha)
+        {
+            channels.Add(Channel(label(nameof(color.A)), color.A));
+        }
+
+        return string.Join(", ", channels);
+    }
+
+    private static string Channel(string name, byte value)
+    {
+        return name + " " + value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string Line(List<EsmPropertyEntry> members)
+    {
+        return string.Join(MemberSeparator, members.Select(member => member.Name + ": " + member.Value));
+    }
+
+    private static string Number(float value)
+    {
+        return value.ToString("F2", CultureInfo.InvariantCulture);
+    }
+
+    private static EsmPropertyEntry ByteMember(string name, byte value)
+    {
+        return Member(name, value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static EsmPropertyEntry Member(string name, string value)
+    {
+        return new EsmPropertyEntry { Name = name, Value = value };
+    }
+}

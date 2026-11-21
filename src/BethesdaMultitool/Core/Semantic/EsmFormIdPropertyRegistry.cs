@@ -85,6 +85,7 @@ internal static class EsmFormIdPropertyRegistry
         "ImageSpaceFormId",
         "ImageSpaceNightFormId",
         "ImageSpaceModifier",
+        "ImageSpaceModifiers",
         "ImpactDataSet",
         "ImpactDataSetFormId",
         "InfoFormId",
