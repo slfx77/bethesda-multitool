@@ -275,6 +275,7 @@ internal static class GrassPlacementBuilder
                         cellSize,
                         spacing,
                         profile.TerrainTopology,
+                        profile.GridLineOwner,
                         out var height,
                         out var normal))
                 {
@@ -431,6 +432,7 @@ internal static class GrassPlacementBuilder
         float cellSize,
         float spacing,
         TerrainTriangleTopology? terrainTopology,
+        TerrainGridLineOwner gridLineOwner,
         out float height,
         out Vector3 normal)
     {
@@ -443,6 +445,8 @@ internal static class GrassPlacementBuilder
             return false;
         }
 
+        // The square an interior grid line belongs to is the profile's (Skyrim: the one before, as GetCoordData gives
+        // it). The bilinear sample below, for a profile without a topology, keeps the floor.
         if (terrainTopology is { } topology)
         {
             return TerrainSurfaceTopology.TrySampleTriangle(
@@ -452,6 +456,7 @@ internal static class GrassPlacementBuilder
                 localY,
                 spacing,
                 topology,
+                gridLineOwner,
                 out height,
                 out normal);
         }

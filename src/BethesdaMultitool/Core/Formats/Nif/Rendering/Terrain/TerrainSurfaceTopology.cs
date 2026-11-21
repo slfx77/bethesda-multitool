@@ -17,6 +17,27 @@ internal enum TerrainTriangleTopology
 }
 
 /// <summary>
+///     The square a point on an interior grid line of a LAND grid belongs to, and with it the one-unit band after the
+///     line (docs/formats/landscape-triangulation-20261027.md, section 2).
+/// </summary>
+internal enum TerrainGridLineOwner
+{
+    /// <summary>
+    ///     The square after the line (the floor of the coordinate): the walk (TerrainHeightSampler) and the grass
+    ///     of Fallout 3 and New Vegas (SA-3 in the note's section 6). The drawn mesh and picking do not sample here.
+    /// </summary>
+    NextSquare,
+
+    /// <summary>
+    ///     The square before the line, as the engines' GetCoordData gives it: the index is trunc(v / 128), less one
+    ///     when trunc(v) is a non-zero multiple of 128 (ev-15, confirmed in five builds), so the line and the one-unit
+    ///     band after it take the previous square's triangle, extrapolated in the band. Skyrim's grass samples it
+    ///     here; Oblivion's grass has its own reading of the same rule (Tes4GrassLand.LatticeIndex).
+    /// </summary>
+    PreviousSquare
+}
+
+/// <summary>
 ///     Shared terrain-triangle selection and plane sampling. Keeping mesh indices, CPU raycasts,
 ///     and engine-generated placements on this one policy prevents the three surfaces from
 ///     disagreeing inside non-planar heightfield quads.
@@ -72,10 +93,11 @@ internal static class TerrainSurfaceTopology
     /// <summary>
     ///     Samples the exact plane of the selected heightfield triangle at a cell-local XY point.
     ///     Returns the same +Z-facing triangle normal used by the rendered index topology.
-    ///     A point on an interior grid line belongs to the square after it here (floor); the engines' GetCoordData
-    ///     gives the line and the one-unit band after it to the square before. Heights agree on the line itself; in
-    ///     the band, and for the face normal, they can differ (docs/formats/landscape-triangulation-20261027.md,
-    ///     section 2).
+    ///     A point on an interior grid line belongs to the square after it here (floor), as the walk
+    ///     (TerrainHeightSampler) takes it; the engines' GetCoordData gives the line and the one-unit band after it to
+    ///     the square before (the overload that takes a <see cref="TerrainGridLineOwner" />). Heights agree on the
+    ///     line itself; in the band, and for the face normal, they can differ
+    ///     (docs/formats/landscape-triangulation-20261027.md, section 2).
     /// </summary>
     internal static bool TrySampleTriangle(
         ReadOnlySpan<float> heights,
@@ -84,6 +106,29 @@ internal static class TerrainSurfaceTopology
         float localY,
         float spacing,
         TerrainTriangleTopology topology,
+        out float height,
+        out Vector3 normal)
+    {
+        return TrySampleTriangle(heights, gridSize, localX, localY, spacing, topology,
+            TerrainGridLineOwner.NextSquare, out height, out normal);
+    }
+
+    /// <summary>
+    ///     Samples the plane and face normal of the selected triangle as the overload above does, with
+    ///     <paramref name="gridLineOwner" /> naming the square an interior grid line belongs to. With
+    ///     <see cref="TerrainGridLineOwner.PreviousSquare" /> a point on the line or less than one unit past it takes
+    ///     the square before, whose fraction there runs from 1 to just under 1 + 1 / <paramref name="spacing" />: the
+    ///     line gets the shared edge's height and that square's face normal, the band its extrapolated plane. The
+    ///     cell's own edges keep their squares.
+    /// </summary>
+    internal static bool TrySampleTriangle(
+        ReadOnlySpan<float> heights,
+        int gridSize,
+        float localX,
+        float localY,
+        float spacing,
+        TerrainTriangleTopology topology,
+        TerrainGridLineOwner gridLineOwner,
         out float height,
         out Vector3 normal)
     {
@@ -104,8 +149,8 @@ internal static class TerrainSurfaceTopology
 
         var vertexX = Math.Clamp(localX / spacing, 0f, gridSize - 1f);
         var vertexY = Math.Clamp(localY / spacing, 0f, gridSize - 1f);
-        var quadX = Math.Min((int)vertexX, gridSize - 2);
-        var quadY = Math.Min((int)vertexY, gridSize - 2);
+        var quadX = SquareIndex(localX, vertexX, spacing, gridSize, gridLineOwner);
+        var quadY = SquareIndex(localY, vertexY, spacing, gridSize, gridLineOwner);
         var fractionX = vertexX - quadX;
         var fractionY = vertexY - quadY;
 
@@ -179,5 +224,23 @@ internal static class TerrainSurfaceTopology
 
         normal = faceNormal / MathF.Sqrt(lengthSquared);
         return true;
+    }
+
+    /// <summary>
+    ///     The square index along one axis: the floor of <paramref name="vertex" />, or for
+    ///     <see cref="TerrainGridLineOwner.PreviousSquare" /> one less on an interior grid line and less than one unit
+    ///     past it. That is GetCoordData's trunc(v / 128), less one when trunc(v) is a non-zero multiple of 128; it
+    ///     drops the 2,048-unit quadrant index the same way, and 2,048 is a multiple of 128, so one cell-wide index
+    ///     gives the same square. The cell's far edge stays the last square either way.
+    /// </summary>
+    private static int SquareIndex(float local, float vertex, float spacing, int gridSize, TerrainGridLineOwner owner)
+    {
+        var index = (int)vertex;
+        if (owner == TerrainGridLineOwner.PreviousSquare && index > 0 && local - index * spacing < 1f)
+        {
+            index--;
+        }
+
+        return Math.Min(index, gridSize - 2);
     }
 }

@@ -13,12 +13,14 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Vegetation;
 public sealed class GrassPlacementBuilderTests
 {
     [Theory]
+    [InlineData(BethesdaGame.Fallout3, 80f)]
     [InlineData(BethesdaGame.FalloutNewVegas, 80f)]
     [InlineData(BethesdaGame.Skyrim, 20f)]
     [InlineData(BethesdaGame.Fallout4, 20f)]
     public void Profile_UsesRecoveredShippingDefaults(BethesdaGame game, float expectedMinimumSize)
     {
         var profile = GrassScatterProfile.ForGame(game);
+        var falloutPair = game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
 
         Assert.True(profile.Supported);
         Assert.Equal(expectedMinimumSize, profile.MinGrassSize);
@@ -26,19 +28,26 @@ public sealed class GrassPlacementBuilderTests
         Assert.Equal(3, profile.MaxGrassEntriesPerTexture);
         Assert.Equal(0f, profile.TexturePercentageThreshold);
         Assert.Equal(
-            game == BethesdaGame.FalloutNewVegas
+            falloutPair
                 ? GrassPositionQuantization.FloorWorldUnits
                 : GrassPositionQuantization.HalfRelativeToTwelveCellBlock,
             profile.PositionQuantization);
-        // New Vegas and Skyrim stand grass on the drawn checkerboard triangle (Skyrim: CreateGrass in the TESV.map
-        // image, docs/formats/landscape-triangulation-20261027.md); Fallout 4's terrain source is unread. Near misses:
-        // Skyrim null (bilinear, as before), and Fallout 4 set too.
+        // Fallout 3, New Vegas and Skyrim stand grass on the drawn checkerboard triangle (Skyrim: CreateGrass in the
+        // TESV.map image, docs/formats/landscape-triangulation-20261027.md); Fallout 4's terrain source is unread.
+        // Near misses: Skyrim null (bilinear, as before), and Fallout 4 set too.
         Assert.Equal(
-            game is BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim
+            falloutPair || game == BethesdaGame.Skyrim
                 ? TerrainTriangleTopology.AlternatingCheckerboard
                 : null,
             profile.TerrainTopology);
-        Assert.Equal(game == BethesdaGame.FalloutNewVegas, profile.FloorSampledHeight);
+        Assert.Equal(falloutPair, profile.FloorSampledHeight);
+        // On an interior grid line Skyrim's grass takes GetCoordData's square, the one before the line (ev-15);
+        // Fallout 3 and New Vegas keep the square after it (SA-3, owner call OC-4), and Fallout 4 samples bilinearly.
+        // Near misses: Skyrim on the square after the line (BMT before 2026-11-20), and the Fallout pair moved along
+        // with Skyrim.
+        Assert.Equal(
+            game == BethesdaGame.Skyrim ? TerrainGridLineOwner.PreviousSquare : TerrainGridLineOwner.NextSquare,
+            profile.GridLineOwner);
     }
 
     [Fact]
@@ -57,6 +66,8 @@ public sealed class GrassPlacementBuilderTests
         Assert.Equal(0x3E99999A, BitConverter.SingleToInt32Bits(profile.TexturePercentageThreshold));
         Assert.Equal(GrassPositionQuantization.FloorWorldUnits, profile.PositionQuantization);
         Assert.Equal(TerrainTriangleTopology.AlternatingCheckerboard, profile.TerrainTopology);
+        // K1: a lattice line goes to the previous square (Tes4GrassLand applies it; the profile records it).
+        Assert.Equal(TerrainGridLineOwner.PreviousSquare, profile.GridLineOwner);
         Assert.True(profile.FloorSampledHeight);
         Assert.Equal(2000f, profile.DistanceEnvelope.FadeStart);
         Assert.Equal(1000f, profile.DistanceEnvelope.FadeRange);
@@ -216,7 +227,9 @@ public sealed class GrassPlacementBuilderTests
         // v10 and v01. Skyrim's CreateGrass stands a blade on the plane of the triangle GetCoordData chose and fits it
         // to that triangle's unit face normal (TESV.map image; docs/formats/landscape-triangulation-20261027.md). Near
         // misses: the bilinear profile (before the change) puts Z off the plane and tilts the blade by the patch
-        // gradient; the fixed diagonal stands it on the wrong plane on every even square.
+        // gradient; the fixed diagonal stands it on the wrong plane on every even square. On an interior grid line the
+        // blade takes the square before the line (GetCoordData, ev-15); a staging model of BMT's scatter puts one of
+        // the 64 on the line y = 1152, where the floor's square (24, 9) leans another way than square (24, 8).
         var heights = new float[33 * 33];
         for (var y = 0; y < 33; y++)
         {
@@ -236,7 +249,8 @@ public sealed class GrassPlacementBuilderTests
         {
             var position = placement.WorldMatrix.Translation;
             Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, 33, position.X, position.Y, 128f,
-                TerrainTriangleTopology.AlternatingCheckerboard, out var height, out var normal));
+                TerrainTriangleTopology.AlternatingCheckerboard, TerrainGridLineOwner.PreviousSquare,
+                out var height, out var normal));
             Assert.Equal((float)(Half)height, position.Z);
             var placedUp = Vector3.Normalize(new Vector3(
                 placement.WorldMatrix.M31,
@@ -260,6 +274,89 @@ public sealed class GrassPlacementBuilderTests
         // Discrimination guards: somewhere the fixture tells the drawn triangle from both other readings.
         Assert.True(offTheFixedDiagonal > 0, "no placement tells the checkerboard from the fixed diagonal");
         Assert.True(offBilinear > 0, "no placement tells the checkerboard from bilinear interpolation");
+    }
+
+    [Fact]
+    public void Build_SkyrimTakesThePreviousSquareOnAGridLineAndTheUnitBandAfterIt()
+    {
+        // Every square planar, slopes alternating: vertex (i, j) stands at (i & 1) x 64 + (j & 1) x 32, so square
+        // (c, r) rises 0.5 a unit east when c is even and falls 0.5 when odd, and rises 0.25 a unit north when r is
+        // even and falls 0.25 when odd: the two squares beside a grid line lean opposite ways. Skyrim's CreateGrass
+        // takes GetCoordData's square, the one BEFORE an interior grid line, for the line and the one-unit band after
+        // it (docs/formats/landscape-triangulation-20261027.md, section 2, ev-15). The square, height and slope are
+        // worked here from that rule, without TerrainSurfaceTopology. Range 32 gives 16 x 16 candidates a chunk, and
+        // the binary16 positions of cell (0, 0) put some on a line and a few in a band (a staging model of BMT's
+        // scatter: 339 of 16,384 placements change square, 23 their binary16 height). Near miss: BMT before 2026-11-20
+        // (the floor, the square after the line) leans each of those blades the other way and stands a band blade
+        // at the next square's height.
+        var heights = new float[33 * 33];
+        for (var j = 0; j < 33; j++)
+        {
+            for (var i = 0; i < 33; i++)
+            {
+                heights[j * 33 + i] = (i & 1) * 64f + (j & 1) * 32f;
+            }
+        }
+
+        var fixture = CreateFixture(heights, 100, 32f, maxSlope: 90, flags: 0x04);
+        var placements = Build(fixture, BethesdaGame.Skyrim);
+
+        Assert.NotEmpty(placements);
+        var verticalLineNearMisses = 0;
+        var horizontalLineNearMisses = 0;
+        var bandHeightNearMisses = 0;
+        foreach (var placement in placements)
+        {
+            var position = placement.WorldMatrix.Translation;
+            var column = EngineSquare(position.X);
+            var row = EngineSquare(position.Y);
+            Assert.Equal((float)(Half)PlaneHeight(column, row, position.X, position.Y), position.Z);
+            var placedUp = Vector3.Normalize(new Vector3(
+                placement.WorldMatrix.M31,
+                placement.WorldMatrix.M32,
+                placement.WorldMatrix.M33));
+            Assert.InRange(Vector3.Distance(FaceNormal(column, row), placedUp), 0f, 1e-5f);
+
+            var floorColumn = Math.Min((int)(position.X / 128f), 31);
+            var floorRow = Math.Min((int)(position.Y / 128f), 31);
+            if (floorColumn != column)
+            {
+                verticalLineNearMisses++;
+            }
+
+            if (floorRow != row)
+            {
+                horizontalLineNearMisses++;
+            }
+
+            if (MathF.Abs((float)(Half)PlaneHeight(floorColumn, floorRow, position.X, position.Y) - position.Z) > 0f)
+            {
+                bandHeightNearMisses++;
+            }
+        }
+
+        Assert.True(verticalLineNearMisses > 0, "no blade sits on an interior grid line x = 128 k");
+        Assert.True(horizontalLineNearMisses > 0, "no blade sits on an interior grid line y = 128 k");
+        Assert.True(bandHeightNearMisses > 0, "no blade sits in the one-unit band after a grid line");
+
+        // GetCoordData's index: trunc(v / 128), less one when trunc(v) is a non-zero multiple of 128.
+        static int EngineSquare(float local)
+        {
+            var whole = (int)local;
+            var index = whole / 128;
+            return whole != 0 && whole % 128 == 0 ? index - 1 : index;
+        }
+
+        static float SlopeEast(int column) => (column & 1) == 0 ? 0.5f : -0.5f;
+
+        static float SlopeNorth(int row) => (row & 1) == 0 ? 0.25f : -0.25f;
+
+        static float PlaneHeight(int column, int row, float x, float y) =>
+            (column & 1) * 64f + (row & 1) * 32f + SlopeEast(column) * (x - column * 128f) +
+            SlopeNorth(row) * (y - row * 128f);
+
+        static Vector3 FaceNormal(int column, int row) =>
+            Vector3.Normalize(new Vector3(-SlopeEast(column), -SlopeNorth(row), 1f));
     }
 
     [Theory]

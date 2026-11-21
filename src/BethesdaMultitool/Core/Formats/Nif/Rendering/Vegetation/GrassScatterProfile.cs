@@ -24,7 +24,8 @@ internal readonly record struct GrassScatterProfile(
     GrassPositionQuantization PositionQuantization,
     TerrainTriangleTopology? TerrainTopology,
     bool FloorSampledHeight,
-    GrassDistanceEnvelope DistanceEnvelope)
+    GrassDistanceEnvelope DistanceEnvelope,
+    TerrainGridLineOwner GridLineOwner)
 {
     internal static GrassScatterProfile ForGame(BethesdaGame game)
     {
@@ -39,11 +40,12 @@ internal readonly record struct GrassScatterProfile(
             // Tes4GrassPlacementRules, which this arm configures (minimum size, eval size, entries, threshold);
             // PositionQuantization, TerrainTopology and FloorSampledHeight document what that path does: X and Y
             // floored (0x004EAC1A..0x004EAC84), the height the plane of 0x004C3030's checkerboard triangle (a lattice
-            // line goes to the PREVIOUS square), floored after the water gate (0x004EADD5..0x004EAE05).
+            // line goes to the PREVIOUS square, GridLineOwner; Tes4GrassLand applies it), floored after the water gate
+            // (0x004EADD5..0x004EAE05).
             BethesdaGame.Oblivion => new GrassScatterProfile(
                 true, 80f, 2, 3, 0.3f, GrassPositionQuantization.FloorWorldUnits,
                 TerrainTriangleTopology.AlternatingCheckerboard, true,
-                new GrassDistanceEnvelope(2000f, 1000f)),
+                new GrassDistanceEnvelope(2000f, 1000f), TerrainGridLineOwner.PreviousSquare),
 
             // Shipped iMinGrassSize=80 and iGrassDensityEvalSize=2. The INI's
             // iMaxGrassTypesPerTexture=2 is an inclusive zero-based index: the engine loop uses <=,
@@ -54,10 +56,14 @@ internal readonly record struct GrassScatterProfile(
             // quantization + floored height (0x007B3420) and GetCoordData checkerboard (0x007220D0) —
             // TestOutput/fo3-parity-2026-08/census/fo3-decompile-spotchecks.md. Retail Fallout3.esm
             // authors 9 GRAS records (all flags 0x06); before this arm FO3 rendered ZERO grass.
+            // A grid line keeps the square AFTER it here (SA-3 in docs/formats/landscape-triangulation-20261027.md,
+            // section 6; owner call OC-4: later, after measuring the New Vegas grass re-pins). GetCoordData gives it
+            // the square before in both games' builds read (ev-15), and whether their CreateGrass slope reads that
+            // triangle's normal is not in the note.
             BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3 => new GrassScatterProfile(
                 true, 80f, 2, 3, 0f, GrassPositionQuantization.FloorWorldUnits,
                 TerrainTriangleTopology.AlternatingCheckerboard, true,
-                new GrassDistanceEnvelope(7000f, 1000f)),
+                new GrassDistanceEnvelope(7000f, 1000f), TerrainGridLineOwner.NextSquare),
 
             // TESV.exe 1.9.32 dynamic initializers: 20, 2 (inclusive => three entries), and 0.
             // Terrain, read in the TESV.map image (FileVersion 1.1.21.0; the shipped 1.9.32's grass path is not read
@@ -65,27 +71,28 @@ internal readonly record struct GrassScatterProfile(
             // (0x0050D0E0, called at 0x0048ED7A). The height is the plane of the checkerboard triangle GetCoordData
             // chose; the slope gate (0x0048EF47..0x0048EF69) and fit to slope read that triangle's unit face normal,
             // which CreateGrass copies over GetLandData's first output, a stored vertex normal
-            // (0x0048EF35..0x0048EF42). Off the grid lines, that plane and normal are what TrySampleTriangle returns.
-            // Two stated approximations (docs/formats/landscape-triangulation-20261027.md: section 2, and SA-3 and SA-4
-            // in section 6). SA-3: TrySampleTriangle floors, so an interior grid line and the one-unit band after it
-            // take the square after the line where GetCoordData takes the one before; heights agree on the line, while
-            // the face normal, and inside the band the height, can differ (a recorded follow-up). SA-4: a candidate
-            // whose truncated world X and Y are both multiples of 128 may take the stored vertex normal instead,
-            // through a compare against stack bytes an earlier call left (Read and Emulated; in play Open); BMT always
-            // takes the face normal.
+            // (0x0048EF35..0x0048EF42). That plane and normal are what TrySampleTriangle returns with
+            // GridLineOwner PreviousSquare: GetCoordData gives an interior grid line and the one-unit band after it to
+            // the square before (ev-15; docs/formats/landscape-triangulation-20261027.md, section 2), so a blade there
+            // stands on that square's plane (extrapolated in the band) and its slope gate and fit to slope read that
+            // square's face normal (until 2026-11-20 BMT took the square after the line, SA-3). One stated
+            // approximation (SA-4 in the note's section 6): a candidate whose truncated world X and Y are both
+            // multiples of 128 may take the stored vertex normal instead, through a compare against stack bytes an
+            // earlier call left (Read and Emulated; in play Open); BMT always takes the face normal.
             BethesdaGame.Skyrim => new GrassScatterProfile(
                 true, 20f, 2, 3, 0f, GrassPositionQuantization.HalfRelativeToTwelveCellBlock,
                 TerrainTriangleTopology.AlternatingCheckerboard, false,
                 // TESV 1.9.32 retail defaults: fGrassStartFadeDistance=3500 and
                 // fGrassFadeRange=1000. Like the recovered FNV path, the shader's fade signal is an
                 // endpoint gate rather than a gradual opacity fade.
-                new GrassDistanceEnvelope(3500f, 1000f)),
+                new GrassDistanceEnvelope(3500f, 1000f),
+                TerrainGridLineOwner.PreviousSquare),
 
             // Fallout4_Default.ini ships iMinGrassSize=20; the PDB-backed manager uses eval radius 2
             // and the same inclusive maximum-entry loop.
             BethesdaGame.Fallout4 => new GrassScatterProfile(
                 true, 20f, 2, 3, 0f, GrassPositionQuantization.HalfRelativeToTwelveCellBlock,
-                null, false, default),
+                null, false, default, TerrainGridLineOwner.NextSquare),
             _ => default
         };
     }
