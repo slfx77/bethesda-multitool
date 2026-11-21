@@ -18,11 +18,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Vegetation;
 ///     (FalkreathWatchtowerExterior among them; measured from the plugin bytes to carry grass-bearing layers on twisted
 ///     ground at -3,464 to 912 units, where binary16 heights step by 2 units at most), every placement BMT emits must
 ///     sit at (float)(Half) of the plane TrySampleTriangle samples at its X and Y and lean along that triangle's unit
-///     face normal. Off the grid lines that is GetCoordData's triangle; on an interior grid line BMT's floor takes the
-///     next square's, whose height agrees there and whose normal may not (SA-3 in the doc's section 6; about a third of
-///     the modeled placements here sit on such a line). It pins no census: BMT's scatter random stream has no
-///     independent model, so a count would be BMT measuring itself. The two minimums are non-vacuity guards set far
-///     below a staging model of BMT's scatter (about 24,000 placements, about 3,600 discriminating ones).
+///     face normal, with GetCoordData's square on an interior grid line and in the one-unit band after it: the square
+///     BEFORE the line (ev-15; until 2026-11-20 BMT took the square after it, SA-3 in the doc's section 6; about a
+///     third of the modeled placements here sit on such a line). It pins no census: BMT's scatter random stream has
+///     no independent model, so a count would be BMT measuring itself. The three minimums are non-vacuity guards set
+///     far below a staging model of BMT's scatter (about 24,000 placements, about 3,600 discriminating ones, 5,951 on
+///     a grid line whose square after the line has another face normal: the doc's section 2).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
@@ -32,6 +33,7 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
     private const byte GrassFlagFitToSlope = 0x04;
     private const int MinimumPlacements = 1_000;
     private const int MinimumDiscriminatingPlacements = 100;
+    private const int MinimumGridLinePlacements = 100;
 
     private static readonly (uint CellFormId, int GridX, int GridY)[] Population =
     [
@@ -58,6 +60,7 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
         var placements = 0;
         var fitted = 0;
         var discriminating = 0;
+        var gridLine = 0;
         foreach (var (cellFormId, gridX, gridY) in Population)
         {
             var cell = Assert.Single(tamriel.Cells, candidate => candidate.FormId == cellFormId);
@@ -67,31 +70,36 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
             Assert.True(terrain.HasTerrain, $"CELL 0x{cellFormId:X8} lost its LAND heights");
             var built = GrassPlacementBuilder.Build(cell, terrain.Heights, landTextures, grasses, BethesdaGame.Skyrim,
                 WorldRenderCache.ResolveEffectiveWaterHeight(cell, tamriel.DefaultWaterHeight));
-            var (cellFitted, cellDiscriminating) = AssertPlacementsStandOnTheDrawnTriangle(
+            var (cellFitted, cellDiscriminating, cellGridLine) = AssertPlacementsStandOnTheDrawnTriangle(
                 cell, terrain.Heights, built, grasses);
             placements += built.Count;
             fitted += cellFitted;
             discriminating += cellDiscriminating;
+            gridLine += cellGridLine;
             output.WriteLine($"CELL 0x{cellFormId:X8} ({gridX}, {gridY}): {built.Count:N0} placements, " +
-                             $"{cellDiscriminating:N0} discriminating");
+                             $"{cellDiscriminating:N0} discriminating, {cellGridLine:N0} on a grid line");
         }
 
         output.WriteLine($"Falkreath Skyrim grass: {placements:N0} placements, {fitted:N0} fit to slope, " +
-                         $"{discriminating:N0} discriminating.");
+                         $"{discriminating:N0} discriminating, {gridLine:N0} on a grid line.");
         Assert.True(placements >= MinimumPlacements, $"only {placements} placements: the population lost its grass");
 
         // Every Skyrim.esm GRAS sets fit to slope (flags 0x06), so every blade's up axis was compared.
         Assert.Equal(placements, fitted);
         Assert.True(discriminating >= MinimumDiscriminatingPlacements,
             $"only {discriminating} placements tell the drawn triangle from the fixed diagonal and from bilinear");
+        Assert.True(gridLine >= MinimumGridLinePlacements,
+            $"only {gridLine} placements tell the square before a grid line from the square after it");
     }
 
     /// <summary>
     ///     Each placement stands at (float)(Half) of the checkerboard triangle's plane at its X and Y (BMT keeps
-    ///     Skyrim's height unfloored) and a fit-to-slope blade's up axis is that triangle's unit face normal. Returns
-    ///     the fitted placements and the discriminating ones.
+    ///     Skyrim's height unfloored) and a fit-to-slope blade's up axis is that triangle's unit face normal, the
+    ///     triangle of GetCoordData's square (the one before an interior grid line). Returns the fitted placements,
+    ///     the discriminating ones, and the grid-line near misses: fitted blades whose square after the line (the
+    ///     floor, BMT before 2026-11-20) has a face normal more than 1e-5 from the placed up axis.
     /// </summary>
-    private static (int Fitted, int Discriminating) AssertPlacementsStandOnTheDrawnTriangle(
+    private static (int Fitted, int Discriminating, int GridLine) AssertPlacementsStandOnTheDrawnTriangle(
         CellRecord cell,
         float[] heights,
         IReadOnlyList<RenderableReference> placements,
@@ -103,6 +111,7 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
         var originY = cell.GridY!.Value * cellSize;
         var fitted = 0;
         var discriminating = 0;
+        var gridLine = 0;
         foreach (var placement in placements)
         {
             var position = placement.WorldMatrix.Translation;
@@ -110,7 +119,8 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
             var localY = position.Y - originY;
             Assert.True(
                 TerrainSurfaceTopology.TrySampleTriangle(heights, DecodedTerrainCell.GridSize, localX, localY, spacing,
-                    TerrainTriangleTopology.AlternatingCheckerboard, out var height, out var normal),
+                    TerrainTriangleTopology.AlternatingCheckerboard, TerrainGridLineOwner.PreviousSquare,
+                    out var height, out var normal),
                 $"GRAS 0x{placement.FormId:X8} in CELL 0x{cell.FormId:X8} fell outside its LAND grid at {position}.");
             Assert.Equal((float)(Half)height, position.Z);
             Assert.Equal(position, placement.BoundsCenter);
@@ -122,6 +132,13 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
                     placement.WorldMatrix.M32,
                     placement.WorldMatrix.M33));
                 Assert.InRange(Vector3.Distance(normal, placedUp), 0f, 1e-5f);
+                Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, DecodedTerrainCell.GridSize, localX,
+                    localY, spacing, TerrainTriangleTopology.AlternatingCheckerboard,
+                    TerrainGridLineOwner.NextSquare, out _, out var floorNormal));
+                if (Vector3.Distance(floorNormal, placedUp) > 1e-5f)
+                {
+                    gridLine++;
+                }
             }
 
             if (Discriminates(heights, localX, localY, spacing, position.Z))
@@ -130,7 +147,7 @@ public sealed class SkyrimGrassCheckerboardRetailTests(ITestOutputHelper output)
             }
         }
 
-        return (fitted, discriminating);
+        return (fitted, discriminating, gridLine);
     }
 
     /// <summary>

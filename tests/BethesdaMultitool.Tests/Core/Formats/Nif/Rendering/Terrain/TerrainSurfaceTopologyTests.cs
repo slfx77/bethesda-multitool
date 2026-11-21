@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
@@ -107,6 +108,55 @@ public sealed class TerrainSurfaceTopologyTests
             var even = ((i + j) & 1) == 0;
             Assert.Equal(even ? (h00 + h11) / 2f : (h10 + h01) / 2f, drawn);
             Assert.Equal((h10 + h01) / 2f, legacy);
+        }
+    }
+
+    [Fact]
+    public void TrySampleTriangle_PreviousSquareTakesAGridLineAndTheUnitBandAfterIt()
+    {
+        // GetCoordData (docs/formats/landscape-triangulation-20261027.md, section 2, ev-15): the square index is
+        // trunc(v / 128), less one when trunc(v) is a non-zero multiple of 128, so an interior grid line and the
+        // one-unit band after it belong to the square before; the cell's own edges keep their squares. Flat ground
+        // with three vertices raised 128 units: (0, 0) tilts square (0, 0); (15, 1) is the north-west corner of
+        // square (15, 0), odd, beside the quadrant line x = 2048; (30, 0) tilts square (30, 0) beside the east edge.
+        // Every expected value is worked by hand from the triangle the rule picks. Near misses: the floor (NextSquare,
+        // BMT's grass before 2026-11-20) fails the four line and band samples, a two-unit band fails x = 129, an index
+        // dropped again after the clamp fails x = 4096 (square 30: height -128), and a drop at x = 0 leaves the grid.
+        var heights = new float[33 * 33];
+        heights[0] = 128f;
+        heights[1 * 33 + 15] = 128f;
+        heights[30] = 128f;
+        var up = Vector3.UnitZ;
+        var east = Vector3.Normalize(new Vector3(1f, 0f, 1f));
+        var north = Vector3.Normalize(new Vector3(0f, 1f, 1f));
+
+        // On the line x = 128: square (0, 0) is even, its south triangle holds the raised v00; square (1, 0) is flat.
+        Check(128f, 32f, 0f, east, 0f, up);
+        // Half a unit past the line: that south triangle's plane extrapolated, 128 x (1 - 1.00390625) = -0.5.
+        Check(128.5f, 32f, -0.5f, east, 0f, up);
+        // One unit past the line the band has ended: square (1, 0) either way.
+        Check(129f, 32f, 0f, up, 0f, up);
+        // The cell's west edge is no interior line: square (0, 0)'s west triangle, 128 x 0.75 = 96, either way.
+        Check(0f, 32f, 96f, north, 96f, north);
+        // The quadrant line x = 2048: square (15, 0) is odd and its north-east triangle holds the raised v01.
+        Check(2048f, 32f, 0f, east, 0f, up);
+        // The line y = 128: square (0, 0)'s west triangle before it, the flat square (0, 1) after it.
+        Check(32f, 128f, 0f, north, 0f, up);
+        // The east edge stays square 31, flat, either way.
+        Check(4096f, 32f, 0f, up, 0f, up);
+
+        void Check(float x, float y, float previousHeight, Vector3 previousNormal, float nextHeight, Vector3 nextNormal)
+        {
+            Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, 33, x, y, 128f,
+                TerrainTriangleTopology.AlternatingCheckerboard, TerrainGridLineOwner.PreviousSquare,
+                out var previous, out var previousUp));
+            Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, 33, x, y, 128f,
+                TerrainTriangleTopology.AlternatingCheckerboard, TerrainGridLineOwner.NextSquare,
+                out var next, out var nextUp));
+            Assert.Equal(previousHeight, previous);
+            Assert.InRange(Vector3.Distance(previousNormal, previousUp), 0f, 1e-6f);
+            Assert.Equal(nextHeight, next);
+            Assert.InRange(Vector3.Distance(nextNormal, nextUp), 0f, 1e-6f);
         }
     }
 }
