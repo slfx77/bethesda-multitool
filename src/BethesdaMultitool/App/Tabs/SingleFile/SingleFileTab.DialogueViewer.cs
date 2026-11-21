@@ -1762,7 +1762,9 @@ public sealed partial class SingleFileTab
     ///     loop-back list when the active rows end without replies (else the link back to the topic list); for a
     ///     topic without responses, that sentence and the link. Look 27's L1: it is redrawn only when its state
     ///     (DialogueSelectionPlan.Footer) changes; what does not depend on the selection (the chain's replies, the
-    ///     parent topic's replies, the loop-back list with its buttons) is read once per step and kept.
+    ///     parent topic's replies, the loop-back list with its buttons) is read once per step and kept. A topic list
+    ///     of more than ten topics is one collapsed control whose rows are made when it opens (DIALOGUE-FOOTER-LAZY:
+    ///     AddFooterList).
     /// </summary>
     private void RebuildDialogueFooter()
     {
@@ -1834,7 +1836,9 @@ public sealed partial class SingleFileTab
                     s.GetString("Dialogue_Replies_PickRow")));
             }
 
-            AddUnlockedTopics(DialogueFooterPanel, _dialogueStoredChain);
+            // Every row's unlocked topics: inline up to ten, else one collapsed list (DIALOGUE-FOOTER-LAZY).
+            _ = AddFooterList(DialogueFooterPanel, DialogueFooterList.Unlocked(
+                DialogueFooterFacts.UnlockedTopics(_dialogueStoredChain), FooterListInputs()));
 
             // The footer's topics run one under another: banded by visible line, each heading's first unshaded (R2-3).
             DialogueConversationBuilder.BandLines(DialogueFooterPanel);
@@ -1940,9 +1944,11 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The loop-back list (our reading of the topic list): its header and one button per topic the step's topic
-    ///     list holds, else the link back. Built once per step (RebuildDialogueFooter keeps it): a Morrowind greeting's
-    ///     list holds hundreds of topics, and building it on every selection was look 27's L1.
+    ///     The loop-back list (our reading of the topic list): the topics the step's topic list holds (AddFooterList:
+    ///     up to ten as a header and one button each, more as one collapsed list), else the link back. Built once per
+    ///     step (RebuildDialogueFooter keeps it): a Morrowind greeting's list holds 2,355 topics, and building it on
+    ///     every selection was look 27's L1. The loop-back buttons it holds (the step reset's count) are the inline
+    ///     buttons, or the rows the opened list holds realized.
     /// </summary>
     private StackPanel BuildLoopbackPanel(TopicDialogueNode currentTopic)
     {
@@ -1966,16 +1972,96 @@ public sealed partial class SingleFileTab
             return panel;
         }
 
-        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
-            DialogueStrings.GetString("Dialogue_LoopbackHeader"), new Thickness(0, 4, 0, 4)));
-        foreach (var loopbackTopic in loopbackTopics)
+        var list = DialogueFooterList.Loopback(loopbackTopics, FooterListInputs());
+        _dialogueLoopbackButtons = AddFooterList(panel, list, held =>
         {
-            panel.Children.Add(CreateTopicListChoice(loopbackTopic));
-        }
-
-        _dialogueLoopbackButtons = loopbackTopics.Count;
+            // Rows of this step's list only: a list released by a step reset counts no more.
+            if (ReferenceEquals(_dialogueLoopbackPanel, panel))
+            {
+                _dialogueLoopbackButtons += held;
+            }
+        });
         DialogueConversationBuilder.BandLines(panel);
         return panel;
+    }
+
+    /// <summary>What a footer list's rows read: Show Editor ID, the visited topics (the live set), the game.</summary>
+    private DialogueFooterListInputs FooterListInputs() =>
+        new(_dialogueShowEditorIds, _visitedTopicFormIds, DialogueGame, DialogueStrings);
+
+    /// <summary>
+    ///     A footer topic list (DIALOGUE-FOOTER-LAZY; Core's DialogueFooterList decides): nothing when it is empty; up
+    ///     to DialogueFooterList.InlineLimit (ten) topics, its heading and one button per topic, as before; a longer
+    ///     list, ONE collapsed Expander named by its title and count, its rows made only when it first opens, in a
+    ///     virtualized list of bounded height (DialogueFooterListView). One Debug line says which. Returns the buttons
+    ///     made now; <paramref name="rowsHeld" /> hears the opened list's rows as they are realized and released.
+    /// </summary>
+    private int AddFooterList(StackPanel panel, DialogueFooterList list, Action<int>? rowsHeld = null)
+    {
+        if (list.Count == 0)
+        {
+            return 0;
+        }
+
+        Core.Diagnostics.Logger.Instance.Debug(DialogueTimingLines.FooterList(list.Kind, list.Count, list.Collapsed));
+        if (list.Collapsed)
+        {
+            panel.Children.Add(DialogueFooterListView.Build(list, new DialogueFooterListCallbacks(
+                choice => FooterChoiceButton(list.Kind, choice),
+                choice => EnterFooterChoice(list.Kind, choice),
+                rowsHeld ?? (_ => { }),
+                milliseconds => Core.Diagnostics.Logger.Instance.Debug(
+                    DialogueTimingLines.FooterListOpened(list.Kind, list.Count, milliseconds)))));
+            return 0;
+        }
+
+        var margin = list.Kind == DialogueFooterListKind.Loopback
+            ? new Thickness(0, 4, 0, 4)
+            : new Thickness(0, 8, 0, 2);
+        panel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(list.Label, margin));
+        foreach (var choice in list.Choices())
+        {
+            panel.Children.Add(FooterChoiceButton(list.Kind, choice));
+        }
+
+        return list.Count;
+    }
+
+    /// <summary>
+    ///     A footer topic's button: the words a choice button shows (DialogueConversationBuilder.
+    ///     CreateStyledChoiceButton, named by the topic's name), its Click the step the topic opens.
+    /// </summary>
+    private Button FooterChoiceButton(DialogueFooterListKind kind, DialogueFooterChoice choice) =>
+        DialogueConversationBuilder.CreateStyledChoiceButton(choice.Name, choice.Topic, _visitedTopicFormIds,
+            (_, _) => EnterFooterChoice(kind, choice), DialogueStrings, choice.Outcome, choice.SpeechDifficulty,
+            choice.EndsConversation);
+
+    /// <summary>Entry E4 from a footer topic: its name is the step's prompt, its start the response below.</summary>
+    private void EnterFooterChoice(DialogueFooterListKind kind, DialogueFooterChoice choice) =>
+        EnterStepFromButton(DialogueStepEntry.TopicButton, choice.Topic, choice.Name, FooterChoiceStart(kind, choice));
+
+    /// <summary>
+    ///     The response a footer topic's step starts from, as before the package: an unlocked topic's source response,
+    ///     else its first response; a loop-back topic's first response under the filters in force, else its first.
+    /// </summary>
+    private DialogueRecord? FooterChoiceStart(DialogueFooterListKind kind, DialogueFooterChoice choice)
+    {
+        if (choice.Source is { } source)
+        {
+            return source.Info;
+        }
+
+        if (kind == DialogueFooterListKind.Loopback)
+        {
+            var filtered = DialogueViewerHelper.FilterInfoChain(choice.Topic, _dialogueQuestFilter,
+                _dialogueSpeakerFilter, DialogueGame, strictQuestFilter: _dialogueQuestFilter != null);
+            if (filtered.Count > 0)
+            {
+                return filtered[0].Info;
+            }
+        }
+
+        return choice.Topic.InfoChain.Count > 0 ? choice.Topic.InfoChain[0].Info : null;
     }
 
     private StackPanel CreateTopicListChoice(TopicDialogueNode topic)

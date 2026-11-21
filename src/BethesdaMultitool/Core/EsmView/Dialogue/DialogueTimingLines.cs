@@ -45,6 +45,20 @@ internal static class DialogueTimingLines
             $"[Dialogue] Tab torn down: {rows} rows, {loopbackButtons} loop-back buttons held; " +
             $"{selections} selections handled in all");
 
+    /// <summary>
+    ///     "[Dialogue] Footer list Loopback: 2355 topics, collapsed" (or "inline"): a footer topic list as it is drawn
+    ///     (DIALOGUE-FOOTER-LAZY). A collapsed list holds no row until it is opened, so the step reset's loop-back
+    ///     buttons are then the rows its opened list holds realized, never the topics it lists.
+    /// </summary>
+    internal static string FooterList(DialogueFooterListKind kind, int topics, bool collapsed) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"[Dialogue] Footer list {kind}: {topics} topics, {(collapsed ? "collapsed" : "inline")}");
+
+    /// <summary>"[Dialogue] Footer list Loopback opened: 2355 topics, list made in 4 ms" (its first opening).</summary>
+    internal static string FooterListOpened(DialogueFooterListKind kind, int topics, long milliseconds) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"[Dialogue] Footer list {kind} opened: {topics} topics, list made in {milliseconds} ms");
+
     private static string Row(int? index) =>
         index is { } row && row >= 0 ? (row + 1).ToString(CultureInfo.InvariantCulture) : "none";
 }
