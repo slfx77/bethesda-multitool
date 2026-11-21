@@ -32,7 +32,10 @@ internal static class RecordDetailBuilders
                 RecordDetailHelpers.Scalar("Female", ((npc.Stats?.Flags ?? 0) & 1) != 0 ? "Yes" : "No"),
                 .. RecordDetailHelpers.ActorLevel(game, npc.Stats?.Flags, npc.Stats?.Level,
                     npc.Stats?.CalcMin, npc.Stats?.CalcMax),
-                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(npc.Stats?.Flags, game, "NPC_"))
+                RecordDetailHelpers.Scalar("Actor Flags",
+                    RecordDetailHelpers.ActorFlags(npc.Stats?.Flags, game, "NPC_")),
+                RecordDetailHelpers.Scalar("Template Flags",
+                    RecordDetailHelpers.TemplateFlags(npc.Stats?.TemplateFlags, game))
             ]),
             RecordDetailHelpers.Section("Appearance",
             [
@@ -90,7 +93,10 @@ internal static class RecordDetailBuilders
                 RecordDetailHelpers.Scalar("Type", creature.CreatureTypeName),
                 .. RecordDetailHelpers.ActorLevel(game, creature.Stats?.Flags, creature.Stats?.Level,
                     creature.Stats?.CalcMin, creature.Stats?.CalcMax),
-                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(creature.Stats?.Flags, game, "CREA"))
+                RecordDetailHelpers.Scalar("Actor Flags",
+                    RecordDetailHelpers.ActorFlags(creature.Stats?.Flags, game, "CREA")),
+                RecordDetailHelpers.Scalar("Template Flags",
+                    RecordDetailHelpers.TemplateFlags(creature.Stats?.TemplateFlags, game))
             ]),
             RecordDetailHelpers.Section("Combat",
             [
@@ -103,6 +109,8 @@ internal static class RecordDetailBuilders
             [
                 RecordDetailHelpers.Link("Script", creature.Script, resolver),
                 RecordDetailHelpers.Link("Death Item", creature.DeathItem, resolver),
+                RecordDetailHelpers.Link("Template", RecordDetailHelpers.CreatureTemplate(creature.Template, game),
+                    resolver),
                 RecordDetailHelpers.Scalar("Aggression", creature.AiData?.AggressionName),
                 RecordDetailHelpers.Scalar("Confidence", creature.AiData?.ConfidenceName),
                 RecordDetailHelpers.Scalar("Assistance", creature.AiData?.AssistanceName),

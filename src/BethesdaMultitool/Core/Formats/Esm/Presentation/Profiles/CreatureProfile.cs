@@ -31,6 +31,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         none and neither master stores one (measured: 0 in Fallout4.esm and SeventySix.esm), so no record of
 ///         theirs has a CREA tree and none reaches this profile; their creatures are NPC_ records (NpcProfile).
 ///     </para>
+///     <para>
+///         Fallout 3 and New Vegas show the ACBS Template Flags after the Actor Flags (no row at 0) and the TPLT as a
+///         Template link after the Death Item (TEMPLATE-FLAGS-PANEL, <see cref="RecordDetailHelpers.TemplateFlags" />,
+///         <see cref="RecordDetailHelpers.CreatureTemplate" />), as the typed builder does. No other game gains them.
+///     </para>
 /// </summary>
 internal sealed class CreatureProfile : IRecordProfile
 {
@@ -59,7 +64,9 @@ internal sealed class CreatureProfile : IRecordProfile
                 RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
                 RecordDetailHelpers.Scalar("Type", new CreatureRecord { CreatureType = creatureType }.CreatureTypeName),
                 .. Level(tree, game),
-                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "CREA"))
+                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "CREA")),
+                RecordDetailHelpers.Scalar("Template Flags", RecordDetailHelpers.TemplateFlags(
+                    Int(ChildByLabel(TopBySignature(tree, "ACBS"), "Template Flags")), game))
             ]),
             RecordDetailHelpers.Section("Combat",
             [
@@ -76,6 +83,8 @@ internal sealed class CreatureProfile : IRecordProfile
             [
                 RecordDetailHelpers.Link("Script", KeepZero(TopBySignature(tree, "SCRI")), resolver),
                 RecordDetailHelpers.Link("Death Item", KeepZero(TopBySignature(tree, "INAM")), resolver),
+                RecordDetailHelpers.Link("Template",
+                    RecordDetailHelpers.CreatureTemplate(KeepZero(TopBySignature(tree, "TPLT")), game), resolver),
                 RecordDetailHelpers.Scalar("Aggression", aiData?.AggressionName),
                 RecordDetailHelpers.Scalar("Confidence", aiData?.ConfidenceName),
                 RecordDetailHelpers.Scalar("Assistance", aiData?.AssistanceName),
