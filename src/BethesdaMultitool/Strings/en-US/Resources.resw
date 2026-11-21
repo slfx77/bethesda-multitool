@@ -2179,6 +2179,10 @@ Creature type: {3}</value></data>
   <data name="AssetMusic_TooManyPasses" xml:space="preserve"><value>Up to {0:N0} loop passes fit an export of {1}; choose fewer.</value></data>
   <data name="AssetMusic_WavUnavailable" xml:space="preserve"><value>The original FM driver data is unavailable for this source; Export MIDI still writes this song's notes.</value></data>
   <data name="MusicRecord_Heading" xml:space="preserve"><value>Song preview</value></data>
+  <data name="VoiceRecord_Heading" xml:space="preserve"><value>Voice line</value></data>
+  <data name="VoiceRecord_Ready" xml:space="preserve"><value>{0}, line {1}: {2:N0} Hz, {3}-bit mono, {4:F2} s</value></data>
+  <data name="VoiceRecord_NoDatabase" xml:space="preserve"><value>This source holds no loose {0}, its text database, so the voice line cannot be read.</value></data>
+  <data name="VoiceRecord_NoLine" xml:space="preserve"><value>{0} holds no voiced line tagged {1}.</value></data>
   <data name="DialogueSpeech_Speaker" xml:space="preserve"><value>Speaker preview</value></data>
   <data name="DialogueSpeech_ChooseSpeaker" xml:space="preserve"><value>Choose the actor to preview with this response.</value></data>
   <data name="DialogueSpeech_SelectionRequired" xml:space="preserve"><value>Choose the original game plugins in Load Order to preview the speaking actor. Audio remains available.</value></data>

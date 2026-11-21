@@ -28,7 +28,8 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         audio is not like that — Daggerfall's DAGGER.SND holds 459 sounds, Redguard's MAIN.SFX
 ///         118, and ENGLISH.RTX 3,933 voice lines. Those are databases addressed by index or tag,
 ///         so they belong to the record surfaces that can name an entry, not to a file preview that
-///         can only point at the whole bank. They are listed and extractable meanwhile.
+///         can only point at the whole bank. They are listed and extractable meanwhile. ENGLISH.RTX's voice lines
+///         play from their RTXT records in Explore &gt; Data &gt; Records (<see cref="RedguardVoiceSource" />).
 ///     </para>
 ///     <para>
 ///         A Daggerfall song (<c>.HMI</c>) plays too, but not through <see cref="TryLoad" />: it is a sequence, not a

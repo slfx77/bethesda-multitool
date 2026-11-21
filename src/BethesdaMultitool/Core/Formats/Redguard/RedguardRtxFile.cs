@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Redguard;
@@ -140,7 +141,75 @@ internal sealed class RedguardRtxFile : IDisposable
         return bytes;
     }
 
-    private static List<RedguardRtxEntry> ReadIndex(FileStream stream, string name)
+    /// <summary>
+    ///     Reads the record tagged <paramref name="tag" /> through the index alone: the trailer, the index, then that
+    ///     one record's head, checked as <see cref="Open" /> checks every head, and its samples when it is voiced.
+    ///     Explore &gt; Data &gt; Records plays an <c>RTXT</c> record's line this way: a handful of reads, where
+    ///     <see cref="Open" /> reads the head of every record (4,866 spread over the 184,687,877-byte retail file).
+    ///     Unlike <see cref="Open" /> it does not prove that the records tile the file. A tag the index holds twice
+    ///     resolves to the copy FIRST in file order, the one <see cref="Find" /> returns, and the entry's
+    ///     <see cref="RedguardRtxEntry.Index" /> is its position in file order, as <see cref="Open" /> numbers it.
+    /// </summary>
+    /// <param name="stream">The database, readable and seekable; the caller keeps it.</param>
+    /// <param name="name">The file name, for messages.</param>
+    /// <param name="tag">The 4-character tag.</param>
+    /// <returns>The record and its samples, or null when no record carries the tag.</returns>
+    /// <exception cref="InvalidDataException">The trailer, the index or the record breaks the format.</exception>
+    [SuppressMessage("Performance", "CA1859", Justification = "Tests read MemoryStream databases.")]
+    public static RedguardRtxLine? ReadLine(Stream stream, string name, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(tag);
+
+        var (index, count, recordsEnd) = ReadTrailerAndIndex(stream, name);
+        var found = -1;
+        long foundOffset = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var slot = index.AsSpan(i * IndexEntryLength, IndexEntryLength);
+            long offset = BinaryPrimitives.ReadUInt32LittleEndian(slot[4..]);
+            if (string.Equals(Encoding.ASCII.GetString(slot[..4]), tag, StringComparison.Ordinal) &&
+                (found < 0 || offset < foundOffset))
+            {
+                found = i;
+                foundOffset = offset;
+            }
+        }
+
+        if (found < 0)
+        {
+            return null;
+        }
+
+        // The file-order position: how many records start before this one.
+        var position = 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(index.AsSpan(i * IndexEntryLength + 4, 4)) < foundOffset)
+            {
+                position++;
+            }
+        }
+
+        var entry = ReadRecord(stream, name, position, index.AsSpan(found * IndexEntryLength, IndexEntryLength),
+            recordsEnd);
+        if (entry.Sound is not { } sound)
+        {
+            return new RedguardRtxLine(entry, []);
+        }
+
+        var samples = new byte[sound.ByteLength];
+        stream.Position = entry.SampleOffset;
+        stream.ReadExactly(samples);
+        return new RedguardRtxLine(entry, samples);
+    }
+
+    /// <summary>
+    ///     Reads and checks the <c>RNAV</c> trailer, the <c>"END "</c> before the index and the index itself: the index
+    ///     bytes, its entry count and the offset where the record area ends.
+    /// </summary>
+    private static (byte[] Index, uint Count, long RecordsEnd) ReadTrailerAndIndex(Stream stream, string name)
     {
         var length = stream.Length;
         if (length < RecordHeaderLength + 4 + TrailerLength)
@@ -176,62 +245,83 @@ internal sealed class RedguardRtxFile : IDisposable
         var index = new byte[count * IndexEntryLength];
         stream.Position = indexOffset;
         stream.ReadExactly(index);
+        return (index, count, recordsEnd);
+    }
+
+    /// <summary>
+    ///     Reads the record one index slot points at (its header, prologue, text and, when voiced, its sound header)
+    ///     and checks it against the slot: the tag and length agree, the kind exists and the parts total the length.
+    /// </summary>
+    /// <param name="stream">The database.</param>
+    /// <param name="name">The file name, for messages.</param>
+    /// <param name="number">The entry's <see cref="RedguardRtxEntry.Index" />.</param>
+    /// <param name="slot">The 12-byte index slot: tag, payload offset, length.</param>
+    /// <param name="recordsEnd">Where the record area ends (the <c>"END "</c>).</param>
+    private static RedguardRtxEntry ReadRecord(Stream stream, string name, int number, ReadOnlySpan<byte> slot,
+        long recordsEnd)
+    {
+        var tag = Encoding.ASCII.GetString(slot[..4]);
+        long payloadOffset = BinaryPrimitives.ReadUInt32LittleEndian(slot[4..]);
+        var recordLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(slot[8..]);
+        if (payloadOffset < RecordHeaderLength || payloadOffset + recordLength > recordsEnd)
+        {
+            throw new InvalidDataException($"{name}: index entry '{tag}' points outside the record area.");
+        }
+
+        var head = new byte[RecordHeaderLength + PayloadPrologueLength];
+        stream.Position = payloadOffset - RecordHeaderLength;
+        stream.ReadExactly(head);
+        if (!head.AsSpan(0, 4).SequenceEqual(slot[..4]) ||
+            BinaryPrimitives.ReadUInt32BigEndian(head.AsSpan(4)) != (uint)recordLength)
+        {
+            throw new InvalidDataException(
+                $"{name}: index entry '{tag}' disagrees with the record header at {payloadOffset - 8}.");
+        }
+
+        var kind = BinaryPrimitives.ReadUInt16BigEndian(head.AsSpan(8));
+        var textLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(10));
+        if (kind > VoicedKind || PayloadPrologueLength + textLength > recordLength)
+        {
+            throw new InvalidDataException(
+                $"{name}: record '{tag}' has kind {kind} and a {textLength}-byte text in {recordLength} bytes.");
+        }
+
+        var textBytes = new byte[textLength];
+        stream.ReadExactly(textBytes);
+        var text = Encoding.Latin1.GetString(textBytes);
+
+        RedguardPcmHeader? sound = null;
+        long sampleOffset = 0;
+        var consumed = PayloadPrologueLength + textLength;
+        if (kind == VoicedKind)
+        {
+            var pcm = new byte[RedguardPcmHeader.Length];
+            stream.ReadExactly(pcm);
+            var header = RedguardPcmHeader.Read(pcm, $"{name}: record '{tag}'");
+            consumed += RedguardPcmHeader.Length + header.ByteLength;
+            sound = header;
+            sampleOffset = payloadOffset + PayloadPrologueLength + textLength + RedguardPcmHeader.Length;
+        }
+
+        if (consumed != recordLength)
+        {
+            throw new InvalidDataException(
+                $"{name}: record '{tag}' declares {recordLength} bytes but its parts total {consumed}.");
+        }
+
+        return new RedguardRtxEntry(number, tag, payloadOffset, recordLength, text, sound, sampleOffset);
+    }
+
+    private static List<RedguardRtxEntry> ReadIndex(FileStream stream, string name)
+    {
+        var (index, count, recordsEnd) = ReadTrailerAndIndex(stream, name);
 
         // Read each record's head through the index; then prove the records tile [0, END) exactly.
         var entries = new List<RedguardRtxEntry>((int)count);
-        var head = new byte[RecordHeaderLength + PayloadPrologueLength];
         for (var i = 0; i < count; i++)
         {
-            var slot = index.AsSpan(i * IndexEntryLength, IndexEntryLength);
-            var tag = Encoding.ASCII.GetString(slot[..4]);
-            long payloadOffset = BinaryPrimitives.ReadUInt32LittleEndian(slot[4..]);
-            var recordLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(slot[8..]);
-            if (payloadOffset < RecordHeaderLength || payloadOffset + recordLength > recordsEnd)
-            {
-                throw new InvalidDataException($"{name}: index entry '{tag}' points outside the record area.");
-            }
-
-            stream.Position = payloadOffset - RecordHeaderLength;
-            stream.ReadExactly(head);
-            if (!head.AsSpan(0, 4).SequenceEqual(slot[..4]) ||
-                BinaryPrimitives.ReadUInt32BigEndian(head.AsSpan(4)) != (uint)recordLength)
-            {
-                throw new InvalidDataException(
-                    $"{name}: index entry '{tag}' disagrees with the record header at {payloadOffset - 8}.");
-            }
-
-            var kind = BinaryPrimitives.ReadUInt16BigEndian(head.AsSpan(8));
-            var textLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(10));
-            if (kind > VoicedKind || PayloadPrologueLength + textLength > recordLength)
-            {
-                throw new InvalidDataException(
-                    $"{name}: record '{tag}' has kind {kind} and a {textLength}-byte text in {recordLength} bytes.");
-            }
-
-            var textBytes = new byte[textLength];
-            stream.ReadExactly(textBytes);
-            var text = Encoding.Latin1.GetString(textBytes);
-
-            RedguardPcmHeader? sound = null;
-            long sampleOffset = 0;
-            var consumed = PayloadPrologueLength + textLength;
-            if (kind == VoicedKind)
-            {
-                var pcm = new byte[RedguardPcmHeader.Length];
-                stream.ReadExactly(pcm);
-                var header = RedguardPcmHeader.Read(pcm, $"{name}: record '{tag}'");
-                consumed += RedguardPcmHeader.Length + header.ByteLength;
-                sound = header;
-                sampleOffset = payloadOffset + PayloadPrologueLength + textLength + RedguardPcmHeader.Length;
-            }
-
-            if (consumed != recordLength)
-            {
-                throw new InvalidDataException(
-                    $"{name}: record '{tag}' declares {recordLength} bytes but its parts total {consumed}.");
-            }
-
-            entries.Add(new RedguardRtxEntry(i, tag, payloadOffset, recordLength, text, sound, sampleOffset));
+            entries.Add(ReadRecord(stream, name, i, index.AsSpan(i * IndexEntryLength, IndexEntryLength),
+                recordsEnd));
         }
 
         entries.Sort((a, b) => a.PayloadOffset.CompareTo(b.PayloadOffset));
@@ -274,3 +364,9 @@ internal sealed record RedguardRtxEntry(
     /// <summary>True when the record carries voice acting after its text.</summary>
     public bool IsVoiced => Sound is not null;
 }
+
+/// <summary>
+///     One record read on its own (<see cref="RedguardRtxFile.ReadLine" />): the entry and its raw PCM, WAV-convention
+///     bytes at the entry's depth and rate, empty for a text-only record.
+/// </summary>
+internal sealed record RedguardRtxLine(RedguardRtxEntry Entry, byte[] Samples);
