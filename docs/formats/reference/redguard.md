@@ -33,6 +33,22 @@ another reference file (the table in CLAUDE.md lists them).
 ```text
 #   Redguard ENGLISH.RTX: -e is a 4-CHAR TAG (e.g. zbza), --all writes every voiced line as
 #   rtx_NNNN_tag.wav (tag punctuation replaced). Same 27-byte PCM header as MAIN.SFX per line.
+#   Since `48663d2fb` the GUI plays the same bytes from a voiced RTXT record in Explore > Data > Records, below its
+#   fields under the heading Voice line, with the status "<database>, line <tag>: <rate> Hz, <bits>-bit mono, <seconds>
+#   s" (a refusal is stated by name): RedguardVoiceSource reads the line from the database SYSTEM.INI names in the
+#   source, through RedguardRtxFile.ReadLine, ONE record by its tag through the index (the trailer, the index, that
+#   record's head and its samples, the head checked as Open checks every head), and wraps it as mono PCM WAV, the CLI's
+#   bytes. Open reads the head of all 4,866 records over 184,687,877 bytes, too much for every selection, and still
+#   proves the tiling for the records and the CLI. The index runs in REVERSE file order (zbza, the last record, is slot
+#   0); a tag held twice resolves to the copy first in FILE order (ours; no shipped database repeats a tag, and how
+#   RG.EXE resolves one is unread). Measured on the Steam ENGLISH.RTX: 3,933 voiced records and 933 text only; 3,896
+#   8-bit 11,025 Hz, 5 8-bit 22,050 Hz and 32 16-bit 22,050 Hz (the format dword at +0 is 1 on exactly the 32 16-bit
+#   lines); zbza 11,025 Hz 8-bit for 3.367 s, #bon 22,050 Hz 16-bit. The demo's ENGDEMO.RTX holds 172 voiced lines, all
+#   8-bit 11,025 Hz, which play only once the demo is detected as an install. Before, MusicRecordControl asked only
+#   AssetMusicSource.SongNameOf (a Daggerfall DMUS record alone) and hid itself on an RTXT record, so `audio
+#   decode <ENGLISH.RTX> -e <tag>` was the only player. Tests: RedguardVoiceSourceTests (default suite) and the opt-in
+#   RedguardVoiceSourceRetailTests (zbza and #bon by SHA-256, ReadLine against the tiling read on all 4,866 records, the
+#   demo's 3a0h from ENGDEMO.RTX). Not yet looked at or heard in the app window.
 #   Redguard sound/MAIN.SFX: -e is a 0-BASED INDEX (the bank stores no names), --all writes every
 #   sound as sfx_NNN.wav. Same IFF house style as ROB/GXA (BE chunk lengths, "END " terminator):
 #   FXHD = 32-char banner + LE u32 count (118), FXDT = records of a 27-byte header (rate at +8,
@@ -154,7 +170,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   databases: placement/static/light/flat/marker/rope/nav-graph counts, bounds, entries+exits,
 #   ROB resolution) and ROBJ (1,664 script objects: label, script alias, instances, script bytes,
 #   animation meshes, first placement + mesh) and RTXT (4,866 ENGLISH.RTX lines: text, voiced,
-#   rate/depth/duration; the database is the one SYSTEM.INI's [system] rtx_filename names, ENGDEMO.RTX in the
+#   rate/depth/duration, a voiced line playing below its fields since `48663d2fb` (`audio info` notes above); the
+#   database is the one SYSTEM.INI's [system] rtx_filename names, ENGDEMO.RTX in the
 #   demo, which is not yet detected as an install; `classic text <dir>` still opens ENGLISH.RTX).
 #   Map identity is a NAME HASH (`ClassicNameHash`) —
 #   WORLD.INI registers ISLAND three times and HIDEOUT never, so the world index cannot key a map.

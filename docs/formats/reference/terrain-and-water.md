@@ -88,11 +88,18 @@ another reference file (the table in CLAUDE.md lists them).
   grass bullet below). Since `d9be3b412` the World view's walk and ortho focus stand on the drawn triangle too
   (TerrainHeightSampler over the render cache's ForRenderCache topology; the walk's placed-mesh candidates unchanged); a
   caller without a render cache and every other game keep the bilinear sample. Still bilinear in every game, each an
-  owner-approved follow-up: the 2D textured layer and the shoreline mask; and GetCoordData gives an interior grid line
-  and the 1-unit band after it to the PREVIOUS square where BMT's floor gives them to the next (heights agree on the
-  line and can differ in the band, which the walk now reads; the face normal, read by Skyrim grass's slope gate and fit
-  to slope, can differ, and about a third of the modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on
-  such a line: SA-3). Retail: 54.1% (Skyrim.esm) and 41.9% (Oblivion.esm) of squares are not planar; the even half
+  owner-approved follow-up: the 2D textured layer and the shoreline mask. GetCoordData gives an interior grid line and
+  the 1-unit band after it to the PREVIOUS square (ev-15). Skyrim's grass takes that square since `10c508b2f`
+  (TrySampleTriangle with TerrainGridLineOwner.PreviousSquare, the profile's GrassScatterProfile.GridLineOwner, on the
+  world render cache's grass): on such a line its slope gate and fit to slope read the previous square's face normal,
+  and in the band a blade stands on that square's plane, extrapolated. By the dated note's model of the nine Falkreath
+  cells of SkyrimGrassCheckerboardRetailTests about a third of the placements sit on such a line: 5,951 of 24,046 change
+  their lean and 256 of 25,442 candidates change pass or fail at the slope gate; no position changes. The walk
+  (TerrainHeightSampler) and the Fallout 3 and New Vegas grass keep the square after the line (heights agree on the line
+  and can differ in the band; SA-3, owner call OC-4: whether their CreateGrass slope reads that triangle's normal is
+  unread); Oblivion's grass takes the previous square on its own path (Tes4GrassLand). The grass as drawn is not yet
+  looked at in the app window. Retail: 54.1% (Skyrim.esm) and 41.9% (Oblivion.esm) of squares are not planar; the even
+  half
   moved, by |twist| / 2 at the center (Skyrim.esm p99 88, max 1,016 units). Open, not settled here: COLLISION, a Havok
   sampled heightfield (17 x 17 a quadrant) emulated SW-NE in EVERY square in all four games with the rays not re-run, so
   equal to the drawn surface on even squares only; Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard

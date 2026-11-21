@@ -254,16 +254,46 @@ present, else the decompiled SCDA labeled Reconstruction (SCDA). Oblivion, Fallo
 command tables (QuestStageEntryReader, QuestStageEntrySection; Oblivion's stage scripts do not take the INFO route,
 which decodes Oblivion bytecode with New Vegas's table: opcode 0x107B is PayFine in Oblivion's table and
 IsGreetingPlayer in New Vegas's); a stage with no log entry says "(this stage has no log entry)", an entry without a
-script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list, each row followed by its
-Papyrus fragment (VMAD, since `de98f8e60`); their log text is a nested lstring array. INDX is read
+script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list (the flags are the log
+entry's QSDT, never the INDX struct's own flags byte), each row followed by its Papyrus fragment (VMAD, since
+`de98f8e60`); their log text is a nested lstring array. Their INDX is the struct "Stage Index" { index u16, flags u8, 1
+byte } and an objective's text is NNAM "Display Text", an lstring read through the plugin's own string table. Skyrim
+read both as New Vegas stores them until `5f52422d3`, so every Skyrim quest showed no Stages list, hence no fragment,
+and every objective "(no text)"; since then DA15Return shows stages 0, 10 and 200 with their Papyrus fragments and
+JailQuest's objective 10 reads "Retrieve your posessions" (the game's spelling). Starfield's schema nests a quest's
+stages the same way; its quests are left as they are (not measured). The Skyrim Xbox 360 master stores INDX big-endian
+(DA15Return's stage 10: `00 0a 00 00`), read in the record's byte order; Fallout 3's and New Vegas's INDX is read
 little-endian on PC and Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. In a load-order view a
 reconstruction (a stage script with no SCTX) names its referenced objects from the SCRO FormIDs as the override plugin
 stores them, not mapped into the load order, so a reference to another plugin's record can show the wrong name or a raw
 FormID; stored SCTX text is not affected (Read; not run).
 
-Papyrus script data, VMAD (`de98f8e60`): Skyrim (PC, SE, Xbox 360), Fallout 4, Fallout 76 and Starfield
-records show their Papyrus script data under Papyrus Scripts, Papyrus Fragments and Papyrus Alias Scripts, read on
-demand from the stored subrecord by VmadReader under the game's own layout (VmadLayout: versions Skyrim 4 and 5, Fallout
+A Skyrim quest's Identity rows read its DNAM "General" since `9e84eaec7`, as the generated schema declares it (Flags
+u16, Priority u8, Form Version u8, 4 unknown bytes, Type u32), in the record's byte order: Priority as stored, Flags by
+the schema's flag names (the hex under Advanced), Type by xEdit's quest type names (Cited, wbQuestTypeEnum; not read in
+TESV.exe; a number past the list shown plain). The four bytes where Fallout 4 keeps its delay are xEdit's Unknown and 0
+on every quest, so Skyrim has no Quest Delay row; the Form Version and unknown bytes are not shown, and a row whose
+field is not stored is absent, never 0. Before, the rows read New Vegas's DATA, which no Skyrim quest stores, so every
+quest showed Priority 0, Flags 0x00 and Quest Delay 0.00, and no Type. Measured on the original, Special Edition and
+Xbox 360 masters: 1,811 quests each, every one with a 12-byte DNAM and none with a DATA; the Xbox 360 master's Flags,
+Priority and Type equal the PC's on 1,810 of 1,811 quests (CWSharedCombatInfos differs in content). DA15Return reads
+Priority 70 and Type None; MQ101 80, Run Once and Main Quest; MS05 60, Start Game Enabled, Starts Enabled, Run Once and
+Side Quest. `show` prints the same rows. Fallout 3 and New Vegas keep DATA; Starfield's typed quests read DATA too,
+which its schema does not store (not measured, not changed). Tests: SkyrimQuestGeneralTests (default suite: MS05's PC
+and Xbox 360 bytes through the window's route, near misses the old DATA read's 0, 0x00 and 0.00 and the Xbox 360 bytes
+read little-endian) and the opt-in SkyrimQuestGeneralRetailTests (DA15Return, MQ101 and MS05 on the installed Skyrim.esm
+through the load-order selection view); SkyrimRecordViewsTests and the opt-in SkyrimRecordViewsRetailTests for the
+stages and objective text. Neither change is looked at in the app window yet.
+
+Papyrus script data, VMAD (`de98f8e60`): Skyrim (PC, SE, Xbox 360), Fallout 4, Fallout 76 and Starfield records show
+their Papyrus script data under Papyrus Scripts, Papyrus Fragments and Papyrus Alias Scripts on every route of the
+records view since `5f52422d3`: a typed record opened from a World Objects list (the list the world viewer uses holds
+the typed activators, doors, furniture and the rest) takes the Papyrus rows of the schema record of its FormID, the
+lookup the Dialogue tab's INFO panel already uses, and a load-order view's copy finds its rebased twin; before, such a
+record showed no Papyrus rows (TrapBladeSwinging01DustFX now shows BladeTrap and TrapHitBase from either route, once,
+without the raw Virtual Machine Adapter row; 1,382 ACTI, 5 DOOR and 34 FURN records of Skyrim.esm hold a VMAD; Fallout
+4, Fallout 76 and Starfield typed world objects take the same rows, not looked at). The rows are read on demand from the
+stored subrecord by VmadReader under the game's own layout (VmadLayout: versions Skyrim 4 and 5, Fallout
 4 5 and 6, Fallout 76 and Starfield 6; object format 1 Skyrim only), xEdit's layout (Cited) measured to read 16,133 of
 16,133 Skyrim.esm, 13,697 Fallout4.esm, 17,290 SeventySix.esm and 9,044 Starfield.esm VMADs (and every DLC master) to
 the last byte. Both object layouts are 8 bytes, so only the object FormIDs tell them apart (Skyrim: 39 of 44,832 outside
@@ -279,7 +309,12 @@ where that file is closed (`show --load-order`, entries added in the load order 
 data: not read here: ...' and keep the raw row. Placed references (REFR, ACHR, PGRE, PHZD, NAVM) show no VMAD in any
 game: the schema parser does not list them, the records view builds them as placement nodes and `show` answers them
 before its renderer chain; that is 6,176 of Skyrim.esm's 16,133 VMADs, 5,650 of Fallout4.esm's 13,697, 6,842 of
-SeventySix.esm's 17,290 and 3,659 of Starfield.esm's 9,044. Nobody has looked at it in the app.
+SeventySix.esm's 17,290 and 3,659 of Starfield.esm's 9,044. Seen in the app window on November 20, 2026 by scripted UI
+Automation looks: DA15Return's scripts, object links and stage fragments and JailQuest's alias scripts on the original
+Skyrim.esm, DA15Return read line for line as on the original on the Special Edition master, and on the Xbox 360 master
+DA15Return in the console's property order, T03Intro's alias and fragments and WE31Scene; those looks found the two
+faults `5f52422d3` fixes (no Stages list, and no Papyrus rows on the World Objects route), whose fix is not yet looked
+at. The Fallout 4 and Fallout 76 parts of those looks were inconclusive.
 
 Quest picker (DialogueQuestTopicIndex, `8ae410a03`): a topic is listed under every quest that owns one of its lines,
 with only that quest's lines and their count; a line has one quest (DialogueQuestOwnership.EffectiveQuest, the same rule
@@ -319,7 +354,33 @@ What the view shows:
   words: Oblivion value 1 "Complete Quest"; Fallout 3 and New Vegas bit 0x01 "Complete Quest" and 0x02 "Fail Quest"; any
   other value shows as its number.
 - What the entry's script does.
-- The objectives, then the speakers of the quest's dialogue (gathered by the app), then the Quest picker's topic count.
+- Fallout 3 and New Vegas, since `0d970cfa1`: first a "Conditions" section, its count the quest's own stored CTDA (the
+  CTDA before its first INDX or QOBJ, as the typed parse scopes them), its row the When lines, one per OR group, in the
+  Dialogue tab's phrases. These are the conditions the Dialogue tab showed as a response's quest gate after "<quest> is
+  running"; the Records tab showed them nowhere. Fields and `show` (with or without --full) give them too, as the shared
+  Conditions section right after Identity, named through the collection's condition context as PACK's are, for Fallout
+  3, New Vegas and a memory dump only: Starfield's typed parse would give event and alias conditions as the quest's own,
+  so no other game gets the section.
+- The objectives; under each, one row per QSTA target in stored order ("Target 1"), the target's name (not a link), its
+  own CTDA as When lines and its QSTA flag byte in xEdit's words (New Vegas bit 0x01 and Fallout 3's boolean 1: "Compass
+  Marker Ignores Locks"; any other bit or value its number), banded with its objective. Targets and their conditions are
+  rows of the Quest view only, not of Fields. Oblivion's view, read from the stored subrecords, shows neither (its
+  targets stay in Fields' Targets list); Skyrim, Fallout 4, Fallout 76 and Starfield show no quest condition anywhere.
+- Then the speakers of the quest's dialogue (gathered by the app), then the Quest picker's topic count.
+- A target's condition whose phrase would name the Speaker or the Listener keeps its compact text, marked raw: nothing
+  read from a program says what the Subject or the Target is on a QSTA target (FalloutNV.esm holds 2 such lines,
+  Fallout3.esm 6). A target's FormID is a registered FormID property (EsmFormIdPropertyRegistry), so a load-order view
+  maps it as it maps every other reference.
+- Measured by QUEST-CONDITIONS-GUI's own reader (TestOutput/matrix-plan-20261116/QUEST-CONDITIONS-GUI/measure): the PC
+  FalloutNV.esm (245,650,747 bytes) holds 436 quests, 246 own CTDA in 92 quests, 26 stage entry CTDA in 7, 1,469 targets
+  and 1,229 target CTDA in 80; the Xbox 360 (2010-8-22) and PS3 (2010-9-5) masters 431 quests, 246 own CTDA, 1,442 and
+  1,446 targets, 1,147 and 1,160 target CTDA; the installed Fallout3.esm 192 quests, 247 own CTDA in 79, 241 entry CTDA
+  in 15, 355 targets and 272 target CTDA in 26. No master stores a CTDA between a QOBJ and its first QSTA. ⚠ A quest
+  that stores no INDX gets no Quest view (87 New Vegas quests with own or target conditions), so its targets show
+  nowhere; its own conditions show in Fields. ED-E My Love shows "Conditions, 3", its three GetIsID on one OR line, and
+  11 target rows. Tests: QuestConditionsViewTests (default suite) and the opt-in QuestConditionsRetailTests (every quest
+  of the PC, Xbox 360 and PS3 masters); the opt-in FNV parity gate strips the typed QUST conditions from its reference,
+  as it does for PACK.
 
 What it does is read from the script's SOURCE text, never run, by StageObjectiveCommands:
 - It takes the five commands the game's own command table names at their opcodes: SetObjectiveDisplayed,
@@ -346,7 +407,8 @@ with the display off, readings only (TestOutput/evidence-20261116/looks/out/26-q
 Dialogue tab selecting "Hard Luck Blues, 24 topics" and Back returning to the Quest view with Forward off, then Fields
 with 9 stage rows; Oblivion's Tutorial (MQ01), "Stages, 43", stage 10's three entries, the second "Use the left stick to
 move around. The right stick turns you." with "When: IsXBox == 1". `show` prints the stages as before
-(QuestStageEntrySection reads no condition).
+(QuestStageEntrySection reads no condition); since `0d970cfa1` it prints a Fallout 3 or New Vegas quest's own conditions
+as its Conditions section. Nobody has looked at the Conditions section or the target rows in the app.
 
 Every expandable row of the record panel is a PropertyRowExpander since `6d7958b39` (PropertyRowExpansion,
 Core/Ui): a chrome-less Button across the row's header line, a tab stop that Enter and Space click, named for UI
@@ -387,7 +449,8 @@ the list's own, folded at more than 8 items as before; 'Related NPCs, 1 item' fo
 (over 1,000 items) is banded as a row. The rows of a section are shaded alternately, inner rows of an open list
 included, the first row under a heading unshaded, re-planned on each open or close (PropertyRowBanding, OURS). Section
 titles are level 3 headings. The world map's cell panel keeps its own banding, without inner rows. Nobody has looked at
-it in the app.
+it in the app. Since `dff7278bb` every list of lines in the Records and Dialogue tabs is banded by one rule (Colors,
+code blocks, bands and icons in the Records and Dialogue tabs, below).
 
 The record panel since `8894fb7f9` (PanelRowRules, Core/EsmView; applied by RecordDetailPropertyAdapter.Convert,
 EsmBrowserTreeBuilder.BuildProperties, the placement factory and a dump's gap rows; a second pass changes nothing):
@@ -402,7 +465,8 @@ Flags (Tes3RecordLabels.FlagsParts); nested schema values stay "Label (n)" and "
 name stays a number. A drawn link shows the target's name, with the stored text as its tooltip and HelpText; a link the
 panel cannot follow keeps the stored text, and one that finds no record opens the InfoBar
 "Record {0} is not available in Records." A list shows one count, at the right of its heading ("Used by" with 2 where it
-read "Used By (2)"). Values are in Body, Consolas only in Advanced and code; links take the theme's hyperlink color. The
+read "Used By (2)"). Values are in Body, Consolas only in Advanced and code; links take the app's own link color since
+`0ee12417a` (AppLinkBrush, below; before, the Windows accent's shade). The
 kind line's game comes from RecordNamesGame (Core/Ui): a real Morrowind plugin loaded with its game Unknown and its TES3
 framing set until `1bf0d2526` (EsmFileAnalyzer read the game from a TES4 header only; it now loads as Morrowind), and
 RecordNamesGame answers Morrowind for a TES3 load, so ALCH and MGEF read "Potion" and "Magic Effect". No CLI or report
@@ -422,16 +486,22 @@ The Records and Dialogue browser trees take BrowserTreeViewItemStyle (App/Styles
 (generic.xaml lines 18958-19137, SHA-256 697c9eb1426a33613982a5bbcc2d383a563206239c3efdd2aae8234377e29c30) whose
 selection fill, outline (the selection High Contrast shows) and accent pill start at the row's indentation and stop 16
 px short of the item's right end (the root's 4 and the SelectionVisuals grid's 12), clear of the scroll bar, while the
-row's click area stays the original's; the count keeps 8 px inside the fill. The ten edits: (1) the key and TargetType;
-(2) the template's TargetType; (3) the root ContentPresenterGrid's Background is Transparent, its margin the original;
+row's click area stays the original's; the count keeps 8 px inside the fill. The eleven edits: (1) the key and
+TargetType; (2) the template's TargetType; (3) the root ContentPresenterGrid's Background is Transparent, its margin
+the original;
 (4) its Padding 0; (5) its BorderBrush and BorderThickness moved off it; (6) a SelectionVisuals grid with Margin
 0,0,12,0 holding (7) the SelectionBackground Border at the indentation with the templated Background, BorderBrush,
 BorderThickness and CornerRadius and (8) the SelectionIndicator at the indentation; (9) MultiSelectGrid's Margin
 0,3,12,5; (10) the seven Background and seven BorderBrush setters of the visual states retargeted from
-ContentPresenterGrid to SelectionBackground. One attribute is added: the hidden multi-select CheckBox's
-AutomationProperties.Name. A Windows App SDK update must compare the new generic.xaml's TreeViewItem template with this
-copy and carry the ten edits over (BrowserTreeItemStyleSourceContractTests pins them). Nobody has looked at it in the
-app.
+ContentPresenterGrid to SelectionBackground; (11) since `7b16558d3` the SelectionIndicator's Fill and its Selected
+setter read App.xaml's AppSelectionIndicatorBrush, its PointerOver and PointerOverSelected setters
+AppSelectionIndicatorPointerOverBrush and its Pressed and PressedSelected setters AppSelectionIndicatorPressedBrush,
+instead of WinUI's three TreeViewItemSelectionIndicatorForeground keys: the selection color in Dark and Light and, in
+High Contrast, WinUI's own values (Highlight, ButtonText and ButtonText; generic.xaml lines 5302 to 5304). One attribute
+is added: the hidden multi-select CheckBox's AutomationProperties.Name. A Windows App SDK update must compare the new
+generic.xaml's TreeViewItem template with this copy and carry the eleven edits over
+(BrowserTreeItemStyleSourceContractTests pins the first ten, AppThemeBlockSourceContractTests the eleventh), and check
+WinUI's High Contrast values of the three indicator keys. Nobody has looked at it in the app.
 
 The record and dialogue trees (`b2ae0291c`): a row of the Records tab's record tree and of the Dialogue tab's picker
 tree is a name, a detail and a count in a right-hand column of its own (digits grouped by the display culture; a save
@@ -475,6 +545,119 @@ the Dialogue tab's picker rows on Oblivion ("A Better Mousetrap, 8 topics"), and
 status line 1 record matches "Hard Luck Blues". Not looked at: the row menu (UI Automation cannot open it). The search's
 nothing-found state read an empty text in the New Vegas look; it is being examined.
 
+## Colors, code blocks, bands and icons in the Records and Dialogue tabs
+
+**The app's own link and selection colors** (`0ee12417a`). Links and selection marks were drawn in shades of the Windows
+accent, which the app does not choose: with a dark blue Windows accent, link text measured 1.67 to 2.32 to 1 against the
+panels (WCAG 2.2 asks 4.5 for text) and a tree or list row's selection bar 1.51 to 1.82 (3 is asked for such a part).
+App.xaml holds the roles per theme, each `App*Color` before its brush: AppLink #99EBFF dark and #003E92 light,
+AppLinkPointerOver #99EBFF and #001A68, AppLinkPressed #8AE0FF and #00529E, AppLinkDisabled #5DFFFFFF and #5C000000
+(WinUI's disabled text, exempt from the bound), AppSelectionIndicator #60CDFF and #005FB8; in High Contrast the links
+take Hotlight, a disabled link GrayText and the selection mark Highlight. AppLinkButtonStyle (BasedOn
+DefaultHyperlinkButtonStyle, Foreground AppLinkBrush by ThemeResource) is the implicit style of every HyperlinkButton
+without one of its own, and code-built link styles are BasedOn it; 14 WinUI keys are redirected to the roles in Dark and
+Light (the HyperlinkButton's four foreground states, the inline Hyperlink's three, the TreeView's and the ListView's
+three selection indicator keys each, SelectorBarItemPillFill). The dependency dialog's status icon and panel take
+WinUI's caution and success colors through ThemeResource styles (AppCautionIconStyle, AppSuccessIconStyle,
+AppCautionPanelStyle, AppSuccessPanelStyle), never a brush read once from the application's resources; the two literal
+link colors in code are gone, and the World tab's cell text is a real link that Tab reaches.
+
+⚠ **The theme block is merged LAST** (`7b16558d3`). A ResourceDictionary answers from its own keys, then from its merged
+dictionaries, the last declared first, and only then from its ThemeDictionaries (Microsoft Learn, "ResourceDictionary
+and XAML resource references": merged dictionaries "are checked in the inverse of the order in which they are
+declared"). While the App* block sat in the root's own ThemeDictionaries, AwtTheme.xaml's XamlControlsResources answered
+every key WinUI also defines, so no redirect drew: the inline Hyperlink, the HyperlinkButton under the pointer and
+pressed, the selection bar of framework-template trees and of every selectable ListView and the SelectorBar pill kept
+WinUI's accent shades (#3259A3 and #2A4A88 dark, #121F3A and #182A4D light, measured on pictures of the app); only the
+keys the app alone defines reached. The block (Dark 37 keys, Light 37, HighContrast 18) is now the last merged
+dictionary of the application's resources, after AwtTheme.xaml and TabStyles.xaml, and the root holds no
+ThemeDictionaries. Keep XamlControlsResources (AwtTheme.xaml) declared BEFORE the block. The block holds no
+AccentButtonForeground key: merged last it would set every accent button's text in one color whatever the accent fill
+(1.80 to 1 on Windows' default dark accent #60CDFF). Not reached by the block: Shared's eight views that merge
+AwtTheme.xaml into their own resources (ScanSummaryView, StructuredDetailsView, ImagePreviewControl, MapInspectionPanel,
+MapPreviewControl, SettingsView, WorldViewerHost, NativeSceneOverlayStage), whose SelectorBar pill and selection bars
+keep the Windows accent until Shared changes, and GridView items, whose keys are not redirected. A Windows App SDK
+update must check that every key App.xaml redirects still exists under the same name (AppColorContrast.WinUiKeys).
+
+⚠ **Text drawn in code takes its own element's theme** (`38ef20d29`). A brush read in code from
+Application.Current.Resources is the APPLICATION's theme, which is the system's: the app's theme setting sets
+RequestedTheme on the content root only. With the app set to Light on a Dark system the code drew WinUI's Dark text
+brushes (TextFillColorSecondary #C5FFFFFF, and for the When lines TextFillColorPrimary) on light surfaces, measured at
+1.03 to 1.26 to 1 on the look's pictures: the Quest view's stage numbers, "What it does" lines, "No log entry" rows,
+facts labels, counts and objective numbers, the Fields panel's labels, and in the Dialogue tab the response numbers, the
+short condition lines, the end line and in Details the condition lines, the legend and every row label. Such text now
+sets one of five App.xaml styles, each a ThemeResource setter of WinUI's own text brush (AppSecondaryTextStyle,
+AppSecondaryBodyTextStyle, AppSecondaryCaptionTextStyle, AppPrimaryCaptionTextStyle, AppSecondaryIconStyle), so it
+resolves in its own element's theme and follows a live theme change and High Contrast; Dark is unchanged. A
+ContentDialog's popup root does not take the content root's theme either: the load order dialog takes the content root's
+ActualTheme after its XamlRoot, as the shortcuts dialog does; the other ContentDialogs still draw in the system's theme.
+Kept on purpose (allow-listed): the band fills of the Fields panel and the World inspection still read
+TextFillColorPrimaryBrush (invisible rather than unreadable when the themes differ).
+
+The bound and its tests (default suite, strict): AppColorContrastTests holds every stated pair of a role and a surface
+it is drawn on at WCAG 2.2 AA (4.5 to 1 for text, 3 for the selection mark), with WinUI's state fills and the bands
+composited (140 pairs at `0ee12417a`: the lowest text pair 4.96 dark and 4.99 light, the lowest selection mark 4.70 and
+4.05; WcagContrastTests checks the calculator against 21.00 for black on white), the roles and keys of the three theme
+dictionaries, the redirects and the styles, and a scan of App.xaml and App/** against contrast-allow.txt (its rule R6,
+since `38ef20d29`, a TextFillColor key named in C# under App/: 34 hits in 8 files before the fix);
+SelectionRouteContrastTests, AppThemeBlockSourceContractTests, ReplyTextContrastTests, BandTextContrastTests and
+CodeSurfaceContrastTests hold the pairs and pins of the parts below. Seen in the app window on November 21, 2026 by a
+scripted UI Automation look of the committed program: in the light theme 17 of 17 secondary texts measured from its
+pictures at their predicted colors, contrast 5.07 to 14.07 to 1; the dark theme unchanged; links in the theme's link
+color. Not claimed: that the app follows WCAG AA as a whole (other screens are not measured); High Contrast was never
+seen; the pointer-over and pressed colors are read from WinUI's templates, not seen.
+
+**Scripts shown as code** (`76ed84969`). A script is marked as code where it is made: a quest stage's result script item
+(RecordDetailListItem.IsCode), a code block entry (RecordDetailEntryKind.CodeBlock), a SCPT record's source, decompiled
+text and compiled hex (ScriptTextEntries), a decoded tree's SCPT SCTX and Morrowind INFO BNAM leaf
+(DecodedTreePropertyAdapter.CodeKindOf), and in the Dialogue tab a "Condition N" row (CodeRole.Phrase) and a result
+script row with text (CodeRole.Block). A line break alone makes no code block. CodeBlockPlan holds ONE cap: 20 lines for
+an inline script (and a SCPT's compiled hex), then it scrolls; a SCPT's source and decompiled text are shown whole. The
+App draws a block with CodeBlockView: WinUI's SolidBackgroundFillColorSecondaryBrush with a 1 epx
+ControlStrongStrokeColorDefaultBrush edge and corners of 4 (App.xaml's AppCodeBlockStyle), 16 epx right of its label, in
+AppCodeFontFamily (Consolas, body size), unwrapped (long lines scroll sideways), selectable in Fields, with a Copy
+button on its label row and a Copy menu. In the Dialogue tab's Details only code is monospace; every other value and
+FormID link is in the body face. The edge's contrast floor is 2.90 to 1, not 3: in the light theme no WinUI stroke key
+reaches 3 to 1 against both the parent and the surface (lowest 2.94; dark 3.75). An Oblivion SCPT's source shows as a
+code block in its typed panel (ScriptRecord's "Source Text, 13 lines", seen in the app window on November 21, 2026);
+only a decoded tree's raw SCTX node (DecodedTreePropertyAdapter) reads "<n bytes>" and is not marked as code, a route
+that panel does not draw. An Oblivion INFO's script source in Fields is not yet looked at. Skyrim, Fallout 4, Fallout 76
+and Starfield store fragment names, not source: nothing is marked.
+
+**Banding, one rule** (`dff7278bb`). Lines that run one under another are banded, the first of each list or section
+unshaded; a navigation tree never (the Records and Dialogue picker trees are not banded). A line is a row with its own
+parts (a response's speaker, text and short line; a stage's log entry, When and what it does); a heading, a code block
+and the folded Details header are no line. The conversation bands by the shown response number (even numbers shaded), so
+opening a row changes no other row's shade, and an opened row's replies, topic buttons and end line alternate inside it
+from the row's own shade; every other list (Fields, Details' grids and When lines, the follow-ups, the footer's unlocked
+topics and loop-back list, the Quest view's stages, objectives, speakers, dialogue rows and facts) goes by visible line
+(RowBandPlan). The band is the primary text color at PropertyRowBanding.RowBandOpacity (0.05) in the theme of the
+element it is drawn on (BandBrushes; dark #2E2E2E on #232323, light #EBEBEB on #F6F6F6), painted again when that theme
+changes. A ListView's band is drawn by an element of the row (the conversation's Border at the row root's index 0, the
+Quest view's Border in its item template under an item style of no padding), never by the ListViewItem's Background:
+WinUI's default item template binds no Background to its ListViewItemPresenter, and a band set there did not show.
+BandTextContrastTests holds text and links on a band and on band and hover at 4.5 to 1 or more (90 pairs, lowest dark
+4.61, light 5.18). Code blocks and bands were seen in the app window on November 21, 2026 by scripted UI Automation
+looks: the Records tab's Quest view and the Dialogue tab, dark and light theme. Not claimed: real recycling while
+scrolling, the scroll at 21 lines, the clipboard and High Contrast.
+
+**Icons, one rule** (`cfb69622c`, ours): an icon appears only where it names a category the row's text does not name, or
+a state; never one icon repeated on peers; every icon has words beside it, or a tooltip and a name. The Records tree of
+a plugin draws a glyph on its 13 top-level categories only, each its own (RecordTreeGlyphs; Placed References takes the
+map pin U+E707, no longer World Objects' globe), none on a type or a record. A save file's tree keeps the glyphs of its
+categories and its two top rows and draws none on a changed form or under Global Data (the change type is the first word
+of a changed form's detail); two pairs of its category glyphs still repeat. The Dialogue picker draws no glyph; a
+topic's type is a word beside its name (PickerTopicKind). A collapsed conversation row and the header's shared line
+carry no new-game mark in any game, nor does a row's accessible name; the mark, its words and the legend are in the
+opened row's When, in Copy response and in the header's Info note. A reply has no arrow: its text is underlined and in
+the app's link color (App.xaml's AppReplyTextStyle, AppLinkBrush by ThemeResource), so color alone does not mark it
+(ReplyTextContrastTests: 36 dark and 24 light pairs, lowest 4.92 and 6.15; Windows' accent #0078D4 fails all 60); the
+speech check is words only. The Quest view has one Info button on its Stages header, "About Stages", carrying the script
+note and xEdit's flag note (QuestSectionNotes); a fact's Info button is named "About <the fact's label>", its note the
+help text; Morrowind's choice rule joins the Dialogue header's Info note (DialogueInfoNote). Each Info button is at
+least 24 by 24 epx (WCAG 2.2, 2.5.8); the glyph stays 12. The Fields panel expands with the trees' chevrons (Segoe
+Fluent U+E76C and U+E70D). Not yet looked at in the app window.
+
 ## Accessible names of list and tree rows
 
 Explore and the other tabs (`6a0430820`): a ListView, GridView or TreeView row whose item template has a panel
@@ -508,6 +691,27 @@ opened. Tests: ReflectedReferenceFieldRuleTests and PropertyPanelReferenceFieldS
 Built and tested by the Bethesda session in its own build clone (at `f6c85d836` with the Shared pin `0a7c7b7d` and six
 packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors); the Full analyzer
 profile was not run.
+
+A weather's struct fields on the same route show their stored members since `1860a3309` (WeatherStructRows, Core): each
+weather struct field (time bands of FormIDs, colors, floats or ambient cubes; a color; cloud alpha; Data; Oblivion's
+HDR) is an expandable row with one sub-row per stored member, a FormID linked by its name, and an item of Colors, Cloud
+Colors, Cloud Layers or Cloud Layer Alphas shows its stored bands on one line ("Sunrise: R 157, G 172, B 164, A 0; Day:
+..."). A member the record does not store has no row, nor has a base band whose FormID is 0 (the reader fills an absent
+\0IAD..\3IAD with 0). Before, the route printed the model's record text, in which every absent member was empty: Fallout
+3's MegatonFalloutDecay showed "WeatherTimeBands { Sunrise = 434306, ..., HighNoon = , Midnight = , ... }" and
+"CloudSpeedLower = , CloudSpeedUpper = ," (Data bytes Oblivion alone reads), and its color items added High Noon and
+Midnight values no Fallout 3 record stores; it now shows four linked bands (MegatonFalloutDecaySunriseISFX 0x0006A082
+and the others) and eleven Data rows. Data's lightning color shows R, G and B (Data stores no alpha); Data's Flags shows
+the stored byte, not the schema's bit names. Every game's typed weather takes the rows (World Objects > Weather); a
+schema game's WTHR under Other Records keeps its decoded tree, the CLI `show` is unchanged, and Morrowind has no WTHR.
+The band FormIDs rebase in a load-order view (EsmFormIdPropertyRegistry names ImageSpaceModifiers), so a later plugin's
+weather links its own bands. Not distinguished: a cloud layer's Speed V (Fallout 3, New Vegas) and Speed U (Oblivion)
+show 0.00 where the record stores no axis, and Directional Ambient is the DALC cube's computed mean. Measured
+(TestOutput/matrix-plan-20261116/FO3-WEATHER-STRUCTS/measure): Fallout 3 PC and Xbox 360, byte for byte the same, 27
+weathers each, 17 storing \0IAD..\3IAD, UrbanOvercast01Intro01 \1IAD alone, 9 none, none a fifth band; New Vegas PC 63
+weathers, \4IAD High Noon on 27 and \5IAD Midnight on 3. Tests: WeatherStructRowsTests,
+WeatherStructRowsSourceContractTests and WeatherImageSpaceRebaseTests (default suite), WeatherStructRowsRetailTests
+(opt-in: MegatonFalloutDecay and the band census of the installed Fallout3.esm). Not yet looked at in the app window.
 
 A projectile field its stored DATA does not hold is absent, never 0 (`a15c6671a`): Rotation X/Y/Z and
 Bouncy Mult are null in the model when the PROJ DATA is the 68-byte block (every Fallout 3 projectile; 19 New Vegas 2010
@@ -559,10 +763,15 @@ voice, its replies and topics, and one collapsed Details expander with everythin
 When list with its states and the legend, follow-ups, the stored rows; no More flyouts). The count reads "N responses";
 the order is named in its Info tooltip where it is ours (merged, the dump's, the file's chain, and since `3750972a5`
 story order or the file's order in the story-order games: When a response is said, below), otherwise never for one
-plugin. A
-mark or a When line every row shares is said once in the header ("Every response: ..."). The speech column (Fallout 3,
-New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,236) holds the speaker head and lip
-sync player. Morrowind rows say when they are said from what the INFO stores (Tes3ResponseWhen): the filters as xEdit's
+plugin. A When line every row shares is said once in the header ("Every response: ..."), with no new-game mark: since
+`cfb69622c` neither the header's shared line nor a collapsed row carries one (nor a row's accessible name); the mark,
+its words and the legend are in the opened row's When, in Copy response and in the header's Info note. The speech column
+(Morrowind, Fallout 3, New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,236) holds
+the speaker head and lip sync player. A Morrowind row offers Play only when its INFO names a voice file (SNAM; DIAL type
+Voice alone in the masters) and plays that file as audio only, with no speaker head, lip sync or actor, naming both
+places looked when the file is missing (`f1b734913`, MorrowindVoiceLine, DialogueAudioControl.ShowVoiceLineAsync: the
+PC's Data Files\Sound\<SNAM> MP3, else the Xbox discs' .wav above Data Files, console-builds.md). Morrowind rows say
+when they are said from what the INFO stores (Tes3ResponseWhen): the filters as xEdit's
 labeled pairs, journal conditions with the entry's text, Dead and Item counts, `Choice n: "..."` (every text stored for
 the number: OUR reading of R2), xEdit's function names; the operator characters follow the measured table (R1 not read)
 and every such line's tooltip says so; Not ID to Not Local stay in script terms. The CLI (`dialogue topic`) passes no
@@ -607,6 +816,23 @@ TestOutput/evidence-20261116/looks/out/27-conversation-morrowind-v5). The app's 
 row <bool>) drawn in <ms> ms" each time the footer is drawn. The picker is 340 px wide (280 at least), the conversation
 at least 520 px. Details says each stored fact once: "This response" shows its lead rows only when its stored rows do
 not say them, "This step" only the rows the response's do not hold, and no Offset row when the load carries no offset.
+"This step" holds the step's own record since `93b3fa885` (DialogueStepRules.StepRecord): a reply's prompting INFO (an
+INFO of another topic), or the step's source when it is one of the responses the step shows under its filters; else the
+topic's DIAL rows. Before, a step opened from the quest picker took its topic's first INFO before any filter, so under
+one quest of a shared topic "This step", and the footer of a topic with no shown response, named another quest's line:
+New Vegas's Hard Luck Blues > GREETING showed INFO 0x000A471E of Chris Haversam's Dialog with its VMS01 condition (seen
+in the app window on November 20, 2026); it now shows the DIAL's FormID 0x000000C8, Priority 90 and Expected Responses
+5300 (the whole topic's INFO count). Measured on the installed masters: New Vegas's GREETING holds 209 quests and 5,300
+INFOs, the first stored of Chris Haversam's Dialog; Fallout 3's 107 and 2,542, the first of MS06Fin; Oblivion's 294 and
+3,743, the first of SE36. Fallout 3 and Oblivion take the same rule; Skyrim and Fallout 4 lines take their topic's
+quest, so by quest a topic keeps its first line. In every game a topic opened under Browse by NPC whose first INFO is
+another speaker's now shows the DIAL rows. The DIAL's Quest row names the step's quest when the topic's quests hold it
+(Fallout 3 and New Vegas: QuestOrder; a DIAL with no QuestOrder: its one stored quest), else there is none; with no
+quest filter only a topic of one quest has the row; under the step's quest it equals the response's Quest row, so
+Details says it once, under "This response". Oblivion's reader keeps a topic's first quest only, so a shared Oblivion
+topic has a Quest row only under that quest. The step itself (history, Back, Forward) is unchanged. Tests:
+DialogueStepPickerSourceTests and DialogueStepRecordSourceContractTests (default suite). Not yet looked at in the app
+window.
 
 ⛔ The GUI passes Morrowind's dialogue to DialogueResponseWhen.CreateContext; the CLI must not, or `dialogue topic`
 output changes. ⛔ The short line's rule counts EQUAL lines (ResponseListLayout.LineKey), never ranks by meaning. ⛔ A
@@ -634,6 +860,26 @@ selections of 50 ms or more (the first 499 ms, the later ones at most 119 ms), t
 22 s after the walk, when the window had gone idle), 2,354 loop-back buttons released at the step reset, the window
 closed in 2.5 s and the dispatcher's shutdown 1.9 s.
 
+Since `789f54fd7` the footer's two topic lists, the topics the responses unlock and the loop-back list, go through one
+rule (DialogueFooterList, Core): a list of at most ten topics (DialogueFooterList.InlineLimit) is drawn as before, its
+heading and one choice button per topic; a longer one is ONE collapsed Expander whose header and accessible name are the
+heading with the count ("Topics you can pick next (our reading of the topic list): 2,355 topics"; AutomationId
+Dialogue.LoopbackList, and Dialogue.UnlockedList for the unlocked topics), whose rows are made the first time it opens,
+into a ListView of at most 400 epx with no selection, so only the rows near its viewport are realized. Ten is ours: ten
+rows of a list row's 40 epx minimum fill the 400, so a shorter list would not scroll. Each row holds the same choice
+button as before (its words, link style, "Visited", "No INFO", its id and Click), out of the Tab order: Tab reaches the
+Expander, Enter or Space opens it, Tab enters the list, the arrows move, Enter or Space opens the topic; a row's
+accessible name is its words in display order (DialogueFooterChoice). The opened row's own unlocked topics and
+Morrowind's named topics are unchanged; the Expander closes again at a step reset, a theme change or Show Editor ID. The
+step reset's "<n> loop-back buttons" now counts the inline buttons or the rows the opened list holds realized (0 while
+it was never opened); two lines give the topics: "[Dialogue] Footer list <Loopback|Unlocked>: <n>
+topics, <collapsed|inline>" when it is drawn and "[Dialogue] Footer list <kind> opened: <n> topics, list made in <ms>
+ms" when it first opens. Before, Morrowind's loop-back list put 2,355 buttons in the window after any selection, every
+one a Tab stop and every one visited by a UI Automation walk. Not measured when committed: how many rows are realized
+and the time to open; not known: whether an arrow key at the inner list's last row moves to the outer list. Tests:
+DialogueFooterListTests, DialogueTimingLinesTests and DialogueFooterListSourceContractTests (default suite). Not yet
+looked at in the app window.
+
 Open: what keeps the window's thread busy. On a 400-step run down Morrowind's Greeting 5 on trial build 36t's program
 with these lines (display off; TestOutput/evidence-20261116/looks/out/27-conversation-morrowind-long-v10), the handler
 stays near 2 ms (the median of its 402 lines 2.1 ms, of each later hundred 1.8 to 2.3 ms), and the 51 selections of 50
@@ -642,7 +888,9 @@ idle, came in two bursts, the first two at once and the other 400 at 13:52:56, 1
 the step reset released a loop-back list of 2,355 topic buttons, and the UI dispatcher's shutdown took 20.3 s. So the
 rise the earlier runs on trial build 34t measured through UI Automation (-v8b: from 18 ms at step 50 to 70 ms at step
 300; -v8c: an exit 28.8 s after the close) is not the handler. Candidate, not measured: the loop-back list, every topic
-of the orphan group as a button (2,355), added to the footer again at each change of its state and laid out.
+of the orphan group as a button (2,355), added to the footer again at each change of its state and laid out. Since
+`789f54fd7` that list is one collapsed control (above); whether it was what kept the thread busy is for the next long
+run to say.
 
 ## When a response is said (Oblivion, Fallout 3, New Vegas)
 
@@ -659,8 +907,10 @@ CTDA has no Run On word: its Target is type bit 0x02). The count above the cards
 For Oblivion, Fallout 3 and New Vegas the first lines are the response's QUEST GATE: "<quest> is running" (the INFO's
 own QSTI: Oblivion as OblivionDialogueExtractor reads it, Fallout 3 and New Vegas the record-local quest, never the
 quest the parser links by EditorID), then the quest's own conditions (the QUST's top-level CTDAs). Each line starts with
-its state (holds, does not hold, play decides) and a mark beside the speaker reads "Said at a new game",
-"Not said at a new game" or "Depends on play". The mark judges the response's quest gate and its own conditions, each an
+its state (holds, does not hold, play decides), and a new-game mark reads "Said at a new game", "Not said at a new game"
+or "Depends on play": since `cfb69622c` in the opened row's When with its words and the legend (and in Copy response and
+the header's Info note), never beside the speaker of a collapsed row or on the header's shared line. The mark judges the
+response's quest gate and its own conditions, each an
 AND group; it does not say which response the game picks. Each condition is three-valued against NewGameState
 (Core/EsmView/Dialogue), per game: True, False, or Unknown when the plugins do not decide it. Conditions combine as
 ConditionDescriber groups them (a condition with the OR flag joins the next; the groups are ANDed): the GECK's
@@ -1027,8 +1277,9 @@ rule 7 read by one reader (the link-from details); rule 9 read by one reader (no
 reader (the ResetQuest link).
 
 Since `0e79d94ef` (package NV-CHOOSE-CORE) BMT walks a New Vegas topic with these rules as data in Core
-(Core/EsmView/Dialogue/Rules/NewVegasDialogueRules, through DialogueRuleSet.For); nothing calls it from the window or
-the CLI, and no string, mark or resource was added. It applies only to a New Vegas load order of plugins with every
+(Core/EsmView/Dialogue/Rules/NewVegasDialogueRules, through DialogueRuleSet.For); until `8455e9e38` nothing called it
+from the window or the CLI, and since then the Dialogue tab's answer line does (the next section); the CLI still does
+not. It applies only to a New Vegas load order of plugins with every
 master present (never a memory dump; Fallout 3 and every other game have no rule set and keep their marks), only to
 topics of DIAL type 0 that are not Rumors (flag 0x01, New Vegas rule 14) nor SpeechChallengeFailure (0xFD) nor
 InfoRefusal (0x118), in two walk kinds: the greeting and a topic picked from the list (the menu, which alone applies
@@ -1063,8 +1314,60 @@ bartender (0x11A10B) asked 0x1584C4 ("Let me see what you have for sale.") with 
 0x1584C6 or 0x1584C7 at random (VMS18 0x10D2C6 is start-enabled, flags 0x11, with no quest conditions). Tests:
 NewVegasDialogueRulesTests (default suite: 24 synthetic facts, each with its near miss: the first match, the group's
 gate, one pool across groups, Random End, Say Once, Say Once a Day per speaker, ANAM ignored, the corrected pool rule,
-refusals beside undecided tests, the clock and the disposition on the chooser's path only, Fallout 3 unchanged). No
-screen shows it, so there is nothing to look at in the app.
+refusals beside undecided tests, the clock and the disposition on the chooser's path only, Fallout 3 unchanged). Since
+`8455e9e38` the Dialogue tab's answer line shows it (the next section).
+
+## What a New Vegas character says at a new game: the answer line
+
+Since `8455e9e38` (package NV-ANSWER), for a topic or greeting opened under Browse by NPC in New Vegas (plugins with
+every master), ONE sentence closes the conversation pane's header (AutomationId Dialogue.Answer, plain text, a polite
+live region): "At a new game, Doc Mitchell says response 1 or 22. Play decides which." It composes as "{state}, {who}
+says {what}." with the tail " Play decides which." when play decides, or ", picked at random." for a certain random
+pool. {what} is NAMED when at most three responses may be said and each is a row of the list ("response 1 or 22", in the
+order the game tries them), else COUNTED ("1 of 23 responses"; one that is no row: "a response this list does not
+hold"); ", or nothing" joins it when the walk may end with nothing passing. A menu topic opened from the picker states
+its premise ("Asked this at a new game"): no response the person walked offered it. The first named row is brought into
+view, never selected. The opened row's Details begin with a folded "How the game picks": the row's verdict from the
+joined result ("The game says this response here.", "Said unless response 1 is said first.", "Not reached: the game
+stops at response 22 or earlier."; a pool member "In the random pool the game picks from here.", one whose joining play
+decides "May join the random pool. Play decides: <test>."), the walk's numbered lines (a run of responses that are no
+rows is one counted line; at most 20 lines, AnswerPlanner.MaxLines, line 1, the named rows' lines, the split lines and
+the stop line always kept), each line's tooltip its rule's evidence. Inside the conversation the When block is judged in
+the same state (the speaker talked to, the clock not known, the gate of the response's walk group): "Holds here", "Does
+not hold here", "Play decides", and no new-game mark; so the header's shared line and a collapsed row's short line can
+change. Copy response copies the verdict.
+
+Nothing is shown, the pane as before, for every other game, a memory dump, a load order missing a master any plugin
+names, a topic kind the rules do not walk (DIAL type other than 0, Rumors, 0xFD, 0x118), a topic browsed without a
+speaker (by quest, a record link: the count's Info then says "Browse by NPC to see which response a character says."),
+and every reply or topic-button step (no state is given to steps yet).
+
+OURS over read rules: the new-game state, the fact rule and the case split. A fact is a statement about one QUANTITY
+(function, both parameters, Run On, reference; the Subject is this conversation's speaker), kept as its (operator,
+value) statements; every test of that quantity is decided when the statements decide it (`{x == 2}` decides `x < 2` as
+not holding; `{x != 0}` leaves `x == 1` open; `{x >= 5}` leaves `x == 5` open). No fact for GetRandomPercent or a
+comparand that is not known (a clock global, a global not loaded); a test OF a clock global has a fact and is split. ONE
+place reads statements (FactStatements): NewGameConditionRules.Evaluate with a conversation; the new-game marks pass
+none. The case split (CaseSplit): while the walk is Undetermined its first open test that is a stored condition with a
+fact is supposed to hold, then not; each rerun splits again; the leaves are JOINED (a response may be said when a leaf
+says it; Determined, or a pool, only when every leaf agrees). The bound: CaseSplit.Levels 2, at most CaseSplit.MaxWalks
+7 walks a sentence; measured on 120 greetings and 4,000 menu walks (CaseSplit's comment), two levels take 54 of the 59
+candidates and 109 of the 125 a third level would remove. Beyond the bound a named row is "may be said" by the chooser's
+own over-approximation, which Details says wherever a leaf stays open: a named row can then be one no state says (one of
+545 greetings, 0x134B24; Chris Haversam's topic 0x0CCFDA, rows 2 and 3; three more menu pairs).
+
+Measured on the installed FalloutNV.esm (245,650,747 bytes, November 20, 2026): Doc Mitchell's (0x104C0C) GREETING has
+23 rows, his own 7 and 16 VDialogueGoodspringsGeneric responses that store no speaker and that the parser gives him
+(DialogueTopicMerger.PropagateQuestSpeakers: his GOODBYE is that quest's only attributed response); the game never says
+those for him (the quest's GetInFaction 0x16311A fails), so his answer is 0x107222 or 0x10558F, rows 1 and 22, with 143
+hidden responses that do not pass. Whether the parser should give a faction-gated generic quest's lines a speaker is not
+settled. Two independent walks agree on his own rows and his two responses, on King Groupie 0x113645's pool of three and
+on Boone's (0x092BD2) topic 0x0964DB ("response 1 or 2"); King Groupie 0x113646 ("response 1, 2 or 3, picked at random")
+and Boone's GREETING ("1 of 23 responses, or nothing" over 31 rows) rest on one independent walk. Pinned by the opt-in
+NewVegasAnswerRetailTests (the sentence for Doc Mitchell, both King Groupies and Boone, and the census of every
+greeting: 4 of 4 passed when `8455e9e38` was built). Default suite: AnswerPlannerTests, CaseSplitTests,
+FactStatementsTests, ConversationWhenTests, ResponseRowPlanTests and ResponseRowRegionsTests. The CLI is unchanged. Not
+yet looked at in the app window.
 
 ## A response's stored flags (all games; read in New Vegas only)
 
