@@ -19,7 +19,9 @@ using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
@@ -1248,17 +1250,39 @@ public static class ClassicCommand
     }
 
     /// <summary>
-    ///     Which plane-list layout a loose mesh uses. The extension cannot decide this — Battlespire
+    ///     Which plane-list layout a loose mesh uses. The extension and the tag cannot decide this: Battlespire
     ///     and Redguard both ship <c>.3D</c> files that both label themselves <c>v2.7</c>, yet
     ///     Battlespire's plane header is 10 bytes and Redguard's is 8, the same as Daggerfall's.
     ///     Measured 2026-09-04: all 199 Redguard meshes (52 <c>.3D</c> v2.7, 120 <c>.3DC</c> v2.6, 27
-    ///     <c>.3DC</c> v2.7) tile with the 8-byte header and NONE tile with 10, 12, 14 or 16. So the
-    ///     owning install decides, resolved by walking up from the file.
+    ///     <c>.3DC</c> v2.7) tile with the 8-byte header and NONE tile with 10, 12, 14 or 16. The XnGine game
+    ///     identity the <c>mesh</c> commands take decides (<see cref="XnGineGameIdentity.Resolve" />): the install
+    ///     around the file (<see cref="ClassicModelInstall.Detect" />) when the record walks with its game's plane
+    ///     headers, else the record's own bytes, which make a record that walks only with 10-byte headers Battlespire
+    ///     (4,755 of 4,755 Battlespire meshes; no ARCH3D record and no Redguard file). A record that walks with
+    ///     neither size keeps the 8-byte layout, whose parse says why.
+    ///     <para>
+    ///         ⛔ Until BS-LOOSE-3D-LAYOUT the install alone decided, so a Battlespire <c>.3D</c> outside its install
+    ///         was parsed with 8-byte plane headers and the command failed at its first plane.
+    ///     </para>
     /// </summary>
-    private static XnGineMeshLayout ResolveLooseMeshLayout(string path)
+    /// <param name="path">The loose file.</param>
+    /// <param name="bytes">Its whole contents.</param>
+    /// <returns>The layout to parse it with.</returns>
+    internal static XnGineMeshLayout ResolveLooseMeshLayout(string path, byte[] bytes)
     {
-        var game = ClassicGameLocator.DetectRootForFile(path)?.Profile.Game;
-        return game == BethesdaGame.Battlespire ? XnGineMeshLayout.Battlespire : XnGineMeshLayout.Daggerfall;
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(bytes);
+        // The bytes first: only a record that walks with 10-byte plane headers can take Battlespire's layout (every
+        // identity step needs the record to walk with its game's headers), so any other record keeps 8 bytes without
+        // an install probe; one that walks with neither size keeps them too, and its parse says why.
+        var content = XnGineContentFacts.Measure(bytes);
+        if (!content.WalksWithBattlespireLayout)
+        {
+            return XnGineMeshLayout.Daggerfall;
+        }
+
+        var options = BethesdaModelWorkflow.CreateAppOptions(null, classicInstall: ClassicModelInstall.Detect(path));
+        return XnGineGameIdentity.Resolve(options, null, content).Layout;
     }
 
     /// <summary>True when a resolved path is a Redguard per-map <c>.ROB</c> object archive.</summary>
@@ -1962,8 +1986,8 @@ public static class ClassicCommand
         var name = Path.GetFileName(path);
         if (IsLooseMeshName(name))
         {
-            PrintXnGineMesh(name, BattlespireMeshArchive.ParseLoose(
-                File.ReadAllBytes(path), name, ResolveLooseMeshLayout(path)));
+            var bytes = File.ReadAllBytes(path);
+            PrintXnGineMesh(name, BattlespireMeshArchive.ParseLoose(bytes, name, ResolveLooseMeshLayout(path, bytes)));
             return;
         }
 
@@ -2142,8 +2166,8 @@ public static class ClassicCommand
         string stem;
         if (IsLooseMeshName(name))
         {
-            mesh = BattlespireMeshArchive.ParseLoose(
-                File.ReadAllBytes(path), name, ResolveLooseMeshLayout(path));
+            var bytes = File.ReadAllBytes(path);
+            mesh = BattlespireMeshArchive.ParseLoose(bytes, name, ResolveLooseMeshLayout(path, bytes));
             stem = Path.GetFileNameWithoutExtension(name);
         }
         else
