@@ -2015,6 +2015,7 @@ Creature type: {3}</value></data>
   <data name="Quest_Priority" xml:space="preserve"><value>Priority</value></data>
   <data name="Quest_Script" xml:space="preserve"><value>Script</value></data>
   <data name="Quest_Stages" xml:space="preserve"><value>Stages</value></data>
+  <data name="Quest_InfoName" xml:space="preserve"><value>About {0}</value></data>
   <data name="Quest_Objectives" xml:space="preserve"><value>Objectives</value></data>
   <data name="Quest_Entry" xml:space="preserve"><value>Entry {0}</value></data>
   <data name="Quest_NoLogEntry" xml:space="preserve"><value>No log entry</value></data>

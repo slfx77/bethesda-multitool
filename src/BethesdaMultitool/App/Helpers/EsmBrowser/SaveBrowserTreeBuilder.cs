@@ -319,12 +319,13 @@ internal static class SaveBrowserTreeBuilder
 
         var props = BuildFormProperties(form, decoded, formIdArray, resolvedFormId, resolver, subtitles);
 
+        // No icon on a changed form's row (R2-4: an icon only on a category): its change type is the first word of
+        // its detail ("ACHR | 312B | 100%"), and its category names the group.
         return new EsmBrowserNode
         {
             DisplayName = displayName,
             FormIdHex = resolvedFormId.ToString("X8"),
             NodeType = "Record",
-            IconGlyph = GetIconForType(form.ChangeType),
             Detail = detail,
             Identity = detail,
             Properties = props,
@@ -523,7 +524,6 @@ internal static class SaveBrowserTreeBuilder
             globalNode.Children.Add(new EsmBrowserNode
             {
                 DisplayName = "Player Location",
-                IconGlyph = "\uE707", // MapPin
                 NodeType = "Record",
                 Properties = locProps
             });
@@ -552,7 +552,6 @@ internal static class SaveBrowserTreeBuilder
                 Count = save.Statistics.Count,
                 CountText = RecordUseWords.CountText(save.Statistics.Count, words),
                 CountWords = RecordUseWords.CountWords(save.Statistics.Count, TreeCountNoun.Entries, words),
-                IconGlyph = "\uE9D9", // BarChart
                 NodeType = "Record",
                 Properties = statProps
             });
@@ -579,7 +578,6 @@ internal static class SaveBrowserTreeBuilder
                 Count = save.GlobalVariables.Count,
                 CountText = RecordUseWords.CountText(save.GlobalVariables.Count, words),
                 CountWords = RecordUseWords.CountWords(save.GlobalVariables.Count, TreeCountNoun.Entries, words),
-                IconGlyph = "\uE8AB", // Clock/variable
                 NodeType = "Record",
                 Properties = gvarProps
             });
@@ -602,7 +600,6 @@ internal static class SaveBrowserTreeBuilder
                 Count = save.VisitedWorldspaces.Count,
                 CountText = RecordUseWords.CountText(save.VisitedWorldspaces.Count, words),
                 CountWords = RecordUseWords.CountWords(save.VisitedWorldspaces.Count, TreeCountNoun.Entries, words),
-                IconGlyph = "\uE909", // Globe
                 NodeType = "Record",
                 Properties = wsProps
             });
@@ -621,20 +618,4 @@ internal static class SaveBrowserTreeBuilder
         var name = resolver?.GetBestNameWithRefChain(formId);
         return name != null ? $"{name} (0x{formId:X8})" : $"0x{formId:X8}";
     }
-
-    private static string GetIconForType(byte changeType) => changeType switch
-    {
-        1 => "\uE77B", // ACHR — Contact
-        2 => "\uEBE8", // ACRE — Bug
-        0 => "\uE81E", // REFR — Pin
-        7 => "\uE707", // CELL — MapPin
-        9 => "\uE8BD", // QUST — Notepad
-        8 => "\uE8F2", // INFO — Chat
-        10 or 11 => "\uE77B", // NPC_/CREA — Contact
-        26 => "\uEC5A", // WEAP — Weapon
-        15 => "\uEC1B", // ARMO — Badge
-        27 => "\uE8F0", // AMMO — Directions
-        29 => "\uEB51", // ALCH — Heart
-        _ => "\uE7C3" // Default
-    };
 }

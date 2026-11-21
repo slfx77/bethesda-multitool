@@ -948,19 +948,22 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The header's count line, its Info icon (every note of ours once: the order where it is ours, the shared
-    ///     mark's detail, the short form's rule) and the short line of what every row shares (P3-MINIMAL A.2, B.3).
-    ///     The legend and the full shared lines are drawn in the opened row.
+    ///     The header's count line, its Info button (every note of ours once: the order where it is ours, the shared
+    ///     mark's detail, the short form's rule, and for a Morrowind source its choice rule, which no longer has an
+    ///     icon of its own on the Replies line: R2-4, one Info per pane and it is a button) and the short line of what
+    ///     every row shares (P3-MINIMAL A.2, B.3). The legend and the full shared lines are drawn in the opened row.
     /// </summary>
     private void ApplyListSummary(ResponseListPlan plan)
     {
         RuntimeLocalization.SetRaw(DialogueCountText, TextBlock.TextProperty, plan.CountText);
         DialogueListSummary.Visibility = plan.Rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         AnnounceLiveChange(DialogueCountText);
-        ToolTipService.SetToolTip(DialogueCountText, plan.InfoNote);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DialogueCountText, plan.InfoNote ?? "");
-        DialogueOrderInfo.Visibility = plan.InfoNote is null ? Visibility.Collapsed : Visibility.Visible;
-        ToolTipService.SetToolTip(DialogueOrderInfo, plan.InfoNote);
+        var choiceRule = _session.DialogueTes3 is null ? null : DialogueStrings.GetString("Dialogue_Tes3ChoiceRule");
+        var note = DialogueInfoNote.Join(plan.InfoNote, choiceRule);
+        ToolTipService.SetToolTip(DialogueCountText, note);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(DialogueCountText, note ?? "");
+        DialogueOrderInfo.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        ToolTipService.SetToolTip(DialogueOrderInfo, note);
         _dialogueSharedLines = plan.SharedLines;
         _dialogueRowCallbacks = null;
         if (plan.SharedShort is { } shared)
@@ -1549,29 +1552,16 @@ public sealed partial class SingleFileTab
         return panel;
     }
 
-    /// <summary>"Replies" (Caption, heading level 4), with Morrowind's choice rule as an Info icon's tooltip.</summary>
-    private StackPanel RepliesHeader(IStringCatalog strings)
+    /// <summary>
+    ///     "Replies" (Caption, heading level 4). Morrowind's choice rule is said by the header's Info button
+    ///     (ApplyListSummary, R2-4), not by an icon here.
+    /// </summary>
+    private static TextBlock RepliesHeader(IStringCatalog strings)
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var label = DialogueTreeRenderer.Caption(strings.GetString("Dialogue_Replies_Header"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(label,
             Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
-        header.Children.Add(label);
-        if (_session.DialogueTes3 is not null)
-        {
-            var info = new FontIcon
-            {
-                Glyph = "\uE946",
-                FontSize = 12,
-                Foreground = DialogueTreeRenderer.ThemeBrush("TextFillColorSecondaryBrush")
-            };
-            ToolTipService.SetToolTip(info, strings.GetString("Dialogue_Tes3ChoiceRule"));
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info,
-                strings.GetString("Dialogue_Tes3ChoiceRule"));
-            header.Children.Add(info);
-        }
-
-        return header;
+        return label;
     }
 
     /// <summary>

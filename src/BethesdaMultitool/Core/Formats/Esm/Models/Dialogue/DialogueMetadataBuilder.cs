@@ -222,23 +222,4 @@ internal static class DialogueMetadataBuilder
 
         return null;
     }
-
-    /// <summary>
-    ///     Returns the icon glyph for a dialogue topic type code.
-    /// </summary>
-    public static string GetTopicTypeIcon(byte topicType)
-    {
-        return topicType switch
-        {
-            0 => "\uE8BD", // Topic - chat
-            1 => "\uE8BD", // Conversation - chat
-            2 => "\uEC05", // Combat - swords
-            3 => "\uE8BD", // Persuasion - chat
-            4 => "\uE7B3", // Detection - eye
-            5 => "\uE8F1", // Service - settings
-            6 => "\uE8BD", // Miscellaneous - chat
-            7 => "\uE767", // Radio - radio
-            _ => "\uE8BD"
-        };
-    }
 }

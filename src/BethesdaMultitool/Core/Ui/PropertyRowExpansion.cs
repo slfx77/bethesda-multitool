@@ -6,11 +6,14 @@ namespace BethesdaMultitool.Core.Ui;
 /// </summary>
 internal sealed class PropertyRowExpansion(bool expandedAtStart)
 {
-    /// <summary>The glyph of a collapsed row (U+25B6, the panel's glyph before this type existed).</summary>
-    internal const string CollapsedGlyph = "▶";
+    /// <summary>
+    ///     The glyph of a collapsed row: Segoe Fluent Icons ChevronRight (U+E76C, SymbolThemeFontFamily), the trees'
+    ///     own expand glyph, so trees and rows show one (R2-4; the panel drew U+25B6 before).
+    /// </summary>
+    internal const string CollapsedGlyph = "\uE76C";
 
-    /// <summary>The glyph of an expanded row (U+25BC).</summary>
-    internal const string ExpandedGlyph = "▼";
+    /// <summary>The glyph of an expanded row: ChevronDown (U+E70D; U+25BC before).</summary>
+    internal const string ExpandedGlyph = "\uE70D";
 
     /// <summary>Whether the row's content is shown.</summary>
     internal bool IsExpanded { get; private set; } = expandedAtStart;

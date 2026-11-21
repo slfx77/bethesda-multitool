@@ -12,6 +12,11 @@
   xmlns:hexviewer="using:BethesdaMultitool"
   xmlns:local="using:BethesdaMultitool">
 
+  <UserControl.Resources>
+    <!--  A tree row without a glyph collapses its icon, margin included (R2-4)  -->
+    <local:TreeRowGlyphVisibilityConverter x:Key="GlyphShown" />
+  </UserControl.Resources>
+
   <Grid VerticalAlignment="Stretch">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" />
@@ -405,17 +410,20 @@
                     </TreeView.KeyboardAccelerators>
                     <TreeView.ItemTemplate>
                       <DataTemplate>
-                        <Grid>
+                        <!--  A type row's record signatures ("Record type: DIAL") on the row, its icon gone (R2-4)  -->
+                        <Grid ToolTipService.ToolTip="{Binding Content.TypeTooltip}">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="*" MaxWidth="288" />
                             <ColumnDefinition Width="Auto" MinWidth="56" />
                           </Grid.ColumnDefinitions>
+                          <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
                           <FontIcon Grid.Column="0" FontSize="16"
                                     Glyph="{Binding Content.IconGlyph}"
-                                    ToolTipService.ToolTip="{Binding Content.TypeTooltip}"
+                                    Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
                                     VerticalAlignment="Center"
+                                    AutomationProperties.AccessibilityView="Raw"
                                     Margin="0,0,8,0" />
                           <TextBlock Grid.Column="1"
                                      Style="{StaticResource BodyTextBlockStyle}"
@@ -674,10 +682,12 @@
                             <ColumnDefinition Width="Auto" MaxWidth="120" />
                             <ColumnDefinition Width="Auto" MinWidth="56" />
                           </Grid.ColumnDefinitions>
+                          <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
                           <FontIcon Grid.Column="0" FontSize="16"
                                     Glyph="{Binding Content.IconGlyph}"
-                                    ToolTipService.ToolTip="{Binding Content.TypeTooltip}"
+                                    Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
                                     VerticalAlignment="Center"
+                                    AutomationProperties.AccessibilityView="Raw"
                                     Margin="0,0,8,0" />
                           <TextBlock Grid.Column="1"
                                      Style="{StaticResource BodyTextBlockStyle}"
@@ -774,7 +784,7 @@
                         <Button x:Name="DialogueOrderInfo"
                                 live:RuntimeLocalization.Uid="Dialogue_OrderInfo"
                                 Style="{StaticResource SubtleButtonStyle}"
-                                Padding="4,2,4,2" MinWidth="0" MinHeight="0"
+                                Padding="4,2,4,2" MinWidth="24" MinHeight="24"
                                 VerticalAlignment="Center"
                                 Visibility="Collapsed"
                                 AutomationProperties.AutomationId="Dialogue.OrderInfo">

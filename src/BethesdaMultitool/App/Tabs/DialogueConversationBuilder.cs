@@ -34,9 +34,10 @@ internal sealed record DialogueRowCallbacks(
 /// <summary>
 ///     Builds the Dialogue tab's response rows (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL A, the main session's R2) into the
 ///     RowRoot Grid of each realized ListView container, in phases. A collapsed row (phase 0): its number, speaker,
-///     what is said (at most three lines) and one short condition line (or, without one, its mark when the marks
-///     differ). Selecting a row opens it, the one expansion mechanism, and the opened row is light: phase 0 draws its
-///     text whole and its one Play button, phase 1 its replies, topics and end line, phase 2 its one collapsed Details
+///     what is said (at most three lines) and one short condition line, never a mark (R2-4: the opened row's When
+///     shows it, so the text column lines up in every game). Selecting a row opens it, the one expansion mechanism,
+///     and the opened row is light: phase 0 draws its text whole and its one Play button, phase 1 its replies,
+///     topics and end line, phase 2 its one collapsed Details
 ///     expander with everything else. INVARIANT: one container, one row, each phase at most once per fill. Phase 0
 ///     starts a fill and stamps the root with it (the row, in a new object per fill); a later phase draws only when the
 ///     root's stamp is that row's fill and the phase is not drawn yet, so a pending phase callback after a refill (a
@@ -174,8 +175,9 @@ internal static class DialogueConversationBuilder
     }
 
     /// <summary>
-    ///     Creates a styled dialogue choice button (used for both player choices and unlocked topics): Body text, the
-    ///     choice's words in Caption, named by its display text.
+    ///     Creates a styled dialogue choice button (used for both player choices and unlocked topics): Body text in the
+    ///     app's link color, underlined (its Click goes on: R2-4, no arrow; AppReplyTextStyle), the choice's words in
+    ///     Caption, named by its display text.
     /// </summary>
     public static Button CreateStyledChoiceButton(
         string displayText, TopicDialogueNode targetTopic,
@@ -273,10 +275,6 @@ internal static class DialogueConversationBuilder
         if (row.Short is { } shortWhen)
         {
             Add(root, DialogueTreeRenderer.BuildShortWhen(shortWhen, "Dialogue.ShortWhen"), 1);
-        }
-        else if (row.ShowMark)
-        {
-            Add(root, DialogueTreeRenderer.BuildMarkLine(row.When, callbacks.Strings), 1);
         }
 
         AddRowBand(root, row, opened, fill);

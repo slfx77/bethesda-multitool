@@ -1,21 +1,18 @@
-using BethesdaMultitool.Core.Ui;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
 /// <summary>
-///     A response's conditions in one short line (QUEST-DIALOGUE-UI P3-MINIMAL B.2): the mark's icon when the row
-///     shows its mark, the named line's words, and how many lines more. <see cref="Text" /> is the line as read
-///     ("Stage of Newheim's Flagon is 33 and 1 more"); <see cref="Name" /> is what a screen reader says;
-///     <see cref="Tooltip" /> the named line's full text and its own note.
+///     A response's conditions in one short line (QUEST-DIALOGUE-UI P3-MINIMAL B.2): the named line's words and how
+///     many lines more, with no mark (R2-4: a collapsed row and the header show no mark; the opened row's When says
+///     it). <see cref="Text" /> is the line as read ("Stage of Newheim's Flagon is 33 and 1 more");
+///     <see cref="Name" /> is what a screen reader says; <see cref="Tooltip" /> the named line's full text and its
+///     own note.
 /// </summary>
-internal sealed record ShortWhen(NewGameMark? Icon, string Named, int More, string Text, string? Tooltip)
+internal sealed record ShortWhen(string Named, int More, string Text, string? Tooltip)
 {
-    /// <summary>The screen-reader name: the mark's words when the icon is shown, then "When: " and the text.</summary>
+    /// <summary>The screen-reader name: "When: " and the text (a row's line), or the text (the header's).</summary>
     internal string Name { get; init; } = Text;
-
-    /// <summary>The icon's tooltip: the mark's words, reason, meaning and assumption (null without an icon).</summary>
-    internal string? IconTooltip { get; init; }
 
     /// <summary>
     ///     The part of <see cref="Text" /> a narrow row may cut with an ellipsis (the named words, after "Every
@@ -34,7 +31,8 @@ internal sealed record ShortWhen(NewGameMark? Icon, string Named, int More, stri
 ///     its first stored member and "or n others"; a Morrowind journal line reads without its entry text; the other
 ///     lines are counted ("and n more"). A line that names no condition in words is not drawn (the main session's
 ///     R1): a row whose lines are all in script terms has no short line, and the Info note says once that a row
-///     without one may still have conditions. The icon is the row's mark, never a line's state.
+///     without one may still have conditions. No line carries a mark (R2-4: icons only where one icon has one
+///     meaning; the mark is shown once, in the opened row's When).
 /// </summary>
 internal static class ConditionShortForm
 {
@@ -56,10 +54,9 @@ internal static class ConditionShortForm
 
     /// <summary>
     ///     A row's short line from its own lines (after the shared and Choice lines left them), or null when none of
-    ///     them is phrased (none, or all in script terms). <paramref name="showMark" />: the rows' marks differ, so the
-    ///     row's mark leads the line.
+    ///     them is phrased (none, or all in script terms). It holds no mark, whether or not the rows' marks differ.
     /// </summary>
-    internal static ShortWhen? For(ResponseWhen own, IReadOnlyDictionary<string, int> counts, bool showMark,
+    internal static ShortWhen? For(ResponseWhen own, IReadOnlyDictionary<string, int> counts,
         IStringCatalog strings)
     {
         ArgumentNullException.ThrowIfNull(own);
@@ -93,16 +90,15 @@ internal static class ConditionShortForm
             return null;
         }
 
-        var mark = showMark ? own : null;
         var words = Words(named, strings);
-        return Make(mark, words, lines.Count - 1, WithMore(words, lines.Count - 1, strings), Tooltip(named),
-            strings);
+        return Make(words, lines.Count - 1, WithMore(words, lines.Count - 1, strings), Tooltip(named), strings);
     }
 
     /// <summary>
     ///     The header's line for what every row shares (B.3): "Every response: " and the first phrased shared line in
-    ///     stored order with " and n more"; the shared mark's words when no shared line is phrased (R1); null for
-    ///     neither. <paramref name="sharedMark" /> is the mark every row has for the same reason, or null.
+    ///     stored order with " and n more"; the shared mark's words when no shared line is phrased (R1), as words
+    ///     only (no icon: R2-4); null for neither. <paramref name="sharedMark" /> is the mark every row has for the
+    ///     same reason, or null.
     /// </summary>
     internal static ShortWhen? ForShared(IReadOnlyList<ConditionLine> shared, ResponseWhen? sharedMark,
         IStringCatalog strings)
@@ -118,12 +114,12 @@ internal static class ConditionShortForm
             }
 
             var only = LowerFirst(markText, strings);
-            return Make(sharedMark, only, 0, strings.Format("Dialogue_Short_Every", only), sharedMark.Detail,
-                strings, every: true);
+            return Make(only, 0, strings.Format("Dialogue_Short_Every", only), sharedMark.Detail, strings,
+                every: true);
         }
 
         var words = Words(first, strings);
-        return Make(sharedMark, words, shared.Count - 1,
+        return Make(words, shared.Count - 1,
             strings.Format("Dialogue_Short_Every", WithMore(words, shared.Count - 1, strings)), Tooltip(first),
             strings, every: true);
     }
@@ -151,17 +147,10 @@ internal static class ConditionShortForm
     private static string Tooltip(ConditionLine line) =>
         line.Tooltip is { Length: > 0 } note ? line.Text + Environment.NewLine + note : line.Text;
 
-    private static ShortWhen Make(ResponseWhen? mark, string named, int more, string text, string? tooltip,
-        IStringCatalog strings, bool every = false)
+    private static ShortWhen Make(string named, int more, string text, string? tooltip, IStringCatalog strings,
+        bool every = false)
     {
-        var icon = mark?.Mark;
         var spoken = every ? text : strings.Format("Dialogue_LineName", strings.GetString("Dialogue_When"), text);
-        string? iconTooltip = null;
-        if (icon is not null && mark!.MarkText is { Length: > 0 } markText)
-        {
-            iconTooltip = strings.Format("Dialogue_NewGame_MarkName", markText, mark.Detail);
-            spoken = RowAccessibleName.Columns(markText, spoken);
-        }
 
         // The head is the line up to its count of the others; a catalog whose words put the count first keeps the
         // whole line as the head (nothing is cut that the count needs).
@@ -176,10 +165,9 @@ internal static class ConditionShortForm
             head = text;
         }
 
-        return new ShortWhen(icon, named, more, text, tooltip)
+        return new ShortWhen(named, more, text, tooltip)
         {
             Name = spoken,
-            IconTooltip = iconTooltip,
             Head = head,
             Tail = tail
         };

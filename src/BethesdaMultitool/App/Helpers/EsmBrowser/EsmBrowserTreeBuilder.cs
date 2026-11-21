@@ -76,7 +76,7 @@ internal static class EsmBrowserTreeBuilder
             return ClassicRecordCategories.TakeTreeGroups(result, category, byType);
         }
 
-        AddCategory(root, "Characters", "\uE77B", [
+        AddCategory(root, "Characters", [
             ("NPCs", Pick(result.Npcs, "NPC_")),
             ("Creatures", Pick(result.Creatures, "CREA")),
             ("Races", Pick(result.Races, "RACE")),
@@ -88,13 +88,13 @@ internal static class EsmBrowserTreeBuilder
             ("Actor Value Info", result.ActorValueInfos)
         ]);
 
-        AddCategory(root, "AI", "\uE8AB", [
+        AddCategory(root, "AI", [
             ("AI Packages", result.Packages),
             ("Combat Styles", result.CombatStyles)
         ]);
 
         // Dialog topics and dialogue lines are in the Dialogue tab.
-        AddCategory(root, "Quests & Dialogue", "\uE8BD", [
+        AddCategory(root, "Quests & Dialogue", [
             ("Quests", result.Quests),
             ("Notes", result.Notes),
             ("Books", Pick(result.Books, "BOOK")),
@@ -104,7 +104,7 @@ internal static class EsmBrowserTreeBuilder
             .. Synthesized("Quests & Dialogue")
         ]);
 
-        AddCategory(root, "Items", "\uE7BF", [
+        AddCategory(root, "Items", [
             ("Weapons", Pick(result.Weapons, "WEAP")),
             ("Armor", Pick(result.Armor, "ARMO")),
             ("Clothing", Pick(Array.Empty<GenericEsmRecord>(), "CLOT")),
@@ -120,7 +120,7 @@ internal static class EsmBrowserTreeBuilder
             ("Containers", Pick(result.Containers, "CONT"))
         ]);
 
-        AddCategory(root, "Abilities", "\uE945", [
+        AddCategory(root, "Abilities", [
             ("Perks", result.Perks),
             ("Spells", Pick(result.Spells, "SPEL")),
             ("Enchantments", Pick(result.Enchantments, "ENCH")),
@@ -129,7 +129,7 @@ internal static class EsmBrowserTreeBuilder
         ]);
 
         // World objects (base definitions only - spatial visualization is in the World Map tab)
-        AddCategory(root, "World Objects", "\uE774", [
+        AddCategory(root, "World Objects", [
             ("Worldspaces", result.Worldspaces),
             ("Leveled Lists", Pick(result.LeveledLists, "LEVI", "LEVC")),
             ("Activators", Pick(result.Activators, "ACTI")),
@@ -151,7 +151,7 @@ internal static class EsmBrowserTreeBuilder
             .. Synthesized("World Objects")
         ]);
 
-        AddCategory(root, "Game Data", "\uE8F1", [
+        AddCategory(root, "Game Data", [
             // Skyrim keeps typed GMSTs for source-qualified actor inputs, and Starfield for the 3D view's
             // settings; their schema rows still own the rich browser detail and must be consumed rather than
             // duplicated under Other.
@@ -181,7 +181,7 @@ internal static class EsmBrowserTreeBuilder
             ("Camera Shots", "CAMS"),
             ("Effect Shaders", "EFSH")));
         graphicsSubs.AddRange(Synthesized("Graphics"));
-        AddCategory(root, "Graphics", "\uE790", graphicsSubs.ToArray());
+        AddCategory(root, "Graphics", graphicsSubs.ToArray());
 
         var audioSubs = new List<(string Name, IList Records)>();
         var sounds = Pick(result.Sounds, "SOUN");
@@ -192,9 +192,9 @@ internal static class EsmBrowserTreeBuilder
             ("Acoustic Spaces", "ASPC"),
             ("Media Sets", "MSET")));
         audioSubs.AddRange(Synthesized("Audio"));
-        AddCategory(root, "Audio", "\uE767", audioSubs.ToArray());
+        AddCategory(root, "Audio", audioSubs.ToArray());
 
-        AddCategory(root, "Misc Data", "\uE71D", BuildGenericSubcategories(byType,
+        AddCategory(root, "Misc Data", BuildGenericSubcategories(byType,
             ("Movable Statics", "MSTT"),
             ("Talking Activators", "TACT"),
             ("Addon Nodes", "ADDN"),
@@ -219,7 +219,7 @@ internal static class EsmBrowserTreeBuilder
                 .ToArray();
             if (otherSubs.Length > 0)
             {
-                AddCategory(root, "Other Records", "", otherSubs);
+                AddCategory(root, "Other Records", otherSubs);
             }
         }
 
@@ -243,7 +243,7 @@ internal static class EsmBrowserTreeBuilder
                 .ToList()))
             .ToArray();
 
-        AddCategory(root, "Recoverable Gaps", "\uE9D9", recordTypes);
+        AddCategory(root, "Recoverable Gaps", recordTypes);
     }
 
     /// <summary>
@@ -272,7 +272,7 @@ internal static class EsmBrowserTreeBuilder
         IReadOnlyList<PlacementBrowserEntry> entries, string? primaryPath)
     {
         var primary = primaryPath == null ? null : Path.GetFullPath(primaryPath);
-        AddCategory(root, "Placed References", "\uE774", entries.GroupBy(e => e.RecordType)
+        AddCategory(root, "Placed References", entries.GroupBy(e => e.RecordType)
             .Select(g => (g.Key, (IList)g.Select(e => new PlacementNodeSource(e,
                 e.SourcePath.Equals(primary, StringComparison.OrdinalIgnoreCase))).ToList())).ToArray());
     }
@@ -291,8 +291,8 @@ internal static class EsmBrowserTreeBuilder
             Detail = placementDetail,
             Identity = placementDetail,
             FormIdHex = $"0x{entry.FormId:X8}", EditorId = entry.EditorId, NodeType = "Record",
-            ParentTypeName = typeNode.ParentTypeName, IconGlyph = typeNode.IconGlyph,
-            ParentIconGlyph = typeNode.IconGlyph, DataObject = entry,
+            ParentTypeName = typeNode.ParentTypeName,
+            ParentIconGlyph = typeNode.ParentIconGlyph, DataObject = entry,
             FileOffset = source.IsPrimarySource ? entry.Offset : null,
             PropertyFactory = () =>
             {
@@ -323,10 +323,13 @@ internal static class EsmBrowserTreeBuilder
         };
     }
 
+    /// <summary>
+    ///     Adds a top-level category with its records' types, unless it holds none; its icon is its own
+    ///     (RecordTreeGlyphs, R2-4), and the rows below it draw none.
+    /// </summary>
     private static void AddCategory(
         ObservableCollection<EsmBrowserNode> root,
         string categoryName,
-        string iconGlyph,
         (string Name, IList Records)[] recordTypes)
     {
         var totalCount = recordTypes.Sum(rt => rt.Records.Count);
@@ -344,7 +347,7 @@ internal static class EsmBrowserTreeBuilder
             CountText = RecordUseWords.CountText(totalCount, words),
             CountWords = RecordUseWords.CountWords(totalCount, TreeCountNoun.Records, words),
             NodeType = "Category",
-            IconGlyph = iconGlyph,
+            IconGlyph = RecordTreeGlyphs.ForCategory(categoryName),
             HasUnrealizedChildren = true,
             DataObject = recordTypes
         };
@@ -389,7 +392,7 @@ internal static class EsmBrowserTreeBuilder
                 continue;
             }
 
-            var typeIcon = EsmPropertyFormatter.SubCategoryIcons.GetValueOrDefault(name, categoryNode.IconGlyph);
+            // No icon below a category (R2-4): the type's name is the row's text, and its records inherit none.
             typeNodes.Add(new EsmBrowserNode
             {
                 DisplayName = name,
@@ -398,8 +401,7 @@ internal static class EsmBrowserTreeBuilder
                 CountWords = RecordUseWords.CountWords(records.Count, TreeCountNoun.Records, words),
                 TypeTooltip = RecordUseWords.TypeTooltip(SignaturesOf(records), words),
                 NodeType = "RecordType",
-                IconGlyph = typeIcon,
-                ParentIconGlyph = typeIcon,
+                ParentIconGlyph = categoryNode.IconGlyph,
                 ParentTypeName = name,
                 HasUnrealizedChildren = true,
                 DataObject = records
@@ -546,9 +548,8 @@ internal static class EsmBrowserTreeBuilder
                 FormIdHex = formIdHex,
                 EditorId = editorId,
                 NodeType = "Record",
-                IconGlyph = typeNode.IconGlyph,
                 ParentTypeName = typeNode.ParentTypeName,
-                ParentIconGlyph = typeNode.IconGlyph,
+                ParentIconGlyph = typeNode.ParentIconGlyph,
                 FileOffset = offset,
                 DataObject = record,
                 // Defer the property build to first selection — see EsmBrowserNode.PropertyFactory.
@@ -647,9 +648,8 @@ internal static class EsmBrowserTreeBuilder
             Identity = gapDetail,
             FormIdHex = formIdHex,
             NodeType = "Record",
-            IconGlyph = typeNode.IconGlyph,
             ParentTypeName = typeNode.ParentTypeName,
-            ParentIconGlyph = typeNode.IconGlyph,
+            ParentIconGlyph = typeNode.ParentIconGlyph,
             FileOffset = candidate.FileOffset,
             DataObject = candidate,
             Properties = BuildRecoverableGapProperties(candidate)
