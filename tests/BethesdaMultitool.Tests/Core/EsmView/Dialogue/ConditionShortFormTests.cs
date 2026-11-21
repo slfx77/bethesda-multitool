@@ -22,8 +22,9 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 ///     shown rows hold, ties to the first stored; an OR group by its first member; a Morrowind journal line without its
 ///     entry), on the real rows the design lists (B.5): Oblivion's Heirloom, Morrowind's "murder of Processus
 ///     Vitellius" (design/p3/mw-processus.txt), New Vegas's Hard Luck Blues GREETING and Skyrim's "There's a ghost
-///     haunting you." (both seen in the 2026-11-16 looks). Each would fail on a first-line rule, a per-line icon or a
-///     dropped count. Strings are the embedded English catalog (a missing key fails: the catalog returns the key).
+///     haunting you." (both seen in the 2026-11-16 looks). Each would fail on a first-line rule, a mark on the line
+///     (R2-4: no collapsed row and no header shows a mark) or a dropped count. Strings are the embedded English
+///     catalog (a missing key fails: the catalog returns the key).
 /// </summary>
 public sealed class ConditionShortFormTests
 {
@@ -42,10 +43,10 @@ public sealed class ConditionShortFormTests
     private static readonly ConditionLine ScriptTwo = new([new PhrasePart("GetDead(0) == 0", Raw: true)], null);
 
     /// <summary>
-    ///     Heirloom (B.5): the header names the first phrased shared line with the shared mark's icon; rows 2 and 3
-    ///     name their first stored line (all lines are held by one row: a tie); row 3 has no icon although its named
-    ///     line holds (the mark is shared, and the icon is never a line's state). Near miss: the shared gate
-    ///     repeated on every row, or a check icon on row 3.
+    ///     Heirloom (B.5): the header names the first phrased shared line and says no mark (R2-4: the shared mark is
+    ///     said in the count's Info note and the opened row's When); rows 2 and 3 name their first stored line (all
+    ///     lines are held by one row: a tie). Near miss: the shared gate repeated on every row, or the header named
+    ///     "Not said at a new game, Every response: ..." as before R2-4.
     /// </summary>
     [Fact]
     public void Heirloom_rows_and_its_header()
@@ -79,14 +80,12 @@ public sealed class ConditionShortFormTests
 
         var header = Assert.IsType<ShortWhen>(plan.SharedShort);
         Assert.Equal("Every response: Newheim's Flagon is running and 2 more", header.Text);
-        Assert.Equal(NewGameMark.NotSaid, header.Icon);
         Assert.Equal("Every response: Newheim's Flagon is running", header.Head);
         Assert.Equal(" and 2 more", header.Tail);
-        Assert.Equal("Not said at a new game, Every response: Newheim's Flagon is running and 2 more", header.Name);
+        Assert.Equal("Every response: Newheim's Flagon is running and 2 more", header.Name);
         Assert.Equal("Listener's count of Newheim's Heirloom is 95", plan.Rows[0].Short?.Text);
         Assert.Equal("Stage of Newheim's Flagon is 33 and 1 more", plan.Rows[1].Short?.Text);
         Assert.Equal("Stage of Newheim's Flagon is 0 and 2 more", plan.Rows[2].Short?.Text);
-        Assert.All(plan.Rows, row => Assert.Null(row.Short?.Icon));
         Assert.Equal("When: Stage of Newheim's Flagon is 0 and 2 more", plan.Rows[2].Short?.Name);
     }
 
@@ -105,7 +104,7 @@ public sealed class ConditionShortFormTests
             .Select(info => Tes3ResponseWhen.Describe(info, context)).ToList();
         var counts = ConditionShortForm.Counts(whens);
 
-        var shorts = whens.Take(4).Select(when => ConditionShortForm.For(when, counts, false, English())).ToList();
+        var shorts = whens.Take(4).Select(when => ConditionShortForm.For(when, counts, English())).ToList();
 
         Assert.Equal("Journal MV_DeadTaxman is at 40", shorts[0]?.Text);
         var tooltip = shorts[0]?.Tooltip;
@@ -115,14 +114,15 @@ public sealed class ConditionShortFormTests
         Assert.Equal("Dead count of Foryn Gilnith is above 0 and 2 more", shorts[2]?.Text);
         Assert.Equal("Journal MV_DeadTaxman is before 85 and 2 more", shorts[3]?.Text);
         Assert.Equal(3, counts[ResponseListLayout.LineKey(whens[3].Lines[0])]);
-        Assert.All(shorts, entry => Assert.Null(entry?.Icon));
     }
 
     /// <summary>
     ///     New Vegas, Hard Luck Blues GREETING rows 3 to 16 (B.5): row 10 names its variable line (held by 4 rows),
-    ///     rows 6 to 9 the variable's other value, rows 14 to 16 "VStoryHouseState is 62"; the marks differ, so each
-    ///     row leads with its own mark and the header has no icon. Near miss: "Speaker is not Horowitz and 3 more" on
-    ///     the eleven rows 6 to 16, a first-line rule's line.
+    ///     rows 6 to 9 the variable's other value, rows 14 to 16 "VStoryHouseState is 62". The marks differ (Said,
+    ///     Depends on play, Not said), and still no collapsed row's line says one (R2-4: the opened row's When does):
+    ///     row 10 is named "When: Variable ...". Near misses: "Speaker is not Horowitz and 3 more" on the eleven rows 6
+    ///     to 16, a first-line rule's line; "Depends on play, When: Variable ..." (HEAD before R2-4, the mark leading
+    ///     the line).
     /// </summary>
     [Fact]
     public void Hard_luck_blues_rows_six_to_sixteen_differ()
@@ -153,18 +153,22 @@ public sealed class ConditionShortFormTests
         ShortWhen? Of(uint row) => plan.Rows[Array.IndexOf(numbers, row)].Short;
 
         Assert.Equal("Variable bHorowitzTalksVault34 of Hard Luck Blues is 1 and 3 more", Of(10)?.Text);
-        Assert.Equal(NewGameMark.DependsOnPlay, Of(10)?.Icon);
         Assert.Equal("Variable bHorowitzTalksVault34 of Hard Luck Blues is not 1 and 3 more", Of(6)?.Text);
         Assert.Equal("VStoryHouseState is 62 and 2 more", Of(14)?.Text);
-        Assert.Equal(NewGameMark.NotSaid, Of(14)?.Icon);
         Assert.Equal("VStoryHouseState is not 62", Of(3)?.Text);
-        Assert.Equal(NewGameMark.Said, Of(3)?.Icon);
         Assert.All(plan.Rows, row => Assert.DoesNotContain("Horowitz and", row.Short?.Text ?? "",
             StringComparison.Ordinal));
         Assert.Equal("Every response: Hard Luck Blues is running", plan.SharedShort?.Text);
-        Assert.Null(plan.SharedShort?.Icon);
-        Assert.Equal("Depends on play, When: Variable bHorowitzTalksVault34 of Hard Luck Blues is 1 and 3 more",
-            Of(10)?.Name);
+        Assert.Equal("When: Variable bHorowitzTalksVault34 of Hard Luck Blues is 1 and 3 more", Of(10)?.Name);
+        Assert.All(plan.Rows, row =>
+        {
+            var spoken = row.Short?.Name ?? "";
+            Assert.StartsWith("When: ", spoken, StringComparison.Ordinal);
+            Assert.DoesNotContain("new game", spoken, StringComparison.Ordinal);
+            Assert.DoesNotContain("Depends on play", spoken, StringComparison.Ordinal);
+            Assert.DoesNotContain("Depends on play", row.ToString(), StringComparison.Ordinal);
+        });
+        Assert.Equal("Depends on play", plan.Rows[Array.IndexOf(numbers, 10u)].MarkText);
     }
 
     /// <summary>
@@ -218,8 +222,8 @@ public sealed class ConditionShortFormTests
     ///     R1: a row whose own conditions are all in script terms has no short line (one that names no condition in
     ///     words says nothing), the header draws none for shared lines all in script terms, and the plan's Info note
     ///     still says once that such rows may have conditions; a shared mark alone is said as "Every response: not
-    ///     said at a new game"; the icon follows showMark only. Near miss: "3 conditions in script terms" on a row, an
-    ///     empty line drawn, an icon on a row whose mark is shared.
+    ///     said at a new game", in words only. Near miss: "3 conditions in script terms" on a row, an empty line drawn,
+    ///     a line named with its mark ("Depends on play, When: ...", HEAD before R2-4).
     /// </summary>
     [Fact]
     public void Script_only_rows_draw_no_short_line()
@@ -231,18 +235,16 @@ public sealed class ConditionShortFormTests
         var notSaid = new ResponseWhen([], NewGameMark.NotSaid, "Not said at a new game", "r", "m", "a");
         var phrased = Line("Stage of Newheim's Flagon is 0", ConditionTruth.True);
 
-        Assert.Null(ConditionShortForm.For(scriptOnly, counts, true, strings));
-        Assert.Null(ConditionShortForm.For(ResponseWhen.None, counts, true, strings));
-        Assert.Null(ConditionShortForm.For(scriptOnly with { Lines = [ScriptOne, phrased] }, counts, false,
-            strings)?.Icon);
-        Assert.Equal(NewGameMark.DependsOnPlay,
-            ConditionShortForm.For(scriptOnly with { Lines = [ScriptOne, phrased] }, counts, true, strings)?.Icon);
+        Assert.Null(ConditionShortForm.For(scriptOnly, counts, strings));
+        Assert.Null(ConditionShortForm.For(ResponseWhen.None, counts, strings));
+        Assert.Equal("When: Stage of Newheim's Flagon is 0 and 1 more",
+            ConditionShortForm.For(scriptOnly with { Lines = [ScriptOne, phrased] }, counts, strings)?.Name);
         Assert.Null(ConditionShortForm.ForShared([ScriptOne, ScriptTwo], null, strings));
         Assert.Equal("Every response: not said at a new game",
             ConditionShortForm.ForShared([ScriptOne, ScriptTwo], notSaid, strings)?.Text);
         var shared = ConditionShortForm.ForShared([], notSaid, strings);
         Assert.Equal("Every response: not said at a new game", shared?.Text);
-        Assert.Equal(NewGameMark.NotSaid, shared?.Icon);
+        Assert.Equal("Every response: not said at a new game", shared?.Name);
         Assert.Null(ConditionShortForm.ForShared([], null, strings));
 
         var plan = ResponseRowPlan.Build([Info(1), Info(2)], ResponseOrderSource.StoredPlugin, Name,

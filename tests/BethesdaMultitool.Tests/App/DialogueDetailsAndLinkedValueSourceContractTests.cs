@@ -44,7 +44,7 @@ public sealed class DialogueDetailsAndLinkedValueSourceContractTests
                 "private List<DialogueRecordDetailBuilder.DetailRow> BuildResponseMoreRows("));
 
         var details = SourceContract.Extract(dialogue, "public static Expander BuildDetails(",
-            "public static StackPanel BuildMarkLine(");
+            "public static StackPanel BuildDetailSection(");
         SourceContract.AssertContainsIgnoringWhitespace("new Expander", details);
         SourceContract.AssertContainsIgnoringWhitespace("AutomationProperties.SetName(expander, header);", details);
         SourceContract.AssertContainsIgnoringWhitespace(

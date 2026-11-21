@@ -20,7 +20,9 @@ internal sealed record DialogueDetailSection(
 /// <summary>
 ///     Static UI element builders for the Dialogue tab's conversation pane (QUEST-DIALOGUE-UI P3-1, P3-MINIMAL): the
 ///     short condition line, the full When list with its state icons, links and the legend, the one Details
-///     expander, the choice buttons' content and the secondary labels. Every element uses the
+///     expander, the choice buttons' content and the secondary labels. Icons (R2-4) only where one icon has one
+///     meaning: the When marks with their words and legend; no mark on a collapsed row or the header, no arrow on a
+///     reply, no shield on the speech check. Every element uses the
 ///     platform's type ramp and theme brushes; no text inside a row is selectable (M2) but a code block's
 ///     (CodeBlockView, R2-1). The app's code face is for code only: script terms and scripts.
 /// </summary>
@@ -67,53 +69,29 @@ internal static class DialogueTreeRenderer
     }
 
     /// <summary>
-    ///     The speech challenge line under the header: a shield icon and the challenge's words, BodyStrong.
+    ///     The speech challenge line under the header: the challenge's words in Body secondary, no glyph and no
+    ///     caution color (R2-4: the words say it).
     /// </summary>
-    public static StackPanel CreateSpeechChallengeBanner(string text)
+    public static TextBlock CreateSpeechChallengeBanner(string text)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var icon = new FontIcon
-        {
-            Glyph = "\uE8D4",
-            FontSize = 14,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeBrush("SystemFillColorCautionBrush")
-        };
-        AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
-        panel.Children.Add(icon);
-        panel.Children.Add(new TextBlock
-        {
-            Text = text,
-            Style = TextStyle("BodyStrongTextBlockStyle"),
-            VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
-        });
-        AutomationProperties.SetAutomationId(panel, "Dialogue.SpeechChallenge");
-        return panel;
+        var line = Body(text);
+        line.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
+        AutomationProperties.SetAutomationId(line, "Dialogue.SpeechChallenge");
+        return line;
     }
 
     /// <summary>
     ///     A collapsed row's short condition line (P3-MINIMAL B.2.7), or the header's line of what every row shares
-    ///     (B.3): the mark's icon only when the line carries one (its tooltip the mark's words and reason), the head in
-    ///     Caption secondary on one line, cut by an ellipsis, then " and n more", never cut. Left-aligned, so the count
-    ///     follows the words; the head carries the line's name for a screen reader, the icon and the count are raw.
+    ///     (B.3): no mark (R2-4: the opened row's When shows it), the head in Caption secondary on one line, cut by an
+    ///     ellipsis, then " and n more", never cut. Left-aligned, so the count follows the words and the text column
+    ///     lines up in every game; the head carries the line's name for a screen reader, the count is raw.
     /// </summary>
     public static Grid BuildShortWhen(ShortWhen shortWhen, string automationId)
     {
         ArgumentNullException.ThrowIfNull(shortWhen);
         var grid = new Grid { ColumnSpacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (shortWhen.Icon is { } mark)
-        {
-            var icon = StateIcon(MarkGlyph(mark));
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            icon.Margin = new Thickness(0);
-            ToolTipService.SetToolTip(icon, shortWhen.IconTooltip);
-            grid.Children.Add(icon);
-        }
-
         var head = Caption(shortWhen.Head);
         head.TextWrapping = TextWrapping.NoWrap;
         head.MaxLines = 1;
@@ -126,14 +104,13 @@ internal static class DialogueTreeRenderer
             AutomationProperties.SetHelpText(head, tooltip);
         }
 
-        Grid.SetColumn(head, 1);
         grid.Children.Add(head);
         if (shortWhen.Tail.Length > 0)
         {
             var tail = Caption(shortWhen.Tail);
             tail.TextWrapping = TextWrapping.NoWrap;
             AutomationProperties.SetAccessibilityView(tail, AccessibilityView.Raw);
-            Grid.SetColumn(tail, 2);
+            Grid.SetColumn(tail, 1);
             grid.Children.Add(tail);
         }
 
@@ -237,32 +214,6 @@ internal static class DialogueTreeRenderer
             expander.Content = buildContent();
         };
         return expander;
-    }
-
-    /// <summary>
-    ///     A collapsed row's mark when it has no short line and the rows' marks differ (the review's S6, B.2.6): the
-    ///     mark's icon and its words in Caption secondary, named by its words and reason, so what is seen and what is
-    ///     announced agree.
-    /// </summary>
-    public static StackPanel BuildMarkLine(ResponseWhen when, IStringCatalog strings)
-    {
-        ArgumentNullException.ThrowIfNull(when);
-        ArgumentNullException.ThrowIfNull(strings);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        if (when.Mark is { } mark)
-        {
-            var icon = StateIcon(MarkGlyph(mark));
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            icon.Margin = new Thickness(0);
-            line.Children.Add(icon);
-        }
-
-        var words = Caption(when.MarkText ?? "");
-        AutomationProperties.SetAutomationId(words, "Dialogue.NewGameMark");
-        AutomationProperties.SetName(words, strings.Format("Dialogue_NewGame_MarkName", when.MarkText, when.Detail));
-        ToolTipService.SetToolTip(line, when.Detail);
-        line.Children.Add(words);
-        return line;
     }
 
     /// <summary>
@@ -442,8 +393,11 @@ internal static class DialogueTreeRenderer
     }
 
     /// <summary>
-    ///     A player choice button's content: the arrow, the words a choice carries (challenge outcome, Speech, Visited,
-    ///     No INFO) in Caption, the display text in Body, and "(ends conversation)" in Caption.
+    ///     A player choice button's content: the words a choice carries (challenge outcome, Speech, Visited, No INFO)
+    ///     in Caption, the display text in Body, and "(ends conversation)" in Caption. No arrow (R2-4): every choice
+    ///     button navigates (its Click goes on), so its display text takes App.xaml's AppReplyTextStyle, the app's
+    ///     link color and a link's underline (P19: link color only on what navigates, and never color alone); the
+    ///     button keeps its hover fill and focus.
     /// </summary>
     public static StackPanel BuildChoiceContent(
         string displayText, bool isVisited, IStringCatalog strings,
@@ -452,16 +406,6 @@ internal static class DialogueTreeRenderer
     {
         ArgumentNullException.ThrowIfNull(strings);
         var contentPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var arrow = new TextBlock
-        {
-            Text = "\u203A",
-            Style = TextStyle("BodyStrongTextBlockStyle"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush")
-        };
-        AutomationProperties.SetAccessibilityView(arrow, AccessibilityView.Raw);
-        contentPanel.Children.Add(arrow);
-
         if (challengeOutcome != null)
         {
             contentPanel.Children.Add(Word(challengeOutcome));
@@ -483,6 +427,7 @@ internal static class DialogueTreeRenderer
         }
 
         var textBlock = Body(displayText);
+        textBlock.Style = TextStyle("AppReplyTextStyle");
         textBlock.VerticalAlignment = VerticalAlignment.Center;
         contentPanel.Children.Add(textBlock);
 

@@ -162,6 +162,13 @@ internal static class AppColorContrast
     ];
 
     /// <summary>
+    ///     A reply's text (R2-4): the app's link color, set on the reply's TextBlock by App.xaml's AppReplyTextStyle,
+    ///     on a plain Button whose Click goes on to the next step; the text keeps the rest color in every state of
+    ///     its Button.
+    /// </summary>
+    internal static readonly ContrastRole ReplyTextRole = new("AppLinkBrush", ContrastKind.Text, ContrastState.Rest);
+
+    /// <summary>
     ///     4.5 for text, 3 for large text and non-text parts, the stated floor for the code block's edge, none for an
     ///     exempt (disabled) role.
     /// </summary>
@@ -203,6 +210,12 @@ internal static class AppColorContrast
     /// <summary>ControlStrongStrokeColorDefault, the code edge: #8BFFFFFF dark (2009), #72000000 (7618).</summary>
     internal static ArgbColor ControlStrongStrokeColorDefault(ContrastTheme theme) =>
         Pick(theme, "#8BFFFFFF", "#72000000");
+
+    /// <summary>ControlFillColorSecondary, a Button's pointer-over fill: #15FFFFFF (1977), #80F9F9F9 (7586).</summary>
+    internal static ArgbColor ControlFillColorSecondary(ContrastTheme theme) => Pick(theme, "#15FFFFFF", "#80F9F9F9");
+
+    /// <summary>ControlFillColorTertiary, a Button's pressed fill: #08FFFFFF dark (1978), #4DF9F9F9 (7587).</summary>
+    internal static ArgbColor ControlFillColorTertiary(ContrastTheme theme) => Pick(theme, "#08FFFFFF", "#4DF9F9F9");
 
     /// <summary>The color of one of <see cref="CodeSurfaceRoles" /> in a theme (WinUI's generic.xaml).</summary>
     internal static ArgbColor CodeSurfaceForeground(ContrastRole role, ContrastTheme theme)
@@ -280,6 +293,32 @@ internal static class AppColorContrast
                     pairs.Add(new ContrastPair(role, theme, baseColor, "band over " + parent.Name, banded));
                     pairs.Add(new ContrastPair(role, theme, baseColor, "band + hover over " + parent.Name, hovered));
                 }
+            }
+        }
+
+        return [.. pairs];
+    }
+
+    /// <summary>
+    ///     The reply pairs (R2-4) over every backdrop of a theme: <see cref="ReplyTextRole" /> on the pane and on the
+    ///     opened row's selected fill over it (SubtleFillColorSecondary, until R2-2 removes it), each with and without
+    ///     a band, under the Button's own fills: none at rest, ControlFillColorSecondary under the pointer and
+    ///     ControlFillColorTertiary pressed (ButtonBackgroundPointerOver and ...Pressed, generic.xaml 356 to 357 and
+    ///     5965 to 5966, which the Button template sets on its ContentPresenter over a local Background). 36 dark
+    ///     pairs (3 backdrops x 2 parents x 2 x 3 states), 24 light.
+    /// </summary>
+    internal static ContrastPair[] ReplyTextPairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        var band = WcagContrast.WithOpacity(TextFillColorPrimary(theme), PropertyRowBanding.RowBandOpacity);
+        foreach (var baseColor in Bases(theme))
+        {
+            foreach (var parent in Stack(theme, awtCard, baseColor.Color)
+                         .Where(s => s.Name is "pane" or "selected row"))
+            {
+                AddReplyStates(pairs, theme, baseColor, parent.Name, parent.Color);
+                AddReplyStates(pairs, theme, baseColor, "band over " + parent.Name,
+                    WcagContrast.Over(band, parent.Color));
             }
         }
 
@@ -376,6 +415,16 @@ internal static class AppColorContrast
         var drawn = foreground.IsOpaque ? foreground : WcagContrast.Over(foreground, pair.Under ?? pair.Background);
         var ratio = WcagContrast.Ratio(drawn, pair.Background);
         return new ContrastResult(pair, foreground, ratio, ratio >= Threshold(pair.Role.Kind));
+    }
+
+    private static void AddReplyStates(List<ContrastPair> pairs, ContrastTheme theme, ContrastBase baseColor,
+        string name, ArgbColor under)
+    {
+        pairs.Add(new ContrastPair(ReplyTextRole, theme, baseColor, name, under));
+        pairs.Add(new ContrastPair(ReplyTextRole, theme, baseColor, name + " + pointer-over fill",
+            WcagContrast.Over(ControlFillColorSecondary(theme), under)));
+        pairs.Add(new ContrastPair(ReplyTextRole, theme, baseColor, name + " + pressed fill",
+            WcagContrast.Over(ControlFillColorTertiary(theme), under)));
     }
 
     private static ArgbColor Pick(ContrastTheme theme, string dark, string light) =>

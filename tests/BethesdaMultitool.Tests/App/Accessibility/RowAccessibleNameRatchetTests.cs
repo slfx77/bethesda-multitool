@@ -131,7 +131,7 @@ public sealed class RowAccessibleNameRatchetTests
         // binds no text); each row's name is its ResponseRow's ToString (M6, P3-MINIMAL).
         new("Tabs/SingleFile/SingleFileTab.xaml", "DialogueConversationList", "ResponseRow",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/ResponseRowPlan.cs",
-            "RowAccessibleName.Columns(NumberText, Speaker, LineText, MarkText, ShortText)", RowTemplate.Xaml),
+            "RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText)", RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorList", "string", RowNameMeans.StringItems,
             "SingleFileTab.ClassicActors.cs", "ClassicActorList.Items.Add(actor.Name);", RowTemplate.None),
         new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorStats", "string", RowNameMeans.StringItems,

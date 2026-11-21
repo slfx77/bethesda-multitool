@@ -88,7 +88,10 @@ internal sealed record ResponseRow(
     /// </summary>
     internal string? TextNote { get; init; }
 
-    /// <summary>The mark's words, only when the row shows its mark.</summary>
+    /// <summary>
+    ///     The mark's words, only when the rows' marks differ: what Copy response copies. The collapsed row draws no
+    ///     mark (R2-4), so its name does not say it; the opened row's When does.
+    /// </summary>
     internal string? MarkText { get; init; }
 
     /// <summary>The row's conditions in one short line (ConditionShortForm), or null when it has none.</summary>
@@ -102,9 +105,10 @@ internal sealed record ResponseRow(
 
     /// <summary>
     ///     The screen-reader name, through RowAccessibleName.Columns (M6): what the collapsed row shows (P3-MINIMAL
-    ///     D.1), the whole line included; the full When lines are read inside the opened row.
+    ///     D.1), the whole line included, no mark (R2-4); the full When lines and the mark are read inside the opened
+    ///     row.
     /// </summary>
-    public override string ToString() => RowAccessibleName.Columns(NumberText, Speaker, LineText, MarkText, ShortText);
+    public override string ToString() => RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText);
 }
 
 /// <summary>The fixed column of a response row, in pixels: the number (the text takes the rest).</summary>
@@ -334,7 +338,7 @@ internal static class ResponseRowPlan
         // The speech challenge's difficulty is said once, in the header (the owner: "Some labels are redundant").
         var showsMark = showMark && when.Mark is not null;
         var line = parts.Count > 0 ? string.Join(" ", parts.Select(part => part.Text)) : note ?? "";
-        var shortWhen = counts is null ? null : ConditionShortForm.For(when, counts, showsMark, strings);
+        var shortWhen = counts is null ? null : ConditionShortForm.For(when, counts, strings);
         return new ResponseRow(number, info.FormId, speaker, parts, when, null, flags, showsMark,
             info.SharedInfoFormId is > 0 ? info.SharedInfoFormId : null)
         {

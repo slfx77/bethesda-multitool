@@ -46,41 +46,6 @@ internal static class EsmPropertyFormatter
     ];
 
     /// <summary>
-    ///     Icons for sub-categories that differ from their parent category.
-    ///     Uses Segoe MDL2 Assets glyphs where available.
-    /// </summary>
-    internal static readonly Dictionary<string, string> SubCategoryIcons = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Characters sub-categories
-        ["Creatures"] = "\uEBE8", // Bug (scorpions, flies, roaches)
-
-        // Quests & Dialogue sub-categories
-        ["Notes"] = "\uE8A5", // Page
-        ["Books"] = "\uE736", // Library
-        ["Terminals"] = "\uE7F4", // TVMonitor
-        ["Scripts"] = "\uE8E5", // Code/DeveloperTools
-        ["Start Scripts"] = "\uE8E5", // Code/DeveloperTools (Morrowind SSCR, Tes3RecordCategories)
-        ["Responses"] = "\uE8F2", // ChatBubbles (Morrowind INFO, Tes3RecordCategories)
-
-        // Items sub-categories
-        ["Weapons"] = "\uEC5A", // BarcodeScanner (looks like C4 detonator)
-        ["Armor"] = "\uEC1B", // Badge (common armor stat symbol)
-        ["Ammo"] = "\uE8F0", // Directions
-        ["Consumables"] = "\uEB51", // Heart
-        ["Misc Items"] = "\uE74C", // Refresh/Sync
-        ["Keys"] = "\uE8D7", // Permissions
-        ["Containers"] = "\uF540", // Safe
-
-        // World sub-categories
-        ["Worldspaces"] = "\uE909", // Globe
-        ["Cells"] = "\uE707", // MapPin
-        ["Map Markers"] = "\uE707", // MapPin
-
-        // AI sub-categories
-        ["AI Packages"] = "\uE8AB" // Clock
-    };
-
-    /// <summary>
     ///     Maps (model type, property name) to flag bit definitions for centralized flag decoding.
     /// </summary>
     internal static readonly Dictionary<(Type, string), FlagBit[]> FlagLookup = new()

@@ -46,7 +46,6 @@ internal static class DialoguePickerTreeBuilder
                 CountText = RecordUseWords.CountText(matchingTopics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(matchingTopics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
-                IconGlyph = "\uE8BD",
                 HasUnrealizedChildren = true,
                 DataObject = new QuestPickerData(group.QuestFormId, matchingTopics)
             };
@@ -64,7 +63,6 @@ internal static class DialoguePickerTreeBuilder
                 CountText = RecordUseWords.CountText(orphanTopics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(orphanTopics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
-                IconGlyph = "\uE8BD",
                 HasUnrealizedChildren = true,
                 DataObject = orphanTopics
             };
@@ -103,7 +101,6 @@ internal static class DialoguePickerTreeBuilder
                 CountText = RecordUseWords.CountText(speaker.Topics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(speaker.Topics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
-                IconGlyph = "\uE77B",
                 HasUnrealizedChildren = true,
                 DataObject = new SpeakerPickerData(speaker.FormId, speaker.Topics)
             };
@@ -201,7 +198,6 @@ internal static class DialoguePickerTreeBuilder
                 CountText = RecordUseWords.CountText(topics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(topics.Count, TreeCountNoun.Topics, Strings.Display),
                 NodeType = "Category",
-                IconGlyph = DialogueMetadataBuilder.GetTopicTypeIcon(typeCode),
                 HasUnrealizedChildren = true,
                 DataObject = new SpeakerCategoryPickerData(speakerData.SpeakerFormId, typeCode, topics)
             };
@@ -227,21 +223,18 @@ internal static class DialoguePickerTreeBuilder
                 : ResolveTopicDisplayName(topic);
             var topicDataObject = WrapTopicData(topic, speakerFormId, questFormId);
 
-            // The topic's kind beside its name, except under a speaker's kind row (NPC mode), which already says it,
-            // and except the plain kind "Topic" under a quest row, which says nothing there (look 27's L2: the name
-            // takes the room); its accessible name still says it. The number of responses in the count column.
-            var kind = speakerFormId is null ? topic.Topic?.TopicTypeName : null;
-            var plain = kind is not null && topic.Topic?.TopicType == 0;
+            // The topic's kind in words beside its name (PickerTopicKind: none under a speaker's kind row, only said
+            // for the plain "Topic"); no icon on any picker row (R2-4). The number of responses in the count column.
+            var kind = PickerTopicKind.For(topic.Topic, speakerFormId is not null);
             var topicNode = new EsmBrowserNode
             {
                 DisplayName = displayName,
-                Detail = plain ? null : kind,
-                SpokenDetail = plain ? kind : null,
+                Detail = kind.Detail,
+                SpokenDetail = kind.Spoken,
                 Count = lineCount,
                 CountText = RecordUseWords.CountText(lineCount, Strings.Display),
                 CountWords = RecordUseWords.CountWords(lineCount, TreeCountNoun.Responses, Strings.Display),
                 NodeType = "Record",
-                IconGlyph = DialogueMetadataBuilder.GetTopicTypeIcon(topic.Topic?.TopicType ?? 0),
                 DataObject = topicDataObject
             };
 

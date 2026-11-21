@@ -255,6 +255,18 @@
                 Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
       </Style>
 
+      <!--  A dialogue reply's text (QUEST-DIALOGUE-UI R2-4): a reply navigates (its Button's Click goes on), so its
+            text is a link's: the app's link color and an underline, never color alone (WCAG 1.4.1). A ThemeResource
+            setter, as the status styles above: it follows its own element's theme and High Contrast.  -->
+      <Style x:Key="AppReplyTextStyle"
+             TargetType="TextBlock"
+             BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground"
+                Value="{ThemeResource AppLinkBrush}" />
+        <Setter Property="TextDecorations"
+                Value="Underline" />
+      </Style>
+
       <!--  Code (QUEST-DIALOGUE-UI R2-1): the one face every script text, condition in script terms and code block
             reads, and the code block's surface. The surface is WinUI's own secondary solid fill; its edge is the
             stroke WinUI gives a boundary a person must see (AppColorContrast.CodeSurfacePairs holds its floor).

@@ -19,15 +19,19 @@ namespace BethesdaMultitool;
 ///     record names as links, What it does with the note that it is read from the script's text, and the flag words
 ///     with xEdit's note. Type ramp styles and theme brushes only; no text is selectable. Rows are banded by
 ///     visible line (QuestViewBands, R2-3) on the item containers, the facts too; each section's first line unshaded.
+///     The notes of our sentences are said once per section, by one Info button on its header (QuestSectionNotes,
+///     R2-4), and a fact's note by an Info button beside it: each a button, so the keyboard reaches it; no row
+///     repeats an Info icon.
 /// </summary>
 public sealed partial class QuestSummaryView : UserControl
 {
-    /// <summary>The Info glyph (Segoe Fluent Icons) beside a sentence that is ours.</summary>
+    /// <summary>The Info glyph (Segoe Fluent Icons) of a section's or a fact's Info button.</summary>
     private const string InfoGlyph = "\uE946";
 
     private IStringCatalog? _strings;
     private QuestSummary? _summary;
     private bool[] _bands = [];
+    private string?[] _sectionNotes = [];
 
     public QuestSummaryView()
     {
@@ -51,7 +55,8 @@ public sealed partial class QuestSummaryView : UserControl
         _strings = strings;
         _summary = summary;
         _bands = QuestViewBands.For(summary.Rows);
-        BuildFacts(summary.Facts);
+        _sectionNotes = QuestSectionNotes.For(summary.Rows, strings);
+        BuildFacts(summary.Facts, strings);
         QuestSummaryList.ItemsSource = summary.Rows;
     }
 
@@ -60,6 +65,7 @@ public sealed partial class QuestSummaryView : UserControl
     {
         _summary = null;
         _bands = [];
+        _sectionNotes = [];
         QuestSummaryList.ItemsSource = null;
         QuestFactsGrid.Children.Clear();
         QuestFactsGrid.RowDefinitions.Clear();
@@ -107,25 +113,44 @@ public sealed partial class QuestSummaryView : UserControl
         IsTextSelectionEnabled = false
     };
 
-    private static FontIcon InfoIcon()
+    /// <summary>
+    ///     An Info button (R2-4), as the Dialogue header's DialogueOrderInfo: WinUI's SubtleButtonStyle around the Info
+    ///     glyph (12 epx, secondary, raw), a pointer target of at least 24 by 24 epx (WCAG 2.2 2.5.8), its note as
+    ///     tooltip and help text, named <paramref name="name" /> ("About Stages"), so the keyboard can reach it and a
+    ///     screen reader says the name, then the note once.
+    /// </summary>
+    private static Button InfoButton(string note, string name, string automationId)
     {
         var icon = new FontIcon
         {
             Glyph = InfoGlyph,
             FontSize = 12,
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
-            VerticalAlignment = VerticalAlignment.Center
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush")
         };
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
-        return icon;
+        var button = new Button
+        {
+            Content = icon,
+            Style = TextStyle("SubtleButtonStyle"),
+            Padding = new Thickness(4, 2, 4, 2),
+            MinWidth = 24,
+            MinHeight = 24,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        ToolTipService.SetToolTip(button, note);
+        AutomationProperties.SetName(button, name);
+        AutomationProperties.SetHelpText(button, note);
+        AutomationProperties.SetAutomationId(button, automationId);
+        return button;
     }
 
     /// <summary>
     ///     One row per fact in the facts grid: the label (Body secondary) and, beside it, the value (wrapping, the
-    ///     script a link) or, for a fact that is its label alone, the Info icon of its note. The facts run one under
+    ///     script a link) and, for a fact with a note, an Info button of its note. The facts run one under
     ///     another: banded by visible line from the first, unshaded (R2-3), a square band across both columns.
     /// </summary>
-    private void BuildFacts(IReadOnlyList<QuestFact> facts)
+    private void BuildFacts(IReadOnlyList<QuestFact> facts, IStringCatalog strings)
     {
         QuestFactsGrid.Children.Clear();
         QuestFactsGrid.RowDefinitions.Clear();
@@ -148,12 +173,10 @@ public sealed partial class QuestSummaryView : UserControl
 
             if (fact.Note is { } note)
             {
-                var icon = InfoIcon();
-                Grid.SetColumn(icon, fact.Value is null ? 0 : 1);
-                icon.HorizontalAlignment = HorizontalAlignment.Left;
-                value.Children.Add(icon);
+                var info = InfoButton(note, strings.Format("Quest_InfoName", fact.Label), "Records.QuestFactInfo");
+                Grid.SetColumn(info, fact.Value is null ? 0 : 1);
+                value.Children.Add(info);
                 ToolTipService.SetToolTip(label, note);
-                ToolTipService.SetToolTip(icon, note);
                 AutomationProperties.SetHelpText(label, note);
             }
 
@@ -232,9 +255,12 @@ public sealed partial class QuestSummaryView : UserControl
             band.Background = BandBrushes.For(band);
         }
 
+        var sectionNote = args.ItemIndex >= 0 && args.ItemIndex < _sectionNotes.Length
+            ? _sectionNotes[args.ItemIndex]
+            : null;
         root.Children.Add(row.Kind switch
         {
-            QuestViewRowKind.SectionHeader => Header(row),
+            QuestViewRowKind.SectionHeader => Header(row, sectionNote, strings),
             QuestViewRowKind.Speakers => Labeled(row, Speakers(row), strings.GetString("Quest_SpeakersNote")),
             QuestViewRowKind.Dialogue => Labeled(row, Dialogue(row, strings), null),
             _ => Numbered(row, strings)
@@ -264,13 +290,25 @@ public sealed partial class QuestSummaryView : UserControl
         return string.Join(" ", notes);
     }
 
-    /// <summary>"Stages" in BodyStrong with its count in a fixed 56 px right column (digits only, raw).</summary>
-    private static Grid Header(QuestViewRow row)
+    /// <summary>
+    ///     "Stages" in BodyStrong, then the section's one Info button when its rows hold sentences of ours
+    ///     (<paramref name="note" />, QuestSectionNotes), with its count in a fixed 56 px right column (digits only,
+    ///     raw).
+    /// </summary>
+    private static Grid Header(QuestViewRow row, string? note, IStringCatalog strings)
     {
         var grid = new Grid { Padding = new Thickness(0, 12, 0, 4) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
-        grid.Children.Add(Text(row.NameLead, "BodyStrongTextBlockStyle"));
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        title.Children.Add(Text(row.NameLead, "BodyStrongTextBlockStyle"));
+        if (note is not null)
+        {
+            title.Children.Add(InfoButton(note, strings.Format("Quest_InfoName", row.NameLead),
+                "Records.QuestSectionInfo"));
+        }
+
+        grid.Children.Add(title);
         if (row.CountText is { } count)
         {
             var number = Text(count, "CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
@@ -386,16 +424,16 @@ public sealed partial class QuestSummaryView : UserControl
         return grid;
     }
 
-    /// <summary>A Caption sentence that is ours, with the Info icon; the note is its tooltip and help text.</summary>
-    private static StackPanel Noted(string text, string note)
+    /// <summary>
+    ///     A Caption sentence that is ours; the note is its tooltip and help text. No Info icon (R2-4): the section's
+    ///     header carries the one Info button.
+    /// </summary>
+    private static TextBlock Noted(string text, string note)
     {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var block = Text(text, "CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
         AutomationProperties.SetHelpText(block, note);
-        panel.Children.Add(block);
-        panel.Children.Add(InfoIcon());
-        ToolTipService.SetToolTip(panel, note);
-        return panel;
+        ToolTipService.SetToolTip(block, note);
+        return block;
     }
 
     /// <summary>The speakers and dialogue rows: the label (Body secondary) in 200 px, then the value.</summary>

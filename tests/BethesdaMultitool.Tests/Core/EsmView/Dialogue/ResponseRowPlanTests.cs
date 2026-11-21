@@ -204,9 +204,10 @@ public sealed class ResponseRowPlanTests
     }
 
     /// <summary>
-    ///     The screen-reader name says what the collapsed row shows, with the short line (P3-MINIMAL D.1), and the two
-    ///     copies, exactly (2.4, 2.10): Copy response keeps the full When lines. Near miss: a name with the Form ID or
-    ///     the full lines, a copy without the When lines, a line copy with the emotion words.
+    ///     The screen-reader name says what the collapsed row shows, with the short line (P3-MINIMAL D.1) and no mark
+    ///     (R2-4: the row draws none), and the two copies, exactly (2.4, 2.10): Copy response keeps the full When
+    ///     lines and the mark. Near miss: a name with the Form ID, the full lines or the mark, a copy without the When
+    ///     lines, a line copy with the emotion words.
     /// </summary>
     [Fact]
     public void Name_and_copies_exactly()
@@ -229,7 +230,7 @@ public sealed class ResponseRowPlanTests
         var row = ResponseRowPlan.Row(info, 2, Name, when, true, English(),
             counts: ConditionShortForm.Counts([when]));
 
-        Assert.Equal("2, Speaker 9, " + GotIt + " Take these, and my thanks., Not said at a new game, When: Stage of " +
+        Assert.Equal("2, Speaker 9, " + GotIt + " Take these, and my thanks., When: Stage of " +
                      "Newheim's Flagon is 33 and 1 more", row.ToString());
         Assert.Equal(GotIt + " Take these, and my thanks.", ResponseRowPlan.LineCopyText(row));
         Assert.Equal(string.Join(Environment.NewLine,

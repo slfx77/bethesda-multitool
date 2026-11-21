@@ -64,7 +64,14 @@ public sealed class EsmBrowserNode
     public long? FileOffset { get; init; }
     public ObservableCollection<EsmBrowserNode> Children { get; } = [];
     public bool HasUnrealizedChildren { get; set; }
-    public string IconGlyph { get; init; } = "\uE7C3";
+
+    /// <summary>
+    ///     The row's icon (a Segoe Fluent glyph), or null, the default, for none: the row template then collapses
+    ///     its icon, so the name starts where the icon was (R2-4). A node has a glyph only when its builder sets one:
+    ///     the Records tree's categories (RecordTreeGlyphs) and a save file's categories and top rows
+    ///     (SaveBrowserTreeBuilder); the Dialogue picker sets none.
+    /// </summary>
+    public string? IconGlyph { get; init; }
 
     /// <summary>
     ///     Optional deferred builder for <see cref="Properties" />. Record nodes set THIS instead of

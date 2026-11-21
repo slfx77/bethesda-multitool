@@ -232,15 +232,8 @@ internal static class PropertyPanelBuilder
         // The list's stated total when the record states one (Morrowind's 266 responses of which 200 are listed).
         var itemCount = PropertySectionLayout.ListCount(list);
         var count = itemCount.ToString("N0", CultureInfo.CurrentCulture);
-        var glyph = new TextBlock
-        {
-            Text = expansion.Glyph,
-            FontSize = 10,
-            Width = 18,
-            Padding = new Thickness(4, 6, 0, 0),
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            IsHitTestVisible = false
-        };
+        var glyph = ExpandGlyph(expansion, new Thickness(4, 6, 0, 0));
+        glyph.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetRow(glyph, headingRow);
         Grid.SetColumn(glyph, 0);
         mainGrid.Children.Add(glyph);
@@ -287,7 +280,7 @@ internal static class PropertyPanelBuilder
                 }
 
                 itemsContainer.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                glyph.Text = expansion.Glyph;
+                glyph.Glyph = expansion.Glyph;
                 bandEntry.IsExpanded = expanded;
                 bands.Apply();
             });
@@ -297,6 +290,30 @@ internal static class PropertyPanelBuilder
         // Behind the heading's background and texts (AddCategoryHeader added them, in that order, just before the
         // glyph), so every click on the heading reaches the expander.
         mainGrid.Children.Insert(mainGrid.Children.IndexOf(glyph) - 2, expander);
+    }
+
+    /// <summary>
+    ///     A row's or a folding heading's expand glyph (R2-4): the trees' own chevrons, Segoe Fluent ChevronRight and
+    ///     ChevronDown (PropertyRowExpansion.Glyph) in a FontIcon (its default face, SymbolThemeFontFamily), 12 epx,
+    ///     secondary text, in the 18 epx glyph column (the margin's 4 and a width of 14), taking no pointer and raw to
+    ///     UI Automation (the expander behind it carries the name and the expand state).
+    /// </summary>
+    private static FontIcon ExpandGlyph(PropertyRowExpansion expansion, Thickness margin)
+    {
+        var icon = new FontIcon
+        {
+            Glyph = expansion.Glyph,
+            FontSize = 12,
+            Width = 14,
+            Margin = margin,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            IsHitTestVisible = false
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(icon,
+            Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return icon;
     }
 
     private static void AddExpandableRow(
@@ -309,17 +326,8 @@ internal static class PropertyPanelBuilder
 
         // The three texts take no pointer: the PropertyRowExpander behind them (added below) receives every
         // click on the row, the keyboard focus and the UI Automation expand and collapse.
-        var expandIcon = new TextBlock
-        {
-            Text = expansion.Glyph,
-            FontSize = 10,
-            Width = 18,
-            Padding = new Thickness(4, 3, 0, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-            IsHitTestVisible = false
-        };
+        var expandIcon = ExpandGlyph(expansion, new Thickness(4, 3, 0, 2));
+        expandIcon.IsHitTestVisible = false;
         Grid.SetRow(expandIcon, currentRow);
         Grid.SetColumn(expandIcon, 0);
         mainGrid.Children.Add(expandIcon);
@@ -409,7 +417,7 @@ internal static class PropertyPanelBuilder
                     headerCopy.Visibility = subItemsContainer.Visibility;
                 }
 
-                expandIcon.Text = expansion.Glyph;
+                expandIcon.Glyph = expansion.Glyph;
                 bandEntry.IsExpanded = expanded;
                 bands.Apply();
             });
