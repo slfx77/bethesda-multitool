@@ -245,7 +245,7 @@
     selection fill and outline on SelectionBackground, placed at the row's indentation and kept 16 px clear of the
     scroll bar, while the row's click area stays the original's. Copied from Microsoft.WindowsAppSDK.WinUI 2.3.6
     (generic.xaml SHA-256 697c9eb1...e29c30); its attributes are wrapped one per line, nothing else differs but these
-    ten edits: (1) the key and target type; (2) the template's target type; (3) ContentPresenterGrid's Background is
+    eleven edits: (1) the key and target type; (2) the template's target type; (3) ContentPresenterGrid's Background is
     Transparent (it stays the hit-testable row, its Margin unchanged); (4) its Padding is 0; (5) its BorderBrush and
     BorderThickness move to SelectionBackground; (6) a SelectionVisuals Grid with a right margin of 12 (16 px from the
     item's edge with the root's 4) holds (7) the SelectionBackground Border at the indentation, with the templated
@@ -255,7 +255,13 @@
     and the seven ContentPresenterGrid.BorderBrush setters target SelectionBackground. One line is added beyond
     them: the multi-select CheckBox (hidden from UI Automation, Raw view; the trees are single-select) carries a
     name, because XamlAccessibilityRatchetTests reads every CheckBox under App/ and has no baseline of known gaps.
-    Compare it with the new generic.xaml whenever the Windows App SDK is updated.
+    (11) SelectionIndicator's Fill and its Selected setter read the app's own AppSelectionIndicatorBrush, its
+    PointerOver and PointerOverSelected setters AppSelectionIndicatorPointerOverBrush, its Pressed and
+    PressedSelected setters AppSelectionIndicatorPressedBrush (App.xaml), instead of WinUI's three
+    TreeViewItemSelectionIndicatorForeground keys: a key only App.xaml defines resolves wherever App.xaml's theme
+    block sits among the merged dictionaries. App.xaml's HighContrast maps them to Highlight, ButtonText and
+    ButtonText, as WinUI maps its own (generic.xaml 5302 to 5304); the disabled setters keep WinUI's keys. Compare
+    it with the new generic.xaml whenever the Windows App SDK is updated.
     -->
   <Style x:Key="BrowserTreeViewItemStyle"
          TargetType="TreeViewItem"
@@ -296,7 +302,7 @@
                     <Setter Target="ContentPresenter.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundPointerOver}" />
                     <Setter Target="SelectionIndicator.Fill"
-                            Value="{ThemeResource TreeViewItemSelectionIndicatorForegroundPointerOver}" />
+                            Value="{ThemeResource AppSelectionIndicatorPointerOverBrush}" />
                     <Setter Target="CollapsedGlyph.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundPointerOver}" />
                     <Setter Target="ExpandedGlyph.Foreground"
@@ -316,7 +322,7 @@
                     <Setter Target="ContentPresenter.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundPressed}" />
                     <Setter Target="SelectionIndicator.Fill"
-                            Value="{ThemeResource TreeViewItemSelectionIndicatorForegroundPressed}" />
+                            Value="{ThemeResource AppSelectionIndicatorPressedBrush}" />
                     <Setter Target="CollapsedGlyph.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundPressed}" />
                     <Setter Target="ExpandedGlyph.Foreground"
@@ -336,7 +342,7 @@
                     <Setter Target="ContentPresenter.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelected}" />
                     <Setter Target="SelectionIndicator.Fill"
-                            Value="{ThemeResource TreeViewItemSelectionIndicatorForeground}" />
+                            Value="{ThemeResource AppSelectionIndicatorBrush}" />
                     <Setter Target="CollapsedGlyph.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelected}" />
                     <Setter Target="ExpandedGlyph.Foreground"
@@ -374,7 +380,7 @@
                     <Setter Target="ContentPresenter.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelectedPointerOver}" />
                     <Setter Target="SelectionIndicator.Fill"
-                            Value="{ThemeResource TreeViewItemSelectionIndicatorForegroundPointerOver}" />
+                            Value="{ThemeResource AppSelectionIndicatorPointerOverBrush}" />
                     <Setter Target="CollapsedGlyph.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelectedPointerOver}" />
                     <Setter Target="ExpandedGlyph.Foreground"
@@ -394,7 +400,7 @@
                     <Setter Target="ContentPresenter.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelectedPressed}" />
                     <Setter Target="SelectionIndicator.Fill"
-                            Value="{ThemeResource TreeViewItemSelectionIndicatorForegroundPressed}" />
+                            Value="{ThemeResource AppSelectionIndicatorPressedBrush}" />
                     <Setter Target="CollapsedGlyph.Foreground"
                             Value="{ThemeResource TreeViewItemForegroundSelectedPressed}" />
                     <Setter Target="ExpandedGlyph.Foreground"
@@ -493,7 +499,7 @@
                          Width="3"
                          Height="16"
                          Margin="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TreeViewItemTemplateSettings.Indentation}"
-                         Fill="{ThemeResource TreeViewItemSelectionIndicatorForeground}"
+                         Fill="{ThemeResource AppSelectionIndicatorBrush}"
                          Opacity="0"
                          HorizontalAlignment="Left"
                          VerticalAlignment="Center"
