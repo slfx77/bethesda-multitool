@@ -25,8 +25,11 @@ internal static class PropertyRowBanding
     /// <summary>A section heading's band: the primary text color at this opacity over the card.</summary>
     internal const double SectionHeaderOpacity = 0.12;
 
-    /// <summary>Whether the row at this ordinal of its section (0 first) is shaded: every second row.</summary>
-    internal static bool IsShaded(int ordinal) => ordinal % 2 == 1;
+    /// <summary>
+    ///     Whether the row at this ordinal of its section (0 first) is shaded: every second row, the one rule of the
+    ///     Records and Dialogue tabs' content lists (RowBandPlan, R2-3).
+    /// </summary>
+    internal static bool IsShaded(int ordinal) => RowBandPlan.IsShadedOrdinal(ordinal);
 
     /// <summary>The bands of a section's items, in order.</summary>
     internal static IReadOnlyList<RowBand> Plan(IReadOnlyList<BandItem> items)

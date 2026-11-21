@@ -1733,6 +1733,9 @@ public sealed partial class SingleFileTab
             }
 
             AddUnlockedTopics(DialogueFooterPanel, _dialogueStoredChain);
+
+            // The footer's topics run one under another: banded by visible line, each heading's first unshaded (R2-3).
+            DialogueConversationBuilder.BandLines(DialogueFooterPanel);
         }
 
         if (state.End == DialogueFooterEnd.ReturnLink)
@@ -1869,6 +1872,7 @@ public sealed partial class SingleFileTab
         }
 
         _dialogueLoopbackButtons = loopbackTopics.Count;
+        DialogueConversationBuilder.BandLines(panel);
         return panel;
     }
 

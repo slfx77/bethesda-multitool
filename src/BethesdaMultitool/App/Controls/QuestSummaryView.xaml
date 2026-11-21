@@ -3,8 +3,8 @@
 <!--  The Records tab's Quest view of a QUST record of Oblivion, Fallout 3 or New Vegas (DESIGN-P3 4.4): the facts
       line, then ONE list whose rows are the sections' headers, each stage log entry, the objectives, the speakers and
       the dialogue row (Core's QuestViewRow, named by its ToString). Rows are filled in code when their container is
-      realized (ContainerContentChanging), so the list virtualizes; no banding, no selection. Pattern:
-      gallery-listview-1 (a basic ListView with a DataTemplate).  -->
+      realized (ContainerContentChanging), so the list virtualizes; banded by line (R2-3) on the band of the item
+      template, behind the row, no selection. Pattern: gallery-listview-1 (a basic ListView with a DataTemplate).  -->
 <UserControl
   x:Class="BethesdaMultitool.QuestSummaryView"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -43,9 +43,22 @@
       <ListView.ItemContainerTransitions>
         <TransitionCollection />
       </ListView.ItemContainerTransitions>
+      <!--  The item draws no padding and stretches its content both ways (MinHeight stays 40), so the band fills the
+            item; the row's root takes the item's old padding and centering. The band is a Border of its own because
+            the default item template binds no Background to its ListViewItemPresenter.  -->
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        </Style>
+      </ListView.ItemContainerStyle>
       <ListView.ItemTemplate>
         <DataTemplate>
-          <Grid x:Name="RowRoot" />
+          <Grid>
+            <Border x:Name="RowBand" IsHitTestVisible="False" />
+            <Grid x:Name="RowRoot" Padding="16,0,12,0" VerticalAlignment="Center" />
+          </Grid>
         </DataTemplate>
       </ListView.ItemTemplate>
     </ListView>

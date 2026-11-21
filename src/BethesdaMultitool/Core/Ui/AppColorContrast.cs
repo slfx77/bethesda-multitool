@@ -149,6 +149,19 @@ internal static class AppColorContrast
     ];
 
     /// <summary>
+    ///     The text on a band of the content lists (R2-3): WinUI's primary and secondary text and the app's link, on a
+    ///     band over the pane (the conversation, the Quest view), the card (Fields) and the Details body (Details in
+    ///     the opened row), each also under the pointer-over fill. The links' other surfaces stay P1's; its "selected
+    ///     row" link pairs are R2-2's to replace (the border selection leaves no selected fill), not this package's.
+    /// </summary>
+    internal static readonly ContrastRole[] BandTextRoles =
+    [
+        new("TextFillColorPrimaryBrush", ContrastKind.Text, ContrastState.Rest),
+        new("TextFillColorSecondaryBrush", ContrastKind.Text, ContrastState.Rest),
+        new("AppLinkBrush", ContrastKind.Text, ContrastState.Rest)
+    ];
+
+    /// <summary>
     ///     4.5 for text, 3 for large text and non-text parts, the stated floor for the code block's edge, none for an
     ///     exempt (disabled) role.
     /// </summary>
@@ -165,6 +178,9 @@ internal static class AppColorContrast
 
     /// <summary>TextFillColorPrimary: #FFFFFF dark (generic.xaml 1966), #E4000000 light (7575).</summary>
     internal static ArgbColor TextFillColorPrimary(ContrastTheme theme) => Pick(theme, "#FFFFFFFF", "#E4000000");
+
+    /// <summary>TextFillColorSecondary: #C5FFFFFF dark (generic.xaml 1967), #9E000000 light (7576).</summary>
+    internal static ArgbColor TextFillColorSecondary(ContrastTheme theme) => Pick(theme, "#C5FFFFFF", "#9E000000");
 
     /// <summary>SubtleFillColorSecondary, the pointer-over fill: #0FFFFFFF dark (1987), #09000000 (7596).</summary>
     internal static ArgbColor SubtleFillColorSecondary(ContrastTheme theme) => Pick(theme, "#0FFFFFFF", "#09000000");
@@ -221,6 +237,49 @@ internal static class AppColorContrast
                     Under = parent.Color
                 };
                 pairs.Add(inside);
+            }
+        }
+
+        return [.. pairs];
+    }
+
+    /// <summary>
+    ///     The color of a WinUI text role of <see cref="BandTextRoles" /> in a theme; null for the app's link, whose
+    ///     color App.xaml states (the tests read it there).
+    /// </summary>
+    internal static ArgbColor? BandTextForeground(ContrastRole role, ContrastTheme theme)
+    {
+        ArgumentNullException.ThrowIfNull(role);
+        return role.BrushKey switch
+        {
+            "TextFillColorPrimaryBrush" => TextFillColorPrimary(theme),
+            "TextFillColorSecondaryBrush" => TextFillColorSecondary(theme),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    ///     The band pairs (R2-3) over every backdrop of a theme: each of <see cref="BandTextRoles" /> on the band (the
+    ///     primary text color at <see cref="PropertyRowBanding.RowBandOpacity" />) over the pane, the card and the
+    ///     Details body (a banded Details grid or When line in the opened row), and on each with the pointer-over
+    ///     fill (SubtleFillColorSecondary) over it. 54 dark pairs (3 backdrops x 3 roles x 6 surfaces), 36 light.
+    /// </summary>
+    internal static ContrastPair[] BandTextPairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        var band = WcagContrast.WithOpacity(TextFillColorPrimary(theme), PropertyRowBanding.RowBandOpacity);
+        foreach (var baseColor in Bases(theme))
+        {
+            foreach (var parent in Stack(theme, awtCard, baseColor.Color)
+                         .Where(s => s.Name is "pane" or "card" or "Details body"))
+            {
+                var banded = WcagContrast.Over(band, parent.Color);
+                var hovered = WcagContrast.Over(SubtleFillColorSecondary(theme), banded);
+                foreach (var role in BandTextRoles)
+                {
+                    pairs.Add(new ContrastPair(role, theme, baseColor, "band over " + parent.Name, banded));
+                    pairs.Add(new ContrastPair(role, theme, baseColor, "band + hover over " + parent.Name, hovered));
+                }
             }
         }
 
