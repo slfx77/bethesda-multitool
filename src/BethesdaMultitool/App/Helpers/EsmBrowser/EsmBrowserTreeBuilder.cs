@@ -555,11 +555,12 @@ internal static class EsmBrowserTreeBuilder
                 // Defer the property build to first selection — see EsmBrowserNode.PropertyFactory.
                 // Expanding a large type node (e.g. a DMP's tens-of-thousands of records) otherwise
                 // builds ~80 EsmPropertyEntry per record up front for nodes the user never selects.
-                // Every route's rows then take the record's Papyrus sections (VMAD), read when the node is selected.
+                // Every route's rows then take the record's Papyrus sections (VMAD), read when the node is selected; a
+                // typed record (a Skyrim activator under World Objects) takes them from its FormID's schema record.
                 PropertyFactory = () => PapyrusScriptPropertyRows.AppendTo(
                     BuildProperties(record, allRecords, resolver, placementIndex, usageIndex, raceLookup,
                         factionMembersIndex),
-                    record, allRecords, resolver,
+                    record, formId, allRecords, resolver,
                     MainWindow.Instance?.DisplayLanguage ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture))
             };
 
