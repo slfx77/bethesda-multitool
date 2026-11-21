@@ -123,7 +123,8 @@ internal static class XnGineCensusTags
 
     /// <summary>
     ///     The cut-1c manifest's container spelling for a container row's kind: a numbered XnGine BSA is
-    ///     <c>arch3d-bsa</c>, a named one <c>xngine-bsa</c>, a Redguard ROB <c>rob</c>; no row is <c>loose</c>.
+    ///     <c>arch3d-bsa</c>, a named one <c>xngine-bsa</c>, a Redguard ROB <c>rob</c>, the 1995 Daggerfall demos'
+    ///     Arena-form ARCH3D.BSA <c>arch3d-arena</c> (DF95-RDB-MODELS); no row is <c>loose</c>.
     /// </summary>
     /// <param name="kind">The container row's <c>kind</c>, or null when the document has no container row.</param>
     /// <returns>The container spelling, or null for an unknown kind.</returns>
@@ -135,6 +136,7 @@ internal static class XnGineCensusTags
             nameof(ClassicContainerKind.NumberedXnGineBsa) => "arch3d-bsa",
             nameof(ClassicContainerKind.NamedXnGineBsa) => "xngine-bsa",
             nameof(ClassicContainerKind.RedguardRob) => "rob",
+            nameof(ClassicContainerKind.ArenaFormArch3D) => "arch3d-arena",
             _ => null
         };
     }

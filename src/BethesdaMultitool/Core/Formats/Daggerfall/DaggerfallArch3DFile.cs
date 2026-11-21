@@ -14,12 +14,15 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         record NAMED five decimal digits, three characters and <c>.3D</c>; the id is the first five characters.
 ///         Measured 2026-10-14: 192 and 252 records, all in that shape, 444 of 444 parsing as meshes; the loose 1995
 ///         RDB blocks reference their models by exactly those five digits (580 of 580 and 711 of 711 references match
-///         an entry's five-digit stem, measured; BMT's scene companions do not use it yet, so a 1995 RDB scene still
-///         resolves none of them), and each RDB slot's three-character description equals the entry's three
-///         characters (238 of 238 and 318 of 318 slots). ⚠ Near miss: 17 and 16 of the names end in three digits
+///         an entry's five-digit stem, measured; since DF95-RDB-MODELS the scene companions answer a bare id with the
+///         FIRST entry whose stem spells it, <see cref="ObjectIdOf" />, Assumed, so a 1995 RDB scene resolves all of
+///         them), and each RDB slot's three-character description equals the entry's three characters (238 of 238
+///         and 318 of 318 slots: a slot's full eight characters are the stored name).
+///         ⚠ Near miss: 17 and 16 of the names end in three digits
 ///         (<c>70506012.3D</c>), so reading the leading run of digits would give ids like 70,506,012 instead of
 ///         70,506. One November id, 99800, appears twice (<c>99800XXX.3D</c> and <c>99800ARW.3D</c>, byte-identical
-///         records), and the first wins, as on retail.
+///         records), and the first wins here. Assumed: the demo program's model load is unread, and retail's
+///         first-wins comes from the reference's lookup, not FALL.EXE; no demo block names 99800.
 ///     </para>
 /// </summary>
 internal sealed class DaggerfallArch3DFile
@@ -219,10 +222,15 @@ internal sealed class DaggerfallArch3DFile
 
     /// <summary>
     ///     The object id an Arena-form entry name spells: its first five characters, when they are decimal digits and
-    ///     the name is five digits, three characters and <c>.3D</c>; otherwise null.
+    ///     the name is five digits, three characters and <c>.3D</c>; otherwise null. Since DF95-RDB-MODELS the classic
+    ///     scene companions (<c>ClassicModelCompanions</c>) and container facts (<c>ClassicContainerFacts</c>) take the
+    ///     id by this same rule, so the archive, a 1995 RDB scene and a mesh read agree on every record's id.
     /// </summary>
-    private static uint? ObjectIdOf(string name)
+    /// <param name="name">The entry's stored name, for example <c>55004DOR.3D</c>.</param>
+    /// <returns>The object id, or null when the name is not in that shape.</returns>
+    internal static uint? ObjectIdOf(string name)
     {
+        ArgumentNullException.ThrowIfNull(name);
         if (name.Length != 11 || !name.EndsWith(".3D", StringComparison.OrdinalIgnoreCase))
         {
             return null;

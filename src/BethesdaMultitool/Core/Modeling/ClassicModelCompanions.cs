@@ -5,6 +5,8 @@ using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
@@ -59,7 +61,17 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             writes ARCH3D records named by id). The archive lists its first record of an id under the bare id, the
 ///             record the game's lookup takes, and a later repeat as <c>id~k</c>. No reader asked for a digits-only name
 ///             before. An object id also resolves in the ARCH3D.BSA a directory's PACKED.DAT holds when no loose one
-///             exists (the 1.0 CD, <see cref="ClassicPackedArchive" />), opened in memory once.</item>
+///             exists (the 1.0 CD, <see cref="ClassicPackedArchive" />), opened in memory once. The 1995 demos'
+///             ARCH3D.BSA is Arena's container, which lists its records by their stored names
+///             (<c>55004DOR.3D</c>): when no entry of an ARCH3D.BSA location is named exactly the bare id, that
+///             location answers it with the FIRST Arena-form record, in directory order, whose five-digit stem spells
+///             the id (<see cref="DaggerfallArch3DFile.ObjectIdOf" />), before a loose record (DF95-RDB-MODELS).
+///             Assumed: the demo program's model load is unread, and retail's first-wins comes from the reference's
+///             lookup, not FALL.EXE. The November demo stores 99800 twice, byte for byte the same; no demo block names
+///             it. On both demos every RDB slot's full name (id and description) is the stored name of the record this
+///             rule picks (238 of 238 and 318 of 318), so an exact stored-name lookup would pick the same records. A
+///             retail number-record archive holds no Arena-form record, so its lookup is unchanged; an <c>id~k</c> name
+///             is never answered from the Arena form.</item>
 ///         <item><c>*.RDB</c> (slice S3) and <c>*.RMB</c> (slice S4, the RMB exterior scene's location composition): an
 ///             entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose file in R. Before S4 an
 ///             <c>*.RMB</c> name took the last rule (R alone), which no reader asked for.</item>
@@ -119,9 +131,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     <para>
 ///         Container facts (<see cref="IClassicContainerFactsSource" />, since slice S3): an ARCH3D.BSA entry answers its
 ///         facts (<see cref="ClassicContainerFacts.TryDescribe(IGameFileSystem, string)" /> over the archive), so the XnGine
-///         reader learns the record's object id (its packed-UV unfold gate and its name) exactly as it does for
-///         <c>mesh info ARCH3D.BSA -e &lt;id&gt;</c>. Every other companion answers none, as before, so the Battlespire and
-///         Redguard readers' documents are unchanged.
+///         reader learns the record's object id (its name and header row; since DF-PLANE-UV no object id decides a
+///         Daggerfall plane's UVs) exactly as it does for <c>mesh info ARCH3D.BSA -e &lt;id&gt;</c>; a 1995
+///         Arena-form record answers <see cref="ClassicContainerKind.ArenaFormArch3D" /> with the id its name spells
+///         (DF95-RDB-MODELS). Every other companion answers none, as before, so the Battlespire and Redguard readers'
+///         documents are unchanged.
 ///     </para>
 ///     <para>
 ///         Ownership: the caller owns this source and keeps it alive until the operation and every returned handle are
@@ -677,7 +691,9 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// <summary>
     ///     The companions named <paramref name="name" /> at one location of one root, each with its length. A name holding a
     ///     wildcard is GAME.EXE's findfirst pattern (<see cref="BattlespireBsiLookup" />): only the two BSI.BSA locations
-    ///     answer it, with the FIRST entry in directory order that it matches, as the game's findfirst does.
+    ///     answer it, with the FIRST entry in directory order that it matches, as the game's findfirst does. A bare
+    ///     object id that no entry of an ARCH3D.BSA location is named takes that location's Arena-form answer
+    ///     (<see cref="FindArenaFormStem" />, the 1995 demos).
     /// </summary>
     private List<Companion> Find(int root, string location, string name)
     {
@@ -692,8 +708,36 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                 .Select(WithLength).ToList();
         }
 
-        return List(root, location, candidate => string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase), name)
+        var exact = List(root, location, candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase), name)
             .OrderBy(static file => file.Name, StringComparer.Ordinal).Select(WithLength).ToList();
+        return exact.Count == 0 && location is (Arch3DArchiveLocation or Arena2Arch3DArchiveLocation)
+            ? FindArenaFormStem(root, location, name)
+            : exact;
+    }
+
+    /// <summary>
+    ///     The 1995 demos' answer to a bare object id at an ARCH3D.BSA location (DF95-RDB-MODELS): the FIRST
+    ///     Arena-form record, in directory order, whose stored name spells the id in its five-digit stem
+    ///     (<see cref="DaggerfallArch3DFile.ObjectIdOf" />, so <c>70506012.3D</c> is id 70,506, never 70,506,012).
+    ///     Assumed, both the stem and the first-in-file choice: the demo program's model load is unread (the
+    ///     November FALL.EXE copies models as <c>%s.3d</c>, a whole name), and retail's first-wins comes from the
+    ///     reference's lookup, not FALL.EXE. The scene asks by id alone; on both demos the slot's full name equals
+    ///     the stored name of the record picked here (238 of 238 and 318 of 318 slots), so the results agree. None
+    ///     for a name that is not a bare decimal id (<c>id~k</c> included), and none from a retail number-record
+    ///     archive, whose records are never Arena-form. Measured 2026-11-20 on the October and November 1995 demos:
+    ///     the exact lookup alone answers 0 of the 241 and 320 numeric RDB slots, this one 238 and 318, and every
+    ///     placed model (580 of 580 and 711 of 711); the 5 slot ids the archives lack are named by no placement.
+    /// </summary>
+    private List<Companion> FindArenaFormStem(int root, string location, string name)
+    {
+        if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+        {
+            return [];
+        }
+
+        return List(root, location, candidate => DaggerfallArch3DFile.ObjectIdOf(candidate) == id)
+            .Where(static companion => companion.Entry is { Record: ArenaBsaEntry }).Take(1).Select(WithLength)
+            .ToList();
     }
 
     /// <summary>

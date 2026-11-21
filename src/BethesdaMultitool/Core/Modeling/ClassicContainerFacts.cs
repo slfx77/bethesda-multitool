@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Vfs;
@@ -27,6 +28,15 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         decision D6), so every record of ARCH3D's 10 repeated ids (24 records) has its own path: the bare id
 ///         describes the first record, <c>5090~1</c> the second, and so on. <see cref="EntryName" /> stays the directory's
 ///         own name (the bare id) and <see cref="EntryIndex" /> says which record the path named.
+///     </para>
+///     <para>
+///         The 1995 Daggerfall demos' ARCH3D.BSA is Arena's container (<see cref="ArenaBsaEntry" /> records, listed by
+///         their stored names, <c>55004DOR.3D</c>): an entry of an archive named ARCH3D.BSA whose name has that shape
+///         answers <see cref="ClassicContainerKind.ArenaFormArch3D" /> with the five digits as its id
+///         (<see cref="DaggerfallArch3DFile.ObjectIdOf" />, the rule the archive reader takes), so a mesh read learns
+///         its object id as it does from a retail archive (DF95-RDB-MODELS). <see cref="EntryName" /> keeps the stored
+///         name. No other Arena-form entry answers facts: the Arena GLOBAL.BSA names no entry in that shape (0 of
+///         2,441, measured 2026-11-20).
 ///     </para>
 ///     <para>
 ///         The stored bytes are read from the container file at the record's offset, never through the backend's
@@ -76,15 +86,19 @@ internal sealed class ClassicContainerFacts
 
     /// <summary>
     ///     The entry's name in the container's own directory: a numbered archive's id rendered as text (without the
-    ///     <c>~k</c> suffix the archive view gives a later record of a repeated id), a named archive's name, or a ROB
-    ///     segment's bare 8-character name (without the <c>.3D</c> the archive view appends).
+    ///     <c>~k</c> suffix the archive view gives a later record of a repeated id), a named archive's name, a ROB
+    ///     segment's bare 8-character name (without the <c>.3D</c> the archive view appends), or an Arena-form ARCH3D
+    ///     record's stored name (<c>55004DOR.3D</c>).
     /// </summary>
     public string EntryName { get; }
 
     /// <summary>The entry's directory or segment index, in container order.</summary>
     public int EntryIndex { get; }
 
-    /// <summary>The record id of a numbered XnGine BSA entry (Daggerfall's object id); null on the other kinds.</summary>
+    /// <summary>
+    ///     The record id of a numbered XnGine BSA entry or of an Arena-form ARCH3D record (Daggerfall's object id);
+    ///     null on the other kinds.
+    /// </summary>
     public uint? EntryId { get; }
 
     /// <summary>The offset of the stored bytes inside the container file.</summary>
@@ -205,8 +219,23 @@ internal sealed class ClassicContainerFacts
         {
             XnGineBsaEntry bsa => DescribeXnGineBsa(reader, archive.Label, entry, bsa),
             RedguardRobEntry rob => DescribeRob(reader, archive.Label, entry, rob),
+            ArenaBsaEntry arena when ArenaFormArch3DId(archive.Label, arena) is { } id =>
+                DescribeArenaFormArch3D(reader, archive.Label, entry, arena, id),
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     The object id an Arena-form record spells when its container is Daggerfall's mesh archive (a file named
+    ///     ARCH3D.BSA, ignoring case) and its name has the 1995 shape (<see cref="DaggerfallArch3DFile.ObjectIdOf" />);
+    ///     otherwise null.
+    /// </summary>
+    private static uint? ArenaFormArch3DId(string containerPath, ArenaBsaEntry record)
+    {
+        return string.Equals(Path.GetFileName(containerPath), DaggerfallArch3DFile.FileName,
+            StringComparison.OrdinalIgnoreCase)
+            ? DaggerfallArch3DFile.ObjectIdOf(record.Name)
+            : null;
     }
 
     /// <summary>
@@ -274,6 +303,19 @@ internal sealed class ClassicContainerFacts
         var kind = record.Id is null ? ClassicContainerKind.NamedXnGineBsa : ClassicContainerKind.NumberedXnGineBsa;
         return new ClassicContainerFacts(kind, containerPath, record.Name, index, record.Id, record.Offset, record.Size,
             record.Compressed, count, compressed, segmentType: null, ReadOnlyMemory<byte>.Empty);
+    }
+
+    /// <summary>
+    ///     An Arena-form ARCH3D record's facts (the 1995 demos): the id its name spells, its stored name, and the index
+    ///     and census from one directory pass.
+    /// </summary>
+    private static ClassicContainerFacts DescribeArenaFormArch3D(ArchiveHandle reader, string containerPath,
+        ArchiveEntry entry, ArenaBsaEntry record, uint id)
+    {
+        var (index, count, compressed) = Census(reader, entry);
+        return new ClassicContainerFacts(ClassicContainerKind.ArenaFormArch3D, containerPath, record.Name, index, id,
+            record.Offset, record.Size, record.Flag != 0, count, compressed, segmentType: null,
+            ReadOnlyMemory<byte>.Empty);
     }
 
     /// <summary>A ROB segment's facts: the type word from the record and the 80-byte header read from the file.</summary>
