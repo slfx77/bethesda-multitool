@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     set from the install walk-up; (4) the record's own bytes. The chain touches no file system: everything it needs
 ///     arrives through the app options, the item's source and the record bytes. The answer carries the plane-list
 ///     layout the game implies, the unit row (<see cref="ClassicModelUnits" />), the object id when a numbered archive
-///     supplied one, and every diagnostic the chain raised.
+///     (or, since DF95-RDB-MODELS, the 1995 demos' Arena-form ARCH3D.BSA) supplied one, and every diagnostic the chain
+///     raised.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -314,6 +315,10 @@ internal sealed class XnGineGameIdentity
                 return (BethesdaGame.Redguard, string.Create(culture,
                     $"Redguard ROB {container.ContainerName}, segment {container.EntryName} at index " +
                     $"{container.EntryIndex} of {container.EntryCount} (type {container.SegmentType})"));
+            case ClassicContainerKind.ArenaFormArch3D:
+                return (BethesdaGame.Daggerfall, string.Create(culture,
+                    $"the 1995 demos' Arena-form {container.ContainerName}, record {container.EntryName} (object id " +
+                    $"{container.EntryId}) at index {container.EntryIndex} of {container.EntryCount}"));
             default:
                 throw new ArgumentOutOfRangeException(nameof(container), container.Kind, "Unknown container kind.");
         }
