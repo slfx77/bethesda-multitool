@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -16,7 +17,8 @@ namespace BethesdaMultitool;
 ///     right column and is a Level 3 heading; a stage's first row is a Level 4 heading. A row shows its number in a
 ///     48 px column, then the entry's label, its text (secondary when it says nothing is stored), its When lines with
 ///     record names as links, What it does with the note that it is read from the script's text, and the flag words
-///     with xEdit's note. Type ramp styles and theme brushes only; no text is selectable; no banding.
+///     with xEdit's note. Type ramp styles and theme brushes only; no text is selectable. Rows are banded by
+///     visible line (QuestViewBands, R2-3) on the item containers, the facts too; each section's first line unshaded.
 /// </summary>
 public sealed partial class QuestSummaryView : UserControl
 {
@@ -25,6 +27,7 @@ public sealed partial class QuestSummaryView : UserControl
 
     private IStringCatalog? _strings;
     private QuestSummary? _summary;
+    private bool[] _bands = [];
 
     public QuestSummaryView()
     {
@@ -47,6 +50,7 @@ public sealed partial class QuestSummaryView : UserControl
         ArgumentNullException.ThrowIfNull(strings);
         _strings = strings;
         _summary = summary;
+        _bands = QuestViewBands.For(summary.Rows);
         BuildFacts(summary.Facts);
         QuestSummaryList.ItemsSource = summary.Rows;
     }
@@ -55,6 +59,7 @@ public sealed partial class QuestSummaryView : UserControl
     internal void Clear()
     {
         _summary = null;
+        _bands = [];
         QuestSummaryList.ItemsSource = null;
         QuestFactsGrid.Children.Clear();
         QuestFactsGrid.RowDefinitions.Clear();
@@ -117,7 +122,8 @@ public sealed partial class QuestSummaryView : UserControl
 
     /// <summary>
     ///     One row per fact in the facts grid: the label (Body secondary) and, beside it, the value (wrapping, the
-    ///     script a link) or, for a fact that is its label alone, the Info icon of its note.
+    ///     script a link) or, for a fact that is its label alone, the Info icon of its note. The facts run one under
+    ///     another: banded by visible line from the first, unshaded (R2-3), a square band across both columns.
     /// </summary>
     private void BuildFacts(IReadOnlyList<QuestFact> facts)
     {
@@ -154,6 +160,14 @@ public sealed partial class QuestSummaryView : UserControl
             Grid.SetRow(value, i);
             Grid.SetColumn(value, 1);
             QuestFactsGrid.Children.Add(value);
+            if (RowBandPlan.IsShadedOrdinal(i))
+            {
+                var band = new Border { IsHitTestVisible = false };
+                BandBrushes.Paint(band);
+                Grid.SetRow(band, i);
+                Grid.SetColumnSpan(band, 2);
+                QuestFactsGrid.Children.Insert(0, band);
+            }
         }
 
         QuestFactsGrid.Visibility = facts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -175,18 +189,21 @@ public sealed partial class QuestSummaryView : UserControl
     }
 
     /// <summary>
-    ///     Fills a realized row (containers are recycled, so the root is cleared first) and sets its heading level:
-    ///     Level 3 for a section header, Level 4 for a stage's first row, none otherwise.
+    ///     Fills a realized row (containers are recycled, so the root is cleared and the band taken off first) and
+    ///     sets its heading level: Level 3 for a section header, Level 4 for a stage's first row, none otherwise. The
+    ///     item template (QuestSummaryView.xaml) holds the band, then the row's root over it.
     /// </summary>
     private void QuestSummaryList_ContainerContentChanging(ListViewBase sender,
         ContainerContentChangingEventArgs args)
     {
-        if (args.ItemContainer?.ContentTemplateRoot is not Grid root)
+        if (args.ItemContainer?.ContentTemplateRoot is not Grid item || item.Children.Count != 2 ||
+            item.Children[0] is not Border band || item.Children[1] is not Grid root)
         {
             return;
         }
 
         root.Children.Clear();
+        band.ClearValue(Border.BackgroundProperty);
         if (args.InRecycleQueue || args.Item is not QuestViewRow row || _strings is not { } strings)
         {
             AutomationProperties.SetHeadingLevel(args.ItemContainer, AutomationHeadingLevel.None);
@@ -205,6 +222,16 @@ public sealed partial class QuestSummaryView : UserControl
             _ => AutomationHeadingLevel.None
         };
         AutomationProperties.SetHeadingLevel(args.ItemContainer, level);
+        if (args.ItemIndex >= 0 && args.ItemIndex < _bands.Length && _bands[args.ItemIndex])
+        {
+            // The band behind the row across the whole item (S1: the item has no padding, the row's root takes it),
+            // by the row's index in the shown quest's plan and in the band's own theme; it is taken off above on every
+            // fill, and a theme change shows the quest again (OnActualThemeChanged), which fills every row anew. Not
+            // the item container's Background: the default item template binds none to its ListViewItemPresenter,
+            // and a band set there did not show in the window (November 20, 2026).
+            band.Background = BandBrushes.For(band);
+        }
+
         root.Children.Add(row.Kind switch
         {
             QuestViewRowKind.SectionHeader => Header(row),

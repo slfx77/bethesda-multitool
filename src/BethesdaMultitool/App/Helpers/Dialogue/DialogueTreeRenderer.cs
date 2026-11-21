@@ -196,8 +196,10 @@ internal static class DialogueTreeRenderer
 
         panel.Children.Add(heading);
         var both = shared.Count > 0 && own.Lines.Count > 0;
-        AddLineGroup(panel, both ? strings.GetString("Dialogue_SharedBlockHeader") : null, shared, navigate, strings);
-        AddLineGroup(panel, both ? strings.GetString("Dialogue_When_This") : null, own.Lines, navigate, strings);
+        AddLineGroup(panel, both ? strings.GetString("Dialogue_SharedBlockHeader") : null, shared, navigate, strings,
+            banded: true);
+        AddLineGroup(panel, both ? strings.GetString("Dialogue_When_This") : null, own.Lines, navigate, strings,
+            banded: true);
         return panel;
     }
 
@@ -306,7 +308,8 @@ internal static class DialogueTreeRenderer
     ///     Added Topics), in the label's column. A row in script terms (DetailRow.Code Phrase: "Condition 1") takes
     ///     the app's code face; a script (Code Block: a result script) is a code block under its label, with Copy at
     ///     the label row's right end, not a tab stop and not selectable when <paramref name="insideListRow" /> (the
-    ///     conversation's opened row: every caller today; R2-6's details column passes false).
+    ///     conversation's opened row: every caller today; R2-6's details column passes false). The grid is banded as
+    ///     its own list from its first row, a line per row, the code block no line (RowBandPlan, R2-3).
     /// </summary>
     public static Grid BuildDetailGrid(
         IReadOnlyList<DialogueRecordDetailBuilder.DetailRow> rows,
@@ -318,6 +321,7 @@ internal static class DialogueTreeRenderer
         detailGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var row = 0;
+        var lines = new List<(int Row, BandLineKind Kind)>();
         foreach (var entry in rows)
         {
             if (string.IsNullOrEmpty(entry.Value) && entry.LinkFormId is null or 0)
@@ -326,6 +330,7 @@ internal static class DialogueTreeRenderer
             }
 
             detailGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            lines.Add((row, BandLineKind.Line));
 
             if (createLink != null && LinkedSubItemValueRule.LabelIsLink(entry.Value, entry.LinkFormId))
             {
@@ -353,6 +358,7 @@ internal static class DialogueTreeRenderer
                 detailGrid.Children.Add(copy);
                 row++;
                 detailGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                lines.Add((row, BandLineKind.Surface));
                 var block = CodeBlockView.Build(plan, entry.Label, DialogueCodeBlockId, insideListRow);
                 Grid.SetRow(block, row);
                 Grid.SetColumnSpan(block, 2);
@@ -389,7 +395,30 @@ internal static class DialogueTreeRenderer
             row++;
         }
 
+        AddBands(detailGrid, lines);
         return detailGrid;
+    }
+
+    /// <summary>
+    ///     The bands of a grid's lines, beneath their rows' texts (inserted first), across both columns, square; each
+    ///     in its own element's theme (BandBrushes).
+    /// </summary>
+    private static void AddBands(Grid grid, List<(int Row, BandLineKind Kind)> lines)
+    {
+        var shades = RowBandPlan.ByVisibleLine([.. lines.Select(line => line.Kind)]);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (!shades[i])
+            {
+                continue;
+            }
+
+            var band = new Border { IsHitTestVisible = false };
+            BandBrushes.Paint(band);
+            Grid.SetRow(band, lines[i].Row);
+            Grid.SetColumnSpan(band, 2);
+            grid.Children.Insert(0, band);
+        }
     }
 
     /// <summary>
@@ -581,10 +610,12 @@ internal static class DialogueTreeRenderer
 
     /// <summary>
     ///     A group of When lines, indented under its sub-heading when it has one: the phrased lines in stored order,
-    ///     then the lines in script terms (runs in the app's code face), each with its state icon and tooltip.
+    ///     then the lines in script terms (runs in the app's code face), each with its state icon and tooltip. In
+    ///     Details' full When (<paramref name="banded" />) the lines are a list: they alternate from the group's first,
+    ///     unshaded (R2-3); a follow-up's When lines are its own parts, one line with it.
     /// </summary>
     private static void AddLineGroup(StackPanel panel, string? subHeading, IReadOnlyList<ConditionLine> lines,
-        Action<uint> navigate, IStringCatalog strings)
+        Action<uint> navigate, IStringCatalog strings, bool banded = false)
     {
         if (lines.Count == 0)
         {
@@ -598,10 +629,17 @@ internal static class DialogueTreeRenderer
             indent = 12;
         }
 
+        var ordinal = 0;
         foreach (var line in lines.Where(line => !line.IsScript).Concat(lines.Where(line => line.IsScript)))
         {
             var built = BuildLine(line, navigate, strings);
-            built.Margin = new Thickness(indent, 0, 0, 0);
+            built.Padding = new Thickness(indent, 0, 0, 0);
+            if (banded && RowBandPlan.IsShadedOrdinal(ordinal))
+            {
+                BandBrushes.Paint(built);
+            }
+
+            ordinal++;
             panel.Children.Add(built);
         }
     }

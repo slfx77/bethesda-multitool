@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
@@ -40,7 +41,12 @@ internal sealed record DialogueRowCallbacks(
 ///     starts a fill and stamps the root with it (the row, in a new object per fill); a later phase draws only when the
 ///     root's stamp is that row's fill and the phase is not drawn yet, so a pending phase callback after a refill (a
 ///     selection landing on a row still filling) draws nothing twice. Containers are recycled, so phase 0 clears the
-///     root first. The row menu is the container's (the tab sets it).
+///     root first. The row menu is the container's (the tab sets it). Rows are banded by the number they show (R2-3,
+///     RowBandPlan.ByNumber): even numbers shaded, beneath the row's own line; an opened row's replies and end line
+///     alternate inside it from the row's own shade; no other row changes when a row opens, closes or is recycled.
+///     ONE band shape in the conversation: a square band behind the line, as wide as the row's band (every column of
+///     the row), the line's own content laid over it, its text where the reply texts start. The row's band is
+///     inserted at the root's index 0: a later package must not assume the root's first child.
 /// </summary>
 internal static class DialogueConversationBuilder
 {
@@ -49,6 +55,15 @@ internal static class DialogueConversationBuilder
 
     /// <summary>A collapsed row shows at most this many lines of what is said (the main session's ruling 2).</summary>
     private const int CollapsedTextLines = 3;
+
+    /// <summary>The row's padding above and below its content, which its band covers too.</summary>
+    private const double RowPadding = 8;
+
+    /// <summary>The space between a row's lines; an opened row's band stops half of it below its own line.</summary>
+    private const double RowSpacing = 4;
+
+    /// <summary>A reply's text inside its button (its padding): an end line's text starts where it does.</summary>
+    private const double ReplyTextInset = 8;
 
     /// <summary>
     ///     Fills one phase of a row. Phase 0 starts a fill: it clears the root (a recycled container keeps old
@@ -64,7 +79,7 @@ internal static class DialogueConversationBuilder
         if (phase == 0)
         {
             root.Tag = new RowFill(row, opened);
-            FillPhase0(root, row, opened, callbacks);
+            FillPhase0(root, row, opened, callbacks, (RowFill)root.Tag);
             return;
         }
 
@@ -85,6 +100,7 @@ internal static class DialogueConversationBuilder
         else
         {
             FillPhase2(root, row, callbacks);
+            fill.CloseBand(root);
         }
     }
 
@@ -109,7 +125,13 @@ internal static class DialogueConversationBuilder
         ArgumentNullException.ThrowIfNull(callbacks);
         var panel = new StackPanel { Spacing = 4 };
         AddFollowUps(panel, sourceNode, rowOf, callbacks, [sourceNode.Info.FormId], 0);
-        return panel.Children.Count == 0 ? null : panel;
+        if (panel.Children.Count == 0)
+        {
+            return null;
+        }
+
+        BandLines(panel);
+        return panel;
     }
 
     /// <summary>
@@ -213,7 +235,8 @@ internal static class DialogueConversationBuilder
         return rows;
     }
 
-    private static void FillPhase0(Grid root, ResponseRow row, bool opened, DialogueRowCallbacks callbacks)
+    private static void FillPhase0(Grid root, ResponseRow row, bool opened, DialogueRowCallbacks callbacks,
+        RowFill fill)
     {
         root.Children.Clear();
         root.RowDefinitions.Clear();
@@ -223,8 +246,8 @@ internal static class DialogueConversationBuilder
 
         // The trailing Auto column: the opened row's Play button, and the place kept for a later mark of the row.
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        root.RowSpacing = 4;
-        root.Padding = new Thickness(0, 8, 0, 8);
+        root.RowSpacing = RowSpacing;
+        root.Padding = new Thickness(0, RowPadding, 0, RowPadding);
 
         var first = NextRow(root);
         var number = DialogueTreeRenderer.Body(row.NumberText);
@@ -243,6 +266,7 @@ internal static class DialogueConversationBuilder
         AddLines(root, row, opened, textColumn: 1);
         if (opened)
         {
+            AddRowBand(root, row, opened, fill);
             return;
         }
 
@@ -254,15 +278,154 @@ internal static class DialogueConversationBuilder
         {
             Add(root, DialogueTreeRenderer.BuildMarkLine(row.When, callbacks.Strings), 1);
         }
+
+        AddRowBand(root, row, opened, fill);
+    }
+
+    /// <summary>
+    ///     The row's band (R2-3): its number's parity decides it (RowBandPlan.ByNumber, even numbers shaded), so
+    ///     opening, closing or recycling a row changes no other row's shade. It lies beneath the rows phase 0 drew
+    ///     (inserted at index 0, across every column, over the padding), in its own element's theme (BandBrushes); an
+    ///     opened row's inner lines take their own. An opened row that draws nothing more keeps it to its bottom
+    ///     (RowFill.CloseBand, N4).
+    /// </summary>
+    private static void AddRowBand(Grid root, ResponseRow row, bool opened, RowFill fill)
+    {
+        fill.OwnRows = root.RowDefinitions.Count;
+        if (!RowBandPlan.ByNumber(row.Number, 0).Row)
+        {
+            return;
+        }
+
+        var band = new Border
+        {
+            IsHitTestVisible = false,
+            Margin = new Thickness(0, -RowPadding, 0, opened ? -RowSpacing / 2 : -RowPadding)
+        };
+        BandBrushes.Paint(band);
+        Grid.SetRowSpan(band, root.RowDefinitions.Count);
+        Grid.SetColumnSpan(band, root.ColumnDefinitions.Count);
+        root.Children.Insert(0, band);
+        fill.Band = band;
     }
 
     private static void FillPhase1(Grid root, ResponseRow row, DialogueRowCallbacks callbacks)
     {
         if (callbacks.SelectedBlocks(row) is { } blocks)
         {
+            if (blocks is Panel panel)
+            {
+                // The blocks span every column, as the row's band does; their content keeps the text column.
+                BandInnerLines(panel, row.Number, callbacks.Columns.Number);
+                var line = NextRow(root);
+                Place(root, panel, line, 0);
+                Grid.SetColumnSpan(panel, root.ColumnDefinitions.Count);
+                return;
+            }
+
             Add(root, blocks, 1);
         }
     }
+
+    /// <summary>
+    ///     An opened row's inner lines (each reply, a topic button, the end line) alternate inside the row from its
+    ///     own shade (RowBandPlan.ByNumber); a heading ("Replies", the unlocked topics' label) is no line. Every
+    ///     child moves <paramref name="inset" /> right (the panel spans the row's columns); every line is laid over
+    ///     its square band (WrapLine).
+    /// </summary>
+    private static void BandInnerLines(Panel blocks, int rowNumber, double inset)
+    {
+        var lines = new List<int>();
+        for (var i = 0; i < blocks.Children.Count; i++)
+        {
+            if (IsInnerLine(blocks.Children[i]))
+            {
+                lines.Add(i);
+            }
+            else if (blocks.Children[i] is FrameworkElement heading)
+            {
+                heading.Margin = Inset(heading.Margin, inset);
+            }
+        }
+
+        var shades = RowBandPlan.ByNumber(rowNumber, lines.Count).Inner;
+        for (var k = 0; k < lines.Count; k++)
+        {
+            WrapLine(blocks, lines[k], shades[k], inset);
+        }
+    }
+
+    /// <summary>
+    ///     A list of lines that run one under another outside a response row (the footer's unlocked topics and
+    ///     loop-back list, the follow-ups in Details), banded by visible line from its first, unshaded; a heading
+    ///     starts its section again (RowBandPlan.ByVisibleLine). Each line is laid over its square band (WrapLine).
+    /// </summary>
+    internal static void BandLines(Panel panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        var kinds = new List<BandLineKind>();
+        var lines = new List<int>();
+        for (var i = 0; i < panel.Children.Count; i++)
+        {
+            var isLine = IsInnerLine(panel.Children[i]) || IsFollowUp(panel.Children[i]);
+            kinds.Add(isLine ? BandLineKind.Line : BandLineKind.Header);
+            if (isLine)
+            {
+                lines.Add(i);
+            }
+        }
+
+        var shades = RowBandPlan.ByVisibleLine(kinds);
+        foreach (var index in lines)
+        {
+            WrapLine(panel, index, shades[index], 0);
+        }
+    }
+
+    /// <summary>
+    ///     Lays a line over a square band in its place: a Grid holding the band (stretched, beneath) and the line,
+    ///     the line's top and bottom margins moved to the Grid (outside the band), its left one moved by
+    ///     <paramref name="inset" /> (and a text by ReplyTextInset more, where the reply texts start). The button keeps
+    ///     its template and its own Background.
+    /// </summary>
+    private static void WrapLine(Panel panel, int index, bool shaded, double inset)
+    {
+        if (panel.Children[index] is not FrameworkElement element)
+        {
+            return;
+        }
+
+        panel.Children.RemoveAt(index);
+        var margin = element.Margin;
+        var holder = new Grid { Margin = new Thickness(0, margin.Top, 0, margin.Bottom) };
+        var band = new Border { IsHitTestVisible = false };
+        if (shaded)
+        {
+            BandBrushes.Paint(band);
+        }
+
+        holder.Children.Add(band);
+        var textInset = element is TextBlock ? ReplyTextInset : 0;
+        element.Margin = new Thickness(margin.Left + inset + textInset, 0, margin.Right, 0);
+        holder.Children.Add(element);
+        panel.Children.Insert(index, holder);
+    }
+
+    private static Thickness Inset(Thickness margin, double inset) =>
+        new(margin.Left + inset, margin.Top, margin.Right, margin.Bottom);
+
+    /// <summary>A follow-up response's block in Details (FollowUpBlock): a line of the follow-ups' list.</summary>
+    private static bool IsFollowUp(UIElement element) =>
+        element is Grid grid && AutomationProperties.GetAutomationId(grid) == "Dialogue.FollowUp";
+
+    /// <summary>A line of an opened row: a reply or topic button, a panel holding one, or the end line.</summary>
+    private static bool IsInnerLine(UIElement element) => element switch
+    {
+        ButtonBase => true,
+        Panel panel => panel.Children.Any(child => child is ButtonBase),
+        TextBlock text => AutomationProperties.GetAutomationId(text) == "Dialogue.EndLine",
+        _ => false
+    };
 
     private static void FillPhase2(Grid root, ResponseRow row, DialogueRowCallbacks callbacks)
     {
@@ -480,6 +643,23 @@ internal static class DialogueConversationBuilder
         internal ResponseRow Row { get; } = row;
 
         internal bool Opened { get; } = opened;
+
+        /// <summary>The rows phase 0 drew (the row's own line); its band, when the row is shaded.</summary>
+        internal int OwnRows { get; set; }
+
+        internal Border? Band { get; set; }
+
+        /// <summary>
+        ///     After the last phase: an opened row that drew nothing below its own line keeps its band to its bottom
+        ///     (the padding included), as a collapsed row's does (N4).
+        /// </summary>
+        internal void CloseBand(Grid root)
+        {
+            if (Band is { } band && root.RowDefinitions.Count == OwnRows)
+            {
+                band.Margin = new Thickness(0, -RowPadding, 0, -RowPadding);
+            }
+        }
 
         /// <summary>Marks a phase drawn; false when it was drawn already in this fill.</summary>
         internal bool TryDraw(int phase)
