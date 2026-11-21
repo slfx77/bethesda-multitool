@@ -463,11 +463,13 @@ public sealed class Fallout4ProfileSyntheticTests
     [InlineData(BethesdaGame.Oblivion)]
     public void OtherGames_NeverReachTheFallout4Branch(BethesdaGame game)
     {
-        // The Fallout 4 branch would print Priority 85 for this DNAM. Skyrim reads New Vegas's way (no DATA: 0);
-        // Oblivion's view prints Priority only from Oblivion's own 2-byte DATA, which this tree does not have.
+        // The Fallout 4 branch would print Delay Time 2.50 for this DNAM. Skyrim reads its own DNAM by the schema's
+        // labels (SKYRIM-QUEST-DNAM): Priority 85 here too (both games store it at +2), but no delay row, since Skyrim
+        // stores none; Oblivion's view prints Priority only from Oblivion's own 2-byte DATA, which this tree lacks.
         var quest = Quest(Decode(BethesdaGame.Fallout4, "QUST", ("DNAM", QuestDnam)), game);
-        Assert.NotEqual("85", Row(quest, "Priority"));
-        Assert.Equal(game == BethesdaGame.Skyrim ? "0" : null, Row(quest, "Priority"));
+        Assert.Null(Row(quest, "Delay Time"));
+        Assert.Null(Row(quest, "Quest Delay"));
+        Assert.Equal(game == BethesdaGame.Skyrim ? "85" : null, Row(quest, "Priority"));
         // The Fallout 4 branch would print Damage 18 (WeaponDnam's u16 at +67) and Armor Rating 15 (this FNAM).
         Assert.NotEqual("18", Row(Weapon(Decode(BethesdaGame.Fallout4, "WEAP",
             ("DNAM", WeaponDnam(0x0001F276, 9))), game), "Damage"));

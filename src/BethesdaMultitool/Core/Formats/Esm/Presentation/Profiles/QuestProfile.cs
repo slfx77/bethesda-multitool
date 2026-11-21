@@ -46,11 +46,24 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         "Stage Index" { Stage Index u16, Flags u8, 1 byte } and an objective's text is NNAM "Display Text", an
 ///         lstring (SkyrimSchema.g.cs QUST). Read flat, every Skyrim quest showed no Stages section and every
 ///         objective "(no text)" (SKYRIM-RECORD-VIEWS; INDX and NNAM measured on DA15Return and JailQuest of all
-///         three masters).
+///         three masters). Its Identity rows read the DNAM "General" struct the schema declares (Flags u16, Priority
+///         u8, Form Version u8, 4 unknown bytes, Type u32), never New Vegas's DATA, which no Skyrim quest stores: read
+///         as DATA, every Skyrim quest showed Priority 0, Flags 0x00 and Quest Delay 0.00 (SKYRIM-QUEST-DNAM).
 ///     </para>
 /// </summary>
 internal sealed class QuestProfile : IRecordProfile
 {
+    /// <summary>
+    ///     Skyrim's quest types 0 to 11 by xEdit's wbQuestTypeEnum (Cited: xEdit e0e529a2, wbDefinitionsTES5.pas lines
+    ///     6830 to 6844; the generated schema names the enum but does not carry it). Not read in an executable. The
+    ///     three masters store types 0 to 9.
+    /// </summary>
+    private static readonly string[] SkyrimQuestTypeNames =
+    [
+        "None", "Main Quest", "Mages' Guild", "Thieves' Guild", "Dark Brotherhood", "Companion Quests",
+        "Miscellaneous", "Daedric", "Side Quest", "Civil War", "DLC01 - Vampire", "DLC02 - Dragonborn"
+    ];
+
     public string RecordType => "QUST";
 
     public RecordDetailModel Build(
@@ -67,8 +80,10 @@ internal sealed class QuestProfile : IRecordProfile
             return OblivionTopicQuestPackageFields.Quest(formId, editorId, displayName, tree, resolver);
         }
 
-        var data = TopBySignature(tree, "DATA");
         var nested = NestsStagesAndObjectives(game);
+        var general = game == BethesdaGame.Skyrim
+            ? SkyrimGeneral(TopBySignature(tree, "DNAM"))
+            : DataGeneral(TopBySignature(tree, "DATA"));
 
         var sections = new List<RecordDetailSection>
         {
@@ -77,10 +92,7 @@ internal sealed class QuestProfile : IRecordProfile
                 RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
                 RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
                 RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
-                RecordDetailHelpers.Scalar("Priority", ((byte)(Int(ChildByLabel(data, "Priority")) ?? 0)).ToString()),
-                RecordDetailHelpers.Scalar("Flags", $"0x{(byte)(Int(ChildByLabel(data, "Flags")) ?? 0):X2}"),
-                RecordDetailHelpers.Scalar("Quest Delay",
-                    (Float(ChildByLabel(data, "Quest Delay")) ?? 0f).ToString("F2")),
+                .. general,
                 RecordDetailHelpers.Link("Script", KeepZero(TopBySignature(tree, "SCRI")), resolver)
             ]),
             RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree, nested)
@@ -103,6 +115,72 @@ internal sealed class QuestProfile : IRecordProfile
     private static bool NestsStagesAndObjectives(BethesdaGame game)
     {
         return game == BethesdaGame.Skyrim;
+    }
+
+    // New Vegas and Fallout 3 (and the other default-branch games): DATA's Priority, Flags and Quest Delay, 0 when
+    // absent, as BuildQuest shows them (ProfileParityTests, QUST).
+    private static RecordDetailEntry[] DataGeneral(DecodedNode? data)
+    {
+        return
+        [
+            RecordDetailHelpers.Scalar("Priority", ((byte)(Int(ChildByLabel(data, "Priority")) ?? 0)).ToString()),
+            RecordDetailHelpers.Scalar("Flags", $"0x{(byte)(Int(ChildByLabel(data, "Flags")) ?? 0):X2}"),
+            RecordDetailHelpers.Scalar("Quest Delay",
+                (Float(ChildByLabel(data, "Quest Delay")) ?? 0f).ToString("F2"))
+        ];
+    }
+
+    // Skyrim: DNAM "General" as SkyrimSchema.g.cs QUST declares it, read by the decoder in the record's byte order (no
+    // Skyrim fixed little-endian field covers it). Measured on the original, Special Edition and Xbox 360 masters (all
+    // 1,811 quests of each): every quest stores a 12-byte DNAM and no DATA, the 4 unknown bytes are 0, and the Xbox 360
+    // master's Flags and Type are big-endian (1,810 of 1,811 equal the PC values). Skyrim stores no delay, so there is
+    // no Quest Delay row; the Form Version byte (xEdit: cpIgnore; mostly 0 or 204 on PC, 35 or 38 on the Xbox 360
+    // master for the same quests) and the unknown bytes are not shown. A DNAM the decoder left raw shows its bytes.
+    private static RecordDetailEntry[] SkyrimGeneral(DecodedNode? dnam)
+    {
+        return
+        [
+            RecordDetailHelpers.Scalar("Priority",
+                Int(ChildByLabel(dnam, "Priority"))?.ToString(CultureInfo.InvariantCulture)),
+            SkyrimFlags(ChildByLabel(dnam, "Flags")),
+            SkyrimType(Int(ChildByLabel(dnam, "Type"))),
+            RecordDetailHelpers.Scalar("General (stored)",
+                dnam is { Children.Count: 0 } ? Fallout4ProfileFields.FormatStored(dnam) : null)
+        ];
+    }
+
+    // "0x{four hex digits} ({names})" for `show`, the names being the schema's flag labels the decoder joined
+    // (DecodedNode.CodeMeaning); the panel shows the names and keeps the hex under Advanced. Zero is the hex alone.
+    private static RecordDetailEntry SkyrimFlags(DecodedNode? node)
+    {
+        if (node is null || Int(node) is not { } value)
+        {
+            return RecordDetailHelpers.Scalar("Flags", null);
+        }
+
+        var code = "0x" + value.ToString("X4", CultureInfo.InvariantCulture);
+        return node.CodeMeaning is { Length: > 0 } names
+            ? RecordDetailHelpers.Scalar("Flags", $"{code} ({names})") with { CodeMeaning = names, CodeText = code }
+            : RecordDetailHelpers.Scalar("Flags", code);
+    }
+
+    // "{name} ({n})" for `show` (Fallout 4's Type text); the panel shows the name and keeps the number under Advanced.
+    // A type xEdit does not name is its number.
+    private static RecordDetailEntry SkyrimType(long? type)
+    {
+        if (type is not { } value)
+        {
+            return RecordDetailHelpers.Scalar("Type", null);
+        }
+
+        var number = value.ToString(CultureInfo.InvariantCulture);
+        return value >= 0 && value < SkyrimQuestTypeNames.Length
+            ? RecordDetailHelpers.Scalar("Type", $"{SkyrimQuestTypeNames[(int)value]} ({number})") with
+            {
+                CodeMeaning = SkyrimQuestTypeNames[(int)value],
+                CodeText = number
+            }
+            : RecordDetailHelpers.Scalar("Type", number);
     }
 
     // Fallout 4 and Fallout 76 (R1 to R4 of FO4-PROFILES): the general data per game, flags and types named only
