@@ -93,9 +93,29 @@ another reference file (the table in CLAUDE.md lists them).
 
 ```text
 #   Battlespire 3D.BSA / 3D.BS6 / loose .3D: -e is an ENTRY NAME (omit for a loose file). Those
-#   meshes use a 10-BYTE plane header though they also say "v2.7" — the layout follows the game,
+#   meshes use a 10-BYTE plane header though they also say "v2.7": the layout follows the game,
 #   not the tag. Textured through BSI.BSA since 2026-09-08 (a plane's dword at +2 is a base-40 BSI stem); the
 #   stem takes GAME.EXE's first-match entry, see the mesh-texture lines under `classic level` below.
+#   ⚑ OUTSIDE A RECOGNIZED INSTALL (`71ddc0a66`): Explore opened on a folder above the install, on a folder holding a
+#     lone .3D or on a 3D.BSA or 3D.BS6 copied out, and `classic mesh info` and `classic mesh export` on a loose .3D.
+#     Until then the preview pane and the gallery tile (ClassicMeshPreviewSource) chose the game from the session's
+#     source alone and the CLI asked only the install around the file, so such a mesh was parsed with Daggerfall's
+#     8-byte plane headers and the parse threw at plane 0 (the pane empty, the tile the failure marker, the CLI exit 1);
+#     the model shell (`mesh info`, `mesh convert`, Model Tools) was already right through XnGineGameIdentity. Now a
+#     record that is no numbered-archive record is measured first (XnGineContentFacts.Measure): one that does not walk
+#     with 10-byte plane headers keeps the no-install route unchanged, with no container read and no install probe; one
+#     that does asks XnGineGameIdentity with the node's container facts, the install ClassicModelInstall.Detect finds
+#     around the node's own file and its content facts, and Battlespire is drawn by LoadBattlespire, textured from the
+#     BSI.BSA of the install found around the file, else the one beside it, else the session's archive directory. The
+#     CLI's ResolveLooseMeshLayout takes the same order. A record that walks both ways is decided by the install or the
+#     container. Measured by an independent reader: 245 of 245 loose GAMEDATA meshes, 2,115 of 2,115 3D.BS6 entries and
+#     2,395 of 2,400 3D.BSA entries walk only with 10-byte headers (5 walk neither way); ARCH3D 10,231 only with 8, 20
+#     both, none only with 10; Redguard's 52 loose meshes only with 8. ⚠ A Battlespire mesh outside an install with no
+#     BSI.BSA found is drawn with untextured named planes and no note says so. Tests:
+#     ClassicMeshPreviewSourceOutsideInstallTests, ClassicMeshLooseLayoutCommandTests (default suite),
+#     ClassicMeshPreviewSourceOutsideInstallRetailTests (opt-in: 245 of 245 retail loose meshes Battlespire by their
+#     bytes alone, ANVIL.3D outside the install drawn with the positions the GAMEDATA session draws). Not yet looked at
+#     in the app window.
 ```
 
 ## Notes that followed `classic level` in the command list

@@ -76,6 +76,26 @@ another reference file (the table in CLAUDE.md lists them).
 #     unused header still score 0.996 there (best lag 1); the PC IMA reading (65 a block) drifts (r 0.21 / 0.05).
 #     Shared's difference ((2n+1) x step) >> 3 equals ffmpeg's adpcm_ima_xbox sample for sample; shift-and-add tracks
 #     the PC twin 0.02 dB better on cave_wind and is not taken (Open).
+#   ⚑ VOICE LINES OF THE INFO RECORDS (`f1b734913`, measured November 20, 2026 by the package's own readers,
+#     TestOutput/matrix-plan-20261116/MW-XBOX-VOICE/measure): an INFO names its file in SNAM, the PC's text on both Xbox
+#     masters: 4,513 voiced INFOs in the 2002 master (as in the Steam Morrowind.esm), 6,075 in the GOTY master, every
+#     one of DIAL type Voice, every path Vo\...\*.mp3. The discs hold the file in the folder ABOVE Data Files under the
+#     stored path less its leading Vo\, as .wav (Vo\a\f\Hlo_AF000e.mp3 is a\f\Hlo_AF000e.wav): 4,494 of 4,513 and 6,053
+#     of 6,075 found; the rest are absent at the stored path (11 of the 19 and 11 of the 22 have their stem on the disc
+#     under another folder, so the rule is right not to find them). Nothing is in the nameless BSA: no stored hash
+#     matches the path under sound\ or alone, as .mp3 or .wav (Tes3BsaHash's rule). Near misses, each finding nothing on
+#     the 2002 disc: the PC rule, the .mp3 kept, the Vo\ kept. Inferred from the disc layout, not read in the Xbox
+#     program: the disc root holds the PC's Sound\Cr, Sound\Fx and Sound\Vo with the first folder dropped. The PC rule
+#     (Data Files\Sound\<SNAM>, 4,508 of 4,513 found on Steam) is measured on the layout, not read in Morrowind.exe. ⚠
+#     The GOTY disc also has MP3 files at its root beside a .wav of the same stem (a\m\bIdl_AM001.mp3 and .wav, stored
+#     by two INFOs): this route takes the .wav; which file the engine takes when both share a stem is unread. The
+#     Dialogue tab plays these lines (MorrowindVoiceLine: the PC layout in Explore's mount first, then this one above a
+#     mounted folder named Data Files; an Xbox IMA ADPCM wave, found by its bytes, decoded to 16-bit PCM by Shared
+#     through XboxAdpcmWave, anything else played as it is). Pinned by the opt-in MorrowindVoiceLineRetailTests: INFO
+#     646015902180220935 (Intruder, "Get out of here!", Argonian), 32,000 Hz mono, 779 whole blocks, 49,856 frames,
+#     1.558 s, a 99,756-byte PCM RIFF whose SHA-256 (022053ff...) an independent Python decode gives; it and the census
+#     of both discs passed when `f1b734913` was built. Default suite: MorrowindVoiceLineTests. Not yet heard in the app
+#     window.
 
 #   ⚑ FOOT\dirtFOOT\runl2.wav (both discs) is AIFF named .wav (AiffFile: COMM/SSND, 80-bit extended rate, big-endian
 #     signed samples; 1 ch, 12,722 frames, 16-bit, 44,100 Hz). Its 22,050 Hz PC twin matches every second sample at lag

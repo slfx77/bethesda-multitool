@@ -52,6 +52,29 @@ another reference file (the table in CLAUDE.md lists them).
 #   applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316
 #   tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the Full analyzer profile was not run. Nobody
 #   has opened the CD in the app.
+#   ⚑ THE 1995 DEMOS (1995-10 and 1995-11-9) ship ARCH3D.BSA in ARENA's container, not the XnGine one: a u16 count, the
+#     payloads from +2, 18-byte NAMED records at the end (ArenaBsaParser), every record named five decimal digits, three
+#     characters and ".3D" (55004DOR.3D), the five digits being the object id (DaggerfallArch3DFile.ObjectIdOf). 192 and
+#     252 records, 192 and 251 distinct ids: the November demo stores 99800 twice (99800XXX.3D, then 99800ARW.3D,
+#     byte-identical). Their five loose RDB blocks name models by the bare id: 241 and 320 numeric slots, 238 and 318 of
+#     them matching a stem (the October demo's 41012, 41016 and 68001 and the November demo's 67023 and 72001 match
+#     none), and in every one of those the slot's full eight characters (id + description) are the stored record name;
+#     every one of the 580 and 711 model placements matches a stem. ⚠ The archive lists the stored names, so an exact
+#     lookup answers no bare id (0 of 241 and 320): until `55ecd0d4d` a 1995 RDB scene (`scene info`, `scene convert`)
+#     placed no model. Since then ClassicModelCompanions answers a bare decimal id at an ARCH3D.BSA location, when no
+#     entry is named exactly the request, with the FIRST Arena-form record in file order whose stem spells it, before
+#     the loose-record location (⚠ Assumed: the demo FALL.EXE's model load is unread; the stem and the slot's full name
+#     pick the same record for every slot of both demos), and ClassicContainerFacts answers such an entry as
+#     ClassicContainerKind.ArenaFormArch3D with its id, name, index and census (XnGineGameIdentity: Daggerfall; the
+#     census tag arch3d-arena), so `mesh info` on a demo ARCH3D.BSA entry names Daggerfall per container and the id. The
+#     placed meshes draw untextured: neither demo ships ART_PAL.COL. The retail ARCH3D.BSA, the 1.0 CD and the 1996
+#     demos (numbered XnGine records, none in the 1995 shape) resolve exactly as before; Explore > Assets asks no
+#     container facts, and nothing detects the demos, so Explore > Maps offers no demo world. Measured 2026-11-20 by
+#     TestOutput/matrix-plan-20261116/DF95-RDB-MODELS/tools/measure_rdb_ids.py (measure/rdb_ids.json). Tests:
+#     DaggerfallDemoArch3DSceneTests (default suite: `scene info` on a demo-shaped ARENA2, near misses the exact lookup,
+#     a name-order or last-wins pick, a leading-digit-run reading and the identity arm missing) and the opt-in
+#     DaggerfallDemoArch3DSceneRetailTests (scene info on each demo's N0000001.RDB, 61 and 91 ids resolved, and the
+#     retail ARCH3D.BSA's 10,251 numbered entries).
 ```
 
 ## Notes that followed `sprite info` in the command list

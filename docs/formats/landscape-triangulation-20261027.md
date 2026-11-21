@@ -74,15 +74,20 @@ the shipped build may differ here. Under the binary16 block quantization the sha
 distance from the 12-cell block origin: about 2% over a block (Inferred), 780 of 24,046 modeled placements (3.2%) in the
 nine Falkreath cells of SkyrimGrassCheckerboardRetailTests (staging/s04, a model of BMT's scatter, not the engine).
 
-Grid lines, a stated approximation in BMT (SA-3): TrySampleTriangle gives an interior grid line and the band after it to
-the square after the line, so BMT's Skyrim grass there takes the next square's face normal for its slope gate and fit to
-slope where CreateGrass takes the previous square's; the height agrees on the line. Skyrim's binary16 grass positions
+Grid lines: TrySampleTriangle gives an interior grid line and the band after it to the square after the line unless its
+caller asks for GetCoordData's square (TerrainGridLineOwner.PreviousSquare). Skyrim's grass asks since `10c508b2f`
+(SK-GRASS-GRIDLINE), so there its slope gate and fit to slope read the previous square's face normal, as CreateGrass
+does, and in the band a blade stands on that square's plane, extrapolated; until then it took the next square's (SA-3,
+which now covers the walk and the Fallout 3 and New Vegas grass). The height agrees on the line. Skyrim's binary16 grass
+positions
 sit on grid lines often: a quarter of the values on an axis where they step by 32 units, about 14% an axis over a
 12-cell block (Inferred). In the same nine cells a model of BMT's scatter (staging/s09, an estimate, not the engine)
 puts 8,077 of its 24,046 placements (33.6%) on an interior grid line and none inside the band (the positions there are
 whole units); 5,951 of them (24.7% of all) take a face normal other than GetCoordData's (p50 3.6, p99 34 degrees apart),
 and 256 of its 25,442 candidates pass the slope gate under one rule only (131 BMT's, 125 the engine's). New Vegas's
-floored integer positions sit on a line about 1 in 128 an axis (Inferred).
+floored integer positions sit on a line about 1 in 128 an axis (Inferred). Since `10c508b2f`
+SkyrimGrassCheckerboardRetailTests samples the previous square and requires at least 100 fitted blades on the installed
+Skyrim.esm that take it on a grid line, a guard far below the model's 5,951.
 
 ## 3. Collision (not the drawn surface; Open)
 
@@ -119,7 +124,8 @@ Starfield are unread and keep the fixed diagonal). `TerrainSurfaceTopology.ForRe
 World tab export, both profilers) and to picking (`TerrainRaycaster`) from the render cache's game. The windowless
 `render world-terrain` and `render world` captures pass `ForGame` of their game and so draw every game as the live view
 does (before 2026-10-27 they drew the fixed diagonal in every game). Skyrim's grass profile samples the checkerboard
-plane and face normal. Pinned by TerrainSurfaceTopologyTests, TerrainMeshBuilderTests, TerrainRaycasterTests,
+plane and face normal, on an interior grid line and the one-unit band after it the previous square's, as GetCoordData
+gives it (since `10c508b2f`). Pinned by TerrainSurfaceTopologyTests, TerrainMeshBuilderTests, TerrainRaycasterTests,
 GrassPlacementBuilderTests and, on retail data, TerrainCheckerboardRetailTests, OblivionLandStripRetailTests and
 SkyrimGrassCheckerboardRetailTests. BMT does not model collision.
 
@@ -129,7 +135,7 @@ Stated approximations:
 |---|---|---|
 | SA-1 | The walk and the orthographic focus stand on the bilinear surface in every game (owner call OC-1: a follow-up moves them to the drawn surface in all four) | the player stands on the collision heightfield (section 3; that the character controller collides with it Inferred); the height query uses the drawn triangle. At a square's center bilinear lies a quarter of the twist from either diagonal: Tamriel Skyrim p99 24, max 474 units; Oblivion p99 10, max 254 (int-9) |
 | SA-2 | The 2D textured layer (VCLR tint, layer weights, hillshade gray) and the hi-res shoreline mask interpolate bilinearly inside a square in every game (owner call OC-3: a later 2D package follows the 3D triangles in all four) | per-vertex attributes interpolate over the drawn triangles (ev-19; the GPU step Inferred); half the diagonal difference of VCLR: p99 about 24 (Skyrim) and 31 (Oblivion) of 255 |
-| SA-3 | TrySampleTriangle floors: an interior grid line and the one-unit band after it belong to the next square (owner call OC-4: later, after measuring the New Vegas grass re-pins) | the previous square (section 2); reaches grass only. Heights agree on the line; Skyrim grass's slope gate and fit to slope can read another face normal there; in the nine cells of SkyrimGrassCheckerboardRetailTests about a third of the modeled grass sits on such a line (section 2) |
+| SA-3 | TrySampleTriangle floors by default: an interior grid line and the one-unit band after it belong to the next square for the walk (TerrainHeightSampler) and the Fallout 3 and New Vegas grass (owner call OC-4: later, after measuring the New Vegas grass re-pins); Skyrim's grass takes the previous square since `10c508b2f` | the previous square (section 2). Heights agree on the line and can differ in the band; whether the Fallout 3 and New Vegas CreateGrass slope reads that triangle's face normal is unread |
 | SA-4 | Skyrim grass always takes the face normal | on the 128-unit lattice a stale-stack compare may hand the gate and fit to slope the stored vertex normal (section 2) |
 | SA-5 | Oblivion's grass samples bilinearly | its CreateGrass is unread; leads: the grass builder 0x004C0640 Attach3D calls (0x004C578E), the string "TESTerrainLODManager::CreateGrass - NULL land" referenced at 0x004EA950 |
 | SA-6 | Skyrim SE draws as LE | its list is identical; its use in drawing not traced (ev-4) |
