@@ -34,8 +34,12 @@ FalloutArmorAlternateTextureRetailTests.ArmorListCensus, `cb7c95e9c`).
 
 PROJ DATA of 68 bytes (every Fallout 3 projectile; 19 New Vegas 2010 PC and 17 2022 PC records) is the 84-byte layout
 without Rotation X/Y/Z and Bouncy Mult: +56, +60 and +64 are Sound - Countdown, Sound - Disable and Default Weapon
-Source, little-endian on the Fallout 3 Xbox 360 master like the four FormIDs before them (measured 2026-11-16 on every
-nonzero word of the three). Until `95be4c767` the conversion schema read rotation floats there, on every platform; the
+Source, little-endian on the Fallout 3 Xbox 360 master (measured 2026-11-16 on every nonzero word of the three) like
+Muzzle Flash - Light, Explosion and Sound before them (+20, +36 and +40: little-endian on all 24, 24 and 20 nonzero
+words, big-endian on none, measured 2026-11-20 over the 52 projectiles paired by FormID with the Steam master,
+TestOutput/matrix-plan-20261116/FO3-X360-PROJ/measure/proj_data_endianness.txt). ⚠ Light, +16, is zero on every Fallout
+3 projectile, so its byte order on Fallout 3 is registered as on New Vegas, not measured. Until `95be4c767` the
+conversion schema read rotation floats there, on every platform; the
 three fields are now registered little-endian (`SubrecordItemSchemas.cs`, DATA/PROJ/68), so the overlay marks +16, +20,
 +36, +40, +56, +60 and +64 for Fallout 3 and New Vegas (ProjectileShortDataSchemaTests; opt-in
 ConsoleListOrderRetailTests reads the links on the Fallout 3 Xbox 360 and Steam masters).

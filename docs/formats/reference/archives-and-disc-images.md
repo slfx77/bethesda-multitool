@@ -120,10 +120,25 @@ another reference file (the table in CLAUDE.md lists them).
 #     set: the volumes are containers as before, the header one more (the probe finds the header from a volume). A CUE's
 #     .bin tracks, the Arena installer's other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS, and any
 #     other .hdr are plain files. The container then IS the source (search, the type filter, previews, thumbnails and
-#     export as in any archive), and Back, shown only then, reopens what was open before with the container selected;
-#     Back is named for the folder the tree showed ("Back to {0}": "Back to Data" after a program's game, whose tree is
-#     its Data folder; read for UI Automation as "Back to the folder {0}"). An archive that plans the same tree again (a
-#     classic game's declared archive such as Daggerfall's MAPS.BSA) adds no way back. Only an opening that replaces the
+#     export as in any archive). The way back is Up one level (`3b034c85a`; the Back button "Back to {0}" before it,
+#     whose folder name did not fit a 180 DIP tree): the asset tree pane's button under Open archive, and Alt+Up. It
+#     goes up from the folder the gallery shows (a plugin listing its actors is its own level; the tree's selection
+#     decides only before the gallery shows a folder, so with Include subfolders on a tile from a subfolder does not
+#     move it): to the parent folder in the tree; at the root of a container opened from a folder's tree, to that
+#     folder, reopened with the container selected (never that folder's parent); at the root of what the person opened
+#     it is disabled ("Already at the top of what was opened", read by UI Automation only: a disabled WinUI button shows
+#     no tooltip). The app opens no folder above what was opened (with Include subfolders on a parent lists everything
+#     under it, and above a game's folder the resolver places the same Data folder again). It stays shown while a way
+#     back exists even when the container's tree is not shown. Its tooltip names where it goes ("Up to Data (Alt+Up)").
+#     The decisions are ExploreLevels.Offer (ExploreLevelsTests, default suite; the button, Alt+Up and its row in the F1
+#     list are pinned by ArchiveReturnSourceContractTests). The label fits the tree's 180 DIP minimum up to 150 % text
+#     size and ends in an ellipsis beyond (TextTrimming on its TextBlock, as Open archive's). Looked at in the app
+#     window on November 20, 2026 by a UI Automation look on a program's Data folder: the button's name, its disabled
+#     state with "Already at the top of what was opened" at the root, "Up to Data (Alt+Up)" and "Up to meshes (Alt+Up)"
+#     below it, the selection after each step and no at-the-top text while a container opens, all as stated; after
+#     leaving an archive no row was selected (the container's row was not found selected), and the installer case was
+#     not reached, so both stay open. An archive that plans the same tree again (a classic game's declared archive such
+#     as Daggerfall's MAPS.BSA) adds no way back. Only an opening that replaces the
 #     source drops the way back; one that fails, or a program that opens nothing, keeps it. A container inside an opened
 #     archive or disc image does not open (it is no loose file). A container that does not open leaves the folder open
 #     and shows the opening's error (the FAILING CONTAINER block). Tested by ExploreArchiveTrailTests,

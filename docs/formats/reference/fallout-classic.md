@@ -212,3 +212,161 @@ another reference file (the table in CLAUDE.md lists them).
 #     (time, 3, small, PID family byte 4, 0) after which the STRIDE BREAKS. ⚠ "~89 records to EOF"
 #     is refuted — 62 of those 89 have a zero first word and 3 bytes are left over.
 ```
+
+## Notes that followed `export scripts` in the command list
+
+```text
+#   Fallout 1 AND 2 compiled scripts (.INT; Core/Formats/Fallout/Scripts; `b9f6c7cae`, package F12-SCRIPT-READ): `export
+#   scripts "<install or its DATA folder>" -o <dir>` writes one STATEMENT listing per script, <stem>.txt, new files only
+#   (952 Fallout, 1,443 Fallout 2): its first line names the file, the game and the opcode table; then its SCRIPTS.LST
+#   line, its message list, every condition found, the init code and each procedure, one line per statement as an
+#   expression with each constant named (giq_option(4, 221, 103, Node002, 50); a procedure, an identifier, a string, a
+#   jump target, a message text, an option's target and Intelligence), ifs, whiles, jumps and returns as lines, the raw
+#   word only for the four opcodes whose effect is not settled; a value the stack does not hold shows "?", only at the
+#   broken scripts below. `--overwrite`, `--build-label`, a `--decompiled` other than missing and a FormID `--id` are
+#   refused for it (FalloutScriptExport); `--id <stem>`, `-f` and `--ext` work. 65,774 statements in the bodies of the
+#   1997 CD (2,960 in the init code), 273,936 on the 1998 CD (3,608), 65,800 and 272,937 in the Steam installs. The
+#   format and both opcode tables were read in FALLOUTW (the 1997 CD) and FALLOUT2 (the 1998 CD) and checked by a second
+#   reader on 2026-11-20 (TestOutput/matrix-plan-20261116/F12-INT, REPORT.md and VERIFY.md); no implementation of the
+#   format was opened. A count of 273,738 published with the format reading is not reproduced by that reading's own
+#   reader (198 apart, cause not found). Nothing in the GUI changes.
+#   ⛔⛔ THE GAME DECIDES THE OPCODE TABLE AND THE FILE DOES NOT SAY WHICH GAME IT IS: no magic, no version. 7 of the 340
+#     values (80B2, 80CF, 80E1, 80E2, 80E5, 80E6, 8109) name another function in each game, and the Fallout 2 table over
+#     Fallout scripts is SILENT: 18 call sites change names (barter_offer becomes wm_area_set_pos, barter_asking
+#     set_exit_grids) and only two short calls appear, the kind a broken script shows anyway. So the game comes from the
+#     INSTALL (ClassicGameLocator), every reader takes it as an argument, a lone .INT is refused, and a header line
+#     lists the game-bound values a script uses. The reverse error is loud (731 short calls over Fallout 2's CD).
+#   Layout, BIG-endian: a 42-byte bootstrap identical in every script but its init operand at 0x0C; u32 N at 0x2A; N
+#     procedure entries of 24 bytes at 0x2E (name offset, flags, time, condition offset, body offset, argument count);
+#     at T = 0x2E + 24N the identifier table (u32 size, entries of u16 length + NUL-padded text, all lengths even, then
+#     FFFFFFFF); S = T + 4 + size is that terminator; at S + 4 the string table in the same shape OR the single word
+#     FFFFFFFF (830 of 952 and 451 of 1,443 scripts have no strings); then the init code (it starts at the bootstrap's
+#     operand in every script), then the bodies to the end of the file. A body ends at the next DISTINCT body. ⚠ A name
+#     offset is relative to T and a 9001 operand to S + 4, both pointing at the TEXT, not its length word (S + 8 misses
+#     13,296 of Fallout 2's 25,639 string operands; names taken 4 bytes late miss 17,320 of 17,320 and 34,045 of
+#     34,049).
+#   ⚠ Procedure 0 is fourteen dots and shares PROCEDURE 1's body, not "start"'s: procedure 1 is named start in only 923
+#     Fallout and 196 Fallout 2 scripts. No build sets a flag, a time or a condition offset (0x01 timed, 0x04 imported,
+#     0x10 critical are read in the handlers 8005 and 8006 only).
+#   Encoding: u16 words with bit 15 set, dispatched on word & 0x3FF (a clear bit 15 is "Bad opcode", an empty slot
+#     "Undefined opcode"); ONLY the push family (index 1: C001 int, A001 float, 9001 static string) carries inline data,
+#     a BIG-endian u32. Each executable registers 340 values, 0x8000 to 0x8155 without 807D and 807E; no value above
+#     0x8155 and no sfall value occurs in the six builds (the modded Fallout 2 install's scripts use none).
+#   ⚠ if (802F) pops the condition, THEN the target, and jumps when the condition is 0; while (8030) pops the condition
+#     and only when it is 0 pops the target: the target is pushed ONCE, before the loop's head, and stays on the stack
+#     while true. A call: push the return address, 800D, the arguments, push the count, push the index, 8005 (which pops
+#     only the index; the callee's push_base takes the count), then 801A drops the result.
+#   The two tables are GENERATED DATA (tools/scripts/gen_fallout_opcodes.py from
+#     tools/scripts/fallout_opcode_table.json, the table derived from the two executables by our own readers), each row
+#     with the evidence of its name and its effect: read in both executables, in one, from a documentation page, or ours
+#     (42 Fallout and 43 Fallout 2 names are ours, 141 come from documentation pages). 802E, 807F, 808C and 8091 carry
+#     NO effect (the two readers differ; no build uses them); 8086 is 5,0 and Fallout 2's 80CF 5,1 from the executable.
+#     Every value but the 7 is the same function in both games: the interpreter's own moves, the comparisons and
+#     arithmetic, the dialogue and message calls. Four names stand on two values each (8005 and 8006 "call", 8008 and
+#     800A "spawn", 80CC and 80CD "animate_stand_obj", 80D0 and 80DD "attack"): a listing writes them with their value,
+#     call_8006, spawn_800A. The handler names are data too: 24 in Fallout's table, 28 in Fallout 2's, each read from
+#     its own executable; description_p_proc, which 90 Fallout scripts define, is NOT in Fallout's table.
+#   ⚑ Broken scripts are read, listed and reported, never refused (Conditions on FalloutScriptFile): GATEDEMO and SAMMY
+#     call start_gdialog with 4 values, GLOW4W~1 (twice) and PRISON critter_damage with 2, MITOILET (CD only)
+#     set_local_var with 1; SCCOP 0x1672 passes 0 arguments to a procedure that takes 1; SURF has 68 bodiless procedures
+#     and, with MIJERKY and MIJOSHLF, jumps into the bootstrap's exit_prog at 0x12; results nothing pops are counted,
+#     not flagged (545 and 287 merges on the CDs). The stack walk is bounded at 400,000 states a script
+#     (FalloutScriptStackWalk; the costliest, BHRNDDST, takes 153,462 in the model reader; 118,896 instructions, 485,492
+#     bytes).
+#   THE LIST RULE: a script's message list n is SCRIPTS.LST line n - 1 (0-based), whose stem names
+#     TEXT\ENGLISH\DIALOG\<stem>.MSG (FALLOUTW 0x494934, FALLOUT2 0x4a60b4). Killian is line 46, list 47. The named text
+#     exists under line n - 1 for 98.9% of listed scripts; line n scores 42.6% / 30.1% and line n - 2 42.4% / 43.0%. 3
+#     Fallout lines name .SSL files (matched by stem); 68 and 195 .INT files no line names; 14 and 15 names stand on two
+#     lines. local_vars= is on 959 of 960 Fallout lines once two lines' "local_ vars=" count.
+#   ⛔ AN UNLISTED SCRIPT NEVER SHOWS A MESSAGE TEXT: its list numbers name OTHER characters' files (Fallout 2: 941 of
+#     4,591 constant pairs of its 86 unlisted speaking scripts would get a text, every one wrong; BARRACUS list 397 is
+#     GCFOLK.MSG). A listed script's text is quoted only when the list names a line and its file holds the number;
+#     another listed script's list shows that script's name (list 634 #106 of ModReact).
+#   ⚠⚠ THREE SCRIPT NUMBERS, THREE BASES. A MAP HEADER's word at +36 is 1-BASED with 0 for none (the loader skips a word
+#     of 0 or below and takes word - 1: FALLOUTW 0x474908, FALLOUT2 0x4825b6; 6 of 72 and 6 of 155 maps hold 0, none -1;
+#     word - 1 names the map's own script on 29 and 100 maps, the raw word on none). Until `b9f6c7cae` FalloutMapFile
+#     read it as "-1 = none" and `classic map info` printed the raw word ("script 659", "script 0"); it is now
+#     ScriptWord (raw), ScriptLine and ListNumber, and the line reads "script BroDead (list 659)" or "script none". A
+#     PROTOTYPE's word (+0x1C) is 0-BASED with -1 for none, its low 24 bits the line, its high byte a type (FALLOUTW
+#     0x489c04, FALLOUT2 0x499f74): Killian Darkwater's 0x0400002E is line 46, Killian.int, where the 1-based reading
+#     names Jain; ScriptType and ScriptLine on FalloutProFile (the stored word unchanged). A MESSAGE LIST number is
+#     line + 1.
+#   Census (2026-11-20; the CDs and the Steam installs, the model reader equal to both reports): scripts 952 / 952 /
+#     1,443 / 1,443 (Fallout CD, Steam; Fallout 2 CD, Steam), procedures 17,320 / 17,321 / 34,049 / 34,123, instructions
+#     740,568 / 740,979 / 3,558,631 / 3,550,881, 0 undefined words. Every `if` condition (24,104 and 170,975 on the CDs)
+#     and every reply, message and option call (15,386 and 37,586) builds as an expression by counting stack effects
+#     backward inside a straight run (FalloutScriptExpressionReader); nothing is evaluated. Pinned by the opt-in
+#     FalloutScriptRetailTests (11 of 11 passed when `b9f6c7cae` was built); default-suite tests on synthetic scripts
+#     (the layout, both tables, the stack walk, conditions, statements, the listing, the export route with a lone .INT
+#     refused, and the map word).
+#   NOT KNOWN: what the procedure flags, time and condition offset do (never set); the 42 and 43 opcode names that are
+#     ours (their effects are read); the effects of 802E, 807F, 808C and 8091; what reaction and mood values mean; other
+#     languages' TEXT folders and loose gl*.int global scripts (not read: none in the installs here). The C# reader's
+#     cost is not measured; the Python model read and walked all of Fallout 2's CD in about 5 seconds.
+```
+
+## Notes that followed `dialogue tree` in the command list
+
+```text
+#   Fallout 1 AND 2 conversations from their compiled scripts (Core/Formats/Fallout/Dialogue; `5c8e32894`, package
+#   F12-DIALOGUE-MODEL): `dialogue tree "<install or its DATA folder>" [-q <script>] [-l N] [-o <new file>]` writes each
+#   script that reaches a conversation: its steps (Start, Node, Choice), rows numbered by moment (1, 2, or 1a, 1b), each
+#   row's short condition in the game's own names and the procedure it stands in, each option with its target and
+#   Intelligence gate; the scripts SCRIPTS.LST does not name come last, with list and message numbers only. `-q KILLIAN`
+#   writes one script with each row's whole condition chain; `dialogue stats "<install>"` prints the counts below.
+#   `dialogue topic`, `npc`, `player-lines` and the other loaders say that a Fallout install is read by `tree` and
+#   `stats`; every other input keeps its route, and with a Fallout folder `--load-order` keeps the plugin route
+#   (FalloutDialogueRoute.TakesTree). Nothing in the GUI changes, and no GECK-style report arm exists (a Fallout record
+#   collection has no dialogue tree yet). The reading is STATIC and its rules are OURS, over the statements and guards
+#   of the script reader (FalloutConversationReader): nothing is evaluated, and the executables were not read for these
+#   rules.
+#   REACH. The roots are the procedures named in the game's own handler table (start among them; compared ignoring case,
+#     none_x_bad aside). Reached: the roots, every procedure a reached one calls statically, every reached option's
+#     target, and, where a reached procedure calls lookup_string_proc(fetch_global(k)), the procedures the script stores
+#     BY NAME into variable k (store_global with a string). No script runs another's code. A script has a conversation
+#     only when a reply or option call is reached.
+#   STEPS. The Start of each reached procedure that calls start_gdialog, then every reached procedure with a line or
+#     option of its own (Node); the other option targets and run-time candidates are Choice steps. A step is the
+#     procedure's statements in code order with every static call entered (depth 6; a procedure already on the path is
+#     not entered again; at most 600 events).
+#   ⚠ MOMENTS. Lines, floats and run-time calls in walk order. Two rows are alternatives when ONE `if` on one call path
+#     holds them on opposite sides (an `if` without else never makes two lines alternatives). A row's moment is 1 + the
+#     highest moment of the EARLIER rows that are not its alternatives (1 when every earlier row is one); its letter is
+#     its place within that moment. The first rule written for it ("join the current moment, else start the next")
+#     numbered BOSLORI.boslori18's else line 2b, after a line only the then path says (184 rows in 65 steps on the 1997
+#     CD, 116 in 37 on the 1998 CD); now 1a, 2, 1b. Labels: 1, 2, or 1a, 1b.
+#   OPTIONS go under the last moment's lines that can be on their path; with none, under one "No new line" row. A step
+#     with nothing is one "No reply follows." row. giq_option takes FIVE values (iq, list, msg, target, reaction); the
+#     target is the fourth.
+#   TEXTS. A string literal is its own text; a constant (list, n) takes TEXT\ENGLISH\DIALOG\<line n - 1>.MSG's text for
+#     a LISTED script only; a script SCRIPTS.LST does not name shows "list L, message N" and never a text (THE LIST RULE
+#     above). random(a, b), a script variable (the constants stored on the path, else anywhere), "n + (condition)" (n or
+#     n + 1) and message_str parts joined with + are shown as what they are. "On this path" names only the stores that
+#     can precede the row: no `if` holds them on the side opposite to the row, and a store under a guard the row lacks
+#     is named with that condition ("#102 when local 1 is 1").
+#   FLOATS are said by their first argument's object: self_obj the speaker, dude_obj the player, anything else another
+#     object. display_msg is said by no one and is never a row.
+#   NAMES come from the game's files: stat n is STAT.MSG 100 + n, skill n SKILL.MSG 100 + n, Gender 0 and 1 EDITOR.MSG
+#     645 and 646 (the order is ours), game globals VAULT13.GAM by declaration order, a map variable the .GAM name only
+#     when every map whose script section holds a record of the script declares that index with one name.
+#   CARRIERS (FalloutCarrierIndex, built on first use, never at load): prototypes whose script word's low 24 bits are
+#     the 0-based line, then placed objects through their map's script record (an object's +64 word names the record;
+#     the record's program word, +12 after the type's extra words, is the 0-based line; without a record the object's
+#     +68 word). The speaker's label is the first carrier's name, else the script's name.
+#   Counts with a Python model of this C# on the 1997 and 1998 CDs, equal to the counts of the format reading and of a
+#     second, independent port, and pinned by the opt-in FalloutDialogueRetailTests (27 of 27 passed when `5c8e32894`
+#     was built): scripts with a reached conversation 283 / 468 (listed 273 / 381, unlisted 10 / 87; none reached 0 /
+#     133); procedures with a line not reached 637 of 5,811 / 584 of 9,544; steps with a line 6,209 / 11,067 (one line
+#     4,988 / 8,593, alternatives of one moment 926 / 2,300, a sequence 295 / 174); reached options 8,617 / 24,271 (no
+#     new line 22 / 13, a run-time call 0 / 76 in 11 scripts, a float only 6 / 60, no reply 1,622 / 7,435); float_msg
+#     1,118 / 3,774, display_msg 2,774 / 17,015; the list rule's text under line n - 1 for 13,948 of 14,057 / 28,047 of
+#     28,098 constant pairs of listed scripts (line n 5,772 / 9,728, n - 2 5,901 / 9,731); critter map records naming a
+#     script with talk_p_proc or critter_p_proc 807 of 1,033 / 2,296 of 2,324 read 0-based, 535 / 1,628 read 1-based.
+#     Eleven steps (Killian01, Amber6, Barracus03 among them) and BOSLORI.boslori18 were checked by hand against their
+#     statements and are pinned as text. Default-suite tests: the moment rule on BOSLORI's shape (near miss 1, 2a, 2b),
+#     a store on each side of one if, the route with and without a load order, and the reader on synthetic scripts.
+#   NOT KNOWN: what gsay_reply does when called twice on one path (moment 2 says only that the script runs it later;
+#     FALLOUTW 0x4504d8, FALLOUT2 0x459e40 would settle it); what follows a choice whose step has no line; that a
+#     comparison gives 0 or 1; which word the engine takes where a placed object's +68 word and its record differ. The
+#     output is text only, so there is nothing to look at in the app.
+```

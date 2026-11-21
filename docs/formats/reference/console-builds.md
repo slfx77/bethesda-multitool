@@ -89,3 +89,69 @@ another reference file (the table in CLAUDE.md lists them).
 #     114.380 s, which Media Foundation decodes to 5,036,032 frames). `audio decode` refuses WMA by name (the
 #     cross-platform CLI has no WMA decoder), and `--all` names a WMA entry and counts it as skipped.
 ```
+
+## Fallout: New Vegas on PS3: the 3PZO texture container
+
+```text
+#   ⚑ 3PZO (2026-11-20, `fd7b08698`; PS3-3PZO, measured on November 19 and 20, 2026 by two independent readers over the
+#   whole build, Fallout - New Vegas (2010-9-5, PS3 - Final), PS3_GAME\USRDIR\DATA; no implementation of the format was
+#   opened, and the PS3 program, an encrypted SELF, was not read): every .ddx entry of FALLOUT - TEXTURES.BSA (11,466)
+#   and FALLOUT - TEXTURES2.BSA (8,127) is a 3PZO container, 19,593 in all; no .dds and no entry of another archive is
+#   one. ⚠ "Every texture is 3PZO" is wrong: the same two archives also hold 59 plain little-endian DDS (4 + 55; 5 cube
+#   maps; of the 53 with a PC twin 27 are identical and 26 differ, such as pipboyarm01, interfaceshared0 and the button
+#   art; 6 have no twin), plus TGA and font .tex files.
+#   Layout: 0x00 '3PZO'; 0x04 to 0x06 three bytes equal to bytes 4 to 6 of the Xbox 360 DDX of the same path on all
+#     19,586 with an Xbox copy (MEANING NOT KNOWN; the 8 values and their counts: 000000 7,099, 010000 5,530, 040000
+#     2,500, 030000 2,306, ffff00 1,754, 060000 228, 020000 97, 050000 79); 0x07 = 4; 0x08 the DDS magic as a big-endian
+#     word (bytes 20 53 44 44); 0x0C the 124-byte DDS header, EVERY word big-endian, the FourCC too; 0x88 a big-endian
+#     split, stream 0's compressed length, or 0 for one stream; 0x8C the zlib streams (78 9C). Two streams exactly when
+#     mips >= 7 (14,627; one stream 4,966): stream 0 = mips 1 and smaller, stream 1 = the top level. ⚠ Rebuild: 'DDS ' +
+#     the header words byte-swapped + stream 1 + stream 0; the streams in stored order give the wrong picture (7 of 218
+#     two-stream entries of a sample identical). The inflated data is the PC payload byte for byte: little-endian
+#     blocks, no swizzle, no tiling, no BC5, no cube map. Formats: DXT1 13,264, DXT5 5,066, DXT3 1,250, RGB24 8,
+#     ARGB32 5. Mips = 0 (no MIPMAPCOUNT flag, one level) on 1,842; some 4 x 4 DXT1 declare 3 levels (24 bytes: a level
+#     below a block takes a whole block); 1,624 non-square, down to 1 x 1 RGB24 and 2 x 8; 30 have a zero pitch field,
+#     copied from PC. Largest output 11,184,976 bytes (caravanmoney_d and _n: 4096 x 2048 DXT5 and DXT3, 13 levels),
+#     exactly within DdsTextureDecoder's 4096 edge; largest inflate ratio 649.7. Near misses scored on a sample
+#     (identical out of the sample): this reading 347 of 349 (the 2 below), R and B swapped 90 of 349, a 16-bit byte
+#     swap 1 of 349, Morton order 41 of 328, the streams in stored order 7 of 218 two-stream entries.
+#   Against the 2022 Steam build: 19,588 of the 19,590 containers with a PC twin rebuild to the PC file byte for byte,
+#     header included. The 2 others are different pictures the PS3 shipped (the 2010 PC disc and 2022 files are
+#     md5-equal): dlcanchchimera02_n (DXT5 1024: only top-level rows 768 to 1023, block rows 192 to 255) and
+#     dlc05ufocrashb (DXT1 1024: rows 368 to 1019, block rows 92 to 254, the atlas laid out again); their headers and
+#     mips 1 and smaller equal PC's. Whether they equal the Xbox 360 versions is not known (an LZX decode would say). 3
+#     have no twin at their path: weapons\wmkweapons\modkits\runnerbox, _m and _n equal PC's weapons\modkits\ copies.
+#   BMT (Core/Formats/Ddx/Ps3TextureContainer): recognized by its four-byte mark alone (archive flag 0x40 is set on both
+#     the Xbox 360 and the PS3 texture BSAs, 0x143) and rebuilt where the Xbox 360 DDX check sits (NifTextureLoader,
+#     AssetTextureDecoding, DdsThumbnailProducer, NifModelTextureSource, DdxConverter, DdxBatchHelper), so every
+#     decoder, converter, exporter, thumbnail and cache key sees the PC DDS: the texture loader behind models, actors,
+#     the world map and the GPU resolver; the Assets tiles and preview; the persistent tile producer; the model reader
+#     behind Model Tools, `mesh info`, `mesh convert` and `export nif`; and the DDX converter behind `convert-ddx`,
+#     `assets --convert`, `archive extract --convert`, `bsa convert`, the GUI extraction and the DDX converter tab (a
+#     "3PZO" format, selected and converted; its status line counts 3PZO only when there is one). Guards, checked from
+#     the header before anything is inflated, each a refusal in one sentence, never an exception: version byte 4, the
+#     DDS magic and sizes, no cube map or volume, DXT1, DXT3, DXT5 or 24 or 32-bit RGB, edges up to 16,384, a
+#     header-implied file within 64 MiB and at most 1,032 times the stream bytes plus 1,024; each stream must then
+#     inflate to exactly its implied size with its Adler-32 trailer at the end of its window (the split agrees with the
+#     stream boundary, nothing trails). A refused tile says "No preview: this PlayStation 3 texture was not read." with
+#     its reason. A Python mirror of the guards refuses none of the 19,593. ⚠ The Xbox 360 _s specular fold never
+#     applies to a rebuilt texture (4 _s.ddx ship; no PS3 texture is BC5). A 3PZO tile is keyed under its own recipe
+#     (DdsThumbnailProducer.Ps3Recipe, ";ps3-3pzo(...)"), and the GPU decoded-texture store adds "|ddx-3pzo-v1" to the
+#     key of every request that can resolve through a .ddx, so no stored PS3 failure is served; that decodes every Xbox
+#     360 Fallout 3 or New Vegas .ddx request once more (its bytes unchanged) and no PC game's.
+#   TWINS: two stems hold both a .ddx and a .dds, pipboyarm01 and pipboyarm01_n (TEXTURES2): the .ddx rebuilds to the PC
+#     file and the .dds is a different, PS3-only DXT3 picture; the app's lookup takes the .dds as before (a direct hit),
+#     and which one the game draws is not known. An extraction keeps both and prints "Kept <ddx> and <dds> as the
+#     archive holds them: the PS3 .ddx is not converted, because the archive has its own .dds of that name." The rule
+#     reads the .ddx's mark: an Xbox 360 .ddx with a twin converts as before, the converted .ddx replacing the .dds when
+#     the mode overwrites (the April 2010 Xbox 360 prototype, Fallout - New Vegas (2010-4-17, X360 - Prototype), holds
+#     eight: eldiablocar_n, spacesuit, spacesuit_n, outfit21f, outfit21f_n, outfit21m, outfit21m_n, infantry_neutral;
+#     which of each pair that game draws is not read).
+#   Tests: Ps3TextureContainerTests and Ps3TexturePathTests (default suite: synthetic containers through each guard with
+#     its sentence, one and two streams, a preset-dictionary header, a tiny file declaring a large texture, the
+#     converters and the batch, the twin rule for PS3 and Xbox 360, the GPU key changing only for a .ddx spelling, the
+#     decoder's 4096 limit), DdxConverterTabPs3SourceContractTests (the converter tab), Ps3TextureRetailTests (opt-in:
+#     the census, one texture per format byte-equal to PC, the two pictures, runnerbox; 13 of 13 passed when `fd7b08698`
+#     was built). NOT KNOWN: what bytes 4 to 6 mean. NOT CHECKED here: the PS3 NIF vertex color order (A,G,B,R), which
+#     neither reader read. Not yet looked at in the app window: the PS3 build has not been opened in the app.
+```

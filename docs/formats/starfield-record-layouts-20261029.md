@@ -176,7 +176,9 @@ Assumed: a failure there is a detection question, not a layout one); Fact 4 (Sta
   (KSIZ) are not enforced. SA-5: `wbSimpleRecords` and `wbRemoveOffsetData` are false. SA-6: VMAD stays opaque. SA-7:
   the 8 undeclared keys stay raw (read from Starfield.exe in section 9; BMT does not decode them yet). SA-8: GUIDs show
   as 16 bytes; length-prefixed strings as ASCII. SA-9: the decoder rules are Starfield-only, so Fallout 4, Fallout 76
-  and Skyrim keep their single-element arrays and raw GMST DATA (owner call 7.2). SA-10: Starfield dialogue is the typed
+  and Skyrim keep their single-element arrays, and Skyrim its raw GMST DATA (owner call 7.2, which now covers Skyrim
+  only: Fallout 4 and Fallout 76 decode GMST DATA by xEdit's wbGMSTUnionDecider since `e880cbfc8`,
+  SchemaRecordDecoder.TrySelectGameSettingVariant). SA-10: Starfield dialogue is the typed
   New Vegas-shaped parse. SA-11 (package): an unsigned union with a named decider BMT does not implement (SCEN's
   wbRUnion deciders) is resolved by signature like wbRUnion; a template `if` whose condition cannot be decided takes its
   THEN branch; an inline union whose decider BMT does not implement but whose arms share one width reads its first arm
