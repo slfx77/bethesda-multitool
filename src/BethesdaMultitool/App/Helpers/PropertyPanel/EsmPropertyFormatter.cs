@@ -566,6 +566,22 @@ internal static class EsmPropertyFormatter
             return true;
         }
 
+        // A weather (WTHR) struct field: one sub-row per stored member with its value, as a decoded record's struct
+        // shows (WeatherStructRows). The default below printed the model's own text, whose absent members are empty
+        // (a Fallout 3 weather's "HighNoon = , Midnight = , ..."). A struct with no stored member has no row, as a
+        // null member has none.
+        var weatherRow =
+            WeatherStructRows.Row(displayName, CategorizeProperty(prop.Name), value, FormatPropertyName, resolver);
+        if (weatherRow != null)
+        {
+            if (weatherRow.SubItems is { Count: > 0 })
+            {
+                properties.Add(weatherRow);
+            }
+
+            return true;
+        }
+
         // Default value formatting
         var valueStr = FormatPropertyValue(prop.Name, value, prop.PropertyType, resolver);
         if (valueStr == null)

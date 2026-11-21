@@ -273,6 +273,13 @@ internal static class EsmItemPropertyBuilder
             };
         }
 
+        // A weather (WTHR) color, cloud alpha or cloud layer: its stored members (WeatherStructRows), never a member's
+        // own record text, whose absent bands are empty ("HighNoon = , Midnight = , ...").
+        if (WeatherStructRows.ItemText(item, EsmPropertyFormatter.FormatPropertyName, resolver) is { } weatherText)
+        {
+            return new EsmPropertyEntry { Name = "", Value = weatherText };
+        }
+
         // For complex objects, format as Name = type, Value = properties
         var type = item.GetType();
         if (!type.IsPrimitive && type != typeof(string) && !type.IsEnum)
