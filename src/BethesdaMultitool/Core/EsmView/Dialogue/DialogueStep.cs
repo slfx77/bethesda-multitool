@@ -276,6 +276,40 @@ internal static class DialogueStepRules
     }
 
     /// <summary>
+    ///     The INFO whose rows are the step's record ("This step" in Details, the footer's records of a topic with no
+    ///     shown response), or null for the topic's own DIAL rows. The step's source counts when it is another
+    ///     topic's INFO (a reply's prompting line) or one of the responses <paramref name="shown" /> under the step's
+    ///     filters. A source of the step's own topic that the filters hide does not: the picker's source is the
+    ///     topic's first INFO before any filter, which for a topic several quests or speakers share is another
+    ///     quest's line (look 42: New Vegas's GREETING under Hard Luck Blues showed INFO 0x000A471E of Chris
+    ///     Haversam's Dialog, the first of GREETING's 5,300). The player's line keeps the same rule
+    ///     (<see cref="DialogueViewerHelper.ResolvePlayerPromptText" />).
+    /// </summary>
+    /// <param name="source">The step's source INFO, resolved (<see cref="DialogueStepResolution.Source" />).</param>
+    /// <param name="sourceTopic">The source's topic (<see cref="DialogueStepResolution.SourceTopic" />).</param>
+    /// <param name="topic">The step's topic, resolved.</param>
+    /// <param name="shown">The responses shown under the step's filters, in the source's order.</param>
+    internal static DialogueRecord? StepRecord(DialogueRecord? source, TopicDialogueNode? sourceTopic,
+        TopicDialogueNode? topic, IReadOnlyList<InfoDialogueNode> shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        if (source is null)
+        {
+            return null;
+        }
+
+        // By reference: the nodes and records are records, and value equality must not match another response.
+        if (sourceTopic is null || !ReferenceEquals(sourceTopic, topic))
+        {
+            return source;
+        }
+
+        return DialogueViewerHelper.EnumerateInfoAndFollowUps(shown).Any(node => ReferenceEquals(node.Info, source))
+            ? source
+            : null;
+    }
+
+    /// <summary>
     ///     Whether a reply's source topic is one the player speaks from: Oblivion, Fallout 3, New Vegas: kind 0 or a
     ///     greeting (measured: such sources lead only into kinds 0 and 1); Morrowind: a regular topic or a Greeting
     ///     (its replies are Choice steps, true anyway). Other games, or no source topic: no.

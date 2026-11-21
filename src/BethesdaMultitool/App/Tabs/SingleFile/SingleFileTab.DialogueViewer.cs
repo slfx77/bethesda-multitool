@@ -774,8 +774,9 @@ public sealed partial class SingleFileTab
             _drawnPlayerLine = null;
         }
 
-        // The records behind the step (the source INFO's rows, else the topic's DIAL rows) are the "This step"
-        // section of the opened row's Details (P3-MINIMAL A.4 item 5; the footer's for a topic without rows).
+        // The records behind the step (the source INFO's rows when it is a reply's prompting line or a shown response,
+        // else the topic's DIAL rows: StepDetailRows) are the "This step" section of the opened row's Details
+        // (P3-MINIMAL A.4 item 5; the footer's for a topic without rows).
 
         var challenge = facts.Challenge;
         DialogueChallengeHost.Child = challenge is null
@@ -1456,16 +1457,22 @@ public sealed partial class SingleFileTab
         return rows;
     }
 
-    /// <summary>The records behind the step: the source INFO's rows, else the topic's DIAL rows, else none.</summary>
+    /// <summary>
+    ///     The records behind the step: the source INFO's rows when it is the step's record (a reply's prompting INFO,
+    ///     or a shown response: <see cref="DialogueStepRules.StepRecord" />), else the topic's DIAL rows with its Quest
+    ///     row by the step's quest filter, else none. A picker's source the filters hide (a shared GREETING's first
+    ///     INFO, another quest's) is never shown as the step (look 42).
+    /// </summary>
     private List<DialogueRecordDetailBuilder.DetailRow> StepDetailRows()
     {
-        if (_currentDialogueSource is { } source)
+        if (DialogueStepRules.StepRecord(_currentDialogueSource, _currentDialogueSourceTopic, _currentDialogueTopic,
+                _dialogueStoredChain.Nodes) is { } source)
         {
             return BuildRecordDetailRows(source);
         }
 
         return _currentDialogueTopic?.Topic is { } dial
-            ? DialogueRecordDetailBuilder.BuildDialTopicDetailRows(dial, ResolveFormName)
+            ? DialogueRecordDetailBuilder.BuildDialTopicDetailRows(dial, ResolveFormName, _dialogueQuestFilter)
             : [];
     }
 

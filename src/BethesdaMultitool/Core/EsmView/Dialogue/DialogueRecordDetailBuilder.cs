@@ -358,10 +358,11 @@ internal static class DialogueRecordDetailBuilder
     }
 
     /// <summary>
-    ///     Builds detail rows for a DIAL topic record itself (used when no INFO records are available).
+    ///     Builds detail rows for a DIAL topic record itself (used when no INFO records are available), its Quest row
+    ///     by <see cref="TopicQuestRow" /> under the step's quest (<paramref name="stepQuest" />, null for none).
     /// </summary>
     public static List<DetailRow> BuildDialTopicDetailRows(
-        DialogTopicRecord topic, Func<uint, string> resolveFormName)
+        DialogTopicRecord topic, Func<uint, string> resolveFormName, uint? stepQuest = null)
     {
         var rows = new List<DetailRow>();
         rows.Add(new DetailRow("FormID", $"0x{topic.FormId:X8}"));
@@ -369,10 +370,10 @@ internal static class DialogueRecordDetailBuilder
         AddIfNotEmpty(rows, "Full Name", topic.FullName);
         rows.Add(new DetailRow("Topic Type", topic.TopicTypeName));
 
-        if (topic.QuestFormId is > 0)
+        if (TopicQuestRow(topic, stepQuest) is { } quest)
         {
-            var questName = resolveFormName(topic.QuestFormId.Value);
-            rows.Add(new DetailRow("Quest", questName, topic.QuestFormId.Value));
+            var questName = resolveFormName(quest);
+            rows.Add(new DetailRow("Quest", questName, quest));
         }
 
         if (topic.ResponseCount > 0)
@@ -401,6 +402,27 @@ internal static class DialogueRecordDetailBuilder
         }
 
         return rows;
+    }
+
+    /// <summary>
+    ///     The quest the DIAL rows' Quest row names, or null for no row. A DIAL several quests share keeps one of its
+    ///     QSTIs as its quest (Fallout 3 and New Vegas the last, each QSTI also in QuestOrder; Oblivion's reader the
+    ///     first, with no QuestOrder): New Vegas's GREETING names VERSewers01, the last of 209 (measured). Under a
+    ///     step's quest: that quest when the topic's quests include it (QuestOrder holds it; without a QuestOrder,
+    ///     the topic's one quest is it), else none. With no step quest (the NPC picker's topic rows): the topic's
+    ///     quest only when it belongs to one quest (without a QuestOrder, its one stored quest, as before).
+    /// </summary>
+    private static uint? TopicQuestRow(DialogTopicRecord topic, uint? stepQuest)
+    {
+        if (stepQuest is { } quest)
+        {
+            var included = topic.QuestOrder.Count > 0
+                ? topic.QuestOrder.Contains(quest)
+                : topic.QuestFormId == quest;
+            return included ? quest : null;
+        }
+
+        return topic.QuestFormId is > 0 && topic.QuestOrder.Count <= 1 ? topic.QuestFormId : null;
     }
 
     /// <summary>
