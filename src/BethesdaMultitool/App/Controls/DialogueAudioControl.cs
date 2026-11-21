@@ -113,6 +113,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response, voiceType);
         RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_Identity", $"{originalInfo:X8}", response);
         _voice.Text = voiceType ?? string.Empty;
+        _resolve.IsEnabled = true;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         try
         {
@@ -143,6 +144,120 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 ShowSourceDetails();
             }
         }
+    }
+
+    /// <summary>
+    ///     Plays a Morrowind INFO's voice line from its stored path (MW-XBOX-VOICE): Core's MorrowindVoiceLine finds
+    ///     the file in the Explore source (Data Files\Sound on the PC, the folder above Data Files on the Xbox discs),
+    ///     and an Xbox IMA ADPCM .wav is decoded by Shared. No plugin, voice type or speaker is resolved, and no actor
+    ///     speaks the line: the speech preview stays the Fallout and Skyrim route's.
+    /// </summary>
+    internal async Task ShowVoiceLineAsync(string storedPath)
+    {
+        if (_disposed) return;
+        ResetResponse();
+        var generation = _generation;
+        Visibility = Visibility.Visible;
+        _expander.IsExpanded = true;
+        _plugin.Text = string.Empty;
+        _voice.Text = string.Empty;
+        // Nothing to find by plugin or voice type: ShowResponseAsync enables Find again for the Fallout route.
+        _resolve.IsEnabled = false;
+        RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_VoiceLine", storedPath);
+        RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueAudio_VoiceLineAudioOnly");
+        if (_snapshot is not { } snapshot)
+        {
+            RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_SourceRequired");
+            ShowSourceDetails();
+            return;
+        }
+
+        RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
+        try
+        {
+            // Found and decoded first by a tracked worker holding its own lease, as the index and LIP work are, so
+            // disposal drains it; the player's input then takes a lease of its own, as the Fallout route's does.
+            MorrowindVoiceAudio voice;
+            using (var cancellation =
+                   CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken))
+            {
+                var token = cancellation.Token;
+                voice = await TrackMetadataAsync(async () =>
+                {
+                    await using var lease = snapshot.AcquireLease();
+                    var session = ((BethesdaBrowseSource)snapshot.Source).Session;
+                    return await Task.Run(() => PrepareVoiceLine(session, storedPath, token), token);
+                });
+            }
+
+            if (generation != _generation || _disposed) return;
+            await _nativeSession.ReplaceAsync(async cancellationToken =>
+            {
+                BrowserLease? lease = snapshot.AcquireLease();
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var retained = lease;
+                    lease = null;
+                    return await AudioPreviewInput.CreateAsync(voice.Audio, Path.GetFileName(voice.Location.Path),
+                        voice.ConvertedPcm, retained, cancellationToken);
+                }
+                finally
+                {
+                    if (lease is not null)
+                    {
+                        await lease.DisposeAsync();
+                    }
+                }
+            }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
+            if (generation == _generation && !_disposed && ReferenceEquals(snapshot, _snapshot) &&
+                !snapshot.CancellationToken.IsCancellationRequested && _nativeSession.Player is not null &&
+                _audioFailureGeneration != generation)
+            {
+                if (voice.ConvertedPcm)
+                {
+                    RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_VoiceLineDecoded",
+                        voice.Location.Path, voice.SampleRate, voice.DurationSeconds);
+                }
+                else
+                {
+                    RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, voice.Location.Path);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A replaced line or source owns no playable result or status publication.
+        }
+        catch (Exception exception)
+        {
+            if (generation == _generation && !_disposed)
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+                ShowSourceDetails();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Finds and prepares a Morrowind voice line on a worker (MorrowindVoiceLine.Locate, then Read); a file that
+    ///     neither layout holds, or that cannot be read, is refused with what was looked for.
+    /// </summary>
+    private static MorrowindVoiceAudio PrepareVoiceLine(AssetBrowseSession session, string storedPath,
+        CancellationToken cancellationToken)
+    {
+        var dataFiles = session.FileSystem;
+        if (MorrowindVoiceLine.Locate(dataFiles, session.SourcePath, storedPath) is not { } location)
+        {
+            var pc = MorrowindVoiceLine.DataFilesPath(storedPath);
+            throw new FileNotFoundException(MorrowindVoiceLine.XboxDiscPath(storedPath) is { } disc
+                ? Strings.GetFormat("DialogueAudio_VoiceLineMissing", pc, disc)
+                : Strings.GetFormat("DialogueAudio_VoiceLineMissingPc", pc));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return MorrowindVoiceLine.Read(dataFiles, session.SourcePath, location, cancellationToken)
+            ?? throw new InvalidDataException(Strings.Get("DialogueAudio_ReadFailed"));
     }
 
     /// <summary>Resolves the explicitly entered plugin and optional voice type for the selected response.</summary>

@@ -27,11 +27,13 @@ public sealed partial class SingleFileTab
     ///     The opened row's one Play button (QUEST-DIALOGUE-UI P3-MINIMAL, the main session's R2): an icon button at
     ///     the right end of the row's first line that plays the response's first part in the speech column, as the
     ///     first of the former row of audio buttons did; null where the tab has no speech panel
-    ///     (DialoguePaneLayout.HasSpeech: Fallout 3, New Vegas or Skyrim with a voice source) or no part.
+    ///     (DialoguePaneLayout.HasSpeech: Morrowind, Fallout 3, New Vegas or Skyrim with a voice source), no part, or
+    ///     a Morrowind INFO that names no voice file (MorrowindVoiceLine.OffersPlay, MW-XBOX-VOICE).
     /// </summary>
     private Button? BuildDialoguePlayButton(DialogueRecord info)
     {
         if (!DialogueHasSpeech || info.Responses.Count == 0) return null;
+        if (!Core.Media.Audio.Dialogue.MorrowindVoiceLine.OffersPlay(info)) return null;
         var number = info.AudioSourceResponseNumbers.Count > 0
             ? info.AudioSourceResponseNumbers[0] : info.Responses[0].ResponseNumber;
         var button = new Button
@@ -53,6 +55,13 @@ public sealed partial class SingleFileTab
     private async void DialogueAudioResponse_Click(object sender, RoutedEventArgs args)
     {
         var (info, index) = ((DialogueRecord, int))((Button)sender).Tag;
+        // MW-XBOX-VOICE: a Morrowind INFO names its own file (SNAM); there is no plugin or voice type to resolve.
+        if (Core.Media.Audio.Dialogue.MorrowindVoiceLine.StoredPath(info) is { } voiceLine)
+        {
+            await DialogueAudioPanel.ShowVoiceLineAsync(voiceLine);
+            return;
+        }
+
         var number = index < info.AudioSourceResponseNumbers.Count
             ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
         var records = _session.EffectiveRecords;
