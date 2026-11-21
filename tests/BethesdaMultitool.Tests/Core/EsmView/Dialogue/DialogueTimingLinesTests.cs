@@ -35,4 +35,20 @@ public sealed class DialogueTimingLinesTests
         Assert.Equal("[Dialogue] Tab torn down: 1409 rows, 212 loop-back buttons held; 400 selections handled in all",
             DialogueTimingLines.TornDown(1409, 212, 400));
     }
+
+    /// <summary>
+    ///     A footer list's lines (DIALOGUE-FOOTER-LAZY) name its kind, its topics and how it is drawn, then its first
+    ///     opening. Near miss: the rows made so far (0) printed for a collapsed list's topics, or "inline" and
+    ///     "collapsed" swapped.
+    /// </summary>
+    [Fact]
+    public void Footer_list_lines()
+    {
+        Assert.Equal("[Dialogue] Footer list Loopback: 2355 topics, collapsed",
+            DialogueTimingLines.FooterList(DialogueFooterListKind.Loopback, 2355, true));
+        Assert.Equal("[Dialogue] Footer list Unlocked: 3 topics, inline",
+            DialogueTimingLines.FooterList(DialogueFooterListKind.Unlocked, 3, false));
+        Assert.Equal("[Dialogue] Footer list Loopback opened: 2355 topics, list made in 4 ms",
+            DialogueTimingLines.FooterListOpened(DialogueFooterListKind.Loopback, 2355, 4));
+    }
 }

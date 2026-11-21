@@ -26,7 +26,9 @@ namespace BethesdaMultitool.Tests.App.Accessibility;
 ///         for real in Core/Ui/RowAccessibleNameTests and AppRowAccessibleNameTests. Lists built in code are outside
 ///         it: the load order dialog's ListView (LoadOrderDialogService.cs:144, fixed through LoadOrderEntry and tested
 ///         in AppRowAccessibleNameTests), and the DisplayMemberPath or TextBlock lists of SingleFileTab.NpcHavok.cs:61,
-///         BethesdaSceneViewerControl.ModelFamilyAnimation.cs:58 and DialogueLipInspector.cs:158.
+///         BethesdaSceneViewerControl.ModelFamilyAnimation.cs:58 and DialogueLipInspector.cs:158. The Dialogue
+///         footer's collapsed topic lists (DialogueFooterListView.cs, DIALOGUE-FOOTER-LAZY) are built in code too:
+///         their rows are named by DialogueFooterChoice's ToString, tested in DialogueFooterListTests.
 ///     </para>
 /// </summary>
 public sealed class RowAccessibleNameRatchetTests
