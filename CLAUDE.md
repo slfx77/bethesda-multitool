@@ -106,16 +106,17 @@ file before touching its subject, and do not re-derive what it records.
   scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
   the last pair's blend.
 - `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules; Morrowind actors drawn from their body
-  parts. Do not get wrong: Specular is never on for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried
-  first. No shape under a RootCollisionNode is drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
+  parts; Morrowind text is Windows-1252. Do not get wrong: Specular is never on for a Morrowind NIF. ResolveFile swaps
+  only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is drawn. Text-key frames are
+  ROUND(float32(t x 15)), half to even.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
   image space; Fallout 4 precombined geometry; Fallout 4 mesh detail steps; Fallout 76 terrain LOD; Fallout 76 terrain
   file origin; Fallout 76 material swaps; Fallout 4 directional ambient; Fallout 76 exterior ambient; Fallout 76 sky
-  light. Do not get wrong: Lstrings read their table by LOADER CLASS, not signature, from the plugin's OWN tables. FO76
-  takes FO4's layout only where measured unchanged; its LOD Matrix44 floats are in FILE order, and a LOD copy is never
-  paired with a REFR by position. A resolved Fallout 4 .bgsm REPLACES the block's whole texture set: no per-slot block
-  fallback. A BSMeshLODTriShape's sizes are cumulative: level 3 is everything and the NEAREST.
+  light; Fallout 4 scenes as data. Do not get wrong: Lstrings read their table by LOADER CLASS, not signature, from the
+  plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged; its LOD Matrix44 floats are in FILE order,
+  and a LOD copy is never paired with a REFR by position. A resolved Fallout 4 .bgsm REPLACES the block's whole texture
+  set: no per-slot block fallback. A BSMeshLODTriShape's sizes are cumulative: level 3 is everything and the NEAREST.
 - `docs/formats/reference/starfield.md`: Starfield CE2 layered materials; Starfield record layouts. Do not get wrong:
   Mask bits 31 and 32 of a Starfield.exe technique id before matching; CreationKit's ids differ. A layer's BlendMode
   ordinal is not a StarfieldMaterialAlphaBlenderMode: never cast. Never emit-all: it rewrites the seven committed
@@ -219,6 +220,7 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The world-terrain c
 export nif <path> -o <dir>  # Export a NIF model to GLB
 export npc <meshes-bsa> --esm <e> -o <dir>  # Export NPC with FaceGen morphs + equipment
 export scripts <esm|dmp|Oblivion mobile JAR|its folder> -o <dir>  # One file per script: SCPT source verbatim (.gek for FO3/FNV, else .txt), else its decompiled reconstruction; Oblivion mobile: its listing
+export scripts <Fallout 1 or 2 install|its DATA folder> -o <dir>  # A listing per .INT, the install naming the game
 mesh info <model> | mesh convert <model> <out>  # The shared model workflow (ModelDocument -> GLB or Blender package)
 
 # DMP commands
@@ -243,6 +245,7 @@ report consistency --from-html <compare>   #   …or reuse an existing dmp-compa
 # Dialogue commands (⚠ verify, debug and unattributed have classes but are NOT registered: DialogueCommand.Create)
 dialogue stats <file>           # Dialogue parse statistics
 dialogue tree <file> [-q 0xQUEST] [-l N] [-o <out>]  # Dialogue tree hierarchy
+dialogue tree <Fallout 1 or 2 install> [-q <script>] [-l N] [-o <new>]  # Its .INT scripts' conversations
 dialogue topic <file> <formid>  # One topic and its INFO lines
 dialogue npc <file> [<npc>] [--list]  # Browse dialogue by NPC
 dialogue player-lines <file> <npc> [-o <out>] [--include-promptless]  # Lines the player can say to an NPC
@@ -251,6 +254,7 @@ dialogue views <xml|DialogueViews dir|Scripts.zip> [--json]  # Creation Kit Dial
 dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json] [-o <dir> [--force]]  # One voice file by original plugin, INFO and response
 dialogue audio-catalog <source> [--plugin-file P...] [--format json|csv] [-o <new>]  # Voice files x INFO, orphans
 dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interval S] [-o <dir>]  # Headless speech probe
+dialogue scene <plugin> <scene>  # One Fallout 4 scene: its phases, lines, four options and where each leads
 
 # LIP commands (facial animation samples; docs/formats/lip-fo3-fnv.md)
 lip inspect <file.lip> [--json] [--samples]  # One bare LIP's stored weights (read-only)

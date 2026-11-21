@@ -18,9 +18,18 @@ another reference file (the table in CLAUDE.md lists them).
   kind by signature (Fallout 4 359 values move, Fallout 76 593) and a master's tables for an override. BMT:
   LStringFieldKinds and SchemaRecordDecoder (Value the text, RawValue the id, DecodedNode.StringTable the table). ⚠
   Still raw: lstrings in an unsigned array inside a group (quest log entries QUST CNAM, INNR WNAM, Fallout 76 QUST
-  PEWR), GMST string settings, non-localized plugins. Bucket B: LocalizedNestedStringRetailTests. Qualified by the
-  foundation (2026-11-11, `007a3f02c`, together with the profiles below): both builds, the focused tests and 20
-  original-asset cases; not yet checked in the GUI.
+  PEWR), non-localized plugins. Bucket B: LocalizedNestedStringRetailTests. Qualified by the foundation (2026-11-11,
+  `007a3f02c`, together with the profiles below): both builds, the focused tests and 20 original-asset cases; not yet
+  checked in the GUI. GMST DATA (2026-11-20, `e880cbfc8`, package VIEWS-FO4-REST; before, every Fallout 4 and Fallout 76
+  game setting, numbers included, read "<4 bytes>"): Fallout 4 and Fallout 76 take xEdit's wbGMSTUnionDecider by the
+  EDID's first character, case-sensitive ('s' the lstring, read from the plugin's own .STRINGS; 'f' Float; 'b' Bool,
+  U32; 'u' U32 in Fallout 76 and S32 in Fallout 4, as xEdit; 'i' and anything else S32), on a 4-byte DATA only, and a
+  string setting only with the plugin's tables (without them raw, as before); Skyrim and the older games keep GMST DATA
+  raw, and Starfield keeps its own decider (its "wbGMSTUnionDecider" case in SchemaRecordDecoder; the Fallout 4 and
+  Fallout 76 one is TrySelectGameSettingVariant). Measured: Fallout4.esm 2,039 settings (1,207 's': 1,156 resolved, 51
+  id 0, none missing), SeventySix.esm 2,824 (1,791 's': 1,728 resolved, 63 id 0, none missing). Tests:
+  Fallout4GameSettingDecodeTests (default suite), Fallout4PackageTopicRetailTests (opt-in, Fallout4.esm). Not yet looked
+  at in the app window.
 - **Fallout 4 / Fallout 76 record profiles** (2026-10-29, `f85904c27`; docs/formats/fallout4-record-profiles-20261029.md
   holds the offsets, addresses, counts and open items; Fallout 4 1.10.155 symbol exe and 1.11.240 Steam exe, read and
   verified independently). The quest, weapon, armor and NPC profiles read Fallout 4's own layouts: QUST DNAM 12 B (u16
@@ -35,6 +44,29 @@ another reference file (the table in CLAUDE.md lists them).
   three DNAM quests, ARMO DATA/FNAM, ACBS, CRDT) and otherwise shows what is stored (QUST DATA and DAMA as hex, the
   170-byte WEAP DNAM as "Data (stored)"). Bucket B: Fallout4ProfileRetailTests. Qualified by the foundation with the
   localized strings above (2026-11-11, `007a3f02c`); not yet checked in the GUI.
+  PACK and DIAL (2026-11-20, `e880cbfc8`, package VIEWS-FO4-REST; Fallout4PackageTopicFields, by xEdit's
+  wbDefinitionsFO4 and wbDefinitionsFO76, no executable read). Before, both games took New Vegas's reading: every
+  package's type read "Unknown (18)", Repeatable and Linked Start "No", the schedule Sunday at hour 0 (Fallout 76: hour
+  0 and duration 0) and a data input's PLDT as the primary location; every topic read Type "Topic", no quest (both games
+  store QNAM, not QSTI) and Flags 0x00, with Speaker, Journal Index and Dummy Prompt rows of fields they do not store.
+  Now PKDT (12 bytes in every package): General Flags u32 by xEdit's wbPackageFlags names, Type u8 (18 Package, 19
+  Package Template: the only values either master stores), Interrupt Override and Preferred Speed by the game's schema,
+  Interrupt Flags u16 (and Fallout 76's Package Specific Flags u16); PSDT as stored numbers (⚠ Month holds only -1 and
+  0, and 0 on 1,872 of 3,828 Fallout 4 and 2,659 of 2,708 Fallout 76 packages: never name 0 January); Duration in
+  minutes; QNAM Owner Quest; PKCU's Package Template and Data Input Count. ⛔ The Combat Style is only a CNAM BEFORE the
+  first PKCU (18 Fallout 4 and 13 Fallout 76 packages store one): a later CNAM is a data input's value (3,616 and 2,627
+  packages carry such CNAMs), which the decoder reads as a Combat Style FormID. DIAL: DATA Topic Flags u8 (bit 0 Do All
+  Before Repeating), Category u8 by the game's schema (Fallout 76's category 7, on 81 topics, shows the schema's
+  "Unknown 7"), Subtype u16 as stored (xEdit's names are Skyrim's, and 84 of Fallout 4's 116 subtype values carry more
+  than one SNAM code), SNAM the four-letter subtype code (a u32 in Fallout 76), PNAM priority, QNAM quest, BNAM branch,
+  KNAM keyword, TIFC the stored info count; `show` prints the same view (RecordDetailBuilders.BuildDialogTopic).
+  Measured: Fallout4.esm 3,828 packages (type 18 on 3,720, 19 on 108) and 35,443 topics, every one with a QNAM;
+  SeventySix.esm 2,708 packages and 40,182 topics. Neither game has a CREA record (neither schema declares one, neither
+  master stores one; their creatures are NPC_ records): documented and pinned, nothing read. Not shown: a package's data
+  inputs, conditions, procedure tree and OnBegin, OnEnd and OnChange events. Tests: Fallout4PackageTopicViewTests
+  (default suite; New Vegas's reading, Oblivion's flag names and a data input's CNAM read as a combat style as near
+  misses), Fallout4PackageTopicRetailTests (opt-in, Fallout4.esm: the string settings, the package and topic censuses
+  and the `show` lookup; 1 of 1 passed when `e880cbfc8` was built). Not yet looked at in the app window.
 - **Fallout 76 object LOD** (2026-10-29, `88f7cefb9`; docs/formats/fallout76-object-lod-20261029.md holds the layouts,
   counts and open items; data Measured and independently verified; selection Read and Emulated in Fallout 4 1.10.155,
   Inferred for Fallout 76). Blocks are named by their SW cell aligned to the .lod ORIGIN, not cell 0. ⚠ Read a
@@ -634,3 +666,85 @@ another reference file (the table in CLAUDE.md lists them).
   path holding that star: Inferred; no Fallout 4 pair with a star was looked for, and no test covers Fallout 4); the
   missing-target fallback is BS 155 only, so Fallout 4 and Starfield keep their earlier behavior there. Skyrim and the
   earlier games have no MSWP.
+- **Fallout 4 scenes as data** (2026-11-17, `74d14a717`; "rule n" is a checked Fallout 4 rule of
+  DIALOGUE-SYSTEM-RE/L4-F4, scout-verify section 4, rules 1 to 18, and round2-verify section 6, rules 19 to 42; the
+  layout is xEdit's wbDefinitionsFO4; counts measured on the installed Fallout4.esm, 330,776,576 bytes, SHA-256
+  a3fa1e66...ee1d9, by TestOutput/matrix-plan-20261116/F4-SCENE-READ/scripts/f4_scene_read.py, out/scene-read.txt, equal
+  to the design's f4_measure.py and f4_rev2.py and the review's rv_e40.py where they count the same thing). A Fallout 4
+  conversation is a scene (rules 1 to 7). For Fallout 4 ALONE (`BethesdaGame.Fallout4`, never a family)
+  SchemaDrivenRecordParser reads every SCEN into `RecordCollection.Scenes` (`SceneRecord`: FNAM, PNAM quest, phases,
+  actions) through `Fallout4SceneReader`, and each action's alias name from its quest (QUST ALST, ALLS or ALCS, then
+  ALID). Fallout 76 runs the same INFO extractor and gets none of this: its program and its SCEN are not read
+  (Fallout4SceneGateTests: the same bytes under Fallout 76 keep the earlier model). The layout read: the scene FNAM; the
+  phases, each between an HNAM pair (NAM0, the start conditions, NEXT, the completion conditions, NEXT, WNAM, FNAM); the
+  actor list; the actions, each between an ANAM pair (the opening ANAM holds the type, the closing ANAM ends the
+  action); PNAM. Inside an action each field is its first occurrence: a Timer's second SNAM is its seconds, not its
+  start phase. The slot 4CCs give the slot (rule 8): PTOP NTOP NETO QTOP and NPOT NNGT NNUT NQUT are slots 0 to 3,
+  positive, negative, neutral, question. An NPC Response action stores its own topics in PTOP to QTOP (all 437 do; none
+  stores the NPOT group). ⚠ The phase FNAM is TWO bytes (u16) in the master: a four-byte-only read finds no walk-away
+  phase (216). ⚠ The closing ANAM ends an action: taking every ANAM as a new action doubles the actions. ⚠ Start
+  conditions come before a phase's first NEXT, completion conditions after it (rules 5 and 6 test them apart). ⚠ The
+  order of actions that start in one phase is NOT read (rule 7 starts them together; BMT keeps the stored order). ⚠ A
+  player dialogue scene is scene FNAM bit 5 (0x20): 18 scenes with a Player Dialogue action lack it, and the 245 with it
+  hold none. The INFO, for Fallout 4 alone, also keeps (`DialogueRecord.Fallout4`, `Fallout4InfoData`): the whole ENAM
+  word and its reset word (as stored: xEdit reads hours = value / 2730; the unit is not read in Fallout4.exe, and rules
+  21 and 26 name only the reset word), the record's form flags (0x40 an INFO group, 0x20 deleted), GNAM, TSCE, INTV
+  (absent stays null; the game reads absent as phase 0) and INCC; RNAM goes into `PromptText` (the option's button text,
+  rule 31) and DNAM into `SharedInfoFormId`. The DIAL keeps its SNAM subtype (`Subtype4CC`, rule 12) and its DATA flag
+  byte (`TopicFlags`; bit 0 the topic's Do All Before Repeating). `InfoFlags` keeps the earlier three-bit remap (0x02,
+  0x04, 0x20), so every surface that reads the model's flags is unchanged. The ENAM bits by Fallout4.exe's names
+  (scout-verify item 6), in `Fallout4InfoFlags`: 0x01 Start Scene On End, 0x02 Random, 0x04 Say Once, 0x08 Require
+  Player Activation, 0x10 Info Refusal, 0x20 Random End, 0x40 End Running Scene (QEndRunningScene), 0x80 Force Greet For
+  Scene, 0x100 Group Tracks Data, 0x200 Group Force Random, 0x400 Can Move While Greeting, 0x800 read INVERTED (on a
+  group, clear means Do All Before Repeating), 0x2000 Owns Custom Output Model, 0x4000 heard (a stored bit is cleared at
+  load, rule 27), 0x8000 said once before repeat. Counts (November 17, 2026): 3,568 SCEN; 1,419 with a Player Dialogue
+  action; 2,422 Player Dialogue actions; actions by type Dialogue 10,288, Package 2,391, Timer 854, Player Dialogue
+  2,422, Start Scene 687, NPC Response 437, Radio 1,748; 15,974 phases, 216 walk-away, 1,452 with start conditions, 843
+  with completion conditions; 554 phases where two or more speaking actions (Dialogue, Player Dialogue, NPC Response)
+  start (block sizes: 1 in 11,634 phases, 2 in 412, 3 in 56, 4 in 23, 5 in 7, 6 in 13, 7 in 32, 8 in 8, 9 in 2, 10 in
+  1); 78,087 INFOs, 4,150 groups, 21,155 members, 3,841 Do All Before Repeating groups, 2,609 force random, 3,680 groups
+  with 0x100; INFOs with 0x40 2,512, 0x80 347, 0x400 507, 0x01 2,183; DNAM 6,958, 6,113 of them without NAM1 text; RNAM
+  12,513; TSCE 6,788; INTV 1,916; INCC 632; 31,958 DIAL with SNAM SCEN; 170 DIAL with the topic Do All Before Repeating
+  bit. Not read, and stated wherever it shows: what a line with 0x40 does when it is spoken (QEndRunningScene
+  0x14042D080 and its callers are the reading that would close it); the order of actions that start in one phase;
+  whether a phase's or an INFO's conditions hold (TESCondition::IsTrue not read for Fallout 4); the Optional actor flag
+  where rule 13's exception could hold; that Fallout 4 speaks a DNAM line's borrowed words (Skyrim's rule); the use of
+  0x80 and 0x400. Not read either: a templated scene (TNAM, 469 in the master) may have rule 13's bits 5 and 6 read from
+  its template (TESTopicInfo::StartScene reads scene +0xB0 when that is set, else +0xB8; whether +0xB0 is TNAM is not
+  read; 35 scenes differ from their template on bit 5, 2 on bit 6): the model holds the scene's own FNAM only. Rule 13
+  is marked "Both (detail One)"; that an interrupted scene ends is rule 14. In a load order the rebaser moves every
+  FormID of the scene model (EsmFormIdPropertyRegistry: FormId, QuestFormId, TopicFormId, and since `74d14a717`
+  PlayerTopicFormIds, NpcTopicFormIds, StartSceneFormIds, GroupFormId, StartSceneFormId). `Scenes` is not a record list
+  of RecordCollectionRecordLists, so the load order's winner filter and its deleted-record filter do not touch it:
+  MergeWith lets a later plugin's scene replace an earlier one by FormID, but a scene that a later plugin deletes, or
+  one the winner rule would drop, stays in the list. That is for a later Fallout 4 package (F4-2) to settle before the
+  window shows scenes; `dialogue scene` reads one plugin. `dialogue scene <plugin> <scene>` (FormID in hex, or editor
+  ID) prints one scene as plain lines: the header (FormID, editor ID, quest, FNAM), each phase ("Phase n" and, two
+  spaces after it, the phase's name; a walk-away phase "If the player walks away (phase n)", "only if" and "ends when"
+  with the stored conditions), under it the actions that START in it in stored order, with "At the same time; order not
+  read." once when two or more speaking actions start there. A Player Dialogue action prints its four slots: the slot
+  word and the button text (rule 31: the prompt, else the group's prompt, else the slot word; both versions when a sex
+  pair's prompts differ), the speech challenge level (INCC), every player INFO ("You:", "You [M]:", "You [F]:", other
+  conditions as "if ..."), every NPC INFO, and where each answer leads: "(no answer), then phase n" (rule 32 ends the
+  action only), "asks again (TSCE ... INTV n)" for this scene at the action's own phase, "goes to phase n" for another
+  phase, "ends this scene and starts ..." or "starts ...; this scene gets the speaker's Dialogue Pause or End" by scene
+  FNAM bit 5 of both scenes (rule 13), "; not if the speaker is Optional in this scene (not read)" where rule 13's
+  exception could hold, the 0x40 line "Ends the running scene (the line's flag; what the game does then is not read)" in
+  place of "then phase n", else "then phase n" (the next phase that is not walk-away). [M] and [F] come from a GetIsSex
+  condition on the player as stored (subject in a player slot, target elsewhere, or PlayerRef 00000014); the command
+  decides no condition. A condition parameter prints in decimal when the condition table classifies it as a number
+  (ConditionFunctionTable.TryClassifyParam with the type byte, Run On and parameter #1, as the app's other condition
+  texts), else its eight hex digits: "GetStageDone(00003648, 35) == 1". Rule 13's category is the subtype table's (rule
+  12): only subtype SCEN is category 2, never the DIAL DATA byte (628 SCEN topics store 0 there). A line's flag words
+  follow it: Start Scene On End, Random, Say Once, Require Player Activation, Info Refusal, Random End, Force Greet For
+  Scene, Can Move While Greeting. Another game is refused with one line naming it as the app does ("this file is Fallout
+  76."), a file with no game "this file is not a Fallout 4 plugin.", a memory dump before it is loaded ("a memory dump
+  holds no scenes here"). Measured with the command's model (f4_scene_read.py, out/table-000A183C.txt):
+  001_CodsworthPostWarIntro prints 116 lines; its NQUT answer 000A182F (TSCE 0001E650, both scenes FNAM 0x1024) reads
+  "ends this scene and starts 0001E650 005_CodsworthPostWarSpeechChallenge"; 0000583D phase 1's negative answer 0001DACA
+  (ENAM 0x0040, no TSCE) reads the 0x40 line. What the Fallout 4 topic view shows of DNAM and RNAM:
+  records-actors-dialogue.md ("Fallout 4's shared lines and button texts"). Tests: Fallout4SceneReaderTests,
+  Fallout4InfoReadTests, Fallout4SceneGateTests, Fallout4SceneWindowChangeTests, DialogueSceneCommandTests,
+  Fallout4PromptReachTests and Fallout4SceneRebaseTests (default suite); the opt-in Fallout4SceneRetailTests. Nobody has
+  read the command's output against the master by eye. In the app window on November 20, 2026 a UI Automation look saw a
+  Fallout 4 row's shared note and its "Lines stored in" Details row; the button texts were not looked at.

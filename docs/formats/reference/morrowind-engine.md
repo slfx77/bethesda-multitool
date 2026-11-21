@@ -86,3 +86,34 @@ another reference file (the table in CLAUDE.md lists them).
   TestOutput/evidence-20261116/looks/out/17-mw-actors-npc-v4; the same five on trial build 30t, -v1): braynas hlervu,
   farusea salas, lord cluttermonkey, ughash gro-batul and ordinator wander, each scene ready (26 to 51 parts). Seen by
   our scripted looks; whether each piece sits on its limb is not judged by them, and the owner has not looked.
+- **Morrowind text is Windows-1252** (2026-11-17, `1aba20c38`; measured on the stored bytes, not read in Morrowind.exe):
+  every string of a TES3 plugin's records, ids included, decodes through `EsmStringUtils.DecodeGameText` (Windows-1252,
+  every byte one character, the five undefined bytes 0x81, 0x8D, 0x8F, 0x90 and 0x9D to the C1 control of the same
+  value): the TES3 cursor (`Tes3Cursor`, trailing whitespace still trimmed), the script source
+  (`Tes3SubrecordDecoder.DecodeScriptSource`, untrimmed), the Records tab's tree (`SchemaRecordDecoder.Decode(...,
+  tes3Text: true)`, passed by `Tes3RecordParser` only; it also reads the schema's BOOK TEXT, declared a localized
+  string, as its text, and ends a fixed-width field at its first NUL, as the cursor does: 196 such fields of
+  Morrowind.esm hold stale bytes after it), the TES3 header (`EsmLoadOrderResolver`), a PC Morrowind archive's entry
+  names (`MorrowindBsaParser`), the record id `export scripts` checks (`Tes3ScriptSource`, the cursor's rule), and, as
+  before, `Tes3InfoDetailReader` and `Tes3RecordDataReader`. Before `1aba20c38` the others decoded ASCII and read '?'
+  for every byte above 0x7F. The field table (`Tes3SubrecordDecoder`) also reads an INFO's NAME, its response, as text
+  whatever its bytes: before, one with a byte above 0x7E or a line break showed as hex, and one of 4 bytes or fewer as
+  numbers. Left outside: `MorrowindWeatherIni` reads Morrowind.ini as UTF-8 (`File.ReadAllText`), `Tes3SubrecordUtils`
+  reads the four-byte signatures as ASCII, and `Tes3BsaHash` folds a character by its low byte, so a path with a byte
+  0x80 to 0x9F (above U+00FF once decoded) names no nameless Xbox entry (none in the corpus). Measured 2026-11-17
+  (TestOutput/matrix-plan-20261116/MW-TEXT-ENCODING/measure/out-census2.txt): string subrecords holding such a byte,
+  Morrowind.esm 130 (BOOK TEXT 122, INFO NAME 1, NAME 3, FNAM 3, SCPT SCTX 1), Tribunal.esm 10 (BOOK 6, INFO NAME 2,
+  INFO BNAM 1, SCTX 1), Bloodmoon.esm 43 (BOOK 2, INFO NAME 40, SCTX 1), the 2002 Xbox master 130 as Steam, the GOTY
+  Xbox master 176 (BOOK 124, INFO NAME 43, NAME 3, FNAM 3, SCTX 3); bytes 0x93 and 0x94 (curly quotes, thousands), 0x92,
+  0xAD, 0xE9, 0xEF, 0xFA, 0x85, all defined; no undefined byte and no trailing 0xA0 in any string; the Xbox masters
+  store the same bytes (129 of 130 high-byte strings byte-identical between Steam and the 2002 master, 130 of 130 with
+  GOTY). No cell, region, path, class, faction, rank, description, GMST string, script variable or topic name holds one.
+  The id rule: an id decodes as Windows-1252 on every route, so a key and a reference read by different readers are the
+  same string; ids compare `OrdinalIgnoreCase` as before, which folds non-ASCII letters too, while the game folds ASCII
+  letters only (MW-CHOICE-LINKS): no pair of ids on the masters differs only in a non-ASCII letter's case, so the
+  folding was not changed. Three ids hold a high byte (SPEL "wulfharth’s cups" with 0x92, NPC_ "yatúr gro-shak" and
+  "atúlg gro-largúm" with 0xFA), and no subrecord of the five masters refers to any of them. A non-Western release may
+  store another code page; none is in the corpus. Tests: Tes3TextEncodingTests (default suite) and the opt-in
+  Tes3TextEncodingRetailTests. Seen in the app window on November 20, 2026 by a UI Automation look
+  (TestOutput/evidence-20261116/looks/out/35-record-views-mw-encoding-b40r): the titles "Wulfharth’s Cups" (U+2019) and
+  "Yatúr gro-Shak" (U+00FA), read by code point.

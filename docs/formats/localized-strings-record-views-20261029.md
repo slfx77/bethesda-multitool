@@ -137,7 +137,8 @@ decoder resolves them through each plugin's own tables (section 8).
 - Open: an override that drops DESC or CNAM (whether Load resets the id first); the debug flag at 0x1436d95f8 that
   prefixes DL/IL text with `<ID=%08X>` (default not traced; BMT assumes off); that QDelocalized (TESFile+0x334 bit 7,
   Read in A 0x1401320f0 and B 0x1402f9380) mirrors TES4 0x80 (its writer was not traced); Fallout76.exe's and
-  TESV.exe's load paths; GMST string settings (BMT keeps GMST DATA raw: `wbGMSTUnionDecider` is not implemented); the
+  TESV.exe's load paths; GMST string settings in Skyrim (Fallout 4 and Fallout 76 resolve them since `e880cbfc8`,
+  through xEdit's `wbGMSTUnionDecider`, which no executable read confirms; reference/fallout4-fallout76.md); the
   45 LoadFullNameChunk sites and the untagged sites, Read per site only by a register trace; Starfield (no LString
   field in its schema yet, kinds unread).
 - Open (O-9): lstrings under an unsigned array nested inside a group stay raw in BMT's decoder (DecodeOneGroup walks
@@ -163,7 +164,8 @@ decoder resolves them through each plugin's own tables (section 8).
   and every retail length-1 entry is a NUL, so no retail value moves.
 - Unchanged: the typed path (`RecordParserContext.ReadLString` returns "" on a miss, so display names fall back to
   the EditorID where the engine shows `LOOKUP FAILED!`), the presentation profiles (they read `RawValue`), GMST DATA
-  (raw), non-localized plugins and Morrowind BOOK TEXT (placeholders).
+  (raw; Fallout 4 and Fallout 76 decoded since `e880cbfc8`), non-localized plugins and Morrowind BOOK TEXT
+  (placeholders).
 - Tests: `LStringFieldKindsTests` (every generated signed lstring pair against the census's golden map, with the kind
   by signature as the near miss), `SchemaRecordDecoderLocalizedStringTests` (synthetic tables over the real generated
   layouts), `DecodedTreeSourceLocalizedStringTests` (the lazy source, the schema parser and the enricher each hand

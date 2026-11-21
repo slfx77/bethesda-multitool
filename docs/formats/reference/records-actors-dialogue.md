@@ -195,6 +195,36 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
 #   gesture is not seen.
 ```
 
+## Bracketed text in the dialogue commands
+
+The dialogue commands print through Spectre.Console, which reads every table cell and every MarkupLine text as markup
+("[" opens a style tag) and does not escape MarkupLine's format arguments. Until `4411d82f9` (package
+DIALOGUE-CLI-MARKUP) `dialogue topic` built its Flags cell as the stored byte followed by " [Rumors]" and " [TopLevel]",
+so on New Vegas topics 0x000BE414 and 0x00129A25 it printed the topic's rule and then stopped with "Encountered
+malformed markup tag at position 15", exit 1 (measured 2026-11-20); EditorIDs, display names, speaker, quest and sound
+names, prompts and response text went out unescaped too, so FalloutNV.esm's "[Ask about services]", "[NCR Rep] I'm with
+the NCR. ..." or "[SUCCEEDED] ..." could throw or lose their brackets, and a FormID, quest or path typed with a bracket
+did the same in `dialogue topic`, `tree`, `player-lines` and `provenance`. Since then a record's text, a file name or a
+value the user typed goes through one helper (CLI/Commands/Dialogue/DialogueCliMarkup.Literal: Spectre's Markup.Escape;
+null gives an empty cell) and prints as itself: the Flags row reads, for example, "0x02 [TopLevel]", the words the
+command always meant. Escaped: the topic table and an INFO's rows of `dialogue topic`, the "Multiple NPCs match" names
+of `dialogue npc` and `dialogue player-lines`, the speaker names of `dialogue stats`, the paths and quests typed to
+`dialogue tree`, `player-lines` and `provenance`, and the four signature bytes `dialogue provenance` reads from a dump;
+the unregistered verify and debug classes take the same change for their paths. The code's own styling ([dim], [red] and
+the rest) stays markup, and text without brackets prints byte for byte as before. ⚠ Not changed: every report and file
+the commands write, and the other commands under CLI/. A heuristic census of those (a sink is AddRow, MarkupLine,
+Markup, new Markup, new Rule or AddColumn; an argument counts as possibly unescaped unless it is a plain literal, an
+escaped call, a number, a Format* helper, a hex join or an interpolation of such holes) finds 2,441 sinks in 104 files
+outside Commands/Dialogue, 832 of them possibly unescaped, in 87 files: an UPPER BOUND, not read one by one (on the
+dialogue folder it flagged 44 sinks where reading found 24, and missed none;
+TestOutput/matrix-plan-20261116/DIALOGUE-CLI-MARKUP/measure/census-outside-dialogue.tsv). Not read: whether Spectre
+replaces `:name:` emoji codes inside markup text, which Markup.Escape would not prevent. Tests: DialogueCliMarkupTests
+(default suite: the helper on "[", "]", "[/]", "[[", "]]", an unknown tag, a lone "[" at the end and a bracketed prompt,
+each rendered, with the raw text throwing or rendering differently as the near miss; bracket-free text unchanged; the
+Flags cell for five stored bytes; New Vegas topic 0x00105CFE's topic and INFO tables; the shipped program's `dialogue
+provenance` with a FormID and a path typed in brackets). The commands have no window, so there is nothing to look at in
+the app.
+
 ## Notes that followed `lip inspect` in the command list
 
 ```text
@@ -527,7 +557,9 @@ by its first member and "or n others"; a Morrowind journal line without its entr
 condition is named in words). Selecting a row opens it, lightly: its text whole, one Play button where the tab plays
 voice, its replies and topics, and one collapsed Details expander with everything else (emotion and flag words, the full
 When list with its states and the legend, follow-ups, the stored rows; no More flyouts). The count reads "N responses";
-the order is named in its Info tooltip where it is ours (merged, the dump's, the file's chain), never for one plugin. A
+the order is named in its Info tooltip where it is ours (merged, the dump's, the file's chain, and since `3750972a5`
+story order or the file's order in the story-order games: When a response is said, below), otherwise never for one
+plugin. A
 mark or a When line every row shares is said once in the header ("Every response: ..."). The speech column (Fallout 3,
 New Vegas, Skyrim with a voice source; under the conversation below a tab width of 1,236) holds the speaker head and lip
 sync player. Morrowind rows say when they are said from what the INFO stores (Tes3ResponseWhen): the filters as xEdit's
@@ -542,6 +574,28 @@ topic once under each quest, or each speaker when browsing by NPC, as the tree s
 where the rows would be ("No topics match "zzz". Check the spelling or try fewer letters."), and an empty box shows
 neither. F1 lists a "Record and dialogue trees" group: Ctrl+C copies the selected row's name, letters go to the next row
 whose name starts with them, Shift+F10 opens the row's menu.
+
+**Fallout 4's shared lines and button texts** (`74d14a717`). Since then the Fallout 4 extractor reads DNAM and RNAM
+(fallout4-fallout76.md, "Fallout 4 scenes as data"), so the Fallout 4 topic view changes in three ways without any
+window code changing. An INFO with DNAM and no NAM1 reads the shared note ("Its lines are stored in another response
+(shared info)") instead of the missing-text note, and its Details' lead rows gain "Lines stored in {id}" (6,113 INFOs;
+Fallout4SceneWindowChangeTests test 13); when the transcriber's subtitles CSV holds a line for such an INFO, the
+subtitle is shown as before (ResponseRowPlan tries it first for a Fallout 4 INFO; Skyrim keeps the shared note first).
+The 845 Fallout 4 INFOs that store both their own NAM1 text and DNAM keep their words, and their Details gain "Lines
+stored in {id}" too (00056895 and the four phase 2 player INFOs of scene 000A183C; whether that row should show beside a
+row's own lines is for a later Fallout 4 package, F4-2, to decide). A step that takes its prompt from an INFO takes the
+RNAM button text (DialogueStepRules.SpeakerGreeting; DialogueViewerHelper.ResolvePlayerPromptText and
+ResolveTopicDisplayText), so a Fallout 4 topic's player line and picker labels can show the button text where they
+showed a response text (test 14). The same PromptText now fills the conversation's player-choice buttons
+(DialogueViewerHelper.ResolvePromptText through ResolveTopicOwnText, SingleFileTab's ChoiceLabel and
+DialogueConversationBuilder.CreatePlayerChoiceButton), the Details "Prompt" row of the 12,513 RNAM INFOs where the
+prompt differs from the step's player line, `dialogue player-lines` (a Fallout 4 topic with RNAM counts as having a
+player line and prints without --include-promptless), version tracking's TrackedDialogue.PromptText
+(SnapshotCache.SchemaVersion 5), `dialogue topic`'s Prompt row, dialogue.csv's PromptText column, the GECK dialogue
+report's Prompt and Player lines and the Dialogue tab's search over prompts. Fallout 76 is unchanged. Seen in the app
+window on November 20, 2026 by a UI Automation look
+(TestOutput/evidence-20261116/looks/out/35-record-views-f4-scene-b40r): a Fallout 4 row reading "Its lines are stored in
+another response (shared info)" and "Lines stored in" in its Details; the RNAM button texts were not looked at.
 
 Since the fix pass after look 27, selecting a row refills two rows, the one closed and the one opened
 (DialogueSelectionPlan.RowsToRefill), and the footer under the list is redrawn only when its state changes (the pick
@@ -627,10 +681,59 @@ the GetIsID line that names it is hidden only when the established speaker is th
 from its base record (SNAM factions and ranks, RNAM race, CNAM class, VTCK voice type, NPC_ ACBS flags bit 0x01 female,
 CNTO inventory), each only for a condition run on the Subject (ActorStartFacts); OURS: a non-member's faction rank -1
 (the editor's documented value), a creature's GetIsRace and GetIsClass 0 (a CREA stores neither), a creature's GetIsSex
-Unknown, any leveled list in the inventory makes every GetItemCount Unknown, and for a Fallout 3 or New Vegas NPC with a
-template (TPLT) the template-dependent facts are Unknown. Skyrim, Fallout 4, Fallout 76 and Starfield show the plain
-lines, no gate and no mark. `dialogue topic` prints the same lines (+ holds, - does not hold, ? play decides) and an
-"At a new game" row from the same Core result.
+Unknown, and any leveled list in the inventory that answers makes every GetItemCount Unknown. A Fallout 3 or New Vegas
+speaker that names a template (TPLT) answers each function from the record that supplies its template group (since
+`73440c1f2`, package ACTOR-TEMPLATE-FLAGS; before, every template-dependent fact was Unknown). Skyrim, Fallout 4,
+Fallout 76 and Starfield show the plain lines, no gate and no mark. `dialogue topic` prints the same lines (+ holds, -
+does not hold, ? play decides) and an "At a new game" row from the same Core result.
+
+**Template groups (Fallout 3, New Vegas).** New Vegas's program copies a group of data from an actor's template only
+when the record's ACBS template flag for that group is set, and copies nothing when the record names no template:
+TESNPC::CopyFromTemplateForm (Xbox 360 MemDebug 0x824461A0) tests template bit n before group n's copy. The new-game
+marks answer each actor function from the record that supplies ITS group (ActorStartFacts.Template, filled by
+LoadOrderStartFactsReader through Core/Actors/ActorTemplateResolver, the chain the Actor details show, called, not
+copied; the rules classes' GroupOf):
+
+- GetInFaction, GetFactionRank: Use Factions 0x004 (TESActorBaseData::CopyFactionList 0x822CDAC0, clear, then add each
+  template entry). Read by one reader.
+- GetIsRace, GetIsClass: Use Traits 0x001 (pFormRace at TESNPC+0x120 and pCl at +0x140). Read by two readers.
+- GetIsSex: Use Traits 0x001 (ACBS flag 0x01 set to the template's flags AND 1). Read by two readers.
+- GetIsVoiceType: Use Traits 0x001 (TESActorBaseData::SetVoiceType 0x822CCFA0). Read by one reader.
+- GetItemCount: Use Inventory 0x100 (TESContainer::CopyComponent 0x822D23F0, free, then duplicate); the leveled-list
+  rule applies to that inventory. Read by two readers.
+
+Every block is guarded by TESActorBaseData::GetTemplateUseFlag (0x822CCA38, bit n of the u16 at +0x1A);
+GetLeveledTemplateInHierarchy (0x822CCB20) ANDs the flags down the TPLT chain to the first non-actor form, the per-group
+walk; TESCreature's copy (0x82436C78) makes the same calls under bits 0, 2 and 8 (each read by one reader). The two
+readers are the package's decompile and its review's, with the PDB's names. Fallout 3 is OURS, taken from New Vegas's
+program (Fallout 3's program was not read; xEdit's wbDefinitionsFO3 labels agree). A group whose flag is clear, or a
+record without a TPLT whatever its flags, answers from the record itself; a set flag follows the TPLT until a record
+clears it, and that record answers. The group stays Unknown when the chain reaches a leveled list (LVLN, LVLC: the game
+picks an actor when one is placed), a missing record (a template in a plugin that is not loaded), a cycle, a record
+without ACBS or flags, a template of the wrong type, or more than 16 records; so a templated creature whose traits end
+in a leveled list stays open for GetIsRace and GetIsClass, though every creature answers 0. GetIsID and GetIsCreature
+never depended on a template. Two of those Unknowns are where the program decides: a cycle (it warns, clears the
+template and keeps the record's own data) and an intermediate template with its flag set and no TPLT (it returns at once
+and that record's data stands); neither occurs in either master. The facts are read once per Dialogue tab load and per
+`dialogue topic`, not cached.
+
+Measured 2026-11-20 on the installed masters (TestOutput/matrix-plan-20261116/ACTOR-TEMPLATE-FLAGS/tools/measure.py,
+whose "today" mode reproduces the earlier counts 8,603 / 4,431 / 10,213 exactly): New Vegas 2,573 of 3,816 NPC_ and
+1,150 of 1,578 CREA name a template; 60 NPC_ and 43 CREA with flags 0x0000; 529 NPC_ without Use Factions; NPC_ chains
+end in an LVLN 459 times for Use Factions, 649 for Use Traits, 555 for Use Inventory; the longest walk 10 records; no
+TPLT names a missing record. Fallout 3: 986 of 1,647 NPC_ and 446 of 533 CREA, 8 and 2 with flags 0x0000, NPC_ chains in
+an LVLN 212 (Factions), 267 (Traits), 227 (Inventory). Of the conditions on a templated speaker, all Unknown before,
+1,264 of 1,287 are decided now in New Vegas (1,138 of them GetIsVoiceType in quest conditions) and 808 of 812 in
+Fallout 3. The marks move for 147 New Vegas INFOs (139 to said, 8 to not said) and 36 Fallout 3 INFOs (32 to said, 4 to
+not said), pinned by NewGameMarksRetailTests (the counts are given below, with the stored order). More lines move than
+marks: 247 New Vegas responses (264 lines) and 283 Fallout 3 responses (343 lines) have a When line whose truth changes,
+and 86 and 210 keep their mark with a reason that now names another line. Examples: 0x12954A "Get you a drink?" is said
+at a new game for its Bartender, and Fallout 3's Sawbones line 0x0198D5 the same; Doc Mitchell (NPC_ 0x104C0C, TPLT
+0x0A060F DocAATEMPLATE, flags 0x0000) keeps his own factions, so New Vegas's chooser (Which response New Vegas says,
+below) no longer offers "Get you a drink?" for him. Tests: ActorTemplateGroupRulesTests (default suite, both games: each
+function against its own group with a near miss, Use Traits alone through a leveled template, two-hop chains, a leveled,
+missing, cyclic and wrong-type template, a creature chain, GetItemCount's leveled rule on the supplying record, GetIsID
+and GetIsCreature unchanged). Not yet looked at in the app window.
 
 When two or more shown responses have the same quest block, line for line and state for state, it is shown once above
 the cards under "For every response here:" and each card shows only its own lines; each card's mark still counts the
@@ -645,18 +748,323 @@ reasons). Since `ffd8b963b` the Dialogue tab says a block every shown response s
 short line "Every response: ..." and lists it whole in a selected row's Details, with the row's own lines;
 `dialogue topic` prints as before.
 
-No order among responses is claimed. The responses stand in stored order: since `f4d95153f` a stable sort
-on InfoIndex alone (DialogueInfoOrder), equal keys in the parse order; before it, Fallout 3 and New Vegas topics with
-more than 16 responses could show in an unstable order (every Fallout 3 and New Vegas INFO of a plugin carries InfoIndex
-0). What New Vegas does with an order is READ in its Xbox 360 MemDebug program (TESTopic::GetMatchingInfo) and NOT
-APPLIED: the first passing response wins; a passing response with the Random flag (0x02) joins a pool instead, and the
-run ends at the first passing non-Random response or a Random End response (0x20), after which one of the pool is
-picked. The walk goes per quest group and, inside a group, over a stored array followed by positioned insertions whose
-filling is not read, so the stored INFO order is NOT established as the order the game tries; nothing of this is read
-for Oblivion or Fallout 3. Measured on the Steam masters by the opt-in NewGameMarksRetailTests, which asserts the exact
-counts (3 of 3 passed on the Bethesda session's build 20): Oblivion 19,278 INFOs, 219 said, 10,368 not said, 8,691
-depending on play; New Vegas 23,247 INFOs, 8,603 said, 4,431 not said, 10,213 depending on play. Nobody has looked at it
-in the app.
+For New Vegas no order among responses is claimed. Its rows, as every game's before story order (below), stand in stored
+order: since `f4d95153f` a stable sort on InfoIndex alone (DialogueInfoOrder), equal keys in the parse order; before it,
+Fallout 3 and New Vegas topics with more than 16 responses could show in an unstable order (every Fallout 3 and New
+Vegas INFO of a plugin carries InfoIndex 0). The owner's ruling of November 17, 2026: the rows are read in story order,
+by quest stage, earliest first, never in the order the game TESTS them; for New Vegas that is not built yet. The order
+the game tests them in is read for New Vegas and, since `3a947814d`, carried as data (the next section); no screen shows
+it. Which response the game then says is READ in the same program (TESTopic::GetMatchingInfo) and, since `0e79d94ef`,
+decided in Core as data that no screen or command shows (Which response New Vegas says, below): the first passing
+response wins; a passing response with the Random flag (0x02) joins a pool instead, and the run ends at the first
+passing non-Random response or a Random End response (0x20), after which one of the pool is picked. Nothing of this is
+read for Oblivion or Fallout 3. Measured on the Steam masters by the opt-in NewGameMarksRetailTests, which asserts the
+exact counts: Oblivion 19,278 INFOs, 219 said, 10,368 not said, 8,691 depending on play; New Vegas 23,247 INFOs, 8,742
+said, 4,439 not said, 10,066 depending on play (8,603, 4,431 and 10,213 before `73440c1f2`: Template groups, above);
+Fallout 3 22,327 INFOs, 3,626 said, 5,169 not said, 13,532 depending on play (4 of 4 passed when `73440c1f2` was built).
+Nobody has looked at it in the app.
+
+**Oblivion's story order** (`3750972a5`; DIALOGUE-STORY-ORDER, package STORY-OB). Oblivion's Dialogue tab lists a
+topic's responses in STORY ORDER. Story order is OURS: no part of Oblivion.exe was read for it, and the order the game
+tries its responses in is not read. A response's key is the earliest stage of its own quest (the INFO's QSTI) at which
+its stage tests can hold, on the quest's stored INDX stages plus 0 (QuestStageScales; Oblivion's read from the stored
+QUST records, since the schema parser fills no typed quest): the conditions grouped as the app groups them
+(ConditionGroups.Split), a group counted only when every member is a stage test on that quest (GetStage or GetStageDone
+by name from Oblivion's table, never against a global), its stages the union of its members', the counted groups
+intersected. GetStage `==` is exact, `>` and `>=` lower bounds, `<`, `<=` and `!=` upper bounds; GetStageDone(q, n)
+bounds nothing when it can hold with n not done (`== 0`), and gives the stages from n on when it holds only with n done
+(`== 1`). A line whose counted groups are all upper bounds keeps key 0; a group set that leaves no stage gives no key
+(StageKey). Nothing is regrouped: a SLICE is one quest's lines of one speaker (the speaker the row shows; the lines
+whose speaker is not named form one slice per quest), and each slice's lines are reordered only among the places they
+already hold, so quests and speakers keep their places (StoryOrder). In a named slice: the lines without a key stored
+after every keyed line first (in reverse stored order), then the keyed lines by key (equal keys in stored order), each
+keyless line stored between keyed ones right after the keyed one stored before it, then the keyless lines stored before
+every keyed line. In a slice whose speaker is not named, only the keyed lines are ordered, among their own places; a
+line without a key keeps its place. A topic of one row, a topic where no shown line has a key, a memory dump and every
+other game keep the source's order; so does a big-endian master, whose QUST records are not read
+(QuestStageScales.BigEndianQuests): it keeps the earlier order and note. Oblivion's Xbox 360 master is little-endian, so
+that gate does not hold it back; story order on it is not measured. The owner's example, Heirloom (0x00035680):
+0x00002E56 (no stage test), 0x00002E5A (GetStage == 33), 0x00002E91 (GetStage == 0) read 0x2E91, 0x2E5A, 0x2E56. The
+count's Info tooltip begins "In story order (ours): each person's lines by the quest stage they need, earliest first. A
+line that needs no stage of its own quest goes first if the file has it after the staged lines, last if before them, and
+otherwise stays after the line before it." (the first sentence alone where a slice whose speaker is not named holds a
+key, since its keyless lines keep their places); a list where no shown line has a key keeps the file's order and says
+"In the order the file stores them: no line here can be ordered by its own quest's stages.". Where the order was
+arranged, the opened row's Details opens with its place in the file ("1st of 3 in the file.", tooltip "The order the
+file stores them in. How Oblivion orders them is not read."), and Copy response ends with it; the place is in the
+topic's WHOLE chain, with that chain's count, counted before any filter (a speaker, a strict quest) and before a
+Morrowind Choice step's split (DialogueStoredChain.WholePlaceOf): under SE12, GREETING's row 1 (0x00078975) reads "679th
+of 3743 in the file.". Where nothing was arranged, or the whole chain is not known, no such line is drawn (the row
+number says it). New Vegas and every other game keep their notes. The header (quest, player's line, speech challenge),
+the footer's unlocked topics and which response a step opens read the stored order (DialogueStoredChain,
+DialogueHeaderFacts, DialogueFooterFacts). `dialogue topic`, `dialogue tree`, `dialogue npc`, the GECK and CSV reports,
+`esm reports`, `export scripts`, `dmp to-esm` and every JSON output keep the stored order. Measured on Oblivion.esm by
+the design's script (TestOutput/matrix-plan-20261116/DIALOGUE-STORY-ORDER): 1,915 (topic, quest) units of two or more
+responses, 919 with a key, 624 changed (3,519 rows moved, 150 exact reversals); the app reads the 72 CTDT subrecords of
+Oblivion.esm as no condition, and the package's own reader with the app's reading counts 918 keyed and 622 changed
+(3,515 rows moved); of the 918, 785 take the tooltip's two sentences and 133 the first alone, and every one of the 624
+lines without a key in a named keyed slice (506 stored after, 87 before, 31 between the staged lines) stands where the
+second sentence says (TestOutput/matrix-plan-20261116/STORY-OB/tools/ob_story_print.py checks each on the output order).
+The stage scales of a FormID listed twice are the record listed last (after a merge the only one). Of the 35 Oblivion
+units the design re-scored by hand, the rule gives the order met in play in 18, keeps a stored order that was right in
+7, is wrong in 4 and cannot tell in 6; the known misses are GREETING under SE12 (Haskill's "At this time, you have
+enough to go on", 0x00078975, comes first though it is met mid-quest) and TG08Blind (the Gray Fox's "Don't you have
+something to do?", an upper bound only, before "I see you got my message"). Default-suite tests: StageKeyTests,
+StoryOrderTests, DialogueStoryChainTests, DialogueStoredChainTests, DialogueHeaderFactsTests, DialogueFooterFactsTests,
+QuestStageScalesTests, OrdinalsTests, ResponseRowPlanTests and DialogueStepRulesTests (the story-order facts),
+DialogueTopicStoredOrderCliTests and GeckDialogueTreeStoredOrderTests (the stored order kept); opt-in
+OblivionStoryOrderRetailTests (RUN_BUCKET_B=1). Seen in the app window on November 20, 2026 by a UI Automation look
+(TestOutput/evidence-20261116/looks/out/33-story-order-t1-oblivion-b40r3): Heirloom in the order above, its count's
+tooltip with both sentences, row 1's Details line "3rd of 3 in the file." and row 3's "1st of 3 in the file." with the
+tooltip above; GREETING under SE12 opening with Haskill's line at "679th of 3743 in the file."; Jensine's row 1 at "10th
+of 10 in the file.".
+
+**Morrowind's story order** (`e27751012`; package STORY-MW). Morrowind's Dialogue tab lists a topic's responses in STORY
+ORDER. Story order is OURS: no part of Morrowind.exe was read for it; the order the game tests the responses in is read
+(Morrowind rules 1, 3 and 4: the walk takes the first that passes, in the merged order of MW-MERGE-ORDER) and is shown
+in each response's Details ("The game tests this response 3rd of 9."). A Morrowind INFO has no quest, so a SLICE is one
+speaker's lines: the actor the ONAM names, else the stored ONAM id the row shows (case ignored), else "Speaker not
+named". A line's key is the earliest entry of the journal its slice tests most (ties: the first stored line that tests
+it, then the name) at which its Journal filters can hold (Tes3JournalKey): SCVR type '4' with an INTV, operators '0' to
+'5' as =, !=, >, >=, <, <= (Morrowind rule 9), each filter a hard AND, the scale the merged journal's entry indexes plus
+0 (QuestStageScales.ForJournal, read from the tree the tab shows); a line whose filters are all upper bounds keeps
+key 0. A named slice's lines are reversed, then the keyed lines go by key (equal keys in that reversed order) and each
+line without a key stays right after the keyed line before it in the reversed order (at the front when none is); a named
+slice with no key is reversed too when the topic holds a key elsewhere; a slice whose speaker is not named orders only
+its keyed lines among their places. Nothing is regrouped: each slice keeps the places it holds. A topic where no line
+tests a journal keeps its order and the earlier note. Measured on Morrowind.esm alone: 1,373 topics of two or more
+responses (journals aside), 822 keyed, 727 change, 8,104 rows move; "Speaker not named" lines without a key keep their
+stored places (6,268 such lines in 229 keyed units, 0 moved). Example: "filthy lizard" reads, for each of Ethys Savil,
+Favel Gobor and Urven Davor, the insult (no key), the telling-off (journal 1), the agreement (15). The count's Info
+tooltip begins "In story order (ours): each person's lines by the journal entry they need, earliest first. A line that
+needs no entry follows their next line in the list, or comes first if it is their last." The Details line names the
+response's place in its topic's whole chain (a Choice step's rows: their places in the topic), and says "The game tests
+..." only when every master the opened file names is loaded (StoryOrderRules.OrderIsRead over Tes3PluginMasters, the
+TES3 header's MAST list, read when the tab is filled): Tribunal.esm alone, a partial list the game never walks, gets
+"3rd of 3 in the file.". The merged-order note says the placement is Morrowind.exe's (read), the copy a later file is
+compared with inferred, and deleted responses left out ours. The CLI, the reports and every export keep the merged
+order. Tests: Tes3JournalKeyTests and MorrowindStoryOrderTests (default suite), the opt-in
+MorrowindStoryOrderRetailTests. Not yet looked at in the app window.
+
+**The original Skyrim's story order** (`21eb52a51`; package STORY-SK). The original Skyrim's Dialogue tab lists a
+topic's responses in STORY ORDER. Story order is OURS: no part of Skyrim's program was read for it. A Skyrim INFO stores
+no quest: its quest is its topic's QNAM (DialogueQuestOwnership.TopicQuestFor), its stages the QUST's INDX (an unsigned
+16-bit index, read from the stored records since the schema parse fills no typed quest), its key as Oblivion's
+(StageKey). A slice is one speaker's lines (the speaker the row shows: the first of a positive GetIsID and ANAM in the
+record's order); in a named slice the keyed lines go by key (equal keys in stored order) and each line without a key
+stays right after the keyed line stored before it (at the front when none is); a slice whose speaker is not named orders
+only its keyed lines. Nothing is regrouped. Measured on Skyrim.esm: 2,757 topics of two or more responses, 837 keyed,
+164 change, moving 920 rows (the package's reader, which takes the speaker from ANAM too; the design counted 922).
+Example: MQ204PaarDragonrend3Topic (0x000556CD) reads Paarthurnax's stage 140, 180, 190 lines in that order. The count's
+Info tooltip's second sentence is "Their other lines each stay right after the line of theirs the file has before it, or
+first.". The Details line names the place in the topic's whole chain: "The game tests this response 1st of 3." for
+Skyrim.esm alone (TG03Hellos under Maven Black-Briar: "The game tests this response 13th of 16."), on Skyrim rule 2:
+with Skyrim.esm alone, Skyrim walks a topic's responses in the file's order (read in TESV.exe: one array per topic in
+load order; Skyrim.esm stores no PNAM; DIALOGUE-SYSTEM-RE L3-SK, read by both readers); with Update.esm or a DLC loaded
+the line is the file's, "1st of 3 in the file." (how the app's merge compares with the game's PNAM placement is not
+read). Skyrim Special Edition, which the app reads as the same game, is told apart by its QUST records' form version
+(44; the original's are 43 or less, measured) and keeps the stored order: story order is not measured there. A
+big-endian master keeps the earlier order too. The CLI, the reports and every export keep the stored order. Tests:
+SkyrimStoryOrderTests (default suite), the opt-in SkyrimStoryOrderRetailTests. Looked at in the app window on November
+20, 2026, before `a37848f25`, by a UI Automation look
+(TestOutput/evidence-20261116/looks/out/33-story-order-t1-skyrim-b40r3,
+TestOutput/evidence-20261116/looks/TRIAGE-b40r.md, cause C1): story order did not reach the window, which showed
+MQ204PaarDragonrend3Topic in FormID order with the note that no line could be ordered (the next paragraph).
+
+**The window's route for Skyrim: the load-order selection view** (`a37848f25`; package STORY-SK-WINDOW). The Dialogue
+tab reads a Skyrim plugin opened WITHOUT load-order entries, Skyrim.esm alone included, through the load-order selection
+view (LoadOrder.GetSelectedViewAsync, LoadOrderSelectionView.FromParsedSources; with a Skyrim entry the view throws,
+since only Fallout 3 and New Vegas entries carry SelectionEvidence; Fallout 3 and New Vegas take the view only with a
+load-order entry, Oblivion and the other games never). Its records are copies the FormID rebaser made: a copy's own
+TreeSource and Descriptor are null and its stored bytes are its RebasedOrigin's. Until `a37848f25` QuestStageScales read
+only the copy's own, so in the window no Skyrim line had a key (every topic kept its order with the note that no line
+could be ordered) and Special Edition could not be told apart; since then it reads the origin's stored subrecords and
+form version (`ReadSubrecords() ?? RebasedOrigin?.ReadSubrecords()`, as RecordScriptData and OblivionWorldObjectFields
+read a copy; a QUST INDX is a stage index, not a FormID, and is not mapped), so Skyrim.esm opened alone shows
+MQ204PaarDragonrend3Topic's lines for stages 140, 180 and 190 in that order, row 1 reading "The game tests this response
+3rd of 3.", and a Special Edition master keeps the stored rows. The view also rebuilds each topic's order from PNAM
+(SelectedDialogueViewBuilder): responses PNAM leaves unordered now keep the stored order (DialogueInfoOrder) instead of
+FormID order; PNAM links still order. Skyrim.esm, Fallout3.esm and FalloutNV.esm store NO PNAM (0 of 31,465, 22,327 and
+23,247 INFOs), so before the fix the view showed every topic of those masters in FormID order while its note called it
+the file's order (CWMission04PrisonerTopic put "Thanks again.", 0x00015C73, first); the stored order changes in 671 of
+Skyrim.esm's 2,757 topics of two or more responses and, where Fallout 3 or New Vegas take the view, in 497 of
+Fallout3.esm's 1,942 and 337 of FalloutNV.esm's 1,748 (each master counted alone, by the package's reader and again by
+its review's). Update.esm stores PNAM on all 102 of its INFOs (56 nonzero). Across plugins an overriding response with
+no PNAM in its topic goes after the earlier plugin's responses (RecordCollection.MergeList appends a later plugin's
+winners, and every Fallout 3 and New Vegas INFO has InfoIndex 0): 11 topics with Fallout3.esm and BrokenSteel.esm, 2
+with DeadMoney.esm and 1 with HonestHearts.esm differ from the master's own place (0x0001EDC2 among them); where the
+game keeps an override is not read. The same order reaches the CLI's load-order views: `dialogue tree` with a load
+order, `esm reports --load-order` with its GECK dialogue tree report (in dialogue_links.csv the rows of one inferred
+link can change order), `show`, `esm actor-details`, `esm terminal-graph` and `dialogue speak` capture. Not changed:
+Oblivion, Morrowind, Fallout 4, Fallout 76 and Starfield (no selection view in the Dialogue tab), Fallout 3 and New
+Vegas opened alone, the CLI without a load order, and the ordering issues and dialogue_ordering.csv, which still list
+FormIDs. Tests: SkyrimStoryOrderWindowRouteTests (default suite: the view built as the window builds it, from a quest
+record served from stored bytes and topics whose FormIDs run against their stored order) and SkyrimStoryOrderRetailTests
+(opt-in, Skyrim.esm's view built the same way; 6 of 6 passed when `a37848f25` was built). The window since this fix is
+not yet looked at.
+
+**Fallout 3's story order** (`dabf68cba`; package STORY-FO3). Fallout 3's Dialogue tab lists the KEYED responses of each
+quest-and-speaker slice in story order. Story order is OURS: no part of Fallout3.exe was read for it, and the order the
+game tests its responses in is not read. The key is Oblivion's (StageKey) on the INFO's QSTI quest and its typed stages;
+in every slice, named or not, the keyed lines go by key (equal keys in stored order) into the places the keyed lines
+hold, and a line without a key keeps its own place (the design's evidence for moving one is thin). Measured on
+Fallout3.esm: 2,590 (topic, quest) units of two or more responses, 281 keyed, 64 change (580 rows). Example:
+MQ04BettyTLReminder (0x000C8027) reads Betty's stage 15, 25, 35, 45 lines in that order. Of 22 re-scored units, 2 are
+right, 1 stored right, 3 neither and 16 cannot tell. The count's Info tooltip reads "In story order (ours): each
+person's lines that need a stage of their own quest are put earliest first; the others stay where the file has them.".
+The Details line is "1st of 4 in the file." with the tooltip "The order the file stores them in. How Fallout 3 orders
+them is not read.", the place in the topic's whole chain (GREETING under MQ03: "1332nd of 2542 in the file."). A
+big-endian master keeps the earlier order. The CLI, the reports and every export keep the stored order. Tests:
+Fallout3StoryOrderTests (default suite), the opt-in Fallout3StoryOrderRetailTests. Looked at in the app window on
+November 20, 2026 by a UI Automation look (TestOutput/evidence-20261116/looks/out/33-story-order-fallout3-b40r2):
+MQ04BettyTLReminder in story order with its row 1 Details line "4th of 4 in the file.", as the package predicts (the
+look's own comparison was faulty and failed: TestOutput/evidence-20261116/looks/TRIAGE-b40r.md, cause C2), and Amata's
+three rows as stored, "1st of 3 in the file." to "3rd of 3 in the file.".
+
+## The order New Vegas walks a topic's responses (New Vegas rules 1 to 3)
+
+Read in the game's Xbox 360 MemDebug program of August 22, 2010 (DIALOGUE-SYSTEM-RE L1-NV/A/READ.md, checked in
+L1-NV/A-verify/VERIFY.md, "RULES for the app (New Vegas)"), word for word:
+
+- New Vegas rule 1. **Group order.** "A topic's responses are tried quest group by quest group, highest quest priority
+  first (QUST DATA byte 1, unsigned; a group without quest counts as -1); ties keep the DIAL's QSTI order, then quests
+  met only on INFOs in load order. Read by both readers (the sort); the fact that it runs at load: Read by one (this
+  reader). STATE: each quest's priority (static unless a script changes it, not read)."
+- New Vegas rule 2. **Order inside a group.** "PC master: file order (no PNAM); console: after the PNAM-named previous
+  response (0 = front). Read by both. STATE: none at play."
+- New Vegas rule 3. **Linked responses.** "Each INFC (with its INFX) in the DIAL under a QSTI adds a response from
+  another topic into that group's walk at index INFX (negative, missing or past the end = the end); INFCs that name no
+  INFO, or an INFO already in the group, are dropped. Read by both (writer, drop, insert); INFX = index Read by one.
+  STATE: none at play."
+
+Evidence as the app states it (DialogueRuleRef, the weakest part): rule 1 read by one reader (the sort confirmed by a
+second; that CompileFilesTask::ThreadProc runs SortQuestsOnAllTopics at load read by the second reader alone, VERIFY
+"Q2-3 REFUTED"), rule 2 confirmed by a second reader, rule 3 read by one reader (INFX = index; VERIFY "New readings": a
+repeated INFC id moves the later index onto the earlier entry and drops the duplicate).
+
+Since `3a947814d` BMT lays the walk out as Core.EsmView.Dialogue.Rules.NewVegasWalkOrder, from DialogTopicRecord's
+QuestOrder (every QSTI, in order, each once) and InfoLinks (each INFC with the QSTI before it and its INFX), which the
+plugin DIAL parser now keeps (before, only the last QSTI was kept and INFC and INFX were not read). Inside a group a
+response is placed by its PNAM as TESTopic::InsertInfo places it (none: the end; 0: the front; a response of the group:
+after it; one not in the group: the front; that the lookup is within the group is inferred). "No PNAM" is the PC
+master's case (0 of 23,247); the PC story DLCs carry PNAM on every INFO: DeadMoney.esm 2,151 of 2,151 (1,022 PNAM 0,
+1,128 naming an earlier response of the same group, 1 naming an INFO not in the file; measured again November 17,
+TestOutput/matrix-plan-20261116/NV-ORDER/measure/dlc_pnam.py, out/dlc_pnam_deadmoney.txt), HonestHearts.esm 1,238 of
+1,238 (701, 536 and 1), OldWorldBlues.esm 1,620 of 1,620 (822, 798 and 0), LonesomeRoad.esm 667 of 667 (491, 176 and 0)
+(the package's review, review/dlc_pnam_check.py); no PNAM there names a response of another group or a later one, so the
+inferred within-group lookup never decides, and the INFO not in the file is the read "not found: to the front" case.
+OURS: an INFC before any QSTI belongs to no group and is dropped (all 18 of the master's name no INFO); a repeated INFC
+without INFX keeps the earlier index (none in the master); a topic one of whose quests is not loaded (a DLC opened
+without its master) is not laid out and keeps its stored order. Not modeled: deleted INFOs, which the game skips (the
+master has none). NOT READ: the walk across plugins (an override DIAL's QSTI and INFC, a later plugin's INFOs): the
+merged records are walked as BMT loads them (for the master file only).
+
+Where it shows: nowhere. The Dialogue tab, `dialogue topic` and `dialogue tree` keep the stored order and do not list
+the linked entries; the GECK and CSV reports and `dmp to-esm`'s DIAL writer write what they wrote before. Seen in the
+app window on November 20, 2026 (TestOutput/evidence-20261116/looks/out/33-story-order-newvegas-b40r): New Vegas's
+GREETING under Hard Luck Blues in stored order, with no story-order note and no file-place line in a row's Details.
+Since `0e79d94ef` the chooser walks the entries (WalkOrder.Entries, each entry's Index its "tested nth" place) to decide
+which response is said (the next section); the reading order by quest stage is not built for New Vegas.
+
+Measured on November 17, 2026 on the installed FalloutNV.esm (245,650,747 bytes, SHA-256 50991d36...;
+TestOutput/matrix-plan-20261116/NV-ORDER/measure/nv_order_census.py, out/census.txt): 18,215 DIAL, 9,493 with INFO
+children, 23,247 INFO (none deleted), 436 QUST (none with a priority above 127); 138 DIAL with two or more QSTI quests;
+67 topics whose INFOs hold more than one quest; 2,625 INFC (2,433 with an INFX; 175 name an INFO already in the group;
+18 come before any QSTI); 2,432 linked entries walked in 1,791 topics (2,206 of them in 1,789 topics of DIAL type 0
+without the Rumors flag), no INFO walked twice in one topic; the walk differs from the stored order in 1,841 topics, in
+53 without counting the linked entries (the verifier's 53); the priority sort changes the order of the groups that hold
+responses (in creation order: the QSTI list, then quests met only on an INFO) in 14 topics (on the QSTI list alone, in
+13: DoctorAddiction 0x000963C4 in, 188ClayThoughtsHow and VDialogueTheStreetSS1Fem01Wooo out; the package's review):
+GOODBYE 0x000000D4, DoctorMedical 0x0001DCEE, DoctorMedical33YES 0x0002284E, DoctorMedical66YES 0x0002284F,
+DoctorMedicalNO 0x00022852, DoctorMedical99YES 0x00022853, DoctorAddictionNO 0x000963C1, DoctorAddictionYES 0x000963C2,
+DoctorSupplies 0x000B7615, DoctorRadiationNO 0x000BE412, DoctorRadiationYES 0x000BE413, DoctorRadiation 0x000BE414,
+188ClayThoughtsHow 0x000EC2B4, VDialogueTheStreetSS1Fem01Wooo 0x00151817 (in 6 of them the walk also differs from the
+stored INFO order: TestOutput/matrix-plan-20261116/NV-ORDER/measure/out/the_53_and_14.txt). The opt-in
+NewVegasWalkOrderRetailTests asserts these counts and pins GOODBYE: 277 entries, 3 linked, VDialogueCrimsonCaravan's
+(priority 56) response 0x0014B274 walked at index 39 (stored index 63; the QSTI order without the sort, index 212).
+Default suite: NewVegasWalkOrderTests, DialogueRuleRefTests, NewVegasRowOrderTests and DialogTopicWalkFieldsTests.
+
+## Which response New Vegas says (New Vegas rules 4 to 9 and 13)
+
+Read in the game's Xbox 360 MemDebug program of August 22, 2010 (DIALOGUE-SYSTEM-RE L1-NV/A/READ.md, checked in
+L1-NV/A-verify/VERIFY.md, "RULES for the app (New Vegas)"), word for word:
+
+- New Vegas rule 4. **Quest gate.** "A group is tried only while quest flag 0x01 is set (Start Game Enabled at load; set
+  by StartQuest, SetStage unless 0x02 without 0x08; cleared by StopQuest) and the quest's own conditions pass for
+  (speaker, player). Read by both. STATE: per quest the running bit, stage, variables, objectives."
+- New Vegas rule 5. **Per-response tests, in order.** "Deleted forms skipped; Say Once a Day: skip if this speaker has
+  it in its dated list; CheckCondition: Say Once (0x04) with the said byte set fails; flags-2 0x10 needs player
+  Intelligence at or below the threshold, 0x20 fails when at or below it; then the conditions. Read by both. STATE: said
+  bytes, per-NPC dated list, player Intelligence, threshold (GMST 3 in the master: Inferred override)."
+- New Vegas rule 6. **Conditions.** "OR binds an item to the next one; groups ANDed; short-circuit; empty list true;
+  operators 0..5 on the value rounded to single; a missing handler, a needed reference that is absent, or a handler that
+  returns false makes the item false; Run On 0 Subject, 1 Target, 2 the item's reference, 3 Subject's combat target, 4
+  Subject's linked ref; the Target is first replaced by its GetXTarget when non-null. Read by both. STATE: every
+  condition function's inputs."
+- New Vegas rule 7. **Context and history filters.** "Menu (non-strict) callers: only when a previous topic of type 0 is
+  given, a response with a non-empty link-from list (TCLF) must list that topic or ANY (0xD3). Strict callers: with a
+  previous topic, a response that has conversation data must list it or ANY (an empty list fails); without one, a
+  non-empty list passes only when the Target is the player. A history (NPC conversations) rejects the same INFO again
+  and, unless quest flag 0x04, a second INFO of the same quest and topic. Read by one (this reader for the link-from
+  details; both for the history). STATE: the previous topic, the conversation history."
+- New Vegas rule 8. **Random.** "Passing Random (0x02) responses join one pool across groups; the first passing
+  non-Random response is returned when the pool is empty, otherwise it ends the walk and is discarded; a passing Random
+  End (0x20) ends the walk (even when the history then refuses it); the pick is uniform over the pool (MT19937 word
+  without tempering, mod n). Read by both. STATE: the RNG (a simulation lists the pool)."
+- New Vegas rule 9. **No passing response.** "Non-strict callers get the LAST response whose condition list failed only
+  on disposition (GetDisposition with > or >=, or HasFriendDisposition), with the refused flag; the topic is still
+  listed with that response and marked refused; no refusal topic is substituted (GetTopic(6,12) is empty). Strict
+  callers get nothing; NPC conversations then try GOODBYE. Read by one for the no-substitution (this reader); the rest
+  by both. STATE: disposition inputs."
+- New Vegas rule 13. **Said once.** "The said byte is set when a response's result step runs (greeting at open, a picked
+  topic unless 0x40, the end of a response unless 0x08 or goodbye state 2), for every response except Info Refusal
+  (0x10) and only with a speaker; it is global per response and saved; TESQuest::ResetQuest clears the Say Once ones of
+  that quest. Say Once a Day comes back fSayOncePerDayInfoTimer (12.0) game hours later, checked only for high-process
+  actors. Read by both (ResetQuest link by one). STATE: said bytes, per-NPC lists, game clock."
+
+Evidence as the app states it (DialogueRuleRef, the weakest part): rules 4, 5, 6 and 8 confirmed by a second reader;
+rule 7 read by one reader (the link-from details); rule 9 read by one reader (no substitution); rule 13 read by one
+reader (the ResetQuest link).
+
+Since `0e79d94ef` (package NV-CHOOSE-CORE) BMT walks a New Vegas topic with these rules as data in Core
+(Core/EsmView/Dialogue/Rules/NewVegasDialogueRules, through DialogueRuleSet.For); nothing calls it from the window or
+the CLI, and no string, mark or resource was added. It applies only to a New Vegas load order of plugins with every
+master present (never a memory dump; Fallout 3 and every other game have no rule set and keep their marks), only to
+topics of DIAL type 0 that are not Rumors (flag 0x01, New Vegas rule 14) nor SpeechChallengeFailure (0xFD) nor
+InfoRefusal (0x118), in two walk kinds: the greeting and a topic picked from the list (the menu, which alone applies
+rule 7's link-from filter). Each response is True, False or decided by play: the gate is the quest of the GROUP the
+response is walked in (a response linked in by INFC is gated by that group's quest, never its own QSTI); conditions are
+judged for the speaker talked to, never for the INFO's ANAM, which the game does not read (VERIFY Q4, confirmed). A walk
+that meets an undecided response before the deciding one says which responses may be said (Undetermined), never one; a
+Random response joins the pool only when nothing before it may have ended the walk; once a passing Random response may
+have been reached, a later non-Random response is never said (the design's first rule for a random pool, corrected); a
+response that fails only on disposition beside an undecided test is kept as refused on some outcomes only. The
+Intelligence threshold is the master's GMST iDialogueDummySpeakThisIntOrBelow (3; the program's own value is 4, the
+override inferred), so a line it decides is no stronger than inferred, and one decided by a stated disposition is ours.
+OURS: a new game starts with nothing said and no disposition or Intelligence stated; the six clock globals (GameYear
+0x35, GameMonth 0x36, GameDay 0x37, GameHour 0x38, GameDaysPassed 0x39, TimeScale 0x3A) are Unknown on this path only,
+since the new-game marks keep their stored values (14 INFOs of FalloutNV.esm would otherwise move from Not said to
+Depends on play); GetDisposition reads a stated disposition only for a Subject test naming no actor or the player;
+HasFriendDisposition stays Unknown; the dated Say Once a Day list never expires (no time passes between steps).
+NewGameConditionRules.Evaluate gains a form that takes the conversation; the three-argument form the new-game marks use
+is unchanged. Not read: what the menu shows for a refused response, the strict callers (NPC conversations, combat, types
+1 to 7) and the walk across DLC plugins. The master's 14 GetDisposition tests sit in HELLO and GOODBYE, which are never
+walked, so rule 9 cannot fire on the master alone.
+
+Measured on the installed FalloutNV.esm (245,650,747 bytes) by a Python re-run of this walk on November 19 and 20, 2026
+(TestOutput/matrix-plan-20261116/NV-CHOOSE-CORE/tools/sim.py) and pinned by the opt-in NewVegasDialogueRulesRetailTests
+(3 of 3 passed when `0e79d94ef` and `73440c1f2` were built together): GREETING walks 5,305 entries (5 linked, 197
+groups). Doc Mitchell (0x104C0C) at a new game: Undetermined between 0x107222, 0x107223 and 0x10558F; with VCG01's
+variable 13 at 0, 0x107222; at 1, 0x10558F (the stored order's first match 0x107220 and its last 0x1057E8 are neither).
+Until `73440c1f2` 0x12954A ("Get you a drink?", GetInFaction 0x1672B1 on the Subject) was among the candidates in all
+three states, because BMT read any template as hiding an actor's facts; Doc's template flags are 0x0000 and his own
+factions do not hold 0x1672B1, so it is False for him, as in the game (Template groups, above). The VMS18 White Glove
+bartender (0x11A10B) asked 0x1584C4 ("Let me see what you have for sale.") with GREETING as the previous topic picks
+0x1584C6 or 0x1584C7 at random (VMS18 0x10D2C6 is start-enabled, flags 0x11, with no quest conditions). Tests:
+NewVegasDialogueRulesTests (default suite: 24 synthetic facts, each with its near miss: the first match, the group's
+gate, one pool across groups, Random End, Say Once, Say Once a Day per speaker, ANAM ignored, the corrected pool rule,
+refusals beside undecided tests, the clock and the disposition on the chooser's path only, Fallout 3 unchanged). No
+screen shows it, so there is nothing to look at in the app.
 
 ## A response's stored flags (all games; read in New Vegas only)
 
@@ -665,7 +1073,8 @@ Every surface that reads a response's (INFO's) flags reads them through ONE acce
 reply lists' and the footer's Goodbye tests, the speech challenge banner, a reply button's goodbye mark), the Details
 Flags and Extended Flags rows, the CLI (`dialogue npc`'s line suffix and, new, `dialogue topic`'s Flags row),
 dialogue.csv (InfoFlags and FlagsDescription), dialogue_report.txt, dialogue_tree.txt, the structured dialogue report
-(`dmp compare`, `report validate`) and version tracking's snapshot (SnapshotMapper; SnapshotCache.SchemaVersion 3).
+(`dmp compare`, `report validate`) and version tracking's snapshot (SnapshotMapper; SnapshotCache.SchemaVersion 3,
+since raised to 4 by `1aba20c38`, Morrowind's text, and to 5 by `74d14a717`, Fallout 4's prompts).
 
 ONE word list (`StoredInfoFlags.Words(game)`): every set bit of Flags 1, then of Flags 2, in bit order, by the Fallout 3
 or New Vegas generated schema's name, read in ONE place (DialogueInfoDetailBuilder.FlagNames, which `show`'s FormatFlags
@@ -948,9 +1357,8 @@ DATA 33 in both masters.
 Not changed: the Actors tab (an Oblivion NPC shows only its inventory there, from the CNTO nodes; an Oblivion creature
 is not inspected), `list`, `diff`, `esm reports` and the exports (no Oblivion actor field). `esm semdiff` has no layout
 for Oblivion's ACBS, AIDT or actor DATA lengths: its DATA fallback reads a 20-byte CREA DATA as floats (derived, open).
-Still on New Vegas's profiles for Oblivion: QUST (a "Quest Delay" row), PACK ("Repeatable", "Linked Start"), DIAL (the
-topic type read from a child its one-byte DATA does not have); DOOR, ACTI, STAT, FURN and TREE through the typed
-handlers.
+QUST, PACK and DIAL took New Vegas's profiles for Oblivion until `4242b7fd8`, and DOOR, ACTI, STAT, FURN, LIGH and TREE
+New Vegas's typed views until `4d1e2816a`; both read their own fields since (the next two sections).
 
 Tests: OblivionActorProfileTests (default suite, synthetic, the stored bytes of Uncle Leo and the Knight of Order, each
 case with New Vegas's reading of the same tree as its near miss; the panel through RecordDetailPropertyAdapter.Convert);
@@ -969,6 +1377,131 @@ Level Offset -5 and Calc Min 3; TestKKWoman02 (0x00000882) with the Female flag;
 Barter Gold 600 and her Buys/Sells and Services list; Torbern (0x000613B8) with Services 0x00004000 (Training); the
 player (0x00000007) with Calc Min 1 from the Steam master and Calc Min 0 from the Xbox 360 master. The Records panel was
 not looked at in the app window on this build.
+
+## Oblivion topics, quests and AI packages in the record views
+
+Oblivion's DIAL, QUST and PACK are schema-decoded GenericEsmRecords; the Records panel
+(EsmBrowserTreeBuilder.BuildProperties) builds them through DialogTopicProfile, QuestProfile and PackageProfile, and
+`show` builds QUST and PACK the same way (ProfileShowRenderer). ⚠ `show` builds a DIAL from the TYPED topic instead:
+Oblivion's DialogTopicRecords (OblivionDialogueExtractor) sit in RecordCollection.DialogTopics, so
+SharedRecordDetailShowRenderer takes them before ProfileShowRenderer; RecordDetailBuilders.BuildDialogTopic therefore
+sends an Oblivion topic whose decoded DIAL is in GenericRecords to the same Oblivion view. Until `4242b7fd8` the
+profiles read Oblivion with New Vegas's labels: the panel named every topic "Topic" (Oblivion's DATA is one u8, a leaf
+node, not a struct with a "Type" child) and showed no quest; `show` named the type right but printed "Responses: 0"
+(nothing sets ResponseCount for an Oblivion topic), Flags, Priority and Journal Index rows; a quest printed "Quest
+Delay: 0.00" and its profile stage list was always empty (the label is "Stage index", lowercase i); every package read
+"Find" (the decoder has no arm for wbPACKPKDTDecider and keeps PKDT RAW), with Repeatable and Linked Start rows, no
+location (PLDT is a decoded struct, read as raw bytes) and every target "count 0" (the label is "Count", not "Count /
+Distance").
+
+Since `4242b7fd8` Oblivion takes its own branch (OblivionTopicQuestPackageFields); the names are xEdit's
+(wbDefinitionsTES4.pas), nothing was read from Oblivion.exe. DIAL (lines 2286 to 2296): DATA u8, the Type (0 Topic, 1
+Conversation, 2 Combat, 3 Persuasion, 4 Detection, 5 Service, 6 Miscellaneous); QSTI "Associated Quests" and QSTR
+"Removed Quests" as links (an array node of xEdit's name, one per run of the subrecord); Responses counts the topic's
+distinct INFO FormIDs, and the INFO list shows each FormID once. QUST (lines 3227 to 3263): DATA 2 bytes, Flags u8 (bit
+0 Start game enabled, 2 Allow repeated conversation topics, 3 Allow repeated stages) and Priority u8; SCRI (under
+References, as in the Oblivion item views); ICON "Icon Filename"; the stages (INDX s16; each log entry starts at a QSDT,
+a top-level RAW node after its "Stages" node); the targets (QSTA 8 bytes: Target FormID, Compass Marker Ignores Locks
+u8). ⚠ QSDT is one boolean, "Complete Quest" (line 3248), not a flags byte: QuestStageEntrySection prints "Complete
+Quest: Yes" or "No" for Oblivion (another stored value as its number), as the Quest mode names it; New Vegas and Fallout
+3 keep "Flags 0x01". PACK (lines 3049 to 3190): ⚠ PKDT is 4 bytes (Flags u16, Type u8, 1 unused) or 8 (Flags u32, Type
+u8, 3 unused), chosen by size, read here from the raw bytes little-endian; the type by wbPackageTypeEnum (11 Cast Magic
+is Oblivion's) and the flags by wbPackageFlags as xEdit reads Oblivion (wbDefinitionsCommon.pas lines 6712 to 6731 and
+6870 to 6914; bit 12 is "Skip Fallout Behavior" for Oblivion too; bits 11 and 14 to 16 and 25 to 31 have no Oblivion
+name and print as their value), in the stored width. PSDT 8 bytes: Month and Day of week by name (255 "Any"), Date,
+Time, Duration u32 as stored (no meaning is claimed for a time of 255). PLDT 12 bytes: Type u32, a union read by that
+Type (0 Reference, 1 Cell, 4 Object ID: a FormID; 5 Object type: a number; 2 and 3 "Unused"), Radius s32. PTDT 12 bytes:
+Type u32 (0 Specific Reference, 1 Object ID, 2 Object Type), the union (a FormID, or the object type by xEdit's 36
+names), Count s32; no acquire radius. Conditions (CTDA) are not shown in these views.
+
+Measured 2026-11-17 by the lane's bounded reader (TestOutput/matrix-plan-20261116/OB-TOPIC-QUEST-SHOW/measure): Steam
+3,817 DIAL (3,184 Topic, 555 Conversation, 16 Combat, 39 Persuasion, 4 Detection, 14 Service, 5 Miscellaneous; up to 294
+QSTI a topic; no QSTR), 390 QUST (all DATA 2 bytes; 208 Start game enabled; 265 with stages, 240 with targets; QSDT
+2,600 times 0 and 378 times 1), 7,209 PACK (561 PKDT of 4 bytes, 6,648 of 8; 1,924 Travel, 1,820 Wander; one package,
+0x000292A7, with the unnamed bits 11, 14 and 15; month always 255, time 255 in 3,295). Xbox 360 (2006-2-13,
+little-endian): 2,871 DIAL, 328 QUST, 5,877 PACK. ⚠ It also holds 14,397 INFO records outside every group (8,392 at the
+top level after the last group, 6,005 inside its TOFT block's data), each a copy, by FormID, of an INFO in a topic
+group, carrying the NAM1 text the in-group copy lacks (measured by the package review's rev_toft.py). BMT reads them as
+records and SchemaDrivenRecordParser links each to its topic by FormID, so every dialogue surface holds two records an
+INFO there; the Oblivion topic view counts and lists a FormID once, keeping the copy with text (Attack: Responses 220,
+not 439). Examples: Attack (DIAL 0x000000DC) stores 2, Combat, with 38 associated quests (Xbox 360: 27);
+SEBhishaWorship19x2 (PACK 0x00097641) stores PKDT 00 00 00 00 06 CD CD CD (Travel) and read "Find" before.
+
+Not changed: `dialogue topic` and the CSV keep New Vegas's topic rows (Flags, Priority, Response Count 0) for an
+Oblivion topic, so `dialogue topic` disagrees with `show` and the panel there; the two Xbox 360 copies of an INFO stay
+separate records for every other surface (follow-ups); the Dialogue tab and the GECK report name the type right
+(DATA[0]). Tests: OblivionTopicQuestPackageProfileTests (default suite; each with the New Vegas reading as its near
+miss, without pinning its wording), OblivionTopicQuestPackageProfileRetailTests (opt-in, both masters, gated on their
+SHA-256; digests from the bytes outside BMT with the package's formatting rules). Fallout4ProfileSyntheticTests and
+QuestStageEntrySectionTests no longer pin New Vegas's reading for an Oblivion quest. Seen in the app window on November
+20, 2026 by a UI Automation look (TestOutput/evidence-20261116/looks/out/35-record-views-ob-topic-quest-b40r): Attack's
+Type "Combat", Responses 302 and 38 associated quests; Newheim's Flagon's Priority 60, its icon, its stages' Complete
+Quest "No, No, Yes" and 2 targets; a package's type "Travel", its "Near Reference" location, Radius 0, Time 19 and
+Duration 2.
+
+## Oblivion activators, doors, furniture, lights, statics and trees in the record views
+
+⚠ These six types are NOT profile records: an Oblivion load keeps New Vegas's typed handlers for them (RecordParser's
+schema bridge overlays Activators, Doors, Furniture, Lights, Statics and Trees, which the world viewer reads), and the
+same records also sit in GenericRecords as schema records. Until `4d1e2816a` `show` printed the typed records through
+the typed renderers (ShowCommand's DoorShowRenderer to StaticShowRenderer; TREE, with no typed renderer, through
+GenericShowRenderer's schema tree) and the Records panel through BuildProperties' reflection route, with FlagRegistry's
+New Vegas names: an Oblivion Gate (DOOR FNAM bit 0) read "Automatic", Hidden (bit 2) "Minimal Use", Minimal Use (bit 3)
+"Sliding"; furniture MNAM bits 0 to 4 read "Front" to "Up", names xEdit does not give; a light's Time read "Duration:
+-1s"; a tree in `show` listed one SpeedTree seed (⚠ the schema decoder reads ONE u32 a SNAM subrecord, and an Oblivion
+tree stores all its seeds in one); no door showed its random teleport destinations (TNAM;
+MiscWorldObjectHandler.ParseDoorFromAccessor has no TNAM case).
+
+Since `4d1e2816a` an Oblivion record of the six types takes OblivionWorldObjectFields, read from the record's STORED
+subrecords (GenericEsmRecord.ReadSubrecords), little-endian, not from the decoded tree: OblivionWorldObjectShowRenderer
+sits right before the typed world-object renderers, and BuildProperties takes the view for the typed row or the schema
+record of its FormID, then adds Count and Use, placements and usage references as the typed route did. Every other game,
+a record with no file behind it and a big-endian record keep the typed route; the typed records and handlers are
+unchanged. ⚠ A record of a load order is a CLONE the FormID rebaser made, with no source of its own (ReadSubrecords is
+null): the view reads its RebasedOrigin with the origin's MapFormId applied to every FormID it links, as
+RecordScriptData reads a clone's VMAD. In the panel the placements and usage rows go after the view's own References
+rows: one References heading. Layouts (wbDefinitionsTES4.pas; nothing was read from Oblivion.exe, the names are
+xEdit's): the model group of all six (wbTexturedModel, Oblivion arm): MODL "Model" (xEdit's "Model Filename"), MODB
+"Bound Radius" (⚠ a float; OblivionSchema.g.cs keeps it as a byte array "Model Info"), MODT "Textures", 24-byte hash
+entries (shown by number). ACTI (lines 1746 to 1756): FULL, SCRI, SNAM "Sound". DOOR (2298 to 2319): SNAM Open, ANAM
+Close, BNAM Loop Sound; FNAM u8 Flags (0 Oblivion Gate, 1 Automatic Door, 2 Hidden, 3 Minimal Use); TNAM "Random
+Teleport Destinations" (CELL or WRLD each). FURN (2464 to 2473): MNAM "Marker Flags", 4 bytes with no named bit, shown
+as stored ("01 00 00 40"). LIGH (2675 to 2712): FULL, ICON, DATA (Time s32, Radius u32, Color RGB and an unused byte,
+Flags u32 with eleven names, bit 4 being xEdit's "Unused", Falloff Exponent, FOV, then Value u32 and Weight only in a
+32-byte DATA: ⚠ 24 and 32 bytes are both stored), FNAM "Fade value", SNAM. STAT (3663 to 3675): the model only (no DMTL
+stored). TREE (3677 to 3699): ICON "Leaf Texture", SNAM seeds (u32 each), CNAM "Tree Data" (seven floats and Shadow
+Radius, an s32 at +20), BNAM "Billboard Dimensions". Floats print by OblivionActorProfileFields.AsStored, as the actor
+views do (the shortest round-trip text, ".0" on a whole number: "90.0", "1500.0"): ⚠ three Steam lights store the
+falloff exponent as the bits 0x00000001 or 0x00000002 ("1E-45", "3E-45"), which F2 formatting printed as "0.00".
+
+Measured 2026-11-17 and 18 by the lane's bounded reader (TestOutput/matrix-plan-20261116/OB-WORLDOBJ-SHOW/measure):
+Steam 1,252 ACTI, 501 DOOR, 186 FURN, 1,625 LIGH, 6,014 STAT, 142 TREE; Xbox 360 (2006-2-13, little-endian) 790, 415,
+168, 1,451, 5,217, 116, none of them outside a group (its 14,397 INFO and 16,027 TOFT records outside every group hold
+no record of these types). On both: 24 Oblivion gates; 18 doors with 98 destinations (up to 14 a door); 3 carried lights
+(bit 1), all with FULL and a 32-byte DATA; every 32-byte DATA stores Value 0 and Weight 0; Time -1 in all lights but two
+(1 and 1000); 57 trees with more than one seed (up to 7); 30 distinct MNAM values. Steam only: 7 trees store Shadow
+Radius 0xCDCDCDC0 (-842,150,464, xEdit's default). Examples: MS94OblivionGate (DOOR 0x0005A01A) stores FNAM 01 and four
+WRLD destinations; Torch02 (LIGH 0x0002CF9F) Time 1000, flags 0x3B; TreeDeodar (TREE 0x00022C53) seven seeds in one
+28-byte SNAM.
+
+Not changed: the GECK-style report's door, light and furniture sections (GeckWorldObjectWriter.cs:356-358 and 409: typed
+records, New Vegas's rows: it still prints "Duration: -1s" and "Flags: 0x01" for the same records, a known disagreement
+with `show`), `list`, `diff`, the CSV type map, the record header flags (shown nowhere), and the panel's second listing
+of these records under Other Records, a fault older than this change (a follow-up: EsmBrowserTreeBuilder.cs:50-67, Pick
+returns a non-empty typed list without consuming the schema type, and :144, Furniture takes result.Furniture without
+Pick; those rows now take the same view). CELL, WRLD, WATR, WTHR, LTEX and REGN still take the typed routes. Tests:
+OblivionWorldObjectFieldsTests (default suite; near misses the typed reading, without its wording),
+OblivionWorldObjectPanelSourceContractTests (the panel's one call), OblivionWorldObjectFieldsRetailTests (opt-in, both
+masters, gated on their SHA-256; digests from the bytes outside BMT with the package's formatting rules). Seen in the
+app window on November 20, 2026 by a UI Automation look
+(TestOutput/evidence-20261116/looks/out/35-record-views-ob-worldobj-b40r): MS94OblivionGate's Flags "Oblivion Gate" and
+its 4 random teleport destinations; Torch02's Time 1000, Falloff Exponent "1E-45", its flags by name and no Duration
+row; TreeDeodar's 7 SpeedTree seeds and tree data; a bed's Marker Flags "02 00 00 80". Remaining differences between the
+Oblivion views (follow-ups): the weapon and armor views print floats by fixed formats
+(OblivionItemProfileFields.cs:116-123, Fixed: F2 for speed and reach, "0.0#" for weight), the actor and world-object
+views by AsStored. The profile route (weapons, armor, actors, topics, quests, packages:
+EsmBrowserTreeBuilder.BuildProperties, the RecordProfiles branch) appends no placements or usage rows at all, so none of
+those views has a second References heading; it also shows no Count, Use or placements for them.
 
 ## Morrowind records and dialogue
 
@@ -1076,6 +1609,9 @@ holds its place for the INFOs placed after it, as rule 2 implies ("a deleted INF
 INFO records). Inferred: the stored PNAM a later file is compared with is the last definition's (the two readings differ
 for 562 INFOs and both give 2,882 equal topics), and a later definition of a deleted INFO brings it back. OURS: a
 deleted INFO is left out of the view; an id the first file repeats is taken as a redefinition (none in the masters).
+The Dialogue tab shows a topic's responses in story order since `e27751012` (When a response is said, above); this
+merge's order, the order Morrowind.exe tests them in, is each response's Details line when every master of the opened
+file is loaded.
 Open: in the Dialogue tab the PRIMARY file is stamped 0, so a primary plugin counts as the first file although the game
 loads it last. Speakers, factions and races resolve across the merged load order. Tested: the Steam masters merged as
 Morrowind, Tribunal, Bloodmoon give the GOTY Xbox master's counts, 2,884 topics and 31,822 INFOs, and of an INFO both

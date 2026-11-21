@@ -268,7 +268,7 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   (DaggerfallExteriorSceneBuilder.Build / DaggerfallDungeonSceneBuilder.Build), its models read by SceneModelAsync, the
 #   same gate-free read LoadModelAsync serves the 3D view (review DR-S9), one TopDownTileSource per layer registered by
 #   DaggerfallWorldSource.RegisterTiles (the wilderness's route; G2: LoadMapAsync reads no model). Exterior: block keys read
-#   WHOLE (ground, season, the north-row stamp in the key), scene.editor hidden, fronts only, flats skipped (billboards);
+#   WHOLE (ground, season, the north-row stamp in the key), scene.editor hidden, fronts only, flats laid flat (below);
 #   ladder = the default frame (grid padded 256), 64 px a ground tile down to 1. Pins (V-1/V-2): Daggerfall city 9,889 drawn
 #   ground tiles and 6,495 holes (Wayrest, Sentinel the same), its north block row 95 (195 with the stamp ignored); holes
 #   are transparent. The game automap and the hues stay layers, hidden (O-1). FALL.EXE's automap content sits 32 units
@@ -291,6 +291,39 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   TopView_PublicationFailure_RemovesStageAndPreservesDestinationDirectory).
 #   ⚠ G1 is OPEN: the four cases of DaggerfallWorldMapOpenBenchmarkTests.MapOpen_MeetsGateG1 (Daggerfall, Wayrest,
 #   Arkbridge, Scourg Barrow) miss their latency or allocation bounds (`69a7c34a2`).
+#   ⚑ LAID FLATS IN THE TOP VIEWS (2026-11-20, `efa8b3c6f`; DF-FLATS-TOP-VIEWS): until then no Daggerfall top view drew
+#   a flat (TopDownSurfaceBuilder skips every billboard node, and every flat is one): a dungeon's flats were dots in its
+#   Objects layer only, an exterior's had no marker at all, and the wilderness top view did not load its 16 scenery
+#   chunks. Now the builder takes an adapter's rule that lays a billboard node's own mesh flat
+#   (TopDownBuildOptions.LayBillboard, off by default, so every other game is unchanged), and the exterior, dungeon and
+#   wilderness top views set it (DaggerfallTopViewFlats): every flat the 3D scene places (RMB block and sub-block flats,
+#   persons, RDB flats, wilderness nature flats; never TEXTURE.199, which builds no sprite) is drawn as the 3D view's
+#   own quad (frame 0 of an animated record), laid as FALL.EXE's pitch-only flat matrix lays it under a camera looking
+#   straight down, north up: its bottom edge on its point (the anchor, a dungeon flat's lift applied), its width east to
+#   west, its height toward the map's top, the picture upright and never mirrored, at the game's size ((256 + ScaleX) &
+#   0xFFFF, unchanged). ⚠ FALL.EXE has no such view and its pitch is never read at a right angle: this is the engine's
+#   construction taken to the top view's camera, not a measured picture. The height is a presentation choice: exteriors
+#   and wildernesses (Lay) lay the quad at the height of the sprite's TOP (at its anchor it would tie with the ground,
+#   and a slope rising north of it would cover it); dungeons (LayAtStoredPoint) at the flat's STORED POINT, the height
+#   of the Objects layer's dot (which sits on the sprite's bottom edge) and of the start storey, so a flat shows in the
+#   slice of its stored point's storey: over the 7,763 non-editor retail placements that slice differs from the storey
+#   of the floor the flat stands on for 175 (2.25%), against 369 (4.75%) at the top
+#   (TestOutput/matrix-plan-20261116/DF-FLATS-TOP-VIEWS/review/slice_options.py). Laid triangles are counted apart
+#   (TopDownCensus.LaidBillboardNodes, LaidBillboardTrianglesOutsideLadder), so TrianglesOutsideLadder still pins the
+#   models (0 on retail); a laid flat that reaches past the ladder (the retail sub-block flats stored block-absolute, a
+#   wilderness flat on the block's north rows) is drawn where it lies inside. The wilderness top view walks its scenery
+#   chunks through the level's cached chunks. `classic map export --world-entry` writes the same pictures; its census
+#   line is unchanged. Measured on the Steam install's BLOCKS.BSA and TEXTURE files
+#   (TestOutput/matrix-plan-20261116/DF-FLATS-TOP-VIEWS/measure): GRVEAL00.RMB holds 6 flats (TEXTURE.210 record 6
+#   lamps, 16 x 94, scale 0), TVRNGS04.RMB 63 (TEXTURE.301 record 2, 21 x 68 at ScaleX 128, drawn 31.5 x 102 block
+#   units), N0000000.RDB 134 (TEXTURE.210 record 19, 41 x 93, lift 46); their sizes, scale factors and lifts equal the
+#   3D view's flat arithmetic. Not measured: the retail counts of laid flats. The 1.0 CD and the 1996 demos take the
+#   same code, not looked at. Tests: DaggerfallTopViewFlatsTests (default suite: Test Hold's laid flat through the tile
+#   sources' and the CLI's route, with an empty view, a centered, upside-down or mirrored sprite, the anchor's height
+#   and no lift as near misses; the builder alone, every option set, Test City's wilderness chunks),
+#   DaggerfallTopViewFlatsRetailTests (opt-in: Daggerfall city and Privateer's Hold, their images decoded; 2 of 2 passed
+#   when `efa8b3c6f` was built). Open: whether FALL.EXE's camera pitch can reach a right angle (not read). Not yet
+#   looked at in the app window.
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain; a wilderness entry stands each block on its plateau's level): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
@@ -412,6 +445,42 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   191,323, 5,182 and 766 for (a) and 411 in 110 for (b), and `render classic-model` changed 21818 and 21811 and left
 #   44005, 23001 and 58002 identical (TestOutput/evidence-20261116/18-df-plane-uv-cli/compare-20.txt). Evidence:
 #   TestOutput/matrix-plan-20261116/DF-PLANE-UV/READ.md, verify/VERIFY.md.
+#   ⚑ MODEL PLACEMENT COUNT (2026-11-19, `574b5fb8f`; DF-MODEL-PLACEMENTS, on the two readings of 2026-11-18,
+#   TestOutput/matrix-plan-20261116/DF-MODEL-21818, where/ANSWER.md and where-verify/VERIFY.md): Explore > Assets'
+#   preview of a Daggerfall model and `classic mesh info <ARENA2> -e <id>` say how often the game's BLOCKS.BSA places it
+#   (the pane: assets-gallery.md, MODEL PLACEMENT LINE). The count (Core/Formats/Daggerfall/DaggerfallModelPlacements)
+#   reads only the MODEL records, with BMT's own RMB and RDB readers: outside = an RMB's sub-block exterior models and
+#   its block-level models (id ObjectId1 x 100 + ObjectId2), interiors = an RMB's sub-block interior models, dungeons =
+#   an RDB's modeled objects in the lists FALL.EXE loads (load_dungeon_block walks only lists j x width + i for i, j in
+#   {0, 1}; the id is the slot's text); the 78 RDB records in lists it never loads are counted apart, never as
+#   placements. A value that merely equals an id (the ten u16 hits of 21818 in BLOCKS.BSA are file offsets) counts
+#   nothing. Measured on the Steam BLOCKS.BSA (32,884,997 bytes) by a Python reader of the same rules, 2026-11-19: 9,982
+#   sub-block exterior, 9,153 block-level, 226,268 interior and 22,961 dungeon models (78 never loaded), 2,474 ids; the
+#   1.0 CD's loose BLOCKS.BSA is byte-identical (md5 55256fca9a3cd8e6bb3877c94c96658b). 7,764 of ARCH3D's 10,237 ids are
+#   never placed (7,763 in no list, and 9004 only in lists the game never loads). ⚑ 21818 is NEVER placed by any block,
+#   and neither is any of its kit's 576 records (21000 to 21863, a modular roof-garden kit on a 128-unit grid); the same
+#   128 x 128 square IS placed under 1000, 1100, 1300, 1500, 1700 and 1800 as interior floors (862 + 197 + 45 + 6 +
+#   137 + 1 = 1,248), where its 64 x 64 texture shows 2 x 2 upright at one texel per unit. The app keeps drawing 21818
+#   by FALL.EXE's plane rule (MODEL PLANE TEXTURE COORDINATES above): the sheared picture is the record's own. 41710: 43
+#   placements in 25 blocks (19 outside, 24 dungeons). PROGRAM LOADS: of the 12 callers of FALL.EXE 1.07's
+#   load-by-number helper 0x8523E (id = eax x 100 + edx), two pass constants, eax = 0x19F with edx = 6 and 8: 41506 (in
+#   no block) and 41508 (once, SHIPAA00.RMB, an interior); the code loads them, when is not read, and their detail alone
+#   says "FALL.EXE's code also loads this model by number." (DaggerfallModelPlacementText.ProgramLoadedModels; no other
+#   id is listed: no reading establishes another). NO CLAIM WITHOUT THE DATA: no BLOCKS.BSA, an unreadable one or a
+#   block that fails to parse gives no line at all, never "never placed". DaggerfallModelPlacementIndex counts once per
+#   BLOCKS.BSA for the process (keyed by path, length and write time, four kept; an unreadable archive is read again at
+#   the next selection, an incomplete count is kept), never for a gallery tile; the Python pass takes 1.53 s, the C#
+#   pass is not measured. Not searched: quest files, saved games, models the program loads by number other than the two,
+#   and MAPS.BSA (a block many locations use counts once; the per-location deletion of slot class 703 and 704 models is
+#   not applied). ⚠ Found, not fixed: DaggerfallRmbBlock.Parse reads sizes[i] for every sub-block the header's count
+#   byte declares (up to 255) while the size table holds 32, so a block declaring 33 or more throws
+#   IndexOutOfRangeException, not InvalidDataException (IsRmb refuses such a block first; Parse alone does not); the
+#   count takes it as a failed block (DaggerfallModelPlacements.IsBlockParseFailure) and claims nothing. Tests:
+#   DaggerfallModelPlacementsTests (default suite, synthetic blocks: each list under its kind, a never-placed model and
+#   its near misses, a record offset equal to an id, the four corner lists, no answer for an incomplete archive, a 33
+#   sub-block block as a failed block with no exception, the line, the detail and the program-loaded sentence),
+#   DaggerfallModelPlacementsRetailTests (opt-in: the Steam and 1.0 CD counts and the two `classic mesh info` lines; 3
+#   of 3 passed when `574b5fb8f` was built). Not yet looked at in the app window.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -530,7 +599,8 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   flat is one composition row; flats composed one placement each would charge about four and exceed 65,536), the town's
 #   blocks objects only (daggerfall/rmb/<climate>-<variant>/objects/NAME.RMB) on the plateau (no plateau, no retail case:
 #   each block at the terrain under its center, A13), FALL.EXE's sky as its exterior's, `DaggerfallTerrainCollision` (the
-#   engine height) over scene.terrain; 2D = the top view of the 3D scene. Keys
+#   engine height) over scene.terrain; 2D = the top view of the 3D scene, its 16 scenery chunks included since
+#   `efa8b3c6f` (their nature flats laid flat: LAID FLATS IN THE TOP VIEWS above). Keys
 #   daggerfall/wilderness/R/I/<col>,<row>/<climate>-<variant>/ground and .../scenery/k rebuild their level on a cache
 #   miss. Bucket B: DaggerfallWildernessRetailTests (golden rows, footprints, quad census, Holham stamped, Daggerfall city
 #   and Holham under the row budget), DaggerfallWildernessCaptureRetailTests (GPU). Not modeled: streaming while walking

@@ -66,8 +66,39 @@ another reference file (the table in CLAUDE.md lists them).
 #   keeps the near-black. No capture or tile clears to it: `render model` and `render classic-model` wrote
 #   byte-identical PNGs before and after (build 16 of the Bethesda session: an opaque and an adding Fallout 3 model and
 #   Daggerfall's model 21818, each run twice; TestOutput/evidence-20261116/16-viewer-backdrop-cli); only Capture Native
-#   PNG, a picture of the window, shows it. Nobody has looked at it in the app. PREVIEW LIGHT (ours, not a game's: a
-#   standalone model has no cell or weather; `067a93b88`): every raw
+#   PNG, a picture of the window, shows it. Nobody has looked at it in the app.
+#   VIEWER BACKGROUND SETTING (ours; owner 2026-11-17, `ea249fcbe`): Settings > Viewer background, right after
+#   Appearance, sets what the live views of the navy's purposes (RawNif, ClassicMesh, NpcAppearance, CreatureAppearance;
+#   BethesdaViewerPresentationPolicy.TakesViewerBackdrop) draw behind the model: the app's navy (nothing set, a choice
+#   of its own and the reset), a color (the platform ColorPicker or six hex digits) or an image (PNG, JPEG or BMP,
+#   copied to %LOCALAPPDATA%\BethesdaMultitool\ViewerBackground\background-<16 hex>.<ext>; at most 32 MiB and 8,192
+#   pixels a side; decoded once off the UI thread at most 2,048 on its long side, managed to sRGB, the camera rotation
+#   tag applied, straight alpha composed over the navy, the mip chain built in the same task; one fit: fill the view,
+#   centered, cropped). Stored in workflows.json (Viewer.Backdrop.Kind absent/color/image, .Color #RRGGBB, .Image the
+#   copy's name, .ImageName the chosen name), not preferences.json (Shared keeps that for theme and language); a value
+#   not taken reads as absent with one log line, a kind without a usable color or copy reads as the navy
+#   (ViewerBackdropSettingsStore.Parse). The color is the frame clear: the INVERSE of GammaAces of the chosen sRGB value
+#   (SceneClearForDisplayColor: x^2.2, the ACES fit solved for its root of 0 or more, ^(1/2.2); #1A1A2E gives
+#   NavySceneClearColor to five decimals; every byte 0 to 255 round-trips). The image is a BMT pass
+#   (BethesdaViewerBackdropPass12, viewer_backdrop.*.hlsl): one full-target triangle after the clear and before the
+#   scene, depth and blending off, the scene's sample count, sampled through s2 (linear clamp) with a CPU box mip chain,
+#   each texel written as its inverse GammaAces, opaque. The viewer's tone curve is fixed (GammaAcesDefaults: exposure
+#   1, no bloom), so no preset changes the shown background. Shared's screen background is not used: it belongs to
+#   Shared's scene renderer, not BMT's viewer. Adding and multiplying parts blend over the person's background in the
+#   live view as they blended over the navy; tiles keep the stated gray. NEVER READ by tiles, thumbnails, windowless
+#   captures or gates: the live frame (BethesdaSceneViewerControl.RenderNativeFrame, called only by
+#   BethesdaNativeViewportRenderer) is the one reader (ViewerBackdropReachTests), and under ANY FALLOUT_VIEWER_*
+#   variable (the tiles' rule, NativeActorTilePersistencePolicy.HasDefaultEnvironment) the live views keep the navy, so
+#   automated live captures (FALLOUT_VIEWER_NATIVE_CAPTURE_OUTPUT) are unchanged; the person's own Capture Native PNG
+#   shows what the window shows; the card still shows the stored kind under such a variable. A missing or unreadable
+#   image, or a failed draw (its own sentence; choosing the image again retries), shows the navy and one warning
+#   sentence on the card. The model loading rings of Model Tools and the Actors preview sit on their own opaque plate
+#   (SolidBackgroundFillColorBaseBrush) so they stay visible on any background. Seen in the app window on November 20,
+#   2026 by UI Automation looks (TestOutput/evidence-20261116/looks/out/37-viewer-backdrop-setting-color-b40r,
+#   -image-b40r): the view's corners navy (26, 26, 46) as found, #2E4A2E after a color was set and navy again after the
+#   reset, an image's four colored quadrants at the four corners, and the card's choice kept after leaving Settings;
+#   typing a value into the ColorPicker was left to a person's hand.
+#   PREVIEW LIGHT (ours, not a game's: a standalone model has no cell or weather; `067a93b88`): every raw
 #   NIF, in the preview, Model Tools, the tiles and render model, takes one rig for every game, key toward
 #   normalize(-0.35, 0.6, 1) at 0.6 with ambient 0.7 (BethesdaViewerPreviewLightPolicy), so that a mid-gray texel shows
 #   at or above its own value on every face the default views see (Arithmetic, BethesdaViewerPreviewLightPolicyTests:
@@ -150,6 +181,20 @@ another reference file (the table in CLAUDE.md lists them).
 #   disk-hit lines; none of these was a step the looks checked. Not seen: the 3dfx tooltip on the Redguard demo's or the
 #   CD fxart's meshes. Not measured: the time a tile takes (a disk hit still reads and decodes the mesh and its
 #   companions). Not compared: a tile with its preview, beyond that one picture each.
+#   ⚑ MODEL PLACEMENT LINE in the preview of a Daggerfall model (2026-11-19, `574b5fb8f`; the count and its rules:
+#   daggerfall.md, MODEL PLACEMENT COUNT): the preview's status line ends with one sentence, "Never placed by the game's
+#   blocks." (21818) or "Placed by the game's blocks 862 times (interiors)." (1000), and beside it, only with that line,
+#   an Info button (AutomationId Assets.PreviewPlacementInfo, named "Where the game places this model", at least 24 by
+#   24 epx) whose tooltip, help text and flyout on invoke give the counts by kind, the records in dungeon lists the game
+#   never loads, the number of blocks with the first three names, for 41506 and 41508 "FALL.EXE's code also loads this
+#   model by number.", and "Counted in BLOCKS.BSA. Quest files, saved games and the models the program loads by number
+#   were not searched." (the ModelPlacement_* strings, DaggerfallModelPlacementText). The note is asked for after the
+#   mesh has loaded, on the preview's worker (ClassicMeshPlacementNote), so a failed or absent count leaves only the
+#   line out, never the model; a gallery tile never asks for it, and neither a tile badge nor a filter is offered (7,764
+#   of ARCH3D's 10,237 ids are never placed: three tiles in four). A source pin
+#   (AssetNativeDocumentPreviewSourceContractTests) keeps the pane's ban on Expanders and notes lists and allows exactly
+#   this one flyout. Not yet looked at in the app window: the button and its flyout as drawn, and the first selection's
+#   wait while BLOCKS.BSA is counted.
 #   ⚑ MAP FILES outside an installed game in Explore > Assets (2026-11-11, `d7d77feea`; owner rules 2026-10-27 and
 #   2026-10-28): a map file the 2D pane opens shows only the Open in Map Viewer card (provisional until the 2D load
 #   finishes; a file it cannot open keeps its own preview). Exception: an Arena .MIF level or compressed .RMD

@@ -24,6 +24,12 @@ on the data, not an engine rule.
 - Scene (Read): `DaggerfallExteriorSceneBuilder.Build`'s own document, one instance per resolved slot, key
   `DaggerfallWorldIds.BlockModel(entry, climate, groundShifted)`, placed by `DaggerfallExteriorFrame.BlockTransform`;
   map (x, y) = document (x, z) / 256. The block keys are read whole (ground, scenery roots, models).
+- Flats (since `efa8b3c6f`): drawn as their sprites laid flat (`DaggerfallTopViewFlats.Lay`, through the option
+  `TopDownBuildOptions.LayBillboard`): FALL.EXE's pitch-only flat matrix taken to a camera pitched straight down, which
+  the engine never shows (an extrapolation of its rule, not a measured picture), at the game's size and at the height of
+  the sprite's top. Before, a town's top view showed no flat at all, not even a marker. Measured on the Steam install
+  (DF-FLATS-TOP-VIEWS measure/): GRVEAL00.RMB's six TEXTURE.210 record 6 lamps, 16 x 94 at scale 0; TVRNGS04.RMB's
+  TEXTURE.301 record 2, 21 x 68 at ScaleX 128, drawn 31.5 x 102.
 - Rows (Measured, verifier v02): row 0 is south. FALL.EXE's composed automap placed by the RE-30 rule registers with the
   top view's model coverage at 0.9449 / 0.9452 / 0.9259 (Daggerfall, Wayrest, Arkbridge; Sentinel 0.9884); near
   misses: rows not inverted 0.377, each block's automap flipped 0.450, transposed 0.503, one automap pixel east 0.844.
@@ -63,6 +69,12 @@ on the data, not an engine rule.
   dungeons), "All" without a start marker (the block-center fallback says nothing about a storey).
 - Editor set (Measured, dungeons-8): the models FALL.EXE never loads or deletes cover no pixel center from above in the
   three dungeons; kept hidden as in 3D.
+- Flats (since `efa8b3c6f`): laid flat at the same size, but at the flat's stored point
+  (`DaggerfallTopViewFlats.LayAtStoredPoint`), the Objects dot's height (N0000000.RDB's TEXTURE.210 record 19: 41 x 93,
+  lift 46, so the point is the sprite's center within a unit); a flat shows in the slice of that point's storey, which
+  differs from its floor's storey for 175 of the 7,763 non-editor retail placements (2.25%; 369, 4.75%, at the sprite's
+  top; TestOutput/matrix-plan-20261116/DF-FLATS-TOP-VIEWS/review/slice_options.py); the Objects layer's dot sits on the
+  sprite's bottom edge. Before, a dungeon's flats were dots in its Objects layer only.
 - Ladder: the block squares padded by 512 (the largest overhang is 256, S0000005 west), 128 pixels a 256-unit cell down
   to 1 (0.5 pixel a block unit, an approximation).
 
@@ -75,4 +87,6 @@ the same way.
 ## 5. Open
 
 Roof snow on day 363 (sub_145CD's snow term); first-tile time and memory on the largest towns and a full storey sweep on
-Scourg Barrow (G1); image-hash pins (an independent reference renderer); FALL.EXE's dungeon automap presentation.
+Scourg Barrow (G1); image-hash pins (an independent reference renderer); FALL.EXE's dungeon automap presentation;
+whether FALL.EXE's camera pitch can reach a right angle (the laid flats extrapolate its flat matrix to it; not read);
+animated flats show frame 0.
