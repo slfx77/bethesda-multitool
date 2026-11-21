@@ -19,6 +19,12 @@ namespace BethesdaMultitool;
 ///     an FM song; the same status line, restated when the player's volume moves. Each selection retires the previous
 ///     song's player first; reselecting the shown record prepares it again unless its preview is ready. Hidden for
 ///     every other record. A collaborator of <see cref="SingleFileTab" />. Use on the UI thread.
+///     <para>
+///         A Redguard voice line plays here too (RG-RTX-VOICE-GUI): a voiced <c>RTXT</c> record's line is read from
+///         the text database in Explore's source (<see cref="RedguardVoiceSource" />, one record through the index) and
+///         handed to the same transport as a mono PCM WAV under the heading Voice line, with its rate, depth and length
+///         on the status line. A text-only line hides the control as any other record does.
+///     </para>
 /// </summary>
 public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposable
 {
@@ -27,7 +33,9 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
     private readonly NativeMediaPreview _preview = new() { IsAudioOnly = true, ShowAudioWaveform = true, Volume = 0.8 };
     private readonly NativeMediaSession _session;
     private BrowserSnapshot? _snapshot;
-    private string? _song;
+
+    /// <summary>The shown record's sound: "song:" and the song's name, or "voice:" and the line's tag.</summary>
+    private string? _selection;
     private long _generation;
     private long _failureGeneration = -1;
     private AssetMusicStatus? _shown;
@@ -67,7 +75,10 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
         _snapshot = snapshot;
     }
 
-    /// <summary>Shows a selected record: a DMUS record's song preview, or nothing for any other record.</summary>
+    /// <summary>
+    ///     Shows a selected record: a DMUS record's song preview, a voiced RTXT record's voice line, or nothing for any
+    ///     other record.
+    /// </summary>
     /// <param name="record">The record node's data object.</param>
     internal void Select(object? record)
     {
@@ -76,24 +87,31 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
             return;
         }
 
-        if (AssetMusicSource.SongNameOf(record) is not { } song || _snapshot is not { } snapshot)
+        var song = AssetMusicSource.SongNameOf(record);
+        var voice = song is null ? RedguardVoiceSource.TagOf(record) : null;
+        if ((song is null && voice is null) || _snapshot is not { } snapshot)
         {
             Leave();
             return;
         }
 
-        if (string.Equals(song, _song, StringComparison.Ordinal) && Visibility == Visibility.Visible && _ready)
+        var selection = song is not null ? "song:" + song : "voice:" + voice;
+        if (string.Equals(selection, _selection, StringComparison.Ordinal) && Visibility == Visibility.Visible &&
+            _ready)
         {
             return;
         }
 
         var generation = ++_generation;
-        _song = song;
+        _selection = selection;
         _shown = null;
         _ready = false;
         Visibility = Visibility.Visible;
+        RuntimeLocalization.SetText(_heading, song is not null ? "MusicRecord_Heading" : "VoiceRecord_Heading");
         RuntimeLocalization.SetText(_status, "Status_LoadingFile");
-        _ = PrepareAsync(snapshot, song, generation);
+        _ = song is not null
+            ? PrepareAsync(snapshot, song, generation)
+            : PrepareVoiceAsync(snapshot, voice!, generation);
     }
 
     /// <summary>Hides the control and retires its playback.</summary>
@@ -105,7 +123,7 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
         }
 
         _generation++;
-        _song = null;
+        _selection = null;
         _shown = null;
         _ready = false;
         Visibility = Visibility.Collapsed;
@@ -222,6 +240,77 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
             }
 
             ShowStatus(status, _preview.Volume);
+            _ready = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // A replaced record or source publishes nothing.
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrent(snapshot, generation))
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Retires the previous player, reads the record's voice line from Explore's source (the text database
+    ///     SYSTEM.INI names, one record through its index: <see cref="RedguardVoiceSource" />) and hands its WAV to the
+    ///     converted-PCM route; a source without the database, or a database without the voiced line, is stated on the
+    ///     status line. The next selection cancels it.
+    /// </summary>
+    private async Task PrepareVoiceAsync(BrowserSnapshot snapshot, string tag, long generation)
+    {
+        try
+        {
+            await ClearAudioAsync();
+            if (!IsCurrent(snapshot, generation))
+            {
+                return;
+            }
+
+            RedguardVoiceLine? prepared = null;
+            await _session.ReplaceAsync(async cancellationToken =>
+            {
+                BrowserLease? lease = snapshot.AcquireLease();
+                try
+                {
+                    var source = (BethesdaBrowseSource)snapshot.Source;
+                    var line = await Task.Run(
+                        () => RedguardVoiceSource.Read(source.Session.FileSystem, tag, cancellationToken),
+                        cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (line.Audio is not { } audio)
+                    {
+                        throw new InvalidDataException(line.Refusal == RedguardVoiceRefusal.NoDatabase
+                            ? Strings.GetFormat("VoiceRecord_NoDatabase", line.Database)
+                            : Strings.GetFormat("VoiceRecord_NoLine", line.Database, tag));
+                    }
+
+                    prepared = line;
+                    var retained = lease;
+                    lease = null;
+                    return await AudioPreviewInput.CreateAsync(audio.Riff, line.Tag, true, retained,
+                        cancellationToken);
+                }
+                finally
+                {
+                    if (lease is not null)
+                    {
+                        await lease.DisposeAsync();
+                    }
+                }
+            }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
+            if (!IsCurrent(snapshot, generation) || _session.Player is null || _failureGeneration == generation ||
+                prepared is not { Audio: { } played } voice)
+            {
+                return;
+            }
+
+            RuntimeLocalization.SetText(_status, "VoiceRecord_Ready", voice.Database, voice.Tag, played.SampleRate,
+                played.BitsPerSample, voice.DurationSeconds);
             _ready = true;
         }
         catch (OperationCanceledException)
