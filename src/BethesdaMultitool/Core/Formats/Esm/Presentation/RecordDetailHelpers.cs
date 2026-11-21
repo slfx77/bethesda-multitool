@@ -94,6 +94,29 @@ internal static class RecordDetailHelpers
             : FlagRegistry.DecodeFlagNamesWithHex(flags.Value, definitions);
     }
 
+    // The Template Flags row of a Fallout 3 or New Vegas NPC_ or CREA (TEMPLATE-FLAGS-PANEL): the ACBS u16 at offset
+    // 22, the groups the game copies from the TPLT template (TESNPC::CopyFromTemplateForm tests bit n before group n).
+    // Named by FlagRegistry.TemplateUseFlags, as the Actor details and the reflection route name them, the code after
+    // the names. No row (null) at 0, as the Fallout 4 branch leaves its row out, nor for any other game or a memory
+    // dump (Unknown). The ten names cover bits 0 to 9; no NPC_ or CREA of either master sets a higher bit (measured).
+    internal static string? TemplateFlags(long? flags, BethesdaGame game)
+    {
+        if (flags is not { } value || value is <= 0 or > ushort.MaxValue ||
+            game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        {
+            return null;
+        }
+
+        return FlagRegistry.DecodeFlagNamesWithHex((uint)value, FlagRegistry.TemplateUseFlags);
+    }
+
+    // A Fallout 3 or New Vegas creature's TPLT for its Template link (TEMPLATE-FLAGS-PANEL; the NPC_ views link theirs
+    // for every game already); null, so no row, for any other game or a memory dump.
+    internal static uint? CreatureTemplate(uint? template, BethesdaGame game)
+    {
+        return game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas ? template : null;
+    }
+
     // Authored FO3/FNV ACBS encoding, not an effective runtime level. The schema decoder
     // exposes the union as U16; recover the same signed storage used by the typed parser.
     internal static IEnumerable<RecordDetailEntry> ActorLevel(

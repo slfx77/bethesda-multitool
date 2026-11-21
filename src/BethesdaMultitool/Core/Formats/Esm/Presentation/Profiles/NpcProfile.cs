@@ -32,6 +32,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         Level Offset flag), its 33-byte DATA (health, the 21 skills, the eight attributes), hair, eyes, AIDT, the
 ///         spells, inventory, AI packages and factions. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Fallout 3 and New Vegas show the ACBS Template Flags after the Actor Flags, by the names the Actor details
+///         give (TEMPLATE-FLAGS-PANEL, <see cref="RecordDetailHelpers.TemplateFlags" />), as the typed builder does;
+///         no row at 0. The Template link (TPLT) was every game's already. No other game gains the row.
+///     </para>
 /// </summary>
 internal sealed class NpcProfile : IRecordProfile
 {
@@ -60,7 +65,9 @@ internal sealed class NpcProfile : IRecordProfile
             levelAndFlags =
             [
                 .. Level(tree, game),
-                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "NPC_"))
+                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "NPC_")),
+                RecordDetailHelpers.Scalar("Template Flags", RecordDetailHelpers.TemplateFlags(
+                    Int(ChildByLabel(TopBySignature(tree, "ACBS"), "Template Flags")), game))
             ];
         }
 
