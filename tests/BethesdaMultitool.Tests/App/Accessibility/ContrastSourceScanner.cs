@@ -18,6 +18,12 @@ namespace BethesdaMultitool.Tests.App.Accessibility;
 ///         <item>R3, a literal color in a file that builds a link (App.xaml, the color dictionary, exempt).</item>
 ///         <item>R4, a link's underline removed.</item>
 ///         <item>R5, a tapped text with an underline (a link that takes no focus).</item>
+///         <item>
+///             R6, a theme text key (TextFillColor...Brush) named in C# (LIGHT-THEME-FIX): code resolves it against
+///             Application.Current.Resources, the system's theme, not the element's (the app's theme setting sets
+///             RequestedTheme on the content root only), so a Dark system set to Light drew the Dark #C5FFFFFF on the
+///             light pane. Text in a text color takes App.xaml's AppSecondary* and AppPrimaryCaptionTextStyle instead.
+///         </item>
 ///     </list>
 /// </summary>
 internal static class ContrastSourceScanner
@@ -46,6 +52,8 @@ internal static class ContrastSourceScanner
     private static readonly Regex TappedHandler = Pattern(@"\b(\w+)\.Tapped\s*\+=");
 
     private static readonly Regex XamlComment = new("<!--.*?-->", RegexOptions.Singleline, MatchTimeout);
+
+    private static readonly Regex CodeThemeTextKey = Pattern(@"""(TextFillColor\w*Brush)""");
 
     /// <summary>One finding: the file (relative to src/BethesdaMultitool, with '/'), rule, token and line.</summary>
     internal sealed record Hit(string File, string Rule, string Token, int Line)
@@ -100,6 +108,7 @@ internal static class ContrastSourceScanner
         if (!isXaml)
         {
             AddTappedUnderlines(hits, path, code);
+            AddMatches(hits, path, "R6", code, CodeThemeTextKey);
         }
 
         return hits;

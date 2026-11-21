@@ -107,8 +107,7 @@ public sealed partial class SingleFileTab
             Text = category,
             FontSize = 13,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            Foreground =
-                (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"],
             Margin = new Thickness(8, 5, 0, 7)
         };
         Grid.SetRow(categoryHeader, row);

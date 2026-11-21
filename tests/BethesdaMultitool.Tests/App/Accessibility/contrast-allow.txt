@@ -2,3 +2,7 @@
 # One row per file|rule|token|count|reason (file relative to src/BethesdaMultitool); a row allows exactly count hits.
 App/Controls/DialogueViewsControl.cs|R3|Colors.Gray|2|stroke fallback for Creation Kit colors (lines 203, 250), non-text
 App/Styles/TabStyles.xaml|R1|SystemControlBackgroundAccentBrush|1|the tree drag badge fill (line 533), until package 4
+App/Helpers/BandBrushes.cs|R6|TextFillColorPrimaryBrush|1|High Contrast's band: the system's text color, not text
+App/Helpers/PropertyPanel/PropertyPanelBuilder.cs|R6|TextFillColorPrimaryBrush|2|band fills, not text: FIELDS-BANDS
+App/Tabs/SingleFile/SingleFileTab.Helpers.cs|R6|TextFillColorPrimaryBrush|1|band fill, not text: FIELDS-BANDS
+App/Tabs/SingleFile/SingleFileTab.WorldMap.cs|R6|TextFillColorPrimaryBrush|1|band fills, not text: FIELDS-BANDS

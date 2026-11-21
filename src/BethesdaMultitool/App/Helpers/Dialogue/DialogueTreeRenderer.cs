@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
-using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
@@ -38,11 +37,13 @@ internal static class DialogueTreeRenderer
     /// <summary>The automation id of a code block in Details (its Copy button adds ".Copy").</summary>
     private const string DialogueCodeBlockId = "Dialogue.CodeBlock";
 
-    /// <summary>A theme TextBlock style of the type ramp.</summary>
+    /// <summary>
+    ///     A style of the type ramp or of App.xaml. Text and icons in a text color take App.xaml's AppSecondary* and
+    ///     AppPrimaryCaptionTextStyle, ThemeResource setters that follow the element's own theme; a brush read here
+    ///     from the application's resources is the system's theme (LIGHT-THEME-FIX: Dark #C5FFFFFF on a pane set
+    ///     Light).
+    /// </summary>
     internal static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
-
-    /// <summary>A theme brush.</summary>
-    internal static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
 
     /// <summary>A Caption line in the secondary text color, wrapping.</summary>
     public static TextBlock Caption(string text)
@@ -50,8 +51,7 @@ internal static class DialogueTreeRenderer
         return new TextBlock
         {
             Text = text,
-            Style = TextStyle("CaptionTextBlockStyle"),
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
+            Style = TextStyle("AppSecondaryCaptionTextStyle"),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = false
         };
@@ -76,7 +76,7 @@ internal static class DialogueTreeRenderer
     public static TextBlock CreateSpeechChallengeBanner(string text)
     {
         var line = Body(text);
-        line.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
+        line.Style = TextStyle("AppSecondaryBodyTextStyle");
         AutomationProperties.SetAutomationId(line, "Dialogue.SpeechChallenge");
         return line;
     }
@@ -213,7 +213,7 @@ internal static class DialogueTreeRenderer
                 ? strings.Format("Dialogue_Copy_Numbered", number.ToString(strings.Culture), walkLine.Text)
                 : walkLine.Text;
             var block = Caption(text);
-            block.Foreground = ThemeBrush("TextFillColorPrimaryBrush");
+            block.Style = TextStyle("AppPrimaryCaptionTextStyle");
             AutomationProperties.SetAutomationId(block, "Dialogue.WalkLine");
             var host = new Grid();
             host.Children.Add(block);
@@ -446,7 +446,7 @@ internal static class DialogueTreeRenderer
     public static TextBlock CreateEndOfDialogueLabel(string text)
     {
         var label = Body(text);
-        label.Foreground = ThemeBrush("TextFillColorSecondaryBrush");
+        label.Style = TextStyle("AppSecondaryBodyTextStyle");
         label.Margin = new Thickness(0, 4, 0, 0);
         AutomationProperties.SetAutomationId(label, "Dialogue.EndLine");
         return label;
@@ -568,8 +568,7 @@ internal static class DialogueTreeRenderer
 
         var block = new TextBlock
         {
-            Style = TextStyle("CaptionTextBlockStyle"),
-            Foreground = ThemeBrush("TextFillColorPrimaryBrush"),
+            Style = TextStyle("AppPrimaryCaptionTextStyle"),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = false
         };
@@ -658,7 +657,7 @@ internal static class DialogueTreeRenderer
         {
             Glyph = glyph,
             FontSize = 12,
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
+            Style = TextStyle("AppSecondaryIconStyle"),
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 2, 0, 0)
         };
@@ -681,7 +680,7 @@ internal static class DialogueTreeRenderer
         {
             Glyph = glyph,
             FontSize = 12,
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush"),
+            Style = TextStyle("AppSecondaryIconStyle"),
             VerticalAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);

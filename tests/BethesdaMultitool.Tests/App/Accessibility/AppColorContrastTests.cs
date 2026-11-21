@@ -53,6 +53,20 @@ public sealed class AppColorContrastTests
         ("AppCautionPanelStyle", "Border", "Background", "SystemFillColorCautionBackgroundBrush"),
         ("AppSuccessPanelStyle", "Border", "Background", "SystemFillColorSuccessBackgroundBrush")
     ];
+
+    /// <summary>
+    ///     The text styles of App.xaml's root (LIGHT-THEME-FIX): key, target type, the ramp style it is BasedOn (none
+    ///     for the plain text and the icon) and its WinUI text brush.
+    /// </summary>
+    private static readonly (string Key, string TargetType, string? BasedOn, string Brush)[] TextStyles =
+    [
+        ("AppSecondaryTextStyle", "TextBlock", null, "TextFillColorSecondaryBrush"),
+        ("AppSecondaryBodyTextStyle", "TextBlock", "BodyTextBlockStyle", "TextFillColorSecondaryBrush"),
+        ("AppSecondaryCaptionTextStyle", "TextBlock", "CaptionTextBlockStyle", "TextFillColorSecondaryBrush"),
+        ("AppPrimaryCaptionTextStyle", "TextBlock", "CaptionTextBlockStyle", "TextFillColorPrimaryBrush"),
+        ("AppSecondaryIconStyle", "FontIcon", null, "TextFillColorSecondaryBrush")
+    ];
+
     private static readonly Regex StaticResourceReference = new(@"^\{StaticResource (\w+)\}$",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
     private static readonly Regex SystemColorReference = new(@"^\{ThemeResource SystemColor\w+Color\}$",
@@ -257,6 +271,29 @@ public sealed class AppColorContrastTests
             + "\"SystemFillColorSuccessBrush\")\n"
             + "private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];\n";
         Assert.Equal(2, StatusBrushReadFailures(firstStaging).Count);
+    }
+
+    /// <summary>
+    ///     Text drawn in code in a text color (LIGHT-THEME-FIX): App.xaml's root holds the five text styles, each a
+    ///     {ThemeResource} setter of WinUI's text brush, so a text follows its own element's theme as the status
+    ///     styles do. The brush the code read before was the application's theme, the system's: WinUI's Dark
+    ///     secondary over the light pane #F6F6F6 is 1.06 (the look of November 21 measured 1.03 to 1.26 in the
+    ///     window), its Light secondary there 6.00. Near miss: a style removed.
+    /// </summary>
+    [Fact]
+    public void Text_drawn_in_code_follows_its_elements_theme_through_styles()
+    {
+        Assert.Empty(TextStyleFailures(AppXaml));
+        var pane = WcagContrast.ParseXamlColor("#F6F6F6");
+        Assert.Equal(1.06, WcagContrast.Ratio(WcagContrast.Over(
+            AppColorContrast.TextFillColorSecondary(ContrastTheme.Dark), pane), pane), 2);
+        Assert.Equal(6.00, WcagContrast.Ratio(WcagContrast.Over(
+            AppColorContrast.TextFillColorSecondary(ContrastTheme.Light), pane), pane), 2);
+
+        var noIcon = Replaced(AppXaml, "<Style x:Key=\"AppSecondaryIconStyle\"",
+            "<Style x:Key=\"AppSecondaryIconGone\"");
+        Assert.Equal("AppSecondaryIconStyle is not a FontIcon style with Foreground {ThemeResource "
+            + "TextFillColorSecondaryBrush}", Assert.Single(TextStyleFailures(noIcon)));
     }
 
     /// <summary>
@@ -574,6 +611,30 @@ public sealed class AppColorContrastTests
                 .Select(status => $"{status.Key} is not a {status.TargetType} style with {status.Property} "
                     + $"{{ThemeResource {status.Brush}}}")
         ];
+    }
+
+    private static List<string> TextStyleFailures(string xaml)
+    {
+        var styles = XDocument.Parse(xaml).Root?.Element(Presentation + "Application.Resources")
+            ?.Element(Presentation + "ResourceDictionary")?.Elements(Presentation + "Style").ToList() ?? [];
+        var failures = new List<string>();
+        foreach (var (key, targetType, basedOn, brush) in TextStyles)
+        {
+            var basedOnValue = basedOn is null ? null : "{StaticResource " + basedOn + "}";
+            var found = styles.Exists(style => (string?)style.Attribute(Xaml + "Key") == key
+                && (string?)style.Attribute("TargetType") == targetType
+                && (string?)style.Attribute("BasedOn") == basedOnValue
+                && style.Elements(Presentation + "Setter").Any(setter =>
+                    (string?)setter.Attribute("Property") == "Foreground"
+                    && (string?)setter.Attribute("Value") == "{ThemeResource " + brush + "}"));
+            if (!found)
+            {
+                var ramp = basedOn is null ? "" : " BasedOn " + basedOn;
+                failures.Add($"{key} is not a {targetType} style{ramp} with Foreground {{ThemeResource {brush}}}");
+            }
+        }
+
+        return failures;
     }
 
     /// <summary>Every SystemFillColor key a file names when it also reads Application.Current.Resources.</summary>

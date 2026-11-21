@@ -7,8 +7,9 @@ namespace BethesdaMultitool.Tests.App.Accessibility;
 ///     style, the text-on-accent brush, an accent fill on a border, a comment naming an accent key, a transparent
 ///     color, a string holding "//") and what it must flag (an accent text key in a string, an accent fill as a
 ///     setter's foreground, today's literal link color in CreateFormIdLink, today's Colors.Orange in
-///     DependencyDialogHelper, a removed underline, a tapped underlined text). Snippets are synthetic, the flagged
-///     ones copied from the code before GUI-CONTRAST package 1.
+///     DependencyDialogHelper, a removed underline, a tapped underlined text, a theme text key named in code).
+///     Snippets are synthetic, the flagged ones copied from the code before GUI-CONTRAST package 1 and, for R6,
+///     before LIGHT-THEME-FIX.
 /// </summary>
 public sealed class ContrastSourceScannerTests
 {
@@ -169,6 +170,36 @@ public sealed class ContrastSourceScannerTests
         Assert.Equal("cell.Tapped", Assert.Single(ContrastSourceScanner.Scan("App/W.cs", initialized)).Token);
         Assert.Empty(ContrastSourceScanner.Scan("App/W.cs", image));
         Assert.Empty(ContrastSourceScanner.Scan("App/W.xaml", "<Image Tapped=\"OnTapped\" />"));
+    }
+
+    /// <summary>
+    ///     R6 (LIGHT-THEME-FIX): a theme text key named in C#, as the Quest view and the conversation's Details read it
+    ///     before the fix (QuestSummaryView.xaml.cs:161, DialogueTreeRenderer.cs:54 and :572 as build 44 compiled
+    ///     them): resolved against Application.Current.Resources it is the system's theme, the Dark #C5FFFFFF on a
+    ///     pane set Light. Near misses: the same key in a XAML ThemeResource setter and in a comment, and the app's
+    ///     style key named in code, the fix.
+    /// </summary>
+    [Fact]
+    public void A_theme_text_key_named_in_code_is_flagged_and_a_theme_resource_setter_is_not()
+    {
+        const string code = "var label = Text(fact.Label, \"BodyTextBlockStyle\", \"TextFillColorSecondaryBrush\");\n"
+            + "    Foreground = ThemeBrush(\"TextFillColorSecondaryBrush\"),\n"
+            + "    Foreground = ThemeBrush(\"TextFillColorPrimaryBrush\"),\n";
+        const string fixedCode = "// TextFillColorSecondaryBrush follows the element through the style\n"
+            + "var label = Text(fact.Label, \"AppSecondaryBodyTextStyle\");\n";
+        const string xaml = "<Style x:Key=\"AppSecondaryTextStyle\" TargetType=\"TextBlock\">\n"
+            + "  <Setter Property=\"Foreground\" Value=\"{ThemeResource TextFillColorSecondaryBrush}\" />\n</Style>";
+
+        Assert.Equal(
+            new[]
+            {
+                new ContrastSourceScanner.Hit("App/Q.cs", "R6", "TextFillColorSecondaryBrush", 1),
+                new ContrastSourceScanner.Hit("App/Q.cs", "R6", "TextFillColorSecondaryBrush", 2),
+                new ContrastSourceScanner.Hit("App/Q.cs", "R6", "TextFillColorPrimaryBrush", 3)
+            },
+            ContrastSourceScanner.Scan("App/Q.cs", code));
+        Assert.Empty(ContrastSourceScanner.Scan("App/Q.cs", fixedCode));
+        Assert.Empty(ContrastSourceScanner.Scan("App/Styles/Q.xaml", xaml));
     }
 
     /// <summary>App.xaml is the app's color dictionary: its literal colors are the roles, exempt from R3.</summary>
