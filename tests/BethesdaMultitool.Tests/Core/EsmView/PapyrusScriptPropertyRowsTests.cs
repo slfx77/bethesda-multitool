@@ -28,7 +28,7 @@ public sealed class PapyrusScriptPropertyRowsTests
         var (record, rows) = DecodedActivator(payload);
         Assert.Contains(rows, row => IsRawVmadRow(row)); // the precondition: the tree route shows the raw row
 
-        var result = PapyrusScriptPropertyRows.AppendTo(rows, record, Skyrim(record), null,
+        var result = PapyrusScriptPropertyRows.AppendTo(rows, record, record.FormId, Skyrim(record), null,
             PapyrusScriptSectionsTests.Strings);
 
         // Near miss: the raw row left in place, which shows the same data twice (once as bytes).
@@ -53,7 +53,7 @@ public sealed class PapyrusScriptPropertyRowsTests
             .Property("P", 7).UInt32(0).ToArray();
         var (record, rows) = DecodedActivator(payload);
 
-        var result = PapyrusScriptPropertyRows.AppendTo(rows, record, Skyrim(record), null,
+        var result = PapyrusScriptPropertyRows.AppendTo(rows, record, record.FormId, Skyrim(record), null,
             PapyrusScriptSectionsTests.Strings);
 
         // Near miss: removing the raw row when the read is Partial, which hides bytes nothing decoded.
@@ -81,7 +81,7 @@ public sealed class PapyrusScriptPropertyRowsTests
         };
         var rows = DecodedTreePropertyAdapter.Convert(detached, detached.DecodedTree!, null);
 
-        var result = PapyrusScriptPropertyRows.AppendTo(rows, detached, Skyrim(detached), null,
+        var result = PapyrusScriptPropertyRows.AppendTo(rows, detached, detached.FormId, Skyrim(detached), null,
             PapyrusScriptSectionsTests.Strings);
 
         // Near miss: no row at all, which shows the record as one without script data.
@@ -98,13 +98,17 @@ public sealed class PapyrusScriptPropertyRowsTests
         var (record, rows) = DecodedActivator(payload);
         var count = rows.Count;
 
-        // Near misses: rows added for a record that is not a schema record, or for a game without VMAD.
-        PapyrusScriptPropertyRows.AppendTo(rows, new object(), Skyrim(record), null,
+        // Near misses: rows added for a typed record whose FormID no schema record holds (or FormID 0), or for a
+        // game without VMAD.
+        PapyrusScriptPropertyRows.AppendTo(rows, new object(), 0x00000801, Skyrim(record), null,
             PapyrusScriptSectionsTests.Strings);
-        PapyrusScriptPropertyRows.AppendTo(rows, record,
+        PapyrusScriptPropertyRows.AppendTo(rows, new object(), 0, Skyrim(record), null,
+            PapyrusScriptSectionsTests.Strings);
+        PapyrusScriptPropertyRows.AppendTo(rows, record, record.FormId,
             new RecordCollection { Game = BethesdaGame.FalloutNewVegas, GenericRecords = [record] }, null,
             PapyrusScriptSectionsTests.Strings);
-        PapyrusScriptPropertyRows.AppendTo(rows, record, null, null, PapyrusScriptSectionsTests.Strings);
+        PapyrusScriptPropertyRows.AppendTo(rows, record, record.FormId, null, null,
+            PapyrusScriptSectionsTests.Strings);
         Assert.Equal(count, rows.Count);
     }
 

@@ -67,7 +67,7 @@ public sealed class RebasedRecordScriptDataTests
             [0x0102AC73] = "DA15ContainerREF",
             [0x0002AC6F] = "WrongRecordInTheLoadOrder"
         }, []);
-        var rows = PapyrusScriptPropertyRows.AppendTo([], clone, rebased, resolver,
+        var rows = PapyrusScriptPropertyRows.AppendTo([], clone, clone.FormId, rebased, resolver,
             PapyrusScriptSectionsTests.Strings);
 
         var script = Assert.Single(rows, row => row.Category == "Papyrus Scripts" && row.IsExpandable);
@@ -88,10 +88,11 @@ public sealed class RebasedRecordScriptDataTests
         var rebased = RecordCollectionFormIdRebaser.Rebase(collection, id => id);
         var resolver = PapyrusScriptSectionsTests.Da15ReturnResolver();
 
-        var expected = Flatten(PapyrusScriptPropertyRows.AppendTo([], original, collection, resolver,
-            PapyrusScriptSectionsTests.Strings));
-        var actual = Flatten(PapyrusScriptPropertyRows.AppendTo([], Assert.Single(rebased.GenericRecords), rebased,
+        var expected = Flatten(PapyrusScriptPropertyRows.AppendTo([], original, original.FormId, collection,
             resolver, PapyrusScriptSectionsTests.Strings));
+        var clone = Assert.Single(rebased.GenericRecords);
+        var actual = Flatten(PapyrusScriptPropertyRows.AppendTo([], clone, clone.FormId, rebased, resolver,
+            PapyrusScriptSectionsTests.Strings));
 
         // Near miss: a clone that shows nothing (it lost its source), or rows that differ for a primary plugin.
         Assert.NotEmpty(expected);
@@ -132,7 +133,7 @@ public sealed class RebasedRecordScriptDataTests
             }
 
             // The view and the mapping are closed, as LoadOrderSelectionView.LoadAsync closes each plugin's load.
-            var rows = PapyrusScriptPropertyRows.AppendTo([], clone, rebased, null,
+            var rows = PapyrusScriptPropertyRows.AppendTo([], clone, clone.FormId, rebased, null,
                 PapyrusScriptSectionsTests.Strings);
 
             // Near miss: no row at all, so the record reads as one without script data.

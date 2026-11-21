@@ -40,6 +40,14 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         script, the stages by Oblivion's "Stage index" label, the targets (QSTA) and the icon, and no Quest Delay
 ///         or Objectives row. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Skyrim (the original, Special Edition and Xbox 360 masters: one game value) takes the default branch and
+///         reads its stages and objectives as its generated schema stores them, as Fallout 4's do: INDX is the struct
+///         "Stage Index" { Stage Index u16, Flags u8, 1 byte } and an objective's text is NNAM "Display Text", an
+///         lstring (SkyrimSchema.g.cs QUST). Read flat, every Skyrim quest showed no Stages section and every
+///         objective "(no text)" (SKYRIM-RECORD-VIEWS; INDX and NNAM measured on DA15Return and JailQuest of all
+///         three masters).
+///     </para>
 /// </summary>
 internal sealed class QuestProfile : IRecordProfile
 {
@@ -60,6 +68,7 @@ internal sealed class QuestProfile : IRecordProfile
         }
 
         var data = TopBySignature(tree, "DATA");
+        var nested = NestsStagesAndObjectives(game);
 
         var sections = new List<RecordDetailSection>
         {
@@ -74,17 +83,26 @@ internal sealed class QuestProfile : IRecordProfile
                     (Float(ChildByLabel(data, "Quest Delay")) ?? 0f).ToString("F2")),
                 RecordDetailHelpers.Link("Script", KeepZero(TopBySignature(tree, "SCRI")), resolver)
             ]),
-            RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree, false)
+            RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree, nested)
                 .OrderBy(o => o.Index)
                 .Select(o => new RecordDetailListItem { Label = $"[{o.Index}]", Value = o.Desc ?? "(no text)" })
                 .ToList()),
-            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, false)
+            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, nested)
                 .OrderBy(s => s.Index)
                 .Select(s => new RecordDetailListItem { Label = $"[{s.Index}]", Value = $"Flags 0x{s.Flags:X2}" })
                 .ToList())
         };
 
         return RecordDetailHelpers.Model("QUST", formId, editorId, displayName, sections);
+    }
+
+    // The default branch's games whose schema nests the stage index in the INDX struct and names the objective text
+    // NNAM "Display Text": Skyrim (Starfield's schema nests both too, but it is not measured and left out). New
+    // Vegas and Fallout 3 store a flat INDX "Stage Index" and NNAM
+    // "Description" (their generated schemas), so they keep the flat reads.
+    private static bool NestsStagesAndObjectives(BethesdaGame game)
+    {
+        return game == BethesdaGame.Skyrim;
     }
 
     // Fallout 4 and Fallout 76 (R1 to R4 of FO4-PROFILES): the general data per game, flags and types named only
@@ -129,8 +147,8 @@ internal sealed class QuestProfile : IRecordProfile
 
     // Each QOBJ + NNAM is an "Objective [n]" element bundling "Objective Index" + "Description". Consecutive
     // QOBJs (no QSTA between) group as multiple elements under one "Objectives" node, so iterate every child.
-    // With displayText (Fallout 4 and Fallout 76) the text is NNAM "Display Text", an LString: its string when the
-    // decoder holds one, else the decoder's own value (the string-table placeholder).
+    // With displayText (Skyrim, Fallout 4 and Fallout 76) the text is NNAM "Display Text", an LString: its string when
+    // the decoder holds one, else the decoder's own value (the table's text, or the string-table placeholder).
     private static List<(int Index, string? Desc)> ReadObjectives(IReadOnlyList<DecodedNode> tree, bool displayText)
     {
         var objectives = new List<(int, string?)>();
@@ -151,8 +169,9 @@ internal sealed class QuestProfile : IRecordProfile
     }
 
     // Stateful walk mirroring the typed handler: a "Stages" node (one INDX) opens a stage; following top-level
-    // QSDT nodes set its flags (last wins); the next INDX or any QOBJ flushes it. With nestedIndex (Fallout 4 and
-    // Fallout 76) the INDX is a struct node "Stage Index" wrapping the u16 "Stage Index", read through it.
+    // QSDT nodes set its flags (last wins); the next INDX or any QOBJ flushes it. With nestedIndex (Skyrim, Fallout 4
+    // and Fallout 76) the INDX is a struct node "Stage Index" wrapping the u16 "Stage Index", read through it. The
+    // flags shown are the log entry's QSDT (Complete Quest, Fail Quest), never the INDX struct's own Flags byte.
     private static List<(int Index, byte Flags)> ReadStages(IReadOnlyList<DecodedNode> tree, bool nestedIndex)
     {
         var stages = new List<(int, byte)>();
