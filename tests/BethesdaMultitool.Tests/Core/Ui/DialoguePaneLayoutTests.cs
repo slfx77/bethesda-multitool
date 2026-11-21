@@ -12,8 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 public sealed class DialoguePaneLayoutTests
 {
     /// <summary>
-    ///     The speech panel only for Fallout 3, New Vegas or Skyrim WITH a voice source (the review's note: a memory
-    ///     dump or a plugin without its data has no empty column). Near miss: the game alone deciding.
+    ///     The speech panel only for Morrowind, Fallout 3, New Vegas or Skyrim WITH a voice source (the review's
+    ///     note: a memory dump or a plugin without its data has no empty column). Near miss: the game alone deciding.
+    ///     Morrowind since MW-XBOX-VOICE (its voiced INFOs play; HEAD had no panel for it).
     /// </summary>
     [Fact]
     public void Speech_needs_the_game_and_a_voice_source()
@@ -23,7 +24,8 @@ public sealed class DialoguePaneLayoutTests
         Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Skyrim, hasVoiceSource: true));
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.FalloutNewVegas, hasVoiceSource: false));
         Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Oblivion, hasVoiceSource: true));
-        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: true));
+        Assert.True(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: true));
+        Assert.False(DialoguePaneLayout.HasSpeech(BethesdaGame.Morrowind, hasVoiceSource: false));
         Assert.False(DialoguePaneLayout.HasSpeech(null, hasVoiceSource: true));
     }
 

@@ -49,12 +49,14 @@ internal static class DialoguePaneLayout
         PickerWidth + SplitterWidth + ConversationMinimum + SplitterWidth + SpeechWidth;
 
     /// <summary>
-    ///     Whether the tab has a speech panel: Fallout 3, New Vegas or Skyrim (the games whose responses the tab plays,
-    ///     as before), and a voice source attached to the tab (the Explore source the player reads); else none, so a
+    ///     Whether the tab has a speech panel: Morrowind, Fallout 3, New Vegas or Skyrim (the games whose responses the
+    ///     tab plays; Morrowind's voiced INFOs since MW-XBOX-VOICE, through MorrowindVoiceLine, on the PC and on both
+    ///     Xbox discs), and a voice source attached to the tab (the Explore source the player reads); else none, so a
     ///     memory dump or a plugin opened without its data has no empty speech column.
     /// </summary>
     internal static bool HasSpeech(BethesdaGame? game, bool hasVoiceSource) =>
-        hasVoiceSource && game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim;
+        hasVoiceSource && game is BethesdaGame.Morrowind or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+            or BethesdaGame.Skyrim;
 
     /// <summary>The speech mode at <paramref name="contentWidth" />.</summary>
     internal static DialogueSpeechMode Mode(double contentWidth, bool hasSpeech)

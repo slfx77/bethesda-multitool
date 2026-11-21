@@ -1602,6 +1602,11 @@
   <data name="AssetAudio_NotPlayable" xml:space="preserve"><value>Not a playable sound</value></data>
   <data name="AssetAudio_Format" xml:space="preserve"><value>{0:N0} Hz · {1}-bit</value></data>
   <data name="DialogueAudio_UnsupportedContainer" xml:space="preserve"><value>This voice container cannot be played by the native preview.</value></data>
+  <data name="DialogueAudio_VoiceLine" xml:space="preserve"><value>Morrowind voice line {0}</value></data>
+  <data name="DialogueAudio_VoiceLineDecoded" xml:space="preserve"><value>{0}: Xbox ADPCM decoded to 16-bit PCM, {1:N0} Hz, {2:F2} s</value></data>
+  <data name="DialogueAudio_VoiceLineMissing" xml:space="preserve"><value>No file holds this voice line. Looked for Data Files\{0}, then for {1} in the folder above Data Files (the Xbox discs' layout).</value></data>
+  <data name="DialogueAudio_VoiceLineMissingPc" xml:space="preserve"><value>No file holds this voice line. Looked for Data Files\{0}.</value></data>
+  <data name="DialogueAudio_VoiceLineAudioOnly" xml:space="preserve"><value>Audio only: no speaker or lip sync for Morrowind lines.</value></data>
   <data name="ActorAssets_Use" xml:space="preserve"><value>Asset · {0}</value></data>
   <data name="Shadowkey_Skin.Header" xml:space="preserve"><value>Skin (zero-based)</value></data>
   <data name="AssetKind_Map" xml:space="preserve"><value>Map</value></data>
