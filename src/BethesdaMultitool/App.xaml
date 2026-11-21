@@ -10,7 +10,13 @@
         <ResourceDictionary Source="ms-appx:///Slfx77.Multitool.WinUI/Styles/AwtTheme.xaml" />
         <!-- Shared tab styles -->
         <ResourceDictionary Source="ms-appx:///App/Styles/TabStyles.xaml" />
-      </ResourceDictionary.MergedDictionaries>
+        <!--  The app's theme block, merged LAST on purpose (GUI-CONTRAST-P1B): a dictionary answers from its own
+              keys, then from its merged dictionaries, the last declared first, and only then from its own
+              ThemeDictionaries. Placed in the root's ThemeDictionaries, every redirect of a key WinUI also defines
+              was answered by AwtTheme.xaml's XamlControlsResources first and never drew (the tree's, the list's and
+              the SelectorBar's bars, the inline link, a HyperlinkButton's states). Merged last, it is searched
+              before WinUI's dictionary. Keep XamlControlsResources in a dictionary declared BEFORE this one.  -->
+        <ResourceDictionary>
 
       <!--  Theme-aware resources for panels, hex viewer, etc.  -->
       <!--  The App* link and selection colors are the app's own (GUI-CONTRAST): every pair they form with the
@@ -65,15 +71,12 @@
                           ResourceKey="AppSelectionIndicatorBrush" />
           <StaticResource x:Key="SelectorBarItemPillFill"
                           ResourceKey="AppSelectionIndicatorBrush" />
-          <!--  Accent button overrides  -->
-          <SolidColorBrush x:Key="AccentButtonForeground"
-                           Color="White" />
-          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver"
-                           Color="White" />
-          <SolidColorBrush x:Key="AccentButtonForegroundPressed"
-                           Color="#C0FFFFFF" />
-          <SolidColorBrush x:Key="AccentButtonForegroundDisabled"
-                           Color="#60FFFFFF" />
+          <!--  The browser trees' indicator under the pointer and pressed (TabStyles.xaml): the selection color here,
+                the system's ButtonText in HighContrast, as WinUI maps its own keys there  -->
+          <StaticResource x:Key="AppSelectionIndicatorPointerOverBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="AppSelectionIndicatorPressedBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
           <!--  Panel backgrounds (semi-transparent for Mica)  -->
           <SolidColorBrush x:Key="CardBackgroundSolidBrush"
                            Color="#FF1E1E1E" />
@@ -146,15 +149,11 @@
                           ResourceKey="AppSelectionIndicatorBrush" />
           <StaticResource x:Key="SelectorBarItemPillFill"
                           ResourceKey="AppSelectionIndicatorBrush" />
-          <!--  Accent button overrides  -->
-          <SolidColorBrush x:Key="AccentButtonForeground"
-                           Color="White" />
-          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver"
-                           Color="White" />
-          <SolidColorBrush x:Key="AccentButtonForegroundPressed"
-                           Color="#C0FFFFFF" />
-          <SolidColorBrush x:Key="AccentButtonForegroundDisabled"
-                           Color="#60FFFFFF" />
+          <!--  The browser trees' indicator under the pointer and pressed (TabStyles.xaml)  -->
+          <StaticResource x:Key="AppSelectionIndicatorPointerOverBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="AppSelectionIndicatorPressedBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
           <!--  Panel backgrounds (semi-transparent for Mica)  -->
           <SolidColorBrush x:Key="CardBackgroundSolidBrush"
                            Color="#FFF3F3F3" />
@@ -182,7 +181,7 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
           <!--  System colors only, never with Opacity, and only keys WinUI does not define itself: none of the
-                WinUI keys redirected above and not the AccentButtonForeground keys, so WinUI's own high-contrast
+                WinUI keys redirected above and no AccentButtonForeground key, so WinUI's own high-contrast
                 mapping stays (Hotlight for links, Highlight for selection, its accent button states)  -->
           <SolidColorBrush x:Key="AppLinkBrush"
                            Color="{ThemeResource SystemColorHotlightColor}" />
@@ -194,6 +193,10 @@
                            Color="{ThemeResource SystemColorGrayTextColor}" />
           <SolidColorBrush x:Key="AppSelectionIndicatorBrush"
                            Color="{ThemeResource SystemColorHighlightColor}" />
+          <SolidColorBrush x:Key="AppSelectionIndicatorPointerOverBrush"
+                           Color="{ThemeResource SystemColorButtonTextColor}" />
+          <SolidColorBrush x:Key="AppSelectionIndicatorPressedBrush"
+                           Color="{ThemeResource SystemColorButtonTextColor}" />
           <SolidColorBrush x:Key="CardBackgroundSolidBrush"
                            Color="{ThemeResource SystemColorWindowColor}" />
           <SolidColorBrush x:Key="CardBackgroundAltBrush"
@@ -218,6 +221,8 @@
                            Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+      </ResourceDictionary.MergedDictionaries>
 
       <!--  The app's link style: WinUI's default HyperlinkButton style with the app's link color as the setter's
             value (the setter is the app's, so it resolves in the app's scope). Every HyperlinkButton without a style

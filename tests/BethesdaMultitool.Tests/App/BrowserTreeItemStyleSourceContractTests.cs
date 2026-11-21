@@ -8,8 +8,9 @@ namespace BethesdaMultitool.Tests.App;
 ///     The two record browsers' item style (TabStyles.xaml's BrowserTreeViewItemStyle): WinUI 2.3.6's TreeViewItem
 ///     template with the selection fill and outline moved onto a Border placed at the row's indentation and kept 16 px
 ///     clear of the scroll bar, the row's click area unchanged. A source contract because XAML markup and a control
-///     template cannot run headless (App/** is compiled by no test). It pins the ten edits made to the copied
-///     template, not the whole template, so that an update of the copy from a newer Windows App SDK keeps them.
+///     template cannot run headless (App/** is compiled by no test). It pins ten of the eleven edits made to the
+///     copied template, not the whole template, so that an update of the copy from a newer Windows App SDK keeps them;
+///     the eleventh (the selection indicator reads App.xaml's own keys) is AppThemeBlockSourceContractTests'.
 /// </summary>
 public sealed class BrowserTreeItemStyleSourceContractTests
 {
@@ -22,8 +23,9 @@ public sealed class BrowserTreeItemStyleSourceContractTests
         "{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TreeViewItemTemplateSettings.Indentation}";
 
     /// <summary>
-    ///     The ten edits: (1) the key and TargetType; (2) the template's TargetType; (3) the root grid is Transparent
-    ///     (hit-testable) and keeps the original margin, so the click area is the original's; (4) its Padding is 0;
+    ///     Ten of the eleven edits: (1) the key and TargetType; (2) the template's TargetType; (3) the root grid is
+    ///     Transparent (hit-testable) and keeps the original margin, so the click area is the original's; (4) its
+    ///     Padding is 0;
     ///     (5) it has no border of its own; (6) a SelectionVisuals grid keeps 12 px clear on the right (16 with the
     ///     root's 4) and holds (7) the SelectionBackground Border at the indentation, with the templated fill, outline
     ///     and corner, and (8) the selection pill at the indentation; (9) MultiSelectGrid takes the old presenter

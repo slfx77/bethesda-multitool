@@ -169,6 +169,40 @@ internal static class AppColorContrast
     internal static readonly ContrastRole ReplyTextRole = new("AppLinkBrush", ContrastKind.Text, ContrastState.Rest);
 
     /// <summary>
+    ///     The selection indicator as it is drawn once App.xaml's redirects reach (GUI-CONTRAST-P1B): the browser
+    ///     trees' template (its three app keys), every list's bar and the SelectorBar pill: App.xaml's
+    ///     AppSelectionIndicatorBrush, the same color in every state of its row in Dark and Light, so one role at rest
+    ///     stands for them all.
+    /// </summary>
+    internal static readonly ContrastRole SelectionRouteRole =
+        new("AppSelectionIndicatorBrush", ContrastKind.NonText, ContrastState.Rest);
+
+    /// <summary>
+    ///     An inline Hyperlink once App.xaml's HyperlinkForeground redirect reaches (condition lines, the Quest
+    ///     view): App.xaml's AppLinkBrush. A Hyperlink has no state fill, so its surfaces are the ones it stands on.
+    /// </summary>
+    internal static readonly ContrastRole InlineLinkRole = new("AppLinkBrush", ContrastKind.Text, ContrastState.Rest);
+
+    /// <summary>
+    ///     An inline Hyperlink in its three states: App.xaml's HyperlinkForeground, ...PointerOver and ...Pressed
+    ///     redirects (AppLinkBrush, AppLinkPointerOverBrush, AppLinkPressedBrush), with no state fill under them.
+    /// </summary>
+    internal static readonly ContrastRole[] InlineLinkRoles =
+    [
+        InlineLinkRole,
+        new("AppLinkPointerOverBrush", ContrastKind.Text, ContrastState.PointerOver),
+        new("AppLinkPressedBrush", ContrastKind.Text, ContrastState.Pressed)
+    ];
+
+    /// <summary>
+    ///     The surfaces build 39's look read in the dark theme (TRIAGE-b39.md, 29 dark-records): the Quest view's pane
+    ///     under the inline Script link (#191C1E, the old #3259A3 on it 2.52) and the tree's selected row under its bar
+    ///     (#262B2C, the old #2A4A88 on it 1.66). Measured, not composed: the near misses the fix answers.
+    /// </summary>
+    internal static readonly ContrastBase LookBuild39 = new("build 39's look", WcagContrast.ParseXamlColor("#191C1E"),
+        "TestOutput/evidence-20261116/looks/TRIAGE-b39.md, 29 dark-records, pictures 01-records-rest, 02-quest-view");
+
+    /// <summary>
     ///     4.5 for text, 3 for large text and non-text parts, the stated floor for the code block's edge, none for an
     ///     exempt (disabled) role.
     /// </summary>
@@ -324,6 +358,73 @@ internal static class AppColorContrast
 
         return [.. pairs];
     }
+
+    /// <summary>
+    ///     The selection indicator's pairs once the redirects reach (GUI-CONTRAST-P1B), over every backdrop of a theme:
+    ///     on the selected row of the tree and the list (TreeViewItemBackgroundSelected and
+    ///     ListViewItemBackgroundSelected, SubtleFillColorSecondary over the pane, generic.xaml 1824 and 1768; light
+    ///     7433 and 7377), on the selected row under the pointer (...SelectedPointerOver, SubtleFillColorTertiary,
+    ///     1825 and 1769; light 7434 and 7378; ...SelectedPressed is the Secondary again), and on the pane and the
+    ///     card a tree or a pill stands on (SelectorBarItemBackgroundSelected is Transparent, 2787 and 8399). 12 dark
+    ///     pairs (3 backdrops x 4 surfaces), 8 light.
+    /// </summary>
+    internal static ContrastPair[] SelectionRoutePairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        foreach (var baseColor in Bases(theme))
+        {
+            var stack = Stack(theme, awtCard, baseColor.Color);
+            var pane = stack.Single(s => s.Name == "pane").Color;
+            pairs.Add(new ContrastPair(SelectionRouteRole, theme, baseColor, "tree or list selected row",
+                WcagContrast.Over(SubtleFillColorSecondary(theme), pane)));
+            pairs.Add(new ContrastPair(SelectionRouteRole, theme, baseColor, "tree or list selected row, pointer over",
+                WcagContrast.Over(SubtleFillColorTertiary(theme), pane)));
+            pairs.Add(new ContrastPair(SelectionRouteRole, theme, baseColor, "pane", pane));
+            pairs.Add(new ContrastPair(SelectionRouteRole, theme, baseColor, "card",
+                stack.Single(s => s.Name == "card").Color));
+        }
+
+        return [.. pairs];
+    }
+
+    /// <summary>
+    ///     An inline link's pairs (GUI-CONTRAST-P1B), over every backdrop of a theme: the Quest view's facts and rows
+    ///     on the pane and on a band over it; a condition line in an opened row (the selected row, a band over it)
+    ///     and in Details (the Details body, a band over it). The band is the primary text at
+    ///     <see cref="PropertyRowBanding.RowBandOpacity" /> (R2-3). Each of <see cref="InlineLinkRoles" />: 54 dark
+    ///     pairs (3 backdrops x 6 surfaces x 3 states), 36 light.
+    /// </summary>
+    internal static ContrastPair[] InlineLinkPairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        var band = WcagContrast.WithOpacity(TextFillColorPrimary(theme), PropertyRowBanding.RowBandOpacity);
+        foreach (var baseColor in Bases(theme))
+        {
+            foreach (var surface in Stack(theme, awtCard, baseColor.Color)
+                         .Where(s => s.Name is "pane" or "selected row" or "Details body"))
+            {
+                foreach (var role in InlineLinkRoles)
+                {
+                    pairs.Add(new ContrastPair(role, theme, baseColor, surface.Name, surface.Color));
+                    pairs.Add(new ContrastPair(role, theme, baseColor, "band over " + surface.Name,
+                        WcagContrast.Over(band, surface.Color)));
+                }
+            }
+        }
+
+        return [.. pairs];
+    }
+
+    /// <summary>
+    ///     The two pairs build 39's look read (<see cref="LookBuild39" />), dark: an inline link on the Quest view's
+    ///     pane as read (#191C1E) and the tree's bar on its selected row as read (#262B2C).
+    /// </summary>
+    internal static ContrastPair[] MeasuredRoutePairs() =>
+    [
+        new(InlineLinkRole, ContrastTheme.Dark, LookBuild39, "Quest view pane as read", LookBuild39.Color),
+        new(SelectionRouteRole, ContrastTheme.Dark, LookBuild39, "tree's selected row as read",
+            WcagContrast.ParseXamlColor("#262B2C"))
+    ];
 
     /// <summary>
     ///     The fill the HyperlinkButton template puts under its content in a state
