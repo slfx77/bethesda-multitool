@@ -272,6 +272,43 @@
                 Value="Underline" />
       </Style>
 
+      <!--  Text and icons drawn in code in a text color (LIGHT-THEME-FIX): the secondary texts of the Quest view, the
+            record panel, the conversation and its Details, the World inspection and the load order dialog, the When
+            lines' primary text, and the secondary icons beside them. Each is a ThemeResource setter of WinUI's own
+            text brush, so it follows its own element's theme, as the status styles above do. A brush read in code
+            from Application.Current.Resources is the APPLICATION's theme, which is the system's: the app's theme
+            setting sets RequestedTheme on the content root only, so on a Dark system set to Light the code drew the
+            Dark #C5FFFFFF on the light pane (1.06 to 1; the look of November 21 measured 1.03 to 1.26). The
+            contrast scan's rule R6 keeps every TextFillColor key out of the code under App/.  -->
+      <Style x:Key="AppSecondaryTextStyle"
+             TargetType="TextBlock">
+        <Setter Property="Foreground"
+                Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+      <Style x:Key="AppSecondaryBodyTextStyle"
+             TargetType="TextBlock"
+             BasedOn="{StaticResource BodyTextBlockStyle}">
+        <Setter Property="Foreground"
+                Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+      <Style x:Key="AppSecondaryCaptionTextStyle"
+             TargetType="TextBlock"
+             BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground"
+                Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+      <Style x:Key="AppPrimaryCaptionTextStyle"
+             TargetType="TextBlock"
+             BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground"
+                Value="{ThemeResource TextFillColorPrimaryBrush}" />
+      </Style>
+      <Style x:Key="AppSecondaryIconStyle"
+             TargetType="FontIcon">
+        <Setter Property="Foreground"
+                Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
+
       <!--  Code (QUEST-DIALOGUE-UI R2-1): the one face every script text, condition in script terms and code block
             reads, and the code block's surface. The surface is WinUI's own secondary solid fill; its edge is the
             stroke WinUI gives a boundary a person must see (AppColorContrast.CodeSurfacePairs holds its floor).

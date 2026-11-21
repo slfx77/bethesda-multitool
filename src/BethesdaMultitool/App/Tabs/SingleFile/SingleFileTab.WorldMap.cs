@@ -613,7 +613,7 @@ public sealed partial class SingleFileTab
             Width = 18,
             Padding = new Thickness(4, 3, 0, 2),
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"]
         };
         Grid.SetRow(expandIcon, currentRow);
         Grid.SetColumn(expandIcon, 0);
@@ -641,7 +641,7 @@ public sealed partial class SingleFileTab
             FontSize = 12,
             Padding = new Thickness(0, 3, 4, 2),
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"]
         };
         Grid.SetRow(countText, currentRow);
         Grid.SetColumn(countText, 2);
@@ -768,8 +768,7 @@ public sealed partial class SingleFileTab
                     Padding = new Thickness(0, 1, 12, 1),
                     IsTextSelectionEnabled = true,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current
-                        .Resources["TextFillColorSecondaryBrush"]
+                    Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"]
                 };
                 Grid.SetRow(fullName, subRow);
                 Grid.SetColumn(fullName, 1);

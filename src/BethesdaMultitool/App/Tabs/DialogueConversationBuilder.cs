@@ -253,7 +253,7 @@ internal static class DialogueConversationBuilder
 
         var first = NextRow(root);
         var number = DialogueTreeRenderer.Body(row.NumberText);
-        number.Foreground = DialogueTreeRenderer.ThemeBrush("TextFillColorSecondaryBrush");
+        number.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
         AutomationProperties.SetAccessibilityView(number, AccessibilityView.Raw);
         Place(root, number, first, 0);
         Place(root, Speaker(row), first, 1);
@@ -443,7 +443,7 @@ internal static class DialogueConversationBuilder
         if (row.Parts.Count == 0)
         {
             var note = DialogueTreeRenderer.Body(row.TextNote ?? "");
-            note.Foreground = DialogueTreeRenderer.ThemeBrush("TextFillColorSecondaryBrush");
+            note.Style = DialogueTreeRenderer.TextStyle("AppSecondaryBodyTextStyle");
             Add(root, note, textColumn);
         }
         else if (!opened)

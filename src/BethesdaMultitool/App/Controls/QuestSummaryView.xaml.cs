@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
-using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
@@ -84,26 +83,20 @@ public sealed partial class QuestSummaryView : UserControl
         }
     }
 
+    /// <summary>
+    ///     A style of the type ramp or of App.xaml. A secondary text takes App.xaml's AppSecondary*TextStyle, a
+    ///     ThemeResource setter that follows this view's own theme; a brush read here from the application's
+    ///     resources is the system's theme, not the view's (LIGHT-THEME-FIX: Dark #C5FFFFFF on a pane set Light).
+    /// </summary>
     private static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
 
-    private static Brush ThemeBrush(string key) => (Brush)Application.Current.Resources[key];
-
-    private static TextBlock Text(string text, string style, string? brush = null)
+    private static TextBlock Text(string text, string style) => new()
     {
-        var block = new TextBlock
-        {
-            Text = text,
-            Style = TextStyle(style),
-            TextWrapping = TextWrapping.Wrap,
-            IsTextSelectionEnabled = false
-        };
-        if (brush is not null)
-        {
-            block.Foreground = ThemeBrush(brush);
-        }
-
-        return block;
-    }
+        Text = text,
+        Style = TextStyle(style),
+        TextWrapping = TextWrapping.Wrap,
+        IsTextSelectionEnabled = false
+    };
 
     /// <summary>An empty TextBlock of a ramp style, for Runs and Hyperlinks; wrapping, not selectable.</summary>
     private static TextBlock Inlines(string style) => new()
@@ -125,7 +118,7 @@ public sealed partial class QuestSummaryView : UserControl
         {
             Glyph = InfoGlyph,
             FontSize = 12,
-            Foreground = ThemeBrush("TextFillColorSecondaryBrush")
+            Style = TextStyle("AppSecondaryIconStyle")
         };
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
         var button = new Button
@@ -158,7 +151,7 @@ public sealed partial class QuestSummaryView : UserControl
         {
             var fact = facts[i];
             QuestFactsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = Text(fact.Label, "BodyTextBlockStyle", "TextFillColorSecondaryBrush");
+            var label = Text(fact.Label, "AppSecondaryBodyTextStyle");
             Grid.SetRow(label, i);
             QuestFactsGrid.Children.Add(label);
             var value = new Grid { ColumnSpacing = 6 };
@@ -311,7 +304,7 @@ public sealed partial class QuestSummaryView : UserControl
         grid.Children.Add(title);
         if (row.CountText is { } count)
         {
-            var number = Text(count, "CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
+            var number = Text(count, "AppSecondaryCaptionTextStyle");
             number.HorizontalAlignment = HorizontalAlignment.Right;
             number.VerticalAlignment = VerticalAlignment.Center;
             number.Margin = new Thickness(0, 0, 12, 0);
@@ -340,7 +333,7 @@ public sealed partial class QuestSummaryView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (row.Number is { } number)
         {
-            var numberBlock = Text(number, "BodyTextBlockStyle", "TextFillColorSecondaryBrush");
+            var numberBlock = Text(number, "AppSecondaryBodyTextStyle");
             AutomationProperties.SetAccessibilityView(numberBlock, AccessibilityView.Raw);
             grid.Children.Add(numberBlock);
         }
@@ -348,7 +341,7 @@ public sealed partial class QuestSummaryView : UserControl
         var body = new StackPanel { Spacing = 4 };
         if (row.EntryLabel is { } entry)
         {
-            var label = Text(entry, "BodyTextBlockStyle", "TextFillColorSecondaryBrush");
+            var label = Text(entry, "AppSecondaryBodyTextStyle");
             label.TextWrapping = TextWrapping.NoWrap;
             Grid.SetColumn(label, 1);
             grid.Children.Add(label);
@@ -357,7 +350,7 @@ public sealed partial class QuestSummaryView : UserControl
         if (row.Text is { } text)
         {
             body.Children.Add(row.TextIsPlaceholder
-                ? Text(text, "BodyTextBlockStyle", "TextFillColorSecondaryBrush")
+                ? Text(text, "AppSecondaryBodyTextStyle")
                 : Text(text, "BodyTextBlockStyle"));
         }
 
@@ -375,7 +368,7 @@ public sealed partial class QuestSummaryView : UserControl
         {
             body.Children.Add(row.Flags.Any(flag => flag.IsXEditLabel)
                 ? Noted(flags, strings.GetString("Quest_XEditLabelNote"))
-                : Text(flags, "CaptionTextBlockStyle", "TextFillColorSecondaryBrush"));
+                : Text(flags, "AppSecondaryCaptionTextStyle"));
         }
 
         Grid.SetColumn(body, row.EntryLabel is null ? 1 : 2);
@@ -389,7 +382,7 @@ public sealed partial class QuestSummaryView : UserControl
         var grid = new Grid { ColumnSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var label = Text(strings.GetString("Quest_When"), "CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
+        var label = Text(strings.GetString("Quest_When"), "AppSecondaryCaptionTextStyle");
         AutomationProperties.SetAccessibilityView(label, AccessibilityView.Raw);
         grid.Children.Add(label);
         var list = new StackPanel { Spacing = 2 };
@@ -430,7 +423,7 @@ public sealed partial class QuestSummaryView : UserControl
     /// </summary>
     private static TextBlock Noted(string text, string note)
     {
-        var block = Text(text, "CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
+        var block = Text(text, "AppSecondaryCaptionTextStyle");
         AutomationProperties.SetHelpText(block, note);
         ToolTipService.SetToolTip(block, note);
         return block;
@@ -442,7 +435,7 @@ public sealed partial class QuestSummaryView : UserControl
         var grid = new Grid { Padding = new Thickness(0, 8, 0, 8), ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var label = Text(row.NameLead, "BodyTextBlockStyle", "TextFillColorSecondaryBrush");
+        var label = Text(row.NameLead, "AppSecondaryBodyTextStyle");
         if (note is not null)
         {
             ToolTipService.SetToolTip(label, note);

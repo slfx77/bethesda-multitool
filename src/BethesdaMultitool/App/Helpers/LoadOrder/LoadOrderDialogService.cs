@@ -51,7 +51,7 @@ internal static class LoadOrderDialogService
             Text = options.IntroText,
             TextWrapping = TextWrapping.Wrap,
             FontStyle = Windows.UI.Text.FontStyle.Italic,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"]
         });
 
         if (options.RecordCandidates.Count > 0)
@@ -200,7 +200,7 @@ internal static class LoadOrderDialogService
         {
             Text = Strings.Get("LoadOrder_NoSupplementaryFiles"),
             FontStyle = Windows.UI.Text.FontStyle.Italic,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = (Style)Application.Current.Resources["AppSecondaryTextStyle"],
             Visibility = workingEntries.Count == 0 ? Visibility.Visible : Visibility.Collapsed,
             Margin = new Thickness(0, -4, 0, 0)
         };
@@ -304,6 +304,8 @@ internal static class LoadOrderDialogService
             SecondaryButtonText = hasExistingData ? Strings.Get("LoadOrder_ClearAll") : null,
             CloseButtonText = Strings.Get("Button_Cancel.Content"),
             XamlRoot = xamlRoot,
+            // The app's theme setting sits on the content root; the dialog's popup root does not inherit it.
+            RequestedTheme = (xamlRoot.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             DefaultButton = ContentDialogButton.Primary
         };
 

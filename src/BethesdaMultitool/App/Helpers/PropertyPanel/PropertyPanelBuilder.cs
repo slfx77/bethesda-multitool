@@ -131,8 +131,7 @@ internal static class PropertyPanelBuilder
                 var label = new TextBlock
                 {
                     Text = rows[index].Name,
-                    Style = TextStyle("BodyTextBlockStyle"),
-                    Foreground = SecondaryBrush(),
+                    Style = TextStyle("AppSecondaryBodyTextStyle"),
                     Padding = new Thickness(0, 3, 16, 2),
                     IsTextSelectionEnabled = true
                 };
@@ -240,13 +239,12 @@ internal static class PropertyPanelBuilder
         var countText = new TextBlock
         {
             Text = count,
-            Style = TextStyle("CaptionTextBlockStyle"),
+            Style = TextStyle("AppSecondaryCaptionTextStyle"),
             // On the heading's baseline: the BodyStrong title's top margin is 5; a Caption line's baseline sits about
             // 3 px higher in its box than a Body line's (12 against 14 px type, 16 against 20 px lines). An estimate,
             // not a measurement: the look settles it.
             Margin = new Thickness(0, 8, 8, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
             IsHitTestVisible = false
         };
         Grid.SetRow(countText, headingRow);
@@ -308,7 +306,7 @@ internal static class PropertyPanelBuilder
             Margin = margin,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Style = TextStyle("AppSecondaryIconStyle"),
             IsHitTestVisible = false
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(icon,
@@ -335,8 +333,7 @@ internal static class PropertyPanelBuilder
         var nameText = new TextBlock
         {
             Text = prop.Name,
-            Style = TextStyle("BodyTextBlockStyle"),
-            Foreground = SecondaryBrush(),
+            Style = TextStyle("AppSecondaryBodyTextStyle"),
             Padding = new Thickness(0, 3, 16, 2),
             IsHitTestVisible = false
         };
@@ -353,14 +350,13 @@ internal static class PropertyPanelBuilder
         var countText = new TextBlock
         {
             Text = showsCount ? countLabel : prop.Value,
-            Style = TextStyle(showsCount ? "CaptionTextBlockStyle" : "BodyTextBlockStyle"),
+            Style = TextStyle(showsCount ? "AppSecondaryCaptionTextStyle" : "AppSecondaryBodyTextStyle"),
             Padding = new Thickness(0, 3, 4, 2),
             // The count: its right edge 8 px inside the row, where a folding heading's count ends, and 3 px lower
             // than the Body name's top so the two share a baseline (Caption 12/16 beside Body 14/20; an estimate the
             // look settles).
             Margin = showsCount ? new Thickness(0, 3, 4, 0) : new Thickness(0),
             HorizontalAlignment = showsCount ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            Foreground = SecondaryBrush(),
             IsHitTestVisible = false
         };
         Grid.SetRow(countText, currentRow);
@@ -473,8 +469,7 @@ internal static class PropertyPanelBuilder
         var nameText = new TextBlock
         {
             Text = prop.Name,
-            Style = TextStyle("BodyTextBlockStyle"),
-            Foreground = SecondaryBrush(),
+            Style = TextStyle("AppSecondaryBodyTextStyle"),
             Padding = new Thickness(0, 3, 16, 2),
             IsTextSelectionEnabled = true
         };
@@ -648,11 +643,9 @@ internal static class PropertyPanelBuilder
             var moreText = new TextBlock
             {
                 Text = $"… and {items.Count - renderCount:N0} more (showing first {renderCount:N0})",
-                Style = TextStyle("CaptionTextBlockStyle"),
+                Style = TextStyle("AppSecondaryCaptionTextStyle"),
                 FontStyle = Windows.UI.Text.FontStyle.Italic,
-                Padding = new Thickness(0, 2, 4, 1),
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)
-                    Application.Current.Resources["TextFillColorSecondaryBrush"]
+                Padding = new Thickness(0, 2, 4, 1)
             };
             Grid.SetRow(moreText, subRow);
             Grid.SetColumn(moreText, 1);
@@ -865,8 +858,7 @@ internal static class PropertyPanelBuilder
         var subNameText = new TextBlock
         {
             Text = sub.Name,
-            Style = TextStyle("BodyTextBlockStyle"),
-            Foreground = SecondaryBrush(),
+            Style = TextStyle("AppSecondaryBodyTextStyle"),
             Padding = new Thickness(0, 1, 16, 1),
             IsTextSelectionEnabled = true
         };
@@ -905,8 +897,7 @@ internal static class PropertyPanelBuilder
         var subNameText = new TextBlock
         {
             Text = sub.Name,
-            Style = TextStyle("BodyTextBlockStyle"),
-            Foreground = SecondaryBrush(),
+            Style = TextStyle("AppSecondaryBodyTextStyle"),
             Padding = new Thickness(0, 1, 16, 1),
             IsTextSelectionEnabled = true
         };
@@ -958,12 +949,12 @@ internal static class PropertyPanelBuilder
         }
     }
 
-    /// <summary>A text style of the type ramp from the application's resources (BodyTextBlockStyle, ...).</summary>
+    /// <summary>
+    ///     A text style of the type ramp from the application's resources (BodyTextBlockStyle, ...), or App.xaml's
+    ///     AppSecondary* style of a label, a count or an icon: a ThemeResource setter that follows the panel's own
+    ///     theme, where a brush read here would be the system's (LIGHT-THEME-FIX).
+    /// </summary>
     private static Style TextStyle(string key) => (Style)Application.Current.Resources[key];
-
-    /// <summary>The theme's secondary text brush, for labels and counts.</summary>
-    private static Microsoft.UI.Xaml.Media.Brush SecondaryBrush() =>
-        (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
 
     /// <summary>
     ///     Callbacks that connect the property panel to instance-specific navigation features.
