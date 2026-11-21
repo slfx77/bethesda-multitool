@@ -1,10 +1,8 @@
 using Windows.System;
 using Windows.UI.Text;
-using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.WinUI.Localization;
 using DisplayLocalization = Slfx77.Multitool.WinUI.Localization.Localization;
 
@@ -202,9 +200,7 @@ internal static class DependencyDialogHelper
         {
             Glyph = isMissing ? "\uE783" : "\uE73E", // Warning or Checkmark
             FontSize = 14,
-            Foreground = isMissing
-                ? new SolidColorBrush(Colors.Orange)
-                : new SolidColorBrush(Colors.Green)
+            Style = AppStyle(isMissing ? "AppCautionIconStyle" : "AppSuccessIconStyle")
         });
         headerPanel.Children.Add(new TextBlock
         {
@@ -278,12 +274,16 @@ internal static class DependencyDialogHelper
 
         return new Border
         {
-            Background = isMissing
-                ? new SolidColorBrush(Colors.Orange) { Opacity = 0.1 }
-                : new SolidColorBrush(Colors.Green) { Opacity = 0.1 },
+            Style = AppStyle(isMissing ? "AppCautionPanelStyle" : "AppSuccessPanelStyle"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(8),
             Child = innerPanel
         };
     }
+
+    /// <summary>
+    ///     A keyed style of App.xaml. The status styles' setters are ThemeResource references, so the brushes follow
+    ///     each element's theme (reading the brushes themselves here would give the application's theme of now).
+    /// </summary>
+    private static Style AppStyle(string key) => (Style)Application.Current.Resources[key];
 }

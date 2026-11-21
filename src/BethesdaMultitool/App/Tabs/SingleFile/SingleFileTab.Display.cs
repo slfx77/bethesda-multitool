@@ -21,7 +21,8 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab
 {
     /// <summary>
-    ///     Minimal HyperlinkButton style that strips button chrome for inline-link appearance.
+    ///     Minimal HyperlinkButton style that strips button chrome for inline-link appearance, based on the app's
+    ///     link style (App.xaml's AppLinkButtonStyle), so the link takes the app's link colors in every state.
     /// </summary>
     private static Style? _inlineLinkStyle;
 
@@ -32,18 +33,13 @@ public sealed partial class SingleFileTab
     /// </summary>
     private HyperlinkButton CreateFormIdLink(string text, uint formId, int fontSize, bool monospace = false)
     {
-        // Foreground must be set on the TextBlock directly — HyperlinkButton visual state
-        // animations override Foreground on the control itself, but don't affect child local values.
-        var linkColor = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-            ActualTheme == ElementTheme.Light
-                ? Windows.UI.Color.FromArgb(0xFF, 0x00, 0x66, 0xCC) // Dark blue for light mode
-                : Windows.UI.Color.FromArgb(0xFF, 0x75, 0xBE, 0xFF)); // Vivid sky blue for dark mode
+        // No Foreground on the TextBlock: it inherits the button's, which AppLinkButtonStyle sets and the template's
+        // visual states change (App.xaml's app link colors in Dark and Light; the system's Hotlight in High Contrast).
         var textBlock = new TextBlock
         {
             Text = text,
             TextDecorations = TextDecorations.Underline,
             FontSize = fontSize,
-            Foreground = linkColor,
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
             TextWrapping = TextWrapping.Wrap
         };
@@ -62,7 +58,10 @@ public sealed partial class SingleFileTab
 
     private static Style BuildInlineLinkStyle()
     {
-        var style = new Style(typeof(HyperlinkButton));
+        var style = new Style(typeof(HyperlinkButton))
+        {
+            BasedOn = (Style)Application.Current.Resources["AppLinkButtonStyle"]
+        };
         style.Setters.Add(new Setter(HyperlinkButton.BackgroundProperty,
             new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent)));
         style.Setters.Add(new Setter(HyperlinkButton.BorderThicknessProperty, new Thickness(0)));

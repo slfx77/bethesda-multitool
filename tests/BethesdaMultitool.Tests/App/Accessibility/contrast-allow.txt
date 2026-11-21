@@ -1,0 +1,4 @@
+# The contrast scan's allow list (AppColorContrastTests, GUI-CONTRAST package 1): deliberate NON-text uses only.
+# One row per file|rule|token|count|reason (file relative to src/BethesdaMultitool); a row allows exactly count hits.
+App/Controls/DialogueViewsControl.cs|R3|Colors.Gray|2|stroke fallback for Creation Kit colors (lines 203, 250), non-text
+App/Styles/TabStyles.xaml|R1|SystemControlBackgroundAccentBrush|1|the tree drag badge fill (line 533), until package 4

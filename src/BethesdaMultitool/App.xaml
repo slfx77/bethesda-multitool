@@ -13,8 +13,58 @@
       </ResourceDictionary.MergedDictionaries>
 
       <!--  Theme-aware resources for panels, hex viewer, etc.  -->
+      <!--  The App* link and selection colors are the app's own (GUI-CONTRAST): every pair they form with the
+            surfaces they stand on is held at WCAG AA by AppColorContrastTests (Core/Ui/AppColorContrast.cs). Each
+            Color comes before its brush and each brush before the WinUI keys redirected to it (StaticResource
+            looks back only).  -->
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
+          <!--  Link and selection roles (Windows' own link blue under its default accent, moved for our bound)  -->
+          <Color x:Key="AppLinkColor">#FF99EBFF</Color>
+          <Color x:Key="AppLinkPointerOverColor">#FF99EBFF</Color>
+          <Color x:Key="AppLinkPressedColor">#FF8AE0FF</Color>
+          <Color x:Key="AppLinkDisabledColor">#5DFFFFFF</Color>
+          <Color x:Key="AppSelectionIndicatorColor">#FF60CDFF</Color>
+          <SolidColorBrush x:Key="AppLinkBrush"
+                           Color="{StaticResource AppLinkColor}" />
+          <SolidColorBrush x:Key="AppLinkPointerOverBrush"
+                           Color="{StaticResource AppLinkPointerOverColor}" />
+          <SolidColorBrush x:Key="AppLinkPressedBrush"
+                           Color="{StaticResource AppLinkPressedColor}" />
+          <SolidColorBrush x:Key="AppLinkDisabledBrush"
+                           Color="{StaticResource AppLinkDisabledColor}" />
+          <SolidColorBrush x:Key="AppSelectionIndicatorBrush"
+                           Color="{StaticResource AppSelectionIndicatorColor}" />
+          <!--  WinUI keys that take the roles: the link states the HyperlinkButton template reads, the inline
+                Hyperlink's keys, and the selection indicators of the tree, the list and the SelectorBar  -->
+          <StaticResource x:Key="HyperlinkButtonForeground"
+                          ResourceKey="AppLinkBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundPointerOver"
+                          ResourceKey="AppLinkPointerOverBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundPressed"
+                          ResourceKey="AppLinkPressedBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundDisabled"
+                          ResourceKey="AppLinkDisabledBrush" />
+          <StaticResource x:Key="HyperlinkForeground"
+                          ResourceKey="AppLinkBrush" />
+          <StaticResource x:Key="HyperlinkForegroundPointerOver"
+                          ResourceKey="AppLinkPointerOverBrush" />
+          <StaticResource x:Key="HyperlinkForegroundPressed"
+                          ResourceKey="AppLinkPressedBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForeground"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPointerOver"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPressed"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="SelectorBarItemPillFill"
+                          ResourceKey="AppSelectionIndicatorBrush" />
           <!--  Accent button overrides  -->
           <SolidColorBrush x:Key="AccentButtonForeground"
                            Color="White" />
@@ -48,17 +98,54 @@
                            Color="#FFAAAAAA" />
           <SolidColorBrush x:Key="HexPositionForegroundBrush"
                            Color="#FFCCCCCC" />
-          <!--  HyperlinkButton overrides for readable links on dark backgrounds  -->
-          <SolidColorBrush x:Key="HyperlinkButtonForeground"
-                           Color="#FF75BEFF" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver"
-                           Color="#FF9DD2FF" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed"
-                           Color="#FF5090CC" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled"
-                           Color="#FF808080" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+          <!--  Link and selection roles (Windows' own link blue under its default accent, moved for our bound)  -->
+          <Color x:Key="AppLinkColor">#FF003E92</Color>
+          <Color x:Key="AppLinkPointerOverColor">#FF001A68</Color>
+          <Color x:Key="AppLinkPressedColor">#FF00529E</Color>
+          <Color x:Key="AppLinkDisabledColor">#5C000000</Color>
+          <Color x:Key="AppSelectionIndicatorColor">#FF005FB8</Color>
+          <SolidColorBrush x:Key="AppLinkBrush"
+                           Color="{StaticResource AppLinkColor}" />
+          <SolidColorBrush x:Key="AppLinkPointerOverBrush"
+                           Color="{StaticResource AppLinkPointerOverColor}" />
+          <SolidColorBrush x:Key="AppLinkPressedBrush"
+                           Color="{StaticResource AppLinkPressedColor}" />
+          <SolidColorBrush x:Key="AppLinkDisabledBrush"
+                           Color="{StaticResource AppLinkDisabledColor}" />
+          <SolidColorBrush x:Key="AppSelectionIndicatorBrush"
+                           Color="{StaticResource AppSelectionIndicatorColor}" />
+          <!--  WinUI keys that take the roles: the link states the HyperlinkButton template reads, the inline
+                Hyperlink's keys, and the selection indicators of the tree, the list and the SelectorBar  -->
+          <StaticResource x:Key="HyperlinkButtonForeground"
+                          ResourceKey="AppLinkBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundPointerOver"
+                          ResourceKey="AppLinkPointerOverBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundPressed"
+                          ResourceKey="AppLinkPressedBrush" />
+          <StaticResource x:Key="HyperlinkButtonForegroundDisabled"
+                          ResourceKey="AppLinkDisabledBrush" />
+          <StaticResource x:Key="HyperlinkForeground"
+                          ResourceKey="AppLinkBrush" />
+          <StaticResource x:Key="HyperlinkForegroundPointerOver"
+                          ResourceKey="AppLinkPointerOverBrush" />
+          <StaticResource x:Key="HyperlinkForegroundPressed"
+                          ResourceKey="AppLinkPressedBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForeground"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPointerOver"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="TreeViewItemSelectionIndicatorForegroundPressed"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorPointerOverBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="ListViewItemSelectionIndicatorPressedBrush"
+                          ResourceKey="AppSelectionIndicatorBrush" />
+          <StaticResource x:Key="SelectorBarItemPillFill"
+                          ResourceKey="AppSelectionIndicatorBrush" />
           <!--  Accent button overrides  -->
           <SolidColorBrush x:Key="AccentButtonForeground"
                            Color="White" />
@@ -92,17 +179,81 @@
                            Color="#FF555555" />
           <SolidColorBrush x:Key="HexPositionForegroundBrush"
                            Color="#FF333333" />
-          <!--  HyperlinkButton overrides for readable links on light backgrounds  -->
-          <SolidColorBrush x:Key="HyperlinkButtonForeground"
-                           Color="#FF0066CC" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver"
-                           Color="#FF0055AA" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed"
-                           Color="#FF003D7A" />
-          <SolidColorBrush x:Key="HyperlinkButtonForegroundDisabled"
-                           Color="#FF808080" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+          <!--  System colors only, never with Opacity, and only keys WinUI does not define itself: none of the
+                WinUI keys redirected above and not the AccentButtonForeground keys, so WinUI's own high-contrast
+                mapping stays (Hotlight for links, Highlight for selection, its accent button states)  -->
+          <SolidColorBrush x:Key="AppLinkBrush"
+                           Color="{ThemeResource SystemColorHotlightColor}" />
+          <SolidColorBrush x:Key="AppLinkPointerOverBrush"
+                           Color="{ThemeResource SystemColorHotlightColor}" />
+          <SolidColorBrush x:Key="AppLinkPressedBrush"
+                           Color="{ThemeResource SystemColorHotlightColor}" />
+          <SolidColorBrush x:Key="AppLinkDisabledBrush"
+                           Color="{ThemeResource SystemColorGrayTextColor}" />
+          <SolidColorBrush x:Key="AppSelectionIndicatorBrush"
+                           Color="{ThemeResource SystemColorHighlightColor}" />
+          <SolidColorBrush x:Key="CardBackgroundSolidBrush"
+                           Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="CardBackgroundAltBrush"
+                           Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="CardBackgroundAlt2Brush"
+                           Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="CardBackgroundAlt3Brush"
+                           Color="{ThemeResource SystemColorWindowColor}" />
+          <SolidColorBrush x:Key="HexViewerSelectionBrush"
+                           Color="{ThemeResource SystemColorHighlightColor}" />
+          <SolidColorBrush x:Key="HexOffsetForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="HexAsciiForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="HexSecondaryForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="HexTertiaryForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="HexButtonIconForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
+          <SolidColorBrush x:Key="HexPositionForegroundBrush"
+                           Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
+
+      <!--  The app's link style: WinUI's default HyperlinkButton style with the app's link color as the setter's
+            value (the setter is the app's, so it resolves in the app's scope). Every HyperlinkButton without a style
+            of its own takes it through the implicit style; code-built styles are BasedOn it.  -->
+      <Style x:Key="AppLinkButtonStyle"
+             TargetType="HyperlinkButton"
+             BasedOn="{StaticResource DefaultHyperlinkButtonStyle}">
+        <Setter Property="Foreground"
+                Value="{ThemeResource AppLinkBrush}" />
+      </Style>
+      <Style TargetType="HyperlinkButton"
+             BasedOn="{StaticResource AppLinkButtonStyle}" />
+
+      <!--  Status colors for code-built parts (the dependency dialog): WinUI's InfoBar pairs as ThemeResource
+            setters, so each part follows the theme of its own element (the app's theme setting sets it on the
+            content root), never a brush read once from the application's resources.  -->
+      <Style x:Key="AppCautionIconStyle"
+             TargetType="FontIcon">
+        <Setter Property="Foreground"
+                Value="{ThemeResource SystemFillColorCautionBrush}" />
+      </Style>
+      <Style x:Key="AppSuccessIconStyle"
+             TargetType="FontIcon">
+        <Setter Property="Foreground"
+                Value="{ThemeResource SystemFillColorSuccessBrush}" />
+      </Style>
+      <Style x:Key="AppCautionPanelStyle"
+             TargetType="Border">
+        <Setter Property="Background"
+                Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+      </Style>
+      <Style x:Key="AppSuccessPanelStyle"
+             TargetType="Border">
+        <Setter Property="Background"
+                Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

@@ -816,18 +816,33 @@ public sealed partial class SingleFileTab
                     TextWrapping = TextWrapping.Wrap
                 };
 
+                FrameworkElement col4Element = col4Text;
                 if (sub.Col4CellNavigationFormId is > 0)
                 {
-                    col4Text.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                        Microsoft.UI.Colors.CornflowerBlue);
+                    // A cell link takes focus and Tab like the cell link of AddNormalPropertyRow; its text is the
+                    // button's content and inherits the app's link color.
                     col4Text.TextDecorations = TextDecorations.Underline;
+                    col4Text.IsTextSelectionEnabled = false;
+                    var col4Link = new HyperlinkButton
+                    {
+                        Content = col4Text,
+                        Padding = new Thickness(0),
+                        BorderThickness = new Thickness(0),
+                        MinWidth = 0,
+                        MinHeight = 0,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Top
+                    };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(col4Link, sub.Col4);
                     var capturedFormId = sub.Col4CellNavigationFormId.Value;
-                    col4Text.Tapped += (_, _) => NavigateToCellInWorldMap(capturedFormId);
+                    col4Link.Click += (_, _) => NavigateToCellInWorldMap(capturedFormId);
+                    col4Element = col4Link;
                 }
 
-                Grid.SetRow(col4Text, subRow);
-                Grid.SetColumn(col4Text, 3);
-                subItemsGrid.Children.Add(col4Text);
+                Grid.SetRow(col4Element, subRow);
+                Grid.SetColumn(col4Element, 3);
+                subItemsGrid.Children.Add(col4Element);
             }
 
             subRow++;
@@ -864,16 +879,11 @@ public sealed partial class SingleFileTab
         // Value column: cell navigation link, FormID link, or plain text
         if (prop.CellNavigationFormId is > 0)
         {
-            var linkColor = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                ActualTheme == ElementTheme.Light
-                    ? Windows.UI.Color.FromArgb(0xFF, 0x00, 0x66, 0xCC)
-                    : Windows.UI.Color.FromArgb(0xFF, 0x75, 0xBE, 0xFF));
             var linkText = new TextBlock
             {
                 Text = prop.Value,
                 TextDecorations = TextDecorations.Underline,
-                FontSize = 12,
-                Foreground = linkColor
+                FontSize = 12
             };
             var cellLink = new HyperlinkButton
             {

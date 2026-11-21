@@ -1,0 +1,241 @@
+using System.Globalization;
+
+namespace BethesdaMultitool.Core.Ui;
+
+/// <summary>The WCAG 2.2 criterion a role answers to: 1.4.3 text (4.5), large text (3), 1.4.11 non-text (3).</summary>
+internal enum ContrastKind
+{
+    Text,
+    LargeText,
+    NonText,
+    Exempt
+}
+
+/// <summary>A link's state: the HyperlinkButton template fills its content under the pointer and pressed.</summary>
+internal enum ContrastState
+{
+    Rest,
+    PointerOver,
+    Pressed
+}
+
+/// <summary>The two app themes whose colors are stated (High Contrast takes the system's colors).</summary>
+internal enum ContrastTheme
+{
+    Dark,
+    Light
+}
+
+/// <summary>One app color role: the brush App.xaml defines per theme, its criterion and its state.</summary>
+internal sealed record ContrastRole(string BrushKey, ContrastKind Kind, ContrastState State);
+
+/// <summary>A backdrop a stack is composed on: a measured one or our bound, named with where it comes from.</summary>
+internal sealed record ContrastBase(string Name, ArgbColor Color, string Source);
+
+/// <summary>A surface of one stack, and whether a link stands on it (the section header band holds no link).</summary>
+internal sealed record ContrastSurface(string Name, ArgbColor Color, bool HoldsLinks);
+
+/// <summary>A role on one surface of one stack, the state fill composited (the color under the role's text).</summary>
+internal sealed record ContrastPair(
+    ContrastRole Role, ContrastTheme Theme, ContrastBase Base, string SurfaceName, ArgbColor Background);
+
+/// <summary>A pair's ratio for one foreground color and whether it meets the role's threshold.</summary>
+internal sealed record ContrastResult(ContrastPair Pair, ArgbColor Foreground, double Ratio, bool Passes)
+{
+    /// <summary>The role, state, theme, base, surface, both colors and the ratio.</summary>
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+        $"{Pair.Role.BrushKey} ({Pair.Role.State}, {Pair.Theme}) on {Pair.SurfaceName} over {Pair.Base.Name}: " +
+        $"{Foreground} on {Pair.Background} = {Ratio:F2}, needs {AppColorContrast.Threshold(Pair.Role.Kind):F1}");
+}
+
+/// <summary>A WinUI resource key the app's theme dictionaries redirect to an app brush, and who reads it.</summary>
+internal sealed record WinUiRedirect(string WinUiKey, string AppBrushKey, string ReadBy);
+
+/// <summary>
+///     The app's link and selection colors and the surfaces they stand on (GUI-CONTRAST package 1): the roles, the
+///     WinUI keys redirected to them, the measured backdrops with our bound, the surface stacks composed from them,
+///     and the pairs that AppColorContrastTests holds at WCAG AA. The WinUI values are those of
+///     Microsoft.WindowsAppSDK.WinUI <see cref="WinUiPackageVersion" /> (generic.xaml lines in the comments).
+/// </summary>
+internal static class AppColorContrast
+{
+    /// <summary>The Microsoft.WindowsAppSDK.WinUI version whose generic.xaml the constants were read from.</summary>
+    internal const string WinUiPackageVersion = "2.3.6";
+
+    /// <summary>Every app color role. Each brush is a SolidColorBrush over an App*Color of the same theme.</summary>
+    internal static readonly ContrastRole[] Roles =
+    [
+        new("AppLinkBrush", ContrastKind.Text, ContrastState.Rest),
+        new("AppLinkPointerOverBrush", ContrastKind.Text, ContrastState.PointerOver),
+        new("AppLinkPressedBrush", ContrastKind.Text, ContrastState.Pressed),
+        new("AppLinkDisabledBrush", ContrastKind.Exempt, ContrastState.Rest),
+        new("AppSelectionIndicatorBrush", ContrastKind.NonText, ContrastState.Rest)
+    ];
+
+    /// <summary>
+    ///     The WinUI keys App.xaml's Dark and Light dictionaries redirect (B.3 step 5 of the design), with who reads
+    ///     each in generic.xaml: a template (resolved against the element) or the framework in code.
+    /// </summary>
+    internal static readonly WinUiRedirect[] WinUiKeys =
+    [
+        new("HyperlinkButtonForeground", "AppLinkBrush", "style setter of the button's Foreground, line 24914"),
+        new("HyperlinkButtonForegroundPointerOver", "AppLinkPointerOverBrush", "template PointerOver, line 24941"),
+        new("HyperlinkButtonForegroundPressed", "AppLinkPressedBrush", "template Pressed, line 24956"),
+        new("HyperlinkButtonForegroundDisabled", "AppLinkDisabledBrush", "template Disabled, line 24971"),
+        new("HyperlinkForeground", "AppLinkBrush", "the framework, in code (no template reference)"),
+        new("HyperlinkForegroundPointerOver", "AppLinkPointerOverBrush", "the framework, in code"),
+        new("HyperlinkForegroundPressed", "AppLinkPressedBrush", "the framework, in code"),
+        new("TreeViewItemSelectionIndicatorForeground", "AppSelectionIndicatorBrush", "template, lines 19006, 19110"),
+        new("TreeViewItemSelectionIndicatorForegroundPointerOver", "AppSelectionIndicatorBrush",
+            "template, lines 18980, 19031"),
+        new("TreeViewItemSelectionIndicatorForegroundPressed", "AppSelectionIndicatorBrush",
+            "template, lines 18993, 19044"),
+        new("ListViewItemSelectionIndicatorBrush", "AppSelectionIndicatorBrush", "template presenter, line 27546"),
+        new("ListViewItemSelectionIndicatorPointerOverBrush", "AppSelectionIndicatorBrush",
+            "template presenter, line 27546"),
+        new("ListViewItemSelectionIndicatorPressedBrush", "AppSelectionIndicatorBrush",
+            "template presenter, line 27546"),
+        new("SelectorBarItemPillFill", "AppSelectionIndicatorBrush",
+            "style setter of SelectorBarItemPill, line 36904 (applied by StaticResource in the template, 23029)")
+    ];
+
+    private static readonly ContrastBase[] DarkBases =
+    [
+        new("measured inactive window", WcagContrast.ParseXamlColor("#262626"),
+            "gives the measured pane #232323 (pictures OB1, MW1)"),
+        new("measured active window (Mica)", WcagContrast.ParseXamlColor("#101A1A"),
+            "gives the measured Mica pane #181D1D (picture NV1)"),
+        new("our bound: the lightest dark backdrop", WcagContrast.ParseXamlColor("#545454"),
+            "ours, wider than Mica's tint over a white wallpaper (#4D4D4D); gives the pane #3A3A3A")
+    ];
+
+    private static readonly ContrastBase[] LightBases =
+    [
+        new("SolidBackgroundFillColorBase", WcagContrast.ParseXamlColor("#F3F3F3"),
+            "WinUI's Mica fallback; gives the pane #F6F6F6"),
+        new("our bound: the darkest light backdrop", WcagContrast.ParseXamlColor("#D0D0D0"),
+            "ours (the open point of the design's section F); gives the pane #DCDCDC")
+    ];
+
+    /// <summary>4.5 for text, 3 for large text and non-text parts, none for an exempt (disabled) role.</summary>
+    internal static double Threshold(ContrastKind kind) => kind switch
+    {
+        ContrastKind.Text => 4.5,
+        ContrastKind.LargeText or ContrastKind.NonText => 3.0,
+        _ => 0.0
+    };
+
+    /// <summary>The backdrops a theme's stacks are composed on: the measured ones and our bound.</summary>
+    internal static ContrastBase[] Bases(ContrastTheme theme) => theme == ContrastTheme.Dark ? DarkBases : LightBases;
+
+    /// <summary>TextFillColorPrimary: #FFFFFF dark (generic.xaml 1966), #E4000000 light (7575).</summary>
+    internal static ArgbColor TextFillColorPrimary(ContrastTheme theme) => Pick(theme, "#FFFFFFFF", "#E4000000");
+
+    /// <summary>SubtleFillColorSecondary, the pointer-over fill: #0FFFFFFF dark (1987), #09000000 (7596).</summary>
+    internal static ArgbColor SubtleFillColorSecondary(ContrastTheme theme) => Pick(theme, "#0FFFFFFF", "#09000000");
+
+    /// <summary>SubtleFillColorTertiary, the pressed fill: #0AFFFFFF dark (1988), #06000000 light (7597).</summary>
+    internal static ArgbColor SubtleFillColorTertiary(ContrastTheme theme) => Pick(theme, "#0AFFFFFF", "#06000000");
+
+    /// <summary>CardBackgroundFillColorDefault: #0DFFFFFF dark (2017), #B3FFFFFF light (7626).</summary>
+    internal static ArgbColor CardBackgroundFillColorDefault(ContrastTheme theme) =>
+        Pick(theme, "#0DFFFFFF", "#B3FFFFFF");
+
+    /// <summary>CardBackgroundFillColorSecondary: #08FFFFFF dark (2018), #80F6F6F6 light (7627).</summary>
+    internal static ArgbColor CardBackgroundFillColorSecondary(ContrastTheme theme) =>
+        Pick(theme, "#08FFFFFF", "#80F6F6F6");
+
+    /// <summary>
+    ///     The fill the HyperlinkButton template puts under its content in a state
+    ///     (HyperlinkButtonBackgroundPointerOver and ...Pressed, generic.xaml 483 to 484 and 6092 to 6093; the
+    ///     states at 24934 to 24952): none at rest.
+    /// </summary>
+    internal static ArgbColor? StateFill(ContrastTheme theme, ContrastState state) => state switch
+    {
+        ContrastState.PointerOver => SubtleFillColorSecondary(theme),
+        ContrastState.Pressed => SubtleFillColorTertiary(theme),
+        _ => null
+    };
+
+    /// <summary>
+    ///     The surfaces composed from a backdrop: pane = the AwtTheme card (Shared's CardBackgroundBrush) over the
+    ///     base; card = CardBackgroundFillColorDefault over the pane; selected or opened row = SubtleFillColorSecondary
+    ///     over the pane; Details body = CardBackgroundFillColorSecondary over the row; Details header =
+    ///     CardBackgroundFillColorDefault over the row; band and section header = the primary text color at
+    ///     <see cref="PropertyRowBanding.RowBandOpacity" /> and <see cref="PropertyRowBanding.SectionHeaderOpacity" />
+    ///     over the card.
+    /// </summary>
+    internal static ContrastSurface[] Stack(ContrastTheme theme, ArgbColor awtCard, ArgbColor baseColor)
+    {
+        var pane = WcagContrast.Over(awtCard, baseColor);
+        var card = WcagContrast.Over(CardBackgroundFillColorDefault(theme), pane);
+        var row = WcagContrast.Over(SubtleFillColorSecondary(theme), pane);
+        var primary = TextFillColorPrimary(theme);
+        return
+        [
+            new("pane", pane, true),
+            new("card", card, true),
+            new("selected row", row, true),
+            new("Details body", WcagContrast.Over(CardBackgroundFillColorSecondary(theme), row), true),
+            new("Details header", WcagContrast.Over(CardBackgroundFillColorDefault(theme), row), true),
+            new("band", WcagContrast.Over(
+                WcagContrast.WithOpacity(primary, PropertyRowBanding.RowBandOpacity), card), true),
+            new("section header", WcagContrast.Over(
+                WcagContrast.WithOpacity(primary, PropertyRowBanding.SectionHeaderOpacity), card), false)
+        ];
+    }
+
+    /// <summary>
+    ///     Every pair of a theme: each link role (the disabled one too, exempt) on every surface a link stands on of
+    ///     every stack, its state fill composited; the selection indicator against the selected row and the pane, each
+    ///     with and without the pressed fill. <paramref name="awtCard" /> is AwtTheme.xaml's CardBackgroundBrush.
+    /// </summary>
+    internal static ContrastPair[] Pairs(ContrastTheme theme, ArgbColor awtCard)
+    {
+        var pairs = new List<ContrastPair>();
+        var pressed = SubtleFillColorTertiary(theme);
+        foreach (var baseColor in Bases(theme))
+        {
+            var stack = Stack(theme, awtCard, baseColor.Color);
+            foreach (var role in Roles)
+            {
+                if (role.Kind == ContrastKind.NonText)
+                {
+                    foreach (var surface in stack.Where(s => s.Name is "selected row" or "pane"))
+                    {
+                        pairs.Add(new ContrastPair(role, theme, baseColor, surface.Name, surface.Color));
+                        pairs.Add(new ContrastPair(role, theme, baseColor, surface.Name + " + pressed fill",
+                            WcagContrast.Over(pressed, surface.Color)));
+                    }
+
+                    continue;
+                }
+
+                var fill = StateFill(theme, role.State);
+                foreach (var surface in stack.Where(s => s.HoldsLinks))
+                {
+                    var background = fill is { } f ? WcagContrast.Over(f, surface.Color) : surface.Color;
+                    var name = fill is null ? surface.Name : surface.Name + " + " + role.State + " fill";
+                    pairs.Add(new ContrastPair(role, theme, baseColor, name, background));
+                }
+            }
+        }
+
+        return [.. pairs];
+    }
+
+    /// <summary>
+    ///     The ratio of <paramref name="foreground" /> on the pair's background (a translucent foreground composited
+    ///     over it first) and whether it meets the role's threshold (an exempt role always does).
+    /// </summary>
+    internal static ContrastResult Evaluate(ContrastPair pair, ArgbColor foreground)
+    {
+        ArgumentNullException.ThrowIfNull(pair);
+        var drawn = foreground.IsOpaque ? foreground : WcagContrast.Over(foreground, pair.Background);
+        var ratio = WcagContrast.Ratio(drawn, pair.Background);
+        return new ContrastResult(pair, foreground, ratio, ratio >= Threshold(pair.Role.Kind));
+    }
+
+    private static ArgbColor Pick(ContrastTheme theme, string dark, string light) =>
+        WcagContrast.ParseXamlColor(theme == ContrastTheme.Dark ? dark : light);
+}
