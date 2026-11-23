@@ -21,11 +21,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 /// </summary>
 internal sealed class StoredSubrecordOrigin
 {
-    private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor, Func<uint, uint> mapFormId)
+    private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor, Func<uint, uint> mapFormId,
+        Func<uint, uint?> mapScriptReference)
     {
         Source = source;
         Descriptor = descriptor;
         MapFormId = mapFormId;
+        MapScriptReference = mapScriptReference;
     }
 
     /// <summary>The original record's lazy reader over its (perhaps closed) file.</summary>
@@ -37,23 +39,28 @@ internal sealed class StoredSubrecordOrigin
     /// <summary>The FormID mapping from the stored (file-local) values to the clone's namespace.</summary>
     internal Func<uint, uint> MapFormId { get; }
 
+    /// <summary>Maps a stored script operand only when the owning slot is known.</summary>
+    internal Func<uint, uint?> MapScriptReference { get; }
+
     /// <summary>
     ///     The origin a clone of <paramref name="original" /> made with <paramref name="mapFormId" /> keeps: the
     ///     original's source with this mapping, or, for a clone of a clone, the first source with both mappings
     ///     composed. Null when the original has no stored bytes behind it.
     /// </summary>
-    internal static StoredSubrecordOrigin? For(GenericEsmRecord original, Func<uint, uint> mapFormId)
+    internal static StoredSubrecordOrigin? For(GenericEsmRecord original, Func<uint, uint> mapFormId,
+        Func<uint, uint?> mapScriptReference)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(mapFormId);
         if (original.RebasedOrigin is { } earlier)
         {
             var first = earlier.MapFormId;
-            return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, id => mapFormId(first(id)));
+            return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, id => mapFormId(first(id)),
+                local => earlier.MapScriptReference(local) is { } id ? mapScriptReference(id) : null);
         }
 
         return original.TreeSource is { } source && original.Descriptor is { } descriptor
-            ? new StoredSubrecordOrigin(source, descriptor, mapFormId)
+            ? new StoredSubrecordOrigin(source, descriptor, mapFormId, mapScriptReference)
             : null;
     }
 

@@ -148,8 +148,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     /// <summary>Subtitle index from load order data, if loaded.</summary>
     public SubtitleIndex? EffectiveSubtitles => LoadOrder.Subtitles;
 
-    internal Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedViewAsync() =>
-        LoadOrder.GetSelectedViewAsync(FilePath, FileType, SemanticResult, AnalysisResult?.EsmRecords);
+    internal Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedViewAsync(bool forDialogue = false) =>
+        LoadOrder.GetSelectedViewAsync(FilePath, FileType, SemanticResult, AnalysisResult?.EsmRecords, forDialogue);
 
     public bool IsAnalyzed => AnalysisResult != null;
     public bool HasAccessor => Accessor != null;

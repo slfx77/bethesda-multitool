@@ -7,11 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
-using BethesdaMultitool.Core.Formats.Esm.RecordModel;
-using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
-using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
-using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -26,26 +22,13 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 /// </summary>
 internal sealed class Tes3RecordParser(RecordParserContext context)
 {
-    // Guards against a pathological record (e.g. a CELL with thousands of placed-reference
-    // subrecords) ballooning the Fields map; the remainder is summarized.
-    private const int MaxFieldsPerRecord = 256;
-
     private const float MorrowindCellWorldSize = 8192f;
-
-    /// <summary>The fixed width of the script name at the start of a SCPT's SCHD.</summary>
-    private const int ScriptNameLength = 32;
 
     /// <summary>The script record type: its id comes from SCHD and resolves no placed reference.</summary>
     private const string ScriptRecordType = "SCPT";
 
     private readonly RecordParserContext _context = context;
     private readonly List<Tes3DialogueExtractor.Tes3InfoDraft> _infoDrafts = [];
-
-    // The registered TES3 record-layout schema (RecordModel/Generated/Tes3Schema). Drives the
-    // SchemaRecordDecoder so Morrowind Records render the same DecodedTree the TES4 family does; the
-    // legacy Tes3SubrecordDecoder Fields are still emitted for the CLI/report/semdiff tooling.
-    private readonly IReadOnlyDictionary<string, RecordDef>? _schema =
-        EsmSchemas.IndexForGame(BethesdaGame.Morrowind);
 
     // Typed dialogue, built positionally (an INFO belongs to the most recent DIAL in file order) so the
     // Dialogue tab works for Morrowind. INFO speakers are editor-id strings resolved to synthetic FormIDs
@@ -54,6 +37,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
 
     public RecordCollection ParseAll()
     {
+        var reader = new Tes3DefinitionReader(_context, includeDisplayFields: true);
         var generic = new List<GenericEsmRecord>(_context.ScanResult.MainRecords.Count);
         var cellDrafts = new List<Tes3CellDraft>();
         var landDrafts = new List<Tes3LandDraft>();
@@ -121,7 +105,7 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
                     continue;
                 }
 
-                var (parsed, subs) = ParseRecord(record, buffer);
+                var (parsed, subs) = reader.Read(record, buffer);
                 generic.Add(parsed);
 
                 if (!string.IsNullOrEmpty(parsed.EditorId))
@@ -607,165 +591,5 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         return draft.IsInterior
             ? $"Interior 0x{draft.FormId:X8}"
             : $"[{draft.GridX},{draft.GridY}]";
-    }
-
-    private (GenericEsmRecord Record, List<RawSubrecord> Subs) ParseRecord(DetectedMainRecord record, byte[] buffer)
-    {
-        var read = _context.ReadRecordData(record, buffer);
-        if (read == null)
-        {
-            return (new GenericEsmRecord
-            {
-                FormId = record.FormId,
-                RecordType = record.RecordType,
-                EditorId = _context.GetEditorId(record.FormId),
-                Tes3 = Tes3RecordData.Empty,
-                Offset = record.Offset,
-                IsBigEndian = false
-            }, []);
-        }
-
-        var (data, dataSize) = read.Value;
-        var type = record.RecordType;
-
-        string? editorId = null;
-        string? fullName = null;
-        string? modelPath = null;
-        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
-        var sigCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        var rawSubs = new List<RawSubrecord>();
-        var decodedCount = 0;
-        var truncated = 0;
-
-        foreach (var sub in Tes3SubrecordUtils.IterateSubrecords(data, dataSize))
-        {
-            var span = data.AsSpan(sub.DataOffset, sub.DataLength);
-            var sig = sub.Signature;
-
-            // Captured once for the schema decode below and (for DIAL/INFO) the dialogue extractor.
-            rawSubs.Add(new RawSubrecord(sig, span.ToArray()));
-
-            // Header-level fields: surfaced via EditorId / FullName / ModelPath rather than the table.
-            if (TryCaptureHeaderField(type, sig, span, ref editorId, ref fullName, ref modelPath))
-            {
-                continue;
-            }
-
-            if (decodedCount >= MaxFieldsPerRecord)
-            {
-                truncated++;
-                continue;
-            }
-
-            var owner = NextOwnerKey(sigCounts, sig);
-            foreach (var field in Tes3SubrecordDecoder.Decode(type, sig, span))
-            {
-                fields[$"{owner}.{field.Name}"] = field.Value;
-            }
-
-            decodedCount++;
-        }
-
-        if (truncated > 0)
-        {
-            fields["(more).subrecords"] = $"+{truncated} additional subrecords not shown";
-        }
-
-        // Schema-driven DecodedTree (the GUI Records tab renders this via EsmBrowserTreeBuilder's
-        // early-return, identical to the TES4 family). The legacy Fields above stay for the CLI/report/
-        // semdiff surfaces. TES3 is little-endian and refs are strings, so no FormID resolver is needed. Its text
-        // is Windows-1252, decoded as the cursor and the record-data readers decode it (tes3Text).
-        IReadOnlyList<DecodedNode>? tree = null;
-        if (_schema != null && _schema.TryGetValue(type, out var def))
-        {
-            tree = SchemaRecordDecoder.Decode(def, rawSubs, tes3Text: true);
-        }
-
-        return (new GenericEsmRecord
-        {
-            FormId = record.FormId,
-            RecordType = type,
-            EditorId = editorId ?? _context.GetEditorId(record.FormId),
-            FullName = fullName,
-            ModelPath = modelPath,
-            Fields = fields,
-            DecodedTree = tree,
-            // Beside the Fields and the tree above, which every existing TES3 consumer keeps reading.
-            Tes3 = Tes3RecordDataReader.Read(type, rawSubs, record.Flags),
-            Offset = record.Offset,
-            IsBigEndian = false
-        }, rawSubs);
-    }
-
-    // Pulls the id / display-name / model out into the record header. Returns true when the subrecord
-    // was consumed as a header field (and should not also appear in the generic field table).
-    private static bool TryCaptureHeaderField(
-        string type, string sig, ReadOnlySpan<byte> span,
-        ref string? editorId, ref string? fullName, ref string? modelPath)
-    {
-        switch (sig)
-        {
-            case "MODL":
-                modelPath = ReadString(span);
-                return true;
-
-            case "NAME" when type == "INFO":
-                // INFO's NAME is the spoken response text, not an id; keep a short preview as the name
-                // and let the full text appear in the field table.
-                fullName = Preview(ReadString(span));
-                return false;
-
-            case "INAM" when type == "INFO":
-                editorId = ReadString(span);
-                return true;
-
-            case "NAME" when type == "CELL":
-                editorId = ReadString(span);
-                fullName ??= editorId;
-                return true;
-
-            case "NAME":
-                editorId = ReadString(span);
-                return true;
-
-            case "FNAM" when type != "GLOB":
-                fullName = ReadString(span);
-                return true;
-
-            // A SCPT has no NAME: its id is the first 32 bytes of SCHD, zero-padded (xEdit's layout,
-            // Tes3Schema.g.cs:1399-1403; measured: 632 of 632 SCPT records of Morrowind.esm start with a 52-byte
-            // SCHD and none has a NAME). A SCHD shorter than 32 bytes gives no id. SCHD is not consumed: it stays
-            // in the field table and the decoded tree.
-            case "SCHD" when type == ScriptRecordType:
-                if (span.Length >= ScriptNameLength &&
-                    new Tes3Cursor(span).ReadFixedString(ScriptNameLength) is { Length: > 0 } scriptId)
-                {
-                    editorId = scriptId;
-                }
-
-                return false;
-
-            default:
-                return false;
-        }
-    }
-
-    private static string NextOwnerKey(Dictionary<string, int> sigCounts, string sig)
-    {
-        var n = sigCounts.GetValueOrDefault(sig) + 1;
-        sigCounts[sig] = n;
-        return n == 1 ? sig : $"{sig} {n}";
-    }
-
-    private static string ReadString(ReadOnlySpan<byte> span)
-    {
-        var c = new Tes3Cursor(span);
-        return c.ReadRemainingString();
-    }
-
-    private static string Preview(string text)
-    {
-        text = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return text.Length <= 60 ? text : text[..57] + "...";
     }
 }

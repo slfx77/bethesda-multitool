@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using BethesdaMultitool.Core.Formats.Esm;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -26,16 +27,19 @@ internal static class RecordCollectionFormIdRebaser
     ///     Deep-clones a record collection, rewriting every registered FormID-bearing property through
     ///     <paramref name="mapFormId" />.
     /// </summary>
-    internal static RecordCollection Rebase(RecordCollection records, Func<uint, uint> mapFormId)
+    internal static RecordCollection Rebase(RecordCollection records, Func<uint, uint> mapFormId,
+        Func<uint, uint?>? mapScriptReference = null)
     {
-        return (RecordCollection)CloneValue(records, nameof(RecordCollection), mapFormId, records.Game)!;
+        return (RecordCollection)CloneValue(records, nameof(RecordCollection), mapFormId, records.Game,
+            mapScriptReference ?? (id => mapFormId(id)))!;
     }
 
     /// <summary>Rebases an independently selected child model through the same FormID registry.</summary>
     internal static T RebaseModel<T>(T value, Func<uint, uint> mapFormId, BethesdaGame game) where T : class =>
-        (T)CloneValue(value, typeof(T).Name, mapFormId, game)!;
+        (T)CloneValue(value, typeof(T).Name, mapFormId, game, id => mapFormId(id))!;
 
-    private static object? CloneValue(object? value, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game)
+    private static object? CloneValue(object? value, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game,
+        Func<uint, uint?> mapScriptReference)
     {
         if (value == null)
         {
@@ -258,12 +262,12 @@ internal static class RecordCollectionFormIdRebaser
 
         if (value is IDictionary dictionary)
         {
-            return CloneDictionary(dictionary, propertyName, mapFormId, game);
+            return CloneDictionary(dictionary, propertyName, mapFormId, game, mapScriptReference);
         }
 
         if (value is IList list)
         {
-            return CloneList(list, propertyName, mapFormId, game);
+            return CloneList(list, propertyName, mapFormId, game, mapScriptReference);
         }
 
         // The namespace still decides what is a model, so a decoded-tree node (outside the model namespace) and every
@@ -277,7 +281,7 @@ internal static class RecordCollectionFormIdRebaser
         }
 
         return value is IReflectedEsmModel model
-            ? CloneModel(model, mapFormId, game)
+            ? CloneModel(model, mapFormId, game, mapScriptReference)
             : throw new InvalidOperationException(
                 $"Cannot rebase {propertyName}: {type.FullName} is in the ESM model namespace but does not implement "
                 + $"{nameof(IReflectedEsmModel)}. Mark it (EsmModelTrimmingMarkerTests lists unmarked types); "
@@ -296,7 +300,8 @@ internal static class RecordCollectionFormIdRebaser
     ///         on a local, cast or pattern variable would not carry it.
     ///     </para>
     /// </summary>
-    private static object CloneModel(IReflectedEsmModel model, Func<uint, uint> mapFormId, BethesdaGame game)
+    private static object CloneModel(IReflectedEsmModel model, Func<uint, uint> mapFormId, BethesdaGame game,
+        Func<uint, uint?> mapScriptReference)
     {
         var modelType = model.GetType();
         object clone;
@@ -318,14 +323,19 @@ internal static class RecordCollectionFormIdRebaser
             }
 
             var originalPropertyValue = property.GetValue(model);
-            var clonedPropertyValue = CloneValue(originalPropertyValue, property.Name, mapFormId, game);
+            var clonedPropertyValue = CloneValue(originalPropertyValue, property.Name, mapFormId, game, mapScriptReference);
             property.SetValue(clone, clonedPropertyValue);
         }
 
-        // A schema record's stored bytes travel with its clone, with this mapping, for the Papyrus script reader only
-        // (GenericEsmRecord.RebasedOrigin, internal): no public property, mapper call or shared node changes.
+        if (model is QuestStageEntry entry && clone is QuestStageEntry stage &&
+            entry.ResultScripts.Any(QuestStageReferenceOrigin.NeedsMapping))
+        {
+            return stage with { ReferenceOrigin = QuestStageReferenceOrigin.For(entry, mapScriptReference) };
+        }
+
+        // A schema record's stored bytes travel with its clone for readers of original subrecords.
         if (model is GenericEsmRecord original && clone is GenericEsmRecord copy &&
-            StoredSubrecordOrigin.For(original, mapFormId) is { } origin)
+            StoredSubrecordOrigin.For(original, mapFormId, mapScriptReference) is { } origin)
         {
             return copy with { RebasedOrigin = origin };
         }
@@ -444,7 +454,7 @@ internal static class RecordCollectionFormIdRebaser
         };
     }
 
-    private static DialogueCondition RebaseCondition(DialogueCondition condition, BethesdaGame game,
+    internal static DialogueCondition RebaseCondition(DialogueCondition condition, BethesdaGame game,
         Func<uint, uint> mapFormId)
     {
         var table = ConditionFunctionTable.For(game);
@@ -496,7 +506,8 @@ internal static class RecordCollectionFormIdRebaser
         };
     }
 
-    private static object CloneList(IList source, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game)
+    private static object CloneList(IList source, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game,
+        Func<uint, uint?> mapScriptReference)
     {
         var listType = source.GetType();
         var elementType = listType.IsGenericType ? listType.GetGenericArguments()[0] : typeof(object);
@@ -514,14 +525,15 @@ internal static class RecordCollectionFormIdRebaser
             }
             else
             {
-                target.Add(CloneValue(item, propertyName, mapFormId, game));
+                target.Add(CloneValue(item, propertyName, mapFormId, game, mapScriptReference));
             }
         }
 
         return target;
     }
 
-    private static object CloneDictionary(IDictionary source, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game)
+    private static object CloneDictionary(IDictionary source, string propertyName, Func<uint, uint> mapFormId, BethesdaGame game,
+        Func<uint, uint?> mapScriptReference)
     {
         var dictionaryType = source.GetType();
         if (!dictionaryType.IsGenericType)
@@ -540,7 +552,7 @@ internal static class RecordCollectionFormIdRebaser
         foreach (DictionaryEntry entry in source)
         {
             var key = rebaseKeys ? mapFormId((uint)entry.Key) : entry.Key;
-            var value = CloneValue(entry.Value, propertyName, mapFormId, game);
+            var value = CloneValue(entry.Value, propertyName, mapFormId, game, mapScriptReference);
             target[key] = value;
         }
 

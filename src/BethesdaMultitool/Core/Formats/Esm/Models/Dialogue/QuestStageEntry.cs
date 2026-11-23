@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
@@ -32,4 +33,6 @@ public sealed record QuestStageEntry : IReflectedEsmModel
 
     /// <summary>The entry's embedded result script blocks (normally one), as INFO result scripts are built.</summary>
     public List<DialogueResultScript> ResultScripts { get; init; } = [];
+
+    internal QuestStageReferenceOrigin? ReferenceOrigin { get; init; }
 }

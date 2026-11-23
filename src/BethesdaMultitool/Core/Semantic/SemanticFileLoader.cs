@@ -195,7 +195,7 @@ internal static class SemanticFileLoader
             analysisResult.MinidumpInfo,
             localizedStrings);
         var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
-            cancellationToken);
+            cancellationToken, options.Tes3DefinitionTypes);
         ApplyCellWorldspaceAuthorityIfNeeded(records, analysisResult.EsmRecords, fileType, options);
 
         // Fallout 76 and Starfield store terrain heights in external .btd files, not in-record VHGT
@@ -250,7 +250,8 @@ internal static class SemanticFileLoader
         RecordParserContext context,
         IProgress<(int percent, string phase)>? progress = null,
         IReadOnlySet<uint>? residentRecoveryMasterFormIds = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? tes3DefinitionTypes = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!context.ScanResult.IsTes3)
@@ -263,7 +264,9 @@ internal static class SemanticFileLoader
         using var cancellationScope = context.UseCancellation(cancellationToken);
         var totalSw = Stopwatch.StartNew();
         progress?.Report((0, "Parsing TES3 records..."));
-        var records = new Tes3RecordParser(context).ParseAll();
+        var records = tes3DefinitionTypes is null
+            ? new Tes3RecordParser(context).ParseAll()
+            : new Tes3DefinitionReader(context, includeDisplayFields: false).ReadDefinitions(tes3DefinitionTypes, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         totalSw.Stop();
         Logger.Instance.Info(

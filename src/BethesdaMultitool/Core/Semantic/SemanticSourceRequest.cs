@@ -12,4 +12,6 @@ internal sealed record SemanticSourceRequest
     public bool IncludeMetadata { get; init; } = true;
     public bool VerboseMinidumpAnalysis { get; init; }
     public bool VerboseEsmAnalysis { get; init; }
+    /// <summary>Loads these TES3 object definitions for a consumer with a known set of record dependencies.</summary>
+    public IReadOnlySet<string>? Tes3DefinitionTypes { get; init; }
 }

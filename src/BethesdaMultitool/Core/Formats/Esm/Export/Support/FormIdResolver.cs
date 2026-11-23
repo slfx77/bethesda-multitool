@@ -184,6 +184,12 @@ public sealed class FormIdResolver
         return DisplayNames.GetValueOrDefault(formId);
     }
 
+    internal string? GetScriptReferenceName(uint raw, Func<uint, uint?>? map)
+    {
+        var mapped = map is null ? raw : map(raw);
+        return mapped is { } id ? GetEditorId(id) ?? GetDisplayName(id) : null;
+    }
+
     /// <summary>Returns the best available name: DisplayName > EditorID > null.</summary>
     public string? GetBestName(uint formId)
     {

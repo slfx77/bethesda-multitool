@@ -85,7 +85,8 @@ internal static class EsmBrowserTreeBuilder
             ("Birthsigns", Pick(Array.Empty<GenericEsmRecord>(), "BSGN")),
             ("Skills", Pick(Array.Empty<GenericEsmRecord>(), "SKIL")),
             ("Body Parts", Pick(result.BodyPartData, "BODY")),
-            ("Actor Value Info", result.ActorValueInfos)
+            ("Actor Value Info", result.ActorValueInfos),
+            .. Synthesized("Characters")
         ]);
 
         AddCategory(root, "AI", [

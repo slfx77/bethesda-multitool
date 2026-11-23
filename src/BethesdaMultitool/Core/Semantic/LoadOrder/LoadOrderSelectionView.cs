@@ -171,7 +171,7 @@ internal sealed class LoadOrderSelectionView
     private void Append(PluginLoadOrderEntry entry, RecordCollection source,
         IEnumerable<(uint ParentCellFormId, PlacedReference Reference)>? physicalPlacements = null)
     {
-        var rebased = RecordCollectionFormIdRebaser.Rebase(source, id => Order.Map(entry.Path, id).LoadOrderFormId);
+        var rebased = RebaseSource(source, Order, entry.Path);
 
         // A CELL override does not override its independently identified child records. Collect
         // those before dropping the old CELL envelope; a moved/deleted REFR must not survive there.
@@ -214,6 +214,11 @@ internal sealed class LoadOrderSelectionView
         // cross-plugin field fallback. Child references are attached separately in Complete.
         Records = Records.MergeWith(rebased, carryBaseTerrainIntoCells: false);
     }
+
+    private static RecordCollection RebaseSource(RecordCollection source, PluginLoadOrder order, string path) =>
+        RecordCollectionFormIdRebaser.Rebase(source, id => order.Map(path, id).LoadOrderFormId,
+            id => order.Map(path, id) is { OwnerLoaded: true, WasClamped: false } mapped
+                ? mapped.LoadOrderFormId : null);
 
     private Dictionary<uint, T> SelectDictionary<T>(IReadOnlyDictionary<uint, T> values, string plugin)
     {

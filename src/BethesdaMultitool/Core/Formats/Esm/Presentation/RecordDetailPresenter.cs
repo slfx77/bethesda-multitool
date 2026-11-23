@@ -97,8 +97,7 @@ internal static class RecordDetailPresenter
 
         if (TryFind(records.Quests, formId, editorId, r => r.FormId, r => r.EditorId, out var quest))
         {
-            model = QuestStageEntrySection.Append(
-                RecordDetailBuilders.BuildQuest(quest!, resolver, records), quest!.StageEntries, isMemoryDumpInput);
+            model = QuestStageEntrySection.ForQuest(quest!, records, resolver, isMemoryDumpInput);
             return true;
         }
 
@@ -182,8 +181,7 @@ internal static class RecordDetailPresenter
                 model = RecordDetailBuilders.BuildArmor(armor, resolver);
                 return true;
             case QuestRecord quest:
-                model = QuestStageEntrySection.Append(
-                    RecordDetailBuilders.BuildQuest(quest, resolver, records), quest.StageEntries);
+                model = QuestStageEntrySection.ForQuest(quest, records, resolver);
                 return true;
             case PackageRecord package:
                 model = RecordDetailBuilders.BuildPackage(
