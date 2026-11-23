@@ -108,7 +108,7 @@ public sealed class ArenaFloppySetRetailTests
         }
 
         var resolution = GameSourceResolver.ResolveDiscImage(disk1, TestContext.Current.CancellationToken);
-        Assert.Equal(GameSourceKind.DiscImage, resolution.Kind);
+        Assert.Equal(GameSourceKind.DiscInstall, resolution.Kind);
         Assert.Equal(BethesdaGame.Arena, resolution.Game);
         Assert.Equal(GameSourcePlatform.Pc, resolution.Platform);
     }

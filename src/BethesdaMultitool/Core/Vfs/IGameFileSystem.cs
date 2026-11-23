@@ -105,6 +105,15 @@ public interface IGameFileSystem : IDisposable
     GameFileEnumerationPage EnumerateFilesBounded(
         string? prefix,
         int maximumEntries);
+
+    /// <summary>Enumerates a bounded page for a cancelable browser request.</summary>
+    GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var page = EnumerateFilesBounded(prefix, maximumEntries);
+        token.ThrowIfCancellationRequested();
+        return page;
+    }
 }
 
 /// <summary>Path normalization shared by every <see cref="IGameFileSystem" /> implementation.</summary>

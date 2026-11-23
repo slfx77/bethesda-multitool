@@ -143,6 +143,23 @@ public sealed class GameFileSystemTests : IDisposable
     }
 
     [Fact]
+    public void LooseDirectoryPrefixPreservesSpellingAndOtherPrefixesKeepTheirTextMeaning()
+    {
+        var family = Directory.CreateDirectory(Path.Combine(_root, "Meshes", "Actor"));
+        var sibling = Directory.CreateDirectory(Path.Combine(_root, "Meshes", "ActorExtra"));
+        var nested = Directory.CreateDirectory(Path.Combine(family.FullName, "Idle"));
+        File.WriteAllBytes(Path.Combine(nested.FullName, "Walk.kf"), [1]);
+        File.WriteAllBytes(Path.Combine(sibling.FullName, "Walk.kf"), [2]);
+        using var files = new LooseFileSystem(_root);
+
+        var selected = Assert.Single(files.EnumerateFilesBounded("meshes/ACTOR/", 1).Entries);
+        Assert.Equal(@"Meshes\Actor\Idle\Walk.kf", selected.Path);
+        Assert.Equal(2, files.EnumerateFiles("meshes/actor").Count());
+        Assert.Equal(selected.Path, Assert.Single(files.EnumerateFiles("meshes/actor/idle/walk.kf")).Path);
+        Assert.Empty(files.EnumerateFiles("meshes/actor/idle/walk.kf/"));
+    }
+
+    [Fact]
     public void LooseFileSystem_BoundedRead_RejectsBeforeAllocatingAnOversizedPayload()
     {
         var loose = Path.Combine(_root, "Data");

@@ -29,6 +29,9 @@ internal sealed class ArenaInstallerBackend : IArchiveBackend
 
     public int TotalFiles => _archive.Entries.Count;
 
+    /// <summary>The directory named by the original installer, relative to the container.</summary>
+    internal string InstallDirectory => _archive.RootDirectory;
+
     /// <summary>
     ///     The whole release, not the anchor: eight <c>ARENA.Hn</c> plus eight <c>ARENA.n</c> plus
     ///     the four bytes of <c>ARENA.TDS</c> (11,093,746 on the retail v1.04 set, against the

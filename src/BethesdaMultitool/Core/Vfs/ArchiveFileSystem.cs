@@ -153,8 +153,11 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         }
     }
 
-    public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null)
+    public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null) => EnumerateFiles(prefix, default);
+
+    private IEnumerable<GameFileEntry> EnumerateFiles(string? prefix, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (TryGetReader() is not { } reader)
         {
             yield break;
@@ -163,6 +166,7 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         var normalizedPrefix = prefix is null ? null : VfsPath.Normalize(prefix);
         foreach (var entry in EnumerateArchiveEntries(reader))
         {
+            token.ThrowIfCancellationRequested();
             var normalized = VfsPath.Normalize(entry.Path);
             if (VfsPath.MatchesPrefix(normalized, normalizedPrefix))
             {
@@ -171,13 +175,14 @@ public sealed class ArchiveFileSystem : IGameFileSystem
         }
     }
 
-    public GameFileEnumerationPage EnumerateFilesBounded(
-        string? prefix,
-        int maximumEntries)
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries) =>
+        EnumerateFilesBounded(prefix, maximumEntries, default);
+
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
         var entries = new List<GameFileEntry>(Math.Min(maximumEntries, 4096));
-        foreach (var entry in EnumerateFiles(prefix))
+        foreach (var entry in EnumerateFiles(prefix, token))
         {
             if (entries.Count == maximumEntries)
             {

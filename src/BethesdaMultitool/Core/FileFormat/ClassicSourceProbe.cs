@@ -1,7 +1,9 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.DiscImage.Chd;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.FileFormat;
 
@@ -25,7 +27,7 @@ internal static class ClassicSourceProbe
     ///     <see cref="OpensDiscImageAsInstall" />).
     /// </summary>
     private const string DiscInstalls =
-        "Fallout: Brotherhood of Steel's discs, the Oblivion PSP UMDs and the Arena CD";
+        "Fallout: Brotherhood of Steel's discs, the Oblivion PSP UMDs and the Arena CD or complete floppy installer";
 
     /// <summary>
     ///     The classic install owning <paramref name="filePath" /> when the file is one of its
@@ -52,9 +54,8 @@ internal static class ClassicSourceProbe
     }
 
     /// <summary>
-    ///     The classic game packaged as a CD/DVD image — Fallout: Brotherhood of Steel ships as one
-    ///     PS2 disc AND one original-Xbox disc, the way the J2ME titles ship as one JAR. Null for
-    ///     anything that is not such an image, or whose contents match no profile's install markers.
+    ///     The classic game packaged as an optical image or complete Arena floppy installer. Null for
+    ///     other containers, or when the authored install directory matches no profile's install markers.
     ///     <para>
     ///         ⚠ <see cref="ClassicGameLocator.DetectFromArchive" /> cannot do this: it reads
     ///         archives with the BCL zip reader, which covers a JAR and nothing else. Mounting an
@@ -62,17 +63,15 @@ internal static class ClassicSourceProbe
     ///         to the locator's marker matching.
     ///     </para>
     ///     <para>
-    ///         The mount is gated behind a cheap signature check so an ordinary file never pays for
-    ///         one — this runs inside <see cref="FileTypeDetector.Detect" />, which is called on
-    ///         arbitrary paths. ⚠ That gate is now TWO signatures, either of which admits an image:
-    ///         the ISO9660 descriptor (the PS2 disc) and the XDVDFS one (the Xbox disc). An earlier
-    ///         revision of this sentence named only ISO9660 and was left behind by the body below.
+    ///         The mount is gated by the optical signatures, a recognized floppy extension, or the original
+    ///         Arena first-volume name. Full container validation still precedes marker matching. This runs
+    ///         inside <see cref="FileTypeDetector.Detect" />, which is called on arbitrary paths.
     ///     </para>
     /// </summary>
     public static GameProfile? TryDetectDiscImage(string filePath)
     {
-        // Three gates, any of which admits an image: the ISO9660 signature (the PS2 disc), the
-        // XDVDFS one (the Xbox disc), and the CHD magic. ⚠ The Xbox disc happens to carry a STUB
+        // The optical gates are the ISO9660 signature (the PS2 disc), the XDVDFS one (the Xbox
+        // disc), and the CHD magic. The Xbox disc happens to carry a STUB
         // ISO9660 descriptor as well, so the first gate alone would in fact let it through — but
         // only by accident, and an Xbox title mastered without that stub would then be invisible
         // here. The XDVDFS check is the honest one for that family.
@@ -81,7 +80,8 @@ internal static class ClassicSourceProbe
         // (Brotherhood of Steel on PS2 and Xbox) silently stops being a recognised game. The read
         // is an eight-byte magic, no dearer than the other two, and ArchiveReader below opens the
         // container natively.
-        if (!HasIso9660Descriptor(filePath) && !XdvdfsVolume.TryProbe(filePath) && !ChdFile.IsChd(filePath))
+        if (!HasIso9660Descriptor(filePath) && !XdvdfsVolume.TryProbe(filePath) && !ChdFile.IsChd(filePath) &&
+            !FloppyImage.IsCandidate(filePath) && !ArenaInstallerArchive.IsAnchorName(filePath))
         {
             return null;
         }
@@ -89,7 +89,11 @@ internal static class ClassicSourceProbe
         try
         {
             using var image = ArchiveReader.Open(filePath);
-            return ClassicGameLocator.DetectFromArchiveNames(image.ListFiles().Select(e => e.FullPath));
+            var root = ImageDataRoot.InstallDirectory(image);
+            var names = root.Length == 0
+                ? image.ListFiles().Select(static entry => entry.FullPath)
+                : ImageDataRoot.FilesIn(image.ListFiles(), root).Select(static entry => entry.Name);
+            return ClassicGameLocator.DetectFromArchiveNames(names);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException
                                       or UnauthorizedAccessException or InvalidOperationException)
@@ -137,8 +141,8 @@ internal static class ClassicSourceProbe
     ///     Whether <paramref name="game" />'s readers, its record synthesizer and its world adapter,
     ///     open a disc image as the install itself: Fallout: Brotherhood of Steel's (its PS2 and Xbox
     ///     discs), Oblivion PSP's (its UMDs, whose pack they read inside the image through
-    ///     <c>OblivionPspPackSource</c>) and Arena's (the v1.07 CD, which its library and the scene
-    ///     companions read as the directory it holds, <c>ImageDataRoot</c>). Every other
+    ///     <c>OblivionPspPackSource</c>) and Arena's (the v1.07 CD or complete v1.04 floppy installer,
+    ///     which its library and scene companions read through <c>ImageDataRoot</c>). Every other
     ///     game's readers read an install directory, the J2ME and N-Gage titles included: their
     ///     installs are a JAR or a directory, which <see cref="ClassicGameLocator" /> claims before any
     ///     disc probe, and no image of one ships. <c>GameSourceResolver.ResolveDiscImage</c> applies the same rule to
