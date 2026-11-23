@@ -73,6 +73,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
     private TravelsSceneFade? _fade;
     private string? _fadeRefusal;
+    private TravelsGameLensRows? _gameLensRows;
 
     private TravelsWorldSource(TravelsWorldGame game, string root, long generation)
     {
@@ -84,6 +85,12 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     /// <summary>The game.</summary>
     public TravelsWorldGame Game { get; }
+
+    /// <summary>
+    ///     The strength of the game's depth scale (<see cref="TravelsGameLens" />), 0 (the default) for none; set before
+    ///     the first scene loads, since the fade's environment and every start eye are built once.
+    /// </summary>
+    public double GameLens { get; set; }
 
     /// <summary>The install: the JAR's full path, or the full path of the directory it was unpacked into.</summary>
     public string Root { get; }
@@ -265,7 +272,8 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
 
                 var fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken);
                 var sheet = fade?.Sheet(art);
-                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts) with
+                return TravelsWorldSceneBuilder.Build(Game.Game, placed, grid, layout, art, Content, parts,
+                    GameLens > 0, GameLens > 0 ? TravelsGameBackground.For(pictures, mapId) : null) with
                 {
                     Shade = sheet?.Shade,
                     FadeRefusal = _fadeRefusal,
@@ -348,7 +356,9 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                     Cards = cards,
                     Openings = openings,
                     Fade = FadeOf(pictures, catalog, layout, interiors, cancellationToken)?.Sheet(art),
-                    FadeRefusal = _fadeRefusal
+                    FadeRefusal = _fadeRefusal,
+                    Sliced = GameLens > 0,
+                    GameBackground = GameLens > 0
                 };
                 return TravelsSceneDocuments.Build(inputs, cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
@@ -485,7 +495,9 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
         try
         {
             var fade = TravelsSceneFade.Build(pictures, arts,
-                [CardPicturesOf(cards, hubNames), CardPicturesOf(cards, dungeonNames)], cancellationToken);
+                [CardPicturesOf(cards, hubNames), CardPicturesOf(cards, dungeonNames)], cancellationToken,
+                GameLens > 0 ? TravelsGameLens.For(GameLensRows(pictures), GameLens) : null,
+                GameLens > 0 ? ArtMapSheet(pictures, arts[1]) : null);
             _fade = fade;
             publish(fade.Environment);
             return fade;
@@ -536,12 +548,51 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             $"Map {mapId} has no interior: {interior.Provenance.Refusal}"));
     }
 
+    /// <summary>
+    ///     The game's vertical depth rule measured once on this install's own art (<see cref="TravelsGameLens.Measure" />),
+    ///     on a dungeon map's wall sheet (map 2), with that map's art's wall and eye heights.
+    /// </summary>
+    private TravelsGameLensRows GameLensRows(TravelsViewPictures pictures)
+    {
+        if (_gameLensRows is null)
+        {
+            var dungeon = TravelsSceneArt.Cut(pictures, TravelsDungeonLayout.HubId + 1);
+            _gameLensRows = TravelsGameLens.Measure(pictures, TravelsDungeonLayout.HubId + 1, dungeon.WallHeight,
+                dungeon.EyeHeight);
+        }
+
+        return _gameLensRows;
+    }
+
+    /// <summary>
+    ///     The sheet the game lens's art map reads (the dungeons' wall sheet, map 2's) and how the game's compositor
+    ///     reads its side walls, or null when that cannot be read.
+    /// </summary>
+    private static (string Sheet, float A, float B, float MirrorX)? ArtMapSheet(TravelsViewPictures pictures,
+        TravelsSceneArt art)
+    {
+        return TravelsGameLens.SideWallSheet(pictures, TravelsDungeonLayout.HubId + 1) is { } sheet
+            ? (art.Wall.Picture, sheet.A, sheet.B, sheet.MirrorX)
+            : null;
+    }
+
     /// <summary>A map's cut art, cut once (Dawnstar's town and dungeons cut different sheets).</summary>
     private TravelsSceneArt ArtOf(TravelsViewPictures pictures, int mapId)
     {
         if (!_art.TryGetValue(mapId, out var art))
         {
             art = TravelsSceneArt.Cut(pictures, mapId);
+            if (GameLens > 0)
+            {
+                // The game lens's art map reads the brick-lines tile (TravelsSceneSideWall), not the edge-flattened
+                // picture free roam draws (TravelsSceneEdgeWall).
+                art = art.WithWallFace(art.WallFace.WithoutEdges());
+
+                // The game's depth scale takes floor and ceiling tiles by its own rows (TravelsGameLensTiles).
+                art = art.WithTiles(TravelsGameLensTiles.For(pictures[art.FloorPicture], art,
+                    TravelsGameLens.For(GameLensRows(pictures), 1)));
+            }
+
             _art[mapId] = art;
         }
 

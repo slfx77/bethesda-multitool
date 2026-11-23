@@ -53,6 +53,18 @@ internal sealed record TravelsSceneInputs(
     ///     bounds), or null; without a <see cref="Fade" /> the fog diagnostic then states it.
     /// </summary>
     public string? FadeRefusal { get; init; }
+
+    /// <summary>
+    ///     Whether every quad is cut into slices a sixth of a cell long (<see cref="TravelsSceneSlices" />) for the game's
+    ///     depth scale; false, the default, keeps one quad a face.
+    /// </summary>
+    public bool Sliced { get; init; }
+
+    /// <summary>
+    ///     Whether the floor and ceiling start switched off because the scene shows the game's own background behind the
+    ///     walls instead (the game's depth scale, Core/Worlds/Travels/TravelsGameBackground); false, the default, shows them.
+    /// </summary>
+    public bool GameBackground { get; init; }
 }
 
 /// <summary>
@@ -63,11 +75,13 @@ internal sealed record TravelsSceneInputs(
 ///     <para>
 ///         <b>Not the game's geometry.</b> Both games draw their view from pre-drawn wall pictures in ten 18-pixel
 ///         screen columns and hold no 3D data (S6 5.1); the mesh is a presentation of the cells, stated so in the
-///         document's geometry diagnostic. Decoded: the cells and, cut from the install's own pictures, the wall tile
-///         (the far wall in Dawnstar, the face two cells ahead in Stormhold) and the gate. Derived: the cell size,
-///         the wall and eye heights, the horizon, the floor and ceiling tiles.
-///         Approximate: the wall tile's repeat across a face (<see cref="TravelsSceneLook.WallTileRepeat" />, the
-///         game's count four cells ahead), the closing faces, the gate's place on the edge.
+///         document's geometry diagnostic. Decoded: the cells and, cut from the install's own pictures, the gate and
+///         the wall tile of a cut face (Stormhold's face two cells ahead; on a Dawnstar sheet whose flattening is
+///         refused, its far wall). Derived: the cell size, the wall and eye heights, the horizon, the floor and
+///         ceiling tiles, and on a sheet whose wall is flattened the wall tile, the game's side wall flattened by this
+///         app (<see cref="TravelsSceneWallFace" />). Approximate: the wall tile's repeat across a face
+///         (<see cref="TravelsSceneMetrics.WallRepeat" />: the game's count four cells ahead for a cut face, a
+///         presentation choice for a flattened one), the closing faces, the gate's place on the edge.
 ///     </para>
 ///     <para>
 ///         <b>Shape.</b> Node 0 is the map (children 1 to 3, no mesh); node 1 holds the walls mesh (its primitives, each
@@ -96,7 +110,8 @@ internal sealed record TravelsSceneInputs(
 ///     <para>
 ///         <b>Openings.</b> With openings (<see cref="TravelsSceneInputs.Openings" />, the 3D view's model of a map
 ///         beside its neighbors) the geometry leaves out the opened edges' closing faces or gates, the payload gains
-///         <c>openings</c>, the openings diagnostic (<see cref="TravelsSceneOpenings.Diagnostic" />) is added last,
+///         <c>openings</c>, the openings diagnostic (<see cref="TravelsSceneOpenings.Diagnostic" />) is added after
+///         every other but the flattened wall's,
 ///         and the geometry text no longer lists the neighbor maps as not modeled; without openings, or with
 ///         openings that open nothing, none of these changes, so a model export is the map alone. The sentence
 ///         is a diagnostic of its own because, joined to the geometry text, it passed the 2,048 characters above
@@ -113,6 +128,18 @@ internal sealed record TravelsSceneInputs(
 ///         <c>travels.fog.plain</c>, the faded group of <c>travels.fog.faded</c> (<see cref="TravelsSceneFog" />),
 ///         and the floor, ceiling and markers sets name both copies' leaves. The payload's <c>fog</c> and the fog
 ///         diagnostic say what is drawn; without a fade, a refusal is stated in that diagnostic instead.
+///     </para>
+///     <para>
+///         <b>The flattened wall</b> (<see cref="TravelsSceneWallFace" />, a sheet whose table entry flattens it). Image
+///         0 is the side wall flattened, the brick tile evened (recipe <see cref="TravelsSceneSideWall.Recipe" />) or
+///         the ice tile followed by its mirror image (recipe <see cref="TravelsSceneIceWall.Recipe" />), opaque, so
+///         material 0 is opaque; the payload's <c>wallFace</c> holds its numbers, the geometry text names it among the
+///         derived parts and gives the repeat as a presentation choice, the fog diagnostic states its own P (for the
+///         ice, which is its own brightness reference, P is stated and not applied), and a diagnostic of its own
+///         (<see cref="FlattenedWallDiagnostic" />) says how it was made. That diagnostic is the last, so no committed
+///         index moves, and the geometry text stays about as long (it loses the wall tile's decoded clause and the
+///         count's reason). A cut face of a sheet whose flattening was refused keeps the cut's image, texts and
+///         diagnostics; the refusal's words go into its image's reason and the payload's <c>wallFace.flattening</c>.
 ///     </para>
 /// </remarks>
 internal static class TravelsSceneDocuments
@@ -131,6 +158,9 @@ internal static class TravelsSceneDocuments
 
     /// <summary>The code of the diagnostic that says the floor and ceiling tiles are derived.</summary>
     public const string FloorCeilingDiagnostic = "bmt.travels.derived-floor-ceiling";
+
+    /// <summary>The code of the diagnostic that says how a flattened wall tile was made.</summary>
+    public const string FlattenedWallDiagnostic = "bmt.travels.flattened-wall";
 
     /// <summary>The label of the terrain layer set, which holds the floor.</summary>
     public const string FloorLayerLabel = "terrain: the floor, a derived tile";
@@ -229,6 +259,11 @@ internal static class TravelsSceneDocuments
         cancellationToken.ThrowIfCancellationRequested();
         var art = inputs.Art;
         var faces = TravelsSceneGeometry.Build(inputs.Grid, inputs.Outside, art.Metrics, inputs.Openings);
+        if (inputs.Sliced)
+        {
+            faces = TravelsSceneSlices.Slice(faces);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         TravelsSceneCut? gate = null;
         if (faces.Gates.Count > 0)
@@ -238,7 +273,7 @@ internal static class TravelsSceneDocuments
 
         var images = new List<SceneImage>
         {
-            TravelsSceneImages.Cut(CutName("wall tile", art.WallFace), art.WallFace, WallReason(art.WallFacePiece)),
+            WallTileImage(art),
             TravelsSceneImages.Cut(CutName("closing face", art.Closing), art.Closing,
                 "the game's background in the rows the face two cells ahead covers"),
             TravelsSceneImages.Tile(TileName("floor", art.FloorTile), art.FloorTile,
@@ -393,7 +428,7 @@ internal static class TravelsSceneDocuments
         var sets = new List<SceneLayerSet>();
         foreach (var set in SceneLayerKinds.CreateLayerSets(kind => LayerMembers(kind, cardNodes, fadedGroup)))
         {
-            sets.Add(Relabel(set, carded));
+            sets.Add(Relabel(set, carded, inputs.GameBackground));
         }
 
         if (fadedGroup is { } fogGroup)
@@ -419,7 +454,8 @@ internal static class TravelsSceneDocuments
         // D9: what the fog is, or why an attached source draws none.
         if (inputs.Fade is { } drawnFade)
         {
-            diagnostics.Add(new SceneDiagnostic(TravelsSceneFog.Diagnostic, DocumentText.Raw(FogText(drawnFade))));
+            diagnostics.Add(new SceneDiagnostic(TravelsSceneFog.Diagnostic,
+                DocumentText.Raw(FogText(drawnFade, art.WallFace))));
         }
         else if (inputs.FadeRefusal is { } refusal)
         {
@@ -427,12 +463,20 @@ internal static class TravelsSceneDocuments
                 DocumentText.Raw(RefusedFogText(refusal))));
         }
 
-        // D6: a diagnostic of its own, the last. Joined to the geometry text it passed the 2,048 characters above
-        // which Shared's export omits a diagnostic.
+        // D6: a diagnostic of its own, the last but the flattened wall's. Joined to the geometry text it passed the
+        // 2,048 characters above which Shared's export omits a diagnostic.
         if (inputs.Openings is { IsNone: false } opened)
         {
             diagnostics.Add(new SceneDiagnostic(TravelsSceneOpenings.Diagnostic,
                 DocumentText.Raw(TravelsSceneOpenings.Sentence(opened, inputs.Game.Game, faces.Gates.Count))));
+        }
+
+        // How a flattened wall was made: a diagnostic of its own and the last, so no committed index moves and the
+        // geometry text keeps within Shared's 2,048 characters.
+        if (art.WallFace.Kind != TravelsSceneWallFaceKind.Cut)
+        {
+            diagnostics.Add(new SceneDiagnostic(FlattenedWallDiagnostic,
+                DocumentText.Raw(FlattenedWallText(art.WallFace))));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -517,8 +561,9 @@ internal static class TravelsSceneDocuments
     /// </summary>
     /// <param name="set">The conventional set.</param>
     /// <param name="carded">Whether a card stands in the map.</param>
+    /// <param name="gameBackground">Whether the floor and ceiling start off (the game's own background shows instead).</param>
     /// <returns>The set to declare.</returns>
-    private static SceneLayerSet Relabel(SceneLayerSet set, bool carded)
+    private static SceneLayerSet Relabel(SceneLayerSet set, bool carded, bool gameBackground)
     {
         if (carded &&
             string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Markers), StringComparison.Ordinal))
@@ -529,12 +574,14 @@ internal static class TravelsSceneDocuments
 
         if (string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Terrain), StringComparison.Ordinal))
         {
-            return new SceneLayerSet(set.Id, FloorLayerLabel, set.Members, set.DefaultOn, set.SourceKind);
+            return new SceneLayerSet(set.Id, FloorLayerLabel, set.Members, set.DefaultOn && !gameBackground,
+                set.SourceKind);
         }
 
         if (string.Equals(set.Id, SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings), StringComparison.Ordinal))
         {
-            return new SceneLayerSet(set.Id, CeilingLayerLabel, set.Members, set.DefaultOn, set.SourceKind);
+            return new SceneLayerSet(set.Id, CeilingLayerLabel, set.Members, set.DefaultOn && !gameBackground,
+                set.SourceKind);
         }
 
         return set;
@@ -693,7 +740,7 @@ internal static class TravelsSceneDocuments
         return first;
     }
 
-    /// <summary>The payload's <c>fog</c>: rule, environment, sheet, stops, levels, P and rows.</summary>
+    /// <summary>The payload's <c>fog</c>: rule, environment, sheet, stops, widths, levels, P and rows.</summary>
     /// <param name="fade">The fade of the model's wall sheet.</param>
     /// <returns>The object, every unfaded picture named.</returns>
     private static JsonObject FogNode(TravelsSceneFadeSheet fade)
@@ -706,6 +753,8 @@ internal static class TravelsSceneDocuments
             ["sheet"] = shade.Sheet,
             ["stops"] = new JsonArray(TravelsSceneShade.NearStop, TravelsSceneShade.MiddleStop,
                 TravelsSceneShade.FarStop, TravelsSceneShade.EndStop),
+            ["widths"] = new JsonArray(TravelsSceneShade.NearWidth, TravelsSceneShade.MiddleWidth,
+                TravelsSceneShade.FarWidth, TravelsSceneShade.EndWidth),
             ["levels"] = new JsonArray(1.0, shade.MiddleLevel, shade.FarLevel, 0.0),
             ["wallFacePicture"] = shade.WallFacePicture,
             ["depthStep"] = TravelsSceneFadeTable.DepthStep,
@@ -717,8 +766,9 @@ internal static class TravelsSceneDocuments
 
     /// <summary>The text of the fog diagnostic (D9): what the fade is and is not, at most 2,048 characters.</summary>
     /// <param name="fade">The fade of the model's wall sheet.</param>
+    /// <param name="face">The picture the model's wall faces draw, whose kind gives the clause on P.</param>
     /// <returns>The text; the unfaded pictures are named while they fit, then counted.</returns>
-    private static string FogText(TravelsSceneFadeSheet fade)
+    private static string FogText(TravelsSceneFadeSheet fade, TravelsSceneWallFace face)
     {
         var shade = fade.Shade;
         var culture = CultureInfo.InvariantCulture;
@@ -727,15 +777,40 @@ internal static class TravelsSceneDocuments
             $"darker pictures for far walls and nothing past four cells. Every picture is drawn twice, as it is " +
             $"(layer set {TravelsSceneFog.PlainSet}) and faded by its depth along the camera's forward axis (layer " +
             $"set {TravelsSceneFog.FadedSet}), one of the two shown. The fade is {shade.Sheet}'s own darkening by " +
-            $"distance: full brightness to {TravelsSceneShade.NearStop} units, {shade.MiddleLevel:0.###} at " +
-            $"{TravelsSceneShade.MiddleStop}, {shade.FarLevel:0.###} at {TravelsSceneShade.FarStop}, black from " +
-            $"{TravelsSceneShade.EndStop}, linear between, in steps of {TravelsSceneFadeTable.DepthStep} units");
-        if (Math.Abs(shade.WallFacePicture - 1) > PictureTolerance)
+            $"distance, keyed to the size on screen: full brightness where the lens draws a face one cell wide " +
+            $"{TravelsSceneShade.NearWidth} pixels wide or more, {shade.MiddleLevel:0.###} at " +
+            $"{TravelsSceneShade.MiddleWidth}, {shade.FarLevel:0.###} at {TravelsSceneShade.FarWidth} and black at " +
+            $"{TravelsSceneShade.EndWidth} or less, the widths the game gives that face two, three and four cells " +
+            $"ahead and at the far edge of the fourth, linear in the width between; in depth from the eye full to " +
+            $"{TravelsSceneShade.NearStop:0} units, {shade.MiddleLevel:0.###} at {TravelsSceneShade.MiddleStop:0}, " +
+            $"{shade.FarLevel:0.###} at {TravelsSceneShade.FarStop:0} and black from {TravelsSceneShade.EndStop:0}, " +
+            $"{TravelsSceneShade.EndStop / TravelsSceneUnits.CellUnits:0.#} cells, in steps of " +
+            $"{TravelsSceneFadeTable.DepthStep} units, so walls show past the game's four cells, dark where the game " +
+            $"shows darkness");
+        if (shade.WallFaceIsOwnReference)
+        {
+            // A flattened ice wall is its own brightness reference: its factor is the level alone, and its ratio to
+            // the face two cells ahead is stated, not applied (TravelsSceneShade.WallFaceDivisor).
+            text += string.Create(culture,
+                $"; the wall picture, the ice side wall flattened with the sheet's own colors, is drawn at its own " +
+                $"colors to {TravelsSceneShade.NearStop:0} units (it is {shade.WallFacePicture:0.###} times as bright " +
+                $"as the face two cells ahead; that ratio is stated, not applied)");
+        }
+        else if (Math.Abs(shade.WallFacePicture - 1) > PictureTolerance && face.Flat is not null)
+        {
+            // A flattened brick wall is evened toward B1: its P is near 1, and no stop of the curve shows its own
+            // colors.
+            text += string.Create(culture,
+                $"; the wall picture, the side wall flattened and evened, is {shade.WallFacePicture:0.###} times as " +
+                $"bright as the face two cells ahead, so it is drawn at {1 / shade.WallFacePicture:0.###} times its " +
+                $"colors to {TravelsSceneShade.NearStop:0} units");
+        }
+        else if (Math.Abs(shade.WallFacePicture - 1) > PictureTolerance)
         {
             text += string.Create(culture,
                 $"; the wall picture is drawn at {1 / shade.WallFacePicture:0.###} times its colors to " +
-                $"{TravelsSceneShade.NearStop} units, so that it shows its own colors at " +
-                $"{TravelsSceneShade.FarStop} units of depth");
+                $"{TravelsSceneShade.NearStop:0} units, so that it shows its own colors at " +
+                $"{TravelsSceneShade.FarStop:0} units of depth");
         }
 
         text += ". With the camera tilted a face's top is a little brighter than its bottom, and the fade moves " +
@@ -882,7 +957,7 @@ internal static class TravelsSceneDocuments
             },
             ["wallRepeat"] = new JsonObject
             {
-                ["value"] = TravelsSceneLook.WallTileRepeat,
+                ["value"] = art.Metrics.WallRepeat,
                 ["provenance"] = "derived",
                 ["rule"] = TravelsSceneLook.WallRepeatRule
             },
@@ -935,28 +1010,247 @@ internal static class TravelsSceneDocuments
         };
     }
 
-    /// <summary>The wall face as a payload object: its cut, the piece it was cut from and its rule.</summary>
+    /// <summary>Image 0: the picture every wall face draws, a cut or a flattened side wall.</summary>
+    /// <param name="art">The art.</param>
+    /// <returns>The image.</returns>
+    private static SceneImage WallTileImage(TravelsSceneArt art)
+    {
+        var face = art.WallFace;
+        if (face.Edges is { } edges)
+        {
+            return TravelsSceneImages.Flattened(string.Create(CultureInfo.InvariantCulture,
+                    $"wall tile ({edges.Picture} x {edges.FreeFirst}-{edges.FreeLast}, flattened by its edges)"), face,
+                WallReason(face));
+        }
+
+        if (face.Flat is { } tile)
+        {
+            return TravelsSceneImages.Flattened(string.Create(CultureInfo.InvariantCulture,
+                $"wall tile ({tile.Picture} x {tile.CutFirst}-{tile.CutLast}, flattened)"), face, WallReason(face));
+        }
+
+        if (face.Ice is { } ice)
+        {
+            var mirror = string.Empty;
+            if (ice.Mirrored)
+            {
+                mirror = ", with its mirror image";
+            }
+
+            return TravelsSceneImages.FlattenedIce(string.Create(CultureInfo.InvariantCulture,
+                    $"wall tile ({ice.Picture} x {ice.CutFirst}-{ice.CutLast}, flattened{mirror})"), face,
+                WallReason(face));
+        }
+
+        var cut = face.RequireCut();
+        return TravelsSceneImages.Cut(CutName("wall tile", cut), cut, WallReason(face));
+    }
+
+    /// <summary>
+    ///     The wall face as a payload object: its kind and rule; for a cut face the cut, the piece it was cut from and,
+    ///     where its sheet's flattening was refused, the refusal (<c>flattening</c>); for a flattened brick face the side
+    ///     wall's columns, the point, the period, the cut, the slopes, the fit, the size, the digest and the recipe; for
+    ///     a flattened ice face the side wall's columns, the edges' point, the distances, the brick search's point and
+    ///     share, the tile's share, the cut, the tile's width, the mirror, the size, the digest, its ratio to the face
+    ///     two cells ahead (stated, not applied: it is its own brightness reference) and the recipe.
+    /// </summary>
     /// <param name="art">The art.</param>
     /// <returns>The object.</returns>
     private static JsonObject WallFaceNode(TravelsSceneArt art)
     {
-        var node = CutNode(art.WallFace);
-        node["piece"] = art.WallFacePiece;
+        var face = art.WallFace;
+        if (face.Flat is { } tile)
+        {
+            return new JsonObject
+            {
+                ["kind"] = "flattened",
+                ["picture"] = tile.Picture,
+                ["columns"] = new JsonArray(tile.First, tile.Last),
+                ["point"] = new JsonArray(tile.PointX, tile.PointY),
+                ["periodLag"] = tile.PeriodLag,
+                ["periodLog"] = tile.PeriodLog,
+                ["cut"] = new JsonArray(tile.CutFirst, tile.CutLast),
+                ["slopes"] = new JsonArray(tile.S0, tile.S1),
+                ["fit"] = new JsonArray(tile.FitA, tile.FitB),
+                ["gainLevels"] = tile.GainLevels,
+                ["width"] = face.Width,
+                ["height"] = face.Height,
+                ["pictureRgbaSha256"] = face.PictureSha256,
+                ["transparent"] = face.HasTransparency,
+                ["recipe"] = TravelsSceneSideWall.Recipe,
+                ["rule"] = TravelsSceneArt.WallFaceRule
+            };
+        }
+
+        if (face.Ice is { } ice)
+        {
+            return new JsonObject
+            {
+                ["kind"] = "flattened-ice",
+                ["picture"] = ice.Picture,
+                ["columns"] = new JsonArray(ice.First, ice.Last),
+                ["edgePoint"] = new JsonArray(ice.EdgeColumn, ice.EdgeRow),
+                ["distances"] = new JsonArray(ice.DNear, ice.DFar),
+                ["brickPoint"] = new JsonArray(ice.BrickPointX, ice.BrickPointY),
+                ["brickShare"] = ice.BrickShare,
+                ["tileShare"] = ice.TileShare,
+                ["cut"] = new JsonArray(ice.CutFirst, ice.CutLast),
+                ["tileWidth"] = ice.TileWidth,
+                ["mirrored"] = ice.Mirrored,
+                ["width"] = face.Width,
+                ["height"] = face.Height,
+                ["pictureRgbaSha256"] = face.PictureSha256,
+                ["transparent"] = face.HasTransparency,
+                ["brightnessRatio"] = IceBrightnessRatio(art),
+                ["brightnessReference"] = "own",
+                ["recipe"] = TravelsSceneIceWall.Recipe,
+                ["rule"] = TravelsSceneArt.WallFaceRule
+            };
+        }
+
+        var node = CutNode(face.RequireCut());
+        node["kind"] = "cut";
+        node["piece"] = face.CutPiece;
         node["rule"] = TravelsSceneArt.WallFaceRule;
+        if (face.Refusal is { } refusal)
+        {
+            node["flattening"] = refusal;
+        }
+
         return node;
     }
 
-    /// <summary>Why the wall image holds its columns: the front face two or four cells ahead.</summary>
-    /// <param name="piece">The piece the wall face was cut from.</param>
-    /// <returns>The phrase.</returns>
-    private static string WallReason(int piece)
+    /// <summary>
+    ///     A flattened ice wall's ratio to the face two cells ahead, stated in the payload and not applied: the
+    ///     brightness of the picture drawn over the reference tile's, as <see cref="TravelsSceneShade" /> measures P (the
+    ///     reference tile's cut holds every opaque pixel of its columns, in the same order).
+    /// </summary>
+    /// <param name="art">The art.</param>
+    /// <returns>The ratio.</returns>
+    private static double IceBrightnessRatio(TravelsSceneArt art)
     {
-        if (piece == TravelsSceneArt.FarWallPiece)
+        return TravelsSceneShade.Brightness(art.WallFace.Rgba, "the wall face") /
+               TravelsSceneShade.Brightness(art.Wall.Rgba, "the wall tile");
+    }
+
+    /// <summary>
+    ///     Why the wall image holds its columns: the walls beside the corridor (a flattened face), or the front face two
+    ///     or four cells ahead (a cut face), with the flattening's refusal where one was tried.
+    /// </summary>
+    /// <param name="face">The wall face.</param>
+    /// <returns>The phrase.</returns>
+    private static string WallReason(TravelsSceneWallFace face)
+    {
+        if (face.Flat is { } tile)
         {
-            return "the game draws these columns of the sheet as the front face four cells ahead, its far wall";
+            return string.Create(CultureInfo.InvariantCulture,
+                $"the game draws the sheet's side wall, columns {tile.First} to {tile.Last}, as the walls beside the " +
+                $"corridor one to four cells away; two brick periods of it, columns {tile.CutFirst} to {tile.CutLast}, " +
+                $"flattened by this app");
         }
 
-        return "the game draws these columns of the sheet as the front face two cells ahead";
+        if (face.Ice is { } ice)
+        {
+            var mirror = string.Empty;
+            if (ice.Mirrored)
+            {
+                mirror = ", followed by its mirror image";
+            }
+
+            return string.Create(CultureInfo.InvariantCulture,
+                $"the game draws the sheet's side wall, columns {ice.First} to {ice.Last}, as the walls beside the " +
+                $"corridor one to four cells away; the ice draws no brick courses, so the near {ice.TileShare:0.##} " +
+                $"of its length, columns {ice.CutFirst} to {ice.CutLast}, is flattened by this app between its own " +
+                $"top and bottom edges{mirror}");
+        }
+
+        var reason = "the game draws these columns of the sheet as the front face two cells ahead";
+        if (face.CutPiece == TravelsSceneArt.FarWallPiece)
+        {
+            reason = "the game draws these columns of the sheet as the front face four cells ahead, its far wall";
+        }
+
+        if (face.Refusal is { } refusal)
+        {
+            reason += "; not flattened: " + refusal;
+        }
+
+        return reason;
+    }
+
+    /// <summary>The text of the flattened wall's diagnostic: how the tile was made, and what of it is the game's.</summary>
+    /// <param name="face">The wall face, flattened.</param>
+    /// <returns>The text: its literals and the tile's numbers, well within Shared's 2,048 characters.</returns>
+    /// <exception cref="ArgumentException">The face is a cut.</exception>
+    private static string FlattenedWallText(TravelsSceneWallFace face)
+    {
+        if (face.Ice is { } ice)
+        {
+            return IceWallText(face, ice);
+        }
+
+        var tile = face.Flat ?? throw new ArgumentException("A cut wall face has no flattened wall to describe.",
+            nameof(face));
+        if (face.Edges is { } edges)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Derived from the install's own art: the wall tile, the game's side wall ({edges.Picture} columns " +
+                $"{edges.FreeFirst} to {edges.FreeLast}, the part of the pieces the game draws beside the corridor " +
+                $"that the picture does not clip) flattened by this app between its own top and bottom edges, its " +
+                $"three mortar lines leveled; one brick period ({edges.Period} columns from a joint); evened per " +
+                $"column and color channel toward the nearest wall's color; drawn {RepeatText(face.Repeat)} a cell, " +
+                $"near end at the left ({TravelsSceneArt.WallFaceRule}, {TravelsSceneEdgeWall.Recipe}). Every texel " +
+                $"is a pixel of the sheet scaled per channel ({edges.Clamped} channel values clamped at 255); the " +
+                $"columns nearest the viewer, which the picture clips, are not used, so the tile is coarser than the " +
+                $"near wall the game shows. The game lens draws the brick-lines tile instead ({tile.PointX}, " +
+                $"{tile.PointY}). The game draws no flat wall.");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Derived from the install's own art: the wall tile, the game's side wall ({tile.Picture} columns " +
+            $"{tile.First} to {tile.Last}, the pieces the game draws beside the corridor one to four cells away) " +
+            $"flattened by this app: its brick lines meet at column {tile.PointX}, row {tile.PointY}; two brick " +
+            $"periods, columns {tile.CutFirst} to {tile.CutLast}, cut from its near end; its darkening along the wall " +
+            $"taken out by a fitted gain; drawn {RepeatText(face.Repeat)} a cell, near end at the left " +
+            $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneSideWall.Recipe}). Every texel is a pixel of the sheet " +
+            $"scaled in brightness; with the fog off, and in a model export, the wall shows this evened tile, not the " +
+            $"sheet's own pixels. The game draws no flat wall.");
+    }
+
+    /// <summary>"once" for a repeat of 1, else "n times".</summary>
+    private static string RepeatText(int repeat)
+    {
+        return repeat == 1 ? "once" : string.Create(CultureInfo.InvariantCulture, $"{repeat} times");
+    }
+
+    /// <summary>The text of the flattened ice wall's diagnostic: how the tile was made, every color the sheet's.</summary>
+    /// <param name="face">The wall face.</param>
+    /// <param name="ice">Its flattened ice tile.</param>
+    /// <returns>The text: its literals and the tile's numbers, well within Shared's 2,048 characters.</returns>
+    private static string IceWallText(TravelsSceneWallFace face, TravelsSceneIceWallTile ice)
+    {
+        var repeat = string.Create(CultureInfo.InvariantCulture, $"{face.Repeat} times a cell");
+        if (face.Repeat == 1)
+        {
+            repeat = "once a cell";
+        }
+
+        var mirror = string.Empty;
+        if (ice.Mirrored)
+        {
+            mirror = ", followed by its mirror image";
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Derived from the install's own art: the wall tile, the game's side wall ({ice.Picture} columns " +
+            $"{ice.First} to {ice.Last}, the pieces the game draws beside the corridor one to four cells away) " +
+            $"flattened by this app: the ice draws no brick courses, so its fitted top and bottom edges straighten " +
+            $"it; they meet at column {ice.EdgeColumn:0.###}, row {ice.EdgeRow:0.###}; each column's drawn rows are " +
+            $"spread over the tile's height, and columns are spaced so that equal steps along the wall are equal " +
+            $"ratios of the distance to that point; the near {ice.TileShare:0.##} of its length, columns " +
+            $"{ice.CutFirst} to {ice.CutLast}{mirror}, drawn {repeat}, near end at the left " +
+            $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneIceWall.Recipe}). Every texel is a pixel of the sheet, " +
+            $"its color unchanged. The game draws no flat wall.");
     }
 
     /// <summary>A floor or ceiling tile as a payload object.</summary>
@@ -1028,6 +1322,8 @@ internal static class TravelsSceneDocuments
         var art = inputs.Art;
         var wall = art.Wall;
         var face = art.WallFace;
+        var flat = face.Flat;
+        var ice = face.Ice;
         var title = inputs.Game.Title;
 
         // S6 5.1: the view is ten 18-pixel columns of pre-drawn pictures.
@@ -1035,32 +1331,79 @@ internal static class TravelsSceneDocuments
             $"This mesh is not evidence that the game's art was polygonal: {title} draws its view from " +
             $"pre-drawn wall pictures in ten 18-pixel screen columns and holds no 3D data. ");
 
-        // S2 3.3; S6 6.2, 8.
-        text += string.Create(CultureInfo.InvariantCulture,
-            $"Decoded: the cells (a cell with the rock bit is solid, every other cell is floor) and, cut from " +
-            $"the install's own pictures, the wall tile ({face.Picture} columns {face.X} to {face.LastColumn}, " +
-            $"rows {face.Y} to {face.LastRow}, the front face {art.WallFacePiece + 1} cells ahead)");
+        // S2 3.3; S6 6.2, 8. A flattened wall tile is derived, so it is named under Derived below.
+        var gateText = string.Empty;
         if (gate is not null)
         {
-            text += string.Create(CultureInfo.InvariantCulture,
-                $" and the gate ({gate.Picture} columns {gate.X} to {gate.LastColumn}, rows {gate.Y} to " +
+            gateText = string.Create(CultureInfo.InvariantCulture,
+                $"the gate ({gate.Picture} columns {gate.X} to {gate.LastColumn}, rows {gate.Y} to " +
                 $"{gate.LastRow}, drawn {TravelsViewTable.GateTop} rows down)");
         }
 
+        text += "Decoded: the cells (a cell with the rock bit is solid, every other cell is floor)";
+        if (face.Kind == TravelsSceneWallFaceKind.Cut)
+        {
+            var cut = face.RequireCut();
+            text += string.Create(CultureInfo.InvariantCulture,
+                $" and, cut from the install's own pictures, the wall tile ({cut.Picture} columns {cut.X} to " +
+                $"{cut.LastColumn}, rows {cut.Y} to {cut.LastRow}, the front face {face.CutPiece + 1} cells ahead)");
+            if (gateText.Length > 0)
+            {
+                text += " and " + gateText;
+            }
+        }
+        else if (gateText.Length > 0)
+        {
+            text += " and, cut from the install's own pictures, " + gateText;
+        }
+
         text += ". ";
-        text += string.Create(CultureInfo.InvariantCulture,
+        var derived = string.Create(CultureInfo.InvariantCulture,
             $"Derived: {TravelsSceneUnits.CellUnits} units a cell (the front face two cells ahead spans eight " +
             $"18-pixel columns); the wall {art.WallHeight} units high (the face two cells ahead's opaque rows); " +
             $"the eye {art.EyeHeight:0.###} units above the floor (where the top and bottom edges of the faces two " +
             $"and three cells ahead, rows {wall.Y} to {wall.LastRow} and {art.FarFirstRow} to {art.FarLastRow}, " +
-            $"would meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe}). ");
+            $"would meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe})");
+        if (flat is not null)
+        {
+            derived += string.Create(CultureInfo.InvariantCulture,
+                $"; the wall tile, two brick periods of the game's side wall, flattened by this app ({flat.Picture} " +
+                $"columns {flat.CutFirst} to {flat.CutLast}; diagnostic {FlattenedWallDiagnostic})");
+        }
+        else if (ice is not null)
+        {
+            derived += string.Create(CultureInfo.InvariantCulture,
+                $"; the wall tile, the ice side wall flattened by this app ({ice.Picture} columns {ice.CutFirst} to " +
+                $"{ice.CutLast}; diagnostic {FlattenedWallDiagnostic})");
+        }
+
+        text += derived + ". ";
         text += "Assumed: 2 m a cell. ";
 
         // S5 1.4; S6 5.2, 5.5, 6.2, 6.3, 8 items 4 and 5: the repeat and the gate's place are approximations.
+        var repeat = art.Metrics.WallRepeat;
+        var repeatText = string.Create(CultureInfo.InvariantCulture, $"{repeat} times");
+        if (repeat == 1)
+        {
+            repeatText = "once";
+        }
+
+        var tileText = "the wall tile";
+        if (ice is { Mirrored: true })
+        {
+            tileText = "the wall tile, followed by its mirror image,";
+        }
+
+        var repeatReason = "the number of 18-pixel columns the game's front face fills four cells ahead (one to " +
+                           "four cells ahead it fills 10, 8, 6 and 4)";
+        if (face.Kind != TravelsSceneWallFaceKind.Cut)
+        {
+            repeatReason = "a presentation choice: the art cannot tell the wall's length";
+        }
+
         text += string.Create(CultureInfo.InvariantCulture,
-            $"Approximate: the wall tile repeats {TravelsSceneLook.WallTileRepeat} times across a cell face " +
-            $"(DERIVED, {TravelsSceneLook.WallRepeatRule}), the number of 18-pixel columns the game's front face " +
-            $"fills four cells ahead (one to four cells ahead it fills 10, 8, 6 and 4); " +
+            $"Approximate: {tileText} repeats {repeatText} across a cell face " +
+            $"(DERIVED, {TravelsSceneLook.WallRepeatRule}), {repeatReason}; " +
             $"{faces.Closings.Count} closing faces stand where a passage leaves the map and show the background " +
             $"picture's rows {wall.Y} to {wall.LastRow} ({art.FloorPicture}), not the next map");
         if (faces.Gates.Count > 0)
@@ -1118,8 +1461,9 @@ internal static class TravelsSceneDocuments
             $"{TravelsSceneLook.TileCopies} times across a cell: the floor from rows {floor.FarRow} to " +
             $"{floor.NearRow}, the ceiling from rows {ceiling.FarRow} to {ceiling.NearRow}. Row 0 lies on a cell's " +
             $"north edge, as for a viewer facing north; a viewer facing another way sees the tiles turned. " +
-            $"The tiles are not evened out: whatever shading the picture's rows carry for its fixed view repeats " +
-            $"cell by cell, and the ceiling tile spans only {ceilingRows} picture rows. A presentation choice, " +
-            $"not compared with the game.");
+            $"The drawn tile is the near half of those rows followed by its mirror image, each row evened by one " +
+            $"brightness gain that keeps its hue ({TravelsSceneLook.EvenedTileRecipe}), so the picture's darkening " +
+            $"with distance does not repeat cell by cell and no seam jumps; the ceiling tile spans only " +
+            $"{ceilingRows} picture rows. A presentation choice, not compared with the game.");
     }
 }

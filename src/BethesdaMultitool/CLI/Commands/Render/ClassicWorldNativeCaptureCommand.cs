@@ -70,6 +70,10 @@ internal static class ClassicWorldNativeCaptureCommand
         {
             Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_noFog_Help")
         };
+        var gameLens = new Option<double>("--game-lens")
+        {
+            Description = CliText.Get("Cli_ClassicWorldNativeCaptureCommand_Create_gameLens_Help")
+        };
         command.Arguments.Add(root);
         command.Options.Add(entry);
         command.Options.Add(output);
@@ -81,6 +85,7 @@ internal static class ClassicWorldNativeCaptureCommand
         command.Options.Add(hideLayer);
         command.Options.Add(fillView);
         command.Options.Add(noFog);
+        command.Options.Add(gameLens);
         command.SetAction((parsed, token) =>
         {
             try
@@ -92,7 +97,8 @@ internal static class ClassicWorldNativeCaptureCommand
                     PointSampledTextures = parsed.GetValue(faithful),
                     HiddenLayerSets = ClassicWorldNativeCaptureOptions.ParseLayerSets(parsed.GetValue(hideLayer)),
                     FillsView = parsed.GetValue(fillView),
-                    NoFog = parsed.GetValue(noFog)
+                    NoFog = parsed.GetValue(noFog),
+                    GameLens = parsed.GetValue(gameLens)
                 };
 #if WINDOWS_GUI
                 return ExecuteAsync(options, token);

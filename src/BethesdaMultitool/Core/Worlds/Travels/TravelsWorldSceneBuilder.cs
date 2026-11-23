@@ -158,6 +158,10 @@ internal static class TravelsWorldSceneBuilder
     ///     The maps beyond its passages (<see cref="TravelsSceneNeighbors.Find" />), with their grids and wall
     ///     heights.
     /// </param>
+    /// <param name="gameLens">Whether the source draws the game's depth scale (a level, unturned start eye).</param>
+    /// <param name="background">
+    ///     The screen background in place of the black clear (the game's own background under its depth scale), or null.
+    /// </param>
     /// <returns>The scene.</returns>
     /// <exception cref="ArgumentNullException">An argument, a part, or its neighbor or grid is null.</exception>
     /// <exception cref="ArgumentException">A grid is not its map's size.</exception>
@@ -167,7 +171,8 @@ internal static class TravelsWorldSceneBuilder
     /// <exception cref="InvalidDataException">No cell of the map is walkable.</exception>
     public static TravelsWorldSceneResult Build(BethesdaGame game, TravelsPlacedMap map, TravelsInteriorGrid grid,
         TravelsDungeonLayout layout, TravelsSceneArt art, IWorldSceneContentProvider content,
-        IReadOnlyList<TravelsScenePart> neighbors)
+        IReadOnlyList<TravelsScenePart> neighbors, bool gameLens = false,
+        IScreenBackgroundSource? background = null)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(grid);
@@ -239,7 +244,7 @@ internal static class TravelsWorldSceneBuilder
         var probe = new WorldSceneDocument(TravelsWorldFrame.Coordinates, TravelsWorldFrame.WorldUp,
             TravelsSceneUnits.Units, bounds);
         var start = Start(game, map, layout, own);
-        var pose = TravelsSceneCamera.StartPose(origin, start, art);
+        var pose = TravelsSceneCamera.StartPose(origin, start, art, gameLens);
         var document = new WorldSceneDocument(TravelsWorldFrame.Coordinates, TravelsWorldFrame.WorldUp,
             TravelsSceneUnits.Units, bounds)
         {
@@ -250,7 +255,7 @@ internal static class TravelsWorldSceneBuilder
             MotionOptions = TravelsWalkMotion.Options(probe, art.EyeHeight),
             VerticalFieldOfViewRadians = TravelsSceneCamera.VerticalFieldOfViewRadians,
             PreferredAspectRatio = TravelsSceneCamera.PreferredAspectRatio,
-            ScreenBackground = FrameClear
+            ScreenBackground = background ?? FrameClear
         };
         return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
         {

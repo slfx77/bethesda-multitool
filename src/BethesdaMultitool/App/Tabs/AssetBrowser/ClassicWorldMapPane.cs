@@ -175,6 +175,16 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// </summary>
     private bool _fogged = FogsByDefault;
 
+    /// <summary>
+    ///     Whether the Game lens switch is on, for the app's run: a Stormhold or Dawnstar source is then opened with the
+    ///     game's depth scale at full strength (<c>TravelsGameLens</c>), which is fixed when a scene loads, so the switch
+    ///     reopens the install (<see cref="ReopenForLensAsync" />). Off by default: free roam with a true perspective.
+    /// </summary>
+    private bool _gameLens;
+
+    /// <summary>The attached session, kept so that the Game lens switch can open its install again.</summary>
+    private AssetBrowseSession? _session;
+
     /// <summary>The walk's matched pose in the scene shown, or null when the scene does not show its map.</summary>
     private CameraPose? _lastPose;
 
@@ -296,7 +306,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         _sourceClose = null;
         _closingSource = false;
+        _session = session;
         _source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation, _paletteLights);
+        if (_gameLens)
+        {
+            // Before any scene loads; false (and nothing done) for an install that is not Stormhold or Dawnstar.
+            _ = _source?.TrySetTravelsGameLens(1.0);
+        }
     }
 
     /// <summary>Notes whether Maps shows the world viewer; the first showing of a source loads its catalog.</summary>
@@ -627,6 +643,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         {
             _viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);
             _viewChoice.SetFogChosen(FogChosen);
+            _viewChoice.SetLensChosen(LensChosen);
             _travelsSettings = new StackPanel { Spacing = 12 };
             _travelsSettings.Children.Add(_viewChoice);
         }
@@ -641,6 +658,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         _viewChoice?.SetFramed(_framed);
         _viewChoice?.SetFogged(_fogged);
+        _viewChoice?.SetLens(_gameLens);
         UpdateTravelsSettings();
         return _travelsSettings;
     }
@@ -900,6 +918,51 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         {
             _ = ApplyFogAsync(native, fogged);
         }
+    }
+
+    /// <summary>
+    ///     Applies the user's Game lens switch: the install is opened again with the game's depth scale at full strength
+    ///     (on) or without it (off), and the map shown opens again in 3D, at its start pose, which under the scale is a
+    ///     spot the game puts the player (a cell's middle, level, facing a side).
+    /// </summary>
+    /// <param name="lens">Whether the switch is on.</param>
+    private void LensChosen(bool lens)
+    {
+        if (_gameLens == lens)
+        {
+            return;
+        }
+
+        _gameLens = lens;
+        _ = ReopenForLensAsync();
+    }
+
+    /// <summary>
+    ///     Closes the attached source and opens its install again (<see cref="Attach" /> applies the Game lens switch), with
+    ///     the entry shown requested again in 3D; nothing happens without an attached, open source.
+    /// </summary>
+    private async Task ReopenForLensAsync()
+    {
+        if (_disposed || _closingSource || _session is not { } session || _source is null)
+        {
+            return;
+        }
+
+        var entryId = _host?.CurrentEntry?.Id;
+        var shown = _shown;
+        await CloseSourceAsync();
+        if (_disposed || _source is not null || !ReferenceEquals(_session, session))
+        {
+            return;
+        }
+
+        Attach(session);
+        if (entryId is not null)
+        {
+            _pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);
+        }
+
+        SetShown(shown);
     }
 
     /// <summary>

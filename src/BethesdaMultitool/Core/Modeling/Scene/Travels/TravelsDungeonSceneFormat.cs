@@ -60,7 +60,8 @@ internal static class TravelsDungeonSceneFormat
     public const string Variant =
         "a map of a Stormhold or Dawnstar install (the hub and the 36 dungeons of geomin.dat), served by " +
         "TravelsDungeonSource as its generated cells and read as the 3D view's model of that map: walls and " +
-        "Dawnstar's gate cut from the install's own view pictures, floor, ceiling and closing faces derived";
+        "Dawnstar's gate taken from the install's own view pictures (where a sheet's wall is flattened, its side " +
+        "wall, derived), floor, ceiling and closing faces derived";
 
     /// <summary>The unit policy.</summary>
     public const string UnitPolicy =
@@ -75,16 +76,18 @@ internal static class TravelsDungeonSceneFormat
         "TravelsSceneDocuments.Build), unchanged: walls, closing faces and gates in one mesh, the floor in the " +
         "default-off scene.terrain set, the ceiling in the default-on scene.ceilings set, the objects whose " +
         "pictures the install holds as upright cards in the default-off scene.markers set, one native row and three " +
-        "diagnostics (a fourth, the object cards, when the install's object tables read or a card stands); a map " +
+        "diagnostics (a fourth, the object cards, when the install's object tables read or a card stands; on a " +
+        "sheet whose wall is flattened one more, the flattened wall's, last); a map " +
         "read outside its install is refused, since it is generated from the whole install");
 
     /// <summary>The derivation rule: what of the model is derived or assumed.</summary>
     public static ModelStaticAdmissionRule DerivedRule { get; } = new("bmt.travels.generated.derived", "every map",
         "the mesh is not evidence that the game's art was polygonal: the cell size, the wall and eye heights, the " +
         "floor and ceiling tiles (unprojected from the background picture, bmt.travels.background-unprojected/1) " +
-        "and the closing faces are derived, 2 m a cell is assumed, the wall picture (Dawnstar's far wall, " +
-        "bmt.travels.wall-face/1) and its four repeats a face are derived and approximate " +
-        "(bmt.travels.wall-repeat/1, the game's count four cells ahead), the object cards' size, " +
+        "and the closing faces are derived, 2 m a cell is assumed, the wall picture (per wall sheet the side wall " +
+        "flattened by this app, by its brick lines or, on Dawnstar's ice, by its own edges, or a cut of the game's " +
+        "front pieces; bmt.travels.wall-face/2) and its repeats a face (bmt.travels.wall-repeat/2) are derived and " +
+        "approximate, the object cards' size, " +
         "place and facing are derived, and bags and items are not modeled");
 
     /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>

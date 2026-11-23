@@ -179,6 +179,13 @@ internal sealed class ClassicWorldNativeCaptureOptions
     /// </summary>
     internal bool NoFog { get; init; }
 
+    /// <summary>
+    ///     The strength of Stormhold's or Dawnstar's game depth scale (<c>--game-lens</c>), 0 (the default) for none:
+    ///     walls shrink by a fixed step a cell, as the game draws them, instead of as a real lens does, seen from a level,
+    ///     unturned start eye. Above 0 and at most 1; drawn through the fog's faded copy, so never with <c>--no-fog</c>.
+    /// </summary>
+    internal double GameLens { get; init; }
+
     /// <summary>Refuses both existing outputs before expensive preparation; final publication also refuses replacement.</summary>
     /// <exception cref="IOException">Either destination already names a file or directory.</exception>
     internal void EnsureDestinationsAbsent()

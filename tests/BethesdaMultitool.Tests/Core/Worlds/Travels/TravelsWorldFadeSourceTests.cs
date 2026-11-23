@@ -1,5 +1,8 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Worlds.Travels;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
@@ -24,14 +27,26 @@ public sealed class TravelsWorldFadeSourceTests
 
     private const string MapOne = "travels/dungeon/1";
 
+    // The stops print the camera's lens, F = 267.3103 pixels a cell (TravelsSceneCameraTests): F, 4 F / 3, 2 F and
+    // 4 F are 267.3103, 356.4137, 534.6206 and 1069.2411 units, and 1069.2411 / 144 = 7.425 cells.
     private const string FogRow =
-        "a fade to black with depth from the eye, fitted to how wallsi.png darkens its far walls: full to 288 units, " +
-        "0.8 at 432, 0.5 at 576, black from 720 (derived, bmt.travels.distance-fade/1; not the game's: it has no " +
-        "fog); the Fog switch under Game's frame turns it off";
+        "a fade to black with depth from the eye, fitted to how wallsi.png darkens its far walls and keyed to the " +
+        "size on screen: full to 267 units, 0.8 at 356, 0.5 at 535, black from 1069, 7.4 cells, where the game " +
+        "draws nothing past four cells (derived, bmt.travels.distance-fade/2; not the game's: it has no fog); the " +
+        "Fog switch under Game's frame turns it off";
 
     private const string WallPictureRow =
         "wallsi.png columns 72 to 89, rows 30 to 93: the front face 4 cells ahead, repeated 4 times a cell (derived, " +
-        "bmt.travels.wall-face/1)";
+        "bmt.travels.wall-face/2)";
+
+    private const string TownRow =
+        "wallsr.png columns 72 to 89, rows 31 to 94: the front face 4 cells ahead, repeated 4 times a cell (derived, " +
+        "bmt.travels.wall-face/2)";
+
+    // The flattenings' refusals of the plain pictures, which hold no side wall (the side wall's own words).
+    private const string IceRefusal = "wallsi.png: column 90 of the side wall (columns 90 to 161) holds no drawn pixel.";
+
+    private const string TownRefusal = "wallsr.png: column 90 of the side wall (columns 90 to 161) holds no drawn pixel.";
 
     /// <summary>
     ///     An attached source publishes exactly one environment while its first scene (map 2) loads, and the scene
@@ -104,7 +119,13 @@ public sealed class TravelsWorldFadeSourceTests
 
         Assert.NotNull(details);
         Assert.Contains(new KeyValuePair<string, string>("Fog", FogRow), details.Properties);
-        Assert.Contains(new KeyValuePair<string, string>("Wall picture", WallPictureRow), details.Properties);
+        var wallPictureRow = WallPictureRow;
+        if (TravelsSceneArt.WallFaceOf(scene.Art.Game, "wallsi.png") != TravelsSceneWallFaceKind.Cut)
+        {
+            wallPictureRow += "; not flattened: " + IceRefusal;
+        }
+
+        Assert.Contains(new KeyValuePair<string, string>("Wall picture", wallPictureRow), details.Properties);
 
         await using var unattached = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
         var plainCatalog = await unattached.LoadCatalogResultAsync(token);
@@ -116,6 +137,98 @@ public sealed class TravelsWorldFadeSourceTests
         Assert.NotNull(plainDetails);
         Assert.Contains(new KeyValuePair<string, string>("Fog",
             "none: this scene was opened without its palette light environment"), plainDetails.Properties);
+    }
+
+    /// <summary>
+    ///     The Wall picture row states the face of the scene's art, of each kind (the wall tile design; SC-6 of the ice
+    ///     rule's tests), each face given through the two seams (<see cref="TravelsSceneArt.MakeWallFace" />,
+    ///     <see cref="TravelsSceneArt.WithWallFace" />) so the rows hold whatever the table names: map 2's ice over the
+    ///     synthetic courseless side wall (<see cref="TravelsSceneTestPictures.IceSideWall" />) given the ice rule gives
+    ///     the flattened ice row, its side columns, its share of the length, its cut, "beside its mirror image, once a
+    ///     cell" and "the sheet's own colors", said to be derived; the plain ice given the ice rule keeps its far wall
+    ///     and ends with the refusal in its own words; the plain ice given its cut face states no refusal; the town over
+    ///     the synthetic brick side wall (<see cref="TravelsSceneTestPictures.SideWall" />) given the brick rule gives
+    ///     the flattened brick row with its cut and the repeat <see cref="TravelsSceneLook.FlatWallRepeat" />; the plain
+    ///     town given the brick rule keeps its far wall and ends with its refusal. Catches a row left on the cut for a
+    ///     flattened face, the brick row on the ice, a refusal left unsaid, and the repeat read from a constant.
+    /// </summary>
+    [Fact]
+    public async Task TheInspection_StatesTheWallPictureOfEachKind()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsSceneTestInstalls.DawnstarDirectory();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+        var catalog = await source.LoadCatalogResultAsync(token);
+        var entry = Entry(catalog.Catalog, MapTwo);
+        var scene = await source.LoadSceneResultAsync(entry, token);
+        Assert.NotNull(scene);
+        Assert.Equal(4, scene.Art.Metrics.WallRepeat);
+        var element = TravelsWorldLegend.MapElement(2);
+        var plain = TravelsSceneTestPictures.Dawnstar(named: false);
+        var icePictures = TravelsSceneTestPictures.Dawnstar(named: false, change: TravelsSceneTestPictures.IceSideWall);
+        var townPictures = TravelsSceneTestPictures.Dawnstar(named: false, change: TravelsSceneTestPictures.SideWall);
+        var iceArt = WithFace(icePictures, 2, TravelsSceneWallFaceKind.FlattenedIce);
+        var ice = iceArt.WallFace.Ice;
+        Assert.NotNull(ice);
+        var townArt = WithFace(townPictures, 1, TravelsSceneWallFaceKind.Flattened);
+        var town = townArt.WallFace.Edges;
+        Assert.NotNull(town);
+        var iceRow = string.Create(CultureInfo.InvariantCulture,
+            $"wallsi.png side wall (columns 90-161) flattened by this app by its own edges: the near 0.25 of its " +
+            $"length, columns {ice.CutFirst}-{ice.CutLast}, beside its mirror image, once a cell, the sheet's own " +
+            $"colors (derived, bmt.travels.wall-face/2; the game draws no flat wall)");
+        // Since November 20, 2026 the brick face draws the side wall flattened between its own edges (one period).
+        var townRow = string.Create(CultureInfo.InvariantCulture,
+            $"wallsr.png side wall (columns {town.FreeFirst}-{town.FreeLast}) flattened by this app between its own " +
+            $"edges: one brick period, {town.Period} columns from a joint, color evened, " +
+            $"{TravelsSceneSideWall.TilePeriods * TravelsSceneLook.FlatWallRepeat} times a cell (derived, " +
+            $"bmt.travels.wall-face/2; the game draws no flat wall)");
+
+        Assert.Equal(iceRow, WallPicture(entry, scene with { Art = iceArt }, element));
+        Assert.Equal(WallPictureRow + "; not flattened: " + IceRefusal,
+            WallPicture(entry, scene with { Art = WithFace(plain, 2, TravelsSceneWallFaceKind.FlattenedIce) },
+                element));
+        Assert.Equal(WallPictureRow,
+            WallPicture(entry, scene with { Art = WithFace(plain, 2, TravelsSceneWallFaceKind.Cut) }, element));
+        Assert.Equal(townRow, WallPicture(entry, scene with { Art = townArt }, element));
+        Assert.Equal(TownRow + "; not flattened: " + TownRefusal,
+            WallPicture(entry, scene with { Art = WithFace(plain, 1, TravelsSceneWallFaceKind.Flattened) }, element));
+    }
+
+    /// <summary>A map's art given a face of a kind through the two seams, whatever the table names.</summary>
+    private static TravelsSceneArt WithFace(TravelsViewPictures pictures, int map, TravelsSceneWallFaceKind kind)
+    {
+        var art = TravelsSceneArt.Cut(pictures, map);
+        return art.WithWallFace(TravelsSceneArt.MakeWallFace(pictures, art.Wall, kind));
+    }
+
+    /// <summary>The Wall picture row of a scene's Inspection.</summary>
+    private static string WallPicture(WorldEntry entry, TravelsWorldSceneResult scene, ulong element)
+    {
+        var details = TravelsWorldInspection.DescribeSceneElement(entry, scene, element);
+        Assert.NotNull(details);
+        return Assert.Single(details.Properties, static property => property.Key == "Wall picture").Value;
+    }
+
+    /// <summary>
+    ///     The game's screen (the Faithful mode and <c>classic screen export</c>) reads no wall face, so it pays no
+    ///     flattening: the screen world of the synthetic install places map 2's start, which cuts map 2's art and reads
+    ///     its wall height, and the art's face is still not made; reading the art's metrics, as a scene does, makes it.
+    ///     Catches an art that makes its face when it is cut.
+    /// </summary>
+    [Fact]
+    public void TheGamesScreen_DoesNotMakeTheWallFace()
+    {
+        using var install = TravelsSceneTestInstalls.DawnstarDirectory();
+        var world = TravelsScreenWorld.Open(TravelsViewGame.Dawnstar.Game, install.Root,
+            TestContext.Current.CancellationToken);
+
+        _ = world.Start(2);
+
+        var art = world.Art(2);
+        Assert.False(art.IsWallFaceMade, "The screen world's art made its wall face.");
+        _ = art.Metrics;
+        Assert.True(art.IsWallFaceMade, "Reading the metrics did not make the wall face.");
     }
 
     /// <summary>A catalog entry by identity.</summary>
@@ -202,10 +315,19 @@ public sealed class TravelsWorldFadeRetailTests
         Assert.Null(dungeon.FadeRefusal);
         Assert.NotNull(dungeon.Shade);
         Assert.NotNull(hub.Shade);
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"dungeon {dungeon.Shade.Sheet}: levels {dungeon.Shade.MiddleLevel:0.######} " +
+            $"{dungeon.Shade.FarLevel:0.######}, P {dungeon.Shade.WallFacePicture:0.######}, divisor " +
+            $"{dungeon.Shade.WallFaceDivisor:0.######}; hub {hub.Shade.Sheet}: levels " +
+            $"{hub.Shade.MiddleLevel:0.######} {hub.Shade.FarLevel:0.######}, P " +
+            $"{hub.Shade.WallFacePicture:0.######}, divisor {hub.Shade.WallFaceDivisor:0.######}"));
         var environment = Assert.Single(published);
         // The counts of tables and images follow the install's card pictures and are not pinned: the bound is what
         // the fade needs (the first opt-in run, 2026-11-16, held it on both retail JARs).
         Assert.NotEmpty(environment.Tables);
+        // Every table holds one row per 4 units of depth from the eye to the first wholly black row under the
+        // camera's lens: ceil(1069.2411 / 4) + 1 = 269 (rule /1: 181).
+        Assert.All(environment.Tables, static table => Assert.Equal(269, table.Rows));
         Assert.True(environment.Tables.Sum(static table => (long)table.Content.ByteLength) <=
                     ScenePaletteLightEnvironment.MaximumTableBytes);
         // Every retail picture palettizes: both lists were empty on the first opt-in run and must stay so.
@@ -214,25 +336,38 @@ public sealed class TravelsWorldFadeRetailTests
 
         if (dawnstar)
         {
-            // Ice: B1 126.9, 0.81, 0.63 (Measured); the wall face is every opaque pixel of piece 3, so P = B3 / B1.
+            // Ice: B1 126.9, 0.81, 0.63 (Measured). The wall face is the ice side wall flattened by its own edges, the
+            // tile followed by its mirror image: P 1.224617 over the picture drawn, worked outside this code by the ice
+            // rule's reference script (TRAVELS-3D/walltex/ice-003/ice.txt line 31), and not applied: the face is its
+            // own brightness reference, so its factor's divisor is 1 (TRAVELS-3D/walltex/design/RULINGS.md 8.2).
             AssertShade(dungeon.Shade, "wallsi.png", 126.9, 0.81, 0.63);
-            Assert.Equal(dungeon.Shade.FarLevel, dungeon.Shade.WallFacePicture, 1e-12);
+            Assert.True(dungeon.Shade.WallFaceIsOwnReference, "The ice face is not its own brightness reference.");
+            Assert.Equal(1.0, dungeon.Shade.WallFaceDivisor);
             // Worked outside this code: columns 0-35, 36-71 and 72-89 give 126.907, 103.074 and 79.944.
-            AssertLevels(dungeon.Shade, 0.8122, 0.6299, 0.6299);
-            // Town brick: B1 110.1, 0.97, 0.69 (Measured); the face leaves out x 72's row 24, so P is about B3 / B1.
+            AssertLevels(dungeon.Shade, 0.8122, 0.6299, 1.224617);
+            // Town brick: B1 110.1, 0.97, 0.69 (Measured). The wall face is the side wall flattened and evened toward
+            // B1; a brick face is not its own reference, so its divisor is P. Since November 20, 2026 the face draws the side
+            // wall flattened by its own edges (TravelsSceneEdgeWall, one period): P 1.17104 is this code's own output for it, pinned so
+            // that a change shows (the one-period tile's P 1.0045, worked outside this code by the wall tile design's
+            // script, TRAVELS-3D/walltex/sr-003/sr2.txt line 98, stays checked in TravelsSceneSideWallRetailTests).
             AssertShade(hub.Shade, "wallsr.png", 110.1, 0.97, 0.69);
-            Assert.Equal(hub.Shade.FarLevel, hub.Shade.WallFacePicture, 0.02);
-            // Worked outside this code: 110.072, 106.790 and 75.451; the face (1,152 of the 1,153 pixels) 75.447.
-            AssertLevels(hub.Shade, 0.9702, 0.6855, 0.6854);
+            Assert.Equal(hub.Shade.WallFacePicture, hub.Shade.WallFaceDivisor);
+            // Worked outside this code: 110.072, 106.790 and 75.451.
+            AssertLevels(hub.Shade, 0.9702, 0.6855, 1.17104);
         }
         else
         {
-            // Stormhold: B1 135.8, 0.82, 0.56 (Measured); the wall face is the reference tile itself, P = 1.
+            // Stormhold: B1 135.8, 0.82, 0.56 (Measured). Since November 18, 2026 the wall face is the side wall
+            // flattened and evened toward B1; a brick face is not its own reference, so its divisor is P. Since
+            // November 20, 2026 the face draws the side wall flattened by its own edges: P 0.990588 is this code's own output for it, pinned so
+            // that a change shows (the one-period tile's P 1.0036, worked outside this code by the wall tile design's
+            // script, TRAVELS-3D/walltex/sr-003/sr2.txt line 48, stays checked in TravelsSceneSideWallRetailTests).
             AssertShade(dungeon.Shade, "newwallsnok.png", 135.8, 0.82, 0.56);
-            Assert.Equal(1.0, dungeon.Shade.WallFacePicture, 1e-12);
+            Assert.Equal(0.990588, dungeon.Shade.WallFacePicture, 1e-5);
+            Assert.Equal(dungeon.Shade.WallFacePicture, dungeon.Shade.WallFaceDivisor);
             Assert.Same(dungeon.Shade, hub.Shade);
             // Worked outside this code: columns 18-35, 36-53 and 54-71 give 135.789, 109.596 and 76.249.
-            AssertLevels(dungeon.Shade, 0.8071, 0.5615, 1.0);
+            AssertLevels(dungeon.Shade, 0.8071, 0.5615, 0.990588);
         }
 
         var model = await source.LoadModelAsync(MapTwo, token);

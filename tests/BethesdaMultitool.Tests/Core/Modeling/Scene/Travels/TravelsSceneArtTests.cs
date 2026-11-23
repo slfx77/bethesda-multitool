@@ -19,6 +19,14 @@ public sealed class TravelsSceneArtTests
         "newwallsnok.png holds no face four cells ahead in columns 54 to 71 or 53 to 70: in neither run do most " +
         "columns stand opaque over exactly the rows every column fills.";
 
+    // The flattenings' refusals of these pictures, which hold no side wall (the side wall's own words).
+    private const string StormholdRefusal =
+        "newwallsnok.png: column 72 of the side wall (columns 72 to 143) holds no drawn pixel.";
+
+    private const string TownRefusal = "wallsr.png: column 90 of the side wall (columns 90 to 161) holds no drawn pixel.";
+
+    private const string IceRefusal = "wallsi.png: column 90 of the side wall (columns 90 to 161) holds no drawn pixel.";
+
     /// <summary>
     ///     Dawnstar map 2: the wall tile is wallsi.png x 0-35, y 10-140 (131 rows; pixel (u, v) = (u, v + 10, 4) with
     ///     alpha 0 only at (5, 40), so it is transparent), the far tile's rows 20 and 110 give a = 10, b = 30 and the eye
@@ -56,7 +64,7 @@ public sealed class TravelsSceneArtTests
         Assert.Equal(141, art.FloorFirstRow);
         Assert.Equal(155, art.FloorLastRow);
         // D9: the metrics' wall width is the wall face's, the far wall's 18 columns.
-        Assert.Equal(new TravelsSceneMetrics(131, 18, 36, true, 3, 131, 36), art.Metrics);
+        Assert.Equal(new TravelsSceneMetrics(131, 18, 36, true, 3, 131, 36, 4), art.Metrics);
     }
 
     /// <summary>
@@ -137,7 +145,10 @@ public sealed class TravelsSceneArtTests
     ///     transparent pixel, pixel (u, v) = (u + 72, v + 30, 4, 255)), piece 3, the metrics' wall width 18, while the
     ///     reference tile stays x 0-35, y 10-140 with its hole. The town: wallsr.png x 72-89, y 31-94, whose x 72 row
     ///     30 is a stray row the rule leaves out. Controls that must fail: the town's face from row 30 (the stray row
-    ///     taken); a face cut one column left (X 71); the reference tile as the face (width 36, piece 1).
+    ///     taken); a face cut one column left (X 71); the reference tile as the face (width 36, piece 1). On these
+    ///     pictures, which hold no side wall, a sheet the table offers to a flattening is refused and keeps its far
+    ///     wall, the refusal kept in the face in the side wall's own words; the refusals are asserted whatever the table
+    ///     names (none for a sheet it does not offer).
     /// </summary>
     [Fact]
     public void Dawnstar_TheWallFace_IsTheFarWall()
@@ -146,22 +157,26 @@ public sealed class TravelsSceneArtTests
         var dungeon = TravelsSceneArt.Cut(pictures, 2);
         var town = TravelsSceneArt.Cut(pictures, 1);
 
-        AssertCut(dungeon.WallFace, "wallsi.png", 72, 30, 18, 64, false);
-        AssertPixels(dungeon.WallFace, static (u, v) => ((byte)(u + 72), (byte)(v + 30), 4, 255));
+        AssertCut(dungeon.WallFace.Cut, "wallsi.png", 72, 30, 18, 64, false);
+        AssertPixels(dungeon.WallFace.Cut, static (u, v) => ((byte)(u + 72), (byte)(v + 30), 4, 255));
+        Assert.Equal(OfferedRefusal(TravelsViewGame.Dawnstar, "wallsi.png", IceRefusal), dungeon.WallFace.Refusal);
         Assert.Equal(3, dungeon.WallFacePiece);
         Assert.Equal(18, dungeon.Metrics.WallTileWidth);
         AssertCut(dungeon.Wall, "wallsi.png", 0, 10, 36, 131, true);
 
-        AssertCut(town.WallFace, "wallsr.png", 72, 31, 18, 64, false);
-        AssertPixels(town.WallFace, static (u, v) => ((byte)(u + 72), (byte)(v + 31), 3, 255));
+        AssertCut(town.WallFace.Cut, "wallsr.png", 72, 31, 18, 64, false);
+        AssertPixels(town.WallFace.Cut, static (u, v) => ((byte)(u + 72), (byte)(v + 31), 3, 255));
         Assert.Equal(3, town.WallFacePiece);
+        Assert.Equal(OfferedRefusal(TravelsViewGame.Dawnstar, "wallsr.png", TownRefusal), town.WallFace.Refusal);
         AssertCut(town.Wall, "wallsr.png", 0, 10, 36, 133, false);
     }
 
     /// <summary>
-    ///     D9 ruling 1: Stormhold's wall face stays the reference strip. Maps 1 and 2: the wall face is the wall tile
+    ///     D9 ruling 1: Stormhold's cut wall face is the reference strip. Maps 1 and 2: the wall face is the wall tile
     ///     itself (newwallsnok.png x 18-35, y 9-147, 18 x 139, its one transparent texel kept), piece 1, the metrics'
-    ///     wall width 18; <see cref="TravelsSceneArt.WallFacePieceOf" /> gives 1 for Stormhold and 3 for Dawnstar.
+    ///     wall width 18, and a refusal only where the table offers the sheet to a flattening (these pictures hold no
+    ///     side wall); the cut face of each game, made whatever the table names, is piece 1 for Stormhold and piece 3
+    ///     for Dawnstar.
     ///     Control that must fail: Stormhold drawing its far block (piece 3, a cut at x 53, 18 x 65).
     /// </summary>
     [Fact]
@@ -173,14 +188,33 @@ public sealed class TravelsSceneArtTests
 
         foreach (var art in new[] { camp, dungeon })
         {
-            Assert.Same(art.Wall, art.WallFace);
-            AssertCut(art.WallFace, "newwallsnok.png", 18, 9, 18, 139, true);
+            Assert.Same(art.Wall, art.WallFace.Cut);
+            AssertCut(art.WallFace.Cut, "newwallsnok.png", 18, 9, 18, 139, true);
+            Assert.Equal(OfferedRefusal(TravelsViewGame.Stormhold, "newwallsnok.png", StormholdRefusal),
+                art.WallFace.Refusal);
             Assert.Equal(1, art.WallFacePiece);
             Assert.Equal(18, art.Metrics.WallTileWidth);
         }
 
-        Assert.Equal(1, TravelsSceneArt.WallFacePieceOf(TravelsViewGame.Stormhold));
-        Assert.Equal(3, TravelsSceneArt.WallFacePieceOf(TravelsViewGame.Dawnstar));
+        // The cut face of each game, whatever the table names: Stormhold's reference strip, Dawnstar's far wall.
+        Assert.Equal(1, TravelsSceneArt.MakeWallFace(pictures, camp.Wall, TravelsSceneWallFaceKind.Cut).CutPiece);
+        var dawnstar = TravelsSceneTestPictures.Dawnstar();
+        var dawnstarWall = TravelsSceneArt.Cut(dawnstar, 2).Wall;
+        Assert.Equal(3, TravelsSceneArt.MakeWallFace(dawnstar, dawnstarWall, TravelsSceneWallFaceKind.Cut).CutPiece);
+    }
+
+    /// <summary>
+    ///     The refusal a plain picture's face keeps: the side wall's own words when the table offers the sheet to a
+    ///     flattening (<see cref="TravelsSceneArt.WallFaceOf" />), else none.
+    /// </summary>
+    private static string? OfferedRefusal(TravelsViewGame game, string sheet, string refusal)
+    {
+        if (TravelsSceneArt.WallFaceOf(game, sheet) == TravelsSceneWallFaceKind.Cut)
+        {
+            return null;
+        }
+
+        return refusal;
     }
 
     /// <summary>

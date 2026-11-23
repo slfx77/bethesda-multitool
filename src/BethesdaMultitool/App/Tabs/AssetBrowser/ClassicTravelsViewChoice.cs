@@ -12,8 +12,9 @@ namespace BethesdaMultitool;
 ///     (<see cref="ClassicWorldMapPane" />): Faithful, the game's screen as its written rules draw it, walked by the
 ///     games' own steps (<see cref="ClassicFaithfulWalkView" />), or 3D, this app's derived 3D view; and under it,
 ///     while 3D is selected, the "Game's frame" switch: the 3D picture framed in the game's 176 x 156 view shape with
-///     black bars, or filling the view; and the "Fog" switch: the fade to black with distance, or the pictures
-///     unshaded.
+///     black bars, or filling the view; the "Fog" switch: the fade to black with distance, or the pictures
+///     unshaded; and the "Game lens" switch: the 3D view drawn through the game's own depth scale, which reopens the
+///     install (the scale is fixed when a scene loads).
 /// </summary>
 /// <remarks>
 ///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: a heading with its level, two radio
@@ -38,6 +39,11 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
 
     /// <summary>What the Fog switch reports to; null until the pane sets it (<see cref="SetFogChosen" />).</summary>
     private Action<bool>? _fogChosen;
+
+    private readonly ToggleSwitch _lens;
+
+    /// <summary>What the Game lens switch reports to; null until the pane sets it (<see cref="SetLensChosen" />).</summary>
+    private Action<bool>? _lensChosen;
     private readonly TextBlock _header;
     private readonly RadioButton _threeD;
     private bool _disposed;
@@ -75,10 +81,13 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         // Created before SetFaithful, which shows or hides it with the Game's frame switch.
         _fog = new ToggleSwitch { IsOn = true };
         AutomationProperties.SetAutomationId(_fog, "Explore.Maps.View.Fog");
+        _lens = new ToggleSwitch { IsOn = false };
+        AutomationProperties.SetAutomationId(_lens, "Explore.Maps.View.Lens");
         SetFaithful(faithful);
         _choice.SelectionChanged += ChoiceChanged;
         _frame.Toggled += FrameToggled;
         _fog.Toggled += FogToggled;
+        _lens.Toggled += LensToggled;
         var body = new StackPanel
         {
             Spacing = 8,
@@ -87,6 +96,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         body.Children.Add(_choice);
         body.Children.Add(_frame);
         body.Children.Add(_fog);
+        body.Children.Add(_lens);
         Content = body;
         Loaded += ChoiceLoaded;
         Unloaded += ChoiceUnloaded;
@@ -147,6 +157,29 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         }
     }
 
+    /// <summary>Sets what the Game lens switch reports to (the pane); without it a toggle reports nothing.</summary>
+    /// <param name="lensChosen">Called on the UI thread with the switch's new state when the user toggles it.</param>
+    internal void SetLensChosen(Action<bool> lensChosen)
+    {
+        ArgumentNullException.ThrowIfNull(lensChosen);
+        _lensChosen = lensChosen;
+    }
+
+    /// <summary>Shows the Game lens switch's state without reporting it.</summary>
+    /// <param name="lens">Whether the switch is on.</param>
+    internal void SetLens(bool lens)
+    {
+        _updating = true;
+        try
+        {
+            _lens.IsOn = lens;
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
     /// <summary>Stops reporting choices and listening for language changes; once.</summary>
     public void Dispose()
     {
@@ -159,6 +192,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _choice.SelectionChanged -= ChoiceChanged;
         _frame.Toggled -= FrameToggled;
         _fog.Toggled -= FogToggled;
+        _lens.Toggled -= LensToggled;
         if (_listening)
         {
             _listening = false;
@@ -235,6 +269,19 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _fogChosen?.Invoke(_fog.IsOn);
     }
 
+    /// <summary>Reports the user's toggle of the Game lens switch to the pane.</summary>
+    /// <param name="sender">The switch.</param>
+    /// <param name="args">Unused.</param>
+    private void LensToggled(object sender, RoutedEventArgs args)
+    {
+        if (_updating || _disposed)
+        {
+            return;
+        }
+
+        _lensChosen?.Invoke(_lens.IsOn);
+    }
+
     /// <summary>
     ///     Shows the Game's frame switch while 3D is selected and hides it with Faithful, whose cover lies over the whole
     ///     view area.
@@ -244,6 +291,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     {
         _frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
         _fog.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
+        _lens.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Fills the heading, the options and the accessible texts in the display language.</summary>
@@ -274,6 +322,12 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         var fogHelp = Strings.Get("ClassicMapFog_Help");
         AutomationProperties.SetHelpText(_fog, fogHelp);
         ToolTipService.SetToolTip(_fog, fogHelp);
+        var lens = Strings.Get("ClassicMapLens_Toggle");
+        _lens.Header = lens;
+        AutomationProperties.SetName(_lens, lens);
+        var lensHelp = Strings.Get("ClassicMapLens_Help");
+        AutomationProperties.SetHelpText(_lens, lensHelp);
+        ToolTipService.SetToolTip(_lens, lensHelp);
     }
 
     /// <summary>Reads the texts again in the new display language (raised on the UI thread).</summary>

@@ -77,9 +77,11 @@ public sealed class TravelsDungeonSceneRetailTests : IDisposable
     ///     on the "(a)" JAR, Dawnstar 138: Measured on 2026-11-15, TRAVELS-3D/measure/strip_rows-result.txt, through D3
     ///     2.3; not the exporter's output); Dawnstar's map 2 has a gate with every corner at Y within 0 to 138 (the same
     ///     measurement) and at Z 5040, its south edge (D3 6.2's retail statement, Inferred). Every map has four
-    ///     diagnostics, the cards diagnostic last (the JAR's object tables read, so every map gets a card set, Stormhold's
-    ///     camp one without a card that names its six people; Inferred from the opt-in object tests), each within
-    ///     Shared's convert-summary bound.
+    ///     diagnostics, the cards diagnostic fourth (the JAR's object tables read, so every map gets a card set,
+    ///     Stormhold's camp one without a card that names its six people; Inferred from the opt-in object tests), and
+    ///     every Dawnstar map a fifth, the flattened wall's (by the table the town's brick and the dungeons' ice draw
+    ///     their side wall flattened; Stormhold's maps draw the game's strip), each within Shared's convert-summary
+    ///     bound.
     /// </summary>
     /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
     [Theory]
@@ -124,8 +126,11 @@ public sealed class TravelsDungeonSceneRetailTests : IDisposable
         for (var id = 1; id <= 37; id++)
         {
             var document = await maps.BuildModelAsync(TravelsDungeonSourceTests.MapId(id), Token);
-            Assert.Equal(4, document.Diagnostics.Count);
+            // Both games draw a flattened side wall (Stormhold since November 18, 2026), so each map states it.
+            Assert.Equal(5, document.Diagnostics.Count);
             Assert.Equal(TravelsSceneCards.Diagnostic, document.Diagnostics[3].Code);
+            Assert.Equal(TravelsSceneDocuments.FlattenedWallDiagnostic, document.Diagnostics[4].Code);
+
             Assert.All(document.Diagnostics, diagnostic =>
             {
                 Assert.True(diagnostic.Message.RetainedCharacterCount <= 2048,

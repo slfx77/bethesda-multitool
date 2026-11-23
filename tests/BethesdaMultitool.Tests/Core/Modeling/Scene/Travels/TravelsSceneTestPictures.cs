@@ -34,6 +34,13 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 ///         ((60 + 20 id) / 2, 30, 30); floors (90, Band, 90, 255).
 ///     </para>
 ///     <para>
+///         <b>The side walls</b> (<see cref="SideWall" /> and <see cref="IceSideWall" />, the wall tile design). The
+///         pattern draws nothing in the side columns (Stormhold 72 to 143, Dawnstar 90 to 161), so a flattening
+///         refuses it and the art keeps the game's cut; a test that wants a flattened side wall passes
+///         <see cref="SideWall" /> (brick courses, on newwallsnok.png and wallsr.png) or <see cref="IceSideWall" />
+///         (no courses, on wallsi.png) as the <c>change</c>, which leaves every column the older rules read as it is.
+///     </para>
+///     <para>
 ///         <b>Why not the view tests' pictures.</b> Those make a pixel transparent wherever (u + 2v) % 7 is 3, in every
 ///         row of every sheet column, so the opaque-row rule would find row 0 on them and refuse. The two helpers serve
 ///         different rules.
@@ -61,6 +68,16 @@ internal static class TravelsSceneTestPictures
 
     /// <summary>The view area's rows, written here as the test's own number.</summary>
     private const int ViewRows = 156;
+
+    // The synthetic side walls (SideWall, IceSideWall): their columns on newwallsnok.png, how far Dawnstar's lie to the
+    // right, and the ice's notched column in Stormhold's numbering.
+    private const int SideWallFirst = 72;
+
+    private const int SideWallLast = 143;
+
+    private const int DawnstarSideShift = 18;
+
+    private const int IceNotchColumn = 100;
 
     /// <summary>Dawnstar's five pictures.</summary>
     /// <param name="named">Named pixels (true) or plain pixels (false).</param>
@@ -114,6 +131,116 @@ internal static class TravelsSceneTestPictures
     {
         ArgumentNullException.ThrowIfNull(picture);
         return TruecolorPngEncoder.Encode(picture.Width, picture.Height, picture.Rgba, alpha: true);
+    }
+
+    /// <summary>
+    ///     The synthetic brick side wall (wall tile design 5.2, the drawing of <c>TravelsSceneSideWallTests</c>) as a
+    ///     <c>change</c> callback: on <c>newwallsnok.png</c> columns 72 to 143, on <c>wallsr.png</c> the same drawing
+    ///     18 columns to the right (90 to 161, Dawnstar's side columns); null for every other picture and column, so
+    ///     every rule that reads the front pieces sees the pattern. With u the Stormhold column, column u is opaque
+    ///     from max(0, ceil(36 - 0.47 e)) to min(175, floor(36 + 1.8 e)), e = u + 0.5 - 61; mortar (40, 30, 30) within
+    ///     0.02 of the slopes -0.4 + 0.45 c (c = 0 to 4) from (58, 42); a joint (40, 30, 30) every 0.5 log units of the
+    ///     distance from that point, the odd courses shifted half a period; brick (160 + u % 7, 120, 110) elsewhere.
+    /// </summary>
+    /// <param name="name">The picture's name.</param>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <returns>The side wall's pixel, or null to keep the pattern's.</returns>
+    public static (byte, byte, byte, byte)? SideWall(string name, int x, int y)
+    {
+        var shift = -1;
+        if (name == "newwallsnok.png")
+        {
+            shift = 0;
+        }
+        else if (name == "wallsr.png")
+        {
+            shift = DawnstarSideShift;
+        }
+
+        var u = x - shift;
+        if (shift < 0 || u < SideWallFirst || u > SideWallLast)
+        {
+            return null;
+        }
+
+        var k = 2 * u - 121;
+        var top = Math.Max(0, (int)Math.Ceiling((7200 - 47 * k) / 200.0));
+        var bottom = Math.Min(175, (int)Math.Floor((360 + 9 * k) / 10.0));
+        if (y < top || y > bottom)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        if (IsSideMortar(u, y) || IsSideJoint(u, y))
+        {
+            return (40, 30, 30, 255);
+        }
+
+        return ((byte)(160 + u % 7), 120, 110, 255);
+    }
+
+    /// <summary>
+    ///     The synthetic courseless side wall on the ice as a <c>change</c> callback: the drawing of
+    ///     <see cref="SideWall" /> with its column 100 (Stormhold's numbering) drawn on rows 61 to 65 only, the notch
+    ///     that brings its whole-wall share at the brick search's point under one half (the notched drawing of
+    ///     <c>TravelsSceneIceWallTests</c>, which the ice rule flattens and the brick rule refuses), drawn on
+    ///     <c>wallsi.png</c> 18 columns to the right (90 to 161, the notch at 118); null for every other picture and
+    ///     column.
+    /// </summary>
+    /// <param name="name">The picture's name.</param>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <returns>The side wall's pixel, or null to keep the pattern's.</returns>
+    public static (byte, byte, byte, byte)? IceSideWall(string name, int x, int y)
+    {
+        var u = x - DawnstarSideShift;
+        if (name != "wallsi.png" || u < SideWallFirst || u > SideWallLast)
+        {
+            return null;
+        }
+
+        if (u == IceNotchColumn && y is < 61 or > 65)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        return SideWall("newwallsnok.png", u, y);
+    }
+
+    /// <summary>The slope from (58, 42) to the center of the side wall's pixel (u, y).</summary>
+    private static double SideSlope(int u, int y)
+    {
+        return (2 * y - 83) / (double)(2 * u - 115);
+    }
+
+    /// <summary>Whether a side wall pixel lies within 0.02 of slope of one of the five mortar lines.</summary>
+    private static bool IsSideMortar(int u, int y)
+    {
+        var slope = SideSlope(u, y);
+        for (var c = 0; c <= 4; c++)
+        {
+            if (Math.Abs(slope - (-0.4 + 0.45 * c)) <= 0.02)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a side wall pixel lies on a joint of its course: one every 0.5 log units, odd courses shifted.</summary>
+    private static bool IsSideJoint(int u, int y)
+    {
+        var course = (int)Math.Floor((SideSlope(u, y) + 0.4) / 0.45);
+        var shift = 0.0;
+        if ((course & 1) == 1)
+        {
+            shift = 0.5;
+        }
+
+        var phase = Math.Log(86.5 / (u + 0.5 - 58)) / 0.5 + shift;
+        return phase - Math.Floor(phase) < 0.06;
     }
 
     /// <summary>Every picture of a game in the pattern (see the type remarks).</summary>

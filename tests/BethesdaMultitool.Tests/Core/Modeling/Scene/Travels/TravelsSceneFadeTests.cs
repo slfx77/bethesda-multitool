@@ -37,6 +37,24 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 /// </remarks>
 public sealed class TravelsSceneFadeTests
 {
+    // Dawnstar map 2's fog diagnostic, worked by hand: the dungeon sheet's levels 0.8 and 0.5 and its wall face's P
+    // 0.5 (TravelsSceneShadeTests), and the camera's lens F = 267.3103 (TravelsSceneCameraTests), whose stops F,
+    // 4 F / 3, 2 F and 4 F print as 267, 356, 535 and 1069, and 1069.2411 / 144 = 7.425 cells as 7.4.
+    private const string FogDiagnostic =
+        "Fog, DERIVED (bmt.travels.distance-fade/2), not the game's: the games have no fog or light; they draw darker " +
+        "pictures for far walls and nothing past four cells. Every picture is drawn twice, as it is (layer set " +
+        "travels.fog.plain) and faded by its depth along the camera's forward axis (layer set travels.fog.faded), one " +
+        "of the two shown. The fade is wallsi.png's own darkening by distance, keyed to the size on screen: full " +
+        "brightness where the lens draws a face one cell wide 144 pixels wide or more, 0.8 at 108, 0.5 at 72 and " +
+        "black at 36 or less, the widths the game gives that face two, three and four cells ahead and at the far " +
+        "edge of the fourth, linear in the width between; in depth from the eye full to 267 units, 0.8 at 356, 0.5 " +
+        "at 535 and black from 1069, 7.4 cells, in steps of 4 units, so walls show past the game's four cells, dark " +
+        "where the game shows darkness; the wall picture is drawn at 2 times its colors to 267 units, so that it " +
+        "shows its own colors at 535 units of depth. With the camera tilted a face's top is a little brighter than " +
+        "its bottom, and the fade moves when the view pitches (the depth runs along the tilted forward axis). Faded " +
+        "colors keep 5 bits a channel. Not drawn: the ice's far blue (the fade goes to black) and the background " +
+        "picture's painted floor gradient.";
+
     private static readonly ScenePaletteEntry[] ThreeColors =
         [new(70, 30, 30, 255), new(120, 200, 250, 255), new(200, 100, 40, 255)];
 
@@ -93,31 +111,44 @@ public sealed class TravelsSceneFadeTests
     private static readonly TravelsChestRecord Chest = new(2, 0, 3, 1, 2, 1, 1, 12, "Iron Dagger", (short)1, 1);
 
     /// <summary>
-    ///     181 rows, row r standing for depth (180 - r) x 4: row 180 the eye, 108 the depth 288, 72 432, 36 576, 0 720.
-    ///     Control that must fail: row 35 is 580, not the far stop.
+    ///     269 rows under the camera's lens: the black stop is 4 F = 1069.2411 units and ceil(1069.2411 / 4) = 268, so
+    ///     row r stands for depth (268 - r) x 4: row 268 the eye, 201 the depth 268 (just past the near stop F =
+    ///     267.31), 1 the depth 1068 and 0 the depth 1072. Row 0 is the first whose whole span is black (level 0 at
+    ///     1072) and row 1 is not (w 36.04 at 1068, level 0.00058); the declared encoding follows the count,
+    ///     u16le[269][256] x555. Controls that must fail: rule /1's 181 rows, which ended at 720, where the level is
+    ///     now 0.2425 (w 53.46); one row fewer, whose row 0 (1068) is not black; row 269 and row -1 are refused.
     /// </summary>
     [Fact]
-    public void DepthOfRow_IsFourUnitsARowFromTheEye()
+    public void Rows_RunFromTheEyeToTheFirstWhollyBlackRow()
     {
-        Assert.Equal(181, TravelsSceneFadeTable.Rows);
-        Assert.Equal(0, TravelsSceneFadeTable.DepthOfRow(180));
-        Assert.Equal(288, TravelsSceneFadeTable.DepthOfRow(108));
-        Assert.Equal(432, TravelsSceneFadeTable.DepthOfRow(72));
-        Assert.Equal(576, TravelsSceneFadeTable.DepthOfRow(36));
-        Assert.Equal(720, TravelsSceneFadeTable.DepthOfRow(0));
-        Assert.NotEqual(576, TravelsSceneFadeTable.DepthOfRow(35));
-        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneFadeTable.DepthOfRow(181));
+        var (pictures, art) = Plain();
+        var shade = TravelsSceneShade.Measure(pictures, art);
+
+        Assert.Equal(269, TravelsSceneFadeTable.Rows);
+        Assert.Equal("u16le[269][256] x555", TravelsSceneFadeTable.Encoding);
+        Assert.Equal(0, TravelsSceneFadeTable.DepthOfRow(268));
+        Assert.Equal(268, TravelsSceneFadeTable.DepthOfRow(201));
+        Assert.Equal(1068, TravelsSceneFadeTable.DepthOfRow(1));
+        Assert.Equal(1072, TravelsSceneFadeTable.DepthOfRow(0));
+        Assert.Equal(0.0, shade.Level(TravelsSceneFadeTable.DepthOfRow(0)));
+        Assert.True(shade.Level(TravelsSceneFadeTable.DepthOfRow(1)) > 0, "row 1 is not wholly black");
+        Assert.True(shade.Level(720) > 0.2, "the fade reaches past rule /1's 720");
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneFadeTable.DepthOfRow(269));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneFadeTable.DepthOfRow(-1));
     }
 
     /// <summary>
-    ///     The table of the palette (70, 30, 30), (120, 200, 250), (200, 100, 40) over the dungeon shade with P = 0.5:
-    ///     92,672 bytes; at row 180 (depth 0, f 2) the codes 17639 (140, 60, 60), 31743 (240, 255, 255) and 32554 (255,
-    ///     200, 80: red clamped alone); row 72 (432, f 1.6) 14534 (112, 48, 48); row 54 (504, f 1.3) 11396 (91, 39,
-    ///     39); row 45 (540, f 1.15) entry 2 29125 (230, 115, 46); row 36 (576, f 1) 8291 (70, 30, 30), stored 0x63,
-    ///     0x20; row 19 (644, f 0.5277778) entry 1 7600 (63, 106, 132); row 18 (648, f 0.5) 4129 and 7567; row 17 (652,
-    ///     f 0.4722222) entry 1 7534; row 0 all 0; columns 3 to 255 hold 0 in every row. Controls that must fail: P = 1
-    ///     (8291 at row 180), a far stop of 580 (30149 at row 45 entry 2), rows one off (rows 17 and 19 differ from row
-    ///     18's 7567), a clamp that keeps the hue (32230 or 32262 at row 180 entry 2).
+    ///     The table of the palette (70, 30, 30), (120, 200, 250), (200, 100, 40) over the dungeon shade with P = 0.5,
+    ///     row r at depth (268 - r) x 4 under the camera's lens (F x 144 = 38,492.68): 137,728 bytes (269 rows of 512);
+    ///     row 268 (depth 0, f 2) the codes 17639 (140, 60, 60), 31743 (240, 255, 255) and 32554 (255, 200, 80: red
+    ///     clamped alone); row 193 (300, w 128.309, f 1.825655) 16582 (128, 55, 55) and entry 2 32457 (255, 183, 73);
+    ///     row 179 (356, w 108.126, f 1.601395) 14534 (112, 48, 48); row 157 (444, w 86.695, f 1.244920) 10372 (87, 37,
+    ///     37); row 134 (536, w 71.815, f 0.994853) 8291 (70, 30, 30), stored 0x63, 0x20; row 90 (712, w 54.063, f
+    ///     0.501743) 4129 (35, 15, 15) and entry 1 7567 (60, 100, 125); row 18 (1000, w 38.493, f 0.069241) entry 1
+    ///     1058 (8, 14, 17); row 0 all 0; columns 3 to 255 hold 0 in every row. Controls that must fail: P = 1 (8291
+    ///     at row 268); a line in depth between the stops (16615 at row 193, 11396 at row 157, 5186 at row 90, 2148 at
+    ///     row 18 entry 1); rule /1, black from 720 (0 at row 18); a clamp that keeps the hue (32230 or 32262 at row
+    ///     268 entry 2).
     /// </summary>
     [Fact]
     public void Codes_HoldTheCurveOverThePicture()
@@ -127,20 +158,20 @@ public sealed class TravelsSceneFadeTests
 
         var table = TravelsSceneFadeTable.Codes(ThreeColors, null, shade, 0.5);
 
-        Assert.Equal(92_672, table.Length);
-        Assert.Equal(17639, CodeAt(table, 180, 0));
-        Assert.Equal(31743, CodeAt(table, 180, 1));
-        Assert.Equal(32554, CodeAt(table, 180, 2));
-        Assert.Equal(14534, CodeAt(table, 72, 0));
-        Assert.Equal(11396, CodeAt(table, 54, 0));
-        Assert.Equal(29125, CodeAt(table, 45, 2));
-        Assert.Equal(8291, CodeAt(table, 36, 0));
-        Assert.Equal(0x63, table[36 * 256 * 2]);
-        Assert.Equal(0x20, table[36 * 256 * 2 + 1]);
-        Assert.Equal(7600, CodeAt(table, 19, 1));
-        Assert.Equal(4129, CodeAt(table, 18, 0));
-        Assert.Equal(7567, CodeAt(table, 18, 1));
-        Assert.Equal(7534, CodeAt(table, 17, 1));
+        Assert.Equal(137_728, table.Length);
+        Assert.Equal(17639, CodeAt(table, 268, 0));
+        Assert.Equal(31743, CodeAt(table, 268, 1));
+        Assert.Equal(32554, CodeAt(table, 268, 2));
+        Assert.Equal(16582, CodeAt(table, 193, 0));
+        Assert.Equal(32457, CodeAt(table, 193, 2));
+        Assert.Equal(14534, CodeAt(table, 179, 0));
+        Assert.Equal(10372, CodeAt(table, 157, 0));
+        Assert.Equal(8291, CodeAt(table, 134, 0));
+        Assert.Equal(0x63, table[134 * 256 * 2]);
+        Assert.Equal(0x20, table[134 * 256 * 2 + 1]);
+        Assert.Equal(4129, CodeAt(table, 90, 0));
+        Assert.Equal(7567, CodeAt(table, 90, 1));
+        Assert.Equal(1058, CodeAt(table, 18, 1));
         Assert.Equal(0, CodeAt(table, 0, 0));
         Assert.Equal(0, CodeAt(table, 0, 1));
         Assert.Equal(0, CodeAt(table, 0, 2));
@@ -154,12 +185,14 @@ public sealed class TravelsSceneFadeTests
         }
 
         Assert.Equal(0, unused);
-        Assert.Equal(8291, CodeAt(TravelsSceneFadeTable.Codes(ThreeColors, null, shade, 1), 180, 0));
-        Assert.NotEqual(30149, CodeAt(table, 45, 2));
-        Assert.NotEqual(7567, CodeAt(table, 17, 1));
-        Assert.NotEqual(7567, CodeAt(table, 19, 1));
-        Assert.NotEqual(32230, CodeAt(table, 180, 2));
-        Assert.NotEqual(32262, CodeAt(table, 180, 2));
+        Assert.Equal(8291, CodeAt(TravelsSceneFadeTable.Codes(ThreeColors, null, shade, 1), 268, 0));
+        Assert.NotEqual(16615, CodeAt(table, 193, 0));
+        Assert.NotEqual(11396, CodeAt(table, 157, 0));
+        Assert.NotEqual(5186, CodeAt(table, 90, 0));
+        Assert.NotEqual(2148, CodeAt(table, 18, 1));
+        Assert.NotEqual(0, CodeAt(table, 18, 1));
+        Assert.NotEqual(32230, CodeAt(table, 268, 2));
+        Assert.NotEqual(32262, CodeAt(table, 268, 2));
     }
 
     /// <summary>
@@ -224,11 +257,13 @@ public sealed class TravelsSceneFadeTests
 
     /// <summary>
     ///     The dungeon wall face's program, evaluated by Shared's evaluator over the built environment: the row is
-    ///     180 - floor(floor(z) / 4) clamped to 0 to 180 (z 300.0 row 105, 299.9 row 106, 720 row 0, 1000 row 0, 3.9 row
-    ///     180), and the far wall's (70, 30, 30) shows (140, 57, 57) at depth 100 (f 2), (90, 33, 33) at 504 (f 1.3),
-    ///     (66, 24, 24) at 576 (f 1, its own color in 5 bits) and black at 760. Controls that must fail: radial distance
-    ///     (a point 5,000 units to the side at view depth 100 still shows the depth-100 color) and the depth taken from
-    ///     the position (a point at Z 100 with view depth 600 shows the depth-600 color (57, 24, 24)).
+    ///     268 - floor(floor(z) / 4) clamped to 0 to 268 (z 300.0 row 193, 299.9 row 194, 1069 row 1, 1072 row 0, 2000
+    ///     row 0, 3.9 row 268), and the far wall's (70, 30, 30) shows (140, 57, 57) at depth 100 (f 2), (74, 33, 33)
+    ///     at 504 (w 76.374, f 1.072906), (66, 24, 24) at 536 (f 0.994853, its own color in 5 bits), (24, 8, 8) at 760
+    ///     (w 50.648, f 0.406896), where rule /1 drew black, and black at 1072. Controls that must fail: radial
+    ///     distance (a point 5,000 units to the side at view depth 100 still shows the depth-100 color) and the depth
+    ///     taken from the position (a point at Z 100 with view depth 600 shows the depth-600 color (49, 16, 16), w
+    ///     64.154, f 0.782069).
     /// </summary>
     [Fact]
     public void Program_RowsFollowPlanarDepth()
@@ -240,18 +275,20 @@ public sealed class TravelsSceneFadeTests
         var program = wallFace.Program;
         var evaluator = new ScenePaletteLightEvaluator(fade.Environment);
 
-        Assert.Equal(105L, evaluator.Light(program.Row, Point(Vector3.Zero, 300f), 0));
-        Assert.Equal(106L, evaluator.Light(program.Row, Point(Vector3.Zero, 299.9f), 0));
-        Assert.Equal(0L, evaluator.Light(program.Row, Point(Vector3.Zero, 720f), 0));
-        Assert.Equal(0L, evaluator.Light(program.Row, Point(Vector3.Zero, 1000f), 0));
-        Assert.Equal(180L, evaluator.Light(program.Row, Point(Vector3.Zero, 3.9f), 0));
+        Assert.Equal(193L, evaluator.Light(program.Row, Point(Vector3.Zero, 300f), 0));
+        Assert.Equal(194L, evaluator.Light(program.Row, Point(Vector3.Zero, 299.9f), 0));
+        Assert.Equal(1L, evaluator.Light(program.Row, Point(Vector3.Zero, 1069f), 0));
+        Assert.Equal(0L, evaluator.Light(program.Row, Point(Vector3.Zero, 1072f), 0));
+        Assert.Equal(0L, evaluator.Light(program.Row, Point(Vector3.Zero, 2000f), 0));
+        Assert.Equal(268L, evaluator.Light(program.Row, Point(Vector3.Zero, 3.9f), 0));
         Assert.Equal(new ScenePaletteEntry(140, 57, 57, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 100f), 0));
-        Assert.Equal(new ScenePaletteEntry(90, 33, 33, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 504f), 0));
-        Assert.Equal(new ScenePaletteEntry(66, 24, 24, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 576f), 0));
-        Assert.Equal(new ScenePaletteEntry(0, 0, 0, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 760f), 0));
+        Assert.Equal(new ScenePaletteEntry(74, 33, 33, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 504f), 0));
+        Assert.Equal(new ScenePaletteEntry(66, 24, 24, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 536f), 0));
+        Assert.Equal(new ScenePaletteEntry(24, 8, 8, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 760f), 0));
+        Assert.Equal(new ScenePaletteEntry(0, 0, 0, 255), evaluator.Shade(program, 0, Point(Vector3.Zero, 1072f), 0));
         Assert.Equal(new ScenePaletteEntry(140, 57, 57, 255),
             evaluator.Shade(program, 0, Point(new Vector3(5000, 0, 0), 100f), 0));
-        Assert.Equal(new ScenePaletteEntry(57, 24, 24, 255),
+        Assert.Equal(new ScenePaletteEntry(49, 16, 16, 255),
             evaluator.Shade(program, 0, Point(new Vector3(0, 0, 100), 600f), 0));
     }
 
@@ -337,17 +374,35 @@ public sealed class TravelsSceneFadeTests
         var payload = JsonNode.Parse(Assert.Single(lit.NativeStates).PayloadJson);
         Assert.NotNull(payload);
         var fog = payload["fog"]!;
-        Assert.Equal("bmt.travels.distance-fade/1", fog["rule"]!.GetValue<string>());
+        Assert.Equal("bmt.travels.distance-fade/2", fog["rule"]!.GetValue<string>());
         Assert.Equal(fade.Id, fog["environment"]!.GetValue<string>());
-        Assert.Equal(576, fog["stops"]![2]!.GetValue<int>());
+        Assert.Equal(534.6206, fog["stops"]![2]!.GetValue<double>(), 1e-3);
+        Assert.Equal(1069.2411, fog["stops"]![3]!.GetValue<double>(), 1e-3);
+        Assert.Equal(72, fog["widths"]![2]!.GetValue<int>());
+        Assert.Equal(36, fog["widths"]![3]!.GetValue<int>());
         Assert.Equal(0.8, fog["levels"]![1]!.GetValue<double>(), 1e-12);
         Assert.Equal(0.5, fog["wallFacePicture"]!.GetValue<double>(), 1e-12);
-        Assert.Equal(181, fog["rows"]!.GetValue<int>());
+        Assert.Equal(269, fog["rows"]!.GetValue<int>());
 
         ScenePaletteLightValidation.Validate(lit, id => id == fade.Id ? fade.Environment : null);
         Assert.Throws<InvalidDataException>(() => ScenePaletteLightValidation.Validate(lit, static _ => null));
         Assert.Equal(6, plain.LayerSets.Count);
         Assert.Equal(5, plain.Materials.Count);
+    }
+
+    /// <summary>
+    ///     The fog diagnostic of Dawnstar map 2 (the dungeon sheet, levels 0.8 and 0.5, P 0.5), pinned whole
+    ///     (<see cref="FogDiagnostic" />): rule /2, the four widths and the four depths the camera's lens gives them
+    ///     (267, 356, 535 and 1069 units, 7.4 cells), that walls show past the game's four cells, dark where it shows
+    ///     darkness, and the wall picture drawn at 2 times its colors to the near stop. Catches a text left on rule
+    ///     /1's stops (288, 432, 576, 720) or on a count of cells, and a stop printed unrounded.
+    /// </summary>
+    [Fact]
+    public void TheFogDiagnostic_StatesTheFadeBySizeOnScreen()
+    {
+        var (_, lit, _) = PlainAndLit();
+
+        Assert.Equal(FogDiagnostic, FogText(lit));
     }
 
     /// <summary>
@@ -542,24 +597,24 @@ public sealed class TravelsSceneFadeTests
     }
 
     /// <summary>
-    ///     360 one-pixel card pictures of distinct colors under one sheet give 5 + 360 = 365 tables of 92,672 bytes,
-    ///     33,825,280 bytes, over Shared's 33,554,432: the fade is refused with its numbers, and a document given the
-    ///     refusal states it in the fog diagnostic and declares no fog set. Control that must fail: 357 pictures (362
-    ///     tables, 33,547,264 bytes) build.
+    ///     239 one-pixel card pictures of distinct colors under one sheet give 5 + 239 = 244 tables of 137,728 bytes
+    ///     (269 rows of 512), 33,605,632 bytes, over Shared's 33,554,432: the fade is refused with its numbers, and a
+    ///     document given the refusal states it in the fog diagnostic and declares no fog set. Control that must fail:
+    ///     238 pictures (243 tables, 33,467,904 bytes) build.
     /// </summary>
     [Fact]
     public void TooManyTables_RefuseTheFadeNotTheScene()
     {
         var (pictures, art) = Plain();
 
-        var refused = Assert.Throws<NotSupportedException>(() => Fade(pictures, art, OnePixelCards(360)));
-        Assert.Equal("The fog's 365 tables of 33825280 bytes exceed one palette light environment's bounds (4096 " +
+        var refused = Assert.Throws<NotSupportedException>(() => Fade(pictures, art, OnePixelCards(239)));
+        Assert.Equal("The fog's 244 tables of 33605632 bytes exceed one palette light environment's bounds (4096 " +
                      "tables, 33554432 bytes); the scene is drawn without its fog.", refused.Message);
-        Assert.Equal(362, Fade(pictures, art, OnePixelCards(357)).Environment.Tables.Count);
+        Assert.Equal(243, Fade(pictures, art, OnePixelCards(238)).Environment.Tables.Count);
 
         var unlit = TravelsSceneDocuments.Build(Inputs(art, null, null) with { FadeRefusal = refused.Message },
             TestContext.Current.CancellationToken);
-        Assert.Equal("Fog, DERIVED (bmt.travels.distance-fade/1), not drawn: " + refused.Message, FogText(unlit));
+        Assert.Equal("Fog, DERIVED (bmt.travels.distance-fade/2), not drawn: " + refused.Message, FogText(unlit));
         Assert.Equal(6, unlit.LayerSets.Count);
     }
 
