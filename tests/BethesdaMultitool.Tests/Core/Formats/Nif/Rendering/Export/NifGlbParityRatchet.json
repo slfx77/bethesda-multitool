@@ -198,23 +198,23 @@
     "S7-FO4": {
       "parseErrors": [],
       "noScene": [
-        "Meshes/Actors/CreateABot/CharacterAssets/AssaultronLeftLegDest.nif",
+        "Meshes/VATSCameras/DocuBackCamLeft01.nif",
         "Meshes/Actors/Synths/SynthLimbDestLleg.nif",
         "Meshes/Cameras/RunInFromBackL.nif",
-        "Meshes/VATSCameras/DocuBackCamLeft01.nif"
+        "Meshes/Actors/CreateABot/CharacterAssets/AssaultronLeftLegDest.nif"
       ],
-      "comparedFloor": 10,
+      "comparedFloor": 46,
       "declineCeilings": {
-        "Adapter: Decal behavior retains the native material writer.": 6,
+        "Adapter: Decal behavior retains the native material writer.": 14,
         "Adapter: Effect tint retains the native material writer.": 2,
-        "Adapter: Falloff material behavior retains the native material writer.": 1,
-        "Adapter: Maps beyond diffuse retain the native material writer.": 77
+        "Adapter: Falloff material behavior retains the native material writer.": 2,
+        "Adapter: Maps beyond diffuse retain the native material writer.": 32
       },
       "requiredFeatureClasses": [
         "AlphaBlend",
         "AlphaMask",
         "DoubleSided",
-        "LitEmissive",
+        "MergedMaterialRow",
         "NormalMapped",
         "Textured",
         "VertexColored"
@@ -225,16 +225,17 @@
       "noScene": [
         "meshes/vatscameras/docubackcamleft01.nif"
       ],
-      "comparedFloor": 3,
+      "comparedFloor": 2,
       "declineCeilings": {
         "Adapter: Effect tint retains the native material writer.": 2,
-        "Adapter: Falloff material behavior retains the native material writer.": 1,
+        "Adapter: Falloff material behavior retains the native material writer.": 2,
         "Adapter: Maps beyond diffuse retain the native material writer.": 83,
         "Scope: A skinned mesh part is outside the normalized static export scope.": 10
       },
       "requiredFeatureClasses": [
-        "AlphaBlend",
-        "VertexColored"
+        "DoubleSided",
+        "NormalMapped",
+        "Textured"
       ]
     },
     "S7-Starfield": {
