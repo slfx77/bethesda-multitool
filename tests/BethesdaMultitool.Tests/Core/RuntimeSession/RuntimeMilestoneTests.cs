@@ -109,9 +109,12 @@ public sealed class RuntimeMilestoneTests
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
         var actions = new[] { new RuntimeAction("set-global", "AuditFlag", Value: 1) };
-        var milestone = Milestone() with { AfterActionIndex = -1, Probe = new("read-actor-state", Plugin: "Addon.esp", FormId: "123") };
-        var result = await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromMilliseconds(900), actions,
-            cancellation.Token, milestones: [milestone]);
+        var milestone = Milestone(behavior is "wrong-owner" or "wrong-request" or "silent" ? 350 : 5000) with
+        {
+            AfterActionIndex = -1,
+            Probe = new("read-actor-state", Plugin: "Addon.esp", FormId: "123")
+        };
+        var result = await CaptureAsync(connection, trace, [milestone], actions, cancellation.Token);
         trace.Position = 0;
         var document = await RuntimeTraceImporter.ReadDocumentAsync(trace);
         var outcome = Assert.Single(document.ControllerResults);
@@ -138,8 +141,8 @@ public sealed class RuntimeMilestoneTests
         using var engine = new TestEngine("passive", cancellation);
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
-        await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromMilliseconds(200),
-            [new("set-global", "AuditFlag", Value: 1)], milestones: [Milestone()]);
+        await CaptureAsync(connection, trace, [Milestone()],
+            [new("set-global", "AuditFlag", Value: 1)], cancellation.Token);
         var lines = Encoding.UTF8.GetString(trace.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         trace.Position = 0;
         Assert.Equal("matched", Assert.Single((await RuntimeTraceImporter.ReadDocumentAsync(trace)).ControllerResults).Status);
@@ -170,8 +173,9 @@ public sealed class RuntimeMilestoneTests
         using var engine = new TestEngine("silent", cancellation);
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
-        await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromSeconds(1), [new("set-global", "AuditFlag", Value: 1)],
-            milestones: [Milestone() with { Id = "initial", AfterActionIndex = -1, Probe = new("read-actor-state", Target: "player") }, Milestone()]);
+        await CaptureAsync(connection, trace,
+            [Milestone(350) with { Id = "initial", AfterActionIndex = -1, Probe = new("read-actor-state", Target: "player") }, Milestone()],
+            [new("set-global", "AuditFlag", Value: 1)], cancellation.Token);
         trace.Position = 0;
         var imported = await RuntimeTraceImporter.ReadDocumentAsync(trace);
         Assert.Equal(new[] { "timeout", "not-run" }, imported.ControllerResults.Select(item => item.Status));
@@ -191,15 +195,24 @@ public sealed class RuntimeMilestoneTests
         using var engine = new TestEngine("mixed", cancellation);
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
-        await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromMilliseconds(800),
-            [new("set-global", "AuditFlag", Value: 1)], milestones:
-            [Milestone() with { TimeoutMilliseconds = 200 }, Milestone() with { Id = "probe", TimeoutMilliseconds = 700,
-                PollMilliseconds = 300, Probe = new("read-actor-state", Plugin: "Addon.esp", FormId: "123") }]);
+        await CaptureAsync(connection, trace,
+            [Milestone(), Milestone() with { Id = "probe", PollMilliseconds = 300,
+                Probe = new("read-actor-state", Plugin: "Addon.esp", FormId: "123") }],
+            [new("set-global", "AuditFlag", Value: 1)], cancellation.Token);
         trace.Position = 0;
         var document = await RuntimeTraceImporter.ReadDocumentAsync(trace);
         Assert.Equal(new[] { "matched", "matched" }, document.ControllerResults.Select(item => item.Status));
         Assert.Equal(0UL, document.ControllerResults[0].ObservedRequestId);
         Assert.True(document.Summary.Complete);
+        var rows = Encoding.UTF8.GetString(trace.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(Json).ToArray();
+        var probes = rows.Select((row, index) => (Row: row, Index: index))
+            .Where(item => item.Row.GetProperty("kind").GetString() == "milestone-probe").ToArray();
+        var passive = Array.FindIndex(rows, row => row.GetProperty("kind").GetString() == "actor-state" &&
+            row.GetProperty("requestId").GetUInt64() == 0);
+        Assert.Collection(probes,
+            first => Assert.True(first.Index < passive),
+            second => Assert.True(passive < second.Index));
     }
 
     [Fact]
@@ -209,8 +222,8 @@ public sealed class RuntimeMilestoneTests
         using var engine = new TestEngine("stale", cancellation);
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
-        await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromSeconds(1),
-            [new("set-global", "AuditFlag", Value: 1), new("set-global", "AuditFlag", Value: 2)], milestones: [Milestone()]);
+        await CaptureAsync(connection, trace, [Milestone(350)],
+            [new("set-global", "AuditFlag", Value: 1), new("set-global", "AuditFlag", Value: 2)], cancellation.Token);
         trace.Position = 0;
         var document = await RuntimeTraceImporter.ReadDocumentAsync(trace);
         Assert.Equal("timeout", Assert.Single(document.ControllerResults).Status);
@@ -221,11 +234,11 @@ public sealed class RuntimeMilestoneTests
     public async Task Import_rejects_an_observation_that_precedes_its_probe_marker()
     {
         using var cancellation = new CancellationTokenSource();
-        using var engine = new TestEngine("matched", cancellation);
+        using var engine = new TestEngine("matched", cancellation, completeAfterProbe: true);
         await using var connection = new RuntimeConnection(engine, Identity());
         using var trace = new MemoryStream();
-        await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromMilliseconds(150),
-            milestones: [Milestone() with { AfterActionIndex = -1, Probe = new("read-actor-state", Target: "player") }]);
+        await CaptureAsync(connection, trace,
+            [Milestone() with { AfterActionIndex = -1, Probe = new("read-actor-state", Target: "player") }], [], cancellation.Token);
         var lines = Encoding.UTF8.GetString(trace.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
         var probe = lines.FindIndex(line => line.Contains("\"kind\":\"milestone-probe\"", StringComparison.Ordinal));
         var observation = lines.FindIndex(line => line.Contains("\"kind\":\"actor-state\"", StringComparison.Ordinal));
@@ -235,22 +248,37 @@ public sealed class RuntimeMilestoneTests
         await Assert.ThrowsAsync<InvalidDataException>(() => RuntimeTraceImporter.ImportAsync(modified));
     }
 
-    private static RuntimeMilestone Milestone() => new("actor-ready", 0, "actor-state",
-        [new("state.values.0", Json("0")), new("state.values.1", Json("true"))], TimeoutMilliseconds: 350,
+    /// <summary>Allows scheduling headroom without waiting for the safety ceiling on successful protocol runs.</summary>
+    private static async Task<RuntimeCaptureResult> CaptureAsync(RuntimeConnection connection, Stream destination,
+        IReadOnlyList<RuntimeMilestone> milestones, IReadOnlyList<RuntimeAction> actions, CancellationToken cancellationToken)
+    {
+        using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, watchdog.Token, TestContext.Current.CancellationToken);
+        var result = await RuntimeCaptureService.CaptureAsync(connection, destination, TimeSpan.FromSeconds(10),
+            actions, cancellation.Token, milestones: milestones);
+        // A watchdog cancellation must never satisfy the explicit engine-cancellation case.
+        Assert.False(watchdog.IsCancellationRequested, "The fixture watchdog expired before capture drained.");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        return result;
+    }
+
+    private static RuntimeMilestone Milestone(int timeoutMilliseconds = 5000) => new("actor-ready", 0, "actor-state",
+        [new("state.values.0", Json("0")), new("state.values.1", Json("true"))], TimeoutMilliseconds: timeoutMilliseconds,
         Forms: [new("engineTargetFormId", Plugin: "Addon.esp", FormId: "123")]);
 
     private static JsonElement Identity() => Json("""{"processId":123,"sequence":1,"capabilities":{"actionBoundaries":true},"activePluginIdentityStatus":"complete","activePlugins":[{"name":"Addon.esp","index":1,"status":"verified"}]}""");
     private static JsonElement Json(string text) { using var json = JsonDocument.Parse(text); return json.RootElement.Clone(); }
 
     /// <summary>Reacts to frames written by the controller; a silent engine responds only to stop/cancel.</summary>
-    private sealed class TestEngine(string behavior, CancellationTokenSource cancellation) : Stream
+    private sealed class TestEngine(string behavior, CancellationTokenSource cancellation, bool completeAfterProbe = false) : Stream
     {
         private readonly Channel<byte[]> _responses = Channel.CreateUnbounded<byte[]>();
         private readonly MemoryStream _request = new();
         private MemoryStream? _current;
         private ulong _sequence = 1;
         private int _probes;
-        private Task _scheduled = Task.CompletedTask;
+        private bool _ended;
         internal List<RuntimeFrame> Requests { get; } = [];
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -280,7 +308,9 @@ public sealed class RuntimeMilestoneTests
                 if (behavior == "stale") await Actor(0);
             }
             else if (frame.Kind is RuntimeRequestKind.Stop or RuntimeRequestKind.Cancel)
-                await Emit("capture-end", frame.RequestId, new() { ["status"] = frame.Kind == RuntimeRequestKind.Cancel ? "cancelled" : "completed" });
+            {
+                await End(frame.RequestId, frame.Kind == RuntimeRequestKind.Cancel ? "cancelled" : "completed");
+            }
             else if (frame.Kind == RuntimeRequestKind.ActorSnapshot)
             {
                 ++_probes;
@@ -290,20 +320,36 @@ public sealed class RuntimeMilestoneTests
                 if (behavior == "native-error") { await Emit("error", frame.RequestId); return; }
                 if (behavior == "event-loss") ++_sequence;
                 await Actor(behavior == "wrong-request" ? frame.RequestId + 50 : frame.RequestId);
-                if (behavior == "mixed" && _probes == 1) _scheduled = DelayedActor();
+                if (behavior == "mixed" && _probes == 1)
+                {
+                    // Queue the passive observation after the invalid response, before a second poll can run.
+                    await Actor(0, true);
+                }
                 if (behavior == "wrong-request") await Emit("actor-state", frame.RequestId);
+                if (completeAfterProbe || behavior == "mixed" && _probes == 2)
+                {
+                    await End(frame.RequestId, "completed");
+                }
             }
             else
             {
                 await Emit("action-begin", frame.RequestId, new() { ["requestKind"] = (ushort)frame.Kind });
                 if (behavior == "passive") await Actor(frame.RequestId);
                 await Emit("action-result", frame.RequestId, new() { ["accepted"] = true });
+                if (behavior is "matched" or "retry" or "passive")
+                {
+                    await End(frame.RequestId, "completed");
+                }
             }
         }
-        private async Task DelayedActor()
+        private Task End(ulong request, string status)
         {
-            await Task.Delay(50, cancellation.Token);
-            await Actor(0, true);
+            if (_ended)
+            {
+                return Task.CompletedTask;
+            }
+            _ended = true;
+            return Emit("capture-end", request, new() { ["status"] = status });
         }
         private Task Actor(ulong request, bool forceValid = false) => Emit("actor-state", request, new()
         {
@@ -323,12 +369,6 @@ public sealed class RuntimeMilestoneTests
         public override void Flush() => throw new NotSupportedException();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
-        public override async ValueTask DisposeAsync()
-        {
-            try { await _scheduled; } catch (OperationCanceledException) { }
-            Dispose();
-            GC.SuppressFinalize(this);
-        }
         protected override void Dispose(bool disposing)
         { if (disposing) { _request.Dispose(); _current?.Dispose(); _responses.Writer.TryComplete(); } base.Dispose(disposing); }
     }

@@ -426,10 +426,17 @@ public sealed class RuntimeSessionTests
         using var duplex = new MenuResponseStream(behavior, cancelled);
         await using var connection = new RuntimeConnection(duplex, identity.RootElement.Clone());
         using var trace = new MemoryStream();
-        var result = await RuntimeCaptureService.CaptureAsync(connection, trace, TimeSpan.FromMilliseconds(behavior == "capture-ended" ? 80 : 400),
+        using var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var captureCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancelled.Token, watchdog.Token, TestContext.Current.CancellationToken);
+        var duration = behavior == "capture-ended" ? TimeSpan.FromMilliseconds(80) : TimeSpan.FromSeconds(10);
+        var result = await RuntimeCaptureService.CaptureAsync(connection, trace, duration,
             [new RuntimeAction("wait-message-state", Target: "probe", Message: "Expected", Button: "Ok", ButtonIndex: 0,
-                TimeoutMilliseconds: behavior is "timeout" or "silent-timeout" ? 80 : 300, PollMilliseconds: 50),
-             new RuntimeAction("choose-message", Target: "probe", Message: "Expected", Button: "Ok", ButtonIndex: 0)], cancelled.Token);
+                TimeoutMilliseconds: behavior is "timeout" or "silent-timeout" ? 80 : 5000, PollMilliseconds: 50),
+             new RuntimeAction("choose-message", Target: "probe", Message: "Expected", Button: "Ok", ButtonIndex: 0)], captureCancellation.Token);
+        // Watchdog expiry must fail even when this scenario expects explicit engine cancellation.
+        Assert.False(watchdog.IsCancellationRequested, "The fixture watchdog expired before capture drained.");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         Assert.Equal(errors, result.Errors);
         Assert.Equal(chooses ? 1 : 0, duplex.Choices);
         Assert.All(duplex.MenuPayloads.Where(payload => !payload.StartsWith("choose", StringComparison.Ordinal)), payload => Assert.Equal("inspect", payload));
@@ -509,6 +516,7 @@ public sealed class RuntimeSessionTests
         private MemoryStream? _current;
         private ulong _sequence = 1;
         private long _parsed;
+        private bool _ended;
         public int Choices { get; private set; }
         public List<string> MenuPayloads { get; } = [];
         public override bool CanRead => true;
@@ -540,11 +548,18 @@ public sealed class RuntimeSessionTests
                 _parsed += RuntimeProtocol.HeaderLength + length;
                 if (frame.Kind == RuntimeRequestKind.Start) await Respond("capture-start", frame.RequestId, "");
                 else if (frame.Kind is RuntimeRequestKind.Stop or RuntimeRequestKind.Cancel)
-                    await Respond("capture-end", frame.RequestId, ",\"status\":\"" + (frame.Kind == RuntimeRequestKind.Cancel ? "cancelled" : "completed") + "\"");
+                {
+                    await End(frame.RequestId, frame.Kind == RuntimeRequestKind.Cancel ? "cancelled" : "completed");
+                }
                 else if (frame.Kind == RuntimeRequestKind.MessageMenu)
                 {
                     MenuPayloads.Add(frame.Payload);
-                    if (frame.Payload.StartsWith("choose", StringComparison.Ordinal)) { ++Choices; await Respond("action-result", frame.RequestId, ",\"accepted\":true"); }
+                    if (frame.Payload.StartsWith("choose", StringComparison.Ordinal))
+                    {
+                        ++Choices;
+                        await Respond("action-result", frame.RequestId, ",\"accepted\":true");
+                        await End(frame.RequestId, "completed");
+                    }
                     else if (behavior == "disconnected") _responses.Writer.Complete();
                     else if (behavior == "native-error") await Respond("error", frame.RequestId, ",\"error\":\"owner-unreadable\"");
                     else if (behavior == "malformed-status") await Respond("message-state", frame.RequestId, ",\"status\":0");
@@ -564,6 +579,15 @@ public sealed class RuntimeSessionTests
                         "\",\"buttonLabel\":\"Ok\",\"buttonIndex\":0,\"owner\":\"" + (behavior == "stale-owner" ? "stale-probe" : "dedicated-probe") + "\"");
                 }
             }
+        }
+        private Task End(ulong request, string status)
+        {
+            if (_ended)
+            {
+                return Task.CompletedTask;
+            }
+            _ended = true;
+            return Respond("capture-end", request, ",\"status\":\"" + status + "\"");
         }
         private async Task Respond(string kind, ulong request, string fields)
         {
