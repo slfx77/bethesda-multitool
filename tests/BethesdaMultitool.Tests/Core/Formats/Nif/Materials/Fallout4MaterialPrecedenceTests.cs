@@ -122,6 +122,38 @@ public sealed class Fallout4MaterialPrecedenceTests
     }
 
     /// <summary>
+    ///     R10 (C28): the composite weighs the cube by 3 x mask x min(1, sqrt(sat(s - 0.3))) x envScale, so the term is
+    ///     zero on every pixel with the specular switch off, a specular strength or an environment scale of zero, or
+    ///     a smoothness of 0.3 or less; the cube is bound only otherwise. Near miss: binding it whenever
+    ///     Environment_Mapping is set, which made the GLB adapter keep the native writer for a map without effect.
+    /// </summary>
+    [Theory]
+    [InlineData(true, 0.31f, 1f, 1f, true)]
+    [InlineData(true, 0.3f, 1f, 1f, false)]
+    [InlineData(true, 0.9f, 0f, 1f, false)]
+    [InlineData(true, 0.9f, 1f, 0f, false)]
+    [InlineData(false, 0.9f, 1f, 1f, false)]
+    public void Environment_ContributesOnlyWithANonZeroWeight(
+        bool specular, float smoothness, float strength, float environmentScale, bool expected)
+    {
+        var flags = Fallout4MaterialPrecedence.EnvironmentMappingFlag1 |
+                    (specular ? Fallout4MaterialPrecedence.SpecularFlag1 : 0u);
+        var resolved = Fallout4MaterialPrecedence.Resolve(
+            Block() with
+            {
+                Flags1 = flags,
+                Smoothness = smoothness,
+                SpecularStrength = strength,
+                EnvironmentMapScale = environmentScale
+            },
+            null);
+
+        Assert.True(resolved.EnvironmentEnabled);
+        Assert.NotNull(resolved.EnvironmentCubePath);
+        Assert.Equal(expected, resolved.EnvironmentContributes);
+    }
+
+    /// <summary>
     ///     C6 (SetupAlphaProperty 0x1427c43b0, design review FM-4): a created property starts at 0xEC, and the and-masks
     ///     0xffe1 and 0xfe1f clear bits 1 to 8 before the factors are ORed, so nothing of 0xEC survives: with source 1,
     ///     destination 0 and the test on, the flags are exactly 0x202. Near miss: masking with ~0x1E1 keeps bits 2 and 3

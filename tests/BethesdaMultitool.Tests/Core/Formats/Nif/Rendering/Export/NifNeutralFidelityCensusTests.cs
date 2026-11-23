@@ -113,8 +113,6 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.IsDecal)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.HasAuthoredOblivionBodySkinInputs)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.HasAuthoredOblivionOrdinaryInputs)] = NifNeutralFidelity.Declined,
-        [nameof(RenderableSubmesh.SpecularMapTexturePath)] = NifNeutralFidelity.Declined,
-        [nameof(RenderableSubmesh.GradientMapTexturePath)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.EnvironmentMapTexturePath)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapTexturePath)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.ClassicEnvironmentMaskTexturePath)] = NifNeutralFidelity.Declined,
@@ -138,6 +136,9 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.AuthoredOblivionOrdinaryDiffusePath)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.LocalBounds)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.GradientMapV)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // Neither writer emits the specular (_s) or gradient map, so the adapter no longer declines them.
+        [nameof(RenderableSubmesh.SpecularMapTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,
+        [nameof(RenderableSubmesh.GradientMapTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.EnvironmentMapScale)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.EnvironmentMapSmoothness)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapScale)] = NifNeutralFidelity.NotReadByGlbWriter,
@@ -199,10 +200,6 @@ public sealed class NifNeutralFidelityCensusTests
                 (() => Surface(mutate: s => s.HasAuthoredOblivionBodySkinInputs = true), OblivionReason),
             [nameof(RenderableSubmesh.HasAuthoredOblivionOrdinaryInputs)] =
                 (() => Surface(mutate: s => s.HasAuthoredOblivionOrdinaryInputs = true), OblivionReason),
-            [nameof(RenderableSubmesh.SpecularMapTexturePath)] =
-                (() => Surface(mutate: s => s.SpecularMapTexturePath = "probe_s.dds"), MapsReason),
-            [nameof(RenderableSubmesh.GradientMapTexturePath)] =
-                (() => Surface(mutate: s => s.GradientMapTexturePath = "probe_grad.dds"), MapsReason),
             [nameof(RenderableSubmesh.EnvironmentMapTexturePath)] =
                 (() => Surface(mutate: s => s.EnvironmentMapTexturePath = "probe_e.dds"), MapsReason),
             [nameof(RenderableSubmesh.ClassicEnvironmentMapTexturePath)] =

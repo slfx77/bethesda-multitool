@@ -654,7 +654,7 @@ internal static class NifGlbParityCorpus
     private const int ServiceRenewal = 25;
 
     /// <summary>
-    ///     One entry through <c>BuildViewerSceneWithDiagnostics</c> and <c>ToGlbScene</c>, as the GUI export does.
+    ///     One entry through <c>BuildExportSceneWithDiagnostics</c> and <c>ToGlbScene</c>, as the GUI export does.
     ///     <paramref name="preloaded" /> carries the bytes an archive-backed stratum read from its Data mount; the
     ///     loose and mesh-archive strata read through the service as before.
     /// </summary>
@@ -676,7 +676,9 @@ internal static class NifGlbParityCorpus
                 return;
             }
 
-            var build = service.BuildViewerSceneWithDiagnostics(raw, entry);
+            // The export scene, not the preview scene: a preview collects camera-facing billboard frames, which
+            // made the adapter decline Oblivion files the export route encodes (S4, October 29 to November 23).
+            var build = service.BuildExportSceneWithDiagnostics(raw, entry);
             if (!build.ExternalGeometry.IsComplete)
             {
                 receipt.IncompleteExternalGeometry++;

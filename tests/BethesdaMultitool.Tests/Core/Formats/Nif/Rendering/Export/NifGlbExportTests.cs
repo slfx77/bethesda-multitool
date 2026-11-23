@@ -132,7 +132,7 @@ public sealed class NifGlbExportTests
     ///     before preparation, so that is the reason it reports.
     /// </summary>
     [Theory]
-    [InlineData("SeparateSpecularMap", NifGlbDeclineStage.Adapter,
+    [InlineData("SeparateEnvironmentMap", NifGlbDeclineStage.Adapter,
         "Maps beyond diffuse retain the native material writer.")]
     [InlineData("WaterOptics", NifGlbDeclineStage.Adapter,
         "Water optical material channels retain the native material writer.")]
@@ -402,10 +402,10 @@ public sealed class NifGlbExportTests
     {
         switch (shape)
         {
-            case "SeparateSpecularMap":
+            case "SeparateEnvironmentMap":
             {
                 var part = Surface();
-                part.SpecularMapTexturePath = "surface_s.dds";
+                part.EnvironmentMapTexturePath = "surface_e.dds";
                 return Scene(part);
             }
             case "WaterOptics":

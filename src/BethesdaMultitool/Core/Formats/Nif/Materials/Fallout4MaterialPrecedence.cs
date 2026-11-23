@@ -131,6 +131,16 @@ internal sealed record Fallout4ResolvedLightingMaterial
     /// <summary>The cube path (slot 4, else EyeCubeMap) under environment mapping; null otherwise.</summary>
     public string? EnvironmentCubePath { get; init; }
 
+    /// <summary>
+    ///     True when the environment term can differ from zero (R10, C28). The composite weighs the cube sample by
+    ///     3 x mask x min(1, sqrt(sat(s - 0.3))) x envScale, where the mask is <see cref="SpecularScale" /> times a map
+    ///     sample and s is <see cref="Smoothness" /> times a map sample, each sample in 0 to 1. With the specular
+    ///     switch off, an environment scale of zero or a smoothness of 0.3 or less the weight is zero on every pixel,
+    ///     so the cube is not bound, which draws the same pixels.
+    /// </summary>
+    public bool EnvironmentContributes => EnvironmentEnabled && EnvironmentCubePath is not null &&
+                                          SpecularScale > 0f && EnvironmentScale > 0f && Smoothness > 0.3f;
+
     public Vector2 UvOffset { get; init; }
 
     public Vector2 UvScale { get; init; } = Vector2.One;
