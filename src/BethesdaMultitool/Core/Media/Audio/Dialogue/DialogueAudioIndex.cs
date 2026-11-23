@@ -4,7 +4,7 @@ using Slfx77.Multitool.Core.Assets;
 
 namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 
-/// <summary>Indexes Fallout voice directories by plugin, original INFO, response, voice type, and provenance.</summary>
+/// <summary>Indexes voice directories by plugin, original INFO, response, voice identity, and provenance.</summary>
 public sealed class DialogueAudioIndex
 {
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _entries;
@@ -34,11 +34,16 @@ public sealed class DialogueAudioIndex
             cancellationToken.ThrowIfCancellationRequested();
             var path = AssetPath.Normalize(entry.Path);
             var parts = path.Split('/');
-            if (parts.Length != 5 || !parts[0].Equals("sound", StringComparison.OrdinalIgnoreCase) ||
+            if (parts.Length is not (5 or 6) || !parts[0].Equals("sound", StringComparison.OrdinalIgnoreCase) ||
                 !parts[1].Equals("voice", StringComparison.OrdinalIgnoreCase)) { continue; }
-            var extension = Path.GetExtension(parts[4]);
+            // Oblivion stores race/sex, rather than a single voice-type directory. Keep both
+            // components: choosing a race alone must never silently select a male or female voice.
+            if (parts.Length == 6 && !parts[4].Equals("m", StringComparison.OrdinalIgnoreCase) &&
+                !parts[4].Equals("f", StringComparison.OrdinalIgnoreCase)) { continue; }
+            var voice = parts.Length == 6 ? parts[3] + "/" + parts[4] : parts[3];
+            var extension = Path.GetExtension(parts[^1]);
             if (!IsAudioExtension(extension) && !extension.Equals(".lip", StringComparison.OrdinalIgnoreCase)) { continue; }
-            var stem = Path.GetFileNameWithoutExtension(parts[4]);
+            var stem = Path.GetFileNameWithoutExtension(parts[^1]);
             var responseSeparator = stem.LastIndexOf('_');
             var formSeparator = responseSeparator > 0 ? stem.LastIndexOf('_', responseSeparator - 1) : -1;
             if (formSeparator < 0 || responseSeparator - formSeparator != 9 ||
@@ -56,7 +61,7 @@ public sealed class DialogueAudioIndex
                 }
                 companions.Add(entry);
             }
-            else { audio.Add(new DialogueAudioCandidate(parts[2], parts[3], formId, response, entry, [])); }
+            else { audio.Add(new DialogueAudioCandidate(parts[2], voice, formId, response, entry, [])); }
         }
         var index = new Dictionary<string, List<DialogueAudioCandidate>>(StringComparer.OrdinalIgnoreCase);
         foreach (var candidate in audio)
@@ -95,7 +100,7 @@ public sealed class DialogueAudioIndex
             .ThenBy(candidate => candidate.Audio.Source, StringComparer.Ordinal).ToArray() ?? []);
     }
 
-    /// <summary>Recognizes Fallout audio and Skyrim FUZ filenames independently of installed codec support.</summary>
+    /// <summary>Recognizes Bethesda voice audio and FUZ filenames independently of installed codec support.</summary>
     internal static bool IsAudioExtension(string extension)
         => extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) || extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
            extension.Equals(".ogg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".xma", StringComparison.OrdinalIgnoreCase) ||

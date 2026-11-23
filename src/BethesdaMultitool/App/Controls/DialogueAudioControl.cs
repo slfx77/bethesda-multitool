@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Localization;
@@ -102,11 +103,12 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
         bool usePluginHeader, string? voiceType,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
-        string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null)
+        string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
+        DialogueRecord? selectedInfo = null)
     {
         if (_disposed) return;
         ResetResponse();
-        SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId);
+        SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
@@ -364,6 +366,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_disposed) return;
         var generation = ++_generation;
         RetireSpeech();
+        InvalidateFalloutSpeakers();
         ClearEmbeddedSpeech();
         _inspectLip.IsEnabled = _matches.SelectedItem is ComboBoxItem { Tag: DialogueAudioCandidate };
         if (_snapshot is not { } snapshot ||
@@ -462,6 +465,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 _preparedEmbeddedLipError = embeddedLip.Error;
                 _preparedEmbeddedLipGeneration = generation;
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, candidate.Audio.Source);
+                await TrackSourceWorkAsync(() => PrepareFalloutSpeakersAsync(snapshot, candidate, generation));
+                if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
+                    snapshot.CancellationToken.IsCancellationRequested || !ReferenceEquals(snapshot, _snapshot) ||
+                    _nativeSession.Player is null) { return; }
                 StartSpeechPreparation(snapshot, candidate, generation);
             }
         }
