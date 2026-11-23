@@ -99,10 +99,12 @@ public sealed class DedicatedWorkerThreadTests : IDisposable
         using var worker = new DedicatedWorkerThread("TestWorker");
         using var done = new ManualResetEventSlim(false);
 
-        worker.TryEnqueue(static () => throw new InvalidOperationException("upload failed"));
-        worker.TryEnqueue(done.Set);
+        Assert.True(worker.TryEnqueue(static () => throw new InvalidOperationException("upload failed")));
+        Assert.True(worker.TryEnqueue(done.Set));
 
         Assert.True(done.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        // The callback signals before the worker's finally increments its completed-item count.
+        worker.Stop();
         Assert.Equal(2, worker.ProcessedCount);
         Assert.Equal(1, worker.Failures);
         Assert.Contains("upload failed", worker.LastError);
