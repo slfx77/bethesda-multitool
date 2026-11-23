@@ -88,8 +88,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private BethesdaViewerAnimationClockPolicy.Window _animationClockWindow;
     private string[] _animationClipNames = [];
     private int _selectedAnimationClipIndex = -1;
+    private BethesdaViewerMeshFrame? _visibleMeshFrame;
     private bool _animationPlaying;
     private bool _animationLooping = true;
+    private bool _meshFrameLooping;
     private float _animationStopClockSeconds;
     private int _animationUploadFallbackCount;
     private bool _animationPoseFailed;
@@ -182,7 +184,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         (_waterRenderer is not null ||
          _rawSkyRequiresContinuousFrames ||
          _speech?.IsAttached == true ||
-         (_animationPlaying && _animatedPose?.HasAnimatedGeometry == true) ||
+         (_animationPlaying && HasPlayableGeometry) ||
          _staticRenderer?.RequiresContinuousFrames == true ||
          !TexturesSettled);
 
@@ -198,7 +200,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     public bool IsAnimationPlaying => _animationPlaying;
 
-    public bool IsAnimationLooping => _animationLooping;
+    public bool IsAnimationLooping => SelectedClip?.MeshFrames is null ? _animationLooping : _meshFrameLooping;
 
     public bool CanSeekAnimation => _selectedNeutralClip is null && SelectedClip is not null;
 
@@ -281,6 +283,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             _animationClipNames = _decodedScene.AnimationClips.Select(static clip => clip.Name)
                 .Concat(HasNeutralPlayback ? [NeutralPoseClipName] : Array.Empty<string>()).ToArray();
             _selectedAnimationClipIndex = _decodedScene.AnimationClips.Count > 0 ? 0 : -1;
+            if (SelectedClip is { MeshFrames: not null } meshClip) _meshFrameLooping = meshClip.Loops;
             _animationClockWindow = SelectedClip is { } selectedClip
                 ? BethesdaViewerAnimationClockPolicy.Resolve(selectedClip)
                 : default;
@@ -376,6 +379,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
         SetAnimationPlaying(false);
         SeekAnimation(timeSeconds);
+        if (includeKeyframePoseBounds && _posedScene is { } frameScene && SelectedClip?.MeshFrames is { } frames)
+        {
+            return frameScene.GetFrameBounds(frames.FrameAt(_animationClockSeconds));
+        }
         if (EffectiveHavokPose is null && (!includeKeyframePoseBounds || _decodedScene?.AnimationClips.Count is not > 0))
         {
             return _scene?.Bounds;
@@ -513,6 +520,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
         _selectedNeutralClip = null;
         _selectedAnimationClipIndex = clipIndex;
+        if (SelectedClip is { MeshFrames: not null } meshClip) _meshFrameLooping = meshClip.Loops;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(
             _decodedScene.AnimationClips[clipIndex]);
         _animationClockSeconds = _animationClockWindow.RawOriginSeconds;
@@ -526,7 +534,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     public void SetAnimationLooping(bool looping)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _animationLooping = looping;
+        if (SelectedClip?.MeshFrames is null) _animationLooping = looping;
+        else _meshFrameLooping = looping;
         if (SelectedClip is { } clip)
             _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
                 clip, _animationClockWindow, _animationClockSeconds);
@@ -540,8 +549,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             SelectNeutralPosePlayback();
             return;
         }
-        if (playing && _selectedNeutralClip is null && _animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip &&
-            (_animationPlaybackEnded || (!clip.Loops &&
+        if (playing && _selectedNeutralClip is null && HasPlayableGeometry && SelectedClip is { } clip &&
+            (_animationPlaybackEnded || ((!clip.Loops || clip.MeshFrames is not null) &&
                 _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)))
         {
             _animationClockSeconds = _animationClockWindow.RawOriginSeconds;
@@ -551,7 +560,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
         _animationPlaying = playing &&
                             _animationClockWindow.PresentationDurationSeconds > 0f &&
-                            _animatedPose?.HasAnimatedGeometry == true;
+                            HasPlayableGeometry;
     }
 
     public void SeekAnimation(float timeSeconds)
@@ -678,9 +687,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             // Authored looping tracks retain their unwrapped clock; only the viewer's repeat setting changes transport.
             _animationClockSeconds = BethesdaViewerAnimationClockPolicy.AdvancePlayback(
                 selectedClip, _animationClockWindow, _animationClockSeconds, deltaSeconds,
-                _animationLooping, _animationStopClockSeconds, out _animationPlaybackEnded);
+                IsAnimationLooping, _animationStopClockSeconds, out _animationPlaybackEnded);
             if (_animationPlaybackEnded) _animationPlaying = false;
         }
+        _visibleMeshFrame = SelectedClip?.MeshFrames?.FrameAt(_animationClockSeconds);
         _textureCache.ResetFrameStats();
         LogSettledOrdinarySpecular();
         BindViewerAtmosphere(
@@ -1052,7 +1062,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     AcquireIndependentSkinAlbedo,
                     _oblivionEyesRequested,
                     AcquireEyeCube,
-                    part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part),
+                    part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part, _visibleMeshFrame),
                     part => _animatedPose?.GetPreparedPartCenter(part));
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
@@ -1156,6 +1166,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             ? _decodedScene.AnimationClips[_selectedAnimationClipIndex]
             : null);
 
+    private bool HasPlayableGeometry => SelectedClip?.MeshFrames is not null || _animatedPose?.HasAnimatedGeometry == true;
+
     /// <summary>A manually selected clip, including a non-HKX clip, takes precedence over the static default.</summary>
     private BethesdaViewerHavokAnimation? EffectiveHavokPose => SelectedClip is { } clip
         ? clip.HavokAnimation : _decodedScene?.InitialHavokPose;
@@ -1201,6 +1213,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animationUploadFallbackCount = 0;
         _animationPoseFailed = false;
         var clip = SelectedClip;
+        _visibleMeshFrame = clip?.MeshFrames?.FrameAt(_animationClockSeconds);
+        if (_visibleMeshFrame.HasValue) return; // Each frame already owns static geometry and material bindings.
         var strictHavok = EffectiveHavokPose is not null;
         if (_decodedScene is null || _mesh is null || (clip is null && !strictHavok && _speech is null))
         {
@@ -1704,6 +1718,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ClearAnimatedVertexBufferViews();
         _animatedPose = null;
         _animationClipNames = [];
+        _visibleMeshFrame = null;
         _selectedAnimationClipIndex = -1;
         _animationClockSeconds = 0f;
         _animationClockWindow = default;
@@ -1810,7 +1825,11 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             message +=
  " Standalone water has no record-level WATR context; the existing game-profile fallback is explicit.";
         }
-        if (_animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip)
+        if (SelectedClip is { MeshFrames: not null } meshClip)
+        {
+            message += $" Playing native clip '{meshClip.Name}'.";
+        }
+        else if (_animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip)
         {
             message +=
                 $" Playing native clip '{clip.Name}' ({_animationClipNames.Length} available) through per-frame native pose buffers.";

@@ -51,19 +51,19 @@ internal static class HeadPartRecordScanner
                 case "MODL":
                     modelPath = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
-                case "PNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                case "PNAM" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 4:
                     partType = (SkyrimHeadPartType)BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
-                case "HNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                case "HNAM" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 4:
                     extraParts.Add(BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian));
                     break;
-                case "NAM0" when game == BethesdaGame.Skyrim:
+                case "NAM0" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76:
                     malformedMorphs |= pendingMorphType.HasValue || subrecord.Data.Length != 4;
                     pendingMorphType = subrecord.Data.Length == 4
                         ? BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian)
                         : null;
                     break;
-                case "NAM1" when game == BethesdaGame.Skyrim:
+                case "NAM1" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76:
                     var path = EsmRecordParser.GetSubrecordString(subrecord);
                     if (pendingMorphType is { } morphType && !string.IsNullOrWhiteSpace(path))
                     {

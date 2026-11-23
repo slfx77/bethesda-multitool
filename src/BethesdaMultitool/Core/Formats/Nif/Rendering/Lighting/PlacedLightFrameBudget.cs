@@ -87,12 +87,7 @@ internal static class PlacedLightFrameBudget
         }
 
         var clipped = lights.Count - MaxPerFrame;
-        lights.Sort((left, right) =>
-        {
-            var distanceOrder = Vector3.DistanceSquared(left.Position, cameraPosition)
-                .CompareTo(Vector3.DistanceSquared(right.Position, cameraPosition));
-            return distanceOrder != 0 ? distanceOrder : left.FormId.CompareTo(right.FormId);
-        });
+        PlacedLightDistanceOrder.Sort(lights, cameraPosition);
         lights.RemoveRange(MaxPerFrame, clipped);
 
         return clipped;

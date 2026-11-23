@@ -120,11 +120,9 @@ public sealed class FnvClassicBasicRenderTelemetryTests
             "ObserveFnvActiveAdtBaseDraw(sub,textureState,drawCount);",
             compact,
             StringComparison.Ordinal);
-        Assert.Contains(
-            "cmd.DrawIndexedInstanced((uint)effectiveIndexCount,1,0,0,0);" +
-            "ObserveFnvActiveAdtBaseDraw(draw.Submesh,textureState,1);",
-            compact,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(compact, "_blendedIndirect.TryAppend(", "if(!queued)",
+            "cmd.DrawIndexedInstanced((uint)effectiveIndexCount,1,0,0,0);",
+            "LastStats.ReferenceBlendedDraws++;", "ObserveFnvActiveAdtBaseDraw(draw.Submesh,textureState,1);");
         Assert.Contains(
             "(flags&FnvActiveAdtBasePolicy.RuntimeActiveAdtFlag)==0",
             compact,
@@ -185,23 +183,19 @@ public sealed class FnvClassicBasicRenderTelemetryTests
             "ReferenceRenderer12.cs");
         var compact = string.Concat(renderer.Where(static character => !char.IsWhiteSpace(character)));
 
-        // The heatmap tint rides a LOCAL copy of draw.World between these two statements, so the
-        // pins are split: texture state still resolves at submission, and the per-draw constants
-        // still consume that submission-resolved state (never a stored one).
-        Assert.Contains(
-            "vartextureState=ResolveTextureState(draw.Submesh);",
-            compact,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(compact, "refreadonlyvarmaterial=refResolveBlendedMaterial(indraw);",
+            "vartextureState=material.TextureState;", "varperDraw=newPerDrawConstants");
+        SourceContract.AssertOrder(compact, "refvarmaterial=ref_blendedMaterials.GetSlot(", "if(!reused)",
+            "vartextureState=ResolveTextureState(draw.Submesh);", "TextureState=textureState,");
+        SourceContract.AssertOrder(compact, "interleave.DrainDownTo(drawDepth)", "_blendedMaterials.Clear();",
+            "DrawBlendedSubmesh(");
+        Assert.Equal(2, SourceContract.CountOccurrences(compact, "finally{_blendedMaterials.Clear();"));
         Assert.Contains(
             "varperDraw=newPerDrawConstants{World=heatmapWorld,AlphaState=alphaState," +
             "RenderState=draw.RenderState,TextureState=textureState,",
             compact,
             StringComparison.Ordinal);
-        Assert.Contains(
-            "cmd.DrawIndexedInstanced((uint)effectiveIndexCount,1,0,0,0);" +
-            "ObserveFnvActiveAdtBaseDraw(draw.Submesh,textureState,1);",
-            compact,
-            StringComparison.Ordinal);
+        Assert.Contains("ObserveFnvActiveAdtBaseDraw(draw.Submesh,textureState,1);", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("draw.TextureState", renderer, StringComparison.Ordinal);
     }
 }

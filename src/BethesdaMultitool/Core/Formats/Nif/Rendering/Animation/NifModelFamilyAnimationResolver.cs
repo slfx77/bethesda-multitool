@@ -1,5 +1,3 @@
-using BethesdaMultitool.Core.Formats.Nif.Parser;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
@@ -160,11 +158,41 @@ internal static class NifModelFamilyAnimationResolver
             $"{MaximumSkeletonPayloadBytes / (1024 * 1024)} MiB and covering every skin-bone name.");
     }
 
+    /// <summary>Discovers the family of the skeleton already used to assemble an actor, including nonstandard filenames.</summary>
+    internal static NifModelFamilyAnimationCatalog? ResolveForSkeleton(IGameFileSystem files, string path,
+        CancellationToken token, string? fallbackDirectory = null)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!TryNormalizeVirtualPath(path, out var skeletonPath) || !HasExtension(skeletonPath, ".nif") ||
+            files.TryStat(skeletonPath) is not { } entry) return null;
+        var skeleton = new NifModelFamilySkeletonAsset(skeletonPath, entry.Size, entry.Source);
+        var own = BuildCatalog(files, skeletonPath, GetDirectory(skeletonPath), skeleton, token);
+        if (own.IsEnumerationTruncated || !TryNormalizeVirtualPath(fallbackDirectory, out var otherDirectory) ||
+            PathComparer.Equals(own.FamilyRoot, otherDirectory))
+            return own;
+
+        // An actor may use a sibling family's KFs. Compare relative paths so its own animation always wins,
+        // even if the fallback file came from a higher-priority mount. The assembled skeleton stays the same.
+        var fallback = BuildCatalog(files, skeletonPath, otherDirectory, skeleton, token);
+        var merged = own.Animations.Concat(fallback.Animations)
+            .DistinctBy(animation => animation.RelativePath, PathComparer)
+            .Take(MaximumAnimationAssets + 1).ToArray();
+        var truncated = merged.Length > MaximumAnimationAssets;
+        return own with
+        {
+            Animations = truncated ? merged[..MaximumAnimationAssets] : merged,
+            IsEnumerationTruncated = truncated || fallback.IsEnumerationTruncated,
+            Diagnostic = truncated ? $"The animation list is limited to {MaximumAnimationAssets:N0} KFs."
+                : fallback.Diagnostic
+        };
+    }
+
     private static NifModelFamilyAnimationCatalog BuildCatalog(
         IGameFileSystem files,
         string modelPath,
         string familyRoot,
-        NifModelFamilySkeletonAsset skeleton)
+        NifModelFamilySkeletonAsset skeleton,
+        CancellationToken token = default)
     {
         var animationEntries = new List<GameFileEntry>();
         var nestedFamilyRoots = new HashSet<string>(PathComparer);
@@ -175,7 +203,7 @@ internal static class NifModelFamilyAnimationResolver
         {
             var page = files.EnumerateFilesBounded(
                 prefix,
-                MaximumEnumeratedFamilyEntries);
+                MaximumEnumeratedFamilyEntries, token);
             if (page.IsTruncated)
             {
                 // We cannot prove that an unseen entry is not a nested skeleton declaration.
@@ -193,6 +221,7 @@ internal static class NifModelFamilyAnimationResolver
 
             foreach (var entry in page.Entries)
             {
+                token.ThrowIfCancellationRequested();
                 if (!TryNormalizeVirtualPath(entry.Path, out var entryPath) ||
                     !IsStrictDescendant(entryPath, familyRoot) ||
                     !seenPaths.Add(entryPath))
@@ -229,7 +258,7 @@ internal static class NifModelFamilyAnimationResolver
 
         var animations = animationEntries
             .Where(entry => !IsInsideNestedFamily(entry.Path, familyRoot, nestedFamilyRoots))
-            .Select(entry => ToAnimationAsset(files, entry, familyRoot))
+            .Select(entry => ToAnimationAsset(files, entry, familyRoot, token))
             .OrderBy(asset => RelativeDirectoryDepth(asset.RelativePath))
             .ThenBy(asset => asset.VirtualPath, PathComparer)
             .ThenBy(asset => asset.VirtualPath, StringComparer.Ordinal)
@@ -255,8 +284,9 @@ internal static class NifModelFamilyAnimationResolver
     private static NifModelFamilyAnimationAsset ToAnimationAsset(
         IGameFileSystem files,
         GameFileEntry enumeratedEntry,
-        string familyRoot)
+        string familyRoot, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         // TryStat is authoritative for a layered VFS and therefore preserves the winning source's
         // provenance even if a custom provider's enumeration metadata is stale.
         var winningEntry = files.TryStat(enumeratedEntry.Path) ?? enumeratedEntry;
@@ -388,102 +418,5 @@ internal static class NifModelFamilyAnimationResolver
     private static bool IsExpectedFileSystemFailure(Exception exception)
     {
         return exception is IOException or UnauthorizedAccessException or InvalidDataException;
-    }
-}
-
-/// <summary>Reads legacy NiSkinInstance bindings and named skeleton nodes from parsed NIF blocks.</summary>
-internal sealed class NifModelFamilyRigInspector : INifModelFamilyRigInspector
-{
-    public NifModelFamilyModelRig? InspectModel(byte[] data)
-    {
-        try
-        {
-            var nif = NifParser.Parse(data);
-            if (nif is null || nif.Blocks.Count == 0)
-            {
-                return null;
-            }
-
-            var boneNames = new List<string>();
-            var visitedSkinInstances = new HashSet<int>();
-            foreach (var shape in nif.Blocks)
-            {
-                if (!NifSceneGraphWalker.ShapeTypes.Contains(shape.TypeName) ||
-                    NifSceneGraphWalker.SelfContainedShapeTypes.Contains(shape.TypeName))
-                {
-                    continue;
-                }
-
-                var skinRef = NifBlockParsers.ParseShapeSkinInstanceRef(
-                    data,
-                    shape,
-                    nif.BsVersion,
-                    nif.BinaryVersion,
-                    nif.IsBigEndian,
-                    nif.HasInlineStrings);
-                if (skinRef < 0 || skinRef >= nif.Blocks.Count || !visitedSkinInstances.Add(skinRef) ||
-                    nif.Blocks[skinRef].TypeName is not ("NiSkinInstance" or "BSDismemberSkinInstance"))
-                {
-                    continue;
-                }
-
-                var skin = NifSkinningExtractor.ParseNiSkinInstance(
-                    data,
-                    nif.Blocks[skinRef],
-                    nif.IsBigEndian,
-                    nif.BinaryVersion);
-                if (skin is null)
-                {
-                    continue;
-                }
-
-                foreach (var boneRef in skin.BoneRefs)
-                {
-                    if (boneRef >= 0 && boneRef < nif.Blocks.Count &&
-                        NifBlockParsers.ReadBlockName(data, nif.Blocks[boneRef], nif) is { Length: > 0 } boneName)
-                    {
-                        boneNames.Add(boneName);
-                    }
-                }
-            }
-
-            return new NifModelFamilyModelRig(boneNames);
-        }
-        catch (Exception exception) when (IsExpectedMalformedNifFailure(exception))
-        {
-            return null;
-        }
-    }
-
-    public NifModelFamilySkeletonRig? InspectSkeleton(byte[] data)
-    {
-        try
-        {
-            var nif = NifParser.Parse(data);
-            if (nif is null || nif.Blocks.Count == 0)
-            {
-                return null;
-            }
-
-            var nodeNames = new List<string>();
-            foreach (var node in nif.Blocks.Where(block => NifSceneGraphWalker.NodeTypes.Contains(block.TypeName)))
-            {
-                if (NifBlockParsers.ReadBlockName(data, node, nif) is { Length: > 0 } nodeName)
-                {
-                    nodeNames.Add(nodeName);
-                }
-            }
-
-            return new NifModelFamilySkeletonRig(nodeNames);
-        }
-        catch (Exception exception) when (IsExpectedMalformedNifFailure(exception))
-        {
-            return null;
-        }
-    }
-
-    private static bool IsExpectedMalformedNifFailure(Exception exception)
-    {
-        return exception is InvalidDataException or ArgumentException or OverflowException or IndexOutOfRangeException;
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -30,6 +31,10 @@ internal sealed class MorrowindActorSource
 
     /// <summary>The record types a carried item's id resolves in for its display name (FNAM).</summary>
     private static readonly string[] ItemTypes = ["ARMO", "CLOT", "WEAP", "LIGH", "LEVI", "MISC"];
+
+    /// <summary>Definitions used for actor selection, appearance, carried items and auto-equipment.</summary>
+    internal static FrozenSet<string> DefinitionTypes { get; } =
+        ItemTypes.Concat([NpcType, CreatureType, "BODY", "RACE", "GMST"]).ToFrozenSet(StringComparer.Ordinal);
 
     private readonly RecordCollection _records;
     private readonly List<GenericEsmRecord> _actors = [];

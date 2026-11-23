@@ -95,6 +95,33 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map, isReferenceAvailable);
         foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map, isReferenceAvailable);
         foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
+        foreach (var id in source.Npcs.Keys.Concat(source.Races.Keys).Concat(source.HeadParts.Keys)
+                     .Concat(source.Armors.Keys).Concat(source.ArmorAddons.Keys).Concat(source.Outfits.Keys)
+                     .Concat(source.TextureSets.Keys).Concat(source.Fallout4HairColors.Keys))
+        {
+            target.FalloutActorIssues.Remove(map(id));
+        }
+        foreach (var (id, value) in source.FalloutActorIssues)
+        {
+            target.FalloutActorIssues[map(id)] = value;
+        }
+        foreach (var id in source.Npcs.Keys)
+        {
+            target.Fallout4NpcHairColorIds.Remove(map(id));
+        }
+        foreach (var (id, value) in source.Fallout4NpcHairColorIds)
+        {
+            target.Fallout4NpcHairColorIds[map(id)] = map(value);
+            if (isReferenceAvailable is not null && !isReferenceAvailable(value))
+            {
+                target.FalloutActorIssues[map(id)] = (target.FalloutActorIssues.GetValueOrDefault(map(id)) ?? [])
+                    .Append("Fallout 4 hair color reference is clamped or its owner is unavailable.").ToArray();
+            }
+        }
+        foreach (var (id, value) in source.Fallout4HairColors)
+        {
+            target.Fallout4HairColors[map(id)] = value is null ? null : value with { FormId = map(id) };
+        }
         foreach (var (id, value) in source.EquipSlots)
             target.EquipSlots[map(id)] = value with
             {

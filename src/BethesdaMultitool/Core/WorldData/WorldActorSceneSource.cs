@@ -28,7 +28,7 @@ internal sealed class WorldActorSceneSource : IDisposable
         var assets = new BsaDiscoveryResult(meshSources.ToArray(), textureSources.ToArray(), false)
             { MeshPlan = meshPlan, TexturePlan = texturePlan };
         _createService = token => NpcBrowserService.TryCreateFromResolver(
-            catalog.Resolver, primaryPath, assets, cancellationToken: token,
+            catalog.OpenAppearance(token), primaryPath, assets, cancellationToken: token,
             originalSkyrimMultiplier: catalog.OriginalSkyrimMultiplier);
     }
 

@@ -50,24 +50,15 @@ internal static class RedguardMapRecordSource
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
         ArgumentNullException.ThrowIfNull(records);
-
-        var mapsDirectory = Path.Combine(dataRoot, "maps");
-        if (!Directory.Exists(mapsDirectory))
-        {
-            return;
-        }
+        if (!Directory.Exists(Path.Combine(dataRoot, "maps"))) return;
 
         var registry = File.Exists(Path.Combine(dataRoot, RedguardWorldIni.FileName))
             ? RedguardWorldIni.Load(dataRoot)
             : null;
 
         var seen = new Dictionary<uint, string>();
-        foreach (var path in Directory.EnumerateFiles(mapsDirectory, "*.rgm")
-                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        foreach (var (stem, map) in ReadMaps(dataRoot, cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var stem = Path.GetFileNameWithoutExtension(path).ToUpperInvariant();
-            var map = RedguardRgmFile.Parse(File.ReadAllBytes(path), Path.GetFileName(path));
             var robSegments = LoadRobSegments(dataRoot, stem);
 
             foreach (var record in Build(stem, map, registry, robSegments))
@@ -83,6 +74,33 @@ internal static class RedguardMapRecordSource
         }
     }
 
+    /// <summary>Reads only placed actor records. The selected tile opens its own mesh archive later.</summary>
+    internal static IEnumerable<GenericEsmRecord> ReadPlacedActors(string dataRoot, CancellationToken token)
+    {
+        foreach (var (stem, map) in ReadMaps(dataRoot, token))
+        {
+            foreach (var actor in BuildCore(stem, map, null, null, actorsOnly: true))
+            {
+                token.ThrowIfCancellationRequested();
+                yield return actor;
+            }
+        }
+    }
+
+    private static IEnumerable<(string Stem, RedguardRgmFile Map)> ReadMaps(string dataRoot, CancellationToken token)
+    {
+        var directory = Path.Combine(dataRoot, "maps");
+        if (!Directory.Exists(directory)) yield break;
+        foreach (var path in Directory.EnumerateFiles(directory)
+                     .Where(path => Path.GetExtension(path).Equals(".rgm", StringComparison.OrdinalIgnoreCase))
+                     .Order(StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            var map = RedguardRgmFile.Parse(File.ReadAllBytes(path), Path.GetFileName(path));
+            yield return (Path.GetFileNameWithoutExtension(path).ToUpperInvariant(), map);
+        }
+    }
+
     /// <summary>The records for one parsed map: its <c>RMAP</c> first, then an <c>ROBJ</c> per object.</summary>
     public static IEnumerable<GenericEsmRecord> Build(
         string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments)
@@ -93,18 +111,23 @@ internal static class RedguardMapRecordSource
     }
 
     private static IEnumerable<GenericEsmRecord> BuildCore(
-        string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments)
+        string stem, RedguardRgmFile map, RedguardWorldIni? registry, IReadOnlySet<string>? robSegments,
+        bool actorsOnly = false)
     {
         var placementsByObject = map.Placements
             .GroupBy(p => p.ObjectName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        yield return BuildMapRecord(stem, map, registry, robSegments);
+        if (!actorsOnly) yield return BuildMapRecord(stem, map, registry, robSegments);
 
         foreach (var obj in map.Objects)
         {
             placementsByObject.TryGetValue(obj.Label, out var placements);
-            yield return BuildObjectRecord(stem, map, obj, placements ?? [], robSegments);
+            var actor = obj.AnimationMeshCount > 0 && placements is { Count: > 0 }
+                ? placements.Select(map.Animations.ActorFor).FirstOrDefault(placed => placed?.Index == obj.Index)
+                : null;
+            if (!actorsOnly || actor is not null)
+                yield return BuildObjectRecord(stem, map, obj, placements ?? [], robSegments, actor);
         }
     }
 
@@ -169,7 +192,7 @@ internal static class RedguardMapRecordSource
 
     private static GenericEsmRecord BuildObjectRecord(
         string stem, RedguardRgmFile map, RedguardRgmObject obj, List<RedguardRgmPlacement> placements,
-        IReadOnlySet<string>? robSegments)
+        IReadOnlySet<string>? robSegments, RedguardRgmAnimatedObject? placedActor)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -187,6 +210,16 @@ internal static class RedguardMapRecordSource
             ["Frames"] = obj.FrameCount,
             ["Placements"] = placements.Count
         };
+
+        if (placedActor?.RestFrame is { } rest)
+        {
+            fields[RedguardActors.RestMeshField] = rest.Stem;
+            fields[RedguardActors.RestFrameField] = rest.Frame;
+        }
+        else if (placedActor is not null)
+        {
+            fields[RedguardActors.UnavailableField] = placedActor.RestFrameReason ?? "No authored rest frame.";
+        }
 
         if (obj.ScriptName.Length > 0)
         {

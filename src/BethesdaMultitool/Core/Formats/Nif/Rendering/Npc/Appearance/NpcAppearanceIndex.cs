@@ -51,6 +51,10 @@ internal sealed class NpcAppearanceIndex
         new();
 
     public Dictionary<uint, List<uint>> Outfits { get; } = new();
+    /// <summary>Record-local Fallout 4 / Fallout 76 appearance limitations retained instead of accepting incomplete fields.</summary>
+    internal Dictionary<uint, IReadOnlyList<string>> FalloutActorIssues { get; } = new();
+    internal Dictionary<uint, uint> Fallout4NpcHairColorIds { get; } = new();
+    internal Dictionary<uint, Fallout4HairColorSource?> Fallout4HairColors { get; } = new();
     public Dictionary<uint, OriginalSkyrimEquipSlot> EquipSlots { get; } = new();
     public Dictionary<uint, OriginalSkyrimDefaultObjects> DefaultObjects { get; } = new();
     internal bool HasUnresolvedDefaultObjects { get; set; }

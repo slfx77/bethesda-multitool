@@ -187,7 +187,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                     }
                     else if (bspline.DefaultRotation is { } defaultRotation)
                     {
-                        rotation = Normalize(defaultRotation);
+                        rotation = BethesdaViewerTrackSampler.Normalize(defaultRotation);
                     }
 
                     if (bspline.TranslationControlPoints is { } translationControlPoints)
@@ -218,19 +218,19 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                 }
                 else if (track.RotationKeys.Length > 0)
                 {
-                    rotation = SampleRotation(
+                    rotation = BethesdaViewerTrackSampler.SampleRotation(
                         track.RotationKeys,
                         trackTime,
                         track.RotationInterpolation);
                 }
                 else if (track.HasEulerRotation)
                 {
-                    rotation = SampleEulerRotation(track, trackTime);
+                    rotation = BethesdaViewerTrackSampler.SampleEulerRotation(track, trackTime);
                 }
 
                 if (track.TranslationKeys.Length > 0)
                 {
-                    translation = SampleTranslation(
+                    translation = BethesdaViewerTrackSampler.SampleTranslation(
                         track.TranslationKeys,
                         trackTime,
                         track.TranslationInterpolation);
@@ -238,7 +238,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
 
                 if (track.ScaleKeys.Length > 0)
                 {
-                    scale = new Vector3(SampleFloat(
+                    scale = new Vector3(BethesdaViewerTrackSampler.SampleFloat(
                         track.ScaleKeys,
                         trackTime,
                         track.ScaleInterpolation));
@@ -257,6 +257,8 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                     $"Animation node {nodeIndex} produced a non-finite world transform.");
             }
         }
+
+        _samplingClip.WeaponPose?.Apply(_samplingClip, clockSeconds, nodeWorlds);
     }
 
     /// <summary>
@@ -360,165 +362,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
             throw new InvalidDataException("Animation rest transform is non-finite or not decomposable.");
         }
 
-        return new RestTransform(scale, Normalize(rotation), translation);
-    }
-
-    private static Quaternion SampleRotation(
-        BethesdaViewerQuaternionKey[] keys,
-        float time,
-        BethesdaViewerKeyInterpolation interpolation)
-    {
-        var (lower, upper, fraction) = Bracket(keys, time);
-        if (lower == upper || interpolation == BethesdaViewerKeyInterpolation.Constant)
-        {
-            return Normalize(keys[lower].Value);
-        }
-
-        // Quadratic and TBC tangents are not retained by the current key model. Preserve the
-        // authored enum but use the same labeled slerp approximation as the placed-world sampler.
-        return Normalize(Quaternion.Slerp(keys[lower].Value, keys[upper].Value, fraction));
-    }
-
-    private static Quaternion SampleEulerRotation(
-        BethesdaViewerNodeAnimationTrack track,
-        float time)
-    {
-        var x = track.EulerXKeys is { Length: > 0 } xKeys
-            ? SampleFloat(xKeys, time, track.RotationInterpolation)
-            : 0f;
-        var y = track.EulerYKeys is { Length: > 0 } yKeys
-            ? SampleFloat(yKeys, time, track.RotationInterpolation)
-            : 0f;
-        var z = track.EulerZKeys is { Length: > 0 } zKeys
-            ? SampleFloat(zKeys, time, track.RotationInterpolation)
-            : 0f;
-        return Normalize(
-            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, z) *
-            Quaternion.CreateFromAxisAngle(Vector3.UnitY, y) *
-            Quaternion.CreateFromAxisAngle(Vector3.UnitX, x));
-    }
-
-    private static Vector3 SampleTranslation(
-        BethesdaViewerVector3Key[] keys,
-        float time,
-        BethesdaViewerKeyInterpolation interpolation)
-    {
-        var (lower, upper, fraction) = Bracket(keys, time);
-        if (lower == upper || interpolation == BethesdaViewerKeyInterpolation.Constant)
-        {
-            return keys[lower].Value;
-        }
-
-        return interpolation == BethesdaViewerKeyInterpolation.Quadratic &&
-               keys[lower].HasQuadraticTangents && keys[upper].HasQuadraticTangents
-            ? NifQuadraticVectorCurve.Sample(
-                keys[lower].Value, keys[upper].Value, keys[lower].Backward, keys[upper].Forward, fraction)
-            : Vector3.Lerp(keys[lower].Value, keys[upper].Value, fraction);
-    }
-
-    private static float SampleFloat(
-        BethesdaViewerFloatKey[] keys,
-        float time,
-        BethesdaViewerKeyInterpolation interpolation)
-    {
-        var (lower, upper, fraction) = Bracket(keys, time);
-        return lower == upper || interpolation == BethesdaViewerKeyInterpolation.Constant
-            ? keys[lower].Value
-            : float.Lerp(keys[lower].Value, keys[upper].Value, fraction);
-    }
-
-    private static (int Lower, int Upper, float Fraction) Bracket(
-        BethesdaViewerQuaternionKey[] keys,
-        float time)
-    {
-        if (keys.Length == 1 || time <= keys[0].Time)
-        {
-            return (0, 0, 0f);
-        }
-
-        if (time >= keys[^1].Time)
-        {
-            return (keys.Length - 1, keys.Length - 1, 0f);
-        }
-
-        var lower = 0;
-        var upper = keys.Length - 1;
-        while (upper - lower > 1)
-        {
-            var middle = (lower + upper) / 2;
-            if (keys[middle].Time <= time) lower = middle;
-            else upper = middle;
-        }
-
-        return Fraction(lower, upper, keys[lower].Time, keys[upper].Time, time);
-    }
-
-    private static (int Lower, int Upper, float Fraction) Bracket(
-        BethesdaViewerVector3Key[] keys,
-        float time)
-    {
-        if (keys.Length == 1 || time <= keys[0].Time)
-        {
-            return (0, 0, 0f);
-        }
-
-        if (time >= keys[^1].Time)
-        {
-            return (keys.Length - 1, keys.Length - 1, 0f);
-        }
-
-        var lower = 0;
-        var upper = keys.Length - 1;
-        while (upper - lower > 1)
-        {
-            var middle = (lower + upper) / 2;
-            if (keys[middle].Time <= time) lower = middle;
-            else upper = middle;
-        }
-
-        return Fraction(lower, upper, keys[lower].Time, keys[upper].Time, time);
-    }
-
-    private static (int Lower, int Upper, float Fraction) Bracket(
-        BethesdaViewerFloatKey[] keys,
-        float time)
-    {
-        if (keys.Length == 1 || time <= keys[0].Time)
-        {
-            return (0, 0, 0f);
-        }
-
-        if (time >= keys[^1].Time)
-        {
-            return (keys.Length - 1, keys.Length - 1, 0f);
-        }
-
-        var lower = 0;
-        var upper = keys.Length - 1;
-        while (upper - lower > 1)
-        {
-            var middle = (lower + upper) / 2;
-            if (keys[middle].Time <= time) lower = middle;
-            else upper = middle;
-        }
-
-        return Fraction(lower, upper, keys[lower].Time, keys[upper].Time, time);
-    }
-
-    private static (int Lower, int Upper, float Fraction) Fraction(
-        int lower,
-        int upper,
-        float lowerTime,
-        float upperTime,
-        float time)
-    {
-        var span = upperTime - lowerTime;
-        return (lower, upper, span <= 0f ? 0f : (time - lowerTime) / span);
-    }
-
-    private static Quaternion Normalize(Quaternion value)
-    {
-        return value.LengthSquared() > 1e-12f ? Quaternion.Normalize(value) : Quaternion.Identity;
+        return new RestTransform(scale, BethesdaViewerTrackSampler.Normalize(rotation), translation);
     }
 
     private static bool IsFinite(Vector3 value)
@@ -532,7 +376,7 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
                float.IsFinite(value.Z) && float.IsFinite(value.W);
     }
 
-    private static bool IsFinite(Matrix4x4 value)
+    internal static bool IsFinite(Matrix4x4 value)
     {
         return float.IsFinite(value.M11) && float.IsFinite(value.M12) &&
                float.IsFinite(value.M13) && float.IsFinite(value.M14) &&

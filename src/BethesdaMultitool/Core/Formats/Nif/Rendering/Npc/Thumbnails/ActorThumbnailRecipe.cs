@@ -142,4 +142,28 @@ internal readonly record struct ActorThumbnailRecipe
             headOnly: false, noEquip: false, noWeapon: false, azimuth: BethesdaActorPortraitPolicy.AzimuthDegrees, elevation: 0f,
             cellPixels, deviceScale, previewPlayerLevel: null);
     }
+
+    /// <summary>A Redguard RAGR rest pose with the native orthographic model camera facing it from (-1, 1, 1).</summary>
+    internal static ActorThumbnailRecipe RedguardRestMesh(int cellPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 1, headOnly: false, noEquip: false,
+            noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
+    }
+
+    /// <summary>The original first Fallout critter frame, fitted into a transparent square.</summary>
+    internal static ActorThumbnailRecipe FalloutCritterSprite(int cellPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe("fallout-critter/frm", 1, headOnly: false, noEquip: false,
+            noWeapon: false, azimuth: 0, elevation: 0, cellPixels, deviceScale: 1, previewPlayerLevel: null);
+    }
+
+    /// <summary>The original Daggerfall creature's first texture frame, fitted into a transparent square.</summary>
+    internal static ActorThumbnailRecipe DaggerfallCreatureSprite(int cellPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe("daggerfall-creature/texture", 1, headOnly: false, noEquip: false,
+            noWeapon: false, azimuth: 0, elevation: 0, cellPixels, deviceScale: 1, previewPlayerLevel: null);
+    }
 }

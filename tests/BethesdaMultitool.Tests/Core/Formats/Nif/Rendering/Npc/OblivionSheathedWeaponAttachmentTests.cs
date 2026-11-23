@@ -357,7 +357,7 @@ public sealed class OblivionSheathedWeaponAttachmentTests
             0f, BowYOffset, 0f, 1f);
     }
 
-    private static WeaponVisual Weapon(WeaponType type, string? drawnIdle = null) => new()
+    internal static WeaponVisual Weapon(WeaponType type, string? drawnIdle = null) => new()
     {
         IsVisible = true,
         WeaponType = type,
@@ -366,7 +366,7 @@ public sealed class OblivionSheathedWeaponAttachmentTests
         AttachmentPoseKfPath = drawnIdle
     };
 
-    private static Dictionary<string, Matrix4x4> Bones() => new(StringComparer.OrdinalIgnoreCase)
+    internal static Dictionary<string, Matrix4x4> Bones() => new(StringComparer.OrdinalIgnoreCase)
     {
         ["SideWeapon"] = SideWorld,
         ["BackWeapon"] = BackWorld,
@@ -432,7 +432,7 @@ public sealed class OblivionSheathedWeaponAttachmentTests
     ///     Blocks: 0 the root NiNode (extra data 1; children 2 and, with a scabbard, 3), 1 the Prn string, 2 the blade
     ///     shape, 3 the "Scb" NiNode (child 4, translation 0, 0, 5), 4 the "Scb:0" shape.
     /// </summary>
-    private static (byte[] Data, NifInfo Info) CreateWeapon(string prn, string extraName = "Prn",
+    internal static (byte[] Data, NifInfo Info) CreateWeapon(string prn, string extraName = "Prn",
         bool scabbard = false, bool skinnedBlade = false)
     {
         var info = new NifInfo

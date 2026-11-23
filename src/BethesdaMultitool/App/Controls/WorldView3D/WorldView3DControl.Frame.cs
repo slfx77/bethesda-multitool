@@ -323,7 +323,10 @@ public sealed partial class WorldView3DControl
 
     private void AttachRenderLoop()
     {
-        if (_renderLoopAttached) return;
+        if (_renderLoopAttached || _renderRetirement.IsStopping)
+        {
+            return;
+        }
         CompositionTarget.Rendering += OnRendering;
         _renderLoopAttached = true;
     }
@@ -337,7 +340,24 @@ public sealed partial class WorldView3DControl
 
     private void OnRendering(object? sender, object e)
     {
-        if (Visibility == Microsoft.UI.Xaml.Visibility.Collapsed)
+        if (!_renderRetirement.TryEnterCallback())
+        {
+            return;
+        }
+        try
+        {
+            RenderCallback();
+        }
+        finally
+        {
+            _renderRetirement.LeaveCallback();
+        }
+    }
+
+    /// <summary>Runs one complete callback, including the fence wait and incomplete-frame recovery.</summary>
+    private void RenderCallback()
+    {
+        if (!_presentationActive || Visibility == Microsoft.UI.Xaml.Visibility.Collapsed)
         {
             ReseedFrameClocks();
             return;

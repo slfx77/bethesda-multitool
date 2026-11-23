@@ -27,8 +27,8 @@ internal static class WorldMapOverlayBuilder
     /// <param name="semantic">The same selected record view used to choose the capture cells.</param>
     /// <param name="world">The selected world's inherited water policy, also used by grass placement.</param>
     /// <param name="actors">
-    ///     Physical actor winners from that record view, or null when the source has no actor catalog (standalone
-    ///     Fallout 4). Null means no actor is drawn: every ACHR and ACRE bakes to nothing, as in the 3D view without a
+    ///     Physical actor winners from that record view, or null when the source has no eligible actor bases.
+    ///     Null means no actor is drawn: every ACHR and ACRE bakes to nothing, as in the 3D view without a
     ///     catalog; placed geometry is unaffected.
     /// </param>
     /// <returns>A lazy cache with material, visibility and actor metadata installed before its first cell bake.</returns>

@@ -50,6 +50,65 @@ public sealed class NpcGeneratedInventoryEquipmentTests
         Assert.Equal(2, generation.Items.Count);
     }
 
+    /// <summary>A Fallout armor and weapon can both come from a second template despite leftover local equipment.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, 0x100, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0x100, true)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0, false)]
+    [InlineData(BethesdaGame.Oblivion, 0x100, false)]
+    public void StaticEquipmentUsesTheSelectedInventoryGroup(BethesdaGame game, int flags, bool inherits)
+    {
+        var index = CreateIndex(game);
+        var child = new NpcScanEntry
+        {
+            TemplateFormId = TemplateId, TemplateFlags = (ushort)flags,
+            InventoryItems = [new InventoryItem(StaticArmor, 1), new InventoryItem(HighWeapon, 1)]
+        };
+        index.Npcs[TemplateId] = new NpcScanEntry
+        {
+            TemplateFormId = TemplateId + 1, TemplateFlags = 0x100, InventoryItems = child.InventoryItems
+        };
+        index.Npcs[TemplateId + 1] = new NpcScanEntry
+        {
+            InventoryItems = [new InventoryItem(GeneratedArmor, 1), new InventoryItem(LowWeapon, 1)]
+        };
+
+        var appearance = new NpcAppearanceFactory(index).Build(ActorId, child, "Actors.esm");
+
+        Assert.Equal(inherits ? @"meshes\armor\generated.nif" : @"meshes\armor\static.nif",
+            Assert.Single(appearance.EquippedItems!).MeshPath);
+        Assert.Equal(inherits ? LowWeapon : HighWeapon, appearance.WeaponVisual?.WeaponFormId);
+    }
+
+    /// <summary>An unresolved cycle permits the next leveled candidate, including a resolved actor with no items.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void StaticLeveledTemplateSkipsCyclesAndAcceptsAnEmptyFirstActor(BethesdaGame game)
+    {
+        var index = CreateIndex(game);
+        var child = new NpcScanEntry
+        {
+            TemplateFormId = TemplateId, TemplateFlags = 0x100,
+            InventoryItems = [new InventoryItem(StaticArmor, 1)]
+        };
+        const uint nestedList = TemplateId + 1, cyclicActor = TemplateId + 2, firstActor = TemplateId + 3;
+        index.Npcs[cyclicActor] = child;
+        index.LeveledNpcs[TemplateId] = [nestedList];
+        index.LeveledNpcs[nestedList] = [cyclicActor];
+        var factory = new NpcAppearanceFactory(index);
+
+        Assert.Null(factory.Build(ActorId, child, "Actors.esm").EquippedItems);
+
+        index.Npcs[firstActor] = new NpcScanEntry();
+        index.LeveledNpcs[nestedList].AddRange([firstActor, ActorId]);
+        Assert.Null(factory.Build(ActorId, child, "Actors.esm").EquippedItems);
+
+        index.Npcs[firstActor] = new NpcScanEntry { InventoryItems = [new InventoryItem(GeneratedArmor, 1)] };
+        var visible = factory.Build(ActorId, child, "Actors.esm");
+        Assert.Equal(@"meshes\armor\generated.nif", Assert.Single(visible.EquippedItems!).MeshPath);
+    }
+
     /// <summary>An empty generated result must clear equipment even when the NPC inherits an equipped template.</summary>
     [Fact]
     public void EmptyGeneration_DoesNotFallBackToTemplateInventory()

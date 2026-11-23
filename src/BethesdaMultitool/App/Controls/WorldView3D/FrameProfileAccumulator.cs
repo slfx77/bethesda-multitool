@@ -93,6 +93,9 @@ internal sealed class FrameProfileAccumulator
     private double _refBatchFinalize;
     private int _refBatchReuseFrames;
     private double _refBlendedDraws;
+    private double _refBlendedSortCandidates;
+    private double _refBlendedKey;
+    private double _refBlendedSort;
     private double _refBlendedRefresh;
     private double _refBlendedSubmission;
     private int _refBuildPublishedFrames;
@@ -465,6 +468,9 @@ internal sealed class FrameProfileAccumulator
             }
 
             _refBlendedDraws += references.ReferenceBlendedDraws;
+            _refBlendedSortCandidates += references.ReferenceBlendedSortCandidates;
+            _refBlendedKey += references.ReferenceBlendedKeyMilliseconds;
+            _refBlendedSort += references.ReferenceBlendedSortMilliseconds;
             _refPlacedLights += references.ReferencePlacedLightCount;
             _refLightTileBuild += references.ReferencePlacedLightTileBuildMilliseconds;
             _refLightTileCount += references.ReferencePlacedLightTileCount;
@@ -606,6 +612,9 @@ internal sealed class FrameProfileAccumulator
                                             _refSrvBind + _refDrawCall),
             ["refsOpaqueSubmitAvgMs"] = Avg(_refOpaqueSubmission),
             ["refsBlendedSubmitAvgMs"] = Avg(_refBlendedSubmission),
+            ["refsBlendedKeyAvgMs"] = Avg(_refBlendedKey),
+            ["refsBlendedSortAvgMs"] = Avg(_refBlendedSort),
+            ["refsBlendedReserveAvgMs"] = Avg(_refCb),
             ["refsCullAvgMs"] = Avg(_refCull),
             ["refsBatchBuildAvgMs"] = Avg(_refBatchBuild),
             // Compatibility alias: this metric was always the whole resolve + batch-build pass,
@@ -712,6 +721,7 @@ internal sealed class FrameProfileAccumulator
             ["refsStaticOpaquePacketFallbackHistogram"] =
                 SnapshotHistogram(_refStaticOpaquePacketFallbacks),
             ["refsBlendedDrawsAvg"] = Avg(_refBlendedDraws),
+            ["refsBlendedSortCandidatesAvg"] = Avg(_refBlendedSortCandidates),
             ["refsPlacedLightsAvg"] = Avg(_refPlacedLights),
             ["refsLightTileBuildAvgMs"] = Avg(_refLightTileBuild),
             ["refsLightTileCountAvg"] = Avg(_refLightTileCount),
@@ -954,6 +964,9 @@ internal sealed class FrameProfileAccumulator
         _refStaticOpaquePacketSavedArgumentBytes = 0;
         _refStaticOpaquePacketFallbacks.Clear();
         _refBlendedDraws = 0;
+        _refBlendedSortCandidates = 0;
+        _refBlendedKey = 0;
+        _refBlendedSort = 0;
         _refPlacedLights = 0;
         _refLightTileBuild = 0;
         _refLightTileCount = 0;

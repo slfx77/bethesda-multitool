@@ -28,8 +28,11 @@ internal static class PlacedLightSelector
         if (maxPerCell <= 0 || source.Count == 0) return 0;
 
         scratch.Clear();
-        foreach (var light in source)
+        // The render cache supplies array-backed lists. Indexing avoids an interface enumerator
+        // allocation for every visible cell on every frame.
+        for (var sourceIndex = 0; sourceIndex < source.Count; sourceIndex++)
         {
+            var light = source[sourceIndex];
             var authoredDisabled = light.IsInitiallyDisabled;
             if (dayNightStates?.TryGetDisabled(light.FormId, out var hourDisabled) == true)
             {
@@ -50,12 +53,7 @@ internal static class PlacedLightSelector
 
         if (scratch.Count > maxPerCell)
         {
-            scratch.Sort((left, right) =>
-            {
-                var distanceOrder = Vector3.DistanceSquared(left.Position, cameraPosition)
-                    .CompareTo(Vector3.DistanceSquared(right.Position, cameraPosition));
-                return distanceOrder != 0 ? distanceOrder : left.FormId.CompareTo(right.FormId);
-            });
+            PlacedLightDistanceOrder.Sort(scratch, cameraPosition);
         }
 
         var selected = Math.Min(scratch.Count, maxPerCell);

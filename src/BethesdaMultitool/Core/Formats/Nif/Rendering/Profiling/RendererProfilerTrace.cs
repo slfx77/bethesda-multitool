@@ -321,6 +321,7 @@ internal static class RendererProfilerTrace
         Add("refStaticOpaquePacketSavedArgumentBytes", stats.ReferenceStaticOpaquePacketSavedArgumentBytes);
         Add("refStaticOpaquePacketFallbackReason", stats.ReferenceStaticOpaquePacketFallbackReason);
         Add("refBlendedDraws", stats.ReferenceBlendedDraws);
+        Add("refBlendedSortCandidates", stats.ReferenceBlendedSortCandidates);
         Add("refFnvSls1009Draws", stats.ReferenceFnvSls1009Draws);
         Add("refFnvSls1009Instances", stats.ReferenceFnvSls1009Instances);
         Add("refFnvSls1013Draws", stats.ReferenceFnvSls1013Draws);
@@ -383,6 +384,8 @@ internal static class RendererProfilerTrace
         Add("refBlendedRefreshMs", stats.ReferenceBlendedRefreshMilliseconds);
         Add("refOpaqueSubmissionMs", stats.ReferenceOpaqueSubmissionMilliseconds);
         Add("refBlendedSubmissionMs", stats.ReferenceBlendedSubmissionMilliseconds);
+        Add("refBlendedKeyMs", stats.ReferenceBlendedKeyMilliseconds);
+        Add("refBlendedSortMs", stats.ReferenceBlendedSortMilliseconds);
         Add("refCbUpdateMs", stats.ReferenceCbUpdateMilliseconds);
         Add("refSrvBindMs", stats.ReferenceSrvBindMilliseconds);
         Add("refDrawCallMs", stats.ReferenceDrawCallMilliseconds);

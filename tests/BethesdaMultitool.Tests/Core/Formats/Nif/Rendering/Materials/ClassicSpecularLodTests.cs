@@ -177,7 +177,7 @@ public sealed class ClassicSpecularLodTests
         var instancedVertex = ReadEmbeddedShader("reference_instanced.vert.hlsl");
         var pixel = ReadEmbeddedShader("reference.frag.hlsl");
 
-        Assert.Contains("private const uint PerDrawByteSize = 256;", renderer, StringComparison.Ordinal);
+        Assert.Equal((uint)Marshal.SizeOf(perDrawType), BlendedConstantReservations.SlotBytes);
         Assert.Contains("private const uint InstanceDrawByteSize = 256;", renderer, StringComparison.Ordinal);
         Assert.Contains("var instanceStride = (uint)Marshal.SizeOf<Matrix4x4>();", renderer,
             StringComparison.Ordinal);

@@ -84,7 +84,7 @@ internal static class NpcAssetUseFactory
         var authoredHands = npc.IsFemale ? raceRecord?.FemaleHandTexturePath : raceRecord?.MaleHandTexturePath;
         Add(race, "hand-texture", gender + (authoredHands is null ? "BodyTexturePath" : "HandTexturePath"),
             npc.HandTexturePath, authoredHands is null ? "bmt-path-derivation" : "record-field", raceLink);
-        if (npc.Game == BethesdaGame.Skyrim)
+        if (npc.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
         {
             Add(race, "skeleton", gender + "SkeletonModelPath", npc.SkeletonNifPath, "record-field", raceLink);
             if (npc.BehaviorProjectPath is not null)
@@ -142,7 +142,7 @@ internal static class NpcAssetUseFactory
         {
             var inventory = source.InventoryFormId is { } inventoryId && inventoryId != source.ArmorFormId
                 ? graph.Add(Owner(inventoryId, "LVLI"), "inventory-selection", "Items", null, "preview-leveled-selection", [actor]) : actor;
-            if (npc.Game == BethesdaGame.Skyrim)
+            if (npc.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
             {
                 var outfit = graph.Add(npcOwner, "default-outfit", "DOFT", null, "record-reference", [actor]);
                 inventory = graph.Add(Owner(npc.DefaultOutfitFormId, "OTFT"), "outfit-items", "INAM", null,
@@ -150,7 +150,7 @@ internal static class NpcAssetUseFactory
             }
 
             var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment",
-                npc.Game == BethesdaGame.Skyrim ? "selected-default-outfit-item" : "selected-inventory-item",
+                npc.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 ? "selected-default-outfit-item" : "selected-inventory-item",
                 null, "appearance-selection", [inventory]);
             var supplier = ArmorSource(source.ArmorFormId, armor);
             if (item.SkyrimArmature?.EquipmentSlot is { } slot)
@@ -164,7 +164,7 @@ internal static class NpcAssetUseFactory
             if (source.AddonFormId is { } addon)
             {
                 var list = graph.Add(Owner(supplier.FormId, "ARMO"), "equipment-addon",
-                    npc.Game == BethesdaGame.Skyrim ? "MODL" : "BipedModelListFormId", null, "record-reference", [supplier.Link]);
+                    npc.Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 ? "MODL" : "BipedModelListFormId", null, "record-reference", [supplier.Link]);
                 var entries = source.FormListId is { } listId
                     ? graph.Add(Owner(listId, "FLST"), "equipment-addon-list", "FormIds", null, "record-reference", [list]) : list;
                 graph.Add(Owner(addon, "ARMA"), "equipment-mesh", source.Field, item.MeshPath, "record-field", [entries]);
@@ -192,6 +192,29 @@ internal static class NpcAssetUseFactory
                     NpcAppearancePathDeriver.AsTexturePath(textures.DiffuseTexture), "record-field", textureSet);
                 Add(textureOwner, "equipment-texture", "TX01",
                     NpcAppearancePathDeriver.AsTexturePath(textures.NormalTexture), "record-field", textureSet);
+            }
+        }
+        foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
+        {
+            if (item.FalloutArmature is not { TextureSet: { } textures } armature)
+            {
+                continue;
+            }
+            var selection = graph.Add(Owner(armature.AddonFormId, "ARMA"), "skin-texture-set",
+                npc.IsFemale ? "NAM1" : "NAM0", null, "record-reference", [actor]);
+            var textureOwner = Owner(armature.TextureSetFormId, "TXST");
+            Add(textureOwner, "skin-material", "MNAM", textures.MaterialPath, "record-field", selection);
+            foreach (var (field, path) in new (string, string?)[]
+            {
+                ("TX00", textures.DiffuseTexture), ("TX01", textures.NormalTexture),
+                ("TX02", textures.EnvironmentTexture), ("TX03", textures.GlowTexture),
+                ("TX04", textures.ParallaxTexture), ("TX05", textures.EnvironmentMapTexture),
+                ("TX06", textures.Texture06), ("TX07", textures.Texture07),
+                ("TX08", textures.Texture08), ("TX09", textures.Texture09)
+            })
+            {
+                Add(textureOwner, "skin-texture", field, NpcAppearancePathDeriver.AsTexturePath(path),
+                    "record-field", selection);
             }
         }
         foreach (var item in npc.SkinParts.Concat(npc.EquippedItems ?? []))
@@ -230,7 +253,8 @@ internal static class NpcAssetUseFactory
                     ("TX00", textures.DiffuseTexture), ("TX01", textures.NormalTexture),
                     ("TX02", textures.EnvironmentTexture), ("TX03", textures.GlowTexture),
                     ("TX04", textures.ParallaxTexture), ("TX05", textures.EnvironmentMapTexture),
-                    ("TX06", textures.Texture06), ("TX07", textures.Texture07)
+                    ("TX06", textures.Texture06), ("TX07", textures.Texture07),
+                ("TX08", textures.Texture08), ("TX09", textures.Texture09)
                 })
                     if (!string.IsNullOrWhiteSpace(path))
                         Add(textureOwner, "ammunition-texture", field, NpcAppearancePathDeriver.AsTexturePath(path),

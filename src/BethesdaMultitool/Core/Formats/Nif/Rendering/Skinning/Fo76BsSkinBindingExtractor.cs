@@ -26,13 +26,15 @@ internal static class Fo76BsSkinBindingExtractor
     ///     Extract one FO76 packed shape's rest-pose skin. Inverse bind matrices remain in NIF
     ///     coordinates because <c>GlbWriter</c> converts them at the same boundary as node matrices;
     ///     <see cref="Fo76BsSkinBinding.CreateGltfInverseBindMatrices" /> is exposed for consumers
-    ///     that write glTF directly.
+    ///     that write glTF directly. The static actor mode retains native residual weights and
+    ///     validates optional runtime scales without applying those animated inputs.
     /// </summary>
     internal static Fo76BsSkinBindingResult Extract(
         byte[] data,
         NifInfo nif,
         int shapeBlockIndex,
-        IReadOnlyDictionary<int, List<int>> nodeChildren)
+        IReadOnlyDictionary<int, List<int>> nodeChildren,
+        bool storedActorBindPose = false)
     {
         if (nif.BsVersion < 155 ||
             shapeBlockIndex < 0 ||
@@ -83,7 +85,7 @@ internal static class Fo76BsSkinBindingExtractor
                 $"FO76 shape {shapeBlockIndex} uses unsupported skin block {instanceBlock.TypeName}.");
         }
 
-        var instanceRead = ReadInstance(data, nif, instanceBlock);
+        var instanceRead = ReadInstance(data, nif, instanceBlock, storedActorBindPose);
         if (instanceRead.Status != Fo76BsSkinBindingStatus.Success ||
             instanceRead.Instance is not { } instance)
         {
@@ -96,6 +98,7 @@ internal static class Fo76BsSkinBindingExtractor
                 instance.SkeletonRootRef,
                 instance.BoneRefs,
                 nodeChildren,
+                storedActorBindPose,
                 out var boneNames,
                 out var skeletonDiagnostic))
         {
@@ -127,7 +130,8 @@ internal static class Fo76BsSkinBindingExtractor
                 boneDataRead.Diagnostic);
         }
 
-        var influenceRead = DecodePackedInfluences(data, shape, instance.BoneRefs.Length, nif.IsBigEndian);
+        var influenceRead = DecodePackedInfluences(data, shape, instance.BoneRefs.Length, nif.IsBigEndian,
+            normalizeForGltf: !storedActorBindPose);
         if (influenceRead.Status != Fo76BsSkinBindingStatus.Success ||
             influenceRead.PerVertexInfluences is not { } perVertexInfluences)
         {
@@ -184,7 +188,8 @@ internal static class Fo76BsSkinBindingExtractor
         byte[] data,
         NifSceneGraphBlockReader.BsTriShapeInfo shape,
         int boneCount,
-        bool be)
+        bool be,
+        bool normalizeForGltf = true)
     {
         var vertexSize = (int)(shape.VertexDesc & 0xF) * 4;
         var attributes = (shape.VertexDesc >> 44) & 0xFFF;
@@ -248,8 +253,8 @@ internal static class Fo76BsSkinBindingExtractor
                 maxStoredFourthError,
                 Math.Abs(storedFourth - engineWeights[3]));
 
-            // glTF requires normalized weights. Derive the shader's fourth lane first, then apply
-            // the smallest normalization needed for half-float sums slightly above one.
+            // glTF requires normalized weights; the static actor bake consumes the original
+            // shader weights. Derive the native fourth lane before either representation.
             var engineTotal = engineWeights[0] + engineWeights[1] + engineWeights[2] + engineWeights[3];
             if (!float.IsFinite(engineTotal) || engineTotal <= 0f)
             {
@@ -258,7 +263,7 @@ internal static class Fo76BsSkinBindingExtractor
                     $"Vertex {vertexIndex} has an invalid total skin weight {engineTotal}.");
             }
 
-            var normalization = 1f / engineTotal;
+            var normalization = normalizeForGltf ? 1f / engineTotal : 1f;
             var vertexInfluences = new List<(int BoneIdx, float Weight)>(4);
             for (var lane = 0; lane < 4; lane++)
             {
@@ -294,7 +299,8 @@ internal static class Fo76BsSkinBindingExtractor
             maxNormalizationDelta);
     }
 
-    private static Fo76InstanceReadResult ReadInstance(byte[] data, NifInfo nif, BlockInfo block)
+    private static Fo76InstanceReadResult ReadInstance(byte[] data, NifInfo nif, BlockInfo block,
+        bool storedActorBindPose)
     {
         if (!IsBlockRangeValid(data, block) || block.Size < 16)
         {
@@ -340,13 +346,24 @@ internal static class Fo76BsSkinBindingExtractor
                 $"BSSkin::Instance {block.Index} has an invalid NumScales payload ({scaleCount}).");
         }
 
-        if (scaleCount > 0)
+        if (scaleCount > 0 && !storedActorBindPose)
         {
             // The retail femalebody fixture is NumScales == 0. The meaning/composition point of the
             // optional scale vectors has not been established from the engine, so fail closed.
             return Fo76InstanceReadResult.Failed(
                 Fo76BsSkinBindingStatus.UnsupportedNonZeroScales,
                 $"BSSkin::Instance {block.Index} has NumScales={scaleCount}; only zero is verified.");
+        }
+
+        // Static actor composition uses the authored inverse binds and source skeleton only.
+        // Optional runtime scale vectors are validated, not animated or reinterpreted as bind data.
+        for (var index = 0; index < scaleCount * 3; index++)
+        {
+            if (!float.IsFinite(BinaryUtils.ReadFloat(data, pos + (int)index * 4, nif.IsBigEndian)))
+            {
+                return Fo76InstanceReadResult.Failed(Fo76BsSkinBindingStatus.MalformedData,
+                    $"BSSkin::Instance {block.Index} has a non-finite runtime scale.");
+            }
         }
 
         return Fo76InstanceReadResult.Succeeded(new Fo76BsSkinInstanceData(
@@ -402,6 +419,7 @@ internal static class Fo76BsSkinBindingExtractor
         int skeletonRootRef,
         int[] boneRefs,
         IReadOnlyDictionary<int, List<int>> nodeChildren,
+        bool storedActorBindPose,
         out string[] boneNames,
         out string diagnostic)
     {
@@ -417,6 +435,15 @@ internal static class Fo76BsSkinBindingExtractor
         if (boneRefs.Distinct().Count() != boneRefs.Length)
         {
             diagnostic = "BSSkin bone references contain duplicates.";
+            return false;
+        }
+
+        // Baked actor FaceGen may put the skin root and bones on sibling branches of the
+        // original scene. Static composition retains those authored frames and binds each bone
+        // by its exact source identity. The ordinary editable/export route remains subtree-only.
+        if (storedActorBindPose &&
+            !Fo76ActorSkinTopology.TryValidate(nif, skeletonRootRef, boneRefs, nodeChildren, out diagnostic))
+        {
             return false;
         }
 
@@ -448,7 +475,8 @@ internal static class Fo76BsSkinBindingExtractor
             if (boneRef < 0 ||
                 boneRef >= nif.Blocks.Count ||
                 !NifSceneGraphWalker.NodeTypes.Contains(nif.Blocks[boneRef].TypeName) ||
-                !reachable.Contains(boneRef))
+                !IsBlockRangeValid(data, nif.Blocks[boneRef]) ||
+                (!storedActorBindPose && !reachable.Contains(boneRef)))
             {
                 diagnostic = $"BSSkin bone {boneIndex} ref {boneRef} is outside the skeleton-root subtree.";
                 return false;
@@ -537,7 +565,7 @@ internal sealed class Fo76BsSkinBinding
     /// <summary>Skin/mesh-to-bone inverse binds in Bethesda's Z-up NIF basis.</summary>
     public required Matrix4x4[] InverseBindMatrices { get; init; }
 
-    /// <summary>Normalized glTF-ready weights, indexed directly into <see cref="BoneNames" />.</summary>
+    /// <summary>Shader weights, normalized only in default glTF mode; indices address <see cref="BoneNames" />.</summary>
     public required (int BoneIdx, float Weight)[][] PerVertexInfluences { get; init; }
 
     public required float MaxStoredFourthWeightError { get; init; }

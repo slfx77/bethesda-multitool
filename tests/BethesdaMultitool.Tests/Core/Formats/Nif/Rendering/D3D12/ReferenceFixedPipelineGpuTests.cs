@@ -257,6 +257,29 @@ public sealed class ReferenceFixedPipelineGpuTests
         }
     }
 
+    private static void VerifyBlendPassMaterialChanges(ReferencePipelineFactory12 factory, ReferenceBlendPipelineKey key)
+    {
+        var pass = new ReferenceBlendPass12();
+        var original = pass.Resolve(factory, key, depthWrite: false, grassRoute: false);
+        Assert.Same(original, pass.Resolve(factory, key, depthWrite: false, grassRoute: false));
+        foreach (var changed in new[]
+                 {
+                     key with { SrcBlendMode = 1 }, key with { DstBlendMode = 0 }, key with { DoubleSided = false },
+                     key with { Decal = true }, key with { DepthTestOff = true }
+                 })
+        {
+            var expected = factory.GetBlendPipeline(changed.SrcBlendMode, changed.DstBlendMode, changed.DoubleSided,
+                changed.Decal, depthTestOff: changed.DepthTestOff);
+            Assert.NotSame(original, expected);
+            Assert.Same(expected, pass.Resolve(factory, changed, depthWrite: false, grassRoute: false));
+            Assert.Same(original, pass.Resolve(factory, key, depthWrite: false, grassRoute: false));
+        }
+
+        var writing = factory.GetBlendDepthWritePipeline(key.SrcBlendMode, key.DstBlendMode, key.DoubleSided);
+        Assert.NotSame(original, writing);
+        Assert.Same(writing, pass.Resolve(factory, key, depthWrite: true, grassRoute: false));
+    }
+
     /// <summary>Exercises real grass pairs, failed compilation and disabled fallback under explicit queue retirement.</summary>
     /// <param name="fixture">Fixture owning the factory, native device and live sibling route.</param>
     private static void VerifyGrassReplacement(ReferencePipelineGpuFixture fixture)
@@ -264,6 +287,10 @@ public sealed class ReferenceFixedPipelineGpuTests
         var factory = fixture.CreateFactory(BethesdaGame.Unknown);
         var mandatory = CollectMandatory(factory, 4);
         var shared = factory.GetBlendPipeline(6, 7, true);
+        var key = new ReferenceBlendPipelineKey(6, 7, true, false);
+        VerifyBlendPassMaterialChanges(factory, key);
+        var pass = new ReferenceBlendPass12();
+        Assert.Same(shared, pass.Resolve(factory, key, depthWrite: false, grassRoute: true));
         var directProfile = new GameShaderPair(true, "reference_grass_oblivion.vert.hlsl", "reference_grass_oblivion.frag.hlsl");
         var instancedProfile = new GameShaderPair(true, "reference_grass_fnv.vert.hlsl", "reference_grass_fnv.frag.hlsl");
         var missing = new GameShaderPair(true, "missing-reference-fixture.vert.hlsl", "missing-reference-fixture.frag.hlsl");
@@ -282,6 +309,9 @@ public sealed class ReferenceFixedPipelineGpuTests
         var cutoutBack = factory.GetGrassCutoutPso(false);
         var cutoutDouble = factory.GetGrassCutoutPso(true);
         var direct = factory.GetBlendPipeline(6, 7, true, grassRoute: true);
+        Assert.Same(direct, pass.Resolve(factory, key, depthWrite: false, grassRoute: true));
+        Assert.Same(shared, pass.Resolve(factory, key, depthWrite: false, grassRoute: false));
+        Assert.Same(direct, pass.Resolve(factory, key, depthWrite: false, grassRoute: true));
         var directWriting = factory.GetBlendDepthWritePipeline(6, 7, true, grassRoute: true);
         var instanced = factory.GetBlendPipeline(6, 7, true, grassRoute: true, instancedGrass: true);
         var instancedWriting = factory.GetBlendDepthWritePipeline(6, 7, true, grassRoute: true, instancedGrass: true);
@@ -305,6 +335,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.False(factory.InstancedGrassShaderAvailable);
         AssertReleased(replaced);
         Assert.Same(shared, factory.GetBlendPipeline(6, 7, true, grassRoute: true));
+        Assert.Same(shared, pass.Resolve(factory, key, depthWrite: false, grassRoute: true));
         Assert.Same(shared, factory.GetBlendPipeline(6, 7, true, grassRoute: true, instancedGrass: true));
         Assert.Same(factory.OpaqueBackA2CPso, factory.GetGrassCutoutPso(false));
         Assert.Same(factory.OpaqueDoubleA2CPso, factory.GetGrassCutoutPso(true));

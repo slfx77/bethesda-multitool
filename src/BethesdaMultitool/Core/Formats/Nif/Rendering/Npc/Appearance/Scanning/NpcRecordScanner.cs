@@ -82,13 +82,13 @@ internal static class NpcRecordScanner
                         0,
                         bigEndian);
                     break;
-                case "VTCK" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                case "VTCK" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 4:
                     voiceTypeFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
-                case "WNAM" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                case "WNAM" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 4:
                     skinFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
-                case "DOFT" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
+                case "DOFT" when game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 4:
                     defaultOutfitFormId = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
                     break;
                 case "NAM7" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
@@ -123,6 +123,10 @@ internal static class NpcRecordScanner
                     break;
                 case "LNAM" when subrecord.Data.Length == 4:
                     hairLength = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
+                    break;
+                case "ACBS" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 20:
+                    isFemale = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 1) != 0;
+                    templateFlags = BinaryUtils.ReadUInt16(subrecord.Data, 14, bigEndian);
                     break;
                 case "ACBS" when subrecord.Data.Length >= 24:
                 {

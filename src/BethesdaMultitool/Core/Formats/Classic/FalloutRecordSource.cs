@@ -67,7 +67,8 @@ internal static class FalloutRecordSource
         }
     }
 
-    private static void Populate(
+    /// <summary>Reads one prototype family from an existing mount in the game's list order.</summary>
+    internal static void Populate(
         LayeredGameFileSystem files,
         FalloutProType type,
         RecordCollection records,

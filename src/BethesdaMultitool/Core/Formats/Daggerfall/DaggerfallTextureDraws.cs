@@ -42,6 +42,8 @@ internal static class DaggerfallTextureDraws
         277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 295, 296, 297
     ];
 
+    internal static ReadOnlySpan<int> CreatureArchiveNumbers => CreatureArchives;
+
     /// <summary>
     ///     Class enemies: 432 + the class's base set + 0 or 1 (classes 0 to 17: 475 to 490), class 18 is 399, and one
     ///     special id picks one of 491 to 495 at random, 22 sets.

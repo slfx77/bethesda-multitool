@@ -221,7 +221,7 @@ internal static class ArmorAddonRecordScanner
     }
 
     /// <summary>Proves that the existing parser covered the complete record, including each extended-size prefix.</summary>
-    private static bool HasCompleteSubrecordData(byte[] recordData,
+    internal static bool HasCompleteSubrecordData(byte[] recordData,
         IReadOnlyList<AnalyzerSubrecordInfo> subrecords, bool bigEndian)
     {
         var expectedOffset = 0;

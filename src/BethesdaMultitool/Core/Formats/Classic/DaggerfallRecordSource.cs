@@ -84,6 +84,9 @@ internal static class DaggerfallRecordSource
     /// <summary>The record signature used for a movie.</summary>
     public const string VideoRecordType = "DVID";
 
+    public const byte CreatureDomain = 0x1A;
+    public const string CreatureRecordType = "DCRT";
+
     /// <summary>
     ///     The types whose FormID is the record's position, not an identity the game keeps: <c>DVID</c> (the .VID
     ///     files in name order), <c>DMUS</c> (the MIDI.BSA listing), <c>DBLK</c> (the BLOCKS.BSA index) and
@@ -125,6 +128,7 @@ internal static class DaggerfallRecordSource
         PopulateSounds(dataRoot, records, packedFailures, cancellationToken);
         PopulateMusic(dataRoot, records, cancellationToken);
         PopulateVideos(dataRoot, records, cancellationToken);
+        records.GenericRecords.AddRange(DaggerfallCreatureActors.ReadRecords(dataRoot, cancellationToken));
         foreach (var failure in packedFailures)
         {
             Logger.Instance.Warn("Daggerfall records: " + failure + ".");

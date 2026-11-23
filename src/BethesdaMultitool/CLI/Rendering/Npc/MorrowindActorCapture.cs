@@ -97,7 +97,8 @@ internal static class MorrowindActorCapture
         ArgumentNullException.ThrowIfNull(capture);
         Directory.CreateDirectory(settings.OutputDir);
         AnsiConsole.MarkupLine("Loading ESM: [cyan]{0}[/]", Markup.Escape(Path.GetFileName(settings.EsmPath)));
-        using var loaded = SemanticFileLoader.LoadAsync(settings.EsmPath, cancellationToken: cancellationToken)
+        var options = new SemanticFileLoadOptions { Tes3DefinitionTypes = MorrowindActorSource.DefinitionTypes };
+        using var loaded = SemanticFileLoader.LoadAsync(settings.EsmPath, options, cancellationToken: cancellationToken)
             .GetAwaiter().GetResult();
         var records = loaded.Records;
         if (!records.IsTes3)

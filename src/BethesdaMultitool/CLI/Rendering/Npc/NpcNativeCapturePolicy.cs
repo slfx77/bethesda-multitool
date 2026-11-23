@@ -112,22 +112,24 @@ internal static class NpcNativeCapturePolicy
         }
     }
 
-    /// <summary>Limits native CLI admission to the game families qualified by original actor captures.</summary>
+    /// <summary>Chooses native capture for the appearance resolver. TES3 uses its own scene builder.</summary>
     internal static bool ShouldUseNativeCapture(BethesdaGame game, bool forceGpu)
     {
-        return forceGpu && game is BethesdaGame.Skyrim or BethesdaGame.Oblivion or
-            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas;
+        return forceGpu && SupportsNpcs(game);
     }
+
+    private static bool SupportsNpcs(BethesdaGame game) => game is BethesdaGame.Skyrim or BethesdaGame.Oblivion or
+        BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
 
     /// <summary>Requires original-source qualification for every selected record kind before rendering a batch.</summary>
     internal static void ValidateSelection(BethesdaGame game, bool hasNpcs, bool hasCreatures)
     {
-        if ((hasNpcs && game is not (BethesdaGame.Skyrim or BethesdaGame.Oblivion or
-                BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) ||
-            (hasCreatures && game is not (BethesdaGame.Oblivion or BethesdaGame.FalloutNewVegas)))
+        // Both TES3 record kinds are drawn by the same Morrowind scene builder as the Actors tab.
+        if (game == BethesdaGame.Morrowind) return;
+        if ((hasNpcs && !SupportsNpcs(game)) ||
+            (hasCreatures && game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)))
         {
-            throw new NotSupportedException(
-                "Native actor capture currently admits Skyrim and Fallout 3 NPCs, and Oblivion and Fallout: New Vegas NPCs and creatures.");
+            throw new NotSupportedException($"Native capture does not support the selected actor kind in {game}.");
         }
     }
 

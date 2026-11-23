@@ -45,6 +45,10 @@ internal sealed class DaggerfallSceneTextureCodec : IXnGineTextureCodec
 
     /// <inheritdoc />
     public byte[] DecodeTextureRecordFrame0(ReadOnlySpan<byte> file, string name, int record, BethesdaGame game)
+        => DecodeTextureRecordFrame0(file, name, record, game, out _);
+
+    internal byte[] DecodeTextureRecordFrame0(ReadOnlySpan<byte> file, string name, int record, BethesdaGame game,
+        out DaggerfallTextureRecordHeader header)
     {
         _cancellationToken.ThrowIfCancellationRequested();
         var headers = DaggerfallTextureFile.ReadHeaders(file, name);
@@ -54,7 +58,7 @@ internal sealed class DaggerfallSceneTextureCodec : IXnGineTextureCodec
                 $"'{name}' holds {headers.Records.Count} records; record {record} does not exist."));
         }
 
-        var header = headers.Records[record];
+        header = headers.Records[record];
         if (header.Width <= 0 || header.Height <= 0 || header.FrameCount <= 0)
         {
             throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,

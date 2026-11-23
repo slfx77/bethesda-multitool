@@ -24,7 +24,7 @@ internal static class NpcAppearancePathDeriver
         uint formId,
         BethesdaGame game = BethesdaGame.Unknown)
     {
-        var actorRoot = game == BethesdaGame.Skyrim ? @"actors\character" : "characters";
+        var actorRoot = game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 ? @"actors\character" : "characters";
         return $"meshes\\{actorRoot}\\facegendata\\facegeom\\{pluginName}\\{formId:X8}.nif";
     }
 

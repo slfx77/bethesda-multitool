@@ -89,4 +89,10 @@ internal sealed record BethesdaViewerAnimationClip(
     BethesdaViewerHavokAnimation? HavokAnimation = null)
 {
     internal float Duration => EndTime - StartTime;
+
+    /// <summary>Selectable complete static frame geometry in scenes carrying a rest-part range.</summary>
+    internal BethesdaViewerMeshFrameSequence? MeshFrames { get; init; }
+
+    /// <summary>Resolved once against this NPC's skeleton and the selected KF's original text keys.</summary>
+    internal OblivionWeaponPose? WeaponPose { get; init; }
 }

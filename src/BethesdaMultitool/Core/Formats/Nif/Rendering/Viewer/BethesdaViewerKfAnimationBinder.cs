@@ -85,7 +85,7 @@ internal static class BethesdaViewerKfAnimationBinder
             reports.Add(report);
             if (clip is not null)
             {
-                accepted.Add(clip);
+                accepted.Add(OblivionWeaponPose.Bind(scene, sourceLabel, clip));
             }
         }
 

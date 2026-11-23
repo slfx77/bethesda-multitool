@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -43,7 +44,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 ///             actor root. One shipped model takes this branch (forkofhorripilation.nif, no Prn).
 ///         </item>
 ///     </list>
-///     A skinned weapon model is never attached (004799E4). The drawn state is not built.
+///     A skinned weapon model is never attached (004799E4).
 /// </summary>
 internal static class OblivionSheathedWeaponAttachment
 {
@@ -128,7 +129,7 @@ internal static class OblivionSheathedWeaponAttachment
         if (!string.IsNullOrWhiteSpace(parent) && TryFindExact(bones, parent, out var parentWorld))
         {
             return CreateSheathedPlan(weapon, data, info, root, children, inverseRoot, rootScale, parent,
-                parentWorld);
+                parentWorld, ResolveStorage(weapon.WeaponType, parent, parentWorld, rootScale, bones));
         }
 
         // INFERRED (see the class summary): the type's sheath node first, then the slot's node, then the actor root.
@@ -154,6 +155,7 @@ internal static class OblivionSheathedWeaponAttachment
 
         Log.Warn("Oblivion weapon '{0}': no usable Prn parent '{1}'; the whole model hangs from '{2}'", meshPath,
             parent ?? "(none)", fallback);
+        var storage = ResolveStorage(weapon.WeaponType, fallback, fallbackWorld, rootScale, bones);
         return new NpcWeaponCompositionPlan
         {
             WeaponVisual = weapon,
@@ -162,6 +164,10 @@ internal static class OblivionSheathedWeaponAttachment
             AttachmentNodeName = fallback,
             AttachmentSourceLabel = " (Oblivion: no usable Prn parent, the whole model on the fallback node)",
             FollowBoneName = follow,
+            OblivionWeaponStorage = storage,
+            UnsplitScabbardShapes = storage is not null && TryFindScabbard(data, info, root, children, out var scb, out _)
+                ? CollectShapes(info, scb, children)
+                : null,
             IsOblivionSheathed = true
         };
     }
@@ -249,7 +255,7 @@ internal static class OblivionSheathedWeaponAttachment
 
     private static NpcWeaponCompositionPlan CreateSheathedPlan(WeaponVisual weapon, byte[] data, NifInfo info,
         int root, Dictionary<int, List<int>> children, Matrix4x4 inverseRoot, float rootScale, string parent,
-        Matrix4x4 parentWorld)
+        Matrix4x4 parentWorld, OblivionWeaponStorageBinding? storage)
     {
         var bladeTransform = inverseRoot * ResolveRootLocalOn(parent, weapon.WeaponType, rootScale) * parentWorld;
         HashSet<int>? scabbardShapes = null;
@@ -275,9 +281,27 @@ internal static class OblivionSheathedWeaponAttachment
             MainWeaponExcludedShapes = split,
             ScabbardShapeIndices = split,
             ScabbardAttachmentTransform = scabbardTransform,
+            OblivionWeaponStorage = storage,
             FollowBoneName = parent,
             IsOblivionSheathed = true
         };
+    }
+
+    /// <summary>00656270 moves the type's sheath child to the hand, clearing the stored bow/staff adjustment.</summary>
+    private static OblivionWeaponStorageBinding? ResolveStorage(WeaponType type, string parent, Matrix4x4 parentWorld,
+        float rootScale, IReadOnlyDictionary<string, Matrix4x4> bones)
+    {
+        var hand = type == WeaponType.TwoHandRifle ? BowFallbackNodeName : WeaponFallbackNodeName;
+        if (!string.Equals(parent, SheathNodeName(type), StringComparison.Ordinal) || !TryFindExact(bones, hand, out _))
+        {
+            return null;
+        }
+
+        // ExtractPlacedModels already replaced the authored root with this stored world. Drawing restores only its scale.
+        var storedRoot = ResolveSheathedRootLocal(type, rootScale) * parentWorld;
+        return Matrix4x4.Invert(storedRoot, out var toRoot)
+            ? new OblivionWeaponStorageBinding(hand, toRoot * Matrix4x4.CreateScale(rootScale))
+            : null;
     }
 
     /// <summary>Whether any shape of the model has a skin instance.</summary>

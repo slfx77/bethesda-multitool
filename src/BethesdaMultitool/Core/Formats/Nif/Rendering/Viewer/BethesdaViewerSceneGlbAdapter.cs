@@ -63,7 +63,8 @@ internal static class BethesdaViewerSceneGlbAdapter
                         InverseBindMatrices = meshPart.Skin.InverseBindMatrices,
                         PerVertexInfluences = meshPart.Skin.PerVertexInfluences
                     },
-                FollowBoneName = meshPart.FollowBoneName
+                FollowBoneName = meshPart.FollowBoneName,
+                OblivionWeaponStorage = meshPart.OblivionWeaponStorage
             });
         }
 
@@ -121,7 +122,8 @@ internal static class BethesdaViewerSceneGlbAdapter
                         InverseBindMatrices = meshPart.Skin.InverseBindMatrices,
                         PerVertexInfluences = meshPart.Skin.PerVertexInfluences
                     },
-                FollowBoneName = meshPart.FollowBoneName
+                FollowBoneName = meshPart.FollowBoneName,
+                OblivionWeaponStorage = meshPart.OblivionWeaponStorage
             });
         }
 

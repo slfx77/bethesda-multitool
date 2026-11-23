@@ -37,10 +37,11 @@ internal sealed class GpuBackBufferReadback12 : IDisposable
     private long _frameNumber;
     private int _height;
     private ID3D12Resource? _readback;
+    private ID3D12Resource? _unsubmittedFrameReference;
     private bool _submitted;
     private int _width;
 
-    /// <summary>Completes with the presented frame's pixels; faults or cancels when no frame can provide them.</summary>
+    /// <summary>Completes after the worker's native-release attempt, preserving failure; faulted requests still require disposal.</summary>
     internal Task<GpuBackBufferReadbackResult> Completion => _completion.Task;
 
     /// <summary>True once a frame holds GPU work for this request (its copy has been recorded into that frame).</summary>
@@ -128,9 +129,8 @@ internal sealed class GpuBackBufferReadback12 : IDisposable
             return;
         }
 
-        _completion.TrySetException(new InvalidOperationException(
+        CompleteAfterRelease(failure: new InvalidOperationException(
             "The live frame that recorded the back-buffer copy failed before it was submitted.", reason));
-        Dispose();
     }
 
     /// <summary>Cancels a request no frame has recorded yet. False once a frame holds its GPU work.</summary>
@@ -141,24 +141,69 @@ internal sealed class GpuBackBufferReadback12 : IDisposable
             return false;
         }
 
-        _completion.TrySetCanceled();
-        Dispose();
+        CompleteAfterRelease(canceled: true);
         return true;
     }
 
     /// <summary>Releases this request's references and faults <see cref="Completion" /> if it never completed.</summary>
     public void Dispose()
     {
+        var releaseFailure = CompleteAfterRelease(failure: new ObjectDisposedException(nameof(GpuBackBufferReadback12)));
+        if (releaseFailure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(releaseFailure).Throw();
+        }
+    }
+
+    /// <summary>Releases native references before publishing any completion, preserving both failure causes.</summary>
+    private Exception? CompleteAfterRelease(GpuBackBufferReadbackResult? result = null,
+        Exception? failure = null, bool canceled = false)
+    {
+        Exception? releaseFailure = null;
+        try
+        {
+            ReleaseNativeReferences();
+        }
+        catch (Exception exception)
+        {
+            releaseFailure = exception;
+            failure = failure is null ? exception : new AggregateException(failure, exception);
+        }
+
+        if (failure is not null)
+        {
+            _completion.TrySetException(failure);
+        }
+        else if (canceled)
+        {
+            _completion.TrySetCanceled();
+        }
+        else
+        {
+            _completion.TrySetResult(result!);
+        }
+        return releaseFailure;
+    }
+
+    private void ReleaseNativeReferences()
+    {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _readback?.Dispose();
-        _readback = null;
-        _fence?.Dispose();
-        _fence = null;
-        _completion.TrySetException(new ObjectDisposedException(nameof(GpuBackBufferReadback12)));
+        List<Exception> failures = [];
+        try { _unsubmittedFrameReference?.Dispose(); _unsubmittedFrameReference = null; }
+        catch (Exception exception) { failures.Add(exception); }
+        try { _readback?.Dispose(); _readback = null; }
+        catch (Exception exception) { failures.Add(exception); }
+        try { _fence?.Dispose(); _fence = null; }
+        catch (Exception exception) { failures.Add(exception); }
+        if (failures.Count > 0)
+        {
+            Volatile.Write(ref _disposed, 0);
+            throw new AggregateException("Back-buffer readback release failed.", failures);
+        }
     }
 
     private bool TryAllocate(
@@ -202,17 +247,20 @@ internal sealed class GpuBackBufferReadback12 : IDisposable
         }
         catch (Exception ex)
         {
-            frameReference?.Dispose();
-            readback?.Dispose();
-            fence?.Dispose();
-            _completion.TrySetException(ex);
-            Dispose();
+            // Failed transfer to the recorder leaves its extra AddRef owned here too. Every reference remains
+            // reachable on this request if the common completion path cannot release it on the first attempt.
+            _unsubmittedFrameReference = frameReference;
+            _readback = readback;
+            _fence = fence;
+            CompleteAfterRelease(failure: ex);
             return false;
         }
     }
 
     private void CompleteAfterFence(ulong fenceValue)
     {
+        GpuBackBufferReadbackResult? result = null;
+        Exception? failure = null;
         try
         {
             using var waitEvent = new AutoResetEvent(false);
@@ -220,16 +268,16 @@ internal sealed class GpuBackBufferReadback12 : IDisposable
                 _fence ?? throw new InvalidOperationException("The back-buffer readback has no fence."),
                 fenceValue,
                 waitEvent);
-            _completion.TrySetResult(new GpuBackBufferReadbackResult(
-                ReadPixels(), _width, _height, _frameNumber, fenceValue, _annotations));
+            result = new GpuBackBufferReadbackResult(
+                ReadPixels(), _width, _height, _frameNumber, fenceValue, _annotations);
         }
         catch (Exception ex)
         {
-            _completion.TrySetException(ex);
+            failure = ex;
         }
         finally
         {
-            Dispose();
+            CompleteAfterRelease(result, failure);
         }
     }
 

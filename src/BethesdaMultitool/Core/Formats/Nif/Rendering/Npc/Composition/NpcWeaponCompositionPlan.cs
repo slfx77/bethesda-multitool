@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
@@ -48,6 +49,16 @@ internal sealed class NpcWeaponCompositionPlan
 
     /// <summary>Oblivion: places the extracted scabbard shapes on <see cref="AttachmentNodeName" />.</summary>
     public Matrix4x4? ScabbardAttachmentTransform { get; init; }
+
+    public OblivionWeaponStorageBinding? OblivionWeaponStorage { get; init; }
+
+    /// <summary>Scb geometry retained in a whole-model fallback must keep its sheathed follow bone.</summary>
+    public IReadOnlySet<int>? UnsplitScabbardShapes { get; init; }
+
+    internal OblivionWeaponStorageBinding? GetWeaponStorageForShape(int sourceBlockIndex) =>
+        UnsplitScabbardShapes is not null && (sourceBlockIndex < 0 || UnsplitScabbardShapes.Contains(sourceBlockIndex))
+            ? null
+            : OblivionWeaponStorage;
 
     /// <summary>The skeleton node the drawn weapon parts follow during an idle; null keeps the holster rule.</summary>
     public string? FollowBoneName { get; init; }

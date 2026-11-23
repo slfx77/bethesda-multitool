@@ -91,7 +91,8 @@ internal sealed record DecodedBethesdaViewerScene12(
     IReadOnlyList<BethesdaViewerAnimationClip> AnimationClips,
     IReadOnlyList<DecodedBethesdaViewerBoundaryStitchGroup12> BoundaryStitchGroups,
     DecodedNifMesh12 Mesh, AssetSourcePlan? TexturePlan = null,
-    BethesdaViewerHavokAnimation? InitialHavokPose = null);
+    BethesdaViewerHavokAnimation? InitialHavokPose = null,
+    int? RestMeshPartCount = null);
 
 /// <summary>
 ///     Converts the renderer-neutral native scene into the established D3D12 CPU payload without
@@ -108,6 +109,22 @@ internal static class BethesdaViewerSceneDecoder12
         {
             throw new NotSupportedException(
                 $"Bethesda viewer scene contract v{scene.ContractVersion} is not supported.");
+        }
+
+        if (scene.RestMeshPartCount is { } restCount)
+        {
+            if (restCount <= 0 || restCount > scene.MeshParts.Count ||
+                scene.Purpose != BethesdaViewerScenePurpose.ClassicMesh || scene.InitialHavokPose is not null ||
+                scene.BoundaryStitchGroups.Count != 0 ||
+                scene.AnimationClips.Any(clip => clip.MeshFrames is null) ||
+                scene.MeshParts.Any(part => part.Skin is not null || part.Submesh.ParticleRuntime is not null ||
+                    string.Equals(part.Submesh.DiffuseTexturePath, RenderableSubmesh.WaterSurfaceTexturePath,
+                        StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("Discrete frames require a rest range and ordinary static classic mesh parts.");
+        }
+        else if (scene.AnimationClips.Any(clip => clip.MeshFrames is not null))
+        {
+            throw new InvalidDataException("Discrete mesh frames require a rest range.");
         }
 
         var nodes = scene.Nodes
@@ -214,7 +231,7 @@ internal static class BethesdaViewerSceneDecoder12
             parts,
             animationClips,
             stitchGroups,
-            mesh, scene.TexturePlan, scene.InitialHavokPose);
+            mesh, scene.TexturePlan, scene.InitialHavokPose, scene.RestMeshPartCount);
     }
 
     private static BethesdaViewerAnimationClip[] SnapshotValidAnimationClips(
@@ -325,7 +342,7 @@ internal static class BethesdaViewerSceneDecoder12
             source.GeometryMorphTracks?.Select(static track => track with
             {
                 Morph = track.Morph.Snapshot()
-            }).ToArray(), source.HavokAnimation);
+            }).ToArray(), source.HavokAnimation) { WeaponPose = source.WeaponPose, MeshFrames = source.MeshFrames };
     }
 
     private static NifBsplineTransformData? SnapshotBsplineTransform(NifBsplineTransformData? source)

@@ -42,7 +42,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // viewProj (64) + the 4 SpeedTree wind-v2 sway matrices (4 × 64) — see reference_instanced.vert.hlsl
     // PerFrame. The shadow pass keeps its own shorter PerFrame; its shader variant never reads the matrices.
     private const uint PerFrameByteSize = 64 + 256;
-    private const uint PerDrawByteSize = 256;
     // 3 float4 (material) + uint4 (tex indices) + uint base + uint3 pad + float4 specular
     // + float4 camRight + float4 camUp (leaf billboard basis) + float4 wind
     // + float4 effect tint + float4 effect falloff + float4 env map + float4 soft-particle
@@ -94,13 +93,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly ReferencePipelineFactory12 _pipelines;
     private readonly ID3D12CommandSignature? _opaqueIndirectSignature;
     private readonly BlendedIndirectSubmission12? _blendedIndirect;
+    private readonly BlendedMaterialPass12 _blendedMaterials = new();
     // The published set is immutable between batch publications. Refresh-only rebuilds populate the
     // other set over several render-thread slices, then swap the aggregate in one assignment so no
     // draw pass can observe a partial opaque/blended/shadow snapshot.
     private ReferenceBatchSet _publishedBatchSet = new();
     private ReferenceBatchSet _stagingBatchSet = new();
     private readonly ReferenceOpaqueBatchCache<CachedSubmesh12, OpaqueBatchState> _opaqueRoutes = new();
-    private GpuMeshResidencyPins12? _recordedMeshPins;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed",
+        Justification = "Borrowed after EnqueueDisposeAfterCurrentFrame transfers sole disposal ownership to the recorder's exact submission lifetime.")]
+    private GpuMeshRecordingResidency12? _recordedMeshPins;
     private ulong _meshPinRecordingGeneration;
     private ulong _capturedRecordingGeneration;
     // Double-buffered ReferenceBatchSet object identity is ABA-prone (A -> B -> A). Packet reuse
@@ -113,6 +115,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private int _opaquePacketCandidateFrames;
     private OpaqueBatchRegistry12 _opaqueBatches => _publishedBatchSet.OpaqueBatches;
     private List<BlendedReferenceDraw> _blendedDraws => _publishedBatchSet.BlendedDraws;
+    private readonly WaterTransparencyClassificationCache _waterClassifications = new();
     // Retained scratch for opaque-submission telemetry. Reference identity is the batch-key
     // contract for PSOs too, and retaining the set avoids a per-frame allocation on this hot path.
     private readonly HashSet<ID3D12PipelineState> _opaqueSubmissionPsos =
@@ -750,6 +753,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // the first resident sighting. Feeds the selection highlight a tight box for refs with no OBND
     // (OBLIV-1). Grows in lockstep with _meshLocalRadius, so the cull cache's radius-count gate covers it.
     private readonly Dictionary<uint, (Vector3 Min, Vector3 Max)> _meshLocalBounds = new(512);
+    private long _meshBoundsVersion;
 
     /// <summary>The resolved local bounding-sphere radius for a mesh (around its NIF origin), or false
     /// when that mesh hasn't streamed yet. Lets object picking use the real geometry extent for refs that
@@ -1870,8 +1874,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         int.TryParse(EnvironmentVariables.Get("FALLOUT_VIEWER_BLEND_SKIP_BLOCK"), out var blendSkip)
             ? blendSkip
             : -1;
-
-    private readonly BlendedOrderComparer _blendedOrderComparer = new();
 
     // View-axis depth column (clip-space w row of the frame's scene viewProj), captured at Render
     // so the blended sort keys use the SAME metric — numerically, not just ordinally — as the
@@ -3058,7 +3060,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (reuseBatches)
         {
             var refreshStarted = StartTiming();
-            RefreshBlendedDraws(frameCameraPosition, frameCameraForward, renderOrigin);
+            RefreshBlendedDraws(_publishedBatchSet, frameCameraPosition, frameCameraForward, renderOrigin, publishing: false);
             blendedRefreshMs += ElapsedMilliseconds(refreshStarted);
         }
 
@@ -3402,7 +3404,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             state.Target.OpaqueBatches.OrderGrassBatchesLast();
                             var frontToBackView = state.OpaqueFrontToBackView;
                             state.Target.OpaqueBatches.OrderForSubmission(in frontToBackView);
-                            state.CascadeFit = SnapshotCascadeFitForBuild(state.Widened);
+                            state.CascadeFit = SnapshotCascadeFitForBuild(state.Widened, state.Target.CascadeCasterReaches);
                             state.SortIndex = 0;
                             batchFinalizeMs += ElapsedMilliseconds(orderStarted);
                             performedWork = true;
@@ -3516,7 +3518,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 RecordResolvedBoundsGrowth(reference.MeshId, resolvedRadius);
             }
             _meshLocalRadius[reference.MeshId] = resolvedRadius;
-            _meshLocalBounds[reference.MeshId] = (mesh.LocalBoundsMin, mesh.LocalBoundsMax);
+            ref var bounds = ref CollectionsMarshal.GetValueRefOrAddDefault(_meshLocalBounds, reference.MeshId, out var hadBounds);
+            if (!hadBounds || bounds.Min != mesh.LocalBoundsMin || bounds.Max != mesh.LocalBoundsMax)
+            {
+                bounds = (mesh.LocalBoundsMin, mesh.LocalBoundsMax);
+                _meshBoundsVersion++;
+            }
             if (registerAnimation && mesh.Animation is not null)
             {
                 var distanceSquared = (pdx * pdx) + (pdy * pdy);
@@ -3681,7 +3688,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 var blendedDraw = new BlendedReferenceDraw(
                     world,
                     sub,
-                    Vector3.DistanceSquared(worldCenter, cameraPosition),
                     sub.AlphaState,
                     sub.RenderState,
                     sub.EffectiveSpecular,
@@ -3699,14 +3705,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     r.MeshId,
                     new Vector2(worldCenter.X, worldCenter.Y),
                     externalEmittanceFormId);
-                if (sub.DepthWritingBlend && !sub.IsBillboard && !state.StreamActive)
-                {
-                    state.Target.DepthWritingBlendDraws.Add(blendedDraw);
-                }
-                else
-                {
-                    state.Target.BlendedDraws.Add(blendedDraw);
-                }
+                state.Target.AddBlendedDraw(in blendedDraw, sub.DepthWritingBlend && !sub.IsBillboard && !state.StreamActive);
 
                 state.DrawableSubmeshPlacements++;
                 anySubmeshDrawn = true;
@@ -4176,11 +4175,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
             var refreshStarted = StartTiming();
             RefreshBlendedDraws(
-                state.Target.BlendedDraws,
-                state.Target.DepthWritingBlendDraws,
+                state.Target,
                 cameraPosition,
                 cameraForward,
-                renderOrigin);
+                renderOrigin,
+                publishing: true);
             blendedRefreshMs += ElapsedMilliseconds(refreshStarted);
 
             foreach (var (mesh, distanceSquared) in state.PendingSkinnerRegistrations)
@@ -4264,8 +4263,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _stagingBatchSet.ReleaseMeshSnapshots();
         _publishedBatchSet.ReleaseMeshSnapshots();
         _publishedBatchSet.OpaqueBatches.Begin();
-        _publishedBatchSet.BlendedDraws.Clear();
-        _publishedBatchSet.DepthWritingBlendDraws.Clear();
+        _publishedBatchSet.ClearBlendedDraws();
         _publishedBatchSet.CascadeFit = null;
         _lastFrameMissingMeshPaths.Clear();
         _lastBuildValid = false;
@@ -4306,10 +4304,21 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Vector3 SunDirection,
         float[] Radii,
         float[] Snaps,
-        float SceneZSpan)? SnapshotCascadeFitForBuild(bool widened)
+        float SceneZSpan)? SnapshotCascadeFitForBuild(bool widened, Span<float> casterReaches)
     {
         var snapshot = SnapshotCascadeFit(_cascadeFit);
-        if (!widened || snapshot is not { } fit || _cullCacheCascadeAnchorXY is not { } cullAnchor)
+        if (snapshot is not { } fit) return null;
+        if (ShadowCascadeCullEnabled)
+        {
+            // Both caster lists use this same fit, even when the build spans several frames.
+            var count = Math.Min(fit.Radii.Length, casterReaches.Length);
+            for (var cascade = 0; cascade < count; cascade++)
+            {
+                casterReaches[cascade] = SunShadowMath.CascadeCasterReach(
+                    fit.SunDirection, fit.Radii[cascade], fit.SceneZSpan);
+            }
+        }
+        if (!widened || _cullCacheCascadeAnchorXY is not { } cullAnchor)
         {
             return snapshot;
         }
@@ -4833,9 +4842,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Release(_skinner.Clear);
         _shadowDraws.Clear();
         _mirrorDraws.Clear();
+        _waterClassifications.Clear();
         _opaqueRoutes.ReleaseScratch();
-        _publishedBatchSet.BlendedDraws.Clear();
-        _publishedBatchSet.DepthWritingBlendDraws.Clear();
+        _publishedBatchSet.ClearBlendedDraws();
         _publishedBatchSet.OpaqueBatches.Begin();
         if (failures is not null) { throw new AggregateException("Reference residency remains owned for retry.", failures); }
 
@@ -4854,18 +4863,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (!_recorder.IsRecording) { throw new InvalidOperationException("Mesh use requires an active command recording."); }
         if (_recordedMeshPins is null || _meshPinRecordingGeneration != _recorder.RecordingGeneration)
         {
-            var pins = new GpuMeshResidencyPins12();
+            var pins = new GpuMeshRecordingResidency12();
             _recorder.EnqueueDisposeAfterCurrentFrame(pins);
             _recordedMeshPins = pins;
             _meshPinRecordingGeneration = _recorder.RecordingGeneration;
         }
-        foreach (var snapshot in _publishedBatchSet.MeshSnapshots.Values)
-        {
-            if (snapshot.Mesh is not { IsDisposed: true } && snapshot.ResidencyPin is { } pin)
-            {
-                _recordedMeshPins.Retain(pin);
-            }
-        }
+        _recordedMeshPins.Retain(_publishedBatchSet.GetResidencyCohort());
     }
 
     /// <summary>Rejects cross-thread disposal before stopped state or GPU ownership can change.</summary>
@@ -7084,6 +7087,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
 
         var selectedCount = 0;
+        _waterClassifications.Begin(
+            _blendedDraws, _capturedRecordingGeneration, probe, cameraZ, draws.Length);
         var belowCount = 0;
         var aboveCount = 0;
         var surfaceSum = 0f;
@@ -7093,12 +7098,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // Each draw is tested against the water surface local to its OWN XY — no single
             // global plane works across a view containing several water bodies at different
             // heights (see WaterTransparencyPartition for the measured failure).
-            var below = WaterTransparencyPartition.IsWhollyBelow(
-                probe,
+            var below = _waterClassifications.IsWhollyBelow(
+                drawIndex,
                 draw.WorldBoundsCenterXY.X,
                 draw.WorldBoundsCenterXY.Y,
                 draw.WorldBoundsMaxZ,
-                cameraZ);
+                out var surface);
             // The complement classification is GLOBAL on purpose: "no drawn surface can occlude
             // this" must hold against every queued water body, so it tests the frame's highest
             // queued surface (NaN outside the unified stream = the class is empty and
@@ -7109,11 +7114,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             if (below)
             {
                 belowCount++;
-                if (probe.TryGetWaterHeightAt(
-                        draw.WorldBoundsCenterXY.X, draw.WorldBoundsCenterXY.Y, out var surface))
-                {
-                    surfaceSum += surface;
-                }
+                surfaceSum += surface;
             }
             else if (above)
             {
@@ -7172,43 +7173,34 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         // The published list is immutable during this pass; selection retains its original indices.
         ReadOnlySpan<BlendedReferenceDraw> draws = CollectionsMarshal.AsSpan(_blendedDraws);
-        // Sort an INDEX array, not the draws themselves. BlendedReferenceDraw is ~220 bytes (two
-        // Matrix4x4 plus a dozen vectors), and List.Sort moves the elements: at the measured ~7,000
-        // blended draws that is ~90k comparisons each shuffling several hundred bytes, tens of MB of
-        // pure memory traffic per frame. Permuting 4-byte indices is the same ordering for ~1/50th of
-        // the movement, and leaves the draw list itself untouched.
         var order = ArrayPool<int>.Shared.Rent(draws.Length);
-        float[]? sortKeys = null;
+        ulong[]? sortKeys = null;
         GpuRingBuffer12.RingAllocation[]? reservations = null;
         try
         {
             var count = SelectBlendedDrawIndices(
                 draws, order, waterPartition, probe, cameraZ, maxQueuedWaterHeight);
             if (count == 0) return;
-            sortKeys = ArrayPool<float>.Shared.Rent(draws.Length);
+            sortKeys = ArrayPool<ulong>.Shared.Rent(count);
             reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(count);
+            LastStats.ReferenceBlendedSortCandidates += count;
+            var keyStarted = StartTiming();
             for (var i = 0; i < count; i++)
             {
                 var drawIndex = order[i];
-                // View-axis depth (clip-space w of the draw's world bound center against the frame
-                // viewProj) — the engine's own alpha-sort metric, and the SAME metric the water
-                // batches carry, which is what lets the two streams merge. Negated so an ASCENDING
-                // sort yields farthest-first (back-to-front), which the blend pass and the
-                // nearest-first reservation plan both assume. Non-finite keys pin deterministically
-                // to the far end (drawn first) instead of NaN-poisoning the comparison.
+                // Water and transparent geometry both use clip-space W at the world bounds center.
                 ref readonly var draw = ref draws[drawIndex];
                 var depth = (draw.WorldBoundsCenterXY.X * _frameWColumn.X)
                             + (draw.WorldBoundsCenterXY.Y * _frameWColumn.Y)
                             + (draw.WorldBoundsCenterZ * _frameWColumn.Z)
                             + _frameWColumn.W;
-                sortKeys[drawIndex] = float.IsFinite(depth) ? -depth : float.NegativeInfinity;
+                sortKeys[i] = BlendedDrawDepthOrder.Pack(depth, drawIndex);
             }
+            LastStats.ReferenceBlendedKeyMilliseconds += ElapsedMilliseconds(keyStarted);
 
-            // Sort the index array through a keyed comparer with an original-index tiebreak: the
-            // engine sorts alpha passes with a STABLE merge sort, so equal depths keep registration
-            // order — Array.Sort's introsort alone would let ties swap frame to frame.
-            _blendedOrderComparer.Keys = sortKeys;
-            Array.Sort(order, 0, count, _blendedOrderComparer);
+            var sortStarted = StartTiming();
+            BlendedDrawDepthOrder.Sort(sortKeys.AsSpan(0, count), order.AsSpan(0, count));
+            LastStats.ReferenceBlendedSortMilliseconds += ElapsedMilliseconds(sortStarted);
             // Reserve per-draw CBs nearest-first, then issue the surviving suffix back-to-front.
             // Optional particle-sort index allocations happen only after every survivor's CB is safe,
             // so later transient allocations can degrade sorting but can never evict a nearer object.
@@ -7217,29 +7209,28 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated);
             cbUpdateMs += ElapsedMilliseconds(reservationStarted);
             LastFrameDrawsTruncated += truncated;
+            var blendPass = new ReferenceBlendPass12();
             for (var i = firstSelected; i < count; i++)
             {
                 // i walks the SORTED positions (reservations are keyed to them); order[i] maps back to
                 // the draw itself, which was never moved.
                 ref readonly var draw = ref draws[order[i]];
-                if (draw.Submesh.OwnerMesh is { IsDisposed: true } || draw.Submesh.EffectiveIndexCount <= 0 ||
-                    (_frameRefilterActive && !PassesExactCull(draw.ReferenceBounds)) ||
-                    !PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)) continue;
-                // Unified stream merge: draw every queued water batch at least as far as this draw
-                // first (sortKeys holds the NEGATED depth, indexed by ORIGINAL draw index). Water
-                // clobbers the per-frame CBV/bindless tables, so rebind and force a PSO re-set.
+                if (reservations[i].Size == 0 || draw.Submesh.OwnerMesh is { IsDisposed: true } ||
+                    draw.Submesh.EffectiveIndexCount <= 0) continue;
+                // Draw queued water at or beyond this depth first, then restore the reference bindings.
+                var drawDepth = BlendedDrawDepthOrder.Depth(sortKeys[i]);
                 if (_blendedIndirect is not null && interleave is not null &&
-                    interleave.MayDrawAtOrBeyond(-sortKeys[order[i]]))
+                    interleave.MayDrawAtOrBeyond(drawDepth))
                 {
                     _blendedIndirect.Flush(cmd, ref currentPso);
                 }
-                if (interleave is not null && interleave.DrainDownTo(-sortKeys[order[i]]))
+                if (interleave is not null && interleave.DrainDownTo(drawDepth))
                 {
                     if (BlendTraceFormId != 0)
                     {
                         Core.Diagnostics.Logger.Instance.Info(
                             $"[blend-trace] water-drain before sorted#{i} " +
-                            $"(down to depth {-sortKeys[order[i]]:F1})");
+                            $"(down to depth {drawDepth:F1})");
                     }
                     cmd.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
                     cmd.SetGraphicsRootConstantBufferView(
@@ -7247,6 +7238,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     GpuRootSignature12.SetGraphicsBindlessTables(
                         cmd, _cbvSrvUavHeap.BindlessHeapStartGpu);
                     currentPso = null;
+                    blendPass = default;
+                    _blendedMaterials.Clear();
                 }
                 // In the unified stream a depth-writing blend is a per-draw PSO choice (the hoisted
                 // pre-water list no longer exists there). With the ENGINE rule active (default),
@@ -7277,7 +7270,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 {
                     Core.Diagnostics.Logger.Instance.Info(
                         $"[blend-trace] sorted#{i} block={draw.Submesh.SourceBlockIndex} " +
-                        $"depthKey={-sortKeys[order[i]]:F1} zwrite={writesDepth} " +
+                        $"depthKey={drawDepth:F1} zwrite={writesDepth} " +
                         $"ztestOff={depthTestOff} mode={draw.Submesh.AlphaRenderMode} " +
                         $"billboard={draw.Submesh.IsBillboard} " +
                         $"center=({draw.WorldBoundsCenterXY.X:F0},{draw.WorldBoundsCenterXY.Y:F0}," +
@@ -7287,21 +7280,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         continue;
                     }
                 }
-                var pso = _lastBuildStreamActive && writesDepth
-                    ? _pipelines.GetBlendDepthWritePipeline(
-                        draw.Submesh.SrcBlendMode,
-                        draw.Submesh.DstBlendMode,
-                        draw.Submesh.DoubleSided,
-                        draw.Submesh.IsDecal,
-                        grassRoute: draw.IsGrass,
-                        depthTestOff: depthTestOff)
-                    : _pipelines.GetBlendPipeline(
-                        draw.Submesh.SrcBlendMode,
-                        draw.Submesh.DstBlendMode,
-                        draw.Submesh.DoubleSided,
-                        draw.Submesh.IsDecal,
-                        grassRoute: draw.IsGrass,
-                        depthTestOff: depthTestOff);
+                var material = new ReferenceBlendPipelineKey(draw.Submesh.SrcBlendMode, draw.Submesh.DstBlendMode,
+                    draw.Submesh.DoubleSided, draw.Submesh.IsDecal, depthTestOff);
+                var pso = blendPass.Resolve(_pipelines, material, depthWrite: _lastBuildStreamActive && writesDepth,
+                    grassRoute: draw.IsGrass);
                 DrawBlendedSubmesh(
                     cmd,
                     frameIndex,
@@ -7311,7 +7293,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     sceneDepthSampled,
                     ref currentPso);
                 submeshDraws++;
-                LastStats.ReferenceBlendedDraws++;
                 if (sceneDepthSampled)
                 {
                     LastStats.ReferenceSceneDepthBlendedDraws++;
@@ -7339,6 +7320,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
         finally
         {
+            _blendedMaterials.Clear();
             _blendedIndirect?.DiscardPending();
             if (reservations is not null)
             {
@@ -7346,7 +7328,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             }
             if (sortKeys is not null)
             {
-                ArrayPool<float>.Shared.Return(sortKeys);
+                ArrayPool<ulong>.Shared.Return(sortKeys);
             }
             ArrayPool<int>.Shared.Return(order);
         }
@@ -7377,35 +7359,39 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(count);
         try
         {
+            LastStats.ReferenceBlendedSortCandidates += count;
+            var keyStarted = StartTiming();
             for (var i = 0; i < count; i++)
             {
                 order[i] = i;
-                sortKeys[i] = -draws[i].DistanceSquared; // ascending => farthest first
+                ref readonly var draw = ref draws[i];
+                var center = new Vector3(draw.WorldBoundsCenterXY, draw.WorldBoundsCenterZ);
+                sortKeys[i] = -Vector3.DistanceSquared(center, _frameCameraPosition); // ascending => farthest first
             }
+            LastStats.ReferenceBlendedKeyMilliseconds += ElapsedMilliseconds(keyStarted);
 
+            var sortStarted = StartTiming();
             Array.Sort(sortKeys, order, 0, count);
+            LastStats.ReferenceBlendedSortMilliseconds += ElapsedMilliseconds(sortStarted);
 
             var reservationStarted = StartTiming();
             var firstSelected = ReserveNearestBlendedDrawConstants(
                 frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated);
             cbUpdateMs += ElapsedMilliseconds(reservationStarted);
             LastFrameDrawsTruncated += truncated;
+            var blendPass = new ReferenceBlendPass12();
             for (var i = firstSelected; i < count; i++)
             {
                 ref readonly var draw = ref draws[order[i]];
-                if (draw.Submesh.OwnerMesh is { IsDisposed: true } || draw.Submesh.EffectiveIndexCount <= 0 ||
-                    (_frameRefilterActive && !PassesExactCull(draw.ReferenceBounds)) ||
-                    !PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)) continue;
+                if (reservations[i].Size == 0 || draw.Submesh.OwnerMesh is { IsDisposed: true } ||
+                    draw.Submesh.EffectiveIndexCount <= 0) continue;
                 // BOTH blend sites must pass grassRoute. Oblivion grass authors 0x12ED (blend AND
                 // test) and BuildAlphaState keeps the test live for a depth-writing blend, so grass
                 // reaches this list as well as the plain one — routing only the other site would
                 // light half the carpet with the shared shader and half with the per-game one.
-                var pso = _pipelines.GetBlendDepthWritePipeline(
-                    draw.Submesh.SrcBlendMode,
-                    draw.Submesh.DstBlendMode,
-                    draw.Submesh.DoubleSided,
-                    draw.Submesh.IsDecal,
-                    grassRoute: draw.IsGrass);
+                var material = new ReferenceBlendPipelineKey(draw.Submesh.SrcBlendMode, draw.Submesh.DstBlendMode,
+                    draw.Submesh.DoubleSided, draw.Submesh.IsDecal);
+                var pso = blendPass.Resolve(_pipelines, material, depthWrite: true, grassRoute: draw.IsGrass);
                 DrawBlendedSubmesh(
                     cmd,
                     frameIndex,
@@ -7415,7 +7401,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     sceneDepthSampled: false,
                     ref currentPso);
                 submeshDraws++;
-                LastStats.ReferenceBlendedDraws++;
                 if (draw.Submesh.LiveParticles is { HasLiveFrame: true })
                 {
                     LastStats.ReferenceLiveParticleDraws++;
@@ -7425,6 +7410,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
         finally
         {
+            _blendedMaterials.Clear();
             _blendedIndirect?.DiscardPending();
             ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Return(reservations);
             ArrayPool<float>.Shared.Return(sortKeys);
@@ -7465,38 +7451,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     : (byte)0;
             }
 
-            var capacity = BlendedDrawPriority.CountAlignedAllocations(
-                _ringBuffer.CurrentFrameBytes,
-                _ringBuffer.AllocationLimitBytes,
-                PerDrawByteSize,
-                GpuRingBuffer12.CbAlignment);
-            var plan = BlendedDrawPriority.PlanNearestBackToFront(
-                drawable.AsSpan(0, order.Length), capacity);
-
-            var firstReserved = order.Length;
-            for (var i = order.Length - 1; i >= plan.FirstSelected; i--)
-            {
-                if (drawable[i] == 0) continue;
-                if (_ringBuffer.TryAllocate(
-                        frameIndex, PerDrawByteSize, out reservations[i], GpuRingBuffer12.CbAlignment))
-                {
-                    firstReserved = i;
-                    continue;
-                }
-
-                // The pure capacity calculation and the bump allocator share the same alignment
-                // contract, so this is only a defensive fallback if that contract changes later.
-                Debug.Fail("Blended draw reservation diverged from the aligned-capacity plan.");
-                truncated = 0;
-                for (var j = 0; j <= i; j++)
-                {
-                    if (drawable[j] != 0) truncated++;
-                }
-                return firstReserved;
-            }
-
-            truncated = plan.TruncatedCount;
-            return plan.FirstSelected;
+            return BlendedConstantReservations.Reserve(_ringBuffer, frameIndex,
+                drawable.AsSpan(0, order.Length), reservations, out truncated);
         }
         finally
         {
@@ -7547,7 +7503,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var tallGrassWind = BuildTallGrassWindConstants(
             usesTallGrassWind,
             draw.GrassWaveMultiplier);
-        var effectiveSpecular = draw.Submesh.EffectiveSpecular;
+        ref readonly var material = ref ResolveBlendedMaterial(in draw);
+        var effectiveSpecular = material.Specular;
         var specularLodFade = ClassicSpecularLodFade.Compute(
             in _classicSpecularLodProfile,
             draw.Submesh.LocalBoundsCenter,
@@ -7555,9 +7512,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             draw.World,
             _frameCameraPosition - _frameRenderOrigin,
             specularEligible: effectiveSpecular.W > 0f);
-        // Blended batches can be reused across frames. Resolve the runtime route here so a
-        // lighting or placed-light transition cannot retain stale classic-basic shader flags.
-        var textureState = ResolveTextureState(draw.Submesh);
+        var textureState = material.TextureState;
         // FormID heatmap on the blended/billboard per-draw path — same w-lane channel as the
         // instanced copy pass. PhysicsLiteSeed carries the owning REFR's FormID on EVERY blended
         // draw (not just sway meshes — see the BlendedReferenceDraw construction); grass is
@@ -7584,24 +7539,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // the drawn REFR's FormID on every blended draw).
             TexIndices = new TexIndexQuad(
                 draw.Submesh.ResolveDiffuseIndex(_animationClockSeconds, AnimationsEnabled, draw.PhysicsLiteSeed),
-                draw.Submesh.Normal.BindlessIndex,
-                draw.Submesh.ResolveAuxiliaryTextureIndex(0),
-                draw.Submesh.GradientMap?.BindlessIndex ??
-                draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0),
+                material.NormalIndex, material.AuxiliaryIndex, material.GradientIndex),
             Specular = effectiveSpecular,
             // Leaf-billboard camera basis (consumed only when TextureState.y marks a leaf submesh, e.g. a
             // baked particle cloud) so the blended-path VS can re-face the quads to the camera.
             CameraRight = _leafBillboardRight,
             CameraUp = _leafBillboardUp,
-            EffectTint = new Vector4(
-                ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
-                draw.Submesh.HasEffectFalloff ? 1f : 0f),
-            EffectFalloff = ResolveEffectFalloffConstants(
-                draw.Submesh, draw.ExternalEmittanceFormId),
-            EnvMap = ResolveEnvMapState(draw.Submesh),
-            UvScroll = new Vector4(
-                WrapUv(draw.Submesh.UvScrollVelocity.X, UvScrollClock),
-                WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock), specularLodFade, 0f),
+            EffectTint = material.EffectTint,
+            EffectFalloff = material.EffectFalloff,
+            EnvMap = material.EnvMap,
+            UvScroll = new Vector4(material.UvOffset, specularLodFade, 0f),
             // TallGrass and soft-particle material routes are mutually exclusive. The VS consumes
             // this union as WindData and zeroes vSoftParticle before the reference PS sees it.
             SoftParticle = usesTallGrassWind
@@ -7676,6 +7623,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             cmd.IASetIndexBuffer(indexBufferView);
             cmd.DrawIndexedInstanced((uint)effectiveIndexCount, 1, 0, 0, 0);
         }
+        LastStats.ReferenceBlendedDraws++;
         ObserveFnvActiveAdtBaseDraw(draw.Submesh, textureState, 1);
         ObserveFnvAdTargetIndividualDraw(draw, textureState, alphaState, effectiveIndexCount);
         if (usesTallGrassWind)
@@ -7684,6 +7632,34 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             LastStats.ReferenceTallGrassDirectInstances++;
             ObserveTallGrassWaveMultiplier(draw.GrassWaveMultiplier);
         }
+    }
+
+    /// <summary>Resolves only the material lanes shared by matching placements during this uninterrupted pass.</summary>
+    private ref readonly BlendedMaterialPass12.Material ResolveBlendedMaterial(in BlendedReferenceDraw draw)
+    {
+        ref var material = ref _blendedMaterials.GetSlot(draw.MeshId, draw.Submesh.SourceBlockIndex, draw.Submesh,
+            draw.ExternalEmittanceFormId, out var reused);
+        if (!reused)
+        {
+            // Lighting gates, resident texture views, environment toggles and animation time are render-thread
+            // inputs for this pass. A water interleave and each pass exit invalidate all borrowed material state.
+            var textureState = ResolveTextureState(draw.Submesh);
+            material = new BlendedMaterialPass12.Material
+            {
+                TextureState = textureState,
+                Specular = draw.Submesh.EffectiveSpecular,
+                EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
+                    draw.Submesh.HasEffectFalloff ? 1f : 0f),
+                EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),
+                EnvMap = ResolveEnvMapState(draw.Submesh),
+                UvOffset = new Vector2(WrapUv(draw.Submesh.UvScrollVelocity.X, UvScrollClock),
+                    WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock)),
+                NormalIndex = draw.Submesh.Normal.BindlessIndex,
+                AuxiliaryIndex = draw.Submesh.ResolveAuxiliaryTextureIndex(0),
+                GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
+            };
+        }
+        return ref material;
     }
 
     /// <summary>
@@ -8069,41 +8045,34 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     }
 
     /// <summary>
-    ///     Batch-reuse frames keep the frozen blended draw lists but must refresh what the camera
-    ///     moves: every entry's sort distance (back-to-front order stays correct across in-cell
-    ///     drift) and, for billboards, the camera-facing world matrix. Everything else on the entry
-    ///     is placement/material state that reuse guarantees unchanged.
+    ///     Publishing, rebasing or receiving new mesh bounds refreshes every placement. Otherwise
+    ///     only billboards and animated placements need new transforms. Both passes sort the
+    ///     resulting world-space centers against the current camera on every draw.
     /// </summary>
     private void RefreshBlendedDraws(
-        Vector3 cameraPosition, Vector3 cameraForward, Vector3 renderOrigin)
-    {
-        RefreshBlendedDraws(
-            _blendedDraws,
-            _depthWritingBlendDraws,
-            cameraPosition,
-            cameraForward,
-            renderOrigin);
-    }
-
-    private void RefreshBlendedDraws(
-        List<BlendedReferenceDraw> blendedDraws,
-        List<BlendedReferenceDraw> depthWritingBlendDraws,
+        ReferenceBatchSet batch,
         Vector3 cameraPosition,
         Vector3 cameraForward,
-        Vector3 renderOrigin)
+        Vector3 renderOrigin,
+        bool publishing)
     {
-        RefreshBlendedDrawList(blendedDraws, cameraPosition, cameraForward, renderOrigin);
-        RefreshBlendedDrawList(depthWritingBlendDraws, cameraPosition, cameraForward, renderOrigin);
+        var refreshAll = publishing || batch.BlendedRenderOrigin != renderOrigin || batch.BlendedBoundsVersion != _meshBoundsVersion;
+        RefreshBlendedDrawList(batch.BlendedDraws, batch.MovingBlendedDraws, refreshAll, cameraPosition, cameraForward, renderOrigin);
+        RefreshBlendedDrawList(batch.DepthWritingBlendDraws, batch.MovingDepthWritingDraws, refreshAll, cameraPosition, cameraForward, renderOrigin);
+        batch.BlendedBoundsVersion = _meshBoundsVersion;
+        batch.BlendedRenderOrigin = renderOrigin;
     }
 
     private void RefreshBlendedDrawList(
-        List<BlendedReferenceDraw> draws, Vector3 cameraPosition, Vector3 cameraForward,
-        Vector3 renderOrigin)
+        List<BlendedReferenceDraw> draws, List<int> movingIndices, bool refreshAll,
+        Vector3 cameraPosition, Vector3 cameraForward, Vector3 renderOrigin)
     {
         var span = CollectionsMarshal.AsSpan(draws);
-        for (var i = 0; i < span.Length; i++)
+        var moving = CollectionsMarshal.AsSpan(movingIndices);
+        var count = refreshAll ? span.Length : moving.Length;
+        for (var i = 0; i < count; i++)
         {
-            ref var draw = ref span[i];
+            ref var draw = ref span[refreshAll ? i : moving[i]];
             var sampledSourceWorld = ApplyRigidNodeAnimation(
                 draw.Submesh,
                 ApplyPhysicsLiteSway(draw.Submesh, draw.PhysicsLiteSeed, draw.SourceWorld));
@@ -8127,7 +8096,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             draw = draw with
             {
                 World = world,
-                DistanceSquared = Vector3.DistanceSquared(worldCenter, cameraPosition),
                 WorldBoundsCenterZ = worldCenter.Z,
                 WorldBoundsRadius = worldRadius,
                 // Recomputed rather than carried over: physics-lite sway rotates the placement, which
@@ -8257,12 +8225,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             case CascadeBatchSortPhase.MainClassify:
             {
                 var fit = build.CascadeFit!.Value;
+                var casterReaches = build.Target.CascadeCasterReaches.AsSpan(0, cursor.Cascades);
                 var stop = Math.Min(cursor.Index + sortWorkChunk, cursor.Count);
                 var bounds = CollectionsMarshal.AsSpan(batch.InstanceBounds);
                 while (cursor.Index < stop)
                 {
                     var bucket = ClassifyCascade(
-                        bounds[cursor.Index], fit, cursor.Cascades, cursor.Slack);
+                        bounds[cursor.Index], fit, casterReaches, cursor.Slack);
                     _cascadeBucketScratch.Add(bucket);
                     cursor.BucketCounts[bucket]++;
                     cursor.Index++;
@@ -8362,6 +8331,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             case CascadeBatchSortPhase.ShadowClassify:
             {
                 var fit = build.CascadeFit!.Value;
+                var casterReaches = build.Target.CascadeCasterReaches.AsSpan(0, cursor.Cascades);
                 var stop = Math.Min(cursor.Index + sortWorkChunk, cursor.Count);
                 var instances = CollectionsMarshal.AsSpan(batch.ShadowOnlyInstances);
                 while (cursor.Index < stop)
@@ -8369,7 +8339,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     // Shadow-only matrices are render-origin relative; the fit is absolute.
                     var center = instances[cursor.Index].Translation + build.RenderOrigin;
                     var bucket = ClassifyCascade(
-                        new Vector4(center, 0f), fit, cursor.Cascades, cursor.Slack);
+                        new Vector4(center, 0f), fit, casterReaches, cursor.Slack);
                     _cascadeBucketScratch.Add(bucket);
                     cursor.BucketCounts[bucket]++;
                     cursor.Index++;
@@ -8461,16 +8431,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
     }
 
-    /// <summary>Index of the smallest cascade containing this caster, or <paramref name="cascades" />
-    /// when it lies outside every one of them.</summary>
+    /// <summary>Returns the smallest containing cascade's index, or the cascade count when none contains the caster.</summary>
     private static int ClassifyCascade(
         Vector4 bounds,
         (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan) fit,
-        int cascades,
+        ReadOnlySpan<float> casterReaches,
         float slack)
     {
         var delta = new Vector3(bounds.X, bounds.Y, bounds.Z) - fit.Anchor;
-        for (var c = 0; c < cascades; c++)
+        for (var c = 0; c < casterReaches.Length; c++)
         {
             // A replayed cascade renders through its PUBLISHED frustum, whose anchor may lag this
             // frame's classification anchor by up to the cascade's own snap quantum per axis — widen
@@ -8480,16 +8449,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // The up-sun reach MUST come from the same helper the pass's BuildLightFrustum call uses
             // (WorldView3DControl.Frame.RecordSunShadowPass) — this decides what is submitted, that
             // decides what is rasterized, and a mismatch is a silent hole in the near cascade.
-            var casterReach = SunShadowMath.CascadeCasterReach(
-                fit.SunDirection, fit.Radii[c], fit.SceneZSpan);
             if (SunShadowMath.CascadeContains(
-                    delta, fit.SunDirection, fit.Radii[c], bounds.W, slack + snap, casterReach))
+                    delta, fit.SunDirection, fit.Radii[c], bounds.W, slack + snap, casterReaches[c]))
             {
                 return c;
             }
         }
 
-        return cascades;
+        return casterReaches.Length;
     }
 
     private static void EnsureCapacity<T>(List<T> list, int count)

@@ -344,7 +344,7 @@ internal sealed class RedguardMeshLibrary : IDisposable
     ///     null: a miss when no file of the name exists, a failure (with its reason in <see cref="Failures" /> under
     ///     <paramref name="name" />) when it will not read or parse.
     /// </summary>
-    private Redguard3DcFile? Loose(string name, string segmentName)
+    private Redguard3DcFile? Loose(string name, string segmentName, int? maximumBytes = null)
     {
         if (!LooseFiles().TryGetValue(segmentName + PlaceholderMeshExtension, out var path))
         {
@@ -356,7 +356,7 @@ internal sealed class RedguardMeshLibrary : IDisposable
         {
             try
             {
-                var bytes = File.ReadAllBytes(path);
+                var bytes = maximumBytes is { } limit ? ReadBounded(path, limit) : File.ReadAllBytes(path);
                 parsed = TryParseLoose(bytes, looseName, out var file, out var error)
                     ? (file, null)
                     : (null,
@@ -377,6 +377,53 @@ internal sealed class RedguardMeshLibrary : IDisposable
         }
 
         return parsed.File;
+    }
+
+    /// <summary>Bounds the input and retained shape of a selected source before a group expands its poses.</summary>
+    internal (int SourceBytes, long PoseElements) MeasureFrameSource(string name, int largestFrame, int remainingBytes)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        var index = _archive.IndexOf(name);
+        if (index < 0) throw new FileNotFoundException($"No {name} segment in {ArchiveName}.");
+        var size = _archive.EntrySize(index);
+        if (size > 0)
+        {
+            if (largestFrame != 0) throw new InvalidDataException($"{name} is a single-frame ROB segment.");
+            if (size > remainingBytes) throw new NotSupportedException("The selected Redguard meshes exceed the source budget.");
+            // Every stored point, face or corner spans at least four bytes in an inline mesh.
+            return (size, size / 4L);
+        }
+
+        var file = Loose(name, _archive.EntryName(index), remainingBytes)
+                   ?? throw new InvalidDataException(_failures.GetValueOrDefault(name) ?? $"No loose mesh for {name}.");
+        if (file.Bytes.Length > remainingBytes) throw new NotSupportedException("The selected Redguard meshes exceed the source budget.");
+        if ((uint)largestFrame >= (uint)file.FrameCount) throw new InvalidDataException($"{name} has no frame {largestFrame}.");
+        long elements = (long)file.PointCount + file.PlaneCount;
+        foreach (var plane in file.StoredMesh.Planes)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            elements += plane.Points.Count;
+        }
+        return (file.Bytes.Length, elements);
+    }
+
+    private static byte[] ReadBounded(string path, int maximumBytes)
+    {
+        using var stream = File.OpenRead(path);
+        if (stream.Length > maximumBytes) throw new NotSupportedException("The selected Redguard meshes exceed the source budget.");
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        if (bytes.Length >= XnGineMesh.HeaderLength)
+        {
+            var planes = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8));
+            var frames = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16));
+            var block = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(20));
+            // Each frame record needs at least three dwords and each plane at least an eight-byte header.
+            if (frames > bytes.Length / 12 || planes > bytes.Length / 8 ||
+                block > bytes.Length - Redguard3DcFile.PreambleDwords * sizeof(int))
+                throw new InvalidDataException("The declared Redguard frame or plane table does not fit the mesh.");
+        }
+        return bytes;
     }
 
     /// <summary>

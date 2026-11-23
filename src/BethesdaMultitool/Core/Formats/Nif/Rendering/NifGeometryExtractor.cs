@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
+using Fo76Flags = BethesdaMultitool.Core.Modeling.Nif.NifFallout76ShaderFlags;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 
@@ -727,6 +728,56 @@ internal static class NifGeometryExtractor
                 // which keeps the untextured white-fallback bind inert for those games.
                 materialDiffuse = NifMaterialDiffusePolicy.Carry(
                     nif.BsVersion, NifBlockParsers.ReadMaterialDiffuse(data, nif, propRefs));
+
+                // BS155 empty-Name shaders carry their own typed data, including FaceGen's generated textures.
+                // These are CRC flag lists, never Skyrim/FO4 bit fields. Use the existing static renderer's material
+                // terms; the metadata retains the original values and any features this viewer does not implement.
+                if (shaderMetadata?.Fallout76InlineShader is { } inline76)
+                {
+                    useVertexColors = inline76.Has(Fo76Flags.VertexColors);
+                    useVertexAlpha = !isTreeAnimationShape && useVertexColors &&
+                                     (!inline76.IsLighting || inline76.Has(Fo76Flags.VertexAlpha));
+                    isDoubleSided |= inline76.Has(Fo76Flags.TwoSided);
+                    isDecal |= inline76.Has(Fo76Flags.Decal) || inline76.Has(Fo76Flags.DynamicDecal);
+                    clampTextureU = (inline76.TextureClampMode & 2) == 0;
+                    clampTextureV = (inline76.TextureClampMode & 1) == 0;
+                    if (inline76.IsLighting)
+                    {
+                        materialAlpha *= inline76.Alpha;
+                        var strength = Math.Clamp(inline76.SpecularStrength, 0f, 1f);
+                        specularColor = (inline76.SpecularColor.X * strength,
+                            inline76.SpecularColor.Y * strength, inline76.SpecularColor.Z * strength);
+                        var smooth = Math.Clamp(inline76.Smoothness, 0f, 1f);
+                        materialGlossiness = 4f + smooth * smooth * 124f;
+                        specularMapPath = shaderMetadata.GetTextureSlot(9) ?? shaderMetadata.GetTextureSlot(6);
+                        if (inline76.Has(Fo76Flags.ModelSpaceNormals))
+                        {
+                            normalMapPath = null; // Do not bind a model-space source as a tangent-space normal map.
+                        }
+                        if (inline76.Has(Fo76Flags.GrayscaleToPaletteColor))
+                        {
+                            gradientMapPath = shaderMetadata.GetTextureSlot(3);
+                            gradientMapV = inline76.GrayscaleToPaletteScale;
+                        }
+                        if (inline76.Has(Fo76Flags.EmitEnabled))
+                        {
+                            bgsmEmissionColor = inline76.EmissiveColor * inline76.EmissiveMultiple;
+                            bgsmGlowMapTexturePath = inline76.Has(Fo76Flags.GlowMap)
+                                ? shaderMetadata.GetTextureSlot(2) : null;
+                        }
+                    }
+                    else
+                    {
+                        isEmissive = !inline76.Has(Fo76Flags.EffectLighting);
+                        if (inline76.Has(Fo76Flags.Falloff))
+                        {
+                            effectFalloff = (inline76.Falloff.X, inline76.Falloff.Y,
+                                inline76.Falloff.Z, inline76.Falloff.W);
+                        }
+                        softParticleFalloffDepth = inline76.Has(Fo76Flags.SoftEffect)
+                            ? inline76.SoftFalloffDepth : 0f;
+                    }
+                }
 
                 // FO4/FO76 external material (.bgsm/.bgem): the engine gives the material's render state
                 // priority over the NIF's inline NiAlphaProperty/NiStencilProperty — the NIF commonly

@@ -1,0 +1,350 @@
+using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
+using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Utils;
+
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
+
+/// <summary>
+/// Reads Fallout 4 / Fallout 76 explicit, unmodified third-person appearance declarations. World models,
+/// first-person models and Skyrim's identically named texture-swap fields never become worn meshes.
+/// </summary>
+internal static class FalloutActorAppearanceRecordScanner
+{
+    /// <summary>Handles supported appearance record kinds and retains any incomplete source as an explicit issue.</summary>
+    internal static bool Process(NpcAppearanceIndex index, byte[] data, bool bigEndian,
+        AnalyzerRecordInfo record, LocalizedStringTables? strings, bool localized)
+    {
+        if (index.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Fallout76) ||
+            record.Signature == "CLFM" && index.Game != BethesdaGame.Fallout4 ||
+            record.Signature is not ("NPC_" or "RACE" or "ARMO" or "ARMA" or "OTFT" or "TXST" or "HDPT" or "CLFM"))
+        {
+            return false;
+        }
+
+        index.FalloutActorIssues.Remove(record.FormId);
+        if (record.Signature == "NPC_")
+        {
+            index.Fallout4NpcHairColorIds.Remove(record.FormId);
+        }
+        else if (record.Signature == "CLFM")
+        {
+            index.Fallout4HairColors[record.FormId] = null;
+        }
+        var issues = new List<string>();
+        var bytes = NpcRecordDataReader.ReadRecordData(data, bigEndian, record);
+        if (bytes is null)
+        {
+            index.FalloutActorIssues[record.FormId] = ["Fallout actor appearance record payload is unavailable."];
+            return true;
+        }
+        var fields = EsmRecordParser.ParseSubrecords(bytes, bigEndian);
+        if (!ArmorAddonRecordScanner.HasCompleteSubrecordData(bytes, fields, bigEndian))
+        {
+            index.FalloutActorIssues[record.FormId] = ["Fallout actor appearance record framing is incomplete."];
+            return true;
+        }
+
+        switch (record.Signature)
+        {
+            case "NPC_":
+                CheckUnique(fields, "ACBS", 20, issues, required: true);
+                foreach (var signature in new[] { "RNAM", "WNAM", "DOFT", "TPLT", "VTCK", "HCLF" })
+                {
+                    CheckUnique(fields, signature, 4, issues);
+                }
+                if (index.Game == BethesdaGame.Fallout76 && Form(fields, "HCLF", bigEndian) is > 0)
+                {
+                    issues.Add("Fallout 76 explicit HCLF hair-color overrides are not prepared.");
+                }
+                var npc = NpcRecordScanner.Process(data, bigEndian, record, index.Game, strings, localized);
+                if (index.Game == BethesdaGame.Fallout4 && fields.Count(field => field.Signature == "HCLF") == 1 &&
+                    Form(fields, "HCLF", bigEndian) is { } hairColorId && hairColorId > 0)
+                {
+                    index.Fallout4NpcHairColorIds[record.FormId] = hairColorId;
+                }
+                if (npc is not null)
+                {
+                    index.Npcs[record.FormId] = npc;
+                    // FO4 has 13 independently selected TPTA groups, not Skyrim's one TPLT chain.
+                    if (npc.TemplateFlags != 0)
+                    {
+                        issues.Add("Fallout 4 appearance template groups are not resolved for this preview.");
+                    }
+                }
+                break;
+            case "CLFM":
+                var color = ReadHairColor(record.FormId, fields, bigEndian, issues);
+                if (color is not null)
+                {
+                    index.Fallout4HairColors[record.FormId] = color;
+                }
+                break;
+            case "RACE":
+                index.Races[record.FormId] = ReadRace(fields, bigEndian, issues);
+                break;
+            case "HDPT":
+                CheckUnique(fields, "PNAM", 4, issues, required: true);
+                _ = Model(fields, "MODL", issues);
+                if (fields.Any(field => field.Signature == "HNAM" && field.Data.Length != 4))
+                {
+                    issues.Add("Fallout 4 HDPT has an incomplete extra-part reference.");
+                }
+                var headPart = HeadPartRecordScanner.Process(data, bigEndian, record, index.Game);
+                if (headPart is not null)
+                {
+                    index.HeadParts[record.FormId] = headPart;
+                }
+                break;
+            case "ARMO":
+                index.Armors[record.FormId] = ReadArmor(fields, bigEndian, issues, index.Game);
+                break;
+            case "ARMA":
+                index.ArmorAddons[record.FormId] = ReadAddon(fields, bigEndian, issues);
+                break;
+            case "OTFT":
+                var outfit = FormListRecordScanner.Process(data, bigEndian, record, "INAM");
+                if (outfit is null)
+                {
+                    issues.Add("Fallout 4 outfit has an incomplete INAM item array.");
+                }
+                else
+                {
+                    index.Outfits[record.FormId] = outfit;
+                }
+                break;
+            case "TXST":
+                foreach (var signature in new[] { "MNAM", "TX00", "TX01", "TX02", "TX03", "TX04", "TX05", "TX06", "TX07", "TX08", "TX09" })
+                {
+                    _ = Model(fields, signature, issues);
+                }
+                var texture = TextureSetRecordScanner.Process(data, bigEndian, record, index.Game);
+                if (texture is not null)
+                {
+                    index.TextureSets[record.FormId] = texture;
+                }
+                break;
+        }
+        if (issues.Count != 0)
+        {
+            index.FalloutActorIssues[record.FormId] = index.Game == BethesdaGame.Fallout76
+                ? issues.Select(issue => issue.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal)).ToArray()
+                : issues.AsReadOnly();
+        }
+        return true;
+    }
+
+    private static Fallout4HairColorSource? ReadHairColor(uint formId,
+        IReadOnlyList<AnalyzerSubrecordInfo> fields, bool bigEndian, List<string> issues)
+    {
+        CheckUnique(fields, "CNAM", 4, issues, required: true);
+        CheckUnique(fields, "FNAM", 4, issues, required: true);
+        if (issues.Count != 0)
+        {
+            return null;
+        }
+        var value = Form(fields, "CNAM", bigEndian)!.Value;
+        var flags = Form(fields, "FNAM", bigEndian)!.Value;
+        if ((flags & ~7u) != 0)
+        {
+            issues.Add("Fallout 4 CLFM has unsupported color flags.");
+            return null;
+        }
+        // FNAM bit 1 changes CNAM's storage from color bytes to Float32 palette V.
+        // Original Piper uses HairColor11WarmBlack: FNAM=3, CNAM=0x3F2CCCCD (0.675f).
+        float? remappingIndex = (flags & 2) != 0 ? BitConverter.UInt32BitsToSingle(value) : null;
+        if (remappingIndex is { } coordinate && (!float.IsFinite(coordinate) || coordinate < 0 || coordinate > 1))
+        {
+            issues.Add("Fallout 4 CLFM has an invalid remapping coordinate.");
+            return null;
+        }
+        return new Fallout4HairColorSource(formId, Text(fields, "EDID"),
+            remappingIndex.HasValue ? null : value, remappingIndex, (flags & 4) != 0);
+    }
+
+    private static RaceScanEntry ReadRace(IReadOnlyList<AnalyzerSubrecordInfo> fields, bool bigEndian,
+        List<string> issues)
+    {
+        CheckUnique(fields, "WNAM", 4, issues);
+        bool? female = null;
+        string? maleSkeleton = null, femaleSkeleton = null;
+        var inSkeleton = true;
+        foreach (var field in fields)
+        {
+            if (field.Signature is "NAM0" or "NAM1" or "NAM3")
+            {
+                inSkeleton = false;
+            }
+            if (!inSkeleton)
+            {
+                continue;
+            }
+            if (field.Signature is "MNAM" or "FNAM" && field.Data.Length == 0)
+            {
+                female = field.Signature == "FNAM";
+            }
+            else if (field.Signature == "ANAM")
+            {
+                var path = ReadPath(field, issues);
+                if (!female.HasValue || (female.Value ? femaleSkeleton : maleSkeleton) is not null)
+                {
+                    issues.Add("Fallout 4 RACE skeleton has an ambiguous sex selector.");
+                }
+                else if (female.Value)
+                {
+                    femaleSkeleton = path;
+                }
+                else
+                {
+                    maleSkeleton = path;
+                }
+                female = null;
+            }
+        }
+        return new RaceScanEntry
+        {
+            EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
+            MaleSkeletonModelPath = maleSkeleton, FemaleSkeletonModelPath = femaleSkeleton
+        };
+    }
+
+    private static ArmoScanEntry ReadArmor(IReadOnlyList<AnalyzerSubrecordInfo> fields, bool bigEndian,
+        List<string> issues, BethesdaGame game)
+    {
+        CheckUnique(fields, "BOD2", 4, issues, required: true);
+        var size = game == BethesdaGame.Fallout76 ? 12 : 8;
+        CheckUnique(fields, "FNAM", size, issues, required: true);
+        var fnam = fields.FirstOrDefault(field => field.Signature == "FNAM" && field.Data.Length == size);
+        // The selected original FO76 skin/outfit records use the zero extension of FNAM.
+        // Retain a refusal for another native variant rather than treating it as FO4.
+        if (game == BethesdaGame.Fallout76 && fnam is not null &&
+            BinaryUtils.ReadUInt32(fnam.Data, 8, bigEndian) != 0)
+        {
+            issues.Add("Fallout 76 ARMO has an unsupported FNAM extension.");
+        }
+        var baseIndex = fnam is null ? 0 : BinaryUtils.ReadUInt16(fnam.Data, 2, bigEndian);
+        if (baseIndex != 0)
+        {
+            issues.Add("Fallout 4 nonzero base armature variants are not prepared.");
+        }
+        ushort? addonIndex = null;
+        var addons = new List<uint>();
+        foreach (var field in fields)
+        {
+            if (field.Signature == "INDX")
+            {
+                if (addonIndex.HasValue || field.Data.Length != 2)
+                {
+                    issues.Add("Fallout 4 ARMO has an incomplete armature index.");
+                }
+                addonIndex = field.Data.Length == 2 ? BinaryUtils.ReadUInt16(field.Data, 0, bigEndian) : null;
+            }
+            else if (field.Signature == "MODL")
+            {
+                if (!addonIndex.HasValue || field.Data.Length != 4)
+                {
+                    issues.Add("Fallout 4 ARMO requires paired INDX/MODL armature references.");
+                }
+                else if (addonIndex.Value == baseIndex)
+                {
+                    addons.Add(BinaryUtils.ReadUInt32(field.Data, 0, bigEndian));
+                }
+                addonIndex = null;
+            }
+        }
+        if (addonIndex.HasValue || addons.Count == 0)
+        {
+            issues.Add("Fallout 4 ARMO has no complete base-index armature list.");
+        }
+        return new ArmoScanEntry
+        {
+            EditorId = Text(fields, "EDID"), BipedFlags = Form(fields, "BOD2", bigEndian) ?? 0,
+            AddonFormIds = addons.AsReadOnly()
+        };
+    }
+
+    private static ArmaAddonScanEntry ReadAddon(IReadOnlyList<AnalyzerSubrecordInfo> fields, bool bigEndian,
+        List<string> issues)
+    {
+        foreach (var signature in new[] { "BOD2", "RNAM" })
+        {
+            CheckUnique(fields, signature, 4, issues, required: true);
+        }
+        CheckUnique(fields, "DNAM", 12, issues, required: true);
+        foreach (var signature in new[] { "NAM0", "NAM1", "NAM2", "NAM3", "MO2S", "MO3S" })
+        {
+            CheckUnique(fields, signature, 4, issues);
+        }
+        // FO4 MO2S/MO3S are MSWP FormIDs, not Skyrim's alternate texture arrays.
+        foreach (var signature in new[] { "NAM2", "NAM3", "MO2S", "MO3S" })
+        {
+            if (Form(fields, signature, bigEndian) is > 0)
+            {
+                issues.Add($"Fallout 4 ARMA {signature} requires an unresolved material/skin swap.");
+            }
+        }
+        var additionalRaces = new List<uint>();
+        foreach (var field in fields.Where(field => field.Signature == "MODL"))
+        {
+            if (field.Data.Length != 4)
+            {
+                issues.Add("Fallout 4 ARMA has a malformed additional-race reference.");
+            }
+            else
+            {
+                additionalRaces.Add(BinaryUtils.ReadUInt32(field.Data, 0, bigEndian));
+            }
+        }
+        var dnam = fields.FirstOrDefault(field => field.Signature == "DNAM" && field.Data.Length == 12);
+        return new ArmaAddonScanEntry
+        {
+            EditorId = Text(fields, "EDID"), BipedFlags = Form(fields, "BOD2", bigEndian) ?? 0,
+            RaceFormId = Form(fields, "RNAM", bigEndian), AdditionalRaceFormIds = additionalRaces.AsReadOnly(),
+            MaleModelPath = Model(fields, "MOD2", issues), FemaleModelPath = Model(fields, "MOD3", issues),
+            MalePriority = dnam?.Data[0] ?? 0, FemalePriority = dnam?.Data[1] ?? 0,
+            MaleTextureSetFormId = Form(fields, "NAM0", bigEndian), FemaleTextureSetFormId = Form(fields, "NAM1", bigEndian)
+        };
+    }
+
+    private static void CheckUnique(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature, int size,
+        List<string> issues, bool required = false)
+    {
+        var found = fields.Where(field => field.Signature == signature).ToArray();
+        if (found.Length > 1 || found.Any(field => field.Data.Length != size) || required && found.Length == 0)
+        {
+            issues.Add($"Fallout 4 {signature} must be one complete {size}-byte field.");
+        }
+    }
+
+    private static uint? Form(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature, bool bigEndian)
+    {
+        var field = fields.FirstOrDefault(field => field.Signature == signature && field.Data.Length == 4);
+        return field is null ? null : BinaryUtils.ReadUInt32(field.Data, 0, bigEndian);
+    }
+
+    private static string? Text(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature) =>
+        fields.FirstOrDefault(field => field.Signature == signature) is { } field
+            ? EsmRecordParser.GetSubrecordString(field) : null;
+
+    private static string? Model(IReadOnlyList<AnalyzerSubrecordInfo> fields, string signature, List<string> issues)
+    {
+        var found = fields.Where(field => field.Signature == signature).ToArray();
+        if (found.Length > 1)
+        {
+            issues.Add($"Fallout 4 ARMA has duplicate {signature} models.");
+        }
+        return found.Length == 1 ? ReadPath(found[0], issues) : null;
+    }
+
+    private static string? ReadPath(AnalyzerSubrecordInfo field, List<string> issues)
+    {
+        if (field.Data.Length == 0 || field.Data[^1] != 0 || field.Data.AsSpan(0, field.Data.Length - 1).Contains((byte)0))
+        {
+            issues.Add($"Fallout 4 {field.Signature} model path is incomplete.");
+            return null;
+        }
+        return EsmRecordParser.GetSubrecordString(field);
+    }
+}

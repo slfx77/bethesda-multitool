@@ -348,26 +348,8 @@ internal static class BethesdaViewerActorIdleAnimation
             return false;
         }
 
-        var bone = -1;
-        for (var index = 0; index < scene.Nodes.Count; index++)
-        {
-            var candidate = scene.Nodes[index];
-            if (candidate.Role != BethesdaViewerNodeRole.Skeleton ||
-                !string.Equals(candidate.LookupName ?? candidate.Name, part.FollowBoneName,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (bone >= 0)
-            {
-                return false;
-            }
-
-            bone = index;
-        }
-
-        if (bone < 0 || bone >= node || !Matrix4x4.Invert(scene.Nodes[bone].WorldTransform, out var boneInverse))
+        if (!scene.TryFindUniqueSkeletonBone(part.FollowBoneName, out var bone) || bone >= node ||
+            !Matrix4x4.Invert(scene.Nodes[bone].WorldTransform, out var boneInverse))
         {
             return false;
         }

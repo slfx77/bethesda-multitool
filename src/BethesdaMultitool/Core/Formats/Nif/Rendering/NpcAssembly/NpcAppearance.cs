@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -75,6 +76,9 @@ internal sealed class NpcAppearance
 
     // Hair color tint (packed 0x00BBGGRR from HCLR subrecord)
     public uint? HairColor { get; init; }
+
+    /// <summary>Fallout 4's selected CLFM value, which may be a palette coordinate rather than RGB.</summary>
+    public Fallout4HairColorSource? Fallout4HairColor { get; init; }
 
     // Hair length scaling factor (from LNAM subrecord, typically 0.0–1.0)
     public float? HairLength { get; init; }
@@ -158,6 +162,7 @@ internal sealed class NpcAppearance
             BodyTint = BodyTint,
             SkinParts = SkinParts,
             HairColor = HairColor,
+            Fallout4HairColor = Fallout4HairColor,
             HairLength = HairLength,
             EquippedItems = EquippedItems,
             WeaponVisual = WeaponVisual,

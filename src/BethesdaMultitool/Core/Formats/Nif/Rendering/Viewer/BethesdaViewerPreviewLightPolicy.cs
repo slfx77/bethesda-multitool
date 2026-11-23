@@ -37,7 +37,7 @@ internal static class BethesdaViewerPreviewLightPolicy
             return new(BethesdaActorPortraitPolicy.StudioKeyDirection, BethesdaActorPortraitPolicy.StudioKeyStrength,
                 BethesdaActorPortraitPolicy.StudioAmbientStrength);
         }
-        return purpose == BethesdaViewerScenePurpose.RawNif
+        return purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.StandaloneGeometry
             ? new(ModelKeyDirection, ModelKeyStrength, ModelAmbientStrength)
             : new(NeutralKeyDirection, NeutralKeyStrength, NeutralAmbientStrength);
     }

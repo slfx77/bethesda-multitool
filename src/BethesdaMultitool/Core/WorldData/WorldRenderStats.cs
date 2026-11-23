@@ -242,6 +242,8 @@ internal sealed class WorldRenderStats
     internal int ReferenceStarfieldStacks { get; set; }
     internal int ReferenceStarfieldStacksTruncated { get; set; }
 
+    // Candidates selected for a depth sort after water partitioning, before culling and reservation.
+    internal int ReferenceBlendedSortCandidates { get; set; }
     internal int ReferenceBlendedDraws { get; set; }
 
     // Dormant PS1 audit counters. Retail does not submit SLS1009/SLS1013; these must remain zero.
@@ -378,11 +380,13 @@ internal sealed class WorldRenderStats
     ///     against this frame's stats. Measured once per pass, never once per draw.
     /// </summary>
     internal double ReferenceBlendedSubmissionMilliseconds { get; set; }
+    internal double ReferenceBlendedKeyMilliseconds { get; set; }
+    internal double ReferenceBlendedSortMilliseconds { get; set; }
 
     // Legacy low-frequency timing remnants. Per-draw/per-batch stopwatch reads were removed after
     // CPU sampling proved that the observer cost dominated the work. Use the coarse submission
     // fields above for complete pass costs; these now cover only explicitly timed reservations/binds.
-    internal double ReferenceCbUpdateMilliseconds { get; set; }
+    internal double ReferenceCbUpdateMilliseconds { get; set; } // Nearest-first blended constant reservation.
     internal double ReferenceSrvBindMilliseconds { get; set; } // BindSrvIfChanged + SetCullModeIfChanged
     internal double ReferenceDrawCallMilliseconds { get; set; }
 
@@ -420,11 +424,11 @@ internal sealed class WorldRenderStats
     internal int ReferenceMemoryCensusEscapeStreak { get; set; }
     /// <summary>Censuses that overflowed a storage bound this frame (0 or 1).</summary>
     internal int ReferenceMemoryCensusOverflows { get; set; }
-    /// <summary>Cells this frame's slice visited.</summary>
+    /// <summary>Cell snapshots queried this slice; a retained snapshot's continuation does not query again.</summary>
     internal int ReferenceMemoryCensusCellsVisited { get; set; }
     /// <summary>Cells this slice visited whose placement index had to be built.</summary>
     internal int ReferenceMemoryCensusCellBakes { get; set; }
-    /// <summary>Slowest single cell of this slice.</summary>
+    /// <summary>Slowest cell portion of this slice, including its query when first visited.</summary>
     internal double ReferenceMemoryCensusMaxCellMilliseconds { get; set; }
     /// <summary>Cells the census in flight has gathered.</summary>
     internal int ReferenceMemoryCensusCellsDone { get; set; }
@@ -617,6 +621,7 @@ internal sealed class WorldRenderStats
         ReferenceStaticOpaquePacketFallbackReason = 0;
         ReferenceStarfieldStacks = 0;
         ReferenceStarfieldStacksTruncated = 0;
+        ReferenceBlendedSortCandidates = 0;
         ReferenceBlendedDraws = 0;
         ReferenceFnvSls1009Draws = 0;
         ReferenceFnvSls1009Instances = 0;
@@ -716,6 +721,8 @@ internal sealed class WorldRenderStats
         ReferenceBlendedRefreshMilliseconds = 0;
         ReferenceOpaqueSubmissionMilliseconds = 0;
         ReferenceBlendedSubmissionMilliseconds = 0;
+        ReferenceBlendedKeyMilliseconds = 0;
+        ReferenceBlendedSortMilliseconds = 0;
         ReferenceCbUpdateMilliseconds = 0;
         ReferenceSrvBindMilliseconds = 0;
         ReferenceDrawCallMilliseconds = 0;
@@ -901,6 +908,7 @@ internal sealed class WorldRenderStats
             ReferenceStaticOpaquePacketFallbackReason = ReferenceStaticOpaquePacketFallbackReason,
             ReferenceStarfieldStacks = ReferenceStarfieldStacks,
             ReferenceStarfieldStacksTruncated = ReferenceStarfieldStacksTruncated,
+            ReferenceBlendedSortCandidates = ReferenceBlendedSortCandidates,
             ReferenceBlendedDraws = ReferenceBlendedDraws,
             ReferenceFnvSls1009Draws = ReferenceFnvSls1009Draws,
             ReferenceFnvSls1009Instances = ReferenceFnvSls1009Instances,
@@ -1000,6 +1008,8 @@ internal sealed class WorldRenderStats
             ReferenceBlendedRefreshMilliseconds = ReferenceBlendedRefreshMilliseconds,
             ReferenceOpaqueSubmissionMilliseconds = ReferenceOpaqueSubmissionMilliseconds,
             ReferenceBlendedSubmissionMilliseconds = ReferenceBlendedSubmissionMilliseconds,
+            ReferenceBlendedKeyMilliseconds = ReferenceBlendedKeyMilliseconds,
+            ReferenceBlendedSortMilliseconds = ReferenceBlendedSortMilliseconds,
             ReferenceCbUpdateMilliseconds = ReferenceCbUpdateMilliseconds,
             ReferenceSrvBindMilliseconds = ReferenceSrvBindMilliseconds,
             ReferenceDrawCallMilliseconds = ReferenceDrawCallMilliseconds,

@@ -781,9 +781,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <summary>Resolves the current source identity; callers may memoize it only within one frame.</summary>
     /// <param name="modelPath">Model path normalized by the existing decoder.</param>
     /// <returns>The current actor or archive source identity.</returns>
-    public string GetMemoryDemandSourceKey(string modelPath)
+    public string GetMemoryDemandSourceKey(string modelPath) =>
+        GetMemoryDemandSourceKey(modelPath, out _);
+
+    private string GetMemoryDemandSourceKey(string modelPath, out string decodePath)
     {
-        var decodePath = ReferenceMeshDecoder12.NormalizeModelPath(modelPath);
+        decodePath = ReferenceMeshDecoder12.NormalizeModelPath(modelPath);
         return _actorScenes?.Contains(decodePath) == true
             ? _actorScenes.GetCacheIdentity(decodePath) : _meshArchives.GetCacheIdentity(decodePath);
     }
@@ -1260,8 +1263,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
         StartQueuedDecodes();
 
-        var decodePath = ReferenceMeshDecoder12.NormalizeModelPath(modelPath);
-        var cacheKey = GetMemoryDemandKey(modelPath, alternateTextures, flamesOff, combinedGeometryOrigin);
+        var sourceKey = GetMemoryDemandSourceKey(modelPath, out var decodePath);
+        var cacheKey = GetMemoryDemandIdentity(sourceKey, alternateTextures, flamesOff, combinedGeometryOrigin).ToCacheKey();
         if (_liveMemoryPolicy)
         {
             // Every live request, the collision sampler's included (C.2, W.5): protected at once on the

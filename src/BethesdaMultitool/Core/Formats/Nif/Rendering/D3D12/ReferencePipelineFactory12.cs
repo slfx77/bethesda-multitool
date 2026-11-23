@@ -908,9 +908,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     {
         var route = SelectBlendRoute(grassRoute, instancedGrass);
         var key = new ReferenceBlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff);
-        return route.GetOrCreate(key, depthWrite: false, (self: this, key),
-            static (state, vs, ps, family) => state.self.CreateBlendPipelineState(
-                family, vs, ps, state.key, depthWriteEnabled: false));
+        return GetOrCreateBlendPipeline(route, key, depthWrite: false);
     }
 
     /// <summary>Returns the route-local authored blend pipeline that also writes depth before water is drawn.</summary>
@@ -927,9 +925,15 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     {
         var route = SelectBlendRoute(grassRoute, instancedGrass);
         var key = new ReferenceBlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff);
-        return route.GetOrCreate(key, depthWrite: true, (self: this, key),
+        return GetOrCreateBlendPipeline(route, key, depthWrite: true);
+    }
+
+    internal ID3D12PipelineState GetOrCreateBlendPipeline(ReferenceShaderRoute12 route, ReferenceBlendPipelineKey key,
+        bool depthWrite)
+    {
+        return route.GetOrCreate(key, depthWrite, (self: this, key, depthWrite),
             static (state, vs, ps, family) => state.self.CreateBlendPipelineState(
-                family, vs, ps, state.key, depthWriteEnabled: true));
+                family, vs, ps, state.key, depthWriteEnabled: state.depthWrite));
     }
 
     /// <summary>
@@ -939,7 +943,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     ///     matrix out of AlphaState. Both fall back to the shared route when unavailable, so the
     ///     fallback stays structural and no call site branches.
     /// </summary>
-    private ReferenceShaderRoute12 SelectBlendRoute(bool grassRoute, bool instancedGrass)
+    internal ReferenceShaderRoute12 SelectBlendRoute(bool grassRoute, bool instancedGrass)
     {
         if (!grassRoute) return _sharedRoute;
         if (instancedGrass) return InstancedBlendGrassShaderAvailable ? _instancedGrassBlendRoute : _sharedRoute;

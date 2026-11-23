@@ -415,7 +415,8 @@ internal static class NpcExportBodyAssembler
                 weaponRaw.Value.Data, weaponRaw.Value.Info, textureResolver);
             if (blade != null)
             {
-                NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, blade, weaponPlan.FollowBoneName);
+                NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, blade, weaponPlan.FollowBoneName,
+                    weaponPlan);
             }
 
             if (scabbard != null)

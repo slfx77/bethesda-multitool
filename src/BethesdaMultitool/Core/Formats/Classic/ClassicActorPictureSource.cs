@@ -65,6 +65,7 @@ internal static class ClassicActorPictureSource
         }
         return picture.Game switch
         {
+            nameof(BethesdaGame.Daggerfall) => DaggerfallCreatureActors.Draw(installRoot, picture.Key, cancellationToken),
             OblivionMobileActorListBuilder.PictureGame => OblivionMobileActorListBuilder.DrawSet(installRoot, picture.Key),
             nameof(BethesdaGame.Stormhold) => TravelsActorPictures.DrawFromInstall(BethesdaGame.Stormhold, installRoot,
                 picture.Key, cancellationToken),

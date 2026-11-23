@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 /// <summary>
 ///     Daggerfall's and Morrowind's record category tables and the function the record tree takes its groups through
 ///     (Morrowind's response rows also name their topic through Tes3RecordCategories.TopicNamesByResponse). The tree
-///     builder itself is App code no test compiles, so these pin what it calls: each of the ten synthesized types
+///     builder itself is App code no test compiles, so these pin what it calls: each synthesized type
 ///     under its category and label, consumed from the builder's by-type map, and every other game untouched.
 ///     Every fixture type has a different count, so a row that names the wrong type shows as a wrong count. The table
 ///     is chosen from a collection built by hand: Daggerfall's install with its game, as ClassicGameAnalyzer loads it,
@@ -60,6 +60,7 @@ public sealed class ClassicRecordCategoriesTests
 
     private static readonly string[] ExpectedTypesInOrder =
     [
+        "DCRT",
         "DQST",
         "DBOK",
         "DTXT",
@@ -74,6 +75,7 @@ public sealed class ClassicRecordCategoriesTests
 
     private static readonly string[] ExpectedCategoriesInOrder =
     [
+        "Characters",
         "Quests & Dialogue",
         "World Objects",
         "Graphics",
@@ -82,7 +84,6 @@ public sealed class ClassicRecordCategoriesTests
 
     private static readonly string[] CategoriesWithoutDaggerfallRows =
     [
-        "Characters",
         "AI",
         "Items",
         "Abilities",
@@ -129,6 +130,7 @@ public sealed class ClassicRecordCategoriesTests
     // The categories whose EsmBrowserTreeBuilder line calls Synthesized (:99, :146, :178, :189).
     private static readonly string[] SynthesizedCategories =
     [
+        "Characters",
         "Quests & Dialogue",
         "World Objects",
         "Graphics",
@@ -173,7 +175,7 @@ public sealed class ClassicRecordCategoriesTests
             .ToArray();
         var tableTypes = DaggerfallRecordCategories.Rows.Select(r => r.RecordType).ToArray();
 
-        Assert.Equal(10, sourceTypes.Length);
+        Assert.Equal(11, sourceTypes.Length);
         Assert.Equal(sourceTypes, tableTypes.Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(ExpectedTypesInOrder, tableTypes);
         Assert.Equal(tableTypes.Length, tableTypes.Distinct(StringComparer.Ordinal).Count());
@@ -209,7 +211,7 @@ public sealed class ClassicRecordCategoriesTests
     [Fact]
     public void TakeTreeGroups_Daggerfall_PlacesEachTypeUnderItsCategory()
     {
-        var byType = Ten();
+        var byType = DaggerfallTypesAndUnknown();
         var questList = byType["DQST"];
 
         var groups = new Dictionary<string, (string Name, IList Records)[]>(StringComparer.Ordinal);
@@ -218,6 +220,7 @@ public sealed class ClassicRecordCategoriesTests
             groups[category] = ClassicRecordCategories.TakeTreeGroups(Daggerfall, category, byType);
         }
 
+        Assert.Equal(("Creatures", 11), Assert.Single(Project(groups["Characters"])));
         Assert.Equal(ExpectedQuestsAndDialogue, Project(groups["Quests & Dialogue"]));
         Assert.Equal(ExpectedWorldObjects, Project(groups["World Objects"]));
         Assert.Equal(ExpectedGraphics, Project(groups["Graphics"]));
@@ -323,7 +326,7 @@ public sealed class ClassicRecordCategoriesTests
     [InlineData(BethesdaGame.Unknown)]
     public void TakeTreeGroups_OtherGamesTakeNothing(BethesdaGame game)
     {
-        var byType = Ten();
+        var byType = DaggerfallTypesAndUnknown();
         var records = new RecordCollection { Game = game };
 
         foreach (var category in TreeCategories)
@@ -331,11 +334,11 @@ public sealed class ClassicRecordCategoriesTests
             Assert.Empty(ClassicRecordCategories.TakeTreeGroups(records, category, byType));
         }
 
-        Assert.Equal(11, byType.Count);
+        Assert.Equal(12, byType.Count);
         Assert.Empty(ClassicRecordCategories.RowsFor(records));
     }
 
-    private static Dictionary<string, IList> Ten()
+    private static Dictionary<string, IList> DaggerfallTypesAndUnknown()
     {
         return ByType(
             ("DQST", 1),
@@ -348,6 +351,7 @@ public sealed class ClassicRecordCategoriesTests
             ("DVID", 8),
             ("DSND", 9),
             ("DMUS", 10),
+            ("DCRT", 11),
             ("DXYZ", 1));
     }
 
