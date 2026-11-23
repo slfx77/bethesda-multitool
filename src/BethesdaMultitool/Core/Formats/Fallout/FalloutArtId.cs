@@ -31,6 +31,12 @@ internal static class FalloutArtId
     /// <summary>Critters take their file name from an animation and weapon code.</summary>
     public const int CritterType = 1;
 
+    /// <summary>
+    ///     The rotation in which a standing critter faces the viewer: south-east. Rotations run clockwise from 0,
+    ///     north-east, so 0 and 5 show a critter's back.
+    /// </summary>
+    public const int SouthEast = 2;
+
     /// <summary>The largest ordinary animation code, below which both letters are <c>'a' + code</c>.</summary>
     private const int LastPlainAnimation = 0x12;
 
@@ -50,6 +56,14 @@ internal static class FalloutArtId
     public static int Rotation(uint fid)
     {
         return (int)((fid >> 28) & 0x7);
+    }
+
+    /// <summary>The same art id asking for another rotation, 0-5.</summary>
+    public static uint WithRotation(uint fid, int rotation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rotation);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rotation, 5);
+        return (fid & ~(0x7u << 28)) | ((uint)rotation << 28);
     }
 
     /// <summary>A critter's weapon code, bits 12-15.</summary>

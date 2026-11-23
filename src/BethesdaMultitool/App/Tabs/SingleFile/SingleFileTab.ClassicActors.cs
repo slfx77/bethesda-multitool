@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Worlds.Travels;
@@ -29,6 +30,12 @@ public sealed partial class SingleFileTab
 {
     /// <summary>The list currently on screen, so a selection can find its actor again.</summary>
     private ClassicActorList? _classicActors;
+
+    /// <summary>The records the list on screen was built from. Asking for the same records again keeps the list.</summary>
+    private RecordCollection? _classicActorRecords;
+
+    /// <summary>The row whose stats and picture were last started, or -1.</summary>
+    private int _classicActorShownRow = -1;
     private FalloutCritterPictures? _falloutCritterPictures;
     private BethesdaSceneViewerControl? _classicActorMeshViewer;
     private RedguardActorAnimationBrowser? _redguardAnimations;
@@ -45,19 +52,33 @@ public sealed partial class SingleFileTab
     /// </summary>
     private bool TryShowClassicActors(AnalysisFileType fileType)
     {
-        HideClassicActorPictures();
         if (fileType != AnalysisFileType.ClassicGameData)
         {
+            HideClassicActorPictures();
             ClassicActorPanel.Visibility = Visibility.Collapsed;
             return false;
         }
 
         var records = _session.SemanticResult;
+        // The tab's selection, the end of the analysis and the startup view each ask for this list. The same records
+        // keep the list, its selected row and the drawing in flight: building it again cancelled the picture and
+        // went back to the first row.
+        if (records is not null && ReferenceEquals(records, _classicActorRecords) && _classicActors is { Actors.Count: > 0 })
+        {
+            NpcBrowserPlaceholder.Visibility = Visibility.Collapsed;
+            NpcBrowserContent.Visibility = Visibility.Collapsed;
+            ClassicActorPanel.Visibility = Visibility.Visible;
+            return true;
+        }
+
+        HideClassicActorPictures();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         var game = records?.Game ?? BethesdaGame.Unknown;
         var list = records is null ? null : ClassicActorLists.For(game, records.GenericRecords);
         if (list is null)
         {
             // A classic game with no actor table: say so plainly rather than showing an empty grid.
+            ClearClassicActorList();
             ClassicActorPanel.Visibility = Visibility.Collapsed;
             NpcBrowserPlaceholder.Visibility = Visibility.Visible;
             NpcBrowserContent.Visibility = Visibility.Collapsed;
@@ -66,13 +87,22 @@ public sealed partial class SingleFileTab
         }
 
         _classicActors = list;
+        _classicActorRecords = records;
 
-        ClassicActorList.Items.Clear();
-        ClassicActorStats.Items.Clear();
-        foreach (var actor in _classicActors.Actors)
+        // Each row is an object of its own, handed over in one assignment. The rows used to be the bare names, added
+        // one by one: Fallout names two critters "Townsman" and many "Peasant", and a list of equal strings cannot
+        // tell such rows apart. One UI Automation request for that list's rows stopped the window for over a minute
+        // on all four Fallout and Fallout 2 builds (looks 71 and 83, November 23); without a client it showed at once.
+        var rows = new ClassicActorRow[list.Actors.Count];
+        for (var i = 0; i < rows.Length; i++)
         {
-            ClassicActorList.Items.Add(actor.Name);
+            rows[i] = new ClassicActorRow(list.Actors[i].Name);
         }
+
+        ClassicActorStats.Items.Clear();
+        ClassicActorList.ItemsSource = rows;
+        Logger.Instance.Debug("[Actors] classic list shown: game={0} actors={1} in {2:F1} ms.", game, rows.Length,
+            timer.Elapsed.TotalMilliseconds);
 
         ClassicActorHeading.Text = string.Create(
             CultureInfo.InvariantCulture, $"{_classicActors.GameName} actors ({_classicActors.Actors.Count:N0})");
@@ -91,7 +121,14 @@ public sealed partial class SingleFileTab
         }
         else
         {
+            // The first row is shown whether or not the list raises SelectionChanged for it. In look 83 the row was
+            // selected and its stats were listed, but no picture followed and nothing was logged.
+            _classicActorShownRow = -1;
             ClassicActorList.SelectedIndex = 0;
+            if (_classicActorShownRow != 0)
+            {
+                ShowSelectedClassicActor();
+            }
         }
 
         return true;
@@ -99,10 +136,20 @@ public sealed partial class SingleFileTab
 
     private void ClassicActorList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        ShowSelectedClassicActor();
+    }
+
+    /// <summary>
+    ///     Shows the selected row's stats and starts its picture or mesh. The list's SelectionChanged calls it, and so
+    ///     does <see cref="TryShowClassicActors" /> for the first row when the list raised no event for it.
+    /// </summary>
+    private void ShowSelectedClassicActor()
+    {
         ClassicActorStats.Items.Clear();
         HideClassicActorPictures();
 
         var index = ClassicActorList.SelectedIndex;
+        _classicActorShownRow = index;
         if (_classicActors is null || index < 0 || index >= _classicActors.Actors.Count)
         {
             return;
@@ -115,6 +162,11 @@ public sealed partial class SingleFileTab
             ClassicActorStats.Items.Add(
                 string.Create(CultureInfo.InvariantCulture, $"{label}: {stat.Value}"));
         }
+
+        var selected = _classicActors.Actors[index];
+        Logger.Instance.Debug("[Actors] classic actor selected: row={0} id=0x{1:X8} picture={2} mesh={3} root={4}.",
+            index, selected.FormId, selected.Picture is not null, selected.RedguardModel is not null,
+            _session.FilePath is { Length: > 0 });
 
         if (_classicActors.Actors[index].RedguardModel is { } model && _session.FilePath is { Length: > 0 } install)
         {
@@ -157,11 +209,18 @@ public sealed partial class SingleFileTab
             if (ReferenceEquals(cancellation, _classicActorPictureCancellation))
             {
                 PresentClassicActorPictures(pictures);
+                Logger.Instance.Debug("[Actors] classic picture shown: key={0} status={1}", picture.Key, pictures.Status);
+            }
+            else
+            {
+                Logger.Instance.Debug("[Actors] classic picture dropped after drawing: key={0} (a newer selection or a reset).",
+                    picture.Key);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // A newer selection replaced this one.
+            Logger.Instance.Debug("[Actors] classic picture cancelled: key={0}", picture.Key);
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
@@ -297,7 +356,19 @@ public sealed partial class SingleFileTab
         ClearClassicActorMesh();
         _falloutCritterPictures?.Dispose();
         _falloutCritterPictures = null;
+        ClearClassicActorList();
+    }
+
+    /// <summary>
+    ///     Forgets the list and empties its rows. The rows belong to the source they were read from: a list left on
+    ///     screen after its source was released would select nothing and draw nothing.
+    /// </summary>
+    private void ClearClassicActorList()
+    {
         _classicActors = null;
+        _classicActorRecords = null;
+        ClassicActorList.ItemsSource = null;
+        ClassicActorStats.Items.Clear();
     }
 
     /// <summary>Cancels a running drawing and hides the pictures and their caption.</summary>

@@ -151,11 +151,14 @@ internal readonly record struct ActorThumbnailRecipe
             noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 
-    /// <summary>The original first Fallout critter frame, fitted into a transparent square.</summary>
+    /// <summary>
+    ///     The original first Fallout critter frame in the south-east view, fitted into a transparent square.
+    ///     Revision 2: the view changed from the art id's own rotation (north-east, the critter's back).
+    /// </summary>
     internal static ActorThumbnailRecipe FalloutCritterSprite(int cellPixels)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
-        return new ActorThumbnailRecipe("fallout-critter/frm", 1, headOnly: false, noEquip: false,
+        return new ActorThumbnailRecipe("fallout-critter/frm", 2, headOnly: false, noEquip: false,
             noWeapon: false, azimuth: 0, elevation: 0, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 

@@ -1137,7 +1137,13 @@
               <ListView x:Name="ClassicActorList" Grid.Row="1" Grid.Column="0"
                         AutomationProperties.Name="Classic game actors"
                         SelectionMode="Single"
-                        SelectionChanged="ClassicActorList_SelectionChanged" />
+                        SelectionChanged="ClassicActorList_SelectionChanged">
+                <ListView.ItemTemplate>
+                  <DataTemplate x:DataType="local:ClassicActorRow">
+                    <TextBlock Text="{x:Bind Name}" />
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
 
               <toolkit:GridSplitter Grid.Row="1" Grid.Column="1"
                                     Style="{StaticResource MultitoolColumnSplitterStyle}" />

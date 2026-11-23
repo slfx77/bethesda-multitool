@@ -17,14 +17,16 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     files out of the container in memory.
 /// </summary>
 /// <remarks>
-///     Where each figure comes from: DTXT 1,398 and DQST 233 and the total 29,188, the board's 2026-09-07
-///     measurement of the CD with Steam's two files substituted (<c>docs/backlog/game-daggerfall.md</c>, its 1.0 CD
-///     section); DMSH 10,251 (<c>DaggerfallArch3dRetailTests</c>), DSND 459 and DMUS 131
+///     Where each figure comes from: DTXT 1,398 and DQST 233 and 29,188 records before the creatures, the board's
+///     2026-09-07 measurement of the CD with Steam's two files substituted (<c>docs/backlog/game-daggerfall.md</c>,
+///     its 1.0 CD section); DCRT 42, the creature records <c>DaggerfallCreatureActors</c> adds since November 2026,
+///     one for each creature texture archive in ARENA2 (<c>DaggerfallCreatureActorsTests</c>), so the total is
+///     29,230 = 29,188 + 42 (arithmetic); DMSH 10,251 (<c>DaggerfallArch3dRetailTests</c>), DSND 459 and DMUS 131
 ///     (<c>DaggerfallAudioRetailTests</c>), Steam's, which the CD shares because its packed files are md5-identical to
 ///     Steam's loose ones (<c>DaggerfallPackedRetailTests</c>) and its MIDI.BSA byte-identical (the board);
 ///     Privateer's Hold's 365 placements, the board's "365/365" (Steam's own test pins only more than 300); record
 ///     451's 81,394 bytes, the size <c>AssetTreeBuilder.MaximumSniffEntryBytes</c> records for Steam's record 451. The
-///     near miss of the record census is detection without the packed read: DMSH 0, DSND 0, total 18,478 = 29,188 -
+///     near miss of the record census is detection without the packed read: DMSH 0, DSND 0, total 18,520 = 29,230 -
 ///     10,251 - 459 (arithmetic).
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -46,7 +48,7 @@ public sealed class DaggerfallCdInstallRetailTests
 
     /// <summary>
     ///     The CD is detected as Daggerfall and yields the records of Steam's archives: 10,251 meshes and 459 sounds
-    ///     read out of PACKED.DAT, 29,188 records in all, every FormId distinct.
+    ///     read out of PACKED.DAT, 42 creatures, 29,230 records in all, every FormId distinct.
     /// </summary>
     [Fact]
     public async Task Cd_IsDetected_AndYieldsTheRecordsOfSteamsArchives()
@@ -63,7 +65,8 @@ public sealed class DaggerfallCdInstallRetailTests
         Assert.Equal(10_251, records.Count(r => r.RecordType == DaggerfallRecordSource.MeshRecordType));
         Assert.Equal(459, records.Count(r => r.RecordType == DaggerfallRecordSource.SoundRecordType));
         Assert.Equal(131, records.Count(r => r.RecordType == DaggerfallRecordSource.MusicRecordType));
-        Assert.Equal(29_188, records.Count);
+        Assert.Equal(42, records.Count(r => r.RecordType == DaggerfallRecordSource.CreatureRecordType));
+        Assert.Equal(29_230, records.Count);
         Assert.Equal(records.Count, records.Select(r => r.FormId).Distinct().Count());
     }
 
