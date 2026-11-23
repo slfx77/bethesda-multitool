@@ -123,9 +123,11 @@ internal static class AssetTextureDecoding
     /// </summary>
     /// <param name="bytes">The whole file.</param>
     /// <param name="cancellationToken">Observed between the conversion and its judgement.</param>
+    /// <param name="largeSurface">Optional gallery reader for large first surfaces.</param>
     /// <returns>The texture with its label, or what the tile says instead.</returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled.</exception>
-    internal static AssetTextureDecode Decode(byte[] bytes, CancellationToken cancellationToken = default)
+    internal static AssetTextureDecode Decode(byte[] bytes, CancellationToken cancellationToken = default,
+        DdsTextureDecoder.LargeSurfaceReader? largeSurface = null)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         if (IsPs3Container(bytes))
@@ -135,7 +137,7 @@ internal static class AssetTextureDecoding
 
         if (IsDdx(bytes))
         {
-            return DecodeDdx(bytes, cancellationToken);
+            return DecodeDdx(bytes, cancellationToken, largeSurface);
         }
 
         if (DeclinedMagic(bytes) is { } magic)
@@ -143,7 +145,7 @@ internal static class AssetTextureDecoding
             return new AssetTextureDecode(null, null, DocumentText.Resource(NoReaderKey, magic), true);
         }
 
-        return new AssetTextureDecode(DdsTextureDecoder.Decode(bytes), null, null, false);
+        return new AssetTextureDecode(DdsTextureDecoder.Decode(bytes, largeSurface), null, null, false);
     }
 
     /// <summary>The magic of a texture container this build declines, or null.</summary>
@@ -179,7 +181,8 @@ internal static class AssetTextureDecoding
     ///     Relays a DDX out to DDS, judges it with the DDX gate, decodes it, and labels the picture when its base level
     ///     is not exact; declines a format byte DDXConv does not map before converting anything.
     /// </summary>
-    private static AssetTextureDecode DecodeDdx(byte[] ddx, CancellationToken cancellationToken)
+    private static AssetTextureDecode DecodeDdx(byte[] ddx, CancellationToken cancellationToken,
+        DdsTextureDecoder.LargeSurfaceReader? largeSurface)
     {
         if (!NifDdxHeader.TryRead(ddx, out var header, out var headerFailure))
         {
@@ -209,7 +212,7 @@ internal static class AssetTextureDecoding
         var trim = NifDdsMipTrim.Trim(relayout, header.DeclaredMipCount);
         var verdict = NifDdxRelayoutVerdict.Evaluate(header, NifDdxCounters.From(diagnostics), trim,
             NifTextureCodec.Instance, cancellationToken);
-        var texture = DdsTextureDecoder.Decode(trim.Bytes);
+        var texture = DdsTextureDecoder.Decode(trim.Bytes, largeSurface);
         if (texture is null)
         {
             return new AssetTextureDecode(null, null, DocumentText.Resource(DdxUndecodedKey), false)

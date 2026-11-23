@@ -66,7 +66,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _models = new AssetModelThumbnailProducer(source, _cellPixels, _deviceScale);
         _loader.BeginContentSession((node, pixels, token) =>
         {
-            var result = AssetNifPreviewSource.IsCandidate(node) || ClassicMeshThumbnailSource.IsCandidate(node)
+            var result = AssetModelThumbnailProducer.IsCandidate(node)
                 ? _models.Render(node, token)
                 : AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters, _deviceScale, token);
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.

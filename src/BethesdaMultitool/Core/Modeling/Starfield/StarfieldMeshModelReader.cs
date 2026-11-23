@@ -82,11 +82,7 @@ public sealed class StarfieldMeshModelReader : IModelSourceReader, IModelSourceF
 
         var bytes = ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var mesh = StarfieldMeshFile.Decode(bytes, out var failure) ??
-                   throw new InvalidDataException("Starfield .mesh " + (failure?.ToString() ?? "could not be decoded") +
-                                                  ".");
-        var facts = StarfieldMeshModelFacts.Measure(mesh, bytes.Length);
-        cancellationToken.ThrowIfCancellationRequested();
+        var mesh = DecodeGeometry(bytes, cancellationToken, out var facts);
 
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var geometry = StarfieldMeshModelGeometry.Build(mesh, facts, name, cancellationToken);
@@ -101,6 +97,21 @@ public sealed class StarfieldMeshModelReader : IModelSourceReader, IModelSourceF
         };
         var coverage = StarfieldMeshModelCoverage.Build(item.Reference, mesh, cancellationToken);
         return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>Decodes the bounded standalone stream once and validates every section before consumers use its indices.</summary>
+    internal static StarfieldMeshFile DecodeGeometry(ReadOnlySpan<byte> bytes, CancellationToken token,
+        out StarfieldMeshModelFacts facts)
+    {
+        token.ThrowIfCancellationRequested();
+        if (bytes.Length > MaximumSourceBytes)
+            throw new NotSupportedException($"The .mesh exceeds the {MaximumSourceBytes}-byte read budget.");
+        var mesh = StarfieldMeshFile.Decode(bytes, out var failure) ??
+            throw new InvalidDataException("Starfield .mesh " + (failure?.ToString() ?? "could not be decoded") + ".");
+        token.ThrowIfCancellationRequested();
+        facts = StarfieldMeshModelFacts.Measure(mesh, bytes.Length);
+        token.ThrowIfCancellationRequested();
+        return mesh;
     }
 
     /// <summary>Copies at most the budget from the borrowed stream and leaves it open on every outcome.</summary>

@@ -350,8 +350,7 @@ internal sealed class MeshArchiveSet : IDisposable
     /// <returns>True when the recent probe selects one entry.</returns>
     internal bool ContainsRecent(string virtualPath)
     {
-        var resolved = ResolveSelectedPath(Normalize(virtualPath), AssetProbeFreshness.Recent);
-        return _selection.Probe(resolved, AssetProbeFreshness.Recent).Status == AssetSelectionStatus.Selected;
+        return RecentSelectionStatus(virtualPath) == AssetSelectionStatus.Selected;
     }
 
     /// <summary>
@@ -367,9 +366,13 @@ internal sealed class MeshArchiveSet : IDisposable
     /// <returns>True when the recent probe is ambiguous or unavailable.</returns>
     internal bool IsUnselectableRecent(string virtualPath)
     {
-        var resolved = ResolveSelectedPath(Normalize(virtualPath), AssetProbeFreshness.Recent);
-        return _selection.Probe(resolved, AssetProbeFreshness.Recent).Status is
-            AssetSelectionStatus.Ambiguous or AssetSelectionStatus.Unavailable;
+        return RecentSelectionStatus(virtualPath) is AssetSelectionStatus.Ambiguous or AssetSelectionStatus.Unavailable;
+    }
+
+    private AssetSelectionStatus RecentSelectionStatus(string path)
+    {
+        var resolved = ResolveSelectedPath(Normalize(path), AssetProbeFreshness.Recent, out var probe);
+        return (probe ?? _selection.Probe(resolved, AssetProbeFreshness.Recent)).Status;
     }
 
     /// <summary>
@@ -700,38 +703,48 @@ internal sealed class MeshArchiveSet : IDisposable
 
     /// <summary>
     ///     The admission key ReferenceMeshCache12 rebuilds on the render thread for every distinct mesh of every
-    ///     reference sweep. Both of its probes may reuse the selection's live revalidation epoch
-    ///     (<see cref="AssetProbeFreshness.Recent" />), so the second probe of the same path costs no stat.
+    ///     reference sweep. An exact selection supplies its recent observation directly to the mesh key.
     /// </summary>
     internal string GetCacheIdentity(string path)
     {
-        var resolved = ResolveSelectedPath(Normalize(path), AssetProbeFreshness.Recent);
         var keys = LazyInitializer.EnsureInitialized(ref _meshAdmissionKeys, static () => new MeshAdmissionKeys());
-        return keys.Get(_selection, path, resolved);
+        var prior = keys.Find(path);
+        var normalized = prior?.LookupPath ?? Normalize(path);
+        var resolved = ResolveSelectedPath(normalized, AssetProbeFreshness.Recent, out var probe);
+        return keys.Get(_selection, path, resolved, probe, normalized, prior);
     }
 
-    private string ResolveSelectedPath(string path, AssetProbeFreshness freshness = AssetProbeFreshness.Current)
+    private string ResolveSelectedPath(string path) =>
+        ResolveSelectedPath(path, AssetProbeFreshness.Current, out _);
+
+    private string ResolveSelectedPath(string path, AssetProbeFreshness freshness, out AssetSelectionReceipt? probe)
     {
         // Explicit rename-map and fuzzy policies remain in the conversion resolver. Physical
         // candidate selection and reads are always adjudicated by the shared source plan.
         if (_pathRenames is not null && _pathRenames.ContainsKey(path))
+        {
+            probe = null;
             return Resolve(path).ResolvedPath ?? path;
-        if (_selection.Probe(path, freshness).Status != AssetSelectionStatus.Missing) return path;
-        return Resolve(path).ResolvedPath ?? path;
+        }
+        probe = _selection.Probe(path, freshness);
+        if (probe.Status != AssetSelectionStatus.Missing) return path;
+        var resolved = Resolve(path).ResolvedPath ?? path;
+        if (resolved != path) probe = null;
+        return resolved;
     }
 
     private DataFolderResolution Resolve(string normalizedPath)
     {
-        return _resolveCache.GetOrAdd(normalizedPath, path =>
+        return _resolveCache.GetOrAdd(normalizedPath, static (path, set) =>
         {
             // The persisted rename map is a deliberate, user-triggered resolution (conversion
             // parity), so it outranks the live fuzzy cascade — but a mapped path that no longer
             // resolves (donor set changed since the sidecar was built) falls through to the
             // normal lookup rather than failing.
-            if (_pathRenames is not null && _pathRenames.TryGetValue(path, out var mapped))
+            if (set._pathRenames is not null && set._pathRenames.TryGetValue(path, out var mapped))
             {
                 var mappedNormalized = Normalize(mapped);
-                var viaMap = _resolver.Resolve(mappedNormalized);
+                var viaMap = set._resolver.Resolve(mappedNormalized);
                 if (viaMap.Kind != AssetResolutionKind.Missing)
                 {
                     // An exact hit on the MAPPED path reports no ResolvedPath ("you got what you
@@ -741,8 +754,8 @@ internal sealed class MeshArchiveSet : IDisposable
                 }
             }
 
-            return _resolver.Resolve(path);
-        });
+            return set._resolver.Resolve(path);
+        }, this);
     }
 
     private static string Normalize(string virtualPath)

@@ -288,6 +288,22 @@ public sealed class AssetSelectionRevalidationEpochTests
         Assert.Equal(session.StatIdentity(upperPath), session.StatIdentity(upperPath, AssetProbeFreshness.Recent));
     }
 
+    /// <summary>A warm normalized path keeps its alias and validation semantics and observes subsequent reads.</summary>
+    [Fact]
+    public void RememberedSpellingStillNormalizesAliasesAndRejectsInvalidComponents()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        using var session = new AssetSelectionSession(AssetSourcePlan.FromPaths([archive]), new ManualClock(), token);
+        var probe = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+
+        Assert.Same(probe, session.Probe("/" + AssetPath.Replace('\\', '/'), AssetProbeFreshness.Recent, token));
+        Assert.Throws<ArgumentException>(() => session.Probe("some/../" + AssetPath, AssetProbeFreshness.Recent, token));
+        var read = session.Read(AssetPath, cancellationToken: token);
+        Assert.Same(read.Receipt, session.LastReceipt(probe));
+    }
+
     /// <summary>A disposed session refuses a recent probe even when it still remembers one for the path.</summary>
     [Fact]
     public void DisposedSessionRefusesRememberedRecentProbes()

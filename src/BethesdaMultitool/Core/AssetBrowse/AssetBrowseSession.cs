@@ -6,7 +6,7 @@ using Slfx77.Multitool.Core.Lifetime;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     One open asset-browse source: the <see cref="IGameFileSystem" /> plus the eagerly built
+///     One open asset-browse source: the <see cref="IGameFileSystem" /> plus an eagerly or lazily built
 ///     tree. The session owns its filesystem: the public factories open privately, while an injected
 ///     filesystem may own registry leases that it releases without closing another consumer's reader.
 ///     Retirement closes access immediately; failed cleanup retains
@@ -18,6 +18,12 @@ public sealed class AssetBrowseSession : IDisposable
 {
     private readonly object _disposeGate = new();
     private readonly IGameFileSystem _fileSystem;
+    private readonly bool _starfieldGeometry;
+    private readonly CancellationTokenSource _treeLifetime = new();
+    private readonly bool _sniffContent;
+    private AssetNode? _root;
+    private Task<AssetNode>? _treePreparation;
+    private int _treeWorkerThreadId;
     private readonly List<IDisposable> _pendingPreviewCleanup = [];
     private readonly RetiredResourceDisposal _previewCleanup = new();
     private volatile bool _retired;
@@ -33,8 +39,19 @@ public sealed class AssetBrowseSession : IDisposable
         _fileSystem = fileSystem;
         SourceLabel = sourceLabel;
         SourcePath = sourcePath;
-        Root = root;
+        _root = root;
         Profile = profile;
+    }
+
+    /// <summary>Takes ownership without enumerating; the first tree consumer starts preparation.</summary>
+    internal AssetBrowseSession(IGameFileSystem fileSystem, string sourceLabel, string sourcePath,
+        bool sniffContent, bool starfieldGeometry = false)
+    {
+        _fileSystem = fileSystem;
+        SourceLabel = sourceLabel;
+        SourcePath = sourcePath;
+        _sniffContent = sniffContent;
+        _starfieldGeometry = starfieldGeometry;
     }
 
     /// <summary>Short display identity — the directory or archive file name.</summary>
@@ -43,8 +60,70 @@ public sealed class AssetBrowseSession : IDisposable
     /// <summary>Full path of the opened directory or archive.</summary>
     public string SourcePath { get; }
 
-    /// <summary>The built tree; its root is a folder node named <see cref="SourceLabel" />.</summary>
-    public AssetNode Root { get; }
+    /// <summary>
+    ///     The tree, building synchronously for direct callers when needed. UI consumers await
+    ///     <see cref="EnsureTreeAsync" /> first. Its root is a folder named <see cref="SourceLabel" />.
+    /// </summary>
+    public AssetNode Root => Volatile.Read(ref _root) ?? EnsureTreeAsync().GetAwaiter().GetResult();
+
+    /// <summary>Whether a complete tree is available without waiting or starting enumeration.</summary>
+    internal bool IsTreePrepared => Volatile.Read(ref _root) is not null;
+
+    /// <summary>
+    ///     Builds once on a worker, sharing successful construction between consumers. Cancellation stops only this
+    ///     caller's wait; retirement cancels and drains the owned worker before releasing its filesystem. A failed
+    ///     construction publishes no tree and can be retried by the next consumer.
+    /// </summary>
+    internal Task<AssetNode> EnsureTreeAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task<AssetNode> preparation;
+        lock (_disposeGate)
+        {
+            ObjectDisposedException.ThrowIf(_retired, this);
+            if (_root is { } root)
+            {
+                return Task.FromResult(root);
+            }
+            if (_treePreparation is null || _treePreparation.IsCompleted)
+            {
+                _treePreparation = Task.Run(BuildTree);
+            }
+            preparation = _treePreparation;
+        }
+        return preparation.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Owns all tree reads and rejects publication after retirement, including during a final enumeration.</summary>
+    private AssetNode BuildTree()
+    {
+        lock (_disposeGate)
+        {
+            _treeWorkerThreadId = Environment.CurrentManagedThreadId;
+        }
+        try
+        {
+            var root = AssetTreeBuilder.Build(_fileSystem, SourceLabel,
+                _sniffContent ? AssetTreeBuilder.HeadReader(_fileSystem) : null, _treeLifetime.Token, _starfieldGeometry);
+            lock (_disposeGate)
+            {
+                _treeLifetime.Token.ThrowIfCancellationRequested();
+                if (_retired)
+                {
+                    throw new OperationCanceledException("Asset tree preparation was retired.");
+                }
+                Volatile.Write(ref _root, root);
+                return root;
+            }
+        }
+        finally
+        {
+            lock (_disposeGate)
+            {
+                _treeWorkerThreadId = 0;
+            }
+        }
+    }
 
     /// <summary>The owned filesystem for previews/extraction; inaccessible once retirement begins.</summary>
     /// <exception cref="ObjectDisposedException">Retirement has begun, even if cleanup needs retry.</exception>
@@ -85,11 +164,12 @@ public sealed class AssetBrowseSession : IDisposable
         }
     }
 
-    /// <summary>Closes access and attempts the retained filesystem release once; failures remain retryable.</summary>
+    /// <summary>Closes access, drains owned tree work, and attempts filesystem release once; failures remain retryable.</summary>
     /// <remarks>Drain borrowed users first. No external release runs under the ownership lock.</remarks>
     /// <exception cref="InvalidOperationException">Another or reentrant release is still in progress.</exception>
     public void Dispose()
     {
+        Task<AssetNode>? preparation;
         lock (_disposeGate)
         {
             _retired = true;
@@ -98,7 +178,7 @@ public sealed class AssetBrowseSession : IDisposable
                 return;
             }
 
-            if (_releasing)
+            if (_releasing || _treeWorkerThreadId == Environment.CurrentManagedThreadId)
             {
 #pragma warning disable S3877 // Overlapping or reentrant disposal cannot report success while this owner is still releasing resources.
                 throw new InvalidOperationException("Asset session cleanup is already in progress.");
@@ -106,10 +186,23 @@ public sealed class AssetBrowseSession : IDisposable
             }
 
             _releasing = true;
+            preparation = _treePreparation;
         }
 
         try
         {
+            if (!_treeLifetime.IsCancellationRequested)
+            {
+                _treeLifetime.Cancel();
+            }
+            if (preparation is not null)
+            {
+                try { preparation.GetAwaiter().GetResult(); }
+                catch (Exception)
+                {
+                    // The caller observes the build failure; a stopped worker no longer borrows this filesystem.
+                }
+            }
             lock (_disposeGate)
             {
                 // Only this serialized release attempt touches the owner-thread collection.
@@ -137,6 +230,7 @@ public sealed class AssetBrowseSession : IDisposable
                     throw new InvalidOperationException("Private map cleanup remains pending after session retirement.");
                 _released = true;
             }
+            _treeLifetime.Dispose();
         }
         finally
         {
@@ -291,8 +385,11 @@ public sealed class AssetBrowseSession : IDisposable
         {
             var label = LabelFor(sourcePath);
             var headReader = sniffContent ? AssetTreeBuilder.HeadReader(fs) : null;
+            var starfieldGeometry = profile is null
+                ? StarfieldMeshPreviewSource.RecognizesSource(sourcePath)
+                : profile.Game == BethesdaGame.Starfield;
             return new AssetBrowseSession(fs, label, sourcePath,
-                AssetTreeBuilder.Build(fs, label, headReader, cancellationToken), profile);
+                AssetTreeBuilder.Build(fs, label, headReader, cancellationToken, starfieldGeometry), profile);
         }
         catch
         {

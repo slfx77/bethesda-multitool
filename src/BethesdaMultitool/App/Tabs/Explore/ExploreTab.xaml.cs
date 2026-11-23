@@ -70,6 +70,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         DataBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink, () => AssetsBrowser.CanOpenQuestMaps);
         AssetsBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink);
         AssetsBrowser.QuestReturnRequested += OnQuestReturnRequested;
+        AssetsBrowser.AssetsPresentationFailed += OnAssetsPresentationFailed;
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         AssetsBrowser.MapViewRequested += OnMapViewRequested;
         AssetsBrowser.ArchiveReturnRequested += OnArchiveReturnRequested;
@@ -107,10 +108,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     }
 
     /// <summary>Publishes native retirement independently of unrelated data or source cleanup failures.</summary>
-    internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired;
+    internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired && DataBrowser.WindowResourcesRetired;
 
     /// <summary>Publishes the complete scene/thumbnail prerequisite before workspace or window owners can retire.</summary>
-    internal bool WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && _browserRetired;
+    internal bool WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && DataBrowser.WindowResourcesRetired && _browserRetired;
 
     /// <summary>Stops native activity on outer navigation while retaining the selected asset and camera.</summary>
     /// <param name="active">Whether this Explore workspace is the window's presented destination.</param>
@@ -302,9 +303,16 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         var decision = await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);
         if (decision is { Change: ExploreTrailChange.Leave, Left: { } left })
         {
-            // The opening awaited above attached the folder; the reveal builds the tree first when it is not built yet
-            // (AssetBrowserTab.RevealNode prepares the Assets presentation synchronously on this thread).
-            AssetsBrowser.RevealNode(left.SelectedVirtualPath);
+            // The folder is attached; wait for its tree before selecting the container we left.
+            try { await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath); }
+            catch (OperationCanceledException) { /* A newer opening owns the selection. */ }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                if (!_disposed)
+                {
+                    ShowStatus(failure.Message, InfoBarSeverity.Error);
+                }
+            }
         }
     }
 
@@ -464,8 +472,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             // sniff (nameless archive entries named by their first bytes) and a superseding opening cancels it.
             var sourceTimer = Stopwatch.StartNew();
             pendingSource = await Task.Run(
-                () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token), cancellation.Token);
-            Logger.Instance.Info("[Explore] Source mount and asset enumeration completed in {0:F1} ms.",
+                () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token, deferDataTree: true),
+                cancellation.Token);
+            Logger.Instance.Info("[Explore] Source mount completed in {0:F1} ms.",
                 sourceTimer.Elapsed.TotalMilliseconds);
             cancellation.Token.ThrowIfCancellationRequested();
             retiring = true;
@@ -481,7 +490,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             _plan = plan;
             _hasRecords = false;
             sourceTimer.Restart();
-            await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!);
+            await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!, cancellation.Token);
             Logger.Instance.Info("[Explore] Asset source attachment completed in {0:F1} ms.",
                 sourceTimer.Elapsed.TotalMilliseconds);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
@@ -715,6 +724,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private void RegisterPanes()
     {
         WorkspaceShell.RegisterPane(new ExplorePaneRegistration(ExploreViewPolicy.DataPane, () => DataPane,
+            SetPresentationActive: DataBrowser.SetPresentationActive,
             SelectVariant: variant => DataBrowser.ShowExploreMaps(variant == "maps")));
         WorkspaceShell.RegisterPane(new ExplorePaneRegistration(ExploreViewPolicy.AssetsPane, () => AssetsBrowser,
             SetPresentationActive: active =>
@@ -779,6 +789,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" });
         AssetsBrowser.SetWorldPresentationActive(
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "maps" });
+    }
+
+    /// <summary>Uses the existing error surface when the first visible Assets demand fails after source opening.</summary>
+    private void OnAssetsPresentationFailed(Exception failure)
+    {
+        if (!_disposed)
+        {
+            ShowStatus(failure.Message, InfoBarSeverity.Error);
+        }
     }
 
     /// <summary>Updates source-opening controls and exposes cancellation only while a cancellable operation exists.</summary>
@@ -861,6 +880,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         AssetsBrowser.ArchiveReturnRequested -= OnArchiveReturnRequested;
         _archiveTrail.Clear();
         AssetsBrowser.QuestReturnRequested -= OnQuestReturnRequested;
+        AssetsBrowser.AssetsPresentationFailed -= OnAssetsPresentationFailed;
         _questReturn.Clear();
         AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
         DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
@@ -885,14 +905,17 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await AssetsBrowser.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
-            try { await DataBrowser.ClearExploreSourceAsync(); }
-            catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await DataBrowser.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
             // Both panes drained their quest pages; their shared preview services retire before the source.
-            try { await _questPreviews.DisposeAsync(); }
+            var questPreviewsRetired = false;
+            try
+            {
+                await _questPreviews.DisposeAsync();
+                questPreviewsRetired = true;
+            }
             catch (Exception exception) { (failures ??= []).Add(exception); }
-            if (AssetsBrowser.WindowResourcesRetired)
+            if (AssetsBrowser.WindowResourcesRetired && DataBrowser.WindowResourcesRetired && questPreviewsRetired)
             {
                 try
                 {

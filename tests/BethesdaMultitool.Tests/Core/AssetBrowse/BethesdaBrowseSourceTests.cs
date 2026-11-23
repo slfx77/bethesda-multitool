@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Browsing;
@@ -9,6 +11,46 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Checks archive ownership at the shared browser adapter boundary.</summary>
 public sealed class BethesdaBrowseSourceTests
 {
+    /// <summary>The actual Data mount can defer its tree without changing loose/archive precedence or leaf kinds.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DataDirectory_TreeDemandPreservesPrecedenceAndEagerCallerCompatibility(bool deferTree)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "browse-data-demand-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory, "shared.dds"), [7, 8]);
+            using (var writer = new BsaWriter(false))
+            {
+                writer.AddFile("shared.dds", [1]);
+                writer.AddFile("archived.nif", [2, 3, 4]);
+                writer.Write(Path.Combine(directory, "assets.bsa"));
+            }
+            var plan = new ExploreSourcePlan(directory, directory, ExploreAssetSourceKind.DataDirectory,
+                null, AnalysisFileType.Unknown, []);
+            await using var source = BethesdaBrowseSource.Open(plan, sniffContent: true,
+                cancellationToken: TestContext.Current.CancellationToken, deferDataTree: deferTree);
+            Assert.Equal(!deferTree, source.Session.IsTreePrepared);
+            // This file did not exist at mount time: its presence proves the actual loose layer was not enumerated.
+            File.WriteAllBytes(Path.Combine(directory, "later.txt"), [9]);
+            var root = await source.Session.EnsureTreeAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(deferTree, root.Children.Any(node => node.Name == "later.txt"));
+            var loose = Assert.Single(root.Children, node => node.Name == "shared.dds");
+            Assert.Equal(2, loose.Size);
+            Assert.Equal(AssetNodeKind.Texture, loose.Kind);
+            Assert.Equal(directory, loose.Source);
+            Assert.Equal(AssetNodeKind.Model, Assert.Single(root.Children, node => node.Name == "archived.nif").Kind);
+            Assert.Equal(new byte[] { 7, 8 }, source.Session.FileSystem.TryReadAllBytes("shared.dds"));
+            Assert.Same(root, await source.Session.EnsureTreeAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     /// <summary>A decoder lease retains an old filesystem until work ends after source replacement.</summary>
     [Fact]
     public async Task SourceReplacement_RetainsFilesystemUntilDecoderLeaseEnds()

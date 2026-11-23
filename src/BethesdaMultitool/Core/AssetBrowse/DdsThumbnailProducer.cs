@@ -29,7 +29,10 @@ internal sealed class DdsThumbnailProducer
         "bmt-dds-thumbnail/v2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
         "exact-only-stored;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
 
-    private readonly ApplicationThumbnailCache _cache;
+    private readonly ApplicationThumbnailCache? _cache;
+    internal static DdsThumbnailProducer Uncached { get; } = new();
+
+    private DdsThumbnailProducer() { }
 
     /// <summary>
     ///     The recipe of a tile decoded from an Xbox 360 DDX: <see cref="Recipe" />, the DDXConv build that relaid it out
@@ -139,17 +142,17 @@ internal sealed class DdsThumbnailProducer
         // A DDX tile's pixels come from DDXConv and whether it is stored at all from the DDX gate, so its identity names
         // both; a PS3 3PZO tile's identity names the rebuild rule; a DDS keeps the plain recipe.
         var recipe = RecipeFor(read.Data);
-        var key = PersistentThumbnailKey.TryCreate(recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
+        var key = _cache is null ? null : PersistentThumbnailKey.TryCreate(recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
             deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
-        var storage = key is null ? null : _cache.TryOpen(cancellationToken);
+        var storage = key is null ? null : _cache?.TryOpen(cancellationToken);
         if (storage is not null && key is not null && storage.TryRead(key, cancellationToken) is { } cached)
         {
             var result = new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray());
             cancellationToken.ThrowIfCancellationRequested();
             return new AssetThumbnailResult(result, imageInfo, null, null, true);
         }
-        var decoded = TryDecode(read.Data, cancellationToken);
+        var decoded = TryDecode(read.Data, cellPixels, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (decoded.Declined)
         {
@@ -202,13 +205,15 @@ internal sealed class DdsThumbnailProducer
 
     /// <summary>Uses the shared texture decode, the preview pane's; a DDS, a DDX or a declined container.</summary>
     /// <param name="bytes">The same exact bytes represented by the optional storage key.</param>
+    /// <param name="cellPixels">Maximum thumbnail edge for the first surface.</param>
     /// <param name="cancellationToken">The tile's token, which the DDX conversion's judgement observes.</param>
     /// <returns>The decode, or nothing under the gallery's existing failure policy.</returns>
-    private static AssetTextureDecode TryDecode(byte[] bytes, CancellationToken cancellationToken)
+    private static AssetTextureDecode TryDecode(byte[] bytes, int cellPixels, CancellationToken cancellationToken)
     {
         try
         {
-            return AssetTextureDecoding.Decode(bytes, cancellationToken);
+            return AssetTextureDecoding.Decode(bytes, cancellationToken,
+                new DdsThumbnailSurface(cellPixels, cancellationToken).Decode);
         }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException or ArgumentException)
         {

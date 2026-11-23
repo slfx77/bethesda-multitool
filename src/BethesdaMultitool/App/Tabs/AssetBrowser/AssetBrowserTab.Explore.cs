@@ -32,6 +32,9 @@ public sealed partial class AssetBrowserTab
     private bool _assetsPresentationReady;
     private bool _preparingAssetsPresentation;
     private Exception? _assetsPresentationFailure;
+    private CancellationTokenSource? _assetsPreparationCancellation;
+    private Task<bool>? _assetsPreparationWork;
+    private Task _assetsActivationWork = Task.CompletedTask;
     private DaggerfallQuestPageHost? _questPreview;
 
     /// <summary>
@@ -45,6 +48,9 @@ public sealed partial class AssetBrowserTab
     ///     while it shows); Explore takes the way back only for the current opening.
     /// </summary>
     internal event EventHandler? QuestReturnRequested;
+
+    /// <summary>Reports a deferred Assets preparation failure through the workspace's existing status surface.</summary>
+    internal event Action<Exception>? AssetsPresentationFailed;
 
     /// <summary>Shows one of the two retained surfaces without moving controls or acquiring a source owner.</summary>
     /// <param name="maps">True to show classic maps; false to show assets.</param>
@@ -74,6 +80,14 @@ public sealed partial class AssetBrowserTab
         }
         try
         {
+            if (_session is { IsTreePrepared: false } && _sourceSnapshot is { } snapshot)
+            {
+                if (_assetsActivationWork.IsCompleted)
+                {
+                    _assetsActivationWork = ActivateAssetsPresentationAsync(snapshot, _sourceGeneration);
+                }
+                return null;
+            }
             EnsureAssetsPresentation();
             GalleryThumbnailScaleChanged(AssetGalleryView, EventArgs.Empty);
             return null;
@@ -89,9 +103,68 @@ public sealed partial class AssetBrowserTab
         }
     }
 
+    /// <summary>Observes a navigation-triggered preparation, including its eventual status callback.</summary>
+    private async Task ActivateAssetsPresentationAsync(BrowserSnapshot snapshot, int generation)
+    {
+        // Publish the tracked activation before any native callback can begin source retirement.
+        await Task.Yield();
+        try
+        {
+            RequireAssetPresentationSource(snapshot, generation);
+            if (await EnsureAssetsPresentationAsync())
+            {
+                GalleryThumbnailScaleChanged(AssetGalleryView, EventArgs.Empty);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Source close or replacement revokes this demand; it cannot report against the next opening.
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (!_disposed && !_sourceClosing && _assetsPresentationActive && generation == _sourceGeneration &&
+                ReferenceEquals(snapshot, _sourceSnapshot) && !snapshot.CancellationToken.IsCancellationRequested)
+            {
+                AssetColumns.Visibility = Visibility.Collapsed;
+                AssetsPresentationFailed?.Invoke(failure);
+            }
+        }
+    }
+
+    /// <summary>Awaits the source-owned tree off the UI thread before any native projection or export index reads it.</summary>
+    private Task<bool> EnsureAssetsPresentationAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_disposed || _sourceClosing || _session is not { } session || _sourceSnapshot is not { } snapshot)
+        {
+            return Task.FromResult(false);
+        }
+        if (_assetsPreparationWork is { IsCompleted: false } pending)
+        {
+            return pending.WaitAsync(cancellationToken);
+        }
+        _assetsPreparationCancellation?.Dispose();
+        _assetsPreparationCancellation = CancellationTokenSource.CreateLinkedTokenSource(snapshot.CancellationToken,
+            cancellationToken);
+        _assetsPreparationWork = PrepareAssetsPresentationAsync(session, snapshot, _sourceGeneration,
+            _assetsPreparationCancellation.Token);
+        return _assetsPreparationWork;
+    }
+
+    /// <summary>Checks attachment identity after the wait; leaving Assets never projects hidden controls.</summary>
+    private async Task<bool> PrepareAssetsPresentationAsync(AssetBrowseSession session, BrowserSnapshot snapshot,
+        int generation, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        await session.EnsureTreeAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireAssetPresentationSource(snapshot, generation);
+        return _assetsPresentationActive && EnsureAssetsPresentation();
+    }
+
     /// <summary>
-    ///     Projects this opening into native asset controls exactly once, on the UI thread. An explicit file reveal
-    ///     calls this synchronously too, so its selection cannot overtake preparation or be replayed for another source.
+    ///     Projects an already built tree into native asset controls exactly once, on the UI thread. Direct classic
+    ///     quest reveals can call this synchronously because their sources already own a tree.
     /// </summary>
     /// <returns>Whether this source has a complete presentation; false while absent, retiring, or already preparing.</returns>
     /// <exception cref="OperationCanceledException">The opening retired during a native projection callback.</exception>
@@ -100,7 +173,8 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed || _sourceClosing || _selection is not { } selection ||
             _sourceSnapshot is not { } snapshot || _session is not { } session ||
-            !ReferenceEquals(selection.Snapshot, snapshot) || !ReferenceEquals(selection.Session, session))
+            !ReferenceEquals(selection.Snapshot, snapshot) || !ReferenceEquals(selection.Session, session) ||
+            !session.IsTreePrepared)
         {
             return false;
         }
@@ -131,6 +205,7 @@ public sealed partial class AssetBrowserTab
             ShowGallery(session.Root);
             RequireAssetPresentationSource(snapshot, generation);
             _assetsPresentationReady = true;
+            AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
             Logger.Instance.Info("[AssetBrowser] Assets presentation prepared: {0:N0} file(s), {1:F1} ms.",
                 _selection!.FileCount, timer.Elapsed.TotalMilliseconds);
             return true;
@@ -223,10 +298,12 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>Attaches the workspace's leased source without transferring filesystem ownership.</summary>
     /// <param name="snapshot">The exact Explore-owned source to retain.</param>
+    /// <param name="cancellationToken">The opening demand; cancellation revokes its UI wait without abandoning tree ownership.</param>
     /// <returns>Completion after the prior audio input is retired and this source is attached.</returns>
-    internal async Task AttachWorkspaceSourceAsync(BrowserSnapshot snapshot)
+    internal async Task AttachWorkspaceSourceAsync(BrowserSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         if (snapshot.Source is not BethesdaBrowseSource source)
             throw new ArgumentException("The workspace source is not a Bethesda filesystem.", nameof(snapshot));
         var lease = snapshot.AcquireLease();
@@ -235,6 +312,7 @@ public sealed partial class AssetBrowserTab
             var closing = CloseSourceAsync();
             var generation = _sourceGeneration;
             await closing;
+            cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _sourceGeneration)
             {
                 throw new OperationCanceledException("The source attachment was superseded.");
@@ -249,11 +327,11 @@ public sealed partial class AssetBrowserTab
             _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
             CreateGalleryLoader(_session, snapshot);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
-            // Visible Assets still prepares synchronously and reports failure to the opening. Hidden Data/Maps keeps
-            // its source and media owners, deferring export-check indices with native tree/gallery projection.
+            // Only visible Assets asks for the tree. Data/Maps retains its mounted source without enumeration,
+            // export-check indices or native tree/gallery projection.
             if (_assetsPresentationActive)
             {
-                EnsureAssetsPresentation();
+                await EnsureAssetsPresentationAsync(cancellationToken);
             }
         }
         catch

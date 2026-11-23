@@ -26,7 +26,7 @@ public sealed class ActorThumbnailGallerySourceContractTests
             "BuildViewerSceneAsync(",
             "NpcSceneViewer.SetScene(scene)",
             "using (HoldActorTiles())",
-            "service.ExportViewerSceneToGlb(scene)");
+            "service.ExportViewerSceneToGlb(scene, forCompatibilityPreview: true)");
 
         var export = SourceContract.Extract(host,
             "private async void NpcExportGlb_Click(", "private async void NpcRenderPng_Click(");
@@ -41,11 +41,10 @@ public sealed class ActorThumbnailGallerySourceContractTests
     }
 
     /// <summary>
-    ///     Both teardown paths withdraw the Assets pane's lent actor source (plan slice A9), detach the gallery, and release
-    ///     the service only after the load, the tile drain and the Assets pane's scene builds.
+    ///     Source replacement withdraws the Assets pane's lent actor source (plan slice A9), detaches the gallery, and
+    ///     releases the service only after the load, the tile drain and the Assets pane's scene builds.
     /// </summary>
     [Theory]
-    [InlineData("private void DisposeNpcViewerResources()", "private void ResetNpcBrowser()")]
     [InlineData("private void ResetNpcBrowser()", "private static string EscapeJsString(")]
     public void TheTileLoaderDrainsBeforeTheActorServiceIsReleased(string start, string end)
     {
@@ -55,8 +54,9 @@ public sealed class ActorThumbnailGallerySourceContractTests
             "_npcBrowserService = null;",
             "var assetRetirement = RetireAssetActorSource();",
             "var tileRetirement = _actorGallery?.Detach();",
+            "var animationReads = _npcAnimationReads.RetireAsync();",
             "DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement, " +
-            "assetRetirement);");
+            "assetRetirement, animationReads);");
         Assert.DoesNotContain("service?.Dispose()", body, StringComparison.Ordinal);
         Assert.DoesNotContain(".ContinueWith(", body, StringComparison.Ordinal);
     }
@@ -75,19 +75,21 @@ public sealed class ActorThumbnailGallerySourceContractTests
             "_npcListRefreshInProgress = false;");
     }
 
-    /// <summary>Both teardown paths wait for the tile drain before the analysis session is disposed.</summary>
+    /// <summary>Final close retains the exact service until every actor consumer has completed retirement.</summary>
     [Fact]
-    public void TeardownWaitsForTheTileDrainBeforeTheSessionCloses()
+    public void FinalCloseAwaitsTheTileDrainBeforeReleasingTheActorService()
     {
-        var tab = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
-
-        var unloaded = SourceContract.Extract(tab,
-            "private async void SingleFileTab_Unloaded(", "private void SingleFileTab_KeyDown(");
-        SourceContract.AssertOrder(unloaded,
-            "DisposeNpcViewerResources();", "await DisposeActorGalleryAsync();", "_session.Dispose();");
-
-        var dispose = SourceContract.Extract(tab, "private async Task DisposeCoreAsync()", "#endregion");
-        SourceContract.AssertOrder(dispose,
-            "DisposeNpcViewerResources();", "await DisposeActorGalleryAsync();", "_session.Dispose();");
+        var body = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"),
+            "private async Task RetireNpcServiceAsync()", "private void ResetNpcBrowser()");
+        SourceContract.AssertOrder(body,
+            "if (!_npcNativeResourcesRetired)",
+            "_npcAssetSourceRetirement ??= _assetActorSource?.RetireAsync() ?? Task.CompletedTask;",
+            "_ = RetireAssetActorSource();",
+            "await DisposeActorGalleryAsync();",
+            "await _npcAssetSourceRetirement;",
+            "await _npcAnimationReads.RetireAsync();",
+            "_npcBrowserService?.Dispose();",
+            "_npcBrowserService = null;");
+        Assert.DoesNotContain("DeferredDisposal", body, StringComparison.Ordinal);
     }
 }

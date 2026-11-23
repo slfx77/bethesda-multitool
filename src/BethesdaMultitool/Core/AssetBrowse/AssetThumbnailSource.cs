@@ -133,9 +133,9 @@ internal static class AssetThumbnailSource
         }
 
         // A DDS or DDX by name, or a nameless texture the tree's content sniff named from its DDS head.
-        if (persistentDds is not null && AssetImageDecoding.TakesTextureDecode(node))
+        if (AssetImageDecoding.TakesTextureDecode(node))
         {
-            return persistentDds.Render(session, node, cellPixels, deviceScale, cancellationToken);
+            return (persistentDds ?? DdsThumbnailProducer.Uncached).Render(session, node, cellPixels, deviceScale, cancellationToken);
         }
 
         var decoded = AssetImageDecoding.TryDecode(session, node, cancellationToken: cancellationToken);

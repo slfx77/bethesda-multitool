@@ -61,13 +61,16 @@ public static class AssetTreeBuilder
     ///     lists its entries under names with an extension (derived from the build, else the hash and the extension
     ///     the payload implies), so the sniff reads none of them.
     /// </param>
-    /// <param name="cancellationToken">Observed before every head the sniff reads.</param>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled during the sniff.</exception>
+    /// <param name="cancellationToken">Observed while enumerating, sorting, sniffing and before returning the tree.</param>
+    /// <param name="starfieldGeometry">The opened source qualifies Starfield geometry entries for model browsing.</param>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken" /> was signaled during construction.</exception>
     public static AssetNode Build(IGameFileSystem fs, string rootLabel,
-        Func<GameFileEntry, ReadOnlyMemory<byte>>? headReader = null, CancellationToken cancellationToken = default)
+        Func<GameFileEntry, ReadOnlyMemory<byte>>? headReader = null, CancellationToken cancellationToken = default,
+        bool starfieldGeometry = false)
     {
         ArgumentNullException.ThrowIfNull(fs);
         ArgumentNullException.ThrowIfNull(rootLabel);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var root = new AssetNode(rootLabel, string.Empty, AssetNodeKind.Folder, 0);
         var folders = new Dictionary<string, AssetNode>(VfsPath.Comparer) { [string.Empty] = root };
@@ -75,6 +78,7 @@ public static class AssetTreeBuilder
 
         foreach (var entry in fs.EnumerateFiles(string.Empty))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = VfsPath.Normalize(entry.Path);
             if (path.Length == 0 || !seenFiles.Add(path))
             {
@@ -85,6 +89,8 @@ public static class AssetTreeBuilder
             var parent = lastSep < 0 ? root : GetOrCreateFolder(folders, path, lastSep);
             var name = path[(lastSep + 1)..];
             var kind = ClassifyExtension(name);
+            if (starfieldGeometry && StarfieldMeshPreviewSource.IsGeometryPath(path))
+                kind = AssetNodeKind.Model;
             if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
             {
                 kind = ClassifyNameless(entry, headReader, cancellationToken);
@@ -102,9 +108,11 @@ public static class AssetTreeBuilder
 
         foreach (var folder in folders.Values)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             folder.SortChildren();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return root;
     }
 

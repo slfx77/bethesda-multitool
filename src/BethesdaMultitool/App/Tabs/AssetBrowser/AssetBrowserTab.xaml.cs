@@ -787,7 +787,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         var session = _session;
         var isNif = AssetNifPreviewSource.IsCandidate(node);
-        var isLevel = !isNif && session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
+        var isGeometry = StarfieldMeshPreviewSource.IsCandidate(node);
+        var isLevel = !isNif && !isGeometry && session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
         if (AssetLevel2DSource.ThreeDimensionalOnlyNote(node, isLevel) is { } mapsNote)
         {
             // ShowLevel2D has just put up the idle prompt, which asks for a map file while one is selected; a level
@@ -795,7 +796,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             MapViewerPlaceholder.Text = mapsNote;
         }
 
-        if (session is null || (!isNif && !isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
+        if (session is null || (!isNif && !isGeometry && !isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
         {
             HideMesh();
             ShowNoPreview(node);
@@ -815,6 +816,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                         return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage,
                             Source: (string?)winningSource, Placement: (ClassicMeshPlacementNote?)null);
                     }
+                    if (isGeometry)
+                    {
+                        return (Scene: StarfieldMeshPreviewSource.Load(session, node, token),
+                            Warning: (string?)null, Source: (string?)null, Placement: (ClassicMeshPlacementNote?)null);
+                    }
 
                     if (isLevel)
                     {
@@ -828,7 +834,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     return (Scene: mesh, Warning: (string?)null, Source: (string?)null,
                         Placement: mesh is null ? null : ClassicMeshPlacementNote.TryDescribe(session, node));
                 }
-                catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
+                catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException or
                     ArgumentException or NotSupportedException or InvalidOperationException)
                 {
                     return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message, Source: (string?)null,
@@ -886,6 +892,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 if (prepared.Warning is { } warning)
                 {
                     RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelIncomplete", node.Name, warning);
+                }
+                else if (isGeometry)
+                {
+                    RuntimeLocalization.SetText(AssetPreviewStatusText, StarfieldMeshPreviewSource.MaterialNoteKey);
                 }
                 else if (prepared.Placement is { } placement)
                 {
@@ -956,6 +966,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var generation = ++_sourceGeneration;
         _audioSelectionVersion++;
         _sourceClosing = true;
+        _assetsPreparationCancellation?.Cancel();
         _assetsPresentationReady = false;
         _assetsPresentationFailure = null;
         var previous = _sourceCloseWork;
@@ -993,6 +1004,19 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     /// <returns>Complete media and source cleanup; a native clear failure leaves owned source fields retained.</returns>
     private async Task CloseSourceCoreAsync(int generation)
     {
+        if (_assetsPreparationWork is { } preparation)
+        {
+            try { await preparation; }
+            catch (Exception)
+            {
+                // Its requester observes preparation failure. A settled UI waiter cannot borrow the source again;
+                // the session separately owns and drains any construction that outlives this canceled waiter.
+            }
+        }
+        await _assetsActivationWork;
+        _assetsPreparationWork = null;
+        _assetsPreparationCancellation?.Dispose();
+        _assetsPreparationCancellation = null;
         await ClearNativeDocumentSourceAsync();
         // The quest page's preparation reads this source too: it drains, and the way back goes, before the lease.
         await ClearQuestPreviewAsync();
