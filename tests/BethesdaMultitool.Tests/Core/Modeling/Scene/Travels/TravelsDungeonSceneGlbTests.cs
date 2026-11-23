@@ -83,7 +83,7 @@ public sealed class TravelsDungeonSceneGlbTests : IDisposable
         "ceilings: a derived tile",
         "image.produced-payload",
         "Recipe: bmt.travels.picture-cut/1",
-        "Recipe: bmt.travels.background-unprojected/1"
+        "Recipe: bmt.travels.background-unprojected-evened/2"
     ];
 
     private readonly string _directory = Directory.CreateTempSubdirectory("bmt-travels-glb-").FullName;

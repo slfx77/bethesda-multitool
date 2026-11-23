@@ -1,0 +1,94 @@
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.App;
+
+/// <summary>
+///     Pins the Game lens switch of Explore &gt; Maps for a Stormhold or Dawnstar scene (2026-11-20, the owner's goal:
+///     "standing at an exact spot the game puts you, it will look close to a scaled shot of the original"): a code-built
+///     toggle switch under the Fog switch, off by default, with its automation id, its accessible name and help text from
+///     two resource keys and its tooltip, shown exactly when the Fog switch is; and the pane's side: the source opened
+///     with the game's depth scale while the switch is on, and a toggle reopening the install with the shown entry
+///     requested again in 3D.
+/// </summary>
+/// <remarks>
+///     A source contract because the control and the pane are WinUI-bound (<c>App/**</c> is excluded from the portable
+///     target) and the XAML accessibility ratchet scans only XAML files. The portable half, a source opened with the
+///     scale (<c>ClassicWorldSource.TrySetTravelsGameLens</c>, the CLI's <c>--game-lens</c>), is tested for real in the
+///     Travels world and capture tests.
+/// </remarks>
+public sealed class TravelsLensSwitchSourceContractTests
+{
+    /// <summary>
+    ///     The choice builds the switch off before <c>SetFaithful</c> (which shows or hides it), hooks and unhooks it, adds
+    ///     it after the Fog switch, shows it with the Fog switch only, fills its texts from <c>ClassicMapLens_Toggle</c> and
+    ///     <c>ClassicMapLens_Help</c> and reports a user's toggle alone. Controls that must fail: the switch never hidden
+    ///     in Faithful; a wrong resource key; the switch created after <c>SetFaithful</c>; a toggle reported while the
+    ///     state is set in code.
+    /// </summary>
+    [Fact]
+    public void LensSwitch_IsBuiltLabeledAndWired()
+    {
+        var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "AutomationProperties.SetAutomationId(_lens, \"Explore.Maps.View.Lens\");", choice);
+        SourceContract.AssertContainsIgnoringWhitespace("_lens.Toggled -= LensToggled;", choice);
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "internal ClassicTravelsViewChoice(", "\n    }\n"),
+            "_lens = new ToggleSwitch { IsOn = false };", "SetFaithful(faithful);", "_lens.Toggled += LensToggled;",
+            "body.Children.Add(_fog);", "body.Children.Add(_lens);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void ShowFrame(bool faithful)", "\n    }\n"),
+            "_fog.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;",
+            "_lens.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
+            "var lens = Strings.Get(\"ClassicMapLens_Toggle\");", "_lens.Header = lens;",
+            "AutomationProperties.SetName(_lens, lens);", "var lensHelp = Strings.Get(\"ClassicMapLens_Help\");",
+            "AutomationProperties.SetHelpText(_lens, lensHelp);", "ToolTipService.SetToolTip(_lens, lensHelp);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void LensToggled(", "\n    }\n"),
+            "if (_updating || _disposed)", "return;", "_lensChosen?.Invoke(_lens.IsOn);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "internal void SetLens(bool lens)", "\n    }\n"),
+            "_updating = true;", "_lens.IsOn = lens;", "_updating = false;");
+    }
+
+    /// <summary>
+    ///     The pane keeps the session, opens a source with the scale while the switch is on (before any scene loads),
+    ///     hands the choice its callback and state, and on a toggle closes the source, attaches the same session again
+    ///     and requests the shown entry in 3D. Controls that must fail: the scale set after the source's first scene (a
+    ///     call outside <c>Attach</c>); a reopen that attaches before the close completes; the entry not requested again
+    ///     (the view would fall back to the catalog's first entry).
+    /// </summary>
+    [Fact]
+    public void LensSwitch_ReopensTheInstallWithTheScale()
+    {
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace("private bool _gameLens;", pane);
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "internal void Attach(AssetBrowseSession session)", "\n    }\n"),
+            "_session = session;", "_source = ClassicWorldAdapters.TryOpen(", "if (_gameLens)",
+            "_ = _source?.TrySetTravelsGameLens(1.0);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private StackPanel TravelsSettings()", "\n    }\n"),
+            "_viewChoice.SetLensChosen(LensChosen);", "_viewChoice?.SetLens(_gameLens);", "UpdateTravelsSettings();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
+            "_gameLens = lens;", "_ = ReopenForLensAsync();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private async Task ReopenForLensAsync()", "\n    }\n"),
+            "var entryId = _host?.CurrentEntry?.Id;", "await CloseSourceAsync();", "Attach(session);",
+            "_pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);", "SetShown(shown);");
+    }
+
+    /// <summary>
+    ///     The source's code lines (comment lines dropped, so a commented-out line cannot satisfy a contract), with line
+    ///     endings made LF so the extracts' "\n    }\n" ends match either checkout.
+    /// </summary>
+    private static string CodeLines(string source)
+    {
+        return string.Join('\n', source.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+            .Where(static line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+    }
+}

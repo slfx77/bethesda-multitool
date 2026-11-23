@@ -29,20 +29,31 @@ internal sealed record TravelsSceneFadeImage(
 /// <summary>The fade's row table, its row and program, and the palettizing of a picture (D9 rulings 2, 4 and 16).</summary>
 /// <remarks>
 ///     <para>
-///         <b>The table.</b> One row per <see cref="DepthStep" /> units of view depth: row r stands for depth
-///         (180 - r) x 4, row 180 the eye and row 0 the depth 720 and beyond. Entry (r, t) is the 15-bit color code of
+///         <b>The table.</b> One row per <see cref="DepthStep" /> units of view depth, from the eye to the first row
+///         whose whole span is black: <see cref="Rows" /> = ceil(<see cref="TravelsSceneShade.EndStop" /> / 4) + 1, so
+///         the row count follows the camera's lens. Row r stands for depth (<see cref="Rows" /> - 1 - r) x 4: the last
+///         row the eye, row 0 the first multiple of 4 at or past the black stop and every depth beyond. Entry (r, t) is
+///         the 15-bit color code of
 ///         palette entry t multiplied by f = <see cref="TravelsSceneShade.Level" /> of that depth over P, each channel on
 ///         its own: c' = min(255, floor(c f + 0.5)), then the code (R' &gt;&gt; 3) &lt;&lt; 10 | (G' &gt;&gt; 3)
 ///         &lt;&lt; 5 | (B' &gt;&gt; 3) (Shared's X555 layout, red in bits 10 to 14). The output widens each 5-bit field
 ///         as (v &lt;&lt; 3) | (v &gt;&gt; 2), so with the fog on every channel keeps 5 bits (134 shows as 132, 249 as
 ///         255); the plain copy keeps every color exact. The transparent entry and the unused columns hold 0: the
-///         program discards the transparent texel before the table. 181 rows of 256 two-byte codes, little-endian.
+///         program discards the transparent texel before the table. <see cref="Rows" /> rows of 256 two-byte codes,
+///         little-endian (<see cref="Encoding" />). Shared bounds such a ColorCodes table only by its bytes: whole rows
+///         of 16-bit codes, and at most <see cref="ScenePaletteLightEnvironment.MaximumTableBytes" /> over all the
+///         tables of one environment (<see cref="TravelsSceneFade" /> refuses the fade above it); its validation checks
+///         that every row the program's clamp can reach lies inside the table.
 ///     </para>
 ///     <para>
-///         <b>The row.</b> L = 180 - floor(floor(z) / 4), z the view depth along the camera's forward axis (planar, as
-///         Shared's ViewDepthLinear term reads it), clamped to 0 to 180: the curve is the table's, the term only steps
-///         through it. <see cref="DepthStep" /> is a presentation choice: the steepest segment falls by at most 0.69
-///         over 36 rows, under one 5-bit step a row.
+///         <b>The row.</b> L = R - floor(floor(z) / 4), R = <see cref="Rows" /> - 1 and z the view depth along the
+///         camera's forward axis (planar, as Shared's ViewDepthLinear term reads it), clamped to 0 to R: the curve is
+///         the table's, the term only steps through it. <see cref="DepthStep" /> is a presentation choice. The level is
+///         keyed to the width 144 F / z (F the lens), which changes fastest at the first stop, z = F: a row there spans
+///         576 / F pixels of width, so the level falls by at most 576 / (36 F), about 0.06, of a segment's drop in one
+///         row. On the retail sheets' measured ratios that is at most about 0.012 of level a row, and a Dawnstar wall
+///         face's factor (the level over P) at most about 0.018, which moves a channel by at most one 5-bit step a
+///         row (Inferred from the ratios in docs/formats/reference/travels-mobile.md).
 ///     </para>
 ///     <para>
 ///         <b>Palettizing.</b> A keyed (masked) picture puts the transparent entry (0, 0, 0, 0) at index 0 and takes a
@@ -57,14 +68,18 @@ internal static class TravelsSceneFadeTable
     /// <summary>The view depth a table row spans, in units.</summary>
     public const int DepthStep = 4;
 
-    /// <summary>The table's rows: depth 0 to 720 in steps of 4, 181.</summary>
-    public const int Rows = TravelsSceneShade.EndStop / DepthStep + 1;
+    /// <summary>
+    ///     The table's rows: depth 0 in steps of <see cref="DepthStep" /> to the first row at or past
+    ///     <see cref="TravelsSceneShade.EndStop" />, ceil(EndStop / DepthStep) + 1.
+    /// </summary>
+    public static int Rows { get; } = (int)Math.Ceiling(TravelsSceneShade.EndStop / DepthStep) + 1;
 
     /// <summary>The table's columns: one per palette index.</summary>
     public const int Columns = ScenePaletteLightTable.IndexColumns;
 
-    /// <summary>The table bytes' declared encoding.</summary>
-    public const string Encoding = "u16le[181][256] x555";
+    /// <summary>The table bytes' declared encoding: u16le[rows][256] x555, the rows <see cref="Rows" />.</summary>
+    public static string Encoding { get; } =
+        string.Create(CultureInfo.InvariantCulture, $"u16le[{Rows}][{Columns}] x555");
 
     /// <summary>The table bytes' declared container.</summary>
     public const string Container = "bmt.travels.distance-fade";
@@ -76,13 +91,15 @@ internal static class TravelsSceneFadeTable
 
     /// <summary>The rule every faded material's program states.</summary>
     public static SceneMaterialRule MaterialRule { get; } = new(TravelsSceneShade.Rule, SceneValueProvenance.Assumed,
-        "a fade to black by view depth, its stops the install's own wall art darkening with distance (TRAVELS-3D " +
-        "D9); not the game's: the games have no fog or light");
+        "a fade to black by view depth, keyed to the width the lens gives a face one cell wide: its levels the " +
+        "install's own wall art darkening with distance, at the widths the game draws that face two, " +
+        "three and four cells ahead and at the far edge of the fourth; not the game's: the games have no fog or " +
+        "light");
 
-    /// <summary>The view depth a row stands for: (180 - row) x 4.</summary>
-    /// <param name="row">The row, 0 to 180.</param>
+    /// <summary>The view depth a row stands for: (<see cref="Rows" /> - 1 - row) x 4.</summary>
+    /// <param name="row">The row, 0 to <see cref="Rows" /> - 1.</param>
     /// <returns>The depth in units.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The row is outside 0 to 180.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The row is outside 0 to <see cref="Rows" /> - 1.</exception>
     public static int DepthOfRow(int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
@@ -151,7 +168,10 @@ internal static class TravelsSceneFadeTable
         return bytes;
     }
 
-    /// <summary>The fade's row: one literal base of 180, one view-depth term of 1 / 4, clamped to 0 to 180.</summary>
+    /// <summary>
+    ///     The fade's row: one literal base of <see cref="Rows" /> - 1, one view-depth term of 1 / 4, clamped to 0 to
+    ///     <see cref="Rows" /> - 1.
+    /// </summary>
     /// <param name="evaluation">Pixel for walls, faces, floor and ceiling; Instance for a card on a billboard.</param>
     /// <returns>The row.</returns>
     public static ScenePaletteLightRow Row(ScenePaletteLightEvaluation evaluation)

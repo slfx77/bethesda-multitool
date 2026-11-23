@@ -167,6 +167,14 @@ internal sealed class TravelsSceneFade
     /// <param name="arts">The arts; the first art of a sheet gives that sheet's pictures.</param>
     /// <param name="cards">Per art, in the order of <paramref name="arts" />: the card pictures its maps name.</param>
     /// <param name="cancellationToken">Checked between sheets and between cards.</param>
+    /// <param name="depthScale">
+    ///     The game's depth scale the environment carries (Stormhold and Dawnstar's game lens), or null for none.
+    /// </param>
+    /// <param name="artMapSheet">
+    ///     With a depth scale: the sheet whose flattened side wall the art map reads, the compositor's mapping of the
+    ///     right wall (a, b) and the column the left wall mirrors it about (TravelsGameLens.SideWallSheet); null for no
+    ///     art map.
+    /// </param>
     /// <returns>The fade.</returns>
     /// <exception cref="ArgumentNullException">An argument or an element is null.</exception>
     /// <exception cref="ArgumentException">No art, or not one card list an art.</exception>
@@ -174,7 +182,9 @@ internal sealed class TravelsSceneFade
     /// <exception cref="NotSupportedException">The tables exceed the environment's bounds (32 MiB or 4,096 tables).</exception>
     /// <exception cref="OperationCanceledException">The token is canceled.</exception>
     public static TravelsSceneFade Build(TravelsViewPictures pictures, IReadOnlyList<TravelsSceneArt> arts,
-        IReadOnlyList<IReadOnlyList<TravelsPicture>> cards, CancellationToken cancellationToken)
+        IReadOnlyList<IReadOnlyList<TravelsPicture>> cards, CancellationToken cancellationToken,
+        ScenePaletteLightDepthScale? depthScale = null,
+        (string Sheet, float A, float B, float MirrorX)? artMapSheet = null)
     {
         ArgumentNullException.ThrowIfNull(pictures);
         ArgumentNullException.ThrowIfNull(arts);
@@ -219,6 +229,17 @@ internal sealed class TravelsSceneFade
             drafts.Add(Draft(pictures, firstArt[name], sheetCards[name], cancellationToken));
         }
 
+        // (1b) The art map: the named sheet's flattened brick face, when the depth scale is on.
+        if (depthScale is not null && artMapSheet is { } artSheet)
+        {
+            var at = order.IndexOf(artSheet.Sheet);
+            if (at >= 0 && firstArt[artSheet.Sheet].WallFace.Flat is { } flat && drafts[at].WallFace is { } wall)
+            {
+                depthScale = depthScale.WithArtMap(ArtMap(wall.Image.Sha256, flat, artSheet.A, artSheet.B,
+                    artSheet.MirrorX));
+            }
+        }
+
         // (2) The bound, checked before any table object exists.
         var tables = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var part in drafts.SelectMany(static draft => draft.Parts()))
@@ -255,6 +276,19 @@ internal sealed class TravelsSceneFade
             text.Append(digest).Append('\n');
         }
 
+        if (depthScale is not null)
+        {
+            text.Append(depthScale.Rule).Append('=');
+            text.Append(string.Join(',', depthScale.Words().Select(static value => value.ToString("R",
+                CultureInfo.InvariantCulture)))).Append('\n');
+            if (depthScale.ArtMap is { } artMap)
+            {
+                text.Append("art-map=").Append(artMap.ImageDigest).Append(',');
+                text.Append(string.Join(',', artMap.Words().Select(static value => value.ToString("R",
+                    CultureInfo.InvariantCulture)))).Append('\n');
+            }
+        }
+
         var id = IdPrefix + Digest(Encoding.UTF8.GetBytes(text.ToString()))[..16];
 
         // (4) and (5): the tables and the programs; (6) the environment.
@@ -264,7 +298,7 @@ internal sealed class TravelsSceneFade
             TravelsSceneFadeTable.Columns, 0, ScenePaletteLightCodeFormat.X555)).ToArray();
         var environment = new ScenePaletteLightEnvironment(id, Matrix4x4.Identity,
             [new ScenePaletteLightState(StateId)], tableObjects, images: images.Values,
-            revision: TravelsSceneShade.Rule);
+            revision: TravelsSceneShade.Rule, depthScale: depthScale);
         var sheets = new List<TravelsSceneFadeSheet>(drafts.Count);
         foreach (var draft in drafts)
         {
@@ -275,6 +309,28 @@ internal sealed class TravelsSceneFade
         return new TravelsSceneFade(id, environment, sheets);
     }
 
+    /// <summary>
+    ///     The art map of a flattened brick side wall (<see cref="ScenePaletteLightArtMap" />): the tile's own numbers
+    ///     and the right wall's sheet mapping (sheet column = a + b screen column, as the game's compositor reads it),
+    ///     about the game view's middle column and row.
+    /// </summary>
+    /// <param name="imageDigest">The digest of the wall face's palette light image.</param>
+    /// <param name="tile">The flattened tile.</param>
+    /// <param name="a">The right wall's sheet column at screen column 0.</param>
+    /// <param name="b">The right wall's sheet columns a screen column, 1 or -1.</param>
+    /// <param name="mirrorX">The screen column the left wall mirrors the right about.</param>
+    /// <returns>The art map.</returns>
+    /// <exception cref="ArgumentNullException">The tile is null.</exception>
+    internal static ScenePaletteLightArtMap ArtMap(string imageDigest, TravelsSceneSideWallTile tile, float a, float b,
+        float mirrorX)
+    {
+        ArgumentNullException.ThrowIfNull(tile);
+        var direction = tile.NearColumn >= tile.PointX ? 1f : -1f;
+        return new ScenePaletteLightArtMap(imageDigest, TravelsViewTable.Width / 2f, TravelsViewTable.Height / 2f, a,
+            b, tile.PointX, tile.PointY, direction, tile.DNear, (float)tile.PeriodLog, (float)tile.S0, (float)tile.S1,
+            mirrorX);
+    }
+
     /// <summary>One sheet's surfaces before the environment id is known.</summary>
     private static SheetDraft Draft(TravelsViewPictures pictures, TravelsSceneArt art,
         List<TravelsPicture> cards, CancellationToken cancellationToken)
@@ -282,8 +338,11 @@ internal sealed class TravelsSceneFade
         var shade = TravelsSceneShade.Measure(pictures, art);
         var unfaded = new List<string>();
         var sheet = shade.Sheet;
-        var wallFace = Part(sheet, shade, art.WallFace.Picture + " wall face", art.WallFace,
-            shade.WallFacePicture, ScenePaletteLightEvaluation.Pixel, unfaded);
+        // The wall face: a cut or a flattened side wall, at its own size; its factor's divisor is the shade's (P, or 1
+        // for a flattened ice wall, its own brightness reference).
+        var face = art.WallFace;
+        var wallFace = Part(sheet, shade, face.Picture + " wall face", face.Width, face.Height, face.Rgba,
+            face.HasTransparency, shade.WallFaceDivisor, ScenePaletteLightEvaluation.Pixel, unfaded);
         var closing = Part(sheet, shade, art.Closing.Picture + " closing face", art.Closing, 1,
             ScenePaletteLightEvaluation.Pixel, unfaded);
         var floor = Part(sheet, shade, art.FloorTile.Picture + " floor tile", art.FloorTile.Width,

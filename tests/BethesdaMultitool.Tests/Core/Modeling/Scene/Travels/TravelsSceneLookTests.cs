@@ -273,9 +273,13 @@ public sealed class TravelsSceneLookTests
     }
 
     /// <summary>The green of a tile row's first pixel: its source row in a row-coded picture.</summary>
+    /// <summary>
+    ///     The green of a tile row as copied from the picture (<see cref="TravelsSceneTile.CopiedRgba" />): the art evens
+    ///     its tiles (<see cref="TravelsSceneLook.Evened" />), and these tests pin which picture row each tile row copies.
+    /// </summary>
     private static int Green(TravelsSceneTile tile, int row)
     {
-        return tile.Rgba[4 * tile.Width * row + 1];
+        return tile.CopiedRgba[4 * tile.Width * row + 1];
     }
 
     /// <summary>The greens of the sampled tile rows.</summary>

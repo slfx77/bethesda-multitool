@@ -24,12 +24,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///     <para>
 ///         <b>Units.</b> The front face two cells ahead is drawn in screen columns 1 to 8 (S6 5.5, row (0, 2)),
 ///         eight columns of 18 pixels (S6 5.1), one texel a pixel (the games copy their pictures unscaled), so a cell
-///         is 144 units wide and a unit is a screen pixel of that face (DERIVED). A wall repeats its picture
-///         <see cref="TravelsSceneLook.WallTileRepeat" /> times a cell, so an 18-texel strip spans 36 units
-///         (Stormhold's strip two cells ahead, Dawnstar's far wall). About 2 m a cell is the Arena convention,
-///         not a value of these games (ASSUMED). Written from the clean-room specification of the games' view code
-///         (TRAVELS-3D S6), itself read from the games' classes with <c>javap</c> as a behavior oracle; nothing is
-///         transliterated.
+///         is 144 units wide and a unit is a screen pixel of that face (DERIVED). A wall repeats its picture the
+///         number of times its face states (<see cref="TravelsSceneMetrics.WallRepeat" />): 4 for a face cut from the
+///         game's front pieces, so an 18-texel strip spans 36 units (Stormhold's strip two cells ahead, and the far wall
+///         a Dawnstar sheet keeps where its flattening is refused); <see cref="TravelsSceneLook.FlatWallRepeat" /> for
+///         a flattened brick side wall, whose one brick period then spans 144 / FlatWallRepeat units;
+///         <see cref="TravelsSceneLook.IceWallRepeat" /> for a flattened ice side wall, whose tile and mirror image
+///         then span 144 / IceWallRepeat units. About 2 m a cell is the Arena convention, not a value of these games
+///         (ASSUMED). Written from the clean-room specification of the games' view code (TRAVELS-3D S6), itself read
+///         from the games' classes with <c>javap</c> as a behavior oracle; nothing is transliterated.
 ///     </para>
 /// </remarks>
 internal static class TravelsSceneUnits

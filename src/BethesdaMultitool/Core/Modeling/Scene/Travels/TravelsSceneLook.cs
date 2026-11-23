@@ -25,7 +25,17 @@ internal sealed record TravelsSceneTile(
     int NearRow,
     double Horizon,
     bool HasTransparency,
-    string PictureSha256);
+    string PictureSha256)
+{
+    /// <summary>
+    ///     The picture rows as copied, before <see cref="TravelsSceneLook.Evened" /> scaled them; null when the tile was
+    ///     not evened (its <see cref="Rgba" /> is then the copy itself).
+    /// </summary>
+    public byte[]? Unevened { get; init; }
+
+    /// <summary>The picture rows as copied: <see cref="Unevened" />, or <see cref="Rgba" /> for a tile not evened.</summary>
+    public byte[] CopiedRgba => Unevened ?? Rgba;
+}
 
 /// <summary>
 ///     What a Stormhold or Dawnstar map model shows that the games hold no data for: the floor and ceiling tiles
@@ -56,19 +66,30 @@ internal sealed record TravelsSceneTile(
 ///         cell the game's view shows floor for (its last row, 155, lies about 1.9 cells ahead). A tile's column
 ///         i is picture column i, and a cell repeats the 36 columns <see cref="TileCopies" /> times (at 2.5 cells
 ///         a cell is 115 pixels wide). 108 rows make a square texel and exceed the 56 picture rows a cell of depth
-///         spans at the near edge, so every row of the range is taken. The rows are copied as they are: the
-///         picture's shading for its fixed view repeats cell by cell.
+///         spans at the near edge, so every row of the range is taken. The rows are copied as they are
+///         (<see cref="FloorTile" />, <see cref="CeilingTile" />); the art then evens them (<see cref="Evened" />, since
+///         November 20, 2026), as the picture's shading for its fixed view would otherwise repeat as a gradient cell by
+///         cell, and the geometry mirrors every other row of cells (TravelsSceneGeometry.TileRows), as the picture is
+///         not periodic over one cell.
 ///     </para>
 ///     <para>
-///         <b>The wall repeat.</b> A wall face repeats its picture <see cref="WallTileRepeat" /> times across a
-///         cell in both games: the number of 18-pixel columns a front face fills four cells ahead (S6 5.5). One
-///         to four cells ahead a front face fills 10, 8, 6 and 4 columns. Stormhold draws one 18-pixel strip a
-///         distance, four strips of its sheet; Dawnstar draws a 36-pixel tile one half a column one and two cells
-///         ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four cells ahead
-///         (S6 6.2, 6.3). The count is the game's four cells ahead; the picture repeated is Dawnstar's strip four
-///         cells ahead, its far wall, and Stormhold's strip two cells ahead (<see cref="TravelsSceneArt.WallFace" />,
-///         D9). Written from the clean-room specification of the games' view code (TRAVELS-3D S6), itself
-///         read from the games' classes with <c>javap</c> as a behavior oracle; nothing is transliterated.
+///         <b>The wall repeat.</b> A wall face repeats its picture across a cell the number of times its face states
+///         (<see cref="TravelsSceneWallFace.Repeat" />, which the art's metrics carry to the geometry as
+///         <see cref="TravelsSceneMetrics.WallRepeat" />), a whole number of at least 1: a face's u runs from 0 to the
+///         repeat, so a fraction would break the picture at every cell edge, and the geometry refuses a repeat below
+///         1. A face cut from the game's front pieces (Stormhold's strip two cells ahead, and the far wall a Dawnstar
+///         sheet keeps where its flattening is refused) repeats its picture <see cref="WallTileRepeat" /> times: the
+///         number of 18-pixel columns a front face fills four cells ahead (S6 5.5). One to four cells ahead a front
+///         face fills 10, 8, 6 and 4 columns. Stormhold draws one 18-pixel strip a distance, four strips of its sheet;
+///         Dawnstar draws a 36-pixel tile one half a column one and two cells ahead (5 and 4 times), another 36-pixel
+///         tile three cells ahead and an 18-pixel strip four cells ahead (S6 6.2, 6.3). A side wall flattened by this
+///         app (<see cref="TravelsSceneArt.WallFace" />) repeats by a presentation choice, since the art cannot tell
+///         the wall's length: a brick sheet's one brick period <see cref="FlatWallRepeat" /> times
+///         (<see cref="TravelsSceneSideWall" />); the ice's tile and its mirror image, one picture,
+///         <see cref="IceWallRepeat" /> times, so a cell shows <see cref="IceWallTilesPerCell" /> tiles
+///         (<see cref="TravelsSceneIceWall" />). Written from the clean-room specification of the games' view code
+///         (TRAVELS-3D S6), itself read from the games' classes with <c>javap</c> as a behavior oracle; nothing is
+///         transliterated.
 ///     </para>
 /// </remarks>
 internal static class TravelsSceneLook
@@ -95,14 +116,40 @@ internal static class TravelsSceneLook
     /// <summary>A tile's rows: 3 x 36, so a texel is square in the model.</summary>
     public const int TileRows = TileCopies * TileWidth;
 
-    /// <summary>How many times a wall face repeats its tile across a cell, in both games.</summary>
+    /// <summary>
+    ///     How many times a wall face cut from the game's front pieces repeats its picture across a cell; the art's
+    ///     metrics carry it to the geometry (<see cref="TravelsSceneMetrics.WallRepeat" />).
+    /// </summary>
     public const int WallTileRepeat = 4; // S6 5.5, row (0, 4): four 18-pixel columns
+
+    /// <summary>
+    ///     How many times a flattened brick side wall (<see cref="TravelsSceneSideWall" />) repeats its tile across a
+    ///     cell: a presentation choice, a whole number, since the art cannot tell the wall's length. The tile spans
+    ///     <see cref="TravelsSceneSideWall.TilePeriods" /> (2) brick periods, so at 1 a brick is about 72 units long.
+    /// </summary>
+    public const int FlatWallRepeat = 1;
+
+    /// <summary>
+    ///     How many tiles of a flattened ice side wall (<see cref="TravelsSceneIceWall" />) a cell face shows: a
+    ///     presentation choice, a whole number; with the tile and its mirror image in one picture
+    ///     (<see cref="TravelsSceneIceWall.Mirrored" />) it is even, as the picture holds two tiles.
+    /// </summary>
+    public const int IceWallTilesPerCell = 2;
+
+    /// <summary>
+    ///     How many times a flattened ice side wall repeats its picture across a cell: <see cref="IceWallTilesPerCell" />
+    ///     over 2 when the picture is the tile and its mirror image, else <see cref="IceWallTilesPerCell" />.
+    /// </summary>
+    public const int IceWallRepeat = TravelsSceneIceWall.Mirrored ? IceWallTilesPerCell / 2 : IceWallTilesPerCell;
 
     /// <summary>The recipe of the floor and ceiling tiles and of the horizon.</summary>
     public const string TileRecipe = "bmt.travels.background-unprojected/1";
 
+    /// <summary>The recipe of a floor or ceiling tile with its rows evened (<see cref="EvenRows" />).</summary>
+    public const string EvenedTileRecipe = "bmt.travels.background-unprojected-evened/2";
+
     /// <summary>The rule of the wall repeat.</summary>
-    public const string WallRepeatRule = "bmt.travels.wall-repeat/1";
+    public const string WallRepeatRule = "bmt.travels.wall-repeat/2";
 
     /// <summary>The horizon row of the game's view: top + height a / (a + b).</summary>
     /// <param name="top">The wall tile's first row.</param>
@@ -241,6 +288,146 @@ internal static class TravelsSceneLook
         var digest = Convert.ToHexStringLower(SHA256.HashData(source));
         return new TravelsSceneTile(background.Name, TileWidth, TileRows, rgba, far, near,
             Horizon(top, height, a, b), transparent, digest);
+    }
+
+    /// <summary>
+    ///     A floor or ceiling tile as the scene draws it (since November 20, 2026, the owner's review of the tiles): its
+    ///     near half (<see cref="NearHalfMirrored" />, the picture's best and most even rows, two to two and a half cells
+    ///     ahead) followed by that half's mirror image, so the tile repeats without a seam at the same scale, then its
+    ///     rows evened (<see cref="EvenRows" />), so the picture's darkening with distance does not repeat as a gradient.
+    ///     The far half's rows are left out: on Dawnstar's ice they are a deeper blue that no gain keeping the hue can
+    ///     lift. <see cref="TravelsSceneTile.Unevened" /> keeps the rows as copied.
+    /// </summary>
+    /// <param name="tile">The tile as copied.</param>
+    /// <returns>The tile evened; a tile already evened is returned as it is.</returns>
+    /// <exception cref="ArgumentNullException">The tile is null.</exception>
+    public static TravelsSceneTile Evened(TravelsSceneTile tile)
+    {
+        ArgumentNullException.ThrowIfNull(tile);
+        if (tile.Unevened is not null)
+        {
+            return tile;
+        }
+
+        var half = NearHalfMirrored(tile.Rgba, tile.Width, tile.Height);
+        return tile with { Rgba = EvenRows(half, tile.Width, tile.Height), Unevened = tile.Rgba };
+    }
+
+    /// <summary>
+    ///     A tile's near half (its last height / 2 rows, the rows nearest the eye) followed by the same rows in reverse
+    ///     order: a tile symmetric top to bottom that repeats without a seam; every texel is a texel of the near half.
+    /// </summary>
+    /// <param name="rgba">The tile: r, g, b, a per texel, row-major, row 0 the far edge.</param>
+    /// <param name="width">The tile's columns.</param>
+    /// <param name="height">The tile's rows, even.</param>
+    /// <returns>A new array of the same size.</returns>
+    /// <exception cref="ArgumentNullException">The pixels are null.</exception>
+    /// <exception cref="ArgumentException">The pixels are not width x height x 4 bytes, or the height is odd.</exception>
+    public static byte[] NearHalfMirrored(byte[] rgba, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(rgba);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (rgba.Length != 4L * width * height || height % 2 != 0)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"A {width} x {height} tile of {rgba.Length} bytes cannot be halved."), nameof(rgba));
+        }
+
+        var row = 4 * width;
+        var half = height / 2;
+        var result = new byte[rgba.Length];
+        for (var index = 0; index < half; index++)
+        {
+            // Rows 0 .. half - 1: the near half as it is (far to near); rows half .. height - 1: the same, near to far.
+            Array.Copy(rgba, row * (half + index), result, row * index, row);
+            Array.Copy(rgba, row * (half + index), result, row * (height - 1 - index), row);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     Evens a tile's rows (recipe <see cref="EvenedTileRecipe" />): each row's opaque texels are scaled by one gain,
+    ///     the same for r, g and b, to the mean brightness ((r + g + b) / 3) of every opaque texel of the tile, each
+    ///     texel's gain stopping where its brightest channel reaches 255 so that no hue moves; a see-through texel and
+    ///     every alpha are left as they are, and a row without light keeps its texels.
+    /// </summary>
+    /// <param name="rgba">The tile: r, g, b, a per texel, row-major.</param>
+    /// <param name="width">The tile's columns.</param>
+    /// <param name="height">The tile's rows.</param>
+    /// <returns>A new array, the tile evened.</returns>
+    /// <exception cref="ArgumentNullException">The pixels are null.</exception>
+    /// <exception cref="ArgumentException">The pixels are not width x height x 4 bytes.</exception>
+    public static byte[] EvenRows(byte[] rgba, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(rgba);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (rgba.Length != 4L * width * height)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"A {width} x {height} tile holds {4L * width * height} bytes, not {rgba.Length}."), nameof(rgba));
+        }
+
+        var total = 0.0;
+        var count = 0;
+        var rowMeans = new double[height];
+        for (var row = 0; row < height; row++)
+        {
+            var sum = 0.0;
+            var opaque = 0;
+            for (var at = 4 * width * row; at < 4 * width * (row + 1); at += 4)
+            {
+                if (rgba[at + 3] == 0)
+                {
+                    continue;
+                }
+
+                sum += (rgba[at] + rgba[at + 1] + rgba[at + 2]) / 3.0;
+                opaque++;
+            }
+
+            rowMeans[row] = opaque > 0 ? sum / opaque : 0;
+            total += sum;
+            count += opaque;
+        }
+
+        var evened = (byte[])rgba.Clone();
+        if (count == 0)
+        {
+            return evened;
+        }
+
+        var target = total / count;
+        for (var row = 0; row < height; row++)
+        {
+            if (!(rowMeans[row] > 0))
+            {
+                continue;
+            }
+
+            var gain = target / rowMeans[row];
+            for (var at = 4 * width * row; at < 4 * width * (row + 1); at += 4)
+            {
+                if (rgba[at + 3] == 0)
+                {
+                    continue;
+                }
+
+                // Each texel keeps its hue: its gain stops where its brightest channel reaches 255, so a channel at 255
+                // already (the deep blue of Dawnstar's ice) never lets the other two rise toward gray.
+                var brightest = Math.Max(rgba[at], Math.Max(rgba[at + 1], rgba[at + 2]));
+                var texelGain = brightest > 0 ? Math.Min(gain, 255.0 / brightest) : gain;
+                for (var channel = 0; channel < 3; channel++)
+                {
+                    evened[at + channel] = (byte)Math.Min(255,
+                        (int)Math.Round(rgba[at + channel] * texelGain, MidpointRounding.ToEven));
+                }
+            }
+        }
+
+        return evened;
     }
 
     /// <summary>Refuses art numbers the recipe cannot use.</summary>

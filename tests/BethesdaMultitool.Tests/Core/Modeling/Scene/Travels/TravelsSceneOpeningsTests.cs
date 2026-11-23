@@ -47,7 +47,7 @@ public sealed class TravelsSceneOpeningsTests
 
     private const string UncardedNotModeled = "objects, monsters and people";
 
-    private static readonly TravelsSceneMetrics Metrics = new(100, 36, 18, true, 10, 90, 72);
+    private static readonly TravelsSceneMetrics Metrics = new(100, 36, 18, true, 10, 90, 72, 4);
 
     // The committed reads of O over G, in order (TravelsSceneGeometryTests' FixtureCalls).
     private static readonly (int X, int Y)[] FixtureCalls = [(-1, 1), (-2, 1), (1, -1), (1, -2), (1, 3)];

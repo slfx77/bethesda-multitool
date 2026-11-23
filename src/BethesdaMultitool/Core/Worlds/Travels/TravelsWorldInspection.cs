@@ -124,10 +124,7 @@ internal static class TravelsWorldInspection
             Property("Wall height", string.Create(culture,
                 $"{art.WallHeight:0.###} units: rows {wall.Y} to {wall.LastRow} of {wall.Picture} columns " +
                 $"{wall.X} to {wall.LastColumn} (derived)")),
-            Property("Wall picture", string.Create(culture,
-                $"{art.WallFace.Picture} columns {art.WallFace.X} to {art.WallFace.LastColumn}, rows " +
-                $"{art.WallFace.Y} to {art.WallFace.LastRow}: the front face {art.WallFacePiece + 1} cells ahead, " +
-                $"repeated {TravelsSceneLook.WallTileRepeat} times a cell (derived, {TravelsSceneArt.WallFaceRule})")),
+            Property("Wall picture", WallPictureText(art)),
             Property("Eye height", string.Create(culture,
                 $"{art.EyeHeight:0.###} units (derived from the faces two and three cells ahead)")),
             Property("Start", string.Create(culture,
@@ -616,6 +613,69 @@ internal static class TravelsWorldInspection
         return labels.TryGetValue(mapId, out var label) ? number + " (" + label + ")" : number;
     }
 
+    /// <summary>
+    ///     The Wall picture row: for a flattened brick face its side wall's columns, the cut and the repeat; for a
+    ///     flattened ice face its side wall's columns, its share of the length, the cut, the mirror image and the
+    ///     repeat; each said to be derived by this app. For a cut face its cut, its piece and the repeat, and the
+    ///     flattening's refusal where its sheet was offered to one.
+    /// </summary>
+    /// <param name="art">The scene's art.</param>
+    /// <returns>The text.</returns>
+    private static string WallPictureText(TravelsSceneArt art)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var face = art.WallFace;
+        if (face.Edges is { } edges)
+        {
+            return string.Create(culture,
+                $"{edges.Picture} side wall (columns {edges.FreeFirst}-{edges.FreeLast}) flattened by this app between " +
+                $"its own edges: one brick period, {edges.Period} columns from a joint, color evened, " +
+                $"{art.Metrics.WallRepeat} times a cell (derived, {TravelsSceneArt.WallFaceRule}; the game draws no " +
+                $"flat wall)");
+        }
+
+        if (face.Flat is { } tile)
+        {
+            return string.Create(culture,
+                $"{tile.Picture} side wall (columns {tile.First}-{tile.Last}) flattened by this app: one brick, " +
+                $"columns {tile.CutFirst}-{tile.CutLast}, darkening taken out, {art.Metrics.WallRepeat} times a cell " +
+                $"(derived, {TravelsSceneArt.WallFaceRule}; the game draws no flat wall)");
+        }
+
+        if (face.Ice is { } ice)
+        {
+            var mirror = string.Empty;
+            if (ice.Mirrored)
+            {
+                mirror = " beside its mirror image,";
+            }
+
+            var repeat = string.Create(culture, $"{art.Metrics.WallRepeat} times a cell");
+            if (art.Metrics.WallRepeat == 1)
+            {
+                repeat = "once a cell";
+            }
+
+            return string.Create(culture,
+                $"{ice.Picture} side wall (columns {ice.First}-{ice.Last}) flattened by this app by its own edges: " +
+                $"the near {ice.TileShare:0.##} of its length, columns {ice.CutFirst}-{ice.CutLast},{mirror} " +
+                $"{repeat}, the sheet's own colors (derived, {TravelsSceneArt.WallFaceRule}; the game draws no flat " +
+                $"wall)");
+        }
+
+        var cut = face.RequireCut();
+        var text = string.Create(culture,
+            $"{cut.Picture} columns {cut.X} to {cut.LastColumn}, rows {cut.Y} to {cut.LastRow}: the front face " +
+            $"{face.CutPiece + 1} cells ahead, repeated {art.Metrics.WallRepeat} times a cell (derived, " +
+            $"{TravelsSceneArt.WallFaceRule})");
+        if (face.Refusal is { } refusal)
+        {
+            text += "; not flattened: " + refusal;
+        }
+
+        return text;
+    }
+
     /// <summary>The scene's fog in words, or why it has none (D9).</summary>
     /// <param name="scene">The scene.</param>
     /// <returns>The text.</returns>
@@ -632,10 +692,12 @@ internal static class TravelsWorldInspection
         }
 
         var text = string.Create(CultureInfo.InvariantCulture,
-            $"a fade to black with depth from the eye, fitted to how {shade.Sheet} darkens its far walls: full to " +
-            $"{TravelsSceneShade.NearStop} units, {shade.MiddleLevel:0.##} at {TravelsSceneShade.MiddleStop}, " +
-            $"{shade.FarLevel:0.##} at {TravelsSceneShade.FarStop}, black from {TravelsSceneShade.EndStop} (derived, " +
-            $"{TravelsSceneShade.Rule}; not the game's: it has no fog); the Fog switch under Game's frame turns it off");
+            $"a fade to black with depth from the eye, fitted to how {shade.Sheet} darkens its far walls and keyed to " +
+            $"the size on screen: full to {TravelsSceneShade.NearStop:0} units, {shade.MiddleLevel:0.##} at " +
+            $"{TravelsSceneShade.MiddleStop:0}, {shade.FarLevel:0.##} at {TravelsSceneShade.FarStop:0}, black from " +
+            $"{TravelsSceneShade.EndStop:0}, {TravelsSceneShade.EndStop / TravelsSceneUnits.CellUnits:0.#} cells, " +
+            $"where the game draws nothing past four cells (derived, {TravelsSceneShade.Rule}; not the game's: it " +
+            $"has no fog); the Fog switch under Game's frame turns it off");
         if (scene.Unfaded.Count == 0)
         {
             return text;

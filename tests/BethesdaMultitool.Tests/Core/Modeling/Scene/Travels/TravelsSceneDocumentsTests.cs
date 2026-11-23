@@ -20,6 +20,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
 /// </summary>
 public sealed class TravelsSceneDocumentsTests
 {
+    // The ice rule's refusal of the plain pictures, which hold no side wall (the side wall's own words).
+    private const string IceRefusal = "wallsi.png: column 90 of the side wall (columns 90 to 161) holds no drawn pixel.";
+
     private static readonly int[] RootNodes = [0];
 
     private static readonly int[] RootChildren = [1, 2, 3];
@@ -61,8 +64,8 @@ public sealed class TravelsSceneDocumentsTests
     [
         "bmt.travels.picture-cut/1",
         "bmt.travels.picture-cut/1",
-        "bmt.travels.background-unprojected/1",
-        "bmt.travels.background-unprojected/1",
+        "bmt.travels.background-unprojected-evened/2",
+        "bmt.travels.background-unprojected-evened/2",
         "bmt.travels.picture-cut/1"
     ];
 
@@ -129,9 +132,11 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Equal(new Vector2(4, 1), walls[1].TexCoord);
         Assert.Equal(new Vector2(4, 0), walls[2].TexCoord);
         Assert.Equal(new Vector2(0, 0), walls[3].TexCoord);
+        // The floor's one cell lies on an odd row, which shows the tile's mirror image (since November 20, 2026): its
+        // south corners take v 0.
         var floorVertices = Assert.Single(document.Meshes[1].Primitives).Vertices;
-        Assert.Equal(new Vector2(0, 1), floorVertices[0].TexCoord);
-        Assert.Equal(new Vector2(3, 1), floorVertices[1].TexCoord);
+        Assert.Equal(new Vector2(0, 0), floorVertices[0].TexCoord);
+        Assert.Equal(new Vector2(3, 0), floorVertices[1].TexCoord);
         Assert.All(walls.Take(4), static vertex => Assert.Equal(Vector3.UnitZ, vertex.Normal));
         var gate = wallsMesh[2].Vertices;
         Assert.Equal(new Vector3(144, 3, 0), gate[0].Position);
@@ -254,7 +259,9 @@ public sealed class TravelsSceneDocumentsTests
     ///     characters (990 of its literals, counted by hand, and 29 of these numbers and the picture name). Control:
     ///     an outside that answers rock everywhere gives no gates primitive (only "walls"), four images, a row whose gate
     ///     is null and a geometry text without the gate. D9: the payload's wallFace is wallsi.png x 72, y 30, 18 x 64,
-    ///     piece 3, rule bmt.travels.wall-face/1, and the geometry text names it as the front face 4 cells ahead and
+    ///     piece 3, kind cut, rule bmt.travels.wall-face/2 and, where the table offers wallsi.png to a flattening, the
+    ///     refusal of these pictures as <c>flattening</c>, and the geometry text names it as the front face 4 cells
+    ///     ahead and
     ///     takes the wall height from the face two cells ahead; control: the payload's wall stays the reference tile
     ///     (x 0).
     /// </summary>
@@ -300,7 +307,9 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Equal(18, wallFace["width"]!.GetValue<int>());
         Assert.Equal(64, wallFace["height"]!.GetValue<int>());
         Assert.Equal(3, wallFace["piece"]!.GetValue<int>());
-        Assert.Equal("bmt.travels.wall-face/1", wallFace["rule"]!.GetValue<string>());
+        Assert.Equal("bmt.travels.wall-face/2", wallFace["rule"]!.GetValue<string>());
+        Assert.Equal("cut", wallFace["kind"]!.GetValue<string>());
+        Assert.Equal(PlainIceFlattening(), wallFace["flattening"]?.GetValue<string>());
         Assert.Equal(0, payload["wall"]!["x"]!.GetValue<int>());
 
         Assert.Equal(DiagnosticCodes, document.Diagnostics.Select(static diagnostic => diagnostic.Code));
@@ -322,7 +331,7 @@ public sealed class TravelsSceneDocumentsTests
         Assert.Contains("the floor from rows 108 to 140, the ceiling from rows 20 to 10", tiles,
             StringComparison.Ordinal);
         Assert.Contains("spans only 11 picture rows", tiles, StringComparison.Ordinal);
-        Assert.Equal(1019, tiles.Length);
+        Assert.Equal(1172, tiles.Length);
 
         var rockOnly = TravelsSceneDocuments.Build(Inputs(TravelsSceneGeometryTests.RockEverywhere),
             TestContext.Current.CancellationToken);
@@ -336,6 +345,114 @@ public sealed class TravelsSceneDocumentsTests
         var rockGeometry = Text(rockOnly, 1);
         Assert.DoesNotContain("gates stand", rockGeometry, StringComparison.Ordinal);
         Assert.DoesNotContain("gate.png", rockGeometry, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The wall repeat is the wall face's (the seam of T3D-WALLREPEAT is gone): the synthetic Dawnstar ice of map 2
+    ///     given its cut face is repeated 4 times, and its document draws every wall quad with uv (0, 1) (4, 1) (4, 0)
+    ///     (0, 0), gives the payload's wallRepeat 4 and says "the wall tile repeats 4 times across a cell face" with the
+    ///     game's count four cells ahead as its reason. The town over the synthetic side wall
+    ///     (<see cref="TravelsSceneTestPictures.SideWall" />) given the brick rule's face, drawn on the same map, is a
+    ///     flattened face drawing its edge-flattened tile (one brick period, since November 20, 2026) of repeat
+    ///     <see cref="TravelsSceneSideWall.TilePeriods" /> x <see cref="TravelsSceneLook.FlatWallRepeat" />: uv (0, 1)
+    ///     (r, 1) (r, 0) (0, 0),
+    ///     wallRepeat r with rule bmt.travels.wall-repeat/2, and the reason "a presentation choice: the art cannot tell
+    ///     the wall's length", never the 18-pixel count; its closing face keeps u 4 (144 / 36). In both the metrics carry
+    ///     the face's repeat. The faces come through the two seams (<see cref="TravelsSceneArt.MakeWallFace" />,
+    ///     <see cref="TravelsSceneArt.WithWallFace" />), so the test holds whatever the table names. Catches the repeat
+    ///     read from a constant in the geometry, the payload or the geometry text, the count's reason left on a
+    ///     flattened face, and the flattened repeat applied to the closing faces.
+    /// </summary>
+    [Fact]
+    public void WallRepeat_IsTheFacesOwn()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var icePictures = TravelsSceneTestPictures.Dawnstar();
+        var iceArt = TravelsSceneArt.Cut(icePictures, 2);
+        var ice = iceArt.WithWallFace(
+            TravelsSceneArt.MakeWallFace(icePictures, iceArt.Wall, TravelsSceneWallFaceKind.Cut));
+        var townPictures = TravelsSceneTestPictures.Dawnstar(change: TravelsSceneTestPictures.SideWall);
+        var townArt = TravelsSceneArt.Cut(townPictures, 1);
+        var town = townArt.WithWallFace(
+            TravelsSceneArt.MakeWallFace(townPictures, townArt.Wall, TravelsSceneWallFaceKind.Flattened));
+        Assert.True(town.WallFace.Edges is not null, "No edge-flattened tile: " + town.WallFace.EdgesRefusal);
+        var flatRepeat = TravelsSceneSideWall.TilePeriods * TravelsSceneLook.FlatWallRepeat;
+        Assert.Equal(4, ice.WallFace.Repeat);
+        Assert.Equal(4, ice.Metrics.WallRepeat);
+        Assert.Equal(TravelsSceneWallFaceKind.Flattened, town.WallFace.Kind);
+        Assert.Equal(flatRepeat, town.WallFace.Repeat);
+        Assert.Equal(flatRepeat, town.Metrics.WallRepeat);
+
+        var four = TravelsSceneDocuments.Build(ArtInputs(ice), token);
+        var flat = TravelsSceneDocuments.Build(ArtInputs(town), token);
+
+        AssertWallRepeat(four, 4);
+        AssertWallRepeat(flat, flatRepeat);
+        Assert.Equal(4, RowPayload(four)["wallRepeat"]!["value"]!.GetValue<int>());
+        var repeat = RowPayload(flat)["wallRepeat"]!;
+        Assert.Equal(flatRepeat, repeat["value"]!.GetValue<int>());
+        Assert.Equal("bmt.travels.wall-repeat/2", repeat["rule"]!.GetValue<string>());
+        Assert.Contains("(DERIVED, bmt.travels.wall-repeat/2), the number of 18-pixel columns the game's front face " +
+                        "fills four cells ahead", Text(four, 1), StringComparison.Ordinal);
+        Assert.Contains("(DERIVED, bmt.travels.wall-repeat/2), a presentation choice: the art cannot tell the " +
+                        "wall's length; ", Text(flat, 1), StringComparison.Ordinal);
+        Assert.DoesNotContain("18-pixel columns the game's front face fills", Text(flat, 1), StringComparison.Ordinal);
+        var closing = flat.Meshes[0].Primitives[1];
+        Assert.Equal("closing faces (not the game's)", closing.Name);
+        Assert.Equal(new Vector2(4, 1), closing.Vertices[1].TexCoord);
+    }
+
+    /// <summary>
+    ///     The plain pictures' ice face's <c>flattening</c>: the refusal where the table offers wallsi.png to a
+    ///     flattening (<see cref="TravelsSceneArt.WallFaceOf" />), else none.
+    /// </summary>
+    private static string? PlainIceFlattening()
+    {
+        if (TravelsSceneArt.WallFaceOf(TravelsViewGame.Dawnstar, "wallsi.png") == TravelsSceneWallFaceKind.Cut)
+        {
+            return null;
+        }
+
+        return IceRefusal;
+    }
+
+    /// <summary>Dawnstar map 2 over fixture G, outside O and the given art.</summary>
+    private static TravelsSceneInputs ArtInputs(TravelsSceneArt art)
+    {
+        return new TravelsSceneInputs(TravelsViewGame.Dawnstar, 2, "Dungeon 2",
+            TravelsSceneGeometryTests.FixtureGrid(), new TravelsInteriorProvenance("test-rule", 16000, 1234, 20, null),
+            new TravelsDungeonLink(2, 3, 0, 1, 0, 1, 3), TravelsSceneGeometryTests.FixtureOutside().Read, art);
+    }
+
+    /// <summary>The document's one native row, parsed.</summary>
+    private static JsonNode RowPayload(ModelDocument document)
+    {
+        var payload = JsonNode.Parse(Assert.Single(document.NativeStates).PayloadJson);
+        Assert.NotNull(payload);
+        return payload;
+    }
+
+    /// <summary>
+    ///     Every wall quad of a document has uv (0, 1) (r, 1) (r, 0) (0, 0), and its geometry text says that the wall
+    ///     tile repeats r times across a cell face.
+    /// </summary>
+    private static void AssertWallRepeat(ModelDocument document, int repeat)
+    {
+        var walls = document.Meshes[0].Primitives[0];
+        Assert.Equal("walls", walls.Name);
+        Assert.Equal(32, walls.Vertices.Count);
+        for (var at = 0; at < walls.Vertices.Count; at += 4)
+        {
+            Assert.Equal(new Vector2(0, 1), walls.Vertices[at].TexCoord);
+            Assert.Equal(new Vector2(repeat, 1), walls.Vertices[at + 1].TexCoord);
+            Assert.Equal(new Vector2(repeat, 0), walls.Vertices[at + 2].TexCoord);
+            Assert.Equal(new Vector2(0, 0), walls.Vertices[at + 3].TexCoord);
+        }
+
+        var sentence = repeat == 1
+            ? "the wall tile repeats once across a cell face"
+            : string.Create(CultureInfo.InvariantCulture, $"the wall tile repeats {repeat} times across a cell face");
+        Assert.Contains(sentence, Text(document, 1), StringComparison.Ordinal);
     }
 
     /// <summary>Dawnstar map 2 over fixture G and the synthetic pictures, with an outside.</summary>
@@ -375,6 +492,11 @@ public sealed class TravelsSceneDocumentsTests
     {
         Assert.Equal(36, width);
         Assert.Equal(108, height);
+
+        // The rows the recipe copies (red the column, green 120 or 250 by the band's edge, blue 2), then the near half
+        // and its mirror, evened row by row, as the art draws them (TravelsSceneLook.Evened): the payload must be
+        // exactly that.
+        var copied = new byte[4 * width * height];
         for (var row = 0; row < height; row++)
         {
             byte green = 120;
@@ -386,11 +508,19 @@ public sealed class TravelsSceneDocumentsTests
             for (var u = 0; u < width; u++)
             {
                 var at = 4 * (row * width + u);
-                var actual = (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
-                if (actual != ((byte)u, green, (byte)2, (byte)255))
-                {
-                    Assert.Fail($"The {what} tile's pixel ({u}, {row}) is {actual}.");
-                }
+                (copied[at], copied[at + 1], copied[at + 2], copied[at + 3]) = ((byte)u, green, (byte)2, (byte)255);
+            }
+        }
+
+        var expected = TravelsSceneLook.EvenRows(TravelsSceneLook.NearHalfMirrored(copied, width, height), width,
+            height);
+        Assert.NotEqual(copied, expected);
+        for (var at = 0; at < expected.Length; at += 4)
+        {
+            var actual = (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
+            if (actual != (expected[at], expected[at + 1], expected[at + 2], expected[at + 3]))
+            {
+                Assert.Fail($"The {what} tile's pixel ({at / 4 % width}, {at / 4 / width}) is {actual}.");
             }
         }
     }

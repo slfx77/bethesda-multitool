@@ -100,9 +100,11 @@ internal sealed record TravelsSceneFaces(
 ///     <para>
 ///         <b>Faces.</b> The corners run counter-clockwise seen from the open cell, bottom edge first, so u reads left to
 ///         right; v is 0 at the picture's top row. A wall repeats its tile
-///         <see cref="TravelsSceneLook.WallTileRepeat" /> times across a cell, whatever the tile's width; a
-///         closing face or a gate 144 / width times. A floor or a ceiling takes its tile once from the cell's north
-///         edge (v 0, the tile's far row) to its south edge, the tile's columns
+///         <see cref="TravelsSceneMetrics.WallRepeat" /> times across a cell, whatever the tile's width: a whole
+///         number of at least 1, since u runs from 0 to the repeat and a fraction would break the picture at every
+///         cell edge; a closing face or a gate 144 / width times. A floor or a ceiling takes its tile once from the cell's north
+///         edge to its south edge, v 0 (the tile's far row) at the north edge on an even row and at the south edge on
+///         an odd one (<see cref="TileRows" />), the tile's columns
 ///         <see cref="TravelsSceneLook.TileCopies" /> times from west to east. Every quad fronts its open cell.
 ///         Written from the clean-room specifications of the games' wall generator and view
 ///         (TRAVELS-3D S2, S5, S6), themselves read from the games' classes with <c>javap</c> as a behavior oracle;
@@ -153,7 +155,7 @@ internal static class TravelsSceneGeometry
         ArgumentNullException.ThrowIfNull(outside);
         ArgumentNullException.ThrowIfNull(metrics);
         CheckMetrics(metrics);
-        var wallRepeat = (float)TravelsSceneLook.WallTileRepeat; // a count, not a width (TravelsSceneLook)
+        var wallRepeat = (float)metrics.WallRepeat; // a whole count, not a width (TravelsSceneMetrics)
         var closingRepeat = (float)TravelsSceneUnits.CellUnits / metrics.ClosingTileWidth;
         var gateRepeat = 0f;
         if (metrics.HasGate)
@@ -249,10 +251,24 @@ internal static class TravelsSceneGeometry
     public static TravelsSceneQuad Floor(int x, int y)
     {
         var (x0, x1, z0, z1) = Bounds(x, y);
+        var (north, south) = TileRows(y);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Floor, x, y, null, new Vector3(x0, 0f, z1),
             new Vector3(x1, 0f, z1), new Vector3(x1, 0f, z0), new Vector3(x0, 0f, z0), Vector3.UnitY,
-            new Vector2(0f, 1f), new Vector2(TravelsSceneLook.TileCopies, 1f),
-            new Vector2(TravelsSceneLook.TileCopies, 0f), new Vector2(0f, 0f));
+            new Vector2(0f, south), new Vector2(TravelsSceneLook.TileCopies, south),
+            new Vector2(TravelsSceneLook.TileCopies, north), new Vector2(0f, north));
+    }
+
+    /// <summary>
+    ///     The tile's v at a floor or ceiling cell's north and south edges: 0 and 1 on an even row, 1 and 0 on an odd one,
+    ///     so that every other row of cells shows the tile's mirror image and each seam joins a tile row to itself (the
+    ///     picture is not periodic over one cell, so a plain repeat jumps at every seam; since November 20, 2026, the
+    ///     owner's review of the tiles).
+    /// </summary>
+    /// <param name="y">The cell's row.</param>
+    /// <returns>The v at the north and the south edge.</returns>
+    public static (float North, float South) TileRows(int y)
+    {
+        return (y & 1) == 0 ? (0f, 1f) : (1f, 0f);
     }
 
     /// <summary>
@@ -266,10 +282,11 @@ internal static class TravelsSceneGeometry
     public static TravelsSceneQuad Ceiling(int x, int y, float height)
     {
         var (x0, x1, z0, z1) = Bounds(x, y);
+        var (north, south) = TileRows(y);
         return new TravelsSceneQuad(TravelsSceneFaceKind.Ceiling, x, y, null, new Vector3(x0, height, z0),
             new Vector3(x1, height, z0), new Vector3(x1, height, z1), new Vector3(x0, height, z1), -Vector3.UnitY,
-            new Vector2(0f, 0f), new Vector2(TravelsSceneLook.TileCopies, 0f),
-            new Vector2(TravelsSceneLook.TileCopies, 1f), new Vector2(0f, 1f));
+            new Vector2(0f, north), new Vector2(TravelsSceneLook.TileCopies, north),
+            new Vector2(TravelsSceneLook.TileCopies, south), new Vector2(0f, south));
     }
 
     /// <summary>A vertical quad on one side of a cell, fronting the cell.</summary>
@@ -330,6 +347,12 @@ internal static class TravelsSceneGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(metrics),
                 "The wall height and the tile widths must be positive.");
+        }
+
+        if (metrics.WallRepeat < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(metrics), metrics.WallRepeat,
+                "A wall repeats its picture a whole number of times across a cell, at least once.");
         }
 
         if (metrics.HasGate && (metrics.GateTileWidth <= 0 || !float.IsFinite(metrics.GateBottom) ||

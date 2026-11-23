@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Travels.View;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
+using BethesdaMultitool.Core.Worlds.Travels;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Travels;
@@ -75,31 +76,132 @@ public sealed class TravelsSceneShadeTests
     }
 
     /// <summary>
-    ///     The level of the dungeon shade at the stops and between them: 1 at 0 and 288, 0.9 at 360, 0.8 at 432, 0.65 at
-    ///     504, 0.5 at 576, 0.25 at 648, 0 at 720 and 1000. Controls that must fail: the stops one cell later (0.9 at
-    ///     504) and a far stop of 580 (0.654054 at 504).
+    ///     The four widths are the game's, 144, 108, 72 and 36 (<see cref="TravelsSceneCamera.GameFaceWidth" /> two to
+    ///     five cells ahead), and the four stops the depths at which the camera's lens, 267.3103 pixels a cell
+    ///     (<see cref="TravelsSceneCamera.FocalPixels" />, worked by hand in TravelsSceneCameraTests), draws a face one
+    ///     cell wide that wide: F x 144 / w = 267.3103, 356.4137, 534.6206 and 1069.2411 (1e-3), each
+    ///     also equal, to 9 decimals, to FocalPixels x 144 / w computed in the product's order, so a hard-coded stop
+    ///     fails. Another lens moves all four: 288 pixels a cell gives 288, 384, 576 and 1152; 144 gives 144, 192, 288 and 576. A width that is not
+    ///     positive and a lens that is not positive and finite are refused. Controls that must fail: rule /1's stops, a
+    ///     count of cells (288, 432, 576 and 720), each lie more than 10 away.
     /// </summary>
     [Fact]
-    public void Level_FollowsTheFourStops()
+    public void Stops_AreWhereTheLensDrawsTheGamesWidths()
+    {
+        Assert.Equal(144, TravelsSceneShade.NearWidth);
+        Assert.Equal(108, TravelsSceneShade.MiddleWidth);
+        Assert.Equal(72, TravelsSceneShade.FarWidth);
+        Assert.Equal(36, TravelsSceneShade.EndWidth);
+        Assert.Equal(267.3103, TravelsSceneShade.NearStop, 1e-3);
+        Assert.Equal(356.4137, TravelsSceneShade.MiddleStop, 1e-3);
+        Assert.Equal(534.6206, TravelsSceneShade.FarStop, 1e-3);
+        Assert.Equal(1069.2411, TravelsSceneShade.EndStop, 1e-3);
+        Assert.Equal(TravelsSceneCamera.FocalPixels, TravelsSceneShade.NearStop, 1e-9);
+        Assert.Equal(TravelsSceneCamera.FocalPixels * 144 / 108, TravelsSceneShade.MiddleStop, 9);
+        Assert.Equal(TravelsSceneCamera.FocalPixels * 144 / 72, TravelsSceneShade.FarStop, 9);
+        Assert.Equal(TravelsSceneCamera.FocalPixels * 144 / 36, TravelsSceneShade.EndStop, 9);
+        Assert.Equal(288.0, TravelsSceneShade.StopDepth(144, 288), 1e-9);
+        Assert.Equal(384.0, TravelsSceneShade.StopDepth(108, 288), 1e-9);
+        Assert.Equal(576.0, TravelsSceneShade.StopDepth(72, 288), 1e-9);
+        Assert.Equal(1152.0, TravelsSceneShade.StopDepth(36, 288), 1e-9);
+        Assert.Equal(144.0, TravelsSceneShade.StopDepth(144, 144), 1e-9);
+        Assert.Equal(192.0, TravelsSceneShade.StopDepth(108, 144), 1e-9);
+        Assert.Equal(288.0, TravelsSceneShade.StopDepth(72, 144), 1e-9);
+        Assert.Equal(576.0, TravelsSceneShade.StopDepth(36, 144), 1e-9);
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneShade.StopDepth(0, 288));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneShade.StopDepth(144, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneShade.StopDepth(144, -288));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsSceneShade.StopDepth(144, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            TravelsSceneShade.StopDepth(144, double.PositiveInfinity));
+        Assert.True(Math.Abs(TravelsSceneShade.NearStop - 288) > 10, "rule /1's near stop, two cells");
+        Assert.True(Math.Abs(TravelsSceneShade.MiddleStop - 432) > 10, "rule /1's middle stop, three cells");
+        Assert.True(Math.Abs(TravelsSceneShade.FarStop - 576) > 10, "rule /1's far stop, four cells");
+        Assert.True(Math.Abs(TravelsSceneShade.EndStop - 720) > 10, "rule /1's black stop, five cells");
+    }
+
+    /// <summary>
+    ///     The dungeon shade (0.8, 0.5) by the width on screen, linear in the width: 1 at 200 and 144, 0.9 at 126, 0.8
+    ///     at 108, 0.65 at 90, 0.5 at 72, 0.25 at 54, 0 at 36 and 20 and for a width that is not a number. Control that
+    ///     must fail: at w = 54, the depth 8 F / 3, a line in depth from the far stop (2 F, 0.5) to the black stop
+    ///     (4 F, 0) gives 0.5 x (4 - 8 / 3) / 2 = 1 / 3.
+    /// </summary>
+    [Fact]
+    public void LevelAtWidth_IsLinearInTheWidth()
     {
         var pictures = TravelsSceneTestPictures.Dawnstar(named: false);
         var shade = TravelsSceneShade.Measure(pictures, TravelsSceneArt.Cut(pictures, 2));
 
-        Assert.Equal(288, TravelsSceneShade.NearStop);
-        Assert.Equal(432, TravelsSceneShade.MiddleStop);
-        Assert.Equal(576, TravelsSceneShade.FarStop);
-        Assert.Equal(720, TravelsSceneShade.EndStop);
-        Assert.Equal(1.0, shade.Level(0), 1e-12);
-        Assert.Equal(1.0, shade.Level(288), 1e-12);
-        Assert.Equal(0.9, shade.Level(360), 1e-12);
-        Assert.Equal(0.8, shade.Level(432), 1e-12);
-        Assert.Equal(0.65, shade.Level(504), 1e-12);
-        Assert.Equal(0.5, shade.Level(576), 1e-12);
-        Assert.Equal(0.25, shade.Level(648), 1e-12);
-        Assert.Equal(0.0, shade.Level(720), 1e-12);
-        Assert.Equal(0.0, shade.Level(1000), 1e-12);
-        Assert.True(Math.Abs(shade.Level(504) - 0.9) > 1e-3, "the stops are not a cell later");
-        Assert.True(Math.Abs(shade.Level(504) - 0.654054) > 1e-3, "the far stop is 576, not 580");
+        Assert.Equal(1.0, shade.LevelAtWidth(200), 1e-12);
+        Assert.Equal(1.0, shade.LevelAtWidth(144), 1e-12);
+        Assert.Equal(0.9, shade.LevelAtWidth(126), 1e-12);
+        Assert.Equal(0.8, shade.LevelAtWidth(108), 1e-12);
+        Assert.Equal(0.65, shade.LevelAtWidth(90), 1e-12);
+        Assert.Equal(0.5, shade.LevelAtWidth(72), 1e-12);
+        Assert.Equal(0.25, shade.LevelAtWidth(54), 1e-12);
+        Assert.Equal(0.0, shade.LevelAtWidth(36), 1e-12);
+        Assert.Equal(0.0, shade.LevelAtWidth(20), 1e-12);
+        Assert.Equal(0.0, shade.LevelAtWidth(double.NaN), 1e-12);
+        Assert.True(Math.Abs(shade.LevelAtWidth(54) - 1 / 3.0) > 0.05, "linear in the width, not in depth");
+    }
+
+    /// <summary>
+    ///     The dungeon shade by view depth under the camera's lens (F = 267.3103, F x 144 = 38,492.68): exactly 1 at 0,
+    ///     264 and the near stop; 0.9128274 at 300 (w 128.30893); 0.8 at the middle stop; 0.6224602 at 444 (w
+    ///     86.69522); 0.5 at the far stop; 0.25 where w is 54 (depth 712.827); 0.0346206 at 1000 (w 38.49268); exactly
+    ///     0 at the black stop, 1070 and 5000. Controls that must fail: a line in depth between the stops (0.926625 at
+    ///     300, 0.652554 at 444, 0.0647575 at 1000) and rule /1's count of cells (0.9833333 at 300, 0 at 1000).
+    /// </summary>
+    [Fact]
+    public void Level_IsKeyedToTheSizeOnScreen()
+    {
+        var pictures = TravelsSceneTestPictures.Dawnstar(named: false);
+        var shade = TravelsSceneShade.Measure(pictures, TravelsSceneArt.Cut(pictures, 2));
+        var halfway = TravelsSceneShade.StopDepth(54, TravelsSceneCamera.FocalPixels);
+
+        Assert.Equal(1.0, shade.Level(0));
+        Assert.Equal(1.0, shade.Level(264));
+        Assert.Equal(1.0, shade.Level(TravelsSceneShade.NearStop));
+        Assert.Equal(0.9128274, shade.Level(300), 1e-5);
+        Assert.Equal(0.8, shade.Level(TravelsSceneShade.MiddleStop), 1e-9);
+        Assert.Equal(0.6224602, shade.Level(444), 1e-5);
+        Assert.Equal(0.5, shade.Level(TravelsSceneShade.FarStop), 1e-9);
+        Assert.Equal(712.827, halfway, 1e-2);
+        Assert.Equal(0.25, shade.Level(halfway), 1e-9);
+        Assert.Equal(0.0346206, shade.Level(1000), 1e-5);
+        Assert.Equal(0.0, shade.Level(TravelsSceneShade.EndStop));
+        Assert.Equal(0.0, shade.Level(1070));
+        Assert.Equal(0.0, shade.Level(5000));
+        Assert.True(Math.Abs(shade.Level(300) - 0.926625) > 5e-3, "linear in the width, not in depth (300)");
+        Assert.True(Math.Abs(shade.Level(444) - 0.652554) > 5e-3, "linear in the width, not in depth (444)");
+        Assert.True(Math.Abs(shade.Level(1000) - 0.0647575) > 5e-3, "linear in the width, not in depth (1000)");
+        Assert.True(Math.Abs(shade.Level(300) - 0.9833333) > 5e-3, "rule /1's count of cells (300)");
+        Assert.True(shade.Level(1000) > 0.03, "rule /1 was black from 720");
+    }
+
+    /// <summary>
+    ///     Another lens moves the whole curve: under 144 pixels a cell (F x 144 = 20,736) the dungeon shade is exactly 1
+    ///     at 144, 0.8857142857 at 168 (w 123.43), 0.8 at 192, 0.5 at 288, 0.25 at 384, 0.076 at 500 (w 41.472) and
+    ///     exactly 0 at 576, where the camera's own lens gives 0.7353446 at 384 (w 100.24135). A lens that is not
+    ///     positive and finite is refused. Control that must fail: a level that ignores the lens it is given.
+    /// </summary>
+    [Fact]
+    public void LevelThroughLens_MovesTheCurveWithTheLens()
+    {
+        var pictures = TravelsSceneTestPictures.Dawnstar(named: false);
+        var shade = TravelsSceneShade.Measure(pictures, TravelsSceneArt.Cut(pictures, 2));
+
+        Assert.Equal(1.0, shade.LevelThroughLens(144, 144));
+        Assert.Equal(0.8857142857, shade.LevelThroughLens(168, 144), 1e-9);
+        Assert.Equal(0.8, shade.LevelThroughLens(192, 144), 1e-12);
+        Assert.Equal(0.5, shade.LevelThroughLens(288, 144), 1e-12);
+        Assert.Equal(0.25, shade.LevelThroughLens(384, 144), 1e-12);
+        Assert.Equal(0.076, shade.LevelThroughLens(500, 144), 1e-12);
+        Assert.Equal(0.0, shade.LevelThroughLens(576, 144));
+        Assert.Equal(0.7353446, shade.Level(384), 1e-5);
+        Assert.True(Math.Abs(shade.LevelThroughLens(384, 144) - shade.Level(384)) > 0.4, "the lens given is read");
+        Assert.Throws<ArgumentOutOfRangeException>(() => shade.LevelThroughLens(300, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => shade.LevelThroughLens(300, double.NaN));
     }
 
     /// <summary>

@@ -50,9 +50,9 @@ public sealed class TravelsSceneGeometryTests
         (TravelsEdge.West, -1, 0)
     ];
 
-    private static readonly TravelsSceneMetrics Metrics = new(100, 36, 18, true, 10, 90, 72);
+    private static readonly TravelsSceneMetrics Metrics = new(100, 36, 18, true, 10, 90, 72, 4);
 
-    private static readonly TravelsSceneMetrics NoGateMetrics = new(100, 36, 18, false, 0, 0, 0);
+    private static readonly TravelsSceneMetrics NoGateMetrics = new(100, 36, 18, false, 0, 0, 0, 4);
 
     /// <summary>An outside that answers rock everywhere.</summary>
     internal static readonly Func<int, int, TravelsCellBits> RockEverywhere = static (_, _) => TravelsCellBits.Rock;
@@ -131,11 +131,13 @@ public sealed class TravelsSceneGeometryTests
     }
 
     /// <summary>
-    ///     The wall repeat is a count (rule bmt.travels.wall-repeat/1, TRAVELS-3D D7): with an 18-texel wall tile,
+    ///     The wall repeat is a whole count the metrics carry, not 144 / width (TRAVELS-3D D7; a cut face's derived
+    ///     count 4, a flattened face's a presentation choice; rule bmt.travels.wall-repeat/2): with an 18-texel
+    ///     wall tile,
     ///     fixture G and outside O give the walls W1 to W8 of the 36-texel tile, u 0 to 4; the closing face K1
     ///     (u 8, its own 144 / 18) and the gate T1 (u 2, 144 / 72) are unchanged; every floor's second corner has
-    ///     uv (3, 1) and every ceiling's (3, 0). Control that must fail: the committed rule, 144 / width, gives 8
-    ///     for W1's second corner.
+    ///     uv (3, 1) on an even row and (3, 0) on an odd one (the mirror of every other row of cells), every ceiling's
+    ///     the other. Control that must fail: the committed rule, 144 / width, gives 8 for W1's second corner.
     /// </summary>
     [Fact]
     public void Build_RepeatsTheWallTileFourTimes_WhateverItsWidth()
@@ -146,8 +148,8 @@ public sealed class TravelsSceneGeometryTests
         Assert.Equal(ExpectedWalls, faces.Walls);
         Assert.Equal(ExpectedClosings, faces.Closings);
         Assert.Equal(ExpectedGates, faces.Gates);
-        Assert.All(faces.Floors, static quad => Assert.Equal(new Vector2(3, 1), quad.UvB));
-        Assert.All(faces.Ceilings, static quad => Assert.Equal(new Vector2(3, 0), quad.UvB));
+        Assert.All(faces.Floors, static quad => Assert.Equal(new Vector2(3, quad.Y % 2 == 0 ? 1 : 0), quad.UvB));
+        Assert.All(faces.Ceilings, static quad => Assert.Equal(new Vector2(3, quad.Y % 2 == 0 ? 0 : 1), quad.UvB));
         Assert.NotEqual(144f / 18, faces.Walls[0].UvB.X);
     }
 
@@ -281,6 +283,70 @@ public sealed class TravelsSceneGeometryTests
         Assert.Throws<ArgumentNullException>(() => TravelsSceneGeometry.Build(grid, RockEverywhere, null!));
     }
 
+    /// <summary>
+    ///     The wall repeat is the metrics' (T3D-WALLREPEAT): with the repeat r, fixture G and outside O give the walls
+    ///     W1 to W8 at their own corners with uv (0, 1) (r, 1) (r, 0) (0, 0), while the closing face K1 (u 8), the gate
+    ///     T1 (u 2), the floors and the ceilings are unchanged. At r = 4 the walls are the hand-derived W1 to W8
+    ///     themselves. Catches the repeat left on the constant (r = 1, 2 and 7 then give u 4) and a repeat applied to
+    ///     the closing faces or the gate.
+    /// </summary>
+    /// <param name="repeat">The wall repeat.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void Build_TakesTheWallRepeatFromTheMetrics(int repeat)
+    {
+        var faces = TravelsSceneGeometry.Build(FixtureGrid(), FixtureOutside().Read,
+            Metrics with { WallRepeat = repeat });
+
+        TravelsSceneQuad[] expected =
+        [
+            .. ExpectedWalls.Select(quad => quad with { UvB = new Vector2(repeat, 1), UvC = new Vector2(repeat, 0) })
+        ];
+        Assert.Equal(expected, faces.Walls);
+        Assert.Equal(ExpectedClosings, faces.Closings);
+        Assert.Equal(ExpectedGates, faces.Gates);
+        Assert.Equal(ExpectedFloors, faces.Floors);
+        Assert.Equal(ExpectedCeilings, faces.Ceilings);
+    }
+
+    /// <summary>
+    ///     A wall repeat below 1 (0, -1 and int.MinValue) is refused before the outside is read, with the metrics named
+    ///     and the repeat given as the actual value; 1 is accepted (the theory above).
+    /// </summary>
+    /// <param name="repeat">The wall repeat.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void Build_RefusesAWallRepeatBelowOne(int repeat)
+    {
+        var outside = FixtureOutside();
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            TravelsSceneGeometry.Build(FixtureGrid(), outside.Read, Metrics with { WallRepeat = repeat }));
+
+        Assert.Equal("metrics", error.ParamName);
+        Assert.Equal(repeat, Assert.IsType<int>(error.ActualValue));
+        Assert.Empty(outside.Calls);
+    }
+
+    /// <summary>
+    ///     A fractional repeat cannot be stated: the metrics carry the repeat as an int (a face's u runs from 0 to the
+    ///     repeat, so a fraction would break the picture at every cell edge). Catches the member retyped as float or
+    ///     double, which would let a repeat such as 4.2 through.
+    /// </summary>
+    [Fact]
+    public void TheWallRepeat_IsAWholeNumber()
+    {
+        var property = typeof(TravelsSceneMetrics).GetProperty(nameof(TravelsSceneMetrics.WallRepeat));
+
+        Assert.NotNull(property);
+        Assert.Equal(typeof(int), property.PropertyType);
+    }
+
     /// <summary>Fixture G (see the type remarks).</summary>
     /// <returns>The grid.</returns>
     internal static TravelsInteriorGrid FixtureGrid()
@@ -333,14 +399,19 @@ public sealed class TravelsSceneGeometryTests
     }
 
     // The table's floor and ceiling rows, written out: X0 = 144 x, X1 = 144 (x + 1), Z0 = 144 y, Z1 = 144 (y + 1).
+    // The tile's v is 0 at the north edge (Z0) and 1 at the south edge (Z1) on an even row, the reverse on an odd row
+    // (every other row of cells shows the tile's mirror image, since November 20, 2026).
     private static TravelsSceneQuad Floor(int x, int y)
     {
         float x0 = 144 * x;
         float x1 = 144 * (x + 1);
         float z0 = 144 * y;
         float z1 = 144 * (y + 1);
+        float north = y % 2 == 0 ? 0 : 1;
+        float south = 1 - north;
         return new TravelsSceneQuad(TravelsSceneFaceKind.Floor, x, y, null, P(x0, 0, z1), P(x1, 0, z1), P(x1, 0, z0),
-            P(x0, 0, z0), Vector3.UnitY, new Vector2(0, 1), new Vector2(3, 1), new Vector2(3, 0), new Vector2(0, 0));
+            P(x0, 0, z0), Vector3.UnitY, new Vector2(0, south), new Vector2(3, south), new Vector2(3, north),
+            new Vector2(0, north));
     }
 
     private static TravelsSceneQuad Ceiling(int x, int y)
@@ -349,9 +420,11 @@ public sealed class TravelsSceneGeometryTests
         float x1 = 144 * (x + 1);
         float z0 = 144 * y;
         float z1 = 144 * (y + 1);
+        float north = y % 2 == 0 ? 0 : 1;
+        float south = 1 - north;
         return new TravelsSceneQuad(TravelsSceneFaceKind.Ceiling, x, y, null, P(x0, 100, z0), P(x1, 100, z0),
-            P(x1, 100, z1), P(x0, 100, z1), -Vector3.UnitY, new Vector2(0, 0), new Vector2(3, 0), new Vector2(3, 1),
-            new Vector2(0, 1));
+            P(x1, 100, z1), P(x0, 100, z1), -Vector3.UnitY, new Vector2(0, north), new Vector2(3, north),
+            new Vector2(3, south), new Vector2(0, south));
     }
 
     /// <summary>Whether a quad's winding gives the normal and half a cell along it lies in an open cell of G.</summary>

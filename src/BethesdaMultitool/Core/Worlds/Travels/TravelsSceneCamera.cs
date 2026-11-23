@@ -124,10 +124,15 @@ internal static class TravelsSceneCamera
     /// <param name="origin">The map's north-west floor corner in the world.</param>
     /// <param name="start">The start cell and facing.</param>
     /// <param name="art">The map's art (its eye height and horizon).</param>
+    /// <param name="gameLens">
+    ///     Whether the scene draws the game's depth scale (<see cref="TravelsGameLens" />): the eye then looks level
+    ///     along the facing, unturned, because the scale itself centers the view on column 90 and the eye row.
+    /// </param>
     /// <returns>The pose.</returns>
     /// <exception cref="ArgumentNullException">The start or the art is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The facing is not 1 to 4.</exception>
-    public static CameraPose StartPose(Vector3 origin, TravelsSceneStart start, TravelsSceneArt art)
+    public static CameraPose StartPose(Vector3 origin, TravelsSceneStart start, TravelsSceneArt art,
+        bool gameLens = false)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(art);
@@ -135,6 +140,11 @@ internal static class TravelsSceneCamera
         var middle = new Vector3(origin.X + TravelsSceneUnits.CellUnits * start.X + TravelsSceneUnits.HalfCell,
             art.EyeHeight, origin.Z + TravelsSceneUnits.CellUnits * start.Y + TravelsSceneUnits.HalfCell);
         var eye = middle - ahead * (TravelsSceneUnits.HalfCell - BackEdgeClearance);
+        if (gameLens)
+        {
+            return new CameraPose(eye, ahead, TravelsWorldFrame.WorldUp);
+        }
+
         // D9: the level direction turned left by TurnRadians, so that the game's faces center on its column 90.
         var turnedX = ahead.X * Math.Cos(TurnRadians) + ahead.Z * Math.Sin(TurnRadians);
         var turnedZ = -ahead.X * Math.Sin(TurnRadians) + ahead.Z * Math.Cos(TurnRadians);

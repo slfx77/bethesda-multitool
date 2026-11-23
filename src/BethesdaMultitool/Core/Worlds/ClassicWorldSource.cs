@@ -202,6 +202,23 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         PaletteLights.Retire(CurrentGeneration);
     }
 
+    /// <summary>
+    ///     Sets the strength of Stormhold's or Dawnstar's game depth scale (<see cref="Travels.TravelsGameLens" />) before
+    ///     the first scene loads; opens the adapter.
+    /// </summary>
+    /// <param name="strength">0 for none; above 0 and at most 1 otherwise.</param>
+    /// <returns>False when the install is not a Stormhold or Dawnstar install, which has no such scale.</returns>
+    internal bool TrySetTravelsGameLens(double strength)
+    {
+        if (Inner() is not Travels.TravelsWorldDocumentSource travels)
+        {
+            return false;
+        }
+
+        travels.Source.GameLens = strength;
+        return true;
+    }
+
     /// <summary>The opened adapter, opening it on first use; a failed open is tried again by the next load.</summary>
     private IClassicWorldDocumentSource Inner()
     {
