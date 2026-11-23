@@ -22,6 +22,7 @@ internal static class SemanticSourceSetBuilder
                 AnalysisProgress = analysisProgress,
                 ParseProgress = parseProgress,
                 IncludeMetadata = request.IncludeMetadata,
+                Tes3DefinitionTypes = request.Tes3DefinitionTypes,
                 VerboseMinidumpAnalysis = request.VerboseMinidumpAnalysis,
                 VerboseEsmAnalysis = request.VerboseEsmAnalysis
             },
@@ -134,7 +135,7 @@ internal static class SemanticSourceSetBuilder
                 descriptor,
                 loadIndexByFileName,
                 true);
-            var rebasedRecords = RecordCollectionFormIdRebaser.Rebase(source.Records, mapper.Map);
+            var rebasedRecords = RecordCollectionFormIdRebaser.Rebase(source.Records, mapper.Map, mapper.MapScriptReference);
             rebasedSources.Add(source with
             {
                 Records = rebasedRecords,

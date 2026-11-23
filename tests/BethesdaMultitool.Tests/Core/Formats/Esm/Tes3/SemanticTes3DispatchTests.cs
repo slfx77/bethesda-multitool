@@ -24,6 +24,30 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class SemanticTes3DispatchTests
 {
+    [Fact]
+    public void SelectedDefinitionsKeepOriginalIdsAndTypedValuesWithoutBuildingDisplayTrees()
+    {
+        var (bytes, scan) = SemanticTes3DispatchFixture.Create();
+        using var accessor = new SemanticParseMemoryProbe(bytes);
+        var context = new RecordParserContext(scan, null, accessor, bytes.Length, null);
+        var selected = SemanticFileLoader.ParseRecords(context,
+            cancellationToken: TestContext.Current.CancellationToken, tes3DefinitionTypes: new HashSet<string> { "GMST" });
+
+        Assert.Equal([0x101u, 0x102u], selected.GenericRecords.Select(record => record.FormId));
+        Assert.Equal("fDispatchSecond", selected.FormIdToEditorId[0x102]);
+        Assert.Equal(7.5f, selected.GenericRecords[1].Tes3?.GameSetting?.FloatValue);
+        Assert.All(selected.GenericRecords, record =>
+        {
+            Assert.Empty(record.Fields);
+            Assert.Null(record.DecodedTree);
+        });
+
+        var actorsOnly = SemanticFileLoader.ParseRecords(context,
+            cancellationToken: TestContext.Current.CancellationToken, tes3DefinitionTypes: new HashSet<string> { "NPC_" });
+        Assert.Empty(actorsOnly.GenericRecords);
+        Assert.Empty(actorsOnly.FormIdToEditorId);
+    }
+
     /// <summary>
     ///     The framing marker, not the game label, selects TES3, and the parser copies the scan's game as it is (the
     ///     file analyzer decides the label: Morrowind for a real TES3 scan since MW-GAME-IDENTITY, Unknown before, when
@@ -166,8 +190,10 @@ public sealed class SemanticTes3DispatchTests
     ///     Cancellation after the first read stops the second record. Running the TES3 parser without installing the
     ///     caller's token on the context would read both records (two reads) before the final check threw.
     /// </summary>
-    [Fact]
-    public void CancellationDuringTes3ReadStopsTheSecondRecord()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationDuringTes3ReadStopsTheSecondRecord(bool definitionsOnly)
     {
         var (bytes, scan) = SemanticTes3DispatchFixture.Create();
         using var canceled = new CancellationTokenSource();
@@ -176,9 +202,11 @@ public sealed class SemanticTes3DispatchTests
         using var prior = new CancellationTokenSource();
         using var priorScope = context.UseCancellation(prior.Token);
         var progress = new SemanticParseProgressProbe();
+        var types = definitionsOnly ? new HashSet<string> { "GMST" } : null;
 
         var failure = Assert.Throws<OperationCanceledException>(() =>
-            SemanticFileLoader.ParseRecords(context, progress, cancellationToken: canceled.Token));
+            SemanticFileLoader.ParseRecords(context, progress, cancellationToken: canceled.Token,
+                tes3DefinitionTypes: types));
 
         Assert.Equal(canceled.Token, failure.CancellationToken);
         Assert.Equal(1, accessor.ReadCount);

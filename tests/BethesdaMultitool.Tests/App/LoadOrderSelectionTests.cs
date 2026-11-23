@@ -144,16 +144,37 @@ public sealed class LoadOrderSelectionTests
         Assert.Equal(first.Path, Assert.Single(original.Order.Entries).Path);
     }
 
-    /// <summary>The new single-primary path does not enable an implicit Fallout load-order selection.</summary>
+    /// <summary>Dialogue explicitly requests standalone Fallout ownership; other consumers reuse it only afterward.</summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    public async Task FalloutWithoutSupplementarySourcesRetainsItsExistingDefault(BethesdaGame game)
+    public async Task FalloutPrimaryPublishesExactActorAndSpeechSources(BethesdaGame game)
     {
+        using var fixture = new Sources();
+        var source = fixture.Create("Master.esm", game, 0x900, "Actor", 0.125f);
         using var order = new SessionLoadOrder();
-        Assert.Null(await order.GetSelectedViewAsync("not-read.esm", AnalysisFileType.EsmFile,
-            new RecordCollection { Game = game }, new EsmRecordScanResult()));
+
+        Assert.Null(await order.GetSelectedViewAsync(source.Path, AnalysisFileType.EsmFile, source.Records, source.Scan));
         Assert.Null(order.SelectedView);
+        var view = await order.GetSelectedViewAsync(source.Path, AnalysisFileType.EsmFile,
+            source.Records, source.Scan, forDialogue: true);
+
+        Assert.NotNull(view);
+        Assert.Same(view, order.SelectedView);
+        Assert.Same(view, await order.GetSelectedViewAsync(source.Path, AnalysisFileType.EsmFile, source.Records, source.Scan));
+        Assert.Equal(source.Path, Assert.Single(view.Order.Entries).Path);
+        Assert.Empty(view.Order.MissingMasters);
+        Assert.Equal(game, view.Records.Game);
+        var identity = ActorSourceIdentity.FromSelectedView(view);
+        var winner = identity.ResolveWinningRecord!(0x900);
+        Assert.NotNull(winner);
+        Assert.Equal(source.Path, winner.FilePath);
+        Assert.Equal(source.Scan.MainRecords[1].Offset, winner.Offset);
+        Assert.Equal(0x900u, identity.MapSchemaReference!(0x900, 0x900));
+        Assert.True(view.HasCompleteGameSettingSources);
+        var delay = view.ResolveSpeechDelay(TestContext.Current.CancellationToken);
+        Assert.Equal(0.125f, delay.Value);
+        Assert.Equal(source.Path, delay.Winner!.SourceName);
     }
 
     /// <summary>Explicit Fallout sources keep the existing winner and original GMST inventory behavior.</summary>

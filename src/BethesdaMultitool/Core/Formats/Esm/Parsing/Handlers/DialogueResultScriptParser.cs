@@ -68,9 +68,14 @@ internal static class DialogueResultScriptParser
             block.SerializedLocals.Complete();
             var isBigEndianBytecode = InferBytecodeEndian(block, isDmpDerived, scriptGame);
             var bindings = new List<ScriptExternalVariableBinding>();
-            var decompiledText = TryDecompileResultScript(
-                block, editorId, infoFormId, i, resolveFormName, isBigEndianBytecode,
-                externalVariables?.Track(bindings), functions);
+            string? decompiledText = null;
+            if (block.CompiledData is { Length: > 0 } compiled)
+            {
+                var scriptName = !string.IsNullOrWhiteSpace(editorId)
+                    ? $"{editorId}_Result_{i + 1}" : $"INFO_{infoFormId:X8}_Result_{i + 1}";
+                decompiledText = DecompileResultScript(compiled, block.Variables, block.ReferencedObjects,
+                    resolveFormName, isBigEndianBytecode, scriptName, externalVariables?.Track(bindings), functions);
+            }
             var sourceOrigin = isDmpDerived && !string.IsNullOrEmpty(block.SourceText)
                 ? ScriptSourceTextOrigin.DmpFragment
                 : ScriptSourceTextOrigin.None;
@@ -372,35 +377,15 @@ internal static class DialogueResultScriptParser
         return game == BethesdaGame.Fallout3 ? BethesdaGame.Fallout3 : BethesdaGame.FalloutNewVegas;
     }
 
-    private static string? TryDecompileResultScript(
-        DialogueResultScriptBuilder block,
-        string? editorId,
-        uint infoFormId,
-        int index,
-        Func<uint, string?> resolveFormName,
-        bool isBigEndianBytecode,
-        Func<uint, ushort, string?>? resolveExternalVariable,
-        ScriptFunctionSet functions)
+    internal static string DecompileResultScript(byte[] compiledData, List<ScriptVariableInfo> variables,
+        List<uint> references, Func<uint, string?> resolveFormName, bool isBigEndianBytecode,
+        string scriptName, Func<uint, ushort, string?>? resolveExternalVariable, ScriptFunctionSet functions)
     {
-        if (block.CompiledData is not { Length: > 0 })
-        {
-            return null;
-        }
-
         try
         {
-            var scriptName = !string.IsNullOrWhiteSpace(editorId)
-                ? $"{editorId}_Result_{index + 1}"
-                : $"INFO_{infoFormId:X8}_Result_{index + 1}";
-            var decompiler = new ScriptDecompiler(
-                block.Variables,
-                block.ReferencedObjects,
-                resolveFormName,
-                isBigEndianBytecode,
-                scriptName,
-                resolveExternalVariable,
-                functions);
-            return decompiler.Decompile(block.CompiledData);
+            var decompiler = new ScriptDecompiler(variables, references, resolveFormName, isBigEndianBytecode,
+                scriptName, resolveExternalVariable, functions);
+            return decompiler.Decompile(compiledData);
         }
         catch (Exception ex)
         {

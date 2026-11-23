@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.Script;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Utils;
 using Slfx77.Multitool.Core.Localization;
 
@@ -88,15 +89,15 @@ internal static class QuestSummaryBuilder
         }
 
         if (dataObject is not GenericEsmRecord { RecordType: "QUST" } record ||
-            record.ReadSubrecords() is not { } subrecords)
+            (record.ReadSubrecords() ?? record.RebasedOrigin?.ReadSubrecords()) is not { } subrecords)
         {
             return null;
         }
 
-        // As QuestStageEntrySection.AppendFor reads a schema QUST: a record read from a memory dump keeps its label.
+        var origin = record.RebasedOrigin;
         return FromSubrecords(record.FormId, record.EditorId, record.FullName, subrecords, record.IsBigEndian, game,
-            formId => resolver.GetEditorId(formId) ?? resolver.GetDisplayName(formId),
-            record.TreeSource?.IsMemoryDumpSource == true);
+            raw => resolver.GetScriptReferenceName(raw, origin?.MapScriptReference),
+            (origin?.Source ?? record.TreeSource)?.IsMemoryDumpSource == true, origin?.MapFormId);
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ internal static class QuestSummaryBuilder
     /// </summary>
     internal static QuestSummarySource FromSubrecords(uint formId, string? editorId, string? fullName,
         IReadOnlyList<RawSubrecord> subrecords, bool isBigEndian, BethesdaGame game,
-        Func<uint, string?> resolveFormName, bool isDmpDerived)
+        Func<uint, string?> resolveFormName, bool isDmpDerived, Func<uint, uint>? mapFormId = null)
     {
         ArgumentNullException.ThrowIfNull(subrecords);
         ArgumentNullException.ThrowIfNull(resolveFormName);
@@ -155,6 +156,20 @@ internal static class QuestSummaryBuilder
         FlushObjective();
         var entries = QuestStageEntryReader.Read(subrecords, isBigEndian, game, editorId, formId, resolveFormName,
             isDmpDerived);
+        if (mapFormId != null)
+        {
+            if (script is > 0)
+            {
+                script = mapFormId(script.Value);
+            }
+            foreach (var entry in entries)
+            {
+                for (var i = 0; i < entry.Conditions.Count; i++)
+                {
+                    entry.Conditions[i] = RecordCollectionFormIdRebaser.RebaseCondition(entry.Conditions[i], game, mapFormId);
+                }
+            }
+        }
         return new QuestSummarySource(formId, editorId, fullName, flags, priority, script, entries,
             objectives.OrderBy(item => item.Index).ToList(), []);
     }

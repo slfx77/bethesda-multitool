@@ -50,14 +50,13 @@ public sealed class RecordNavigationAuthorityWiringSourceContractTests
         var analyze = SourceContract.Extract(host,
             "private async Task AnalyzeCurrentSourceAsync(", "private async void OpenMinidumpButton_Click(");
         SourceContract.AssertOrder(analyze, "_navAuthority.RenewSource();", "await _tasks.CancelAllAndDrainAsync();");
-        var unloaded = SourceContract.Extract(host,
-            "private async void SingleFileTab_Unloaded(", "private void SingleFileTab_KeyDown(");
-        SourceContract.AssertOrder(unloaded, "_navAuthority.RenewSource();", "await _tasks.CancelAllAndDrainAsync();");
-        var dispose = SourceContract.Extract(host, "private async Task DisposeCoreAsync()", "#endregion");
+        var dispose = SourceContract.Extract(host, "private async Task DrainClosingProducersAsync()", "#endregion");
         var renew = dispose.IndexOf("_navAuthority.RenewSource();", StringComparison.Ordinal);
-        Assert.True(renew > 0, "DisposeCoreAsync does not renew the source.");
+        Assert.True(renew > 0, "Final retirement does not renew the source.");
         Assert.DoesNotContain("await ", dispose[..renew], StringComparison.Ordinal);
-        SourceContract.AssertOrder(dispose, "_statusOwner?.Retire();", "_navAuthority.RenewSource();");
+        SourceContract.AssertOrder(dispose, "_statusOwner?.Retire();", "_navAuthority.RenewSource();",
+            "await _tasks.CancelAllAndDrainAsync();");
+        Assert.DoesNotContain("SingleFileTab_Unloaded", host, StringComparison.Ordinal);
 
         var explore = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.Explore.cs"),
             "internal async Task ClearExploreSourceAsync(", "\n    }\n");

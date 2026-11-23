@@ -32,19 +32,22 @@ internal sealed class LoadOrder : IDisposable
     internal LoadOrderSelectionView? SelectedView => _selectionTask is { IsCompletedSuccessfully: true } ? _selectionTask.Result : null;
 
     /// <summary>Called on the UI thread; parse snapshots are selected once off-thread for every consumer.</summary>
-    /// <remarks>A standalone Skyrim plugin still needs exact selected record and GMST owners for dialogue
-    /// preparation. Fallout retains its existing supplementary-load-order opt-in; native actor profile
-    /// and embedded-timeline admission remain the responsibility of the existing speech preparation.</remarks>
+    /// <remarks>Dialogue explicitly requests standalone Fallout source ownership when opened. Other Fallout
+    /// consumers keep their existing lightweight default until that selection or supplementary files are requested.
+    /// Native actor profile and timeline admission remain the responsibility of speech preparation.</remarks>
     internal Task<LoadOrderSelectionView?> GetSelectedViewAsync(string? primaryPath, AnalysisFileType primaryType,
-        RecordCollection? primaryRecords, EsmRecordScanResult? primaryScan)
+        RecordCollection? primaryRecords, EsmRecordScanResult? primaryScan, bool forDialogue = false)
     {
         if (primaryType != AnalysisFileType.EsmFile || primaryPath == null || primaryRecords == null ||
-            primaryRecords.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) ||
-            Entries.Count == 0 && primaryRecords.Game != BethesdaGame.Skyrim)
+            primaryRecords.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
         {
             return Task.FromResult<LoadOrderSelectionView?>(null);
         }
         if (_selectionTask != null && ReferenceEquals(primaryRecords, _selectionPrimary)) { return _selectionTask; }
+        if (Entries.Count == 0 && primaryRecords.Game != BethesdaGame.Skyrim && !forDialogue)
+        {
+            return Task.FromResult<LoadOrderSelectionView?>(null);
+        }
         var entries = Entries.Select(e => (e.FilePath, e.FileType, e.Records, e.SelectionEvidence)).ToArray();
         _selectionPrimary = primaryRecords;
         _selectionTask = Task.Run<LoadOrderSelectionView?>(() =>

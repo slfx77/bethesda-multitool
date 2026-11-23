@@ -143,7 +143,16 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         string? fullName = null;
         string? modelPath = null;
         ObjectBounds? bounds = null;
-        var subrecords = new List<RawSubrecord>();
+        var eagerDefinition = _treeSource is null ? _byType.GetValueOrDefault(record.RecordType) : null;
+        var needsDialogueFields = _context.Game switch
+        {
+            BethesdaGame.Starfield => false, // Its dialogue comes from the typed parser.
+            BethesdaGame.Fallout4 when record.RecordType is "SCEN" or "QUST" => true,
+            _ => record.RecordType is "DIAL" or "INFO"
+        };
+        // The summary below reads spans directly. Only eager trees and typed dialogue readers
+        // consume raw subrecords here. File-backed trees read their own fields on first access.
+        List<RawSubrecord>? subrecords = eagerDefinition is not null || needsDialogueFields ? [] : null;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -169,7 +178,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                     break;
             }
 
-            subrecords.Add(new RawSubrecord(sub.Signature, subData.ToArray()));
+            subrecords?.Add(new RawSubrecord(sub.Signature, subData.ToArray()));
         }
 
         // Decode now only when there is no file to re-read later. With an accessor the tree is left to
@@ -177,10 +186,10 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         // renderers and the presentation profiles, and never by the render path, so materializing all
         // of them up front bought nothing and cost 1,873 MB on Fallout 76.
         IReadOnlyList<DecodedNode>? tree = null;
-        if (_treeSource is null && _byType.TryGetValue(record.RecordType, out var def))
+        if (eagerDefinition is not null && subrecords is not null)
         {
             tree = SchemaRecordDecoder.Decode(
-                def, subrecords, record.IsBigEndian, game: _context.Game, formVersion: record.FormVersion,
+                eagerDefinition, subrecords, record.IsBigEndian, game: _context.Game, formVersion: record.FormVersion,
                 localizedStrings: _context.LocalizedStrings);
         }
 
@@ -189,9 +198,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             _context.FormIdToFullName.TryAdd(record.FormId, fullName);
         }
 
-        // Starfield has no dialogue extractor (DialogueExtractors.For throws); its typed dialogue rides the
-        // RecordParser bridge instead (SF-SCHEMA R-G3).
-        if (_context.Game != BethesdaGame.Starfield)
+        if (needsDialogueFields && subrecords is not null)
         {
             ExtractDialogue(record, editorId, subrecords);
         }

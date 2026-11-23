@@ -19,6 +19,14 @@ internal sealed class EsmFormIdLoadOrderMapper
         _flattenToBase = flattenToBase;
     }
 
+    internal uint? MapScriptReference(uint formId)
+    {
+        var local = (byte)(formId >> 24);
+        var masters = _file.Header.Masters;
+        return local == masters.Count || (local < masters.Count && _loadIndexByFileName.ContainsKey(masters[local]))
+            ? Map(formId) : null;
+    }
+
     /// <summary>Rewrites a file-local FormID's load-order byte to the merged load order (or flattens it to the base index).</summary>
     public uint Map(uint formId)
     {

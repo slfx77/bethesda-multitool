@@ -6,6 +6,8 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -14,6 +16,80 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm;
 public sealed class EsmDescriptorScannerTests
 {
     private const uint CompressedFlag = 0x00040000u;
+
+    [Fact]
+    public void MappedHeaderSelectionReadsOnlyFramingAndPreservesCompressedAndNestedRecordOffsets()
+    {
+        var data = BuildSyntheticEsm();
+        var format = PluginFormat.Detect(data);
+        var full = EsmDescriptorScanner.Scan(data);
+        static bool Selected(string signature) => signature is "BOOK" or "INFO" or "WEAP";
+        var expected = full.ScanResult.MainRecords.Where(record => Selected(record.RecordType)).ToArray();
+        Assert.Contains(expected, record => record.IsCompressed);
+        Assert.Contains(expected, record => record.RecordType == "INFO");
+
+        var headerOffsets = full.ScanResult.MainRecords.Select(record => record.Offset)
+            .Concat(full.GrupHeaders.Select(group => group.Offset)).Append(0L).ToHashSet();
+        var source = new HeaderOnlyAccessor(data, headerOffsets, format.RecordHeaderSize);
+        var result = EsmDescriptorScanner.ScanSelectedHeaders(source, data.Length, format, false,
+            BethesdaGame.FalloutNewVegas, Selected, TestContext.Current.CancellationToken);
+        Assert.Equal(expected, result.MainRecords);
+        Assert.Empty(result.FullNames);
+        Assert.Empty(result.RefrRecords);
+    }
+
+    private sealed class HeaderOnlyAccessor(byte[] data, HashSet<long> offsets, int headerSize) : IMemoryAccessor
+    {
+        public int ReadArray(long position, byte[] array, int offset, int count)
+        {
+            Assert.Contains(position, offsets);
+            Assert.InRange(count, 1, headerSize);
+            data.AsSpan((int)position, count).CopyTo(array.AsSpan(offset));
+            return count;
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 20, false)]
+    [InlineData(true, 24, false)]
+    [InlineData(true, 24, true)]
+    public void MappedHeadersKeepActorInsideToftAndContinuePastIt(bool bigEndian, int size, bool shortParent)
+    {
+        var file = new byte[5 * size];
+        WriteHeader(0, "TES4", 0, 0);
+        WriteHeader(1, "TOFT", (uint)(2 * size), 0xFFFFFFFE);
+        WriteHeader(2, "NPC_", 0, 0x100);
+        WriteHeader(3, "TOFT", shortParent ? (uint)size : 0, 0xFFFFFFFF);
+        WriteHeader(4, "CREA", 0, 0x200);
+        var format = size == 20 ? PluginFormat.Oblivion : PluginFormat.Fnv;
+        var scan = EsmDescriptorScanner.ScanSelectedHeaders(new ByteArrayMemoryAccessor(file), file.Length, format,
+            bigEndian, format.Game, signature => signature is "NPC_" or "CREA", TestContext.Current.CancellationToken);
+
+        Assert.Equal(new uint[] { 0x100, 0x200 }, scan.MainRecords.Select(record => record.FormId));
+        Assert.Equal(new long[] { 2 * size, 4 * size }, scan.MainRecords.Select(record => record.Offset));
+        Assert.All(scan.MainRecords, record =>
+        {
+            Assert.Equal(size, record.HeaderSize);
+            Assert.Equal(bigEndian, record.IsBigEndian);
+        });
+
+        void WriteHeader(int index, string signature, uint length, uint id)
+        {
+            var header = file.AsSpan(index * size, size);
+            Encoding.ASCII.GetBytes(signature, header);
+            if (bigEndian)
+            {
+                header[..4].Reverse();
+                BinaryPrimitives.WriteUInt32BigEndian(header[4..], length);
+                BinaryPrimitives.WriteUInt32BigEndian(header[12..], id);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(header[4..], length);
+                BinaryPrimitives.WriteUInt32LittleEndian(header[12..], id);
+            }
+        }
+    }
 
     [Fact]
     public void CancelingDuringScanStopsBeforeTheNextGroupAndAllowsRetry()

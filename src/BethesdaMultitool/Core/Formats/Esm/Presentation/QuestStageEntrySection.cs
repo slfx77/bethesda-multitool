@@ -1,9 +1,13 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Script;
+using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
@@ -25,7 +29,7 @@ internal static class QuestStageEntrySection
     /// <summary>Replaces the model's Stages section (or appends one) when there are entries.</summary>
     internal static RecordDetailModel Append(
         RecordDetailModel model, IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput = false,
-        BethesdaGame game = BethesdaGame.Unknown)
+        BethesdaGame game = BethesdaGame.Unknown, Func<QuestStageEntry, int, string?>? reconstruct = null)
     {
         if (entries.Count == 0)
         {
@@ -34,7 +38,7 @@ internal static class QuestStageEntrySection
 
         var sections = model.Sections.ToList();
         var index = sections.FindIndex(section => section.Title == Title);
-        var built = Build(entries, isMemoryDumpInput, game);
+        var built = Build(entries, isMemoryDumpInput, game, reconstruct);
         if (index >= 0)
         {
             sections[index] = built;
@@ -68,20 +72,47 @@ internal static class QuestStageEntrySection
                 : model;
         }
 
-        if (record.ReadSubrecords() is not { } subrecords)
+        var source = QuestSummaryBuilder.TrySource(record, game, resolver);
+        var fromDump = (record.RebasedOrigin?.Source ?? record.TreeSource)?.IsMemoryDumpSource == true;
+        return source == null ? model : Append(model, source.Entries, fromDump, game);
+    }
+
+    internal static RecordDetailModel ForQuest(QuestRecord quest, RecordCollection? records, FormIdResolver resolver,
+        bool isMemoryDumpInput = false)
+    {
+        var model = RecordDetailBuilders.BuildQuest(quest, resolver, records);
+        var game = records?.Game ?? BethesdaGame.Unknown;
+        var entries = quest.StageEntries;
+        if (isMemoryDumpInput || QuestStageEntryReader.ScriptGame(game) is not { } scriptGame ||
+            !entries.Any(entry => entry.ReferenceOrigin != null))
         {
-            return model;
+            return Append(model, entries, isMemoryDumpInput, game);
         }
 
-        // A schema-primary record read from a memory dump keeps its dump label, as the typed path's scripts do.
-        var fromDump = record.TreeSource?.IsMemoryDumpSource == true;
-        var entries = QuestStageEntryReader.Read(subrecords, record.IsBigEndian, game, record.EditorId,
-            record.FormId, formId => resolver.GetEditorId(formId) ?? resolver.GetDisplayName(formId), fromDump);
-        return Append(model, entries, fromDump, game);
+        var questName = string.IsNullOrWhiteSpace(quest.EditorId) ? $"QUST_{quest.FormId:X8}" : quest.EditorId;
+        var variables = records == null ? null : ConditionDisplayContext.From(records, resolver);
+        return Append(model, entries, isMemoryDumpInput, game, Reconstruct);
+
+        string? Reconstruct(QuestStageEntry entry, int index)
+        {
+            var script = entry.ResultScripts[index];
+            if (entry.ReferenceOrigin is not { } origin || !QuestStageReferenceOrigin.NeedsMapping(script))
+            {
+                return script.DecompiledText;
+            }
+
+            var scriptName = $"{questName}_Stage{entry.StageIndex}_Entry{entry.EntryOrdinal}_Result_{index + 1}";
+            return DialogueResultScriptParser.DecompileResultScript(script.CompiledData!, script.Variables,
+                origin.Tables[index], raw => resolver.GetScriptReferenceName(raw, origin.MapFormId),
+                script.IsBigEndianBytecode, scriptName,
+                (raw, local) => origin.MapFormId(raw) is { } owner ? variables?.TryGetScriptVariableName(owner, local) : null,
+                ScriptFunctionTables.For(scriptGame));
+        }
     }
 
     internal static RecordDetailSection Build(
-        IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput, BethesdaGame game = BethesdaGame.Unknown)
+        IReadOnlyList<QuestStageEntry> entries, bool isMemoryDumpInput, BethesdaGame game = BethesdaGame.Unknown,
+        Func<QuestStageEntry, int, string?>? reconstruct = null)
     {
         var perStage = entries.GroupBy(entry => entry.StageIndex)
             .ToDictionary(group => group.Key, group => group.Count());
@@ -94,7 +125,7 @@ internal static class QuestStageEntrySection
                 {
                     Kind = RecordDetailEntryKind.List,
                     Label = Label(entry, perStage[entry.StageIndex]),
-                    Items = Items(entry, isMemoryDumpInput, game),
+                    Items = Items(entry, isMemoryDumpInput, game, reconstruct),
                     ExpandByDefault = expand
                 })
                 .ToList()
@@ -109,7 +140,8 @@ internal static class QuestStageEntrySection
             : $"{stage} Log Entry {entry.EntryOrdinal.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    private static List<RecordDetailListItem> Items(QuestStageEntry entry, bool isMemoryDumpInput, BethesdaGame game)
+    private static List<RecordDetailListItem> Items(QuestStageEntry entry, bool isMemoryDumpInput, BethesdaGame game,
+        Func<QuestStageEntry, int, string?>? reconstruct)
     {
         var items = new List<RecordDetailListItem>();
         if (entry.EntryOrdinal == 0)
@@ -137,8 +169,8 @@ internal static class QuestStageEntrySection
         {
             var script = entry.ResultScripts[i];
             var classification = ScriptSourceProvenance.Classify(script, isMemoryDumpInput);
-            var text = classification.HasSourceText ? script.SourceText : script.DecompiledText;
-            var heading = classification.HasSourceText || string.IsNullOrEmpty(script.DecompiledText)
+            var text = classification.HasSourceText ? script.SourceText : reconstruct?.Invoke(entry, i) ?? script.DecompiledText;
+            var heading = classification.HasSourceText || string.IsNullOrEmpty(text)
                 ? classification.Label
                 : $"{classification.Label}; {ScriptSourceProvenance.DecompiledTextLabel}";
             var summary = string.IsNullOrEmpty(text) ? heading : $"{heading}, {LineCount(text)}";

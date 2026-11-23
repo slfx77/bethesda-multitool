@@ -42,16 +42,18 @@ internal sealed class Tes4LoadOrderFormIdMapper
     private readonly Dictionary<string, int> _missingMasterSlots = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, int> _slotByFileName;
+    private readonly HashSet<string> _loadedNames;
     private int _nextMissingSlot;
 
     private Tes4LoadOrderFormIdMapper(
         Dictionary<string, int> slotByFileName,
-        int firstMissingSlot,
+        int firstMissingSlot, HashSet<string> loadedNames,
         Func<string, IReadOnlyList<string>> mastersReader)
     {
         _slotByFileName = slotByFileName;
         _nextMissingSlot = firstMissingSlot;
         _mastersReader = mastersReader;
+        _loadedNames = loadedNames;
     }
 
     /// <summary>
@@ -122,14 +124,19 @@ internal sealed class Tes4LoadOrderFormIdMapper
         // occupied slot: anchoring can place slots at or above slotCount, so a slotCount-based seed
         // could hand an absent master an occupied slot and alias two files into one global block.
         var firstMissingSlot = used.Count == 0 ? slotCount : used.Max() + 1;
-        return new Tes4LoadOrderFormIdMapper(slots, firstMissingSlot, reader);
+        var loadedNames = orderedFilePaths.Select(path => Path.GetFileName(path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (hasPrimary)
+        {
+            loadedNames.Add(Path.GetFileName(primaryFilePath!));
+        }
+        return new Tes4LoadOrderFormIdMapper(slots, firstMissingSlot, loadedNames, reader);
     }
 
     /// <summary>
     ///     Returns <paramref name="records" /> with every registered FormID property mapped from
     ///     <paramref name="filePath" />'s local mod indices to global load-order slots. Identity (and
-    ///     allocation-free) for TES3 collections, non-plugin sources, and files whose local indices
-    ///     already equal their global ones (e.g. the base master at slot 0).
+    ///     allocation-free) for TES3 collections and non-plugin sources. Files already in their global slots keep
+    ///     their records except for quest entries requiring a script-name lookup after the merge.
     /// </summary>
     public RecordCollection Namespaced(RecordCollection records, string filePath)
     {
@@ -151,12 +158,7 @@ internal sealed class Tes4LoadOrderFormIdMapper
         }
 
         map[masters.Count] = (byte)Math.Min(ownSlot, 0xFF);
-        if (identity)
-        {
-            return records;
-        }
-
-        return RecordCollectionFormIdRebaser.Rebase(records, formId =>
+        uint Map(uint formId)
         {
             // 0 = null reference, 0xFFFFFFFF = unset sentinel — never remap. 0xFF-prefixed runtime
             // FormIDs never occur in plugin files (only in dumps/saves, which skip this mapper).
@@ -169,7 +171,18 @@ internal sealed class Tes4LoadOrderFormIdMapper
             // Indices past the master count all mean "this file's own record" (xEdit clamps the same way).
             var global = map[Math.Min(local, masters.Count)];
             return ((uint)global << 24) | (formId & 0x00FFFFFF);
-        });
+        }
+
+        uint? MapScriptReference(uint id)
+        {
+            var local = (byte)(id >> 24);
+            return local == masters.Count || (local < masters.Count && _loadedNames.Contains(masters[local]))
+                ? Map(id) : null;
+        }
+
+        return identity
+            ? QuestStageReferenceOrigin.AttachToIdentityFile(records, MapScriptReference)
+            : RecordCollectionFormIdRebaser.Rebase(records, Map, MapScriptReference);
     }
 
     private int ResolveMasterSlot(string masterFileName)

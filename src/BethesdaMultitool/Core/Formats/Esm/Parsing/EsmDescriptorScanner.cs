@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Analysis.Coverage;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
@@ -36,9 +37,7 @@ internal static class EsmDescriptorScanner
     /// </summary>
     /// <param name="onBytesScanned">
     ///     Optional progress callback invoked once per top-level record/GRUP with the byte offset consumed
-    ///     so far. Fires at top-level granularity only (NOT inside <see cref="ParseGroupRecursive" />, which
-    ///     runs millions of times) — coarse enough to be cheap, fine enough to drive a smooth progress bar
-    ///     on large ESMs. Callers should throttle their own reporting.
+    ///     so far. Callers should throttle their own reporting on large ESMs.
     /// </param>
     internal static EsmDescriptorScanResult Scan(
         ReadOnlySpan<byte> data, Action<long>? onBytesScanned = null, CancellationToken cancellationToken = default)
@@ -60,205 +59,27 @@ internal static class EsmDescriptorScanner
             return ScanTes3(data, scanResult, grupHeaders, formIdMap, cancellationToken);
         }
 
-        var tes4Header = EsmParser.ParseRecordHeader(data, bigEndian, format);
-        if (tes4Header == null || tes4Header.Signature != "TES4")
-        {
-            return new EsmDescriptorScanResult(scanResult, grupHeaders, formIdMap);
-        }
-
-        var offset = format.RecordHeaderSize + tes4Header.DataSize;
-        while (offset + format.RecordHeaderSize <= data.Length)
-        {
-            onBytesScanned?.Invoke(offset);
-            cancellationToken.ThrowIfCancellationRequested();
-            var sig = ReadSignature(data[(int)offset..], bigEndian);
-
-            if (sig == "GRUP")
-            {
-                var actualEnd = ParseGroupRecursive(data, offset, bigEndian, format, scanResult, grupHeaders,
-                    formIdMap, refrStates, cancellationToken);
-                var groupHeader = EsmParser.ParseGroupHeader(data[(int)offset..], bigEndian, format);
-                if (groupHeader == null || groupHeader.GroupSize < format.GroupHeaderSize)
-                {
-                    break;
-                }
-
-                var declaredEnd = offset + groupHeader.GroupSize;
-                offset = Math.Max(declaredEnd, actualEnd);
-            }
-            else if (sig == "TOFT")
-            {
-                var toftHeader = EsmParser.ParseRecordHeader(data[(int)offset..], bigEndian, format);
-                if (toftHeader == null)
-                {
-                    break;
-                }
-
-                if (toftHeader.DataSize > 0)
-                {
-                    ScanToftBlock(data, offset + format.RecordHeaderSize,
-                        offset + format.RecordHeaderSize + toftHeader.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
-                    offset += format.RecordHeaderSize + toftHeader.DataSize;
-                }
-                else
-                {
-                    offset += format.RecordHeaderSize;
-                }
-            }
-            else
-            {
-                var recordHeader = EsmParser.ParseRecordHeader(data[(int)offset..], bigEndian, format);
-                if (recordHeader == null)
-                {
-                    break;
-                }
-
-                ProcessRecord(data, offset, recordHeader, bigEndian, format, scanResult, formIdMap, refrStates);
-                offset += format.RecordHeaderSize + recordHeader.DataSize;
-            }
-        }
-
+        var walker = new EsmTes4RecordWalker(data, format, bigEndian);
+        walker.Walk((bytes, offset, header) => ProcessRecord(bytes, offset, header, bigEndian, format, scanResult,
+            formIdMap, refrStates), grupHeaders, onBytesScanned, cancellationToken);
         FinalizeRefrRecords(scanResult, refrStates);
         return new EsmDescriptorScanResult(scanResult, grupHeaders, formIdMap);
     }
 
-    private static long ParseGroupRecursive(
-        ReadOnlySpan<byte> data,
-        long groupOffset,
-        bool bigEndian,
-        PluginFormat format,
-        EsmRecordScanResult scanResult,
-        List<GrupHeaderInfo> grupHeaders,
-        Dictionary<uint, string> formIdMap,
-        Dictionary<long, RefrState> refrStates,
-        CancellationToken cancellationToken)
+    /// <summary>Collects matching TES4 record headers from a mapping without reading unrelated record payloads.</summary>
+    internal static EsmRecordScanResult ScanSelectedHeaders(IMemoryAccessor accessor, long length, PluginFormat format,
+        bool bigEndian, BethesdaGame game, Func<string, bool> include, CancellationToken token)
     {
-        var groupHeader = EsmParser.ParseGroupHeader(data[(int)groupOffset..], bigEndian, format);
-        if (groupHeader == null || groupHeader.GroupSize < format.GroupHeaderSize)
+        var result = new EsmRecordScanResult { Game = game };
+        var walker = new EsmTes4RecordWalker(accessor, length, format, bigEndian);
+        walker.Walk((_, offset, header) =>
         {
-            return groupOffset;
-        }
-
-        grupHeaders.Add(new GrupHeaderInfo
-        {
-            Offset = groupOffset,
-            GroupSize = groupHeader.GroupSize,
-            Label = groupHeader.Label,
-            GroupType = groupHeader.GroupType,
-            Stamp = groupHeader.Stamp
-        });
-
-        var groupEnd = groupOffset + groupHeader.GroupSize;
-        var offset = groupOffset + format.GroupHeaderSize;
-
-        while (offset + format.RecordHeaderSize <= data.Length && offset < groupEnd)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var sig = ReadSignature(data[(int)offset..], bigEndian);
-
-            if (sig == "GRUP")
+            if (include(header.Signature))
             {
-                var nestedEnd = ParseGroupRecursive(data, offset, bigEndian, format, scanResult, grupHeaders,
-                    formIdMap, refrStates, cancellationToken);
-                var nestedHeader = EsmParser.ParseGroupHeader(data[(int)offset..], bigEndian, format);
-                if (nestedHeader == null || nestedHeader.GroupSize < format.GroupHeaderSize)
-                {
-                    break;
-                }
-
-                var declaredEnd = offset + nestedHeader.GroupSize;
-                offset = Math.Max(declaredEnd, nestedEnd);
+                result.MainRecords.Add(Describe(header, offset, bigEndian, format));
             }
-            else if (sig == "TOFT")
-            {
-                var toftHeader = EsmParser.ParseRecordHeader(data[(int)offset..], bigEndian, format);
-                if (toftHeader == null)
-                {
-                    break;
-                }
-
-                if (toftHeader.DataSize > 0)
-                {
-                    ScanToftBlock(data, offset + format.RecordHeaderSize,
-                        offset + format.RecordHeaderSize + toftHeader.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
-                    offset += format.RecordHeaderSize + toftHeader.DataSize;
-                }
-                else
-                {
-                    offset += format.RecordHeaderSize;
-                }
-            }
-            else
-            {
-                var recordHeader = EsmParser.ParseRecordHeader(data[(int)offset..], bigEndian, format);
-                if (recordHeader == null)
-                {
-                    break;
-                }
-
-                ProcessRecord(data, offset, recordHeader, bigEndian, format, scanResult, formIdMap, refrStates);
-                offset += format.RecordHeaderSize + recordHeader.DataSize;
-            }
-        }
-
-        return offset;
-    }
-
-    private static void ScanToftBlock(
-        ReadOnlySpan<byte> data,
-        long start,
-        long end,
-        bool bigEndian,
-        PluginFormat format,
-        EsmRecordScanResult scanResult,
-        Dictionary<uint, string> formIdMap,
-        Dictionary<long, RefrState> refrStates,
-        CancellationToken cancellationToken)
-    {
-        var offset = start;
-        while (offset + format.RecordHeaderSize <= end)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var sig = ReadSignature(data[(int)offset..], bigEndian);
-            if (sig == "GRUP")
-            {
-                break;
-            }
-
-            var header = EsmParser.ParseRecordHeader(data[(int)offset..], bigEndian, format);
-            if (header == null)
-            {
-                break;
-            }
-
-            if (sig == "TOFT")
-            {
-                if (header.DataSize > 0)
-                {
-                    ScanToftBlock(data, offset + format.RecordHeaderSize,
-                        offset + format.RecordHeaderSize + header.DataSize,
-                        bigEndian, format, scanResult, formIdMap, refrStates, cancellationToken);
-                    offset += format.RecordHeaderSize + header.DataSize;
-                }
-                else
-                {
-                    offset += format.RecordHeaderSize;
-                }
-
-                continue;
-            }
-
-            var recordEnd = offset + format.RecordHeaderSize + header.DataSize;
-            if (recordEnd <= offset || recordEnd > end)
-            {
-                break;
-            }
-
-            ProcessRecord(data, offset, header, bigEndian, format, scanResult, formIdMap, refrStates);
-            offset = recordEnd;
-        }
+        }, null, null, token);
+        return result;
     }
 
     /// <summary>
@@ -365,8 +186,17 @@ internal static class EsmDescriptorScanner
         }
     }
 
+    private static DetectedMainRecord Describe(MainRecordHeader header, long offset, bool bigEndian, PluginFormat format)
+    {
+        return new DetectedMainRecord(header.Signature, header.DataSize, header.Flags, header.FormId, offset, bigEndian)
+        {
+            HeaderSize = format.RecordHeaderSize,
+            FormVersion = header.FormVersion
+        };
+    }
+
     private static void ProcessRecord(
-        ReadOnlySpan<byte> fileData,
+        ReadOnlySpan<byte> recordBytes,
         long offset,
         MainRecordHeader header,
         bool bigEndian,
@@ -375,26 +205,15 @@ internal static class EsmDescriptorScanner
         Dictionary<uint, string> formIdMap,
         Dictionary<long, RefrState> refrStates)
     {
-        var record = new DetectedMainRecord(
-            header.Signature,
-            header.DataSize,
-            header.Flags,
-            header.FormId,
-            offset,
-            bigEndian)
-        {
-            HeaderSize = format.RecordHeaderSize,
-            FormVersion = header.FormVersion
-        };
+        var record = Describe(header, offset, bigEndian, format);
         scanResult.MainRecords.Add(record);
 
-        var dataStart = offset + format.RecordHeaderSize;
-        if (dataStart + header.DataSize > fileData.Length)
+        if (header.DataSize > recordBytes.Length - format.RecordHeaderSize)
         {
             return;
         }
 
-        var recordData = fileData.Slice((int)dataStart, (int)header.DataSize);
+        var recordData = recordBytes.Slice(format.RecordHeaderSize, (int)header.DataSize);
         if ((header.Flags & EsmParser.CompressedFlag) != 0 && recordData.Length > 4)
         {
             var decompressed = EsmParser.DecompressRecordData(recordData, bigEndian);

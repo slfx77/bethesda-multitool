@@ -29,6 +29,9 @@ internal sealed record SemanticFileLoadOptions
     /// </summary>
     public bool RetainParserContext { get; init; }
 
+    /// <summary>Optional TES3 object types to load as typed definitions without world, dialogue or display trees.</summary>
+    public IReadOnlySet<string>? Tes3DefinitionTypes { get; init; }
+
     /// <summary>
     ///     Whether minidump analysis should include metadata extraction.
     /// </summary>

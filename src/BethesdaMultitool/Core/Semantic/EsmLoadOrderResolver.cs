@@ -166,6 +166,23 @@ internal static class EsmLoadOrderResolver
         return (tes3, tes3 is not null);
     }
 
+    /// <summary>Reads the entire TES3 header so an explicit selection cannot omit a dependency beyond the folder probe's prefix.</summary>
+    internal static IReadOnlyList<string> ReadTes3Masters(string path)
+    {
+        using var stream = File.OpenRead(path);
+        Span<byte> prefix = stackalloc byte[16];
+        stream.ReadExactly(prefix);
+        if (!prefix[..4].SequenceEqual("TES3"u8))
+            throw new InvalidDataException($"Expected a TES3 plugin in the Morrowind load order: {path}");
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(prefix[4..]);
+        if (size > 64 * 1024 * 1024 || size + 16L > stream.Length)
+            throw new InvalidDataException($"Invalid or truncated TES3 header: {path}");
+        var header = new byte[16 + (int)size];
+        prefix.CopyTo(header);
+        stream.ReadExactly(header.AsSpan(16));
+        return ParseTes3FileHeader(header, requireComplete: true)!.Masters;
+    }
+
     /// <summary>
     ///     Minimal TES3 (Morrowind) file-header parse — just what load-order resolution needs.
     ///     TES3 record header = 16 bytes (signature + u32 dataSize + u32 + u32 flags); subrecords are
@@ -173,7 +190,7 @@ internal static class EsmLoadOrderResolver
     ///     Morrowind.esm, so the MAST topological sort applies unchanged); HEDR = float version,
     ///     u32 fileType, char[32] author, char[256] description, u32 record count.
     /// </summary>
-    private static EsmFileHeader? ParseTes3FileHeader(ReadOnlySpan<byte> data)
+    private static EsmFileHeader? ParseTes3FileHeader(ReadOnlySpan<byte> data, bool requireComplete = false)
     {
         const int recordHeaderSize = 16;
         if (data.Length < recordHeaderSize) return null;
@@ -198,7 +215,11 @@ internal static class EsmLoadOrderResolver
             var sig = Encoding.ASCII.GetString(data.Slice(pos, 4));
             var size = BinaryPrimitives.ReadUInt32LittleEndian(data[(pos + 4)..]);
             pos += 8;
-            if (size > (uint)(end - pos)) break; // truncated tail — keep what we have
+            if (size > (uint)(end - pos))
+            {
+                if (requireComplete) throw new InvalidDataException("Truncated TES3 header subrecord.");
+                break;
+            }
             var payload = data.Slice(pos, (int)size);
             switch (sig)
             {
@@ -227,6 +248,8 @@ internal static class EsmLoadOrderResolver
             pos += (int)size;
         }
 
+        if (requireComplete && pos != end)
+            throw new InvalidDataException("Incomplete TES3 header subrecord signature or size.");
         return new EsmFileHeader
         {
             Version = version,
