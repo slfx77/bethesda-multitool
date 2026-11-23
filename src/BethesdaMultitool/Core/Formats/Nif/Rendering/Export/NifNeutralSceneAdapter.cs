@@ -781,9 +781,9 @@ internal static class NifNeutralSceneAdapter
     /// </summary>
     private static string? MaterialReason(RenderableSubmesh submesh)
     {
-        if (submesh.SpecularMapTexturePath is not null ||
-            submesh.GradientMapTexturePath is not null ||
-            submesh.EnvironmentMapTexturePath is not null ||
+        // The specular (_s) and gradient (palette) maps are not declined: neither GLB writer emits them, so both
+        // writers drop them alike (owner decision of 2026-11-23).
+        if (submesh.EnvironmentMapTexturePath is not null ||
             submesh.ClassicEnvironmentMapTexturePath is not null ||
             submesh.ClassicEnvironmentMaskTexturePath is not null ||
             submesh.ClassicParallaxHeightMapTexturePath is not null)

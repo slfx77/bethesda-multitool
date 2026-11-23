@@ -67,7 +67,10 @@ internal sealed class NifGlbParityStratumReceipt
     /// <summary>Declined files per <c>Stage: reason</c>.</summary>
     public SortedDictionary<string, int> Declines { get; set; } = new(StringComparer.Ordinal);
 
-    /// <summary>The first few declined paths per reason.</summary>
+    /// <summary>
+    ///     The declined paths per reason: every one in a sampled run, so that a later move can be traced file by
+    ///     file, and the first few in a full-stratum run.
+    /// </summary>
     public SortedDictionary<string, List<string>> DeclineExamples { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>Files the shared validation or build rejected with invalid data; a failure, never a decline.</summary>
@@ -210,7 +213,7 @@ internal sealed class NifGlbParityStratumReceipt
             DeclineExamples.Add(reason, examples);
         }
 
-        if (examples.Count < ExampleLimit)
+        if (!FullStratum || examples.Count < ExampleLimit)
         {
             examples.Add(path);
         }

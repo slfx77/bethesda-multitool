@@ -912,7 +912,8 @@ internal static class NifGeometryExtractor
                     // With the switch off constant 1.y is 0, so the mask (and the environment weight) is 0 whatever
                     // _s holds: the map is not bound then, which draws the same pixels.
                     specularMapPath = fallout4.SpecularScale > 0f ? fallout4.Slot(7) : null;
-                    if (fallout4.EnvironmentEnabled && fallout4.EnvironmentCubePath is { } cubePath)
+                    // R10: like _s above, the cube is bound only where its weight can be other than zero.
+                    if (fallout4.EnvironmentContributes && fallout4.EnvironmentCubePath is { } cubePath)
                     {
                         environmentMapPath = cubePath;
                         environmentMapScale = fallout4.EnvironmentScale;

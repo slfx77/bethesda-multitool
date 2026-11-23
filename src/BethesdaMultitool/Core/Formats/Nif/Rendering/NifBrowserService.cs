@@ -357,6 +357,24 @@ internal sealed class NifBrowserService : IDisposable
     }
 
     /// <summary>
+    ///     Assembles the scene an explicit GLB export encodes: the native scene with its authored transforms, without
+    ///     the camera-facing billboard frames that a preview collects.
+    /// </summary>
+    /// <remarks>
+    ///     The NIF to GLB parity gate compares this scene, so that it measures what
+    ///     <see cref="BuildExportGlbWithDiagnostics(byte[], string, CancellationToken)" /> writes. The preview scene of
+    ///     <see cref="BuildViewerSceneWithDiagnostics" /> marks Oblivion shapes under a billboard node; the export
+    ///     never does.
+    /// </remarks>
+    /// <param name="nifData">The original NIF bytes.</param>
+    /// <param name="sourceLabel">The scene label, also used for model-family resolution.</param>
+    /// <returns>The export scene and its external-geometry completeness diagnostics.</returns>
+    internal NifBrowserViewerSceneBuildResult BuildExportSceneWithDiagnostics(byte[] nifData, string sourceLabel)
+    {
+        return BuildViewerSceneWithDiagnosticsCore(nifData, sourceLabel, out _);
+    }
+
+    /// <summary>
     ///     Builds the native raw-NIF viewer scene and reports every Starfield external-geometry
     ///     reference. One surviving primitive is not proof that the model is complete: one NIF can
     ///     reference blobs split across multiple <c>Starfield - Meshes*.ba2</c> archives.

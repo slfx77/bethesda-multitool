@@ -437,10 +437,14 @@ public sealed class NifNeutralSceneAdapterTests
     };
 
     [Fact]
-    public void UnrepresentedSeparateSpecularMap_Declines()
+    public void SeparateSpecularAndGradientMaps_AreNotDeclined()
     {
-        var reason = Decline(Triangle(mutate: submesh => submesh.SpecularMapTexturePath = "s.dds"));
-        Assert.Equal("Maps beyond diffuse retain the native material writer.", reason);
+        // Neither GLB writer emits them, so the shared writer drops them as the native writer does.
+        Adapt(Triangle(mutate: submesh =>
+        {
+            submesh.SpecularMapTexturePath = "s.dds";
+            submesh.GradientMapTexturePath = "grad.dds";
+        }));
     }
 
     [Fact]
