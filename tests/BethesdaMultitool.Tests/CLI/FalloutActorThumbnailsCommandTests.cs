@@ -32,7 +32,7 @@ public sealed class FalloutActorThumbnailsCommandTests : IDisposable
         Assert.Equal(Install, header.GetProperty("installRoot").GetString());
         Assert.Equal(Install, Assert.Single(header.GetProperty("sources").EnumerateArray()).GetString());
         Assert.Equal("fallout-critter/frm", header.GetProperty("renderer").GetString());
-        Assert.Equal(1, header.GetProperty("recipeRevision").GetInt32());
+        Assert.Equal(2, header.GetProperty("recipeRevision").GetInt32());
         Assert.Equal(1, header.GetProperty("selected").GetInt32());
 
         var item = report[1];

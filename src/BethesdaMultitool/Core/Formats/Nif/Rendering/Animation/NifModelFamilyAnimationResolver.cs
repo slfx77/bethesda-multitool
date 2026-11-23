@@ -70,7 +70,11 @@ internal static class NifModelFamilyAnimationResolver
     // publishes immediately with an explicit truncated catalog. A completed page may safely return
     // the first deterministic animation page.
     internal const int MaximumEnumeratedFamilyEntries = 8_192;
-    internal const int MaximumAnimationAssets = 2_048;
+
+    // The animation page must hold the largest original family whole. New Vegas keeps 2,024 KFs under
+    // meshes\characters\_male in its base archive, and its update and add-on archives hold 232 more. The list is
+    // ordered by folder depth, so a page of 2,048 dropped exactly the locomotion cycles (the deepest paths).
+    internal const int MaximumAnimationAssets = 4_096;
     internal const long MaximumSkeletonPayloadBytes = 16L * 1024L * 1024L;
 
     private const int MaximumVirtualPathLength = 4096;

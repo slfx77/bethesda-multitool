@@ -28,7 +28,9 @@ public sealed class ArenaInstallerInstallRetailTests
         var token = TestContext.Current.CancellationToken;
         Assert.Equal(AnalysisFileType.ClassicGameData, FileTypeDetector.Detect(path));
         var plan = ExploreSourcePlanner.Create(path, token);
-        Assert.Equal(path, plan.AnalysisPath);
+        // The plan names the fully qualified path. A sample root given with forward slashes (the root variable is
+        // used as it was typed) reaches this test with mixed separators, which name the same file.
+        Assert.Equal(Path.GetFullPath(path), plan.AnalysisPath);
         Assert.Equal(GameSourceKind.DiscInstall, plan.Resolution!.Kind);
         Assert.Equal(BethesdaGame.Arena, plan.Resolution.Game);
         var analysis = await ClassicGameAnalyzer.LoadAsync(path, token);

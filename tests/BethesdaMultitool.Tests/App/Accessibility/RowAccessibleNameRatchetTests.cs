@@ -134,8 +134,9 @@ public sealed class RowAccessibleNameRatchetTests
         new("Tabs/SingleFile/SingleFileTab.xaml", "DialogueConversationList", "ResponseRow",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/ResponseRowPlan.cs",
             "RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText)", RowTemplate.Xaml),
-        new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorList", "string", RowNameMeans.StringItems,
-            "SingleFileTab.ClassicActors.cs", "ClassicActorList.Items.Add(actor.Name);", RowTemplate.None),
+        // Rows of their own since November 23: equal names (Fallout's two "Townsman") were indistinguishable strings.
+        new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorList", "ClassicActorRow", RowNameMeans.ToStringHelper,
+            "ClassicActorRow.cs", "RowAccessibleName.Columns(Name)", RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorStats", "string", RowNameMeans.StringItems,
             "SingleFileTab.ClassicActors.cs",
             "ClassicActorStats.Items.Add(string.Create(CultureInfo.InvariantCulture,", RowTemplate.None),

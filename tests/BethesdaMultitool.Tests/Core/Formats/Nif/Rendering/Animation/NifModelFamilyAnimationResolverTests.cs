@@ -224,6 +224,34 @@ public sealed class NifModelFamilyAnimationResolverTests
         Assert.Contains("model remains viewable", catalog.Diagnostic, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    ///     New Vegas keeps 2,024 KFs under meshes\characters\_male in its base archive and 232 more in its update
+    ///     and add-on archives. The list is ordered by folder depth, so the locomotion cycles come last; a page
+    ///     smaller than the family dropped the walk an installed game with its add-ons should offer.
+    /// </summary>
+    [Fact]
+    public void ResolveForSkeleton_ListsAFamilyOfNewVegasSizeWhole()
+    {
+        using var files = new ResolverFileSystem();
+        const string root = @"meshes\characters\_male\";
+        const string walk = root + @"locomotion\male\mtforward.kf";
+        files.AddMetadata(root + "skeleton.nif", 32, "meshes.bsa");
+        for (var index = 0; index < 2_255; index++)
+        {
+            files.AddMetadata($"{root}weapon{index:D4}.kf", 1, "meshes.bsa");
+        }
+
+        files.AddMetadata(walk, 1, "meshes.bsa");
+
+        var catalog = NifModelFamilyAnimationResolver.ResolveForSkeleton(
+            files, root + "skeleton.nif", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(catalog);
+        Assert.False(catalog.IsEnumerationTruncated);
+        Assert.Equal(2_256, catalog.Animations.Count);
+        Assert.Equal(walk, catalog.Animations[^1].VirtualPath);
+    }
+
     [Fact]
     public void Resolve_OversizedCanonicalSkeleton_IsRejectedWithoutReadingItsPayload()
     {
