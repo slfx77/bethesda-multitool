@@ -144,8 +144,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     // --- Cell browser ---
     // The browser list (items, search, filters, sort) lives inside the shared CellListControl (CellList).
-    // --- Cell grid lookup ---
-    private Dictionary<(int x, int y), CellRecord>? _cellGridLookup;
     private CanvasBitmap? _cellHeightmapBitmap;
 
     // Active worldspace's cell-edge size in world units (4096 Fallout-family, 8192 Morrowind), set from
@@ -314,7 +312,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private bool _showNavMesh;
     private bool _showRenderedObjects;
     private bool _showWater = true;
-    private WorldSpatialIndex? _spatialIndex;
 
     private bool _suppressMarkersCheckboxEvent;
     private bool _suppressNavEvents;
@@ -533,8 +530,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         DisposeWorldBitmaps();
         DisposeCellDetailBitmaps();
         DisposeMarkerIcons();
-        _spatialIndex = null;
-        _cellGridLookup = null;
         // The export tab's include toggles are seeded once per scene from the live map's own toggles.
         _exportSeeded = false;
         ExportPanel.FileNameTextBox.Text = "";
@@ -800,8 +795,6 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     {
         UnbindAssetSources();
         _data = null;
-        _spatialIndex = null;
-        _cellGridLookup = null;
         _state.Reset();
         _hiddenCategories.Clear();
         _hideDisabledActors = true;

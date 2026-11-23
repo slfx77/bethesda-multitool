@@ -122,7 +122,7 @@ internal static class WorldMapHitTester
     internal static PlacedReference? HitTestPlacedObjectInOverview(
         Vector2 worldPos, WorldViewData data,
         List<CellRecord> activeCells,
-        Dictionary<(int x, int y), CellRecord>? cellGridLookup,
+        IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         HashSet<PlacedObjectCategory> hiddenCategories,
         bool hideDisabledActors, float zoom,
         WorldSpatialIndex? spatialIndex = null)
@@ -349,7 +349,7 @@ internal static class WorldMapHitTester
         List<CellRecord> activeCells,
         CellRecord? selectedCell,
         List<PlacedReference> filteredMarkers,
-        Dictionary<(int x, int y), CellRecord>? cellGridLookup,
+        IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         WorldSpatialIndex? spatialIndex,
         HashSet<PlacedObjectCategory> hiddenCategories,
         bool hideDisabledActors,
@@ -420,7 +420,7 @@ internal static class WorldMapHitTester
         WorldViewData data,
         List<CellRecord> activeCells,
         List<PlacedReference> filteredMarkers,
-        Dictionary<(int x, int y), CellRecord>? cellGridLookup,
+        IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         WorldSpatialIndex? spatialIndex,
         HashSet<PlacedObjectCategory> hiddenCategories,
         bool hideDisabledActors, float zoom)

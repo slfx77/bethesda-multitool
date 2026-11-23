@@ -3,44 +3,25 @@ using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.WorldData;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Windows.Foundation;
-using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
 
 /// <summary>
 ///     World bitmap build/apply (single + per-cell + coarse-tile), the standalone world-water layer,
-///     the layer-build status banner, marker icons, the cell-grid spatial index, and cursor state.
+///     the layer-build status banner, marker icons, and cursor state.
 /// </summary>
 public sealed partial class WorldMapControl
 {
     private List<CellRecord> GetActiveCells()
     {
         return _state.GetActiveCells();
-    }
-
-    private void BuildCellGridLookup()
-    {
-        if (_data is null)
-        {
-            _cellGridLookup = null;
-            _spatialIndex = null;
-            return;
-        }
-
-        _spatialIndex = WorldSpatialIndex.Build(
-            _data,
-            GetActiveCells(),
-            _state.FilteredMarkers,
-            _state.SelectedWorldspace?.FormId,
-            _currentDefaultWaterHeight,
-            _data.WaterCatalog.Get(_state.SelectedWorldspace?.FormId).RequiresCellHasWater);
-        _cellGridLookup = _spatialIndex.CellsByGrid.ToDictionary(kv => kv.Key, kv => kv.Value);
     }
 
     private void ApplyZoomToFitWorldspace()

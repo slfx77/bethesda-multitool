@@ -102,6 +102,13 @@ public sealed partial class WorldMapControl
     /// </summary>
     private void RebuildTerrainTextureViewport(float canvasW, float canvasH)
     {
+        // The user can switch to 3D between the 2D draw and its throttled rebuild.
+        if (Visibility != Visibility.Visible)
+        {
+            _terrainTextureViewportKey = null;
+            return;
+        }
+
         if (_data is null) return;
         if (_state.Mode != ViewMode.WorldOverview || _currentLayer != WorldMapLayer.TerrainTextures) return;
 
@@ -673,9 +680,9 @@ public sealed partial class WorldMapControl
             out var pixelsPerCell);
 
         var visibleCells = new List<CellRecord>();
-        if (_spatialIndex is not null)
+        if (_state.GetOverviewIndex() is { } spatialIndex)
         {
-            _spatialIndex.QueryCellsInViewport(
+            spatialIndex.QueryCellsInViewport(
                 new Vector2(minCanvasX, minCanvasY),
                 new Vector2(maxCanvasX, maxCanvasY),
                 visibleCells);
