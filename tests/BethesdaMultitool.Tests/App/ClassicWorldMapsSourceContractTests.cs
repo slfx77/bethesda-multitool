@@ -16,6 +16,30 @@ namespace BethesdaMultitool.Tests.App;
 /// </remarks>
 public sealed class ClassicWorldMapsSourceContractTests
 {
+    /// <summary>WinUI waits for a real Assets demand before tree preparation, and retires that waiter before its lease.</summary>
+    [Fact]
+    public void DataMount_DefersTreeUntilAssetsDemand_AndDrainsThePresentationWaiter()
+    {
+        var workspace = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
+        Assert.Contains("deferDataTree: true", workspace, StringComparison.Ordinal);
+        Assert.Contains("await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!, cancellation.Token);",
+            workspace, StringComparison.Ordinal);
+        var assets = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
+        var attach = SourceContract.Extract(assets, "internal async Task AttachWorkspaceSourceAsync(", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "if (_assetsPresentationActive) { await EnsureAssetsPresentationAsync(cancellationToken); }", attach);
+        Assert.DoesNotContain("session.Root", attach, StringComparison.Ordinal);
+        var prepare = SourceContract.Extract(assets, "private async Task<bool> PrepareAssetsPresentationAsync(", "\n    }\n");
+        SourceContract.AssertOrder(prepare, "await session.EnsureTreeAsync(cancellationToken);",
+            "RequireAssetPresentationSource(snapshot, generation);", "_assetsPresentationActive && EnsureAssetsPresentation()");
+        var tab = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        var close = SourceContract.Extract(tab, "public ValueTask CloseSourceAsync()", "\n    }\n");
+        SourceContract.AssertOrder(close, "_sourceClosing = true;", "_assetsPreparationCancellation?.Cancel();",
+            "CloseSourceObservedAsync(");
+        var retire = SourceContract.Extract(tab, "private async Task CloseSourceCoreAsync(int generation)", "\n    }\n");
+        SourceContract.AssertOrder(retire, "await preparation;", "await _assetsActivationWork;", "await lease.DisposeAsync();");
+    }
+
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     /// <summary>
@@ -51,7 +75,7 @@ public sealed class ClassicWorldMapsSourceContractTests
     {
         var explore = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
         SourceContract.AssertOrderIgnoringWhitespace(explore, "_session = source.Session;", "_worldMaps.Attach(_session);",
-            "UpdateMapSurfaces();", "if (_assetsPresentationActive) { EnsureAssetsPresentation(); }");
+            "UpdateMapSurfaces();", "if (_assetsPresentationActive) { await EnsureAssetsPresentationAsync(cancellationToken); }");
         var presentation = SourceContract.Extract(explore, "private bool EnsureAssetsPresentation()", "\n    }\n");
         SourceContract.AssertOrder(presentation, "AttachGallerySource();", "ShowTree(session);", "ShowGallery(session.Root);");
         var surfaces = SourceContract.Extract(explore, "private void UpdateMapSurfaces()", "\n    }\n");
@@ -69,9 +93,9 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired",
             SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"));
         var workspace = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
-        Assert.Contains("WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && _browserRetired;",
+        Assert.Contains("WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && DataBrowser.WindowResourcesRetired && _browserRetired;",
             workspace, StringComparison.Ordinal);
-        SourceContract.AssertOrder(workspace, "if (AssetsBrowser.WindowResourcesRetired)",
+        SourceContract.AssertOrder(workspace, "if (AssetsBrowser.WindowResourcesRetired && DataBrowser.WindowResourcesRetired && questPreviewsRetired)",
             "await _browser.DisposeAsync();", "_browserRetired = true;");
 
         SourceContract.AssertOrder(SourceContract.ReadAppSource("MainWindow.xaml.cs"),

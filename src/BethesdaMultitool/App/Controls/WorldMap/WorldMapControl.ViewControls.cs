@@ -189,7 +189,6 @@ public sealed partial class WorldMapControl
         InvalidateWorldBitmap(keepCurrentBitmap: false);
         _worldHmMinX = _worldHmMaxY = _worldHmPixelWidth = _worldHmPixelHeight = 0;
         DisposeCellDetailBitmaps();
-        BuildCellGridLookup();
         SetCanvasMode(true);
         // The export tab is persistent, so its cell rectangle / output-size readout has to follow the
         // active worldspace rather than being captured once when a modal opened.

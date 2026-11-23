@@ -12,6 +12,7 @@ namespace BethesdaMultitool;
 internal sealed class WorldMapStateController
 {
     private WorldViewData? _data;
+    private WorldSpatialIndex? _overviewIndex;
     private List<CellRecord>? _unlinkedCells;
 
     public WorldMapControl.ViewMode Mode { get; private set; } = WorldMapControl.ViewMode.WorldOverview;
@@ -27,6 +28,7 @@ internal sealed class WorldMapStateController
         _data = data;
         SelectedWorldspace = null;
         _unlinkedCells = null;
+        _overviewIndex = null;
         SelectedCell = null;
         SelectedObject = null;
         FilteredMarkers = [];
@@ -39,6 +41,7 @@ internal sealed class WorldMapStateController
         _data = null;
         SelectedWorldspace = null;
         _unlinkedCells = null;
+        _overviewIndex = null;
         SelectedCell = null;
         SelectedObject = null;
         FilteredMarkers = [];
@@ -86,6 +89,7 @@ internal sealed class WorldMapStateController
     {
         SelectedWorldspace = null;
         _unlinkedCells = null;
+        _overviewIndex = null;
         Mode = WorldMapControl.ViewMode.CellBrowser;
         ActiveBrowser = browser;
         SelectedCell = null;
@@ -129,16 +133,24 @@ internal sealed class WorldMapStateController
         return [];
     }
 
-    /// <summary>Builds a grid-coordinate lookup for the active cells, or null when there are none.</summary>
-    public Dictionary<(int x, int y), CellRecord>? BuildCellGridLookup()
+    /// <summary>Builds the placed-reference buckets on the first 2D overview draw or hit test.</summary>
+    public WorldSpatialIndex? GetOverviewIndex()
     {
-        var cells = GetActiveCells();
-        if (cells.Count == 0)
+        if (Mode != WorldMapControl.ViewMode.WorldOverview || _data is null ||
+            (SelectedWorldspace is null && _unlinkedCells is null))
         {
             return null;
         }
 
-        return WorldMapDataBuilder.BuildCellGridLookup(cells);
+        if (_overviewIndex is null)
+        {
+            var worldId = SelectedWorldspace?.FormId;
+            var water = _data.WaterCatalog.Get(worldId);
+            _overviewIndex = WorldSpatialIndex.Build(_data, GetActiveCells(), FilteredMarkers,
+                worldId, worldId.HasValue ? water.Height : null, water.RequiresCellHasWater);
+        }
+
+        return _overviewIndex;
     }
 
     /// <summary>Finds a cell by FormID, preferring the active worldspace then falling back to all cells.</summary>
@@ -168,6 +180,7 @@ internal sealed class WorldMapStateController
 
     private void ApplyWorldspaceSwitch()
     {
+        _overviewIndex = null;
         EnterWorldOverview();
         SelectedCell = null;
         SelectedObject = null;

@@ -144,13 +144,14 @@ public sealed partial class WorldMapControl
         }
         else if (_state.Mode == ViewMode.WorldOverview && _data != null)
         {
+            var spatialIndex = _state.GetOverviewIndex();
             // Check dangling markers first so they take hover priority (matches click priority).
             DanglingRefPosition? hitDangling = null;
             if (_danglingThreshold != DanglingRefThreshold.None)
             {
                 hitDangling = WorldMapDanglingRefOverlayRenderer.HitTest(
                     _data.DanglingRefs, _danglingThreshold,
-                    _state.SelectedWorldspace?.FormId, worldPos, _zoom, _spatialIndex);
+                    _state.SelectedWorldspace?.FormId, worldPos, _zoom, spatialIndex);
             }
 
             if (hitDangling != null)
@@ -166,8 +167,8 @@ public sealed partial class WorldMapControl
             else
             {
                 var hover = WorldMapHitTester.ProcessOverviewHover(
-                    worldPos, _data, GetActiveCells(), _state.FilteredMarkers, _cellGridLookup,
-                    _spatialIndex, _hiddenCategories, _hideDisabledActors, _zoom);
+                    worldPos, _data, GetActiveCells(), _state.FilteredMarkers, spatialIndex?.CellsByGrid,
+                    spatialIndex, _hiddenCategories, _hideDisabledActors, _zoom);
                 HoverInfoText.Text = hover.StatusText;
                 SetInteractiveCursor(hover.IsInteractive);
                 if (hover.HoveredObject != _hoveredObject)
@@ -186,6 +187,7 @@ public sealed partial class WorldMapControl
         MapCanvas.ReleasePointerCapture(e.Pointer);
         if (_isPanning && !_pointerWasDragged)
         {
+            var spatialIndex = _state.GetOverviewIndex();
             // Dangling markers take priority — they're drawn on top of everything else, so a
             // click that lands on one should inspect the dangling REFR rather than fall through
             // to the cell or placed-object beneath.
@@ -195,7 +197,7 @@ public sealed partial class WorldMapControl
                 var worldClick = WorldMapViewportHelper.ScreenToWorld(_pointerDownScreen, _zoom, _panOffset);
                 var hitDangling = WorldMapDanglingRefOverlayRenderer.HitTest(
                     _data.DanglingRefs, _danglingThreshold,
-                    _state.SelectedWorldspace?.FormId, worldClick, _zoom, _spatialIndex);
+                    _state.SelectedWorldspace?.FormId, worldClick, _zoom, spatialIndex);
                 if (hitDangling != null)
                 {
                     var synthetic = WorldMapDanglingRefOverlayRenderer.SynthesizePlacedReference(hitDangling);
@@ -209,7 +211,7 @@ public sealed partial class WorldMapControl
             var result = WorldMapHitTester.HandleClick(
                 _pointerDownScreen, _state.Mode, _data, GetActiveCells(),
                 _state.SelectedCell,
-                _state.FilteredMarkers, _cellGridLookup, _spatialIndex, _hiddenCategories, _hideDisabledActors,
+                _state.FilteredMarkers, spatialIndex?.CellsByGrid, spatialIndex, _hiddenCategories, _hideDisabledActors,
                 _zoom, _panOffset);
 
             switch (result.Action)

@@ -1,5 +1,6 @@
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Windows.UI;
 using BethesdaMultitool.Core.Diagnostics;
 
@@ -34,7 +35,7 @@ public sealed partial class WorldMapControl
         var ds = args.DrawingSession;
         ds.Clear(Color.FromArgb(255, 20, 20, 25));
 
-        if (_data == null) return;
+        if (_data == null || Visibility != Visibility.Visible) return;
 
         var canvasW = (float)sender.ActualWidth;
         var canvasH = (float)sender.ActualHeight;
@@ -82,6 +83,7 @@ public sealed partial class WorldMapControl
 
         if (_state.Mode == ViewMode.WorldOverview)
         {
+            var spatialIndex = _state.GetOverviewIndex();
             EnsureMarkerIconSet(MapCanvas);
             // Per-game icons (pre-tinted once per color scheme for the embedded set; raw atlas crops or
             // null/glyph-only otherwise) + the game, so the renderer resolves each marker's type via
@@ -145,7 +147,7 @@ public sealed partial class WorldMapControl
             }
 
             WorldMapOverviewRenderer.DrawWorldOverview(
-                ds, _data, GetActiveCells(), _state.FilteredMarkers, _cellGridLookup, _spatialIndex,
+                ds, _data, GetActiveCells(), _state.FilteredMarkers, spatialIndex?.CellsByGrid, spatialIndex,
                 overviewBitmap,
                 overviewBmpW, overviewBmpH, overviewMinX, overviewMaxY, overviewBmpPixelsPerCell,
                 overviewCells,
@@ -168,7 +170,7 @@ public sealed partial class WorldMapControl
                 var (tlWorld, brWorld) = WorldMapViewportHelper.GetVisibleWorldBounds(
                     canvasW, canvasH, _zoom, _panOffset);
                 WorldMapNavMeshOverlayRenderer.DrawWorldOverview(
-                    ds, _data, GetActiveCells(), _spatialIndex, tlWorld, brWorld, _zoom);
+                    ds, _data, GetActiveCells(), spatialIndex, tlWorld, brWorld, _zoom);
             }
 
             // Dangling-REFR overlay (opt-in via DanglingRefsComboBox).
@@ -179,7 +181,7 @@ public sealed partial class WorldMapControl
             WorldMapDanglingRefOverlayRenderer.DrawOverlay(
                 ds, _data.DanglingRefs, _data, _danglingThreshold,
                 _state.SelectedWorldspace?.FormId,
-                _spatialIndex,
+                spatialIndex,
                 _zoom, _panOffset, canvasW, canvasH);
         }
         else if (_state.SelectedCell != null)

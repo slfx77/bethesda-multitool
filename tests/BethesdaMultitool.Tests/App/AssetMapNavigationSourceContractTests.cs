@@ -353,7 +353,9 @@ public sealed class AssetMapNavigationSourceContractTests
             StringComparison.Ordinal);
         var apply = SourceContract.Extract(pane, "private void ApplyPendingEntry()", "\n    }\n");
         SourceContract.AssertOrder(apply, "if (!pending.Explicit && !catalog.TryGetEntry(pending.EntryId, out _))",
-            "host.TrySetMode(mode);", "_ = SelectAsync(host, pending.EntryId, pending.Mode);");
+            "_ = SelectAsync(host, pending.EntryId, pending.Mode);");
+        // The requested mode belongs to the destination entry; preselecting it would change the current view.
+        Assert.DoesNotContain("TrySetMode(", apply, StringComparison.Ordinal);
         var select = SourceContract.Extract(pane, "private async Task SelectAsync(", "\n    }\n");
         SourceContract.AssertOrder(select,
             "var shown = await host.SelectEntryAsync(entryId, mode, CancellationToken.None);",

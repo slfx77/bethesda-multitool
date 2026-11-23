@@ -38,7 +38,7 @@ internal static class WorldMapOverviewRenderer
         WorldViewData data,
         List<CellRecord> activeCells,
         List<PlacedReference> filteredMarkers,
-        Dictionary<(int x, int y), CellRecord>? cellGridLookup,
+        IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         WorldSpatialIndex? spatialIndex,
         CanvasBitmap? worldHeightmapBitmap,
         int worldHmPixelWidth, int worldHmPixelHeight,
@@ -255,7 +255,7 @@ internal static class WorldMapOverviewRenderer
     internal static void DrawCellGrid(
         CanvasDrawingSession ds,
         List<CellRecord> activeCells,
-        Dictionary<(int x, int y), CellRecord>? cellGridLookup,
+        IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         bool hasLayerBackground,
         float zoom, Vector2 panOffset,
         float canvasWidth, float canvasHeight,
