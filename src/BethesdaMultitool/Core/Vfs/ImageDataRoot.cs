@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Formats.Archives;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
 
 namespace BethesdaMultitool.Core.Vfs;
@@ -33,6 +34,14 @@ internal static class ImageDataRoot
 {
     /// <summary>The most bytes an archive stored in an image may hold to be opened (64 MiB).</summary>
     public const long ArchiveAllowanceBytes = 64L * 1024 * 1024;
+
+    /// <summary>Uses the typed Arena installer's declared directory; other images retain their physical root.</summary>
+    /// <remarks>No descendant search or filename inference is performed. Extraction paths remain unchanged.</remarks>
+    internal static string InstallDirectory(ArchiveHandle image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.Backend is ArenaInstallerBackend installer ? installer.InstallDirectory : string.Empty;
+    }
 
     /// <summary>The entries directly in one folder of an image, in listing order, each with its file name.</summary>
     /// <param name="entries">The image's entries (<see cref="ArchiveHandle.ListFiles" />).</param>

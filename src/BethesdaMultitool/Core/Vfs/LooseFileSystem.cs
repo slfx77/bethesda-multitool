@@ -99,16 +99,21 @@ public sealed class LooseFileSystem : IGameFileSystem
         }
     }
 
-    public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null)
+    public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null) => EnumerateFiles(prefix, default);
+
+    private IEnumerable<GameFileEntry> EnumerateFiles(string? prefix, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         if (!Directory.Exists(_root))
         {
             yield break;
         }
 
         var normalizedPrefix = prefix is null ? null : VfsPath.Normalize(prefix);
-        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        var roots = EnumerationRoots(normalizedPrefix);
+        foreach (var file in roots.SelectMany(root => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)))
         {
+            token.ThrowIfCancellationRequested();
             var relative = VfsPath.Normalize(Path.GetRelativePath(_root, file));
             if (VfsPath.MatchesPrefix(relative, normalizedPrefix))
             {
@@ -119,13 +124,30 @@ public sealed class LooseFileSystem : IGameFileSystem
         }
     }
 
-    public GameFileEnumerationPage EnumerateFilesBounded(
-        string? prefix,
-        int maximumEntries)
+    private string[] EnumerationRoots(string? prefix)
+    {
+        string[] roots = [_root];
+        if (!HostPath.HostIgnoresCase || prefix?.EndsWith('\\') != true) return roots;
+
+        // An exact directory prefix (the KF family search) can descend directly. Enumerating each
+        // level preserves the actual spelling and the same directory access and link behavior.
+        foreach (var segment in prefix[..^1].Split('\\'))
+        {
+            roots = roots.SelectMany(parent => Directory.EnumerateDirectories(parent))
+                .Where(child => VfsPath.Comparer.Equals(Path.GetFileName(child), segment)).ToArray();
+            if (roots.Length == 0) break;
+        }
+        return roots;
+    }
+
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries) =>
+        EnumerateFilesBounded(prefix, maximumEntries, default);
+
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries, CancellationToken token)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
         var entries = new List<GameFileEntry>(Math.Min(maximumEntries, 4096));
-        foreach (var entry in EnumerateFiles(prefix))
+        foreach (var entry in EnumerateFiles(prefix, token))
         {
             if (entries.Count == maximumEntries)
             {

@@ -55,6 +55,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
     private readonly ArchiveHandle? _archive;
     private readonly Dictionary<string, string> _archiveEntries;
     private readonly ArchiveHandle? _image;
+    private readonly string _imageRoot;
     private readonly Dictionary<string, ArchiveEntry> _imageFiles;
     private readonly Dictionary<string, XnGineTexturePng?> _textureCache = new(StringComparer.OrdinalIgnoreCase);
     private Palette? _palette;
@@ -65,6 +66,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
     {
         DataRoot = dataRoot;
         _image = image;
+        _imageRoot = image is null ? string.Empty : ImageDataRoot.InstallDirectory(image);
         _imageFiles = imageFiles;
         _archive = archive;
         _archiveEntries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -268,7 +270,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
         try
         {
             var files = new Dictionary<string, ArchiveEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (name, entry) in ImageDataRoot.FilesIn(image.ListFiles(), string.Empty))
+            foreach (var (name, entry) in ImageDataRoot.FilesIn(image.ListFiles(), ImageDataRoot.InstallDirectory(image)))
             {
                 files.TryAdd(name, entry);
             }
@@ -314,7 +316,8 @@ internal sealed class ArenaLevelLibrary : IDisposable
             return _imageFiles.TryGetValue(path, out var root) ? root : null;
         }
 
-        return ImageDataRoot.Find(_image!.ListFiles(), path[..cut], path[(cut + 1)..]);
+        var folder = _imageRoot.Length == 0 ? path[..cut] : _imageRoot + "\\" + path[..cut];
+        return ImageDataRoot.Find(_image!.ListFiles(), folder, path[(cut + 1)..]);
     }
 
     /// <summary>

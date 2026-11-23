@@ -286,13 +286,17 @@ internal static class GameSourceResolver
         cancellationToken.ThrowIfCancellationRequested();
 
         // 0. A floppy image: Disk 1 of the Arena v1.04 set opened as the installer its images hold. Its entries list
-        // under ARENA/, so step 1's markers (matched at the entry root) never name it; it is Arena on the PC, whose
-        // records are read from an installed folder. A Disk 1 whose set did not open is Arena's but Unknown: with the
+        // under its authored install directory. A complete release with Arena's markers is a virtual install;
+        // a container without those markers remains only an archive. A Disk 1 whose set did not open is Arena's but
+        // Unknown: with the
         // names no image holds when that is established, else with none (the images could not be read as its
         // installer).
         if (arenaRelease)
         {
-            return DiscResolution(GameSourceKind.DiscImage, fullPath, BethesdaGame.Arena, GameSourcePlatform.Pc);
+            var kind = ClassicGameLocator.DetectFromArchiveNames(names)?.Game == BethesdaGame.Arena
+                ? GameSourceKind.DiscInstall
+                : GameSourceKind.DiscImage;
+            return DiscResolution(kind, fullPath, BethesdaGame.Arena, GameSourcePlatform.Pc);
         }
 
         if (arenaSetNotFound.Count > 0 || arenaSetUnreadable)
@@ -574,9 +578,13 @@ internal static class GameSourceResolver
         }
 
         var names = new HashSet<string>(PathComparer);
-        foreach (var entry in image.ListFiles())
+        var entries = image.ListFiles();
+        var installDirectory = ImageDataRoot.InstallDirectory(image);
+        foreach (var name in arenaRelease
+                     ? ImageDataRoot.FilesIn(entries, installDirectory).Select(static entry => entry.Name)
+                     : entries.Select(static entry => entry.FullPath))
         {
-            names.Add(VfsPath.Normalize(entry.FullPath));
+            names.Add(VfsPath.Normalize(name));
         }
 
         return names;

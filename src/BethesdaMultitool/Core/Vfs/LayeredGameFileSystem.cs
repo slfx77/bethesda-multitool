@@ -104,19 +104,22 @@ public sealed class LayeredGameFileSystem : IGameFileSystem
         }
     }
 
-    public GameFileEnumerationPage EnumerateFilesBounded(
-        string? prefix,
-        int maximumEntries)
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries) =>
+        EnumerateFilesBounded(prefix, maximumEntries, default);
+
+    public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_retired, this);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
         var entries = new List<GameFileEntry>(Math.Min(maximumEntries, 4096));
         var seen = new HashSet<string>(VfsPath.Comparer);
         foreach (var layer in Layers)
         {
-            var page = layer.EnumerateFilesBounded(prefix, maximumEntries);
+            var page = layer.EnumerateFilesBounded(prefix, maximumEntries, token);
             foreach (var entry in page.Entries)
             {
+                token.ThrowIfCancellationRequested();
                 if (!seen.Add(entry.Path))
                 {
                     continue;

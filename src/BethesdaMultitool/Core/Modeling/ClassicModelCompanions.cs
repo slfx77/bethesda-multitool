@@ -322,7 +322,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                 {
                     var image = ArchiveIndex.Mount(full);
                     images[full] = image;
-                    RefuseUnopenableImageArchives(full, image.Entries);
+                    RefuseUnopenableImageArchives(full, image.Entries, image.InstallDirectory);
                 }
             }
         }
@@ -347,14 +347,17 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// </summary>
     /// <param name="image">The image's full path.</param>
     /// <param name="entries">The image's entries.</param>
+    /// <param name="installDirectory">The original typed installer's directory, otherwise the physical image root.</param>
     /// <exception cref="NotSupportedException">The image holds such an archive.</exception>
-    internal static void RefuseUnopenableImageArchives(string image, IReadOnlyList<ArchiveEntry> entries)
+    internal static void RefuseUnopenableImageArchives(string image, IReadOnlyList<ArchiveEntry> entries,
+        string installDirectory = "")
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(entries);
         foreach (var (_, folder, archive, opensInMemory) in ImageArchiveLocations)
         {
-            if (ImageDataRoot.Find(entries, folder, archive) is not { } stored)
+            var actualFolder = installDirectory.Length == 0 ? folder : installDirectory + "\\" + folder;
+            if (ImageDataRoot.Find(entries, actualFolder, archive) is not { } stored)
             {
                 continue;
             }
@@ -840,7 +843,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// <summary>The files of one folder of an image root as companions, read out of the image when opened.</summary>
     private IEnumerable<Companion> ImageFiles(string image, string folder, Func<string, bool>? matches)
     {
-        return ImageDataRoot.FilesIn(_archives[image].Value.Entries, folder)
+        var outer = _archives[image].Value;
+        return ImageDataRoot.FilesIn(outer.Entries, outer.Folder(folder))
             .Where(file => matches is null || matches(file.Name)).Select(file => new Companion(file.Name,
             file.Entry.Compressed ? null : file.Entry.Size, image + "|" + VfsPath.Normalize(file.Entry.FullPath), image,
             file.Entry));
@@ -856,7 +860,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         Func<string, bool>? matches)
     {
         var outer = _archives[image].Value;
-        if (ImageDataRoot.Find(outer.Entries, folder, archiveName) is not { } stored)
+        if (ImageDataRoot.Find(outer.Entries, outer.Folder(folder), archiveName) is not { } stored)
         {
             return [];
         }
@@ -1010,6 +1014,16 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         public ArchiveHandle? Reader { get; }
 
         public IReadOnlyList<ArchiveEntry> Entries { get; }
+
+        /// <summary>The installer's authored directory, or the physical root for ordinary archives and images.</summary>
+        public string InstallDirectory => Reader is null ? string.Empty : ImageDataRoot.InstallDirectory(Reader);
+
+        /// <summary>Resolves a companion location within the exact typed container's data root.</summary>
+        public string Folder(string relative)
+        {
+            var root = InstallDirectory;
+            return root.Length == 0 ? relative : root + "\\" + relative;
+        }
 
         public static ArchiveIndex Open(string path)
         {

@@ -12,6 +12,7 @@ internal sealed class InstallShieldSetStream : Stream
 {
     private readonly byte[] _chunk;
     private readonly List<long> _chunkStarts = [];
+    private readonly long[]? _indexedStarts;
     private readonly InstallShieldSet.StoredReader _stored;
     private readonly byte[] _storedChunk;
     private int _chunkIndex = -1;
@@ -20,10 +21,11 @@ internal sealed class InstallShieldSetStream : Stream
     private long _nextChunkStart;
     private long _position;
 
-    internal InstallShieldSetStream(InstallShieldSet.StoredReader stored)
+    internal InstallShieldSetStream(InstallShieldSet.StoredReader stored, long[]? indexedStarts = null)
     {
         ArgumentNullException.ThrowIfNull(stored);
         _stored = stored;
+        _indexedStarts = indexedStarts;
         Length = stored.File.ExpandedSize;
         var compressed = stored.File.IsCompressed;
         _storedChunk = compressed ? new byte[ushort.MaxValue] : Array.Empty<byte>();
@@ -133,15 +135,16 @@ internal sealed class InstallShieldSetStream : Stream
             return;
         }
 
-        while (_chunkStarts.Count <= index)
+        while (_indexedStarts is null && _chunkStarts.Count <= index)
         {
             var length = InstallShieldSet.ReadChunkLength(_stored, _nextChunkStart, _chunkStarts.Count);
             _chunkStarts.Add(_nextChunkStart);
             _nextChunkStart += sizeof(ushort) + length;
         }
 
-        var start = _chunkStarts[index];
-        var end = index + 1 < _chunkStarts.Count ? _chunkStarts[index + 1] : _nextChunkStart;
+        var start = _indexedStarts is null ? _chunkStarts[index] : _indexedStarts[index];
+        var end = _indexedStarts is not null ? _indexedStarts[index + 1]
+            : index + 1 < _chunkStarts.Count ? _chunkStarts[index + 1] : _nextChunkStart;
         var storedLength = (int)(end - start - sizeof(ushort));
 
         // A failure below leaves no chunk cached, never a half-written one under the old index.

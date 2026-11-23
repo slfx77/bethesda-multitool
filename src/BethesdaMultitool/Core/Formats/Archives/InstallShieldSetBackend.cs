@@ -116,6 +116,10 @@ internal sealed class InstallShieldSetBackend : IBoundedArchiveBackend
         return _set.OpenRead(RecordOf(entry));
     }
 
+    /// <summary>Indexes chunk positions once for repeated, independent reads of a nested TES3 archive.</summary>
+    internal InstallShieldRandomAccessFile OpenRandomAccessFile(ArchiveEntry entry) =>
+        new(_set.OpenStored(RecordOf(entry)));
+
     /// <summary>
     ///     Streams an entry to disk with bounded memory, checking its MD5. Every decline (a missing volume, an
     ///     obfuscated or stored split entry) is raised before the target or its folder is created. The target is
