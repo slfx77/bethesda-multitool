@@ -97,6 +97,40 @@ public sealed class BlendedDrawIndexOrderTests
         Assert.Equal(expected, order);
     }
 
+    /// <summary>
+    ///     From <see cref="BlendedDrawDepthOrder.RadixThreshold" /> keys on the order is found by counting digits. It
+    ///     must be the sequence a comparison sort gives, for depths that repeat, for depths of both signs and for
+    ///     keys that share whole digits (every depth equal).
+    /// </summary>
+    [Theory]
+    [InlineData(BlendedDrawDepthOrder.RadixThreshold - 1, 977)]
+    [InlineData(BlendedDrawDepthOrder.RadixThreshold, 977)]
+    [InlineData(BlendedDrawDepthOrder.RadixThreshold + 1, 13)]
+    [InlineData(60_000, 4_001)]
+    [InlineData(4_096, 1)]
+    public void ManyDrawsSortAsAComparisonSortWould(int count, int distinctDepths)
+    {
+        var keys = new ulong[count];
+        var state = 0x9E3779B9u;
+        for (var i = 0; i < count; i++)
+        {
+            // A fixed sequence (xorshift), so the case is the same on every run.
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            var depth = distinctDepths == 1 ? 512f : ((int)(state % (uint)distinctDepths) - (distinctDepths / 2)) * 3.25f;
+            keys[i] = BlendedDrawDepthOrder.Pack(depth, i);
+        }
+
+        var expected = (ulong[])keys.Clone();
+        Array.Sort(expected);
+        var order = new int[count];
+        BlendedDrawDepthOrder.Sort(keys, order);
+
+        Assert.Equal(expected, keys);
+        Assert.Equal(expected.Select(key => unchecked((int)key)), order);
+    }
+
     private static void Sort(float[] depths, Span<int> order)
     {
         var packed = new ulong[order.Length];

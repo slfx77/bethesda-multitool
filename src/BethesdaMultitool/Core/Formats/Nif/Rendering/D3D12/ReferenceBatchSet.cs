@@ -24,6 +24,38 @@ internal sealed class ReferenceBatchSet : IDisposable
     public (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan)? CascadeFit { get; set; }
     public float[] CascadeCasterReaches { get; } = new float[ShadowMapRenderer12.CascadeCount];
 
+    /// <summary>
+    ///     The persistent constant slot of each entry of <see cref="BlendedDraws" />, indexed like the list, or
+    ///     <see cref="BlendedStaticConstantSlots.NoSlot" /> for a draw that is drawn the dynamic way. Only the
+    ///     first <c>BlendedDraws.Count</c> entries are meaningful, and only while
+    ///     <see cref="BlendedStaticPublication" /> matches the renderer's publication ordinal.
+    /// </summary>
+    public int[] BlendedStaticSlots { get; private set; } = [];
+
+    /// <summary>
+    ///     The static material entry of each entry of <see cref="BlendedDraws" />, indexed like the list, or
+    ///     <see cref="BlendedStaticMaterialTable.NoMaterial" />; valid under the same rule as the slots.
+    /// </summary>
+    public int[] BlendedStaticMaterials { get; private set; } = [];
+
+    /// <summary>
+    ///     The renderer's publication ordinal at which the static slots of these draws were assigned; 0 means
+    ///     not assigned, so a cleared or refilled list is always assigned again before its slots are trusted.
+    /// </summary>
+    public ulong BlendedStaticPublication { get; set; }
+
+    /// <summary>Grows the static assignment arrays so they can be indexed like the whole blended list.</summary>
+    public void EnsureBlendedStaticCapacity(int count)
+    {
+        if (BlendedStaticSlots.Length >= count)
+        {
+            return;
+        }
+        var capacity = Math.Max(count, Math.Max(256, BlendedStaticSlots.Length * 2));
+        BlendedStaticSlots = new int[capacity];
+        BlendedStaticMaterials = new int[capacity];
+    }
+
     /// <summary>Retains the original draw order and indexes placements whose transforms can change between frames.</summary>
     public void AddBlendedDraw(in BlendedReferenceDraw draw, bool depthWriting)
     {
@@ -44,6 +76,7 @@ internal sealed class ReferenceBatchSet : IDisposable
         DepthWritingBlendDraws.Clear();
         MovingBlendedDraws.Clear();
         MovingDepthWritingDraws.Clear();
+        BlendedStaticPublication = 0;
     }
 
     /// <summary>Transfers a new snapshot before exposing it to batch construction.</summary>

@@ -176,6 +176,11 @@ internal sealed class FrameProfileAccumulator
     private double _refOpaqueIndirectExecuteCalls;
     private double _refBlendedIndirectDraws;
     private double _refBlendedIndirectExecuteCalls;
+    private double _refBlendedStaticServedDraws;
+    private double _refBlendedStaticRewrittenBlocks;
+    private double _refBlendedStaticLiveSlots;
+    private double _refBlendedStaticOriginPatches;
+    private double _refBlendedStaticAssignmentMs;
     private double _refOpaqueOrdinaryDraws;
     private double _refOpaquePsoTransitions;
     private double _refOpaqueSubmission;
@@ -409,6 +414,11 @@ internal sealed class FrameProfileAccumulator
             _refOpaqueIndirectExecuteCalls += references.ReferenceOpaqueIndirectExecuteCalls;
             _refBlendedIndirectDraws += references.ReferenceBlendedIndirectDraws;
             _refBlendedIndirectExecuteCalls += references.ReferenceBlendedIndirectExecuteCalls;
+            _refBlendedStaticServedDraws += references.ReferenceBlendedStaticServedDraws;
+            _refBlendedStaticRewrittenBlocks += references.ReferenceBlendedStaticRewrittenBlocks;
+            _refBlendedStaticLiveSlots += references.ReferenceBlendedStaticLiveSlots;
+            _refBlendedStaticOriginPatches += references.ReferenceBlendedStaticOriginPatches;
+            _refBlendedStaticAssignmentMs += references.ReferenceBlendedStaticAssignmentMilliseconds;
             _refOpaqueIndirectArgumentBytes += references.ReferenceOpaqueIndirectArgumentBytes;
             if (references.ReferenceOpaqueIndirectFallbackReason != 0)
             {
@@ -691,6 +701,11 @@ internal sealed class FrameProfileAccumulator
             ["refsOpaqueIndirectExecuteCallsAvg"] = Avg(_refOpaqueIndirectExecuteCalls),
             ["refsBlendedIndirectDrawsAvg"] = Avg(_refBlendedIndirectDraws),
             ["refsBlendedIndirectExecuteCallsAvg"] = Avg(_refBlendedIndirectExecuteCalls),
+            ["refsBlendedStaticServedDrawsAvg"] = Avg(_refBlendedStaticServedDraws),
+            ["refsBlendedStaticRewrittenBlocksAvg"] = Avg(_refBlendedStaticRewrittenBlocks),
+            ["refsBlendedStaticLiveSlotsAvg"] = Avg(_refBlendedStaticLiveSlots),
+            ["refsBlendedStaticOriginPatchesAvg"] = Avg(_refBlendedStaticOriginPatches),
+            ["refsBlendedStaticAssignMsAvg"] = Avg(_refBlendedStaticAssignmentMs),
             ["refsOpaqueIndirectArgumentBytesAvg"] = Avg(_refOpaqueIndirectArgumentBytes),
             ["refsOpaqueIndirectFallbackHistogram"] = SnapshotHistogram(_refOpaqueIndirectFallbacks),
             ["refsOpaqueFrontToBackActiveRate"] =
@@ -943,6 +958,11 @@ internal sealed class FrameProfileAccumulator
         _refOpaqueIndirectExecuteCalls = 0;
         _refBlendedIndirectDraws = 0;
         _refBlendedIndirectExecuteCalls = 0;
+        _refBlendedStaticServedDraws = 0;
+        _refBlendedStaticRewrittenBlocks = 0;
+        _refBlendedStaticLiveSlots = 0;
+        _refBlendedStaticOriginPatches = 0;
+        _refBlendedStaticAssignmentMs = 0;
         _refOpaqueIndirectArgumentBytes = 0;
         _refOpaqueIndirectFallbacks.Clear();
         _refOpaqueFrontToBackActiveFrames = 0;

@@ -93,6 +93,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly ReferencePipelineFactory12 _pipelines;
     private readonly ID3D12CommandSignature? _opaqueIndirectSignature;
     private readonly BlendedIndirectSubmission12? _blendedIndirect;
+    private readonly BlendedStaticConstants12? _blendedStatic;
     private readonly BlendedMaterialPass12 _blendedMaterials = new();
     // The published set is immutable between batch publications. Refresh-only rebuilds populate the
     // other set over several render-thread slices, then swap the aggregate in one assignment so no
@@ -1100,6 +1101,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (blendedIndirectRequested && _opaqueIndirectSignature is { } signature)
         {
             _blendedIndirect = new BlendedIndirectSubmission12(gpu, recorder, signature, LastStats);
+        }
+        if (_blendedIndirect is not null && BlendedStaticConstantsPolicy.IsEnabled(game))
+        {
+            _blendedStatic = new BlendedStaticConstants12(recorder, _blendedIndirect, LastStats);
         }
     }
 
@@ -4210,6 +4215,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 _publishedBatchIdentity++;
                 _publishedBatchGeneration++;
             }
+            _blendedStatic?.AdvancePublication();
 
             _lastFrameMissingMeshPaths.Clear();
             _lastFrameMissingMeshPaths.AddRange(state.Target.MissingPaths);
@@ -4264,6 +4270,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _publishedBatchSet.ReleaseMeshSnapshots();
         _publishedBatchSet.OpaqueBatches.Begin();
         _publishedBatchSet.ClearBlendedDraws();
+        ClearBlendedStaticConstants();
         _publishedBatchSet.CascadeFit = null;
         _lastFrameMissingMeshPaths.Clear();
         _lastBuildValid = false;
@@ -4813,6 +4820,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var retired = new RetiredResourceDisposal();
             retired.Add(RetireOpaqueSubmissionPacket, "reference opaque submission packet");
             retired.Add(ReleaseBatchResidency, "reference batch and animation residency");
+            retired.Add(ClearBlendedStaticConstants, "reference transparent static constants");
             retired.Add(_blendedIndirect, "reference transparent indirect upload", stage: 1);
             retired.Add(_opaqueIndirectSignature, "reference indirect command signature", stage: 1);
             retired.Add(_pipelines, "reference pipelines", stage: 1);
@@ -4845,6 +4853,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _waterClassifications.Clear();
         _opaqueRoutes.ReleaseScratch();
         _publishedBatchSet.ClearBlendedDraws();
+        ClearBlendedStaticConstants();
         _publishedBatchSet.OpaqueBatches.Begin();
         if (failures is not null) { throw new AggregateException("Reference residency remains owned for retry.", failures); }
 
@@ -7068,6 +7077,103 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         pendingPso = null;
     }
 
+    /// <summary>Drops every persistent transparent constant block and the submesh objects its tables hold.</summary>
+    private void ClearBlendedStaticConstants() => _blendedStatic?.Clear();
+
+    /// <summary>
+    ///     Whether this transparent pass may serve static draws from persistent constant blocks. The heatmap
+    ///     rewrites per-draw data and the blend trace inspects each draw, so either keeps every draw on the
+    ///     per-frame path; the rest is decided by <see cref="BlendedStaticConstants12.BeginPass" />. Every
+    ///     transparent pass asks, the live view's and a capture's alike, so a capture draws with the same code.
+    /// </summary>
+    private bool BeginBlendedStaticPass(int frameIndex) =>
+        _blendedStatic is not null && !_frameHeatmapActive && BlendTraceFormId == 0 &&
+        _blendedStatic.BeginPass(frameIndex, _publishedBatchSet);
+
+    /// <summary>
+    ///     Decides, in the key loop and in list order, whether a selected draw is served from its persistent
+    ///     block: it must have a slot, be drawable by the exact tests of this frame, and have a material whose
+    ///     lanes of this pass allow it. Its pipeline state is resolved exactly as the sorted loop resolves it.
+    /// </summary>
+    private void ClassifyBlendedStaticDraw(int drawIndex, in BlendedReferenceDraw draw,
+        ref ReferenceBlendPass12 blendPass)
+    {
+        var statics = _blendedStatic!;
+        if (!statics.HasSlot(drawIndex))
+        {
+            return;
+        }
+
+        // The drawable test of ReserveNearestBlendedDrawConstants.
+        var drawable = draw.Submesh.OwnerMesh is not { IsDisposed: true } &&
+                       draw.Submesh.EffectiveIndexCount > 0 &&
+                       (!_frameRefilterActive || PassesExactCull(draw.ReferenceBounds)) &&
+                       PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass);
+        if (!drawable)
+        {
+            return;
+        }
+
+        if (!statics.TryGetMaterial(drawIndex, out var version, out var eligible))
+        {
+            var lanes = BuildBlendedMaterialLanes(in draw);
+            eligible = BlendedStaticConstantsPolicy.AreLanesEligible(in lanes, _classicSpecularLodProfile.Enabled);
+            version = statics.SetMaterial(drawIndex, in lanes, eligible);
+        }
+
+        if (!eligible)
+        {
+            return;
+        }
+
+        // The pipeline state the sorted loop resolves for the same draw.
+        var engineRule = _lastBuildStreamActive && EngineZWriteEnabled;
+        var writesDepth = !draw.Submesh.IsBillboard &&
+                          (engineRule
+                              ? !draw.Submesh.EngineZWriteOff
+                              : draw.Submesh.DepthWritingBlend);
+        var depthTestOff = engineRule && draw.Submesh.DepthTestOff;
+        var key = new ReferenceBlendPipelineKey(draw.Submesh.SrcBlendMode, draw.Submesh.DstBlendMode,
+            draw.Submesh.DoubleSided, draw.Submesh.IsDecal, depthTestOff);
+        statics.Classify(drawIndex, version, blendPass.Resolve(_pipelines, key,
+            depthWrite: _lastBuildStreamActive && writesDepth, grassRoute: draw.IsGrass));
+    }
+
+    /// <summary>
+    ///     Draws a static draw after the water interleave handling. A current draw is served from its block. A
+    ///     stale draw goes through <see cref="DrawBlendedSubmesh" /> with its persistent block as the
+    ///     allocation, so the block holds exactly what the per-frame path writes, and is then recorded as written.
+    /// </summary>
+    /// <returns>False when nothing was drawn, so the caller counts no draw.</returns>
+    private bool DrawBlendedStaticSubmesh(
+        ID3D12GraphicsCommandList cmd,
+        int frameIndex,
+        in BlendedReferenceDraw draw,
+        int drawIndex,
+        byte staticClass,
+        bool sceneDepthSampled,
+        ref ID3D12PipelineState? currentPso)
+    {
+        var statics = _blendedStatic!;
+        if (staticClass == BlendedStaticConstants12.Current)
+        {
+            statics.DrawCurrent(cmd, drawIndex, ref currentPso);
+            LastStats.ReferenceBlendedDraws++;
+            return true;
+        }
+
+        if (draw.Submesh.OwnerMesh is { IsDisposed: true })
+        {
+            // DrawBlendedSubmesh would write nothing, and a block that was not written must not be recorded.
+            return false;
+        }
+
+        var block = statics.BeginRewrite(drawIndex, out var pso);
+        DrawBlendedSubmesh(cmd, frameIndex, in draw, pso, block, sceneDepthSampled, ref currentPso);
+        statics.EndRewrite(drawIndex, in draw);
+        return true;
+    }
+
     /// <summary>Selects original draw indices without copying the published draw structs.</summary>
     private int SelectBlendedDrawIndices(
         ReadOnlySpan<BlendedReferenceDraw> draws,
@@ -7184,6 +7290,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             sortKeys = ArrayPool<ulong>.Shared.Rent(count);
             reservations = ArrayPool<GpuRingBuffer12.RingAllocation>.Shared.Rent(count);
             LastStats.ReferenceBlendedSortCandidates += count;
+            // Static draws whose persistent constant block is current skip the per-draw constant rebuild below.
+            var staticPass = BeginBlendedStaticPass(frameIndex);
+            var staticClasses = staticPass ? _blendedStatic!.Classes : null;
+            var staticBlendPass = new ReferenceBlendPass12();
             var keyStarted = StartTiming();
             for (var i = 0; i < count; i++)
             {
@@ -7195,6 +7305,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             + (draw.WorldBoundsCenterZ * _frameWColumn.Z)
                             + _frameWColumn.W;
                 sortKeys[i] = BlendedDrawDepthOrder.Pack(depth, drawIndex);
+                if (staticPass)
+                {
+                    ClassifyBlendedStaticDraw(drawIndex, in draw, ref staticBlendPass);
+                }
             }
             LastStats.ReferenceBlendedKeyMilliseconds += ElapsedMilliseconds(keyStarted);
 
@@ -7206,17 +7320,31 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // so later transient allocations can degrade sorting but can never evict a nearer object.
             var reservationStarted = StartTiming();
             var firstSelected = ReserveNearestBlendedDrawConstants(
-                frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated);
+                frameIndex, draws, order.AsSpan(0, count), reservations, out var truncated,
+                staticClasses);
             cbUpdateMs += ElapsedMilliseconds(reservationStarted);
             LastFrameDrawsTruncated += truncated;
+            if (staticPass)
+            {
+                // Static draws take no ring space, so a farther static draw survives ring truncation. The loop
+                // then starts at 0, and the rented entries below the surviving suffix were never written.
+                Array.Clear(reservations, 0, firstSelected);
+            }
             var blendPass = new ReferenceBlendPass12();
-            for (var i = firstSelected; i < count; i++)
+            for (var i = staticPass ? 0 : firstSelected; i < count; i++)
             {
                 // i walks the SORTED positions (reservations are keyed to them); order[i] maps back to
                 // the draw itself, which was never moved.
                 ref readonly var draw = ref draws[order[i]];
-                if (reservations[i].Size == 0 || draw.Submesh.OwnerMesh is { IsDisposed: true } ||
-                    draw.Submesh.EffectiveIndexCount <= 0) continue;
+                var staticClass = staticClasses is null
+                    ? BlendedStaticConstants12.Dynamic
+                    : staticClasses[order[i]];
+                if (staticClass == BlendedStaticConstants12.Dynamic &&
+                    (reservations[i].Size == 0 || draw.Submesh.OwnerMesh is { IsDisposed: true } ||
+                     draw.Submesh.EffectiveIndexCount <= 0))
+                {
+                    continue;
+                }
                 // Draw queued water at or beyond this depth first, then restore the reference bindings.
                 var drawDepth = BlendedDrawDepthOrder.Depth(sortKeys[i]);
                 if (_blendedIndirect is not null && interleave is not null &&
@@ -7240,6 +7368,20 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     currentPso = null;
                     blendPass = default;
                     _blendedMaterials.Clear();
+                }
+                if (staticClass != BlendedStaticConstants12.Dynamic)
+                {
+                    if (DrawBlendedStaticSubmesh(cmd, frameIndex, in draw, order[i], staticClass, sceneDepthSampled,
+                            ref currentPso))
+                    {
+                        submeshDraws++;
+                        if (sceneDepthSampled)
+                        {
+                            LastStats.ReferenceSceneDepthBlendedDraws++;
+                        }
+                    }
+
+                    continue;
                 }
                 // In the unified stream a depth-writing blend is a per-draw PSO choice (the hoisted
                 // pre-water list no longer exists there). With the ENGINE rule active (default),
@@ -7433,7 +7575,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         ReadOnlySpan<BlendedReferenceDraw> draws,
         ReadOnlySpan<int> order,
         Span<GpuRingBuffer12.RingAllocation> reservations,
-        out int truncated)
+        out int truncated,
+        byte[]? staticClasses = null)
     {
         var drawable = ArrayPool<byte>.Shared.Rent(order.Length);
         try
@@ -7441,6 +7584,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             for (var i = 0; i < order.Length; i++)
             {
                 ref readonly var draw = ref draws[order[i]];
+                if (staticClasses is not null && staticClasses[order[i]] != BlendedStaticConstants12.Dynamic)
+                {
+                    // A static draw keeps its constants in a persistent block and asks the ring for nothing.
+                    drawable[i] = 0;
+                    continue;
+                }
                 drawable[i] = draw.Submesh.OwnerMesh is not { IsDisposed: true } &&
                               draw.Submesh.EffectiveIndexCount > 0 &&
                               (!_frameRefilterActive || PassesExactCull(draw.ReferenceBounds)) &&
@@ -7643,23 +7792,33 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         {
             // Lighting gates, resident texture views, environment toggles and animation time are render-thread
             // inputs for this pass. A water interleave and each pass exit invalidate all borrowed material state.
-            var textureState = ResolveTextureState(draw.Submesh);
-            material = new BlendedMaterialPass12.Material
-            {
-                TextureState = textureState,
-                Specular = draw.Submesh.EffectiveSpecular,
-                EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
-                    draw.Submesh.HasEffectFalloff ? 1f : 0f),
-                EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),
-                EnvMap = ResolveEnvMapState(draw.Submesh),
-                UvOffset = new Vector2(WrapUv(draw.Submesh.UvScrollVelocity.X, UvScrollClock),
-                    WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock)),
-                NormalIndex = draw.Submesh.Normal.BindlessIndex,
-                AuxiliaryIndex = draw.Submesh.ResolveAuxiliaryTextureIndex(0),
-                GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
-            };
+            material = BuildBlendedMaterialLanes(in draw);
         }
         return ref material;
+    }
+
+    /// <summary>
+    ///     Computes the material lanes of one blended draw from its submesh and external emittance. The per-pass
+    ///     cache above and the static-constant material table both call this one function, so a persistent block
+    ///     is compared against exactly the lanes the per-frame path would write.
+    /// </summary>
+    private BlendedMaterialPass12.Material BuildBlendedMaterialLanes(in BlendedReferenceDraw draw)
+    {
+        var textureState = ResolveTextureState(draw.Submesh);
+        return new BlendedMaterialPass12.Material
+        {
+            TextureState = textureState,
+            Specular = draw.Submesh.EffectiveSpecular,
+            EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
+                draw.Submesh.HasEffectFalloff ? 1f : 0f),
+            EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),
+            EnvMap = ResolveEnvMapState(draw.Submesh),
+            UvOffset = new Vector2(WrapUv(draw.Submesh.UvScrollVelocity.X, UvScrollClock),
+                WrapUv(draw.Submesh.UvScrollVelocity.Y, UvScrollClock)),
+            NormalIndex = draw.Submesh.Normal.BindlessIndex,
+            AuxiliaryIndex = draw.Submesh.ResolveAuxiliaryTextureIndex(0),
+            GradientIndex = draw.Submesh.GradientMap?.BindlessIndex ?? draw.Submesh.Lighting30GlowMap?.BindlessIndex ?? 0,
+        };
     }
 
     /// <summary>

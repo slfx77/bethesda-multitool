@@ -22,8 +22,18 @@ internal sealed unsafe class BlendedIndirectSubmission12(
     private readonly IntPtr[] _pointers = new IntPtr[GpuCommandRecorder12.FramesInFlight];
     private readonly IDisposable?[] _footprints = new IDisposable?[GpuCommandRecorder12.FramesInFlight];
     private readonly OrderedIndirectRun<ID3D12PipelineState> _run = new(CommandCapacity);
+    private const int StaticInitialBlocks = 4096;
+    private const int StaticBlockBytes = 256;
+    // Persistent per-draw constant blocks of static transparent draws, one buffer per recorder slot. Each is
+    // written only while its own slot records, after BeginFrame waited for that slot's last fence.
+    private readonly ID3D12Resource?[] _staticBuffers = new ID3D12Resource?[GpuCommandRecorder12.FramesInFlight];
+    private readonly IntPtr[] _staticPointers = new IntPtr[GpuCommandRecorder12.FramesInFlight];
+    private readonly ulong[] _staticGpuBases = new ulong[GpuCommandRecorder12.FramesInFlight];
+    private readonly int[] _staticBlocks = new int[GpuCommandRecorder12.FramesInFlight];
+    private readonly IDisposable?[] _staticFootprints = new IDisposable?[GpuCommandRecorder12.FramesInFlight];
     private OpaqueIndirectCommand12 _firstCommand;
     private bool _unavailable;
+    private bool _staticUnavailable;
     private RetiredResourceDisposal? _retiredResources;
 
     /// <summary>
@@ -142,6 +152,83 @@ internal sealed unsafe class BlendedIndirectSubmission12(
         }
     }
 
+    /// <summary>
+    ///     Ensures the persistent constant buffer of the frame slot being recorded holds at least
+    ///     <paramref name="requiredBlocks" /> blocks of 256 bytes, so static transparent draws can keep their
+    ///     per-draw constants across frames instead of rebuilding them in the ring. False means the buffer is
+    ///     unavailable and the caller draws everything the dynamic way. <paramref name="replaced" /> is true when
+    ///     a new buffer was created for this frame slot (first use or growth); nothing is written in it yet, so
+    ///     the caller must forget every block it believed this frame slot held. Only the caller writes the
+    ///     buffer, and never reads it: upload memory is write-combined.
+    /// </summary>
+    internal bool TryPrepareStaticConstants(int requiredBlocks, out IntPtr cpuBase, out ulong gpuBase,
+        out bool replaced)
+    {
+        cpuBase = IntPtr.Zero;
+        gpuBase = 0;
+        replaced = false;
+        if (_staticUnavailable || _retiredResources is not null || !recorder.IsRecording || requiredBlocks <= 0)
+        {
+            return false;
+        }
+        var slot = recorder.FrameIndex;
+        if (_staticBuffers[slot] is not null && _staticBlocks[slot] >= requiredBlocks)
+        {
+            cpuBase = _staticPointers[slot];
+            gpuBase = _staticGpuBases[slot];
+            return true;
+        }
+
+        var blocks = Math.Max(StaticInitialBlocks, _staticBlocks[slot]);
+        while (blocks < requiredBlocks)
+        {
+            blocks = checked(blocks * 2);
+        }
+        var bytes = checked((ulong)blocks * StaticBlockBytes);
+        // Commands already recorded may still address the old buffer: it lives until this recording retires.
+        RetireStaticSlot(slot);
+        try
+        {
+            // Retain ownership before mapping so even partial initialization is retired normally.
+            var buffer = gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                HeapProperties.UploadHeapProperties, HeapFlags.None,
+                ResourceDescription.Buffer(bytes), ResourceStates.GenericRead);
+            _staticBuffers[slot] = buffer;
+            _staticFootprints[slot] = GpuFixedFootprintTracker12.NonLocalInstance.Add(
+                "blended-static-constants", (long)bytes);
+            void* pointer = null;
+            buffer.Map(0, &pointer).CheckError();
+            _staticPointers[slot] = (IntPtr)pointer;
+            _staticGpuBases[slot] = buffer.GPUVirtualAddress;
+            _staticBlocks[slot] = blocks;
+        }
+        catch (Exception error) when (BlendedIndirectAllocationPolicy.CanFallback(error))
+        {
+            _staticUnavailable = true;
+            try
+            {
+                // No command has referenced this newly initialized buffer. Release immediately;
+                // a cleanup failure remains owned in the arrays and is retried during retirement.
+                ReleaseStaticSlot(slot);
+                _staticFootprints[slot]?.Dispose();
+                _staticFootprints[slot] = null;
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Optional static transparent constant cleanup failed.", error,
+                    cleanupFailure);
+            }
+            Core.Diagnostics.Logger.Instance.Warn(
+                "ReferenceRenderer12: static transparent constants unavailable; retaining per-frame constants: {0}",
+                error.Message);
+            return false;
+        }
+        cpuBase = _staticPointers[slot];
+        gpuBase = _staticGpuBases[slot];
+        replaced = true;
+        return true;
+    }
+
     /// <summary>The enclosing renderer establishes GPU retirement before disposal, as for its pipelines.</summary>
     public void Dispose()
     {
@@ -153,9 +240,69 @@ internal sealed unsafe class BlendedIndirectSubmission12(
                 var slot = index;
                 _retiredResources.Add(() => ReleaseSlot(slot), "transparent indirect upload slot");
                 _retiredResources.Add(_footprints[slot], "transparent indirect accounting", stage: 1);
+                _retiredResources.Add(() => ReleaseStaticSlot(slot), "transparent static constant slot");
+                _retiredResources.Add(_staticFootprints[slot], "transparent static constant accounting", stage: 1);
             }
         }
         _retiredResources.Dispose();
+    }
+
+    // Hands a replaced buffer and its accounting to the recorder, which releases both after the current
+    // recording's fence; on the single in-order queue that also covers the slot's earlier frames.
+    private void RetireStaticSlot(int slot)
+    {
+        if (_staticBuffers[slot] is not { } buffer)
+        {
+            return;
+        }
+        recorder.EnqueueDisposeAfterCurrentFrame(new RetiredStaticBuffer(
+            buffer, _staticPointers[slot] != IntPtr.Zero, _staticFootprints[slot]));
+        _staticBuffers[slot] = null;
+        _staticFootprints[slot] = null;
+        _staticPointers[slot] = IntPtr.Zero;
+        _staticGpuBases[slot] = 0;
+        _staticBlocks[slot] = 0;
+    }
+
+    private void ReleaseStaticSlot(int slot)
+    {
+        if (_staticBuffers[slot] is not { } buffer)
+        {
+            return;
+        }
+        if (_staticPointers[slot] != IntPtr.Zero)
+        {
+            buffer.Unmap(0);
+            _staticPointers[slot] = IntPtr.Zero;
+        }
+        buffer.Dispose();
+        _staticBuffers[slot] = null;
+        _staticGpuBases[slot] = 0;
+        _staticBlocks[slot] = 0;
+    }
+
+    /// <summary>One replaced persistent constant buffer and its accounting row, released together.</summary>
+    private sealed class RetiredStaticBuffer(ID3D12Resource buffer, bool mapped, IDisposable? footprint)
+        : IDisposable
+    {
+        private ID3D12Resource? _buffer = buffer;
+        private IDisposable? _footprint = footprint;
+
+        /// <summary>Unmaps and releases the buffer, then its accounting row, once the GPU is done with it.</summary>
+        public void Dispose()
+        {
+            if (_buffer is { } owned)
+            {
+                if (mapped)
+                {
+                    owned.Unmap(0);
+                }
+                owned.Dispose();
+                _buffer = null;
+            }
+            _footprint?.Dispose();
+            _footprint = null;
+        }
     }
 
     private void ReleaseSlot(int slot)
