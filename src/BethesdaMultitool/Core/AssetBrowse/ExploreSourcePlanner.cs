@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
@@ -58,7 +59,8 @@ internal static class ExploreSourcePlanner
             // A disc image is named by the resolver; a refused one (a classic game whose readers need a folder) is
             // a plain archive with no record source, so the records pane states the sentence instead of the
             // analyzer's refusal. A JAR keeps today's plan.
-            var disc = SceneDiscImage.IsDiscImage(fullPath)
+            var disc = SceneDiscImage.IsDiscImage(fullPath) || FloppyImage.IsCandidate(fullPath) ||
+                       ArenaInstallerArchive.IsAnchorName(fullPath)
                 ? GameSourceResolver.ResolveDiscImage(fullPath, cancellationToken)
                 : null;
             if (disc is { Kind: GameSourceKind.DiscImage })

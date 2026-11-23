@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
@@ -41,8 +42,10 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     /// </param>
     /// <param name="cancellationToken">Observed before every head the sniff reads, so a superseded opening stops.</param>
     /// <param name="ba2Registry">BA2 handle owner; defaults to the application registry. Ownership is not transferred.</param>
+    /// <param name="deferDataTree">Mount Data directories without enumerating their assets until a tree is requested.</param>
     internal static BethesdaBrowseSource Open(ExploreSourcePlan plan, bool sniffContent = false,
-        CancellationToken cancellationToken = default, ArchiveHandleRegistry? ba2Registry = null)
+        CancellationToken cancellationToken = default, ArchiveHandleRegistry? ba2Registry = null,
+        bool deferDataTree = false)
     {
         var session = plan.AssetKind switch
         {
@@ -50,7 +53,7 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
                 AssetBrowseSession.TryOpenGameArchive(plan.AssetPath, sniffContent, cancellationToken)
                 ?? AssetBrowseSession.OpenArchive(plan.AssetPath, sniffContent, cancellationToken),
             ExploreAssetSourceKind.DataDirectory => OpenDataDirectory(plan.AssetPath, sniffContent, cancellationToken,
-                ba2Registry ?? ArchiveHandleRegistry.Shared),
+                ba2Registry ?? ArchiveHandleRegistry.Shared, deferDataTree, plan.Resolution?.Game),
             _ => AssetBrowseSession.TryOpenGameRoot(plan.AssetPath, sniffContent, cancellationToken)
                  ?? AssetBrowseSession.OpenFolder(plan.AssetPath)
         };
@@ -64,17 +67,25 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     ///     DDS and 5,793 NetImmerse entries (2002) under names with an extension.
     /// </summary>
     private static AssetBrowseSession OpenDataDirectory(string directory, bool sniffContent,
-        CancellationToken cancellationToken, ArchiveHandleRegistry ba2Registry)
+        CancellationToken cancellationToken, ArchiveHandleRegistry ba2Registry, bool deferTree, BethesdaGame? game)
     {
         // The browser and viewer share raw BA2 readers. Keep BSA readers private: nameless Xbox
         // Morrowind listings depend on sibling files beyond the registry's archive identity.
         var filesystem = GameFileSystem.OpenDataFolder(directory, ba2Registry: ba2Registry);
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+            var starfieldGeometry = game is null
+                ? StarfieldMeshPreviewSource.RecognizesSource(directory)
+                : game == BethesdaGame.Starfield;
+            if (deferTree)
+            {
+                return new AssetBrowseSession(filesystem, label, directory, sniffContent, starfieldGeometry);
+            }
             var headReader = sniffContent ? AssetTreeBuilder.HeadReader(filesystem) : null;
             return new AssetBrowseSession(filesystem, label, directory,
-                AssetTreeBuilder.Build(filesystem, label, headReader, cancellationToken));
+                AssetTreeBuilder.Build(filesystem, label, headReader, cancellationToken, starfieldGeometry));
         }
         catch
         {

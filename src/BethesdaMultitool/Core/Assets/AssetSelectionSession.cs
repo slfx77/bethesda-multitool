@@ -80,7 +80,15 @@ internal sealed class AssetSelectionSession : IDisposable
     internal bool ReceiptsTruncated { get; private set; }
     internal AssetSelectionReceipt? LastReceipt(string path)
     {
-        lock (_receiptGate) return _last.GetValueOrDefault(Normalize(path));
+        return LastReceiptForNormalizedPath(Normalize(path));
+    }
+    /// <summary>Checks the live read history for a path already normalized by this session's probe.</summary>
+    internal AssetSelectionReceipt? LastReceipt(AssetSelectionReceipt probe) =>
+        LastReceiptForNormalizedPath(probe.RequestedPath);
+
+    private AssetSelectionReceipt? LastReceiptForNormalizedPath(string path)
+    {
+        lock (_receiptGate) return _last.GetValueOrDefault(path);
     }
     /// <summary>Rechecks stat identities, including new higher-priority loose candidates. Not a content-hash check.</summary>
     internal bool IsCurrent(AssetSelectionReceipt receipt) =>
@@ -147,13 +155,12 @@ internal sealed class AssetSelectionSession : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        var requested = Normalize(path);
         var epoch = _revalidation.Current();
-        if (epoch.Probes.TryGetValue(requested, out var known) && known.Probe is { } reused &&
-            string.Equals(reused.RequestedPath, requested, StringComparison.Ordinal))
-        {
-            return reused;
-        }
+        // Every remembered spelling has passed Normalize. The renderer normally supplies that spelling.
+        if (epoch.ExactProbe(path) is { } exact) return exact;
+        var requested = Normalize(path);
+        if (!ReferenceEquals(requested, path) && epoch.ExactProbe(requested) is { } normalizedProbe)
+            return normalizedProbe;
 
         // Taken after the epoch was chosen and before any stat, so RevalidationEpoch.Remember can refuse to store
         // this probe over the mark of a read that finished after this point (see Finish).
@@ -282,7 +289,7 @@ internal sealed class AssetSelectionSession : IDisposable
         for (var i = 0; i < _layers.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            try { candidates.AddRange(_layers[i].Find(normalized, i, recent)); }
+            try { _layers[i].AppendCandidates(normalized, i, recent, candidates); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
             { attempts.Add(new(null, i, $"source-unavailable:{ex.GetType().Name}")
                 { DeclaredMount = _layers[i].Snapshot }); }
@@ -359,6 +366,10 @@ internal sealed class AssetSelectionSession : IDisposable
 
         /// <summary>Recent probes and read marks, keyed by normalized path.</summary>
         internal ConcurrentDictionary<string, RecentProbe> Probes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        internal AssetSelectionReceipt? ExactProbe(string path) =>
+            Probes.TryGetValue(path, out var known) && known.Probe is { } probe &&
+            string.Equals(probe.RequestedPath, path, StringComparison.Ordinal) ? probe : null;
 
         /// <summary>Whether an observation contradicted what this epoch believed; an ended epoch is never reused.</summary>
         internal bool HasEnded => Volatile.Read(ref _ended);
@@ -504,27 +515,36 @@ internal sealed class AssetSelectionSession : IDisposable
             recent?.RecordValid(index);
         }
 
-        internal IEnumerable<AssetCandidate> Find(string path, int rank, RevalidationEpoch? recent)
+        /// <summary>Appends in physical order without allocating an iterator for every probed mount.</summary>
+        internal void AppendCandidates(string path, int rank, RevalidationEpoch? recent,
+            ImmutableArray<AssetCandidate>.Builder candidates)
         {
             if (mount.Kind == AssetMountKind.LooseDirectory)
             {
                 CheckDirectory(rank, recent);
                 var file = new FileInfo(System.IO.Path.Combine(mount.Path, path.Replace('\\', System.IO.Path.DirectorySeparatorChar)));
-                if (file.Exists) yield return new(rank, file.FullName, path, 0, null, file.Length,
-                    mount.Role, file.Length, file.LastWriteTimeUtc.Ticks);
-                yield break;
+                if (file.Exists)
+                {
+                    candidates.Add(new(rank, file.FullName, path, 0, null, file.Length,
+                        mount.Role, file.Length, file.LastWriteTimeUtc.Ticks));
+                }
+                return;
             }
             var reader = Reader(rank, recent);
             // The check (now, or earlier in the epoch) proved the archive still has the plan's declared stat, the
             // same length and write time a fresh FileInfo of it would report.
             var sourceLength = mount.SourceLength.GetValueOrDefault();
             var sourceWriteTicks = mount.SourceWriteTicks.GetValueOrDefault();
-            foreach (var entry in reader.FindPhysicalEntries(path))
-                yield return new(rank, mount.Path, path, entry.Occurrence, entry.Entry.Offset, entry.Entry.Size,
+            var entries = reader.FindPhysicalEntries(path);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                candidates.Add(new(rank, mount.Path, path, entry.Occurrence, entry.Entry.Offset, entry.Entry.Size,
                     mount.Role, sourceLength, sourceWriteTicks,
                     entry.Entry.Record is BsaFileRecord bsa ? bsa.NameHash :
                         entry.Entry.Record is Ba2FileRecord ba2 ? ba2.NameHash : null,
-                    entry.Entry.Record is BsaFileRecord bsaSize ? bsaSize.RawSize : null);
+                    entry.Entry.Record is BsaFileRecord bsaSize ? bsaSize.RawSize : null));
+            }
         }
 
         internal byte[] Read(AssetCandidate candidate, long maximum, int index)

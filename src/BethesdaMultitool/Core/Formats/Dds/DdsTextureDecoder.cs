@@ -48,7 +48,15 @@ internal static class DdsTextureDecoder
     ///     Decode a DDS file to RGBA8888 mip levels.
     ///     Returns null if the format is unsupported or data is invalid.
     /// </summary>
-    public static DecodedTexture? Decode(byte[] ddsData)
+    public static DecodedTexture? Decode(byte[] ddsData) => Decode(ddsData, null);
+
+    /// <summary>Allows the gallery to consume a large first surface in strips using the format's existing codec.</summary>
+    internal delegate DecodedTexture? LargeSurfaceReader(byte[] data, int offset, int width, int height,
+        Func<byte[], int, int, int, byte[]?> decodeLevel, Func<int, int, int> encodedSize);
+
+    private readonly record struct MipSelection(int Count, LargeSurfaceReader? LargeSurface);
+
+    internal static DecodedTexture? Decode(byte[] ddsData, LargeSurfaceReader? largeSurface)
     {
         if (ddsData.Length < 128 || ddsData[0] != 'D' || ddsData[1] != 'D' ||
             ddsData[2] != 'S' || ddsData[3] != ' ')
@@ -60,7 +68,8 @@ internal static class DdsTextureDecoder
         var width = (int)BitConverter.ToUInt32(ddsData, 12 + 4); // dwWidth at offset 16
         var height = (int)BitConverter.ToUInt32(ddsData, 8 + 4); // dwHeight at offset 12
 
-        if (width == 0 || height == 0 || width > 4096 || height > 4096)
+        var oversized = width > 4096 || height > 4096;
+        if (width <= 0 || height <= 0 || (oversized && largeSurface is null))
         {
             return null;
         }
@@ -74,6 +83,7 @@ internal static class DdsTextureDecoder
             mipCount = 1;
         }
 
+        var mips = new MipSelection(mipCount, oversized ? largeSurface : null);
         var pfFlags = BitConverter.ToUInt32(ddsData, 80);
         var fourcc = Encoding.ASCII.GetString(ddsData, 84, 4).TrimEnd('\0');
         var noFourCc = (pfFlags & 0x4) == 0 || string.IsNullOrEmpty(fourcc);
@@ -83,14 +93,14 @@ internal static class DdsTextureDecoder
         // Fallout 4 2) the same way.
         if (noFourCc && (pfFlags & PixelFormatLuminance) != 0)
         {
-            return DecodeLuminance(ddsData, width, height, mipCount);
+            return DecodeLuminance(ddsData, width, height, mips);
         }
 
         // DDPF_BUMPDUDV with four byte masks: signed bytes, as Ba2DdsHeaderWriter writes a DX10 R8G8B8A8_SNORM entry
         // (Starfield's 63 chargen normal maps).
         if (noFourCc && (pfFlags & PixelFormatBumpDuDv) != 0)
         {
-            return DecodeSignedRgba8(ddsData, width, height, mipCount);
+            return DecodeSignedRgba8(ddsData, width, height, mips);
         }
 
         // DDPF_FOURCC = 0x04 — pixel data is in a FourCC-named format (compressed or D3D
@@ -101,7 +111,7 @@ internal static class DdsTextureDecoder
         // FOURCC switch's default arm without RGB support and silently fail to load.
         if (noFourCc && (pfFlags & 0x40) != 0)
         {
-            return DecodeUncompressedRgb(ddsData, width, height, mipCount);
+            return DecodeUncompressedRgb(ddsData, width, height, mips);
         }
 
         // DX10 extended header: the real format is a DXGI enum at offset 128 and the surface data
@@ -109,7 +119,7 @@ internal static class DdsTextureDecoder
         // this for sRGB and BC6H/BC7 formats (classic FourCC otherwise).
         if (fourcc == "DX10")
         {
-            return DecodeDx10(ddsData, width, height, mipCount);
+            return DecodeDx10(ddsData, width, height, mips);
         }
 
         // A numeric D3DFMT code in the FourCC field: the 64-bit RGBA formats (Starfield's 13 half-float cubemaps and
@@ -117,13 +127,13 @@ internal static class DdsTextureDecoder
         var fourccCode = BitConverter.ToUInt32(ddsData, 84);
         if ((pfFlags & 0x4) != 0 && fourccCode == D3DFormatRgba16Float)
         {
-            return DecodeMipChain(ddsData, 128, width, height, mipCount, DecodeRgba16FloatLevel,
+            return DecodeMipChain(ddsData, 128, width, height, mips, DecodeRgba16FloatLevel,
                 static (mipWidth, mipHeight) => mipWidth * mipHeight * 8);
         }
 
         if ((pfFlags & 0x4) != 0 && fourccCode == D3DFormatRgba16Unorm)
         {
-            return DecodeMipChain(ddsData, 128, width, height, mipCount, DecodeRgba16UnormLevel,
+            return DecodeMipChain(ddsData, 128, width, height, mips, DecodeRgba16UnormLevel,
                 static (mipWidth, mipHeight) => mipWidth * mipHeight * 8);
         }
 
@@ -134,7 +144,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 DecodeDxt1Level,
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 8)),
             "DXT3" => DecodeMipChain(
@@ -142,7 +152,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 DecodeDxt3Level,
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 16)),
             "DXT5" => DecodeMipChain(
@@ -150,7 +160,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 DecodeDxt5Level,
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 16)),
             // BC4 single-channel: "ATI1"/"BC4U" unsigned; "BC4S" signed (Fallout 4/76 spec maps).
@@ -159,7 +169,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 static (s, o, w, h) => DecodeBc4Level(s, o, w, h),
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 8)),
             "BC4S" => DecodeMipChain(
@@ -167,7 +177,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 static (s, o, w, h) => DecodeBc4Level(s, o, w, h, true),
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 8)),
             // BC5 two-channel: "ATI2"/"BC5U" unsigned; "BC5S" signed (Fallout 4/76 normal maps).
@@ -176,7 +186,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 static (s, o, w, h) => DecodeBc5Level(s, o, w, h),
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 16)),
             "BC5S" => DecodeMipChain(
@@ -184,7 +194,7 @@ internal static class DdsTextureDecoder
                 128,
                 width,
                 height,
-                mipCount,
+                mips,
                 static (s, o, w, h) => DecodeBc5Level(s, o, w, h, true),
                 static (mipWidth, mipHeight) => GetCompressedLevelSize(mipWidth, mipHeight, 16)),
             _ => null
@@ -199,7 +209,7 @@ internal static class DdsTextureDecoder
     ///     and UNORM), 31 (RGBA8 SNORM), 61 (R8, gray), 85, 86 and 115 (B5G6R5, B5G5R5A1, B4G4R4A4), and 88 and 93
     ///     (B8G8R8X8, opaque whatever the padding byte holds). Returns null for any other format.
     /// </summary>
-    private static DecodedTexture? DecodeDx10(byte[] data, int width, int height, int mipCount)
+    private static DecodedTexture? DecodeDx10(byte[] data, int width, int height, MipSelection mips)
     {
         const int dataOffset = 148; // 128-byte DDS header + 20-byte DX10 header
         if (data.Length < dataOffset)
@@ -211,58 +221,58 @@ internal static class DdsTextureDecoder
         return dxgiFormat switch
         {
             // BC1 (DXT1): TYPELESS / UNORM / UNORM_SRGB
-            70 or 71 or 72 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            70 or 71 or 72 => DecodeMipChain(data, dataOffset, width, height, mips,
                 DecodeDxt1Level, static (w, h) => GetCompressedLevelSize(w, h, 8)),
             // BC2 (DXT3)
-            73 or 74 or 75 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            73 or 74 or 75 => DecodeMipChain(data, dataOffset, width, height, mips,
                 DecodeDxt3Level, static (w, h) => GetCompressedLevelSize(w, h, 16)),
             // BC3 (DXT5)
-            76 or 77 or 78 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            76 or 77 or 78 => DecodeMipChain(data, dataOffset, width, height, mips,
                 DecodeDxt5Level, static (w, h) => GetCompressedLevelSize(w, h, 16)),
             // BC4 (single channel): 79 = UNORM, 81 = SNORM
-            79 or 80 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            79 or 80 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeBc4Level(s, o, w, h), static (w, h) => GetCompressedLevelSize(w, h, 8)),
-            81 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            81 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeBc4Level(s, o, w, h, true),
                 static (w, h) => GetCompressedLevelSize(w, h, 8)),
             // BC5 (two channel): 82 = UNORM, 84 = SNORM
-            82 or 83 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            82 or 83 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeBc5Level(s, o, w, h), static (w, h) => GetCompressedLevelSize(w, h, 16)),
-            84 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            84 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeBc5Level(s, o, w, h, true),
                 static (w, h) => GetCompressedLevelSize(w, h, 16)),
             // R8G8B8A8 UNORM / UNORM_SRGB
-            28 or 29 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            28 or 29 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeRgbLevel(s, o, w, h, 4, 0, 1, 2, 3), static (w, h) => w * h * 4),
             // B8G8R8A8 UNORM / UNORM_SRGB
-            87 or 91 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            87 or 91 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeRgbLevel(s, o, w, h, 4, 2, 1, 0, 3), static (w, h) => w * h * 4),
             // B8G8R8X8 UNORM / UNORM_SRGB: the fourth byte is padding, drawn opaque as the legacy X8R8G8B8 form is
-            88 or 93 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            88 or 93 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeRgbLevel(s, o, w, h, 4, 2, 1, 0, null), static (w, h) => w * h * 4),
             // BC6H HDR (96 = signed, 95 = unsigned) — decoded to LDR RGBA by the library.
-            95 or 96 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            95 or 96 => DecodeMipChain(data, dataOffset, width, height, mips,
                 (s, o, w, h) => DecodeBcnLevel(s, o, w, h,
                     dxgiFormat == 96 ? CompressionFormat.Bc6S : CompressionFormat.Bc6U, 16),
                 static (w, h) => GetCompressedLevelSize(w, h, 16)),
             // BC7 (97 TYPELESS / 98 UNORM / 99 UNORM_SRGB)
-            97 or 98 or 99 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            97 or 98 or 99 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeBcnLevel(s, o, w, h, CompressionFormat.Bc7, 16),
                 static (w, h) => GetCompressedLevelSize(w, h, 16)),
             // R16G16B16A16 FLOAT / UNORM
-            10 => DecodeMipChain(data, dataOffset, width, height, mipCount, DecodeRgba16FloatLevel,
+            10 => DecodeMipChain(data, dataOffset, width, height, mips, DecodeRgba16FloatLevel,
                 static (w, h) => w * h * 8),
-            11 => DecodeMipChain(data, dataOffset, width, height, mipCount, DecodeRgba16UnormLevel,
+            11 => DecodeMipChain(data, dataOffset, width, height, mips, DecodeRgba16UnormLevel,
                 static (w, h) => w * h * 8),
             // R8G8B8A8 SNORM
-            31 => DecodeMipChain(data, dataOffset, width, height, mipCount,
+            31 => DecodeMipChain(data, dataOffset, width, height, mips,
                 static (s, o, w, h) => DecodeSignedRgba8Level(s, o, w, h, 0, 1, 2, 3), static (w, h) => w * h * 4),
             // R8 UNORM, drawn gray
-            61 => DecodeMaskedPixels(data, dataOffset, width, height, mipCount, 1, 0xFF, 0xFF, 0xFF, 0),
+            61 => DecodeMaskedPixels(data, dataOffset, width, height, mips, 1, 0xFF, 0xFF, 0xFF, 0),
             // B5G6R5 / B5G5R5A1 / B4G4R4A4 UNORM: blue in the lowest bits
-            85 => DecodeMaskedPixels(data, dataOffset, width, height, mipCount, 2, 0xF800, 0x07E0, 0x001F, 0),
-            86 => DecodeMaskedPixels(data, dataOffset, width, height, mipCount, 2, 0x7C00, 0x03E0, 0x001F, 0x8000),
-            115 => DecodeMaskedPixels(data, dataOffset, width, height, mipCount, 2, 0x0F00, 0x00F0, 0x000F, 0xF000),
+            85 => DecodeMaskedPixels(data, dataOffset, width, height, mips, 2, 0xF800, 0x07E0, 0x001F, 0),
+            86 => DecodeMaskedPixels(data, dataOffset, width, height, mips, 2, 0x7C00, 0x03E0, 0x001F, 0x8000),
+            115 => DecodeMaskedPixels(data, dataOffset, width, height, mips, 2, 0x0F00, 0x00F0, 0x000F, 0xF000),
             _ => null
         };
     }
@@ -313,7 +323,7 @@ internal static class DdsTextureDecoder
     ///     32-bit surface with one (X8R8G8B8) is opaque whatever its padding byte holds.
     ///     Returns null for any layout the mask check doesn't recognize.
     /// </summary>
-    private static DecodedTexture? DecodeUncompressedRgb(byte[] data, int width, int height, int mipCount)
+    private static DecodedTexture? DecodeUncompressedRgb(byte[] data, int width, int height, MipSelection mips)
     {
         var bitCount = (int)BitConverter.ToUInt32(data, 88);
         var rMask = BitConverter.ToUInt32(data, 92);
@@ -325,7 +335,7 @@ internal static class DdsTextureDecoder
         // A4R4G4B4 textures\fonts\*_lod_a.dds in each of Fallout 3 and New Vegas, PC and Xbox 360.
         if (bitCount == 16)
         {
-            return DecodeMaskedPixels(data, 128, width, height, mipCount, 2, rMask, gMask, bMask, aMask);
+            return DecodeMaskedPixels(data, 128, width, height, mips, 2, rMask, gMask, bMask, aMask);
         }
 
         if (bitCount is not (24 or 32))
@@ -357,7 +367,7 @@ internal static class DdsTextureDecoder
             128,
             width,
             height,
-            mipCount,
+            mips,
             (src, off, w, h) => DecodeRgbLevel(src, off, w, h, bytesPerPixel,
                 rOff.Value, gOff.Value, bOff.Value, aOff),
             (w, h) => w * h * bytesPerPixel);
@@ -411,7 +421,7 @@ internal static class DdsTextureDecoder
     ///     A DDPF_LUMINANCE surface of 8- or 16-bit pixels: the luminance mask at offset 92 draws gray (R = G = B), the
     ///     alpha mask at offset 104 gives alpha when it is not zero.
     /// </summary>
-    private static DecodedTexture? DecodeLuminance(byte[] data, int width, int height, int mipCount)
+    private static DecodedTexture? DecodeLuminance(byte[] data, int width, int height, MipSelection mips)
     {
         var bitCount = (int)BitConverter.ToUInt32(data, 88);
         if (bitCount is not (8 or 16))
@@ -421,7 +431,7 @@ internal static class DdsTextureDecoder
 
         var luminanceMask = BitConverter.ToUInt32(data, 92);
         var alphaMask = BitConverter.ToUInt32(data, 104);
-        return DecodeMaskedPixels(data, 128, width, height, mipCount, bitCount / 8, luminanceMask, luminanceMask,
+        return DecodeMaskedPixels(data, 128, width, height, mips, bitCount / 8, luminanceMask, luminanceMask,
             luminanceMask, alphaMask);
     }
 
@@ -429,7 +439,7 @@ internal static class DdsTextureDecoder
     ///     A DDPF_BUMPDUDV surface of 32-bit pixels whose four channels sit in single bytes: signed bytes, each drawn as
     ///     (v / 2 + 0.5) x 255. A zero alpha mask is opaque.
     /// </summary>
-    private static DecodedTexture? DecodeSignedRgba8(byte[] data, int width, int height, int mipCount)
+    private static DecodedTexture? DecodeSignedRgba8(byte[] data, int width, int height, MipSelection mips)
     {
         if (BitConverter.ToUInt32(data, 88) != 32)
         {
@@ -446,7 +456,7 @@ internal static class DdsTextureDecoder
             return null;
         }
 
-        return DecodeMipChain(data, 128, width, height, mipCount,
+        return DecodeMipChain(data, 128, width, height, mips,
             (src, off, w, h) => DecodeSignedRgba8Level(src, off, w, h, red, green, blue, aOff),
             static (w, h) => w * h * 4);
     }
@@ -492,7 +502,7 @@ internal static class DdsTextureDecoder
     ///     inside the pixel; red, green and blue must be present, a zero alpha mask is opaque. Returns null for any
     ///     other mask.
     /// </summary>
-    private static DecodedTexture? DecodeMaskedPixels(byte[] data, int offset, int width, int height, int mipCount,
+    private static DecodedTexture? DecodeMaskedPixels(byte[] data, int offset, int width, int height, MipSelection mips,
         int bytesPerPixel, uint redMask, uint greenMask, uint blueMask, uint alphaMask)
     {
         var pixelMask = bytesPerPixel == 1 ? 0xFFu : 0xFFFFu;
@@ -513,7 +523,7 @@ internal static class DdsTextureDecoder
             alpha = alphaChannel;
         }
 
-        return DecodeMipChain(data, offset, width, height, mipCount,
+        return DecodeMipChain(data, offset, width, height, mips,
             (src, off, w, h) => DecodeMaskedLevel(src, off, w, h, bytesPerPixel, red, green, blue, alpha),
             (w, h) => w * h * bytesPerPixel);
     }
@@ -609,16 +619,21 @@ internal static class DdsTextureDecoder
         int offset,
         int width,
         int height,
-        int mipCount,
+        MipSelection mips,
         Func<byte[], int, int, int, byte[]?> levelDecoder,
         Func<int, int, int> levelSizeCalculator)
     {
+        if (mips.LargeSurface is { } readSurface)
+        {
+            return readSurface(data, offset, width, height, levelDecoder, levelSizeCalculator);
+        }
+
         var levels = new List<DecodedTextureMipLevel>();
         var pos = offset;
         var mipWidth = width;
         var mipHeight = height;
 
-        for (var mipLevel = 0; mipLevel < mipCount; mipLevel++)
+        for (var mipLevel = 0; mipLevel < mips.Count; mipLevel++)
         {
             var levelSize = levelSizeCalculator(mipWidth, mipHeight);
             if (pos + levelSize > data.Length)

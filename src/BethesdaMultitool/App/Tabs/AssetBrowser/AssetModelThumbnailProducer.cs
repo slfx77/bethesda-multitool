@@ -4,6 +4,8 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Media;
 
@@ -22,6 +24,9 @@ namespace BethesdaMultitool;
 /// </remarks>
 internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 {
+    internal static bool IsCandidate(AssetNode node) => AssetNifPreviewSource.IsCandidate(node) ||
+        ClassicMeshThumbnailSource.IsCandidate(node) || StarfieldMeshPreviewSource.IsCandidate(node);
+
     private readonly Lazy<NativeCaptureWorker<AssetNode, AssetThumbnailResult>> _worker;
 
     /// <summary>Captures one source and output extent without opening files or allocating a graphics device.</summary>
@@ -48,11 +53,30 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
     private static AssetThumbnailResult RenderCore(AssetBrowseSession source, AssetNode node, int pixels, double scale,
         CancellationToken token)
     {
-        // CLASSIC-MESH-TILES: a classic mesh takes the preview's own scene and identity, through the same capture.
-        if (ClassicMeshThumbnailSource.IsCandidate(node))
-            return RenderClassic(source, node, pixels, scale, token);
         try
         {
+            if (StarfieldMeshPreviewSource.IsCandidate(node))
+            {
+                var read = StarfieldMeshPreviewSource.Read(source, node, token);
+                var key = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
+                    ? StarfieldMeshPreviewSource.TileKey(source, node, read, pixels, scale, ActorTilePersistentKeys.CodeIdentity)
+                    : null;
+                return RenderSelfContained(node, pixels, key,
+                    () => StarfieldMeshPreviewSource.CreateScene(node.Name, read, token), token,
+                    DocumentText.Resource(StarfieldMeshPreviewSource.MaterialNoteKey));
+            }
+            if (ClassicMeshThumbnailSource.IsCandidate(node))
+            {
+                var classic = ClassicMeshThumbnailSource.Prepare(source, node, token);
+                if (classic.Scene is not { MeshParts.Count: > 0 } classicScene)
+                    return ClassicMeshThumbnailSource.Unprepared(classic);
+                var key = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
+                    ? ClassicMeshThumbnailSource.Identity(classic, source.SourcePath, node.VirtualPath, pixels, scale,
+                        ActorTilePersistentKeys.CodeIdentity, ClassicMeshThumbnailSource.PreviewLight)
+                    : null;
+                return RenderSelfContained(node, pixels, key, () => classicScene, token);
+            }
+
             var prepared = AssetNifPreviewSource.Load(source, node, token, out var primaryHash, out var physicalSource);
             if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
                 return new(null, null, null, DocumentText.Resource("AssetPreview_NoModelGeometry"), false);
@@ -124,76 +148,59 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
         }
     }
 
-    /// <summary>One classic mesh tile: prepared as the preview does, a stored tile served, else captured.</summary>
-    private static AssetThumbnailResult RenderClassic(AssetBrowseSession source, AssetNode node, int pixels,
-        double scale, CancellationToken token)
+    /// <summary>Loads or captures one model whose geometry and appearance need no other file.</summary>
+    private static AssetThumbnailResult RenderSelfContained(AssetNode node, int pixels, ThumbnailCacheKey? key,
+        Func<BethesdaViewerScene> createScene, CancellationToken token, DocumentText? note = null)
     {
-        try
+        ThumbnailDiskCache? storage = null;
+        if (key is not null)
         {
-            var prepared = ClassicMeshThumbnailSource.Prepare(source, node, token);
-            if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
-                return ClassicMeshThumbnailSource.Unprepared(prepared);
-            var key = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
-                ? ClassicMeshThumbnailSource.Identity(prepared, source.SourcePath, node.VirtualPath, pixels, scale,
-                    ActorTilePersistentKeys.CodeIdentity, ClassicMeshThumbnailSource.PreviewLight)
-                : null;
-            Slfx77.Multitool.Core.Caching.ThumbnailDiskCache? storage = null;
-            if (key is not null)
+            try
             {
-                try
+                storage = ApplicationThumbnailStorage.Thumbnails.TryOpen(token);
+                if (storage?.TryRead(key, token) is { } cached && cached.Width == pixels && cached.Height == pixels &&
+                    NativeActorTilePersistencePolicy.HasDefaultEnvironment())
                 {
-                    storage = ApplicationThumbnailStorage.Thumbnails.TryOpen(token);
-                    if (storage?.TryRead(key, token) is { } cached &&
-                        NativeActorTilePersistencePolicy.HasDefaultEnvironment())
-                    {
-                        Logger.Instance.Info("[AssetBrowser] Verified classic mesh tile disk hit: {0}, {1}px.",
-                            node.VirtualPath, pixels);
-                        return new(new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray()), null,
-                            null, null, true);
-                    }
-                }
-                catch (Exception failure) when (IsOptionalCacheFailure(failure))
-                {
-                    Logger.Instance.Warn("[AssetBrowser] Classic mesh tile cache read unavailable: {0}",
-                        failure.Message);
-                    storage = null;
+                    Logger.Instance.Info("[AssetBrowser] Verified mesh tile disk hit: {0}, {1}px.",
+                        node.VirtualPath, pixels);
+                    return new(new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray()), null,
+                        null, note, true);
                 }
             }
-
-            // A classic scene reads no texture plan: an empty plan makes the capture's reads complete and empty.
-            scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
-            var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token);
-            var image = captured.Sprite;
-            token.ThrowIfCancellationRequested();
-            if (storage is not null && key is not null &&
-                ClassicMeshThumbnailSource.MayStore(captured.ProfileAdmitted, captured.StatedBackdrop,
-                    captured.TextureReads?.Count) &&
-                NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+            catch (Exception failure) when (IsOptionalCacheFailure(failure))
             {
-                try
-                {
-                    if (storage.TryStore(key, new DecodedImage(image.Width, image.Height, image.Pixels), token))
-                        Logger.Instance.Info("[AssetBrowser] Classic mesh tile stored: {0}.", node.VirtualPath);
-                }
-                catch (Exception failure) when (IsOptionalCacheFailure(failure))
-                {
-                    Logger.Instance.Warn("[AssetBrowser] Classic mesh tile cache write unavailable: {0}",
-                        failure.Message);
-                }
+                Logger.Instance.Warn("[AssetBrowser] Mesh tile cache read unavailable: {0}",
+                    failure.Message);
+                storage = null;
             }
+        }
 
-            Logger.Instance.Info("[AssetBrowser] Native classic mesh tile captured: {0}, {1}px; graphics retired.",
-                node.VirtualPath, pixels);
-            return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null,
-                AssetModelTileDiagnostic.For(captured.StatedBackdrop, null), false);
-        }
-        catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
+        var scene = createScene();
+        scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
+        var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token);
+        var image = captured.Sprite;
+        token.ThrowIfCancellationRequested();
+        if (storage is not null && key is not null &&
+            ClassicMeshThumbnailSource.MayStore(captured.ProfileAdmitted, captured.StatedBackdrop,
+                captured.TextureReads?.Count) &&
+            NativeActorTilePersistencePolicy.HasDefaultEnvironment())
         {
-            Logger.Instance.Warn("[AssetBrowser] Native classic mesh tile failed for {0}: {1}", node.VirtualPath,
-                failure);
-            return new(null, null, null, DocumentText.Resource("AssetGallery_ModelRenderFailed", failure.Message),
-                false);
+            try
+            {
+                if (storage.TryStore(key, new DecodedImage(image.Width, image.Height, image.Pixels), token))
+                    Logger.Instance.Info("[AssetBrowser] Mesh tile stored: {0}.", node.VirtualPath);
+            }
+            catch (Exception failure) when (IsOptionalCacheFailure(failure))
+            {
+                Logger.Instance.Warn("[AssetBrowser] Mesh tile cache write unavailable: {0}",
+                    failure.Message);
+            }
         }
+
+        Logger.Instance.Info("[AssetBrowser] Native mesh tile captured: {0}, {1}px; graphics retired.",
+            node.VirtualPath, pixels);
+        return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null,
+            note ?? AssetModelTileDiagnostic.For(captured.StatedBackdrop, null), false);
     }
 
     /// <summary>Optional storage failures leave native preview available; cancellation and exhaustion propagate.</summary>

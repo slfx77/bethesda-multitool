@@ -57,10 +57,15 @@ internal static class ThumbnailScaler
             return factor <= 1 ? image : UpscaleNearest(image, factor);
         }
 
-        var scale = (double)cellPixels / longest;
-        var width = Math.Max(1, (int)Math.Round(image.Width * scale));
-        var height = Math.Max(1, (int)Math.Round(image.Height * scale));
+        var (width, height) = ReducedSize(image.Width, image.Height, cellPixels);
         return DownscaleBox(image, width, height);
+    }
+
+    /// <summary>The output dimensions of a box reduction, also used when the source arrives in strips.</summary>
+    internal static (int Width, int Height) ReducedSize(int width, int height, int cellPixels)
+    {
+        var scale = (double)cellPixels / Math.Max(width, height);
+        return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
     }
 
     /// <summary>Replicates each pixel <paramref name="factor" /> times in both directions.</summary>
@@ -104,45 +109,48 @@ internal static class ThumbnailScaler
                 var sourceLeft = x * image.Width / width;
                 var sourceRight = Math.Max(sourceLeft + 1, (x + 1) * image.Width / width);
 
-                Accumulate(
-                    image, sourceLeft, sourceTop, sourceRight, sourceBottom,
-                    out var red, out var green, out var blue, out var alpha, out var count);
+                var box = new PixelBox();
+                for (var sourceY = sourceTop; sourceY < sourceBottom; sourceY++)
+                {
+                    var offset = (sourceY * image.Width + sourceLeft) * BytesPerPixel;
+                    box.Add(image.Rgba.AsSpan(offset, (sourceRight - sourceLeft) * BytesPerPixel));
+                }
 
-                var target = (y * width + x) * BytesPerPixel;
-
-                // Dividing colour by the alpha total rather than the pixel count is what keeps a
-                // fully transparent neighbour from voting for its key colour.
-                output[target] = alpha > 0 ? (byte)(red / alpha) : (byte)0;
-                output[target + 1] = alpha > 0 ? (byte)(green / alpha) : (byte)0;
-                output[target + 2] = alpha > 0 ? (byte)(blue / alpha) : (byte)0;
-                output[target + 3] = (byte)(alpha / count);
+                box.Write(output.AsSpan((y * width + x) * BytesPerPixel));
             }
         }
 
         return new RgbaThumbnail(width, height, output);
     }
 
-    private static void Accumulate(
-        RgbaThumbnail image, int left, int top, int right, int bottom,
-        out long red, out long green, out long blue, out long alpha, out int count)
+    /// <summary>Accumulates one destination pixel over RGBA source rows, including partially transparent pixels.</summary>
+    internal struct PixelBox
     {
-        red = green = blue = alpha = 0;
-        count = 0;
+        private long _red;
+        private long _green;
+        private long _blue;
+        private long _alpha;
+        private long _count;
 
-        for (var y = top; y < bottom; y++)
+        internal void Add(ReadOnlySpan<byte> row)
         {
-            var row = y * image.Width * BytesPerPixel;
-            for (var x = left; x < right; x++)
+            _count += row.Length / BytesPerPixel;
+            for (var i = 0; i < row.Length; i += BytesPerPixel)
             {
-                var source = row + x * BytesPerPixel;
-                var a = image.Rgba[source + 3];
-
-                red += image.Rgba[source] * a;
-                green += image.Rgba[source + 1] * a;
-                blue += image.Rgba[source + 2] * a;
-                alpha += a;
-                count++;
+                var alpha = row[i + 3];
+                _red += row[i] * alpha;
+                _green += row[i + 1] * alpha;
+                _blue += row[i + 2] * alpha;
+                _alpha += alpha;
             }
+        }
+
+        internal readonly void Write(Span<byte> target)
+        {
+            target[0] = _alpha > 0 ? (byte)(_red / _alpha) : (byte)0;
+            target[1] = _alpha > 0 ? (byte)(_green / _alpha) : (byte)0;
+            target[2] = _alpha > 0 ? (byte)(_blue / _alpha) : (byte)0;
+            target[3] = (byte)(_alpha / _count);
         }
     }
 }

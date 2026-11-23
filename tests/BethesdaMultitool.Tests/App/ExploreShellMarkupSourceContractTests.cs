@@ -25,6 +25,39 @@ public sealed class ExploreShellMarkupSourceContractTests
             (string?)element.Attribute("Key") == "O");
     }
 
+    /// <summary>A shell change between Data and Maps during the scan must win over the opening tab.</summary>
+    [Fact]
+    public void LoadingRecordsDispatchesTheCurrentExploreTabAfterSelectionEventsResume()
+    {
+        var host = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
+        var load = SourceContract.Extract(host, "private async Task AnalyzeCurrentSourceCoreAsync(",
+            "private async void OpenMinidumpButton_Click(");
+        SourceContract.AssertOrder(load,
+            "SetPipelinePhase(AnalysisPipelinePhase.Scanning);",
+            "openedSource = artifacts.Result;",
+            "ConfigureSubTabsForFileType(fileType);",
+            "if (_exploreHost) selectedTabForAutoPopulate = SubTabView.SelectedItem;",
+            "ReferenceEquals(selectedTabForAutoPopulate, NpcBrowserTab)",
+            "await RunSemanticParsePipelineAsync(",
+            "await ApplyPendingLoadOrderAsync(filePath, cancellationToken);");
+        var standalone = SourceContract.Extract(load, "if (!_exploreHost)", "// Run coverage analysis");
+        Assert.Contains("await PopulateLoadTabAsync(selectedTabForAutoPopulate);", standalone, StringComparison.Ordinal);
+        var settlement = SourceContract.Extract(load, "catch (OperationCanceledException)",
+            "async Task PopulateLoadTabAsync(");
+        SourceContract.AssertOrder(settlement,
+            "finally",
+            "SetPipelinePhase(AnalysisPipelinePhase.Idle);",
+            "if (_exploreHost)",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "_retirement?.IsStopping == true || !ReferenceEquals(openedSource, _session.AnalysisResult)",
+            "await PopulateLoadTabAsync(SubTabView.SelectedItem);");
+
+        var selection = SourceContract.ReadAppSource("SingleFileTab.Analysis.cs");
+        SourceContract.AssertOrder(selection,
+            "ReferenceEquals(selected, WorldMapTab) && _session.HasEsmRecords && !_session.WorldMapPopulated",
+            """_tasks.Post("populate-worldmap", PopulateWorldMapAsync);""");
+    }
+
     /// <summary>The ownership cleanup retains the classic map, gallery, media, native preview and export controls.</summary>
     [Fact]
     public void Assets_RetainsMapPreviewExportAndPersistentCacheControls()

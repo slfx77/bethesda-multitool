@@ -241,9 +241,9 @@ public sealed class AssetTreeBuilderContentSniffTests
     }
 
     /// <summary>
-    ///     A canceled opening stops the sniff before it reads a head, as Explore's superseding opening needs; a tree built
-    ///     without a head reader reads nothing and does not observe the token. Near miss: a sniff that keeps reading after
-    ///     the user replaced the source.
+    ///     A canceled opening stops the build before it reads a head, as Explore's superseding opening needs, with or
+    ///     without a head reader: the builder observes its token while it enumerates. A tree built without a head reader
+    ///     reads nothing. Near miss: a sniff that keeps reading after the user replaced the source.
     /// </summary>
     [Fact]
     public void CanceledSniff_StopsBeforeReading()
@@ -253,8 +253,12 @@ public sealed class AssetTreeBuilderContentSniffTests
 
         Assert.Throws<OperationCanceledException>(() =>
             AssetTreeBuilder.Build(fileSystem, "fixture", AssetTreeBuilder.HeadReader(fileSystem), canceled));
+        Assert.Throws<OperationCanceledException>(() => AssetTreeBuilder.Build(fileSystem, "fixture", null, canceled));
         Assert.Equal(0, fileSystem.Reads);
-        Assert.Equal(AssetNodeKind.Raw, Assert.Single(AssetTreeBuilder.Build(fileSystem, "fixture", null, canceled).Children).Kind);
+
+        var named = AssetTreeBuilder.Build(fileSystem, "fixture", null, TestContext.Current.CancellationToken);
+        Assert.Equal(AssetNodeKind.Raw, Assert.Single(named.Children).Kind);
+        Assert.Equal(0, fileSystem.Reads);
     }
 
     /// <summary>The sniff's signatures, head by head; anything else names nothing.</summary>

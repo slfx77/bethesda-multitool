@@ -40,6 +40,82 @@ public sealed class DdsThumbnailProducerTests
         Assert.Equal(original, File.ReadAllBytes(fixture.File("source", name)));
     }
 
+    [Fact]
+    public void OversizedBc1SurfaceUsesItsBasePixelsAndStoredDimensionsWithOrWithoutCache()
+    {
+        const int height = 4097;
+        const int width = 5;
+        var bytes = Dds(0);
+        Array.Resize(ref bytes, 128 + (height + 3) / 4 * 16);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), height);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), width);
+        for (var y = 0; y < height; y += 4)
+        {
+            var block = bytes.AsSpan(128 + y / 4 * 16, 16);
+            ushort left = y < 2048 || y == height - 1 ? (ushort)0xf800 : (ushort)0x07e0;
+            BinaryPrimitives.WriteUInt16LittleEndian(block, left);
+            if (y < 2048)
+            {
+                block[12..].Fill(0xff); // Equal black endpoints, selector 3 throughout: transparent.
+            }
+            else
+            {
+                ushort right = y == height - 1 ? (ushort)0xf800 : (ushort)0x001f;
+                BinaryPrimitives.WriteUInt16LittleEndian(block[8..], right);
+            }
+        }
+
+        using var fixture = new Fixture();
+        fixture.Write("source", "tall.dds", bytes);
+        fixture.Write("source", "short.dds", bytes[..^1]);
+        using var session = fixture.Open();
+        var token = TestContext.Current.CancellationToken;
+        var node = Node(session, "tall.dds");
+        foreach (var producer in new DdsThumbnailProducer?[] { null, fixture.Producer(), fixture.Producer() })
+        {
+            var image = AssetThumbnailSource.TryRender(session, node, 2, producer, 1, token, out var info);
+            Assert.True(image.HasValue);
+            Assert.Equal(AssetImageInfo.Single(width, height), info);
+            Assert.Equal((1, 2), (image.Value.Width, image.Value.Height));
+            Assert.Equal(new byte[] { 255, 0, 0, 204, 0, 203, 50, 255 }, image.Value.Rgba);
+        }
+        Assert.True(Render(fixture.Producer(), session, "tall.dds", 2).Hit);
+        Assert.Null(AssetThumbnailSource.TryRender(session, Node(session, "short.dds"), 2,
+            cancellationToken: token));
+    }
+
+    [Fact]
+    public void OversizedRgbaSurfaceUsesTheSameOddWidthAlphaWeightedBoxesAsTheGallery()
+    {
+        const int width = 8193;
+        const int height = 2;
+        var bytes = Dds(0);
+        Array.Resize(ref bytes, 148 + width * height * 4);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), height);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), width);
+        "DX10"u8.CopyTo(bytes.AsSpan(84));
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(128), 28); // DXGI_FORMAT_R8G8B8A8_UNORM.
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(132), 3); // TEXTURE2D.
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(140), 1);
+        var rgba = bytes.AsSpan(148);
+        for (var pixel = 0; pixel < width * height; pixel++)
+        {
+            var offset = pixel * 4;
+            rgba[offset] = (byte)(pixel % 251);
+            rgba[offset + 1] = (byte)(pixel % 19);
+            rgba[offset + 2] = (byte)(pixel % 61);
+            rgba[offset + 3] = (byte)(pixel % 193);
+        }
+        var expected = ThumbnailScaler.Fit(new RgbaThumbnail(width, height, rgba.ToArray()), 5);
+
+        using var fixture = new Fixture();
+        fixture.Write("source", "wide.dds", bytes);
+        using var session = fixture.Open();
+        var (image, _) = Render(fixture.Producer(), session, "wide.dds", 5);
+        Assert.Equal((5, 1), (image.Width, image.Height));
+        Assert.Equal(expected.Rgba, image.Rgba);
+    }
+
     /// <summary>Clearing the producer's real shared owner removes persistence while retained pixels and source data survive.</summary>
     [Fact]
     public void ClearAndReopenRetainCurrentPixelsAndRegenerateStoredArtwork()

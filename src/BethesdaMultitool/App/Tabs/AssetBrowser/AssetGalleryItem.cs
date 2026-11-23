@@ -101,8 +101,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     ///     glyph without a decode attempt.
     /// </summary>
     public override bool CanRequestThumbnail => _actor is not null ? _drawsActor :
-        AssetThumbnailSource.CanRender(Node) || AssetNifPreviewSource.IsCandidate(Node) ||
-        ClassicMeshThumbnailSource.IsCandidate(Node);
+        AssetThumbnailSource.CanRender(Node) || AssetModelThumbnailProducer.IsCandidate(Node);
     /// <summary>
     ///     A Segoe Fluent Icons glyph naming the kind (<see cref="AssetKindGlyphs" />), shown until (or instead of)
     ///     decoded artwork; a picture kind keeps the Shared tile's default.

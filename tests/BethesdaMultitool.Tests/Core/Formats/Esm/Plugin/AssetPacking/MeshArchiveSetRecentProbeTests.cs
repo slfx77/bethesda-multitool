@@ -61,6 +61,27 @@ public sealed class MeshArchiveSetRecentProbeTests
         Assert.NotEqual(before, current);
     }
 
+    [Fact]
+    public void RenamedMeshTracksDonorReadFailureAndRecovery()
+    {
+        const string requested = "Meshes/Old/Crate.nif";
+        using var directory = new TempDirectory();
+        var token = TestContext.Current.CancellationToken;
+        var archive = WriteArchive(directory.Path, token);
+        using var set = MeshArchiveSet.Open(LooseThenArchive(directory.Path, archive),
+            pathRenames: new Dictionary<string, string> { [@"meshes\old\crate.nif"] = MeshPath });
+        var before = set.GetCacheIdentity(requested);
+        Assert.Equal(CurrentIdentity(set, requested, MeshPath), before);
+
+        set.Selection.Read<byte[]>(MeshPath, static _ => null, cancellationToken: token);
+        var failed = set.GetCacheIdentity(requested);
+        Assert.NotEqual(before, failed);
+        Assert.Equal(CurrentIdentity(set, requested, MeshPath), failed);
+
+        set.Selection.Read(MeshPath, cancellationToken: token);
+        Assert.Equal(before, set.GetCacheIdentity(requested));
+    }
+
     private static string CurrentIdentity(MeshArchiveSet set, string requested, string resolved) =>
         AssetCacheIdentity.Qualify(set.Selection, requested, resolved);
 

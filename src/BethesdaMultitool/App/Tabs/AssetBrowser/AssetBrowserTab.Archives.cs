@@ -174,15 +174,21 @@ public sealed partial class AssetBrowserTab
     /// <summary>
     ///     Selects and reveals the file at a virtual path of the current tree (Back's container): its folder in the
     ///     gallery, the leaf in the tree with its ancestors expanded, as a click would. The Assets presentation is
-    ///     prepared first, synchronously on this thread, when it is not ready yet, so the tree's nodes exist before the
-    ///     selection is set.
+    ///     prepared after awaiting background tree construction, so its nodes exist before the selection is set.
     /// </summary>
     /// <param name="virtualPath">The leaf's virtual path, as the tree of the same source listed it.</param>
     /// <returns>False when no current source lists a file there or its presentation is not available.</returns>
-    internal bool RevealNode(string virtualPath)
+    internal async Task<bool> RevealNodeAsync(string virtualPath)
     {
         ArgumentNullException.ThrowIfNull(virtualPath);
-        if (_disposed || _sourceClosing || _session is not { } session ||
+        var snapshot = _sourceSnapshot;
+        var generation = _sourceGeneration;
+        if (!await EnsureAssetsPresentationAsync())
+        {
+            return false;
+        }
+        if (_disposed || _sourceClosing || generation != _sourceGeneration ||
+            !ReferenceEquals(snapshot, _sourceSnapshot) || _session is not { } session ||
             DaggerfallQuestAssetLocator.FindLeaf(session.Root, virtualPath) is not { } node)
         {
             return false;
