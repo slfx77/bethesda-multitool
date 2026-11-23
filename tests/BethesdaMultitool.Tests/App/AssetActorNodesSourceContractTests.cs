@@ -25,8 +25,9 @@ public sealed class AssetActorNodesSourceContractTests
             "NpcBrowserWorkflowService.BuildViewerScene(service, actor, options, token)");
 
         var workflow = SourceContract.ReadAppSource("NpcBrowserWorkflowService.cs");
-        Assert.Contains("return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken), cancellationToken);",
-            workflow, StringComparison.Ordinal);
+        SourceContract.AssertOrder(workflow,
+            "return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken, includeModelFamilyAnimations),",
+            "cancellationToken);");
 
         var show = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Actors.cs"),
             "private void ShowActor(AssetNode node)", "\n    }\n");

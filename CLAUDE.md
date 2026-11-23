@@ -206,7 +206,7 @@ render <path> -o <dir>                     # Render single NIF to PNG
 render <dir> -o <dir>                      # Batch render all NIFs in directory
 render <prefix> --bsa <bsa> -o <dir>       # Batch render NIFs from BSA by prefix
 render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites; --gpu is native capture on original Skyrim, Oblivion, FO3, NV and Morrowind
-generate-actor-thumbnails <install-or-Data> -o <dir> [--filter F] [--limit N] [--size N] [--force]  # Equipped actor portraits of an installed game, one PNG each (Windows build only)
+generate-actor-thumbnails <install-or-data-folder> -o <dir> [--filter F] [--limit N] [--size N] [--force]  # Daggerfall/Fallout 1–2 creature sprites on Windows and Linux; equipped 3D portraits on Windows
 render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
 render classic-model <archive-or-folder> --asset <id-or-name> -o <new.png>  # A classic mesh as its Assets tile
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)

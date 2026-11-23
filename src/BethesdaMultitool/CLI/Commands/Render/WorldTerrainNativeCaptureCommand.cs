@@ -359,7 +359,7 @@ internal static class WorldTerrainNativeCaptureCommand
     internal static bool SupportsStandaloneWorldSource(BethesdaGame game) =>
         game is BethesdaGame.Oblivion or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
 
-    /// <summary>Admits a standalone PC Fallout 4 full master for static placed-reference capture without constructing actors.</summary>
+    /// <summary>Validates a standalone PC Fallout 4 full master before terrain and actor catalog preparation.</summary>
     /// <param name="source">The live semantic source retained by the capture.</param>
     /// <param name="token">Cancellation before and after bounded header validation.</param>
     /// <exception cref="ArgumentNullException">The source is null.</exception>
@@ -370,7 +370,7 @@ internal static class WorldTerrainNativeCaptureCommand
     internal static void ValidateStandaloneFallout4Source(UnifiedAnalysisResult source, CancellationToken token) =>
         ValidateStandaloneCreationSource(source, BethesdaGame.Fallout4, "Fallout 4", token);
 
-    /// <summary>Admits a standalone PC Fallout 76 full master without composing plugins or preparing actors.</summary>
+    /// <summary>Validates a standalone PC Fallout 76 full master before terrain and actor catalog preparation.</summary>
     /// <param name="source">The live semantic source retained by the capture.</param>
     /// <param name="token">Cancellation before and after bounded header validation.</param>
     /// <exception cref="NotSupportedException">The source is not a PC Fallout 76 full master without dependencies.</exception>
@@ -418,10 +418,10 @@ internal static class WorldTerrainNativeCaptureCommand
     }
 
 
-    /// <summary>Returns the admitted standalone actor source; Fallout 4/76 capture only static placed references.</summary>
+    /// <summary>Uses the admitted standalone source to resolve authored actors for placed references.</summary>
     /// <param name="source">The retained standalone semantic source, never disposed or transferred here.</param>
-    /// <param name="token">Cancellation during source admission or Oblivion actor preparation.</param>
-    /// <returns>The existing Oblivion catalog, or null for validated Fallout 4/76 masters.</returns>
+    /// <param name="token">Cancellation during source admission and catalog preparation.</param>
+    /// <returns>The actor catalog, or null for a Fallout master without eligible NPC records.</returns>
     internal static WorldActorCatalog? CreateStandaloneWorldActors(UnifiedAnalysisResult source, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -430,13 +430,14 @@ internal static class WorldTerrainNativeCaptureCommand
         {
             case BethesdaGame.Fallout4:
                 ValidateStandaloneFallout4Source(source, token);
-                return null;
+                break;
             case BethesdaGame.Fallout76:
                 ValidateStandaloneFallout76Source(source, token);
-                return null;
+                break;
             default:
                 return CreateStandaloneOblivionActors(source, token);
         }
+        return StandaloneFalloutWorldActors.TryCreate(source.FilePath, source.RawResult.EsmRecords!, token);
     }
 
     /// <summary>Refuses FO76 water until that capture path has independent qualification.</summary>
@@ -447,7 +448,7 @@ internal static class WorldTerrainNativeCaptureCommand
     {
         if (game == BethesdaGame.Fallout76 && includeWater)
         {
-            throw new NotSupportedException("Fallout 76 native capture supports near terrain and static placed references; --water is not supported.");
+            throw new NotSupportedException("Fallout 76 native capture supports near terrain, placed geometry and supported authored actors; --water is not supported.");
         }
     }
 

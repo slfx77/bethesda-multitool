@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
@@ -38,6 +39,11 @@ public sealed partial class SingleFileTab
     private CancellationTokenSource? _npcRenderOptionDebounce;
     private NpcSelectionState _npcSelectionState = NpcSelectionState.Empty;
     private bool _npcViewerDisposed;
+    private bool _npcNativeDisposalStarted;
+    private bool _npcNativeResourcesRetired;
+    private Task? _npcAssetSourceRetirement;
+    private readonly UserDrain _npcOperations = new();
+    private UserDrain _npcAnimationReads = new();
     private CancellationTokenSource? _npcViewerLoadCts;
     private int _npcViewerLoadGeneration;
     private Task? _npcViewerLoadTask;
@@ -413,7 +419,7 @@ public sealed partial class SingleFileTab
 
     private async Task InitializeWebViewAsync()
     {
-        if (_npcViewerNativeReady || _webViewInitialized)
+        if (_npcViewerDisposed || _npcViewerNativeReady || _webViewInitialized)
         {
             return;
         }
@@ -449,7 +455,9 @@ public sealed partial class SingleFileTab
             // this await is in flight, so establish ownership first and immediately tear the
             // fallback back down instead of making it visible after the native promotion.
             _webViewInitialized = true;
-            if (_npcViewerNativeReady || _npcViewerDisposed)
+            // Final disposal awaits this startup and performs the retryable close itself.
+            if (_npcViewerDisposed) return;
+            if (_npcViewerNativeReady)
             {
                 CloseNpcViewerCompatibilityHost();
                 return;
@@ -470,7 +478,8 @@ public sealed partial class SingleFileTab
 #pragma warning restore S1075
             );
 
-            if (_npcViewerNativeReady || _npcViewerDisposed)
+            if (_npcViewerDisposed) return;
+            if (_npcViewerNativeReady)
             {
                 CloseNpcViewerCompatibilityHost();
                 return;
@@ -730,15 +739,13 @@ public sealed partial class SingleFileTab
             !IsActorInventoryPreviewBlocked &&
             _npcRenderOptionDebounce is null &&
             _npcViewerLoadTask is not { IsCompleted: false };
-        // MW-ACTORS-VIEW: a Morrowind actor is drawn whole in the skeleton's stored pose; every control that does
-        // nothing for it is off (the head-only, equipment, weapon and pose switches, the sprite render, the batches and
-        // their selection, the player level and the inventory preview), and NpcBatchHelpText says so once. Export GLB
-        // and Capture Native PNG take the drawn scene.
         var morrowindSource = _npcBrowserService?.Game == Core.Games.BethesdaGame.Morrowind;
+        var staticFalloutActor = _npcBrowserService?.Game is Core.Games.BethesdaGame.Fallout4 or Core.Games.BethesdaGame.Fallout76;
+        var legacyRenderAvailable = !morrowindSource && !staticFalloutActor;
         var npcBatchSelectionAvailable =
             interactionAvailable &&
             _npcBrowser.ActorKind == NpcActorKind.Npc &&
-            _npcBrowser.FilteredList.Count > 0 && !morrowindSource;
+            _npcBrowser.FilteredList.Count > 0 && legacyRenderAvailable;
 
         NpcActorKindTabView.IsEnabled = interactionAvailable;
         NpcSearchBox.IsEnabled = interactionAvailable;
@@ -754,8 +761,8 @@ public sealed partial class SingleFileTab
                                        _npcSelectionState.CanToggleHumanoidOptions && !morrowindSource;
         NpcFullBodyCheckBox.IsEnabled = humanoidOptionsAvailable;
         NpcArmorCheckBox.IsEnabled = humanoidOptionsAvailable;
-        NpcWeaponCheckBox.IsEnabled = humanoidOptionsAvailable;
-        NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable;
+        NpcWeaponCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;
+        NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;
         NpcPreviewPlayerLevelNumberBox.IsEnabled =
             interactionAvailable && NpcListView.SelectedItem is NpcListItem && !morrowindSource;
         if (ActorInventoryGenerateButton is not null)
@@ -767,18 +774,18 @@ public sealed partial class SingleFileTab
                 interactionAvailable && HasActorInventoryPreviewIntent && !morrowindSource;
         }
 
-        var softwareRenderAvailable = actorFileActionsAvailable && _npcSelectionState.CanRenderPng && !morrowindSource;
+        var softwareRenderAvailable = actorFileActionsAvailable && _npcSelectionState.CanRenderPng && legacyRenderAvailable;
         NpcPerspectiveComboBox.IsEnabled = softwareRenderAvailable;
         NpcElevationSlider.IsEnabled = softwareRenderAvailable;
         NpcSizeNumberBox.IsEnabled = softwareRenderAvailable;
-        NpcExportGlbButton.IsEnabled = actorFileActionsAvailable && _npcSelectionState.CanExportGlb;
+        NpcExportGlbButton.IsEnabled = actorFileActionsAvailable && _npcSelectionState.CanExportGlb && !staticFalloutActor;
         NpcRenderPngButton.IsEnabled = softwareRenderAvailable;
         NpcCaptureNativePngButton.IsEnabled =
             actorFileActionsAvailable &&
             _npcSelectionState.CanCaptureNative &&
             _npcViewerScene is not null &&
             NpcSceneViewer.RenderState == BethesdaSceneViewerRenderState.Ready;
-        SetNpcBatchButtonsEnabled(actorFileActionsAvailable && !morrowindSource);
+        SetNpcBatchButtonsEnabled(actorFileActionsAvailable && legacyRenderAvailable);
     }
 
     private bool IsActorInCurrentFamily(NpcListItem npc)
@@ -796,7 +803,7 @@ public sealed partial class SingleFileTab
 
     private bool TryBeginNpcFileOperation()
     {
-        if (_npcFileOperationInProgress ||
+        if (_npcViewerDisposed || _npcFileOperationInProgress ||
             IsActorInventoryPreviewBlocked ||
             _npcBatchCts is not null ||
             _npcRenderOptionDebounce is not null ||
@@ -805,14 +812,25 @@ public sealed partial class SingleFileTab
             return false;
         }
 
+        if (!_npcOperations.TryEnter()) return false;
         _npcFileOperationInProgress = true;
-        RefreshNpcInteractionState();
-        return true;
+        try
+        {
+            RefreshNpcInteractionState();
+            return true;
+        }
+        catch
+        {
+            _npcFileOperationInProgress = false;
+            _npcOperations.Exit();
+            throw;
+        }
     }
 
     private void EndNpcFileOperation()
     {
         _npcFileOperationInProgress = false;
+        _npcOperations.Exit();
         RefreshNpcInteractionState();
     }
 
@@ -883,7 +901,8 @@ public sealed partial class SingleFileTab
             using (HoldActorTiles())
             {
                 scene = await _npcHavokSelection.PrepareAsync(request,
-                    token => NpcBrowserWorkflowService.BuildViewerSceneAsync(service, npc, options, token),
+                    token => NpcBrowserWorkflowService.BuildViewerSceneAsync(service, npc, options, token,
+                        includeModelFamilyAnimations: true),
                     cancellationToken);
             }
 
@@ -983,7 +1002,7 @@ public sealed partial class SingleFileTab
             // delayed SelectionChanged from that rebuild can leave the presenter's cached active
             // flag stale even though Actors is visibly selected. Reassert ownership at the scene
             // publication boundary so the first SwapChainPanel frame never requires a tab toggle.
-            NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
+            UpdatePresentationActivity();
             if (request.ChangesSelection)
             {
                 var candidateSession = new BethesdaViewerRenderSession12();
@@ -1075,7 +1094,7 @@ public sealed partial class SingleFileTab
                             using (HoldActorTiles())
                             {
                                 glbBytes = await Task.Run(
-                                    () => service.ExportViewerSceneToGlb(scene),
+                                    () => service.ExportViewerSceneToGlb(scene, forCompatibilityPreview: true),
                                     cancellationToken);
                             }
                             if (!IsCurrentNpcViewerLoad(service, npc, options, generation, request, cancellationToken) ||
@@ -1440,7 +1459,7 @@ public sealed partial class SingleFileTab
         string operationName,
         Func<IProgress<(int Done, int Total, string Name)>, CancellationToken, Task> work)
     {
-        if (_npcBatchCts is not null ||
+        if (_npcViewerDisposed || _npcBatchCts is not null ||
             _npcFileOperationInProgress ||
             _npcRenderOptionDebounce is not null ||
             _npcViewerLoadTask is { IsCompleted: false })
@@ -1449,14 +1468,16 @@ public sealed partial class SingleFileTab
         }
 
         var batchCts = new CancellationTokenSource();
+        if (!_npcOperations.TryEnter())
+        {
+            batchCts.Dispose();
+            return;
+        }
         _npcBatchCts = batchCts;
-        RefreshNpcInteractionState();
-        NpcBatchProgressBar.Visibility = Visibility.Visible;
-        NpcBatchProgressBar.Value = 0;
-        NpcBatchStatusText.Text = $"{operationName}...";
 
         var progress = new Progress<(int Done, int Total, string Name)>(p =>
         {
+            if (_npcViewerDisposed) return;
             NpcBatchProgressBar.Maximum = p.Total;
             NpcBatchProgressBar.Value = p.Done;
             NpcBatchStatusText.Text = NpcBrowserController.FormatBatchProgress(
@@ -1468,6 +1489,10 @@ public sealed partial class SingleFileTab
 
         try
         {
+            RefreshNpcInteractionState();
+            NpcBatchProgressBar.Visibility = Visibility.Visible;
+            NpcBatchProgressBar.Value = 0;
+            NpcBatchStatusText.Text = $"{operationName}...";
             // A batch composes through the same operation gate as the tiles, so tiles pause for its whole run.
             using (HoldActorTiles())
             {
@@ -1486,13 +1511,14 @@ public sealed partial class SingleFileTab
         }
         finally
         {
-            NpcBatchProgressBar.Visibility = Visibility.Collapsed;
             if (ReferenceEquals(_npcBatchCts, batchCts))
             {
                 _npcBatchCts = null;
             }
 
             batchCts.Dispose();
+            _npcOperations.Exit();
+            NpcBatchProgressBar.Visibility = Visibility.Collapsed;
             RefreshNpcInteractionState();
         }
     }
@@ -1570,7 +1596,7 @@ public sealed partial class SingleFileTab
                     NpcThumbnailsToggle,
                     window.DisplayLanguage,
                     new ActorRaceNames(() => _session.EffectiveRecords),
-                    ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab),
+                    _presentationActive && ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab),
                     actor => NpcListView.SelectedItem = actor,
                     UpdateNpcSelectionCountText);
             }
@@ -1942,6 +1968,7 @@ public sealed partial class SingleFileTab
         object? sender,
         BethesdaSceneViewerRenderStateChangedEventArgs e)
     {
+        if (_npcViewerDisposed) return;
         if (e.State == BethesdaSceneViewerRenderState.Ready)
         {
             TryStartNpcAuthoredIdle();
@@ -2084,44 +2111,80 @@ public sealed partial class SingleFileTab
         }
     }
 
-    /// <summary>Invalidates actor preview work, releases viewer resources and defers source disposal until borrowers drain.</summary>
-    /// <remarks>Idempotent on the UI thread. Cancellation and event detachment occur before deferred service retirement;
-    /// asset and tile operations keep their source alive until their existing retirement tasks complete.</remarks>
+    /// <summary>Retires the actor's native viewer after producers drain, retaining failed native cleanup for explicit retry.</summary>
     private void DisposeNpcViewerResources()
     {
-        if (_npcViewerDisposed) return;
+        if (_npcNativeResourcesRetired) return;
         _npcViewerDisposed = true;
+        DisposeClassicActorMeshViewer();
         _npcStartAuthoredIdle = null;
-        CancelActorDetails();
-
-        unchecked
+        if (!_npcNativeDisposalStarted)
         {
-            _npcViewerLoadGeneration++;
+            unchecked { _npcViewerLoadGeneration++; }
+            NpcSceneViewer.RenderStateChanged -= NpcSceneViewer_RenderStateChanged;
+            NpcSceneViewer.HavokAnimationRequested -= NpcSceneViewer_HavokAnimationRequested;
+            ClearNpcHavokSelection();
+            NpcSceneViewer.ClearScene();
+            _npcNativeDisposalStarted = true;
         }
-
-        _npcViewerLoadCts?.Cancel();
-        _npcViewerLoadCts = null;
-        _npcRenderOptionDebounce?.Cancel();
-        _npcRenderOptionDebounce?.Dispose();
-        _npcRenderOptionDebounce = null;
-
-        NpcSceneViewer.RenderStateChanged -= NpcSceneViewer_RenderStateChanged;
-        NpcSceneViewer.HavokAnimationRequested -= NpcSceneViewer_HavokAnimationRequested;
-        ClearNpcHavokSelection();
-        NpcSceneViewer.ClearScene();
         NpcSceneViewer.Dispose();
-        CloseNpcViewerCompatibilityHost();
+        if (!NpcSceneViewer.NativeResourcesRetired)
+            throw new InvalidOperationException("The actor viewer still owns native render resources.");
+        if (_webViewInitialized)
+        {
+            // Final retirement must retain and report a failed close, rather than the presentation path's warning.
+            NpcModelViewer.Close();
+            _webViewInitialized = false;
+        }
+        NpcModelViewer.Visibility = Visibility.Collapsed;
         _npcViewerScene = null;
+        _npcNativeResourcesRetired = true;
+    }
 
-        var service = _npcBrowserService;
+    /// <summary>Releases the exact actor service only after its native viewer, gallery and lent scene users have retired.</summary>
+    private async Task RetireNpcServiceAsync()
+    {
+        if (!_npcNativeResourcesRetired)
+            throw new InvalidOperationException("Actor native retirement is incomplete; its service remains retained.");
+        // Capture the stable drain before withdrawing publication: a subscriber failure must not lose its owner.
+        _npcAssetSourceRetirement ??= _assetActorSource?.RetireAsync() ?? Task.CompletedTask;
+        _ = RetireAssetActorSource();
+        await DisposeActorGalleryAsync();
+        await _npcAssetSourceRetirement;
+        await _npcAnimationReads.RetireAsync();
+        _npcBrowserService?.Dispose();
         _npcBrowserService = null;
-        // The Assets pane's scene builds through the lent source return before the service is released (plan slice A9).
-        var assetRetirement = RetireAssetActorSource();
-        // The actor-tile loader drains before its service is released, as the 3D load does; DisposeActorGalleryAsync
-        // retires the gallery's native view once that drain has finished. Its tile route waits for the Assets pane's tiles.
-        var tileRetirement = _actorGallery?.Detach();
-        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
-            assetRetirement);
+    }
+
+    private async Task<T> ReadNpcAnimationAsync<T>(BethesdaViewerScene scene, CancellationToken token,
+        Func<NpcBrowserService, T> read)
+    {
+        token.ThrowIfCancellationRequested();
+        var users = _npcAnimationReads;
+        if (_npcViewerDisposed || _npcBrowserService is not { } service || !ReferenceEquals(scene, _npcViewerScene) ||
+            !users.TryEnter())
+            throw new OperationCanceledException(token);
+        try
+        {
+            return await Task.Run(() => read(service), token).ConfigureAwait(false);
+        }
+        finally
+        {
+            users.Exit();
+        }
+    }
+
+    private Task<NifModelFamilyAnimationCatalog?> DiscoverNpcModelFamilyAnimationsAsync(BethesdaViewerScene scene,
+        CancellationToken token)
+    {
+        return ReadNpcAnimationAsync(scene, token, service => service.DiscoverModelFamilyAnimations(scene, token));
+    }
+
+    /// <summary>Binds only the live actor's selection. The service owns its source through the background read.</summary>
+    private Task<BethesdaViewerKfBindingResult> LoadNpcModelFamilyAnimationAsync(BethesdaViewerScene scene,
+        NifModelFamilyAnimationAsset asset, CancellationToken token)
+    {
+        return ReadNpcAnimationAsync(scene, token, service => service.LoadModelFamilyAnimation(scene, asset, token));
     }
 
     private void ResetNpcBrowser()
@@ -2160,8 +2223,10 @@ public sealed partial class SingleFileTab
         // The actor-tile loader drains before its service is released, as the 3D load does; its tile route waits for the
         // Assets pane's tiles.
         var tileRetirement = _actorGallery?.Detach();
+        var animationReads = _npcAnimationReads.RetireAsync();
+        _npcAnimationReads = new UserDrain();
         _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
-            assetRetirement);
+            assetRetirement, animationReads);
 
         _npcBrowser.Reset();
         ApplyNpcSelectionState(NpcSelectionState.Empty);

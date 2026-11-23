@@ -2,10 +2,11 @@ using System.CommandLine;
 using System.Globalization;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.CLI.Shared;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.CLI.Commands;
 
-/// <summary>Generates equipped actor portraits with the Actors tab's native tile producer.</summary>
+/// <summary>Generates portraits from a game's original critter sprites or its equipped actor models.</summary>
 internal static class GenerateActorThumbnailsCommand
 {
     /// <summary>Registers identical syntax on Windows and portable builds without opening a source.</summary>
@@ -19,6 +20,7 @@ internal static class GenerateActorThumbnailsCommand
         var limit = new Option<int?>("--limit") { Description = CliText.Get("Cli_ActorThumbnails_Limit") };
         var force = new Option<bool>("--force") { Description = CliText.Get("Cli_ActorThumbnails_Force") };
         var loadOrder = LoadOrderOptions.CreateOption();
+        loadOrder.Description = CliText.Get("Cli_ActorThumbnails_LoadOrder");
         size.Validators.Add(result =>
         {
             if (result.Tokens.Count == 1 && int.TryParse(result.Tokens[0].Value, NumberStyles.Integer,
@@ -46,16 +48,10 @@ internal static class GenerateActorThumbnailsCommand
                     parsed.GetValue(size), parsed.GetValue(filter), parsed.GetValue(limit), parsed.GetValue(force),
                     parsed.GetValue(loadOrder));
                 token.ThrowIfCancellationRequested();
-#if WINDOWS_GUI
-                var result = await ActorThumbnailNativeBatch.RunAsync(options, token).ConfigureAwait(false);
+                var result = await RunAsync(options, token).ConfigureAwait(false);
                 Console.WriteLine(result.ReportPath);
                 Console.WriteLine($"Written: {result.Written} (persistent cache: {result.PersistentCacheHits}); skipped: {result.Skipped}; unsupported: {result.Unsupported}; failed: {result.Failed}.");
                 return result.ExitCode;
-#else
-                _ = options;
-                Console.Error.WriteLine(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
-                return 2;
-#endif
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -74,5 +70,27 @@ internal static class GenerateActorThumbnailsCommand
             }
         });
         return command;
+    }
+
+    private static async Task<ActorThumbnailBatchResult> RunAsync(ActorThumbnailBatchOptions options, CancellationToken token)
+    {
+        var install = ActorThumbnailInstall.ResolveFolder(options.Install, token);
+        if (install.InstallRoot is { } root &&
+            install.Game is BethesdaGame.Daggerfall or BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Redguard)
+        {
+            if (options.LoadOrder is { Length: > 0 })
+                throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_ClassicLoadOrder"));
+
+            using var source = ClassicActorThumbnailSource.Open(root, install.Game, options.Size, token);
+            return await ActorThumbnailBatch.RunAsync(options, install.Game, root, [root], source.Actors, source, token,
+                    () => source.CanContinue)
+                .ConfigureAwait(false);
+        }
+
+#if WINDOWS_GUI
+        return await ActorThumbnailNativeBatch.RunAsync(options, install, token).ConfigureAwait(false);
+#else
+        throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
+#endif
     }
 }

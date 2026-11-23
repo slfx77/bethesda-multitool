@@ -11,8 +11,7 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 namespace BethesdaMultitool.CLI.Commands.Render;
 
 /// <summary>
-///     Exposes the Assets gallery's native NIF preparation and prop capture to the CLI: transparent, or opaque over
-///     the stated gray backdrop when the model adds to or multiplies what lies behind it.
+///     Captures NIF models and Starfield geometry through the Assets gallery's native preparation and renderer.
 /// </summary>
 internal static class NativeModelCaptureCommand
 {
@@ -46,7 +45,7 @@ internal static class NativeModelCaptureCommand
                 var animationPath = parsed.GetValue(animation);
                 var seconds = parsed.GetValue(time);
                 var clipIndex = parsed.GetValue(clip);
-                ValidateAnimationOptions(animationPath, seconds, clipIndex);
+                ValidateAnimationOptions(animationPath, seconds, clipIndex, selector);
 #if WINDOWS_GUI
                 return await RunAsync(parsed.GetValue(source)!, selector, destination, pixels, animationPath, seconds, clipIndex, token);
 #else
@@ -71,8 +70,11 @@ internal static class NativeModelCaptureCommand
     }
 
     /// <summary>Validates the material clock and optional family animation selection before source access.</summary>
-    internal static void ValidateAnimationOptions(string? animation, float time, int clip = 0)
+    internal static void ValidateAnimationOptions(string? animation, float time, int clip = 0, string? modelPath = null)
     {
+        if ((animation is not null || time != 0 || clip != 0) &&
+            string.Equals(Path.GetExtension(modelPath), ".mesh", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException(CliText.Get("Cli_ModelNative_StaticGeometry"));
         if (animation is not null) AssetNifModelAnimation.ValidateSelector(animation);
         if (!float.IsFinite(time) || time < 0 || clip < 0 || (animation is null && clip != 0))
             throw new ArgumentException(CliText.Get("Cli_ModelNative_InvalidTime"), nameof(time));
@@ -134,7 +136,7 @@ internal static class NativeModelCaptureCommand
     }
 
     /// <summary>Validates exact relative selection and bounded PNG dimensions without probing either path.</summary>
-    /// <param name="selector">Full virtual NIF path beneath the chosen source.</param>
+    /// <param name="selector">Full virtual model path beneath the chosen source.</param>
     /// <param name="output">New PNG destination spelling.</param>
     /// <param name="size">Square pixel extent, from 64 through 4096.</param>
     /// <exception cref="ArgumentException">Selection or output spelling is invalid, or the extent is out of bounds.</exception>
@@ -149,9 +151,9 @@ internal static class NativeModelCaptureCommand
 
     /// <summary>Selects one exact virtual occurrence; duplicate leaf names elsewhere never become a fallback.</summary>
     /// <param name="root">The caller-owned browse tree root.</param>
-    /// <param name="selector">Full relative NIF path, accepting either directory separator.</param>
+    /// <param name="selector">Full relative model path, accepting either directory separator.</param>
     /// <param name="token">Cancellation before each tree level.</param>
-    /// <returns>The selected NIF node belonging to the original tree.</returns>
+    /// <returns>The selected model node belonging to the original tree.</returns>
     /// <exception cref="InvalidDataException">The occurrence is absent, ambiguous or is not a model.</exception>
     internal static AssetNode SelectAsset(AssetNode root, string selector, CancellationToken token)
     {
@@ -172,7 +174,7 @@ internal static class NativeModelCaptureCommand
             }
             current = match ?? throw new InvalidDataException(CliText.Format("Cli_ModelNative_NotFound", selector));
         }
-        if (!AssetNifPreviewSource.IsCandidate(current))
+        if (!AssetNifPreviewSource.IsCandidate(current) && !StarfieldMeshPreviewSource.IsCandidate(current))
             throw new InvalidDataException(CliText.Format("Cli_ModelNative_NotFound", selector));
         return current;
     }
@@ -183,8 +185,10 @@ internal static class NativeModelCaptureCommand
         if (string.IsNullOrWhiteSpace(selector))
             throw new ArgumentException(CliText.Get("Cli_ModelNative_InvalidAsset"), nameof(selector));
         var parts = selector.Replace('/', '\\').Split('\\');
+        var extension = Path.GetExtension(parts[^1]);
         if (selector.Contains(':') || parts.Any(part => part.Length == 0 || part is "." or "..") ||
-            !Path.GetExtension(parts[^1]).Equals(".nif", StringComparison.OrdinalIgnoreCase))
+            !(extension.Equals(".nif", StringComparison.OrdinalIgnoreCase) ||
+              extension.Equals(".mesh", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException(CliText.Get("Cli_ModelNative_InvalidAsset"), nameof(selector));
         return parts;
     }
@@ -199,6 +203,31 @@ internal static class NativeModelCaptureCommand
             ? AssetBrowseSession.OpenFolder(source)
             : AssetBrowseSession.OpenArchive(source, cancellationToken: token);
         var node = SelectAsset(session.Root, selector, token);
+        string? provenance = null;
+        var scene = StarfieldMeshPreviewSource.IsCandidate(node)
+            ? StarfieldMeshPreviewSource.Load(session, node, token)
+            : PrepareNifScene(session, node, animation, time, clipIndex, token, out provenance);
+        // This synchronous call owns initialization, texture settlement, readback and fenced retirement.
+        // No asynchronous continuation may move that lifetime to another thread.
+        var capture = NpcNativeCapture12.CapturePreparedModel(scene, size, token,
+            animation is null ? null : time, materialTime: time);
+        var image = capture.Sprite;
+        token.ThrowIfCancellationRequested();
+        await WorldPreviewCommand.SaveRgbaAsync(image.Pixels, image.Width, image.Height, output, token);
+        Console.WriteLine(CliText.Format(animation is null && time == 0 ? "Cli_ModelNative_Complete" : "Cli_ModelNative_AnimatedComplete",
+            Path.GetFullPath(output), image.Width, image.Height));
+        if (capture.StatedBackdrop) Console.WriteLine(CliText.Get("Cli_ModelNative_StatedBackdrop"));
+        if (provenance is not null)
+        {
+            Console.WriteLine(CliText.Format("Cli_ModelNative_MaterialCapture", time));
+            Console.WriteLine(provenance);
+        }
+        return 0;
+    }
+
+    private static BethesdaViewerScene PrepareNifScene(AssetBrowseSession session, AssetNode node,
+        string? animation, float time, int clipIndex, CancellationToken token, out string provenance)
+    {
         var prepared = AssetNifPreviewSource.Load(session, node, token, out var primaryHash, out var winningSource);
         if (!prepared.ExternalGeometry.IsComplete)
             throw new NotSupportedException(prepared.ExternalGeometry.IncompleteWarningMessage);
@@ -223,19 +252,8 @@ internal static class NativeModelCaptureCommand
         }
 
         ValidateMaterialClockForScene(scene, time, token);
-        // This synchronous call owns initialization, texture settlement, readback and fenced retirement.
-        // No asynchronous continuation may move that lifetime to another thread.
-        var capture = NpcNativeCapture12.CapturePreparedModel(scene, size, token,
-            animation is null ? null : time, materialTime: time);
-        var image = capture.Sprite;
-        token.ThrowIfCancellationRequested();
-        await WorldPreviewCommand.SaveRgbaAsync(image.Pixels, image.Width, image.Height, output, token);
-        Console.WriteLine(CliText.Format(animation is null && time == 0 ? "Cli_ModelNative_Complete" : "Cli_ModelNative_AnimatedComplete",
-            Path.GetFullPath(output), image.Width, image.Height));
-        if (capture.StatedBackdrop) Console.WriteLine(CliText.Get("Cli_ModelNative_StatedBackdrop"));
-        Console.WriteLine(CliText.Format("Cli_ModelNative_MaterialCapture", time));
-        Console.WriteLine(CliText.Format("Cli_ModelNative_Provenance", winningSource, node.VirtualPath, primaryHash, scene.MeshParts.Count));
-        return 0;
+        provenance = CliText.Format("Cli_ModelNative_Provenance", winningSource, node.VirtualPath, primaryHash, scene.MeshParts.Count);
+        return scene;
     }
 #endif
 }

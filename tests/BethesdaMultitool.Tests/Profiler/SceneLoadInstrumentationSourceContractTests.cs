@@ -12,6 +12,29 @@ namespace BethesdaMultitool.Tests.Profiler;
 public sealed class SceneLoadInstrumentationSourceContractTests
 {
     [Fact]
+    public void FirstDeviceMountBindsTheCompletedExteriorAndLeavesYieldedSelectionsToTheirHandler()
+    {
+        var lifecycle = SourceContract.ReadAppSource("WorldView3DControl.Lifecycle.cs");
+        SourceContract.AssertOrder(lifecycle, "if (firstInit && _data is not null)", "RebuildAssetPipelines();",
+            "if (_yieldingWorldspaceGeneration != _sceneSelectionGeneration)", "TryBuildCellGrid(bindPreparedExterior: true);");
+
+        var cells = SourceContract.ReadAppSource("WorldView3DControl.Cells.cs");
+        SourceContract.AssertOrder(cells, "_yieldingWorldspaceGeneration = selectionGeneration;", "Task.Yield();",
+            "if (!IsCurrentSceneSelection(selectionGeneration)) return;", "_yieldingWorldspaceGeneration = null;",
+            "TryBuildCellGrid();", "MarkSceneSelectionReady(selectionGeneration);");
+
+        var exterior = SourceContract.Extract(cells, "var pickerIndex = WorldspaceComboBox.SelectedIndex;",
+            "private void LoadDistantTerrain(");
+        SourceContract.AssertOrderIgnoringWhitespace(exterior,
+            "if (!bindPreparedExterior || _sceneReadyGeneration != _sceneSelectionGeneration ||",
+            "_preparedExteriorIndex != pickerIndex || _spatialIndex is null || _cellGridLookup is null)",
+            "WorldSpatialIndex.BuildFor3D(", "_cellGridLookup = _spatialIndex.CellsByGrid.ToDictionary(",
+            "_worldZExtent = ComputeGridZExtent(cellList);", "cells = cellList; }",
+            "_cellGrid?.LoadData(cells, _spatialIndex);", "_cellGrid?.SetWorldZExtent(",
+            "_terrain?.LoadData(", "_water?.LoadData(", "_references?.LoadData(");
+    }
+
+    [Fact]
     public void Control_StampsReadyAndFirstPresentedFramePerSceneSelection()
     {
         var profiling = SourceContract.ReadAppSource("WorldView3DControl.Profiling.cs");

@@ -36,7 +36,8 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisposable
 {
-    private Task? _disposeTask;
+    private SingleFileRetirement? _retirement;
+    private readonly UserDrain _paneOperations = new();
     private PaneStatusOwner? _statusOwner;
     private SharedPanelCollapseController? _worldPanelCollapse;
     private SharedPanelCollapseController? _npcListCollapse;
@@ -59,32 +60,51 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Starts observed asynchronous cleanup for existing synchronous owners.</summary>
     public void Dispose() => _ = DisposeAndReportAsync();
 
-    /// <summary>Releases dialogue's native inputs before disposing record and scene owners.</summary>
-    /// <returns>The active cleanup operation; a settled failure may be retried without restarting successful disposal.</returns>
-    public ValueTask DisposeAsync()
+    /// <summary>Drains producers and every native/borrowed preview before releasing the original record session.</summary>
+    /// <returns>The active cleanup attempt; only unfinished owners are revisited after an explicit failed-attempt retry.</returns>
+    public ValueTask DisposeAsync() => new((_retirement ??= CreateRetirement()).RetireAsync());
+
+    /// <summary>Permits the owning workspace to release its shared source and mounted window only after actual retirement.</summary>
+    internal bool WindowResourcesRetired => _retirement?.IsRetired == true;
+
+    /// <summary>Builds one retained dependency graph; no callback executes before its attempt is published.</summary>
+    private SingleFileRetirement CreateRetirement() => new(DrainClosingProducersAsync,
+    [
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _worldPanelCollapse?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcListCollapse?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _npcSidePanelCollapse?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => DialogueAudioPanel.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
+        SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
+        RetireWorldViewerAsync,
+        () => RetireSynchronous(DisposeNpcViewerResources),
+        RetireNpcServiceAsync,
+        SingleFileRetirement.RetainAttempt(() => HexViewer.DisposeAsync().AsTask()),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _searchDebounceToken?.Dispose()))
+    ], _session.Dispose);
+
+    /// <summary>Adapts synchronous owners without discarding a thrown native-release failure.</summary>
+    private static Task RetireSynchronous(Action release)
     {
-        if (_disposeTask is null || _disposeTask.IsFaulted || _disposeTask.IsCanceled)
-        {
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _disposeTask = completion.Task;
-            _ = CompleteDisposalAsync(completion);
-        }
-        return new ValueTask(_disposeTask);
+        release();
+        return Task.CompletedTask;
     }
 
-    /// <summary>Publishes one cleanup result after the retained task is visible to reentrant disposal callers.</summary>
-    /// <param name="completion">The already-published completion marker shared by every disposal caller.</param>
-    private async Task CompleteDisposalAsync(TaskCompletionSource completion)
+    /// <summary>Retains the session for direct UI operations that are not jobs in the background runner.</summary>
+    private async Task RunPaneOperationAsync(Func<Task> operation)
     {
-        try
-        {
-            await DisposeCoreAsync();
-            completion.SetResult();
-        }
-        catch (Exception exception)
-        {
-            completion.SetException(exception);
-        }
+        if (_retirement?.IsStopping == true || !_paneOperations.TryEnter()) return;
+        try { await operation(); }
+        finally { _paneOperations.Exit(); }
+    }
+
+    /// <summary>Awaits the live-frame/readback boundary while the session and native window remain mounted.</summary>
+    private async Task RetireWorldViewerAsync()
+    {
+        WorldMapControl.TopDownProvider = null;
+        await WorldView3DControl.DisposeAsync();
+        if (!WorldView3DControl.RenderResourcesRetired)
+            throw new InvalidOperationException("The world viewer still owns native render resources.");
     }
 
     /// <summary>Observes cleanup failures from the legacy synchronous interface.</summary>
@@ -94,45 +114,50 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { Logger.Instance.Warn("[SingleFile] Teardown failed: {0}", exception); }
     }
 
-    /// <summary>Attempts every owner even if another source, preview or worker fails during cleanup.</summary>
-    private async Task DisposeCoreAsync()
+    /// <summary>Closes admission before draining every producer that can still publish into or read this session.</summary>
+    private async Task DrainClosingProducersAsync()
     {
+        IsEnabled = false;
         _deferredRawFileList = null;
         _statusOwner?.Retire();
-        // The document is closing: every navigation still waiting loses its authority before the first wait below.
         _navAuthority.RenewSource();
+        _npcViewerDisposed = true;
+        var paneOperations = _paneOperations.RetireAsync();
         List<Exception>? failures = null;
-        try { _worldPanelCollapse?.Dispose(); }
+        // Dispose closes runner admission; its asynchronous drain preserves the UI context without pumping a wait.
+        try { _tasks.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { _npcListCollapse?.Dispose(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { _npcSidePanelCollapse?.Dispose(); }
+        try { CancelActorDetails(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { LogDialogueTeardown(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { await DialogueAudioPanel.DisposeAsync(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { if (_questDetails is { } quest) await quest.DisposeAsync(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { await MusicRecordPanel.DisposeAsync(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { DisposeNpcViewerResources(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { await DisposeActorGalleryAsync(); }
-        catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { _searchDebounceToken?.Dispose(); }
+        try { _searchDebounceToken?.Cancel(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { ReleaseClassicActorSource(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { await HexViewer.DisposeAsync(); }
+        try
+        {
+            _npcRenderOptionDebounce?.Cancel();
+            _npcRenderOptionDebounce?.Dispose();
+            _npcRenderOptionDebounce = null;
+        }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { _tasks.Dispose(); }
+        try { if (_npcBatchCts is { } batch) await batch.CancelAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
-        try { _session.Dispose(); }
+        var npcOperations = _npcOperations.RetireAsync();
+        try { await _tasks.CancelAllAndDrainAsync(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await CancelNpcViewerLoadAndDrainAsync(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { if (_webViewInitializationTask is { } initialization) await initialization; }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await npcOperations; }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await paneOperations; }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         if (failures is { Count: > 0 })
         {
-            throw new AggregateException("Record and preview owner cleanup failed.", failures);
+            throw new AggregateException("Data pane producers failed to retire; dependent owners remain retained.", failures);
         }
     }
 
@@ -142,10 +167,14 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
     private async void SubTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        await RunPaneOperationAsync(() => HandleSubTabSelectionAsync(sender, e));
+    }
+
+    private async Task HandleSubTabSelectionAsync(object sender, SelectionChangedEventArgs e)
+    {
+        if (_retirement?.IsStopping == true) return;
         var selected = SubTabView.SelectedItem;
-        NpcSceneViewer.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
-        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(selected, DialogueViewerTab));
-        _actorGallery?.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
+        UpdatePresentationActivity();
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
 
         if (ReferenceEquals(selected, RawViewTab))
@@ -251,10 +280,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         InitializeFileTypeCheckboxes();
         SetupTextBoxContextMenus();
         NpcSceneViewer.RenderStateChanged += NpcSceneViewer_RenderStateChanged;
+        NpcSceneViewer.ModelFamilyAnimationLoader = LoadNpcModelFamilyAnimationAsync;
+        NpcSceneViewer.ModelFamilyCatalogLoader = DiscoverNpcModelFamilyAnimationsAsync;
         NpcSceneViewer.HavokAnimationRequested += NpcSceneViewer_HavokAnimationRequested;
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
-        NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab));
-        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab));
+        UpdatePresentationActivity();
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
         // World-map right panel: seed the Settings and Export tabs with the default (2D) viewer's
         // panels and select Settings (SelectorBar has no XAML default-selection attribute).
@@ -264,7 +294,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SetupCollapsiblePanels();
         KeyDown += SingleFileTab_KeyDown;
         Loaded += SingleFileTab_Loaded;
-        Unloaded += SingleFileTab_Unloaded;
     }
 
     /// <summary>
@@ -418,9 +447,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // native actor presenter in sync explicitly so its first scene cannot wait forever for
         // a CompositionTarget frame while _isPresentationActive is still false.
         var actorsSelected = ReferenceEquals(item, NpcBrowserTab);
-        NpcSceneViewer.SetPresentationActive(actorsSelected);
-        DialogueAudioPanel.SetPresentationActive(ReferenceEquals(item, DialogueViewerTab));
-        _actorGallery?.SetPresentationActive(actorsSelected);
+        UpdatePresentationActivity();
         if (actorsSelected)
         {
             NpcSceneViewer.InvalidateViewport();
@@ -481,7 +508,13 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
     private async void SingleFileTab_Loaded(object sender, RoutedEventArgs e)
     {
+        await RunPaneOperationAsync(() => HandleLoadedAsync(sender, e));
+    }
+
+    private async Task HandleLoadedAsync(object sender, RoutedEventArgs e)
+    {
         Loaded -= SingleFileTab_Loaded;
+        if (_retirement?.IsStopping == true) return;
 
         // Workspace hosts receive launch arguments from their owning source selector.
         if (_exploreHost || _recoveryHost) return;
@@ -837,34 +870,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         }
     }
 
-    private async void SingleFileTab_Unloaded(object sender, RoutedEventArgs e)
-    {
-        // Explore owns shutdown and source replacement; presentation changes must retain its document.
-        if (_exploreHost) return;
-        _deferredRawFileList = null;
-        _navAuthority.RenewSource();
-        // Quiesce background populates before tearing down the session state they read from.
-        await _tasks.CancelAllAndDrainAsync();
-        await CancelNpcViewerLoadAndDrainAsync();
-        DisposeNpcViewerResources();
-        try { await DisposeActorGalleryAsync(); }
-        catch (Exception exception)
-        {
-            // A failed tile drain keeps its actor service and the gallery view alive; it must not end the process here.
-            Logger.Instance.Warn("[SingleFile] Actor thumbnail teardown failed: {0}", exception.Message);
-        }
-
-        try { await HexViewer.DisposeAsync(); }
-        catch (Exception exception)
-        {
-            Logger.Instance.Warn("[SingleFile] Raw view teardown failed: {0}", exception.Message);
-        }
-        _tasks.Dispose();
-        _session.Dispose();
-    }
-
     private void SingleFileTab_KeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_retirement?.IsStopping == true) return;
         var altDown = Microsoft.UI.Input.InputKeyboardSource
             .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
@@ -895,12 +903,20 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Runs analysis serially; cancellation prevents publication of a superseded source.</summary>
     private async Task AnalyzeCurrentSourceAsync(CancellationToken cancellationToken)
     {
+        await RunPaneOperationAsync(() => AnalyzeCurrentSourceCoreAsync(cancellationToken));
+    }
+
+    private async Task AnalyzeCurrentSourceCoreAsync(CancellationToken cancellationToken)
+    {
+        if (_retirement?.IsStopping == true) return;
         var filePath = MinidumpPathTextBox.Text;
         if (string.IsNullOrEmpty(filePath)) return;
         cancellationToken.ThrowIfCancellationRequested();
         _statusOwner?.RenewSource();
         // Every navigation of the outgoing source loses its authority before the drain below yields.
         _navAuthority.RenewSource();
+        AnalysisResult openedSource;
+        EsmLoadProfile? profile = null;
         var workflowStatus = CaptureStatus();
         try
         {
@@ -913,6 +929,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             await _tasks.CancelAllAndDrainAsync();
             await CancelNpcViewerLoadAndDrainAsync();
             cancellationToken.ThrowIfCancellationRequested();
+            if (_retirement?.IsStopping == true) return;
 
             _carvedFiles.ReplaceAll([]);
             _allCarvedFiles.Clear();
@@ -948,7 +965,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             ResetAnalysisProgress();
             var progress = new Progress<AnalysisProgress>(p => DispatcherQueue.TryEnqueue(() =>
             {
-                if (cancellationToken.IsCancellationRequested) return;
+                if (cancellationToken.IsCancellationRequested || _retirement?.IsStopping == true) return;
                 AnalysisProgressBar.IsIndeterminate = false;
                 SetAnalysisProgress(fileType == AnalysisFileType.Minidump
                     ? p.PercentComplete * 0.8
@@ -957,7 +974,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 workflowStatus?.SetStatusResource(message.Key, message.Arguments);
             }));
 
-            var profile = fileType == AnalysisFileType.EsmFile ? new EsmLoadProfile() : null;
+            profile = fileType == AnalysisFileType.EsmFile ? new EsmLoadProfile() : null;
             var artifacts = profile == null
                 ? await RunFileAnalysisWithArtifactsAsync(filePath, fileType, progress, cancellationToken)
                 : await profile.TimeAsync("Analyze", () =>
@@ -965,7 +982,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            _analysisResult = artifacts.Result;
+            openedSource = artifacts.Result;
+            _analysisResult = openedSource;
 
             // Build _allCarvedFiles but do NOT populate the observable _carvedFiles yet.
             if (fileType != AnalysisFileType.SaveFile && fileType != AnalysisFileType.EsmFile)
@@ -984,6 +1002,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             // The type is settled now, so drop the sub-tabs that cannot apply to it.
             ConfigureSubTabsForFileType(fileType);
+            // The outer Explore navigation is usable during the scan. Start early actor work only
+            // if Actors is still the requested tab after the source type has been resolved.
+            if (_exploreHost) selectedTabForAutoPopulate = SubTabView.SelectedItem;
             UpdateFileInfoCard();
 
             _session.RuntimeMeshes = _analysisResult.RuntimeMeshes;
@@ -1094,15 +1115,10 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 }
             }
 
-            workflowStatus?.SetStatus("Preparing selected tab...");
-            if (profile == null)
+            if (!_exploreHost)
             {
-                await AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate);
-            }
-            else
-            {
-                await profile.TimeAsync("Current tab population",
-                    () => AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate));
+                workflowStatus?.SetStatus("Preparing selected tab...");
+                await PopulateLoadTabAsync(selectedTabForAutoPopulate);
             }
 
             // Run coverage analysis for memory dumps only. Stated as a positive test: the old
@@ -1126,7 +1142,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                     Arguments: new object?[] { _analysisResult.EsmRecords?.MainRecords.Count ?? 0 })
                 : SingleFileAnalysisHelper.BuildCompletionMessage(_session, _allCarvedFiles);
             workflowStatus?.SetStatusResource(completionMessage.Key, completionMessage.Arguments);
-            profile?.Log(filePath);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1146,10 +1161,35 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             if (_exploreHost) throw;
             await ShowDialogAsync("Analysis Failed", $"{ex.GetType().Name}: {ex.Message}\n\n{ex.StackTrace}",
                 true);
+            return;
         }
         finally
         {
             SetPipelinePhase(AnalysisPipelinePhase.Idle);
+        }
+
+        if (_exploreHost)
+        {
+            // The shell can switch between Data and Maps while their shared TabView is disabled.
+            // Dispatch its live destination after re-enabling ordinary selection events, so a
+            // further switch during an awaited population is handled normally.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_retirement?.IsStopping == true || !ReferenceEquals(openedSource, _session.AnalysisResult)) return;
+            await PopulateLoadTabAsync(SubTabView.SelectedItem);
+        }
+        profile?.Log(filePath);
+
+        async Task PopulateLoadTabAsync(object? selectedTabForAutoPopulate)
+        {
+            if (profile == null)
+            {
+                await AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate);
+            }
+            else
+            {
+                await profile.TimeAsync("Current tab population",
+                    () => AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate));
+            }
         }
     }
 
@@ -1167,7 +1207,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
 
         var file = await picker.PickSingleFileAsync();
-        if (file == null) return;
+        if (file == null || _retirement?.IsStopping == true) return;
 
         MinidumpPathTextBox.Text = file.Path;
         _analysisResult = null;
@@ -1191,7 +1231,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
 
         var folder = await picker.PickSingleFolderAsync();
-        if (folder == null) return;
+        if (folder == null || _retirement?.IsStopping == true) return;
 
         MinidumpPathTextBox.Text = folder.Path;
         _analysisResult = null;
@@ -1209,7 +1249,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         InitializeWithWindow.Initialize(picker,
             WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
         var folder = await picker.PickSingleFolderAsync();
-        if (folder != null)
+        if (folder != null && _retirement?.IsStopping != true)
         {
             OutputPathTextBox.Text = folder.Path;
             UpdateButtonStates();
@@ -1217,6 +1257,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     }
 
     private async void ParseButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunPaneOperationAsync(ParseCurrentSourceAsync);
+    }
+
+    private async Task ParseCurrentSourceAsync()
     {
         if (_session.IsSaveFile && _session.SaveData != null)
         {

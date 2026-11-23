@@ -143,8 +143,8 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
         SourceContract.AssertOrder(data, "await DialogueAudioPanel.ClearAsync();", "await quest.ResetAsync();",
             "await _tasks.CancelAllAndDrainAsync();");
         SourceContract.AssertOrder(SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.xaml.cs"),
-                "private async Task DisposeCoreAsync()", "#endregion"),
-            "await DialogueAudioPanel.DisposeAsync();", "await quest.DisposeAsync();", "_session.Dispose();");
+                "private SingleFileRetirement CreateRetirement()", "private static Task RetireSynchronous("),
+            "DialogueAudioPanel.DisposeAsync().AsTask()", "quest.DisposeAsync().AsTask()", "_session.Dispose");
     }
 
     /// <summary>

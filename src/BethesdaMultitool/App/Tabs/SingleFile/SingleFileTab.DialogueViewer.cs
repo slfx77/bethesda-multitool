@@ -274,7 +274,7 @@ public sealed partial class SingleFileTab
             // writing into the (possibly reopened) session.
             cancellationToken.ThrowIfCancellationRequested();
 
-            var selectedView = await GetSelectedLoadOrderViewAsync();
+            var selectedView = await GetSelectedLoadOrderViewAsync(forDialogue: true);
             cancellationToken.ThrowIfCancellationRequested();
             var result = selectedView?.Records ?? _session.SemanticResult;
             if (result?.DialogueTree == null)

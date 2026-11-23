@@ -52,8 +52,11 @@ public sealed class ProfileEndCaptureSourceContractTests
         SourceContract.AssertOrder(
             handler,
             "sender.Stop()",
+            "await CaptureProfileEndBackBufferAsync()",
+            "await _worldView.Profiler_StopRenderingAsync()",
             "await CaptureProfileEndFrameAsync()",
             "finally",
+            "completion.TrySetResult()",
             "ExitProfilerAfterTimedBoundary(reason, exitCode)");
         Assert.Contains(
             "BethesdaRendererProfiler: duration elapsed ({0}s); exiting.",
@@ -87,19 +90,44 @@ public sealed class ProfileEndCaptureSourceContractTests
             "fields[\"pngSha256\"]",
             "RendererProfilerTrace.Event(\"profile-end-capture\", fields)");
 
+        var release = SourceContract.Extract(
+            source,
+            "private async Task ReleaseWindowOwnersAsync",
+            "private Grid BuildLayout");
+        SourceContract.AssertOrder(
+            release,
+            "Profiler_CancelBackBufferReadback()",
+            "var renderBoundary = _worldView.Profiler_StopRenderingAsync()",
+            "await DrainAsync(_startupTask)",
+            "await DrainAsync(_timedCompletionTask)",
+            "await DrainAsync(renderBoundary)",
+            "await DrainAsync(readback)",
+            "await _worldView.DisposeAsync()",
+            "_disposed = _worldView.RenderResourcesRetired");
+        Assert.Contains("new WindowLifetime(this, _worldView, ReleaseWindowOwnersAsync, ReportShutdownFailure", source,
+            StringComparison.Ordinal);
+        Assert.Contains("() => _disposed, ReleaseWindowOwnersAsync", source, StringComparison.Ordinal);
+
+        var closed = SourceContract.Extract(source, "private async void OnClosed", "private async void OnWorldViewLoaded");
+        SourceContract.AssertOrder(closed, "await _lifetime.DisposeAsync()", "if (!_disposed)", "CompleteProfilerExit()");
         var shutdown = SourceContract.Extract(
             source,
-            "private void ExitProfilerAfterTimedBoundary",
+            "private void CompleteProfilerExit",
             "private static void TryWriteTimedExitFailure");
         SourceContract.AssertOrder(
             shutdown,
-            "Attempt(\"timed-exit profile-log failure\"",
-            "Attempt(\"timed-exit trace-close failure\"",
-            "Attempt(\"timed-exit log-close failure\"",
-            "Environment.ExitCode = finalExitCode",
+            "CloseProfilerTrace(_exitReason)",
+            "Log.CloseLogFile",
+            "Complete (exit code {_exitCode})",
+            "Environment.ExitCode = _exitCode",
             "Application.Current.Exit()");
-        Assert.Contains("finalExitCode = 1", shutdown, StringComparison.Ordinal);
-        Assert.Contains("Environment.Exit(1)", shutdown, StringComparison.Ordinal);
+        Assert.Contains("_exitCode = 1", shutdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Environment.Exit(1)", source, StringComparison.Ordinal);
+
+        var request = SourceContract.Extract(source, "private void ExitProfiler(string", "private void CloseProfilerTrace");
+        Assert.Contains("_ = _lifetime.CloseAsync()", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("Application.Current.Exit()", request, StringComparison.Ordinal);
+        Assert.DoesNotContain("_worldView.Dispose()", source, StringComparison.Ordinal);
 
         var traceClose = SourceContract.Extract(
             source,
@@ -111,5 +139,26 @@ public sealed class ProfileEndCaptureSourceContractTests
             "RendererProfilerTrace.Event(\"shutdown\"",
             "finally",
             "RendererProfilerTrace.Close()");
+    }
+
+    [Fact]
+    public void BackBufferWorkerPublishesCompletionAfterNativeRelease()
+    {
+        var source = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering",
+            "Gpu", "D3D12", "GpuBackBufferReadback12.cs");
+        var worker = SourceContract.Extract(source, "private void CompleteAfterFence", "private byte[] ReadPixels");
+        SourceContract.AssertOrder(worker, "ReadPixels()", "failure = ex", "finally", "CompleteAfterRelease(result, failure)");
+        Assert.DoesNotContain("_completion.TrySet", worker, StringComparison.Ordinal);
+        var completion = SourceContract.Extract(source, "private Exception? CompleteAfterRelease", "private void ReleaseNativeReferences");
+        SourceContract.AssertOrder(completion, "ReleaseNativeReferences()", "new AggregateException(failure, exception)",
+            "_completion.TrySetException(failure)", "_completion.TrySetResult(result!)");
+
+        var profiling = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls", "WorldView3D",
+            "WorldView3DControl.Profiling.cs");
+        var arm = SourceContract.Extract(profiling, "internal Task<GpuBackBufferReadbackResult> Profiler_ReadBackNextPresentedFrameAsync",
+            "internal bool Profiler_CancelBackBufferReadback");
+        SourceContract.AssertOrder(arm, "new GpuBackBufferReadback12()",
+            "_renderRetirement.RetainReadback(request.Completion, request)",
+            "_profilerBackBufferReadback = request", "return request.Completion");
     }
 }

@@ -191,6 +191,16 @@ another reference file (the table in CLAUDE.md lists them).
 #     _InstallShield\Ungrouped (InstallShieldSet.SetupFolderName, UngroupedFolderName). On Morrowind's set the game is
 #     the 5,918 files under <TARGETDIR>, the rest setup support files, scripts and DLLs, and no file is in no group (the
 #     InstallShield lane's design, 3.9).
+#   Morrowind installer Assets: opening a set containing Data Files/Morrowind.esm with TES3 magic and
+#     Data Files/Morrowind.bsa exposes Data-relative loose assets followed by its top-level named PC BSAs,
+#     in the same alphabetical precedence as an ordinary Data folder. This also serves Tribunal/Bloodmoon
+#     sets that actually carry those base files; a partial or unrelated installer keeps its raw archive view.
+#     Nested BSAs are parsed through seekable cabinet streams, with one immutable chunk-position index per
+#     opened BSA and independent decode buffers per read. No installation or master is extracted to disk.
+#     The normal Assets source resolves mesh/texture companions; archive list/extract still uses the original
+#     install paths and setup entries. Random access checks chunk sizes and BSA bounds, not whole-file MD5.
+#     Records and Maps still require an installed or explicitly extracted master. Qualification is tracked by
+#     MorrowindInstallerFileSystemTests and the opt-in MorrowindInstallerRetailTests; no GUI run is implied.
 #   CD images too: .iso (ISO9660), .cue + .bin (redump raw 2352). Data files list under their
 #   ISO9660 paths; Redbook tracks list as audio/trackNN.wav and extract as 44.1 kHz stereo WAV.
 #   ⚠ ISO 9660 extents are checked against the image (the sector source's SectorCount; an extent ending ON the last

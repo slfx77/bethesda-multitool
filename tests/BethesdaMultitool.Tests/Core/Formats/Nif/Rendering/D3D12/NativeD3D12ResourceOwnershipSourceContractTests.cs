@@ -73,12 +73,15 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
 
         var renderer = D3D12Source("D3D12", "ReferenceRenderer12.cs");
         var rendererDispose = SourceContract.Extract(
-            renderer, "public void Dispose()", "private void VerifyDisposalAccess()");
+            renderer, "public void Dispose()", "\n    }\n");
         SourceContract.AssertOrder(rendererDispose,
             "VerifyDisposalAccess();", "retired.Add(RetireOpaqueSubmissionPacket,",
-            "retired.Add(_opaqueIndirectSignature,", "retired.Add(_pipelines,",
+            "retired.Add(ReleaseBatchResidency,",
+            "retired.Add(_blendedIndirect, \"reference transparent indirect upload\", stage: 1);",
+            "retired.Add(_opaqueIndirectSignature, \"reference indirect command signature\", stage: 1);",
+            "retired.Add(_pipelines, \"reference pipelines\", stage: 1);",
             "_retiredResources = retired;", "_disposed = true;", "_retiredResources!.Dispose();");
-        Assert.Equal(2, SourceContract.CountOccurrences(rendererDispose, "stage: 1"));
+        Assert.Equal(3, SourceContract.CountOccurrences(rendererDispose, "stage: 1"));
         Assert.DoesNotContain("if (_disposed) return;", rendererDispose, StringComparison.Ordinal);
         var packetTransfer = SourceContract.Extract(
             renderer, "private void RetireOpaqueSubmissionPacket()", "private void DrawOpaqueBatches(");

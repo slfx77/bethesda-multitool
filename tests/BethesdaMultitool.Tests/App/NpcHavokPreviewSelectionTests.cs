@@ -66,7 +66,8 @@ public sealed class NpcHavokPreviewSelectionTests
             "var load = LoadNpcIntoViewerAsync(npc, request);", "_npcViewerLoadTask = load;", "await load;");
         SourceContract.AssertOrder(workflow, "if (options.HasHavokSelection)", "!options.CanBindHavok(service.Game, npc.IsCreature)",
             "throw new NotSupportedException", "havokSelection = new(options.HavokAnimationPath!, options.HavokSkeletonPath!, 0f);",
-            "service.BuildViewerScene(", "havokSelection);", "if (havokSelection is not null && scene is null)",
+            "service.BuildViewerScene(", "havokSelection,", "includeModelFamilyAnimations);",
+            "if (havokSelection is not null && scene is null)",
             "throw new NotSupportedException", "return scene;");
         Assert.Contains("Equals(options with { HavokAnimationPath = null, HavokSkeletonPath = null }, BuildNpcRenderOptions())",
             browser, StringComparison.Ordinal);

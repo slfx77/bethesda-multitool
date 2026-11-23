@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
@@ -29,6 +30,8 @@ public sealed partial class SingleFileTab
     /// <summary>The list currently on screen, so a selection can find its actor again.</summary>
     private ClassicActorList? _classicActors;
     private FalloutCritterPictures? _falloutCritterPictures;
+    private BethesdaSceneViewerControl? _classicActorMeshViewer;
+    private RedguardActorAnimationBrowser? _redguardAnimations;
 
     /// <summary>
     ///     The source of the picture drawing in flight or last finished, or null. The tab owns it: whatever removes it
@@ -111,6 +114,12 @@ public sealed partial class SingleFileTab
             var label = stat.IsNamed ? stat.Name : stat.Name + " (not read by the game)";
             ClassicActorStats.Items.Add(
                 string.Create(CultureInfo.InvariantCulture, $"{label}: {stat.Value}"));
+        }
+
+        if (_classicActors.Actors[index].RedguardModel is { } model && _session.FilePath is { Length: > 0 } install)
+        {
+            _ = RunPaneOperationAsync(() => ShowRedguardActorMeshAsync(install, model));
+            return;
         }
 
         // An actor's pictures are drawn off the UI thread; a newer selection drops the drawing.
@@ -208,9 +217,84 @@ public sealed partial class SingleFileTab
         ClassicActorPictures.Visibility = Visibility.Visible;
     }
 
+    private async Task ShowRedguardActorMeshAsync(string install, RedguardActorModel model)
+    {
+        if (model.UnavailableReason is { } reason)
+        {
+            ClassicActorPictureCaption.Text = reason;
+            ClassicActorPictureCaption.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        _classicActorPictureCancellation = cancellation;
+        var token = cancellation.Token;
+        try
+        {
+            var scene = await Task.Run(() => RedguardActorPreviewSource.Load(install, model, token), token);
+            if (!ReferenceEquals(_classicActorPictureCancellation, cancellation)) return;
+            if (_classicActorMeshViewer is null)
+            {
+                _classicActorMeshViewer = new BethesdaSceneViewerControl();
+                try
+                {
+                    _classicActorMeshViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+                    ClassicActorMeshHost.Children.Add(_classicActorMeshViewer);
+                }
+                catch
+                {
+                    DisposeClassicActorMeshViewer();
+                    throw;
+                }
+            }
+
+            _classicActorMeshViewer.SetScene(scene);
+            _redguardAnimations = new RedguardActorAnimationBrowser(_classicActorMeshViewer, scene, install, model,
+                token, RunPaneOperationAsync);
+            ClassicActorMeshRow.Height = new GridLength(1, GridUnitType.Star);
+            ClassicActorStatsRow.Height = GridLength.Auto;
+            ClassicActorMeshHost.Visibility = Visibility.Visible;
+            UpdatePresentationActivity();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The selected actor or source changed.
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            if (!ReferenceEquals(_classicActorPictureCancellation, cancellation)) return;
+            ClassicActorPictureCaption.Text = failure.Message;
+            ClassicActorPictureCaption.Visibility = Visibility.Visible;
+            Logger.Instance.Warn("[Actors] The Redguard actor mesh could not be displayed: {0}", failure.Message);
+        }
+    }
+
+    private void ClearClassicActorMesh()
+    {
+        _redguardAnimations?.Detach();
+        _redguardAnimations = null;
+        if (_classicActorMeshViewer is null || _npcViewerDisposed) return;
+        _classicActorMeshViewer.SetPresentationActive(false);
+        _classicActorMeshViewer.ClearScene();
+        ClassicActorMeshHost.Visibility = Visibility.Collapsed;
+        ClassicActorMeshRow.Height = new GridLength(0);
+        ClassicActorStatsRow.Height = new GridLength(1, GridUnitType.Star);
+    }
+
+    private void DisposeClassicActorMeshViewer()
+    {
+        if (_classicActorMeshViewer is null) return;
+        _classicActorMeshViewer.Dispose();
+        if (!_classicActorMeshViewer.NativeResourcesRetired)
+            throw new InvalidOperationException("The classic actor viewer still owns native render resources.");
+        ClassicActorMeshHost.Children.Clear();
+        _classicActorMeshViewer = null;
+    }
+
     private void ReleaseClassicActorSource()
     {
         ReleaseClassicActorPictureDrawing();
+        ClearClassicActorMesh();
         _falloutCritterPictures?.Dispose();
         _falloutCritterPictures = null;
         _classicActors = null;
@@ -220,6 +304,7 @@ public sealed partial class SingleFileTab
     private void HideClassicActorPictures()
     {
         ReleaseClassicActorPictureDrawing();
+        ClearClassicActorMesh();
         foreach (var image in ClassicActorPictureImages())
         {
             image.Source = null;
