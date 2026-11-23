@@ -1,22 +1,143 @@
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Actors.Dialogue;
+using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
+using SessionLoadOrder = BethesdaMultitool.LoadOrder;
 
 namespace BethesdaMultitool.Tests.Core.Actors.Dialogue;
 
 /// <summary>Fixed installed FNV/Skyrim actors through selected source preparation, without a native device or output copy.</summary>
+/// <param name="output">Receives the selected original identities and the exact preparation stage or refusal.</param>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
-public sealed class ActorSpeechScenePreparationRetailTests
+public sealed class ActorSpeechScenePreparationRetailTests(ITestOutputHelper output)
 {
+    /// <summary>Joins one pinned original FUZ to an explicitly selected direct NPC and the ordinary complete-actor speech path.</summary>
+    /// <remarks>
+    ///     The lowest source-qualified NPC FormID with the exact authored voice is a deterministic tool selection,
+    ///     not proof that the game's dialogue conditions choose that actor. Only that one actor is prepared; no alternate
+    ///     actor or timeline is substituted after refusal. A failed carrier or timeline gate remains a test failure with
+    ///     its original exception and source identity, not successful native playback or codec acceptance.
+    /// </remarks>
+    [Fact]
+    public async Task SelectedOriginalMaleVoiceUsesSameFuzThroughCompletePreparation()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        var voiceArchive = RealAssetPaths.SteamGameFile("Skyrim", @"Data\Skyrim - Voices.bsa",
+            @"Sample\Builds\The Elder Scrolls V - Skyrim (2026-6-16, Steam - Final)\Data\Skyrim - Voices.bsa");
+        Assert.SkipWhen(master is null || voiceArchive is null,
+            RealAssetPaths.SkipMessage("Installed original Skyrim.esm and Skyrim - Voices.bsa"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+
+        const uint infoId = 0x0003FF66;
+        const string voiceName = "MaleCommonerAccented";
+        const string voicePath = "sound/voice/skyrim.esm/malecommoneraccented/dgintimidatequest__0003ff66_1.fuz";
+        using var voices = GameFileSystem.OpenArchive(voiceArchive!);
+        var identity = new DialogueAudioIdentity("Skyrim.esm", infoId, 1, voiceName);
+        var resolution = DialogueAudioIndex.Create(voices.EnumerateFiles("sound/voice/"), token).Resolve(identity);
+        Assert.Equal(DialogueAudioMatchState.Resolved, resolution.State);
+        var candidate = Assert.Single(resolution.Candidates);
+        Assert.True(string.Equals(voicePath, candidate.Audio.Path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+        var read = Assert.IsType<GameFileReadResult>(voices.TryReadAllBytesBounded(candidate.Audio.Path,
+            DialogueAudioPayload.ReadLimit(candidate.Audio.Path)));
+        Assert.Equal(26080, read.Data.Length);
+        Assert.Equal("704cdd1ce8c86e621d41772ba2cfda3019c620ec55177df52046c42360e471ba",
+            Convert.ToHexStringLower(SHA256.HashData(read.Data)));
+        var payload = DialogueAudioPayload.Create(candidate.Audio, read, token);
+        var container = payload.Container;
+        Assert.NotNull(container);
+        Assert.Equal(5140, container.LipLength);
+        Assert.Equal("49420e013ca9c56a43b0880892cc1e05ccd3b5e8a9f4ccabec73f36740a368fa",
+            Convert.ToHexStringLower(SHA256.HashData(container.Lip.Span)));
+        var decoded = payload.ReadEmbeddedLip(token);
+        Assert.Null(decoded.Error);
+        var timeline = Assert.IsType<LipTimeline>(decoded.Timeline);
+        Assert.Equal(0x0Du, timeline.Flags);
+        Assert.Equal(136, timeline.FrameCount);
+        Assert.Equal(-4, timeline.StartingFrame);
+
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        using var session = new SessionLoadOrder();
+        var selected = Assert.IsType<LoadOrderSelectionView>(await session.GetSelectedViewAsync(master!,
+            AnalysisFileType.EsmFile, loaded.Records, scan));
+        Assert.Same(selected, session.SelectedView);
+        Assert.Empty(selected.Order.MissingMasters);
+        var info = Assert.Single(selected.Records.Dialogues, record => record.FormId == infoId);
+        Assert.Contains(info.Responses, response => response.ResponseNumber == 1);
+        var declaredSpeaker = info.SpeakerFormId is > 0 ? info.SpeakerFormId : null;
+        Assert.Equal("INFO", selected.Index.Records[infoId].Winner.Signature);
+        var voice = Assert.Single(selected.Records.FormIdToEditorId, pair =>
+            pair.Value.Equals(voiceName, StringComparison.Ordinal) &&
+            selected.Index.Records.TryGetValue(pair.Key, out var owner) && owner.Winner.Signature == "VTYP");
+        var resolver = NpcAppearanceResolver.Build(selected.Order, selected.Index, token);
+        var eligible = resolver.GetAllNpcs().Where(pair => pair.Value.TemplateFormId is not > 0 &&
+                pair.Value.VoiceTypeFormId == voice.Key &&
+                (declaredSpeaker is null || pair.Key == declaredSpeaker))
+            .OrderBy(pair => pair.Key).Take(1).ToArray();
+        Assert.True(eligible.Length == 1,
+            $"No direct selected NPC has authored VTYP {voice.Key:X8}/{voice.Value} and satisfies INFO {infoId:X8}'s explicit speaker.");
+        var npc = Assert.Single(eligible);
+        var npcOwner = selected.Index.Records[npc.Key].Winner;
+        Assert.Equal("NPC_", npcOwner.Signature);
+        Assert.Equal(npcOwner, resolver.Sources[npc.Key]);
+        output.WriteLine($"Original Skyrim explicit speaker: NPC={npc.Key:X8}; EDID={npc.Value.EditorId}; " +
+            $"owner={npcOwner.Plugin}::{npcOwner.FileLocalFormId:X8}@0x{npcOwner.Offset:X}; " +
+            $"source={npcOwner.FilePath}; VTYP={voice.Key:X8}/{voice.Value}; " +
+            $"INFO={infoId:X8}/1; declaredSpeaker={declaredSpeaker?.ToString("X8") ?? "none"}; " +
+            $"FUZ={candidate.Audio.Source}::{candidate.Audio.Path}");
+
+        var stage = "voice admission";
+        try
+        {
+            ActorSpeechScenePreparation.ValidateOriginalSkyrimVoice(candidate, identity, npc.Key,
+                declaredSpeaker, resolver.GetOriginalSkyrimSpeechVoice(npc.Key, selected));
+            stage = "complete actor and expression carriers";
+            var archives = BsaDiscovery.Discover(master!);
+            Assert.True(archives.HasMeshes, "The selected original actor requires its meshes archive.");
+            using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+                master!, archives, cancellationToken: token));
+            var prepared = Assert.IsType<ActorSpeechScenePreparation>(service.BuildSpeechViewerScene(npc.Key, 98,
+                FaceGenMorphNamePolicy.Fallout3NewVegasEeCompatibility, cancellationToken: token));
+            stage = "complete same-FUZ timeline admission";
+            prepared.ValidateOriginalSkyrimTimeline(timeline, token);
+            stage = "original selected-source speech clock";
+            var playback = ActorSpeechPlayback.Prepare(98, selected, timeline, prepared.Rig, 60, token);
+            Assert.Equal(98, playback.SourceGeneration);
+            Assert.Same(prepared.Rig, playback.Rig);
+            Assert.NotEmpty(prepared.Bindings);
+            output.WriteLine($"Preparation admitted: NPC={npc.Key:X8}; parts={prepared.Rig.Parts.Count}; " +
+                $"bindings={prepared.Bindings.Count}; sceneParts={prepared.Scene.MeshParts.Count}; " +
+                $"rows={timeline.FrameCount}; speechDelay={playback.SpeechDelay.Value}. " +
+                "No native codec, device, audio transport or rendered playback was exercised.");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            output.WriteLine($"Preparation refused: NPC={npc.Key:X8}; stage={stage}; " +
+                $"{exception.GetType().Name}: {exception.Message}");
+            throw;
+        }
+    }
+
     [Fact]
     public async Task SelectedLydiaBindsOriginalExpressionTriToBakedFaceWithoutEnablingLiveSpeech()
     {

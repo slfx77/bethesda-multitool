@@ -7,6 +7,62 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Verifies original voice identity, ambiguous candidates, source provenance, and LIP companionship.</summary>
 public sealed class DialogueAudioIndexTests
 {
+    /// <summary>Original Oblivion race and sex directories remain distinct, including same-race alternate voices.</summary>
+    [Fact]
+    public void OblivionRetainsRaceSexPluginAndProvenance()
+    {
+        const string file = "ms14_ms14returnhome_0001c1cd_1.mp3";
+        var index = DialogueAudioIndex.Create([
+            Entry("oblivion.esm", "high elf/f", file, "voices1.bsa"),
+            Entry("oblivion.esm", "high elf/m", file, "voices2.bsa"),
+            Entry("oblivion.esm", "imperial/f", file, "voices2.bsa"),
+            Entry("oblivion.esm", "high elf/f", file, "override.bsa"),
+            Entry("other.esp", "high elf/f", file, "mod.bsa")], TestContext.Current.CancellationToken);
+
+        var identity = new DialogueAudioIdentity("Oblivion.esm", 0x0501C1CD, 1);
+        Assert.Equal(4, index.Resolve(identity).Candidates.Count);
+        Assert.Equal(DialogueAudioMatchState.Ambiguous, index.Resolve(identity with { VoiceType = "high elf/f" }).State);
+        Assert.Equal(DialogueAudioMatchState.Missing, index.Resolve(identity with { VoiceType = "high elf" }).State);
+        var exact = index.Resolve(identity with { VoiceType = "HIGH ELF/F", Provenance = "voices1.bsa" });
+        Assert.Equal(DialogueAudioMatchState.Resolved, exact.State);
+        Assert.Equal("high elf/f", Assert.Single(exact.Candidates).VoiceType);
+        Assert.Equal("mod.bsa", Assert.Single(index.Resolve(identity with { Plugin = "other.esp" }).Candidates).Audio.Source);
+    }
+
+    /// <summary>Race/sex LIP companions match the exact stem and do not cross sex or response boundaries.</summary>
+    [Fact]
+    public void OblivionLipCompanionAndCatalogKeepOriginalResponseIdentity()
+    {
+        var audio = Entry("Oblivion.esm", "high elf/f", "ms14_ms14returnhome_0001c1cd_1.mp3", "voices.bsa");
+        var lip = Entry("Oblivion.esm", "high elf/f", "ms14_ms14returnhome_0001c1cd_1.lip", "lips.bsa");
+        var entries = new[] { audio, lip,
+            Entry("Oblivion.esm", "high elf/m", "ms14_ms14returnhome_0001c1cd_1.lip", "other.bsa"),
+            Entry("Oblivion.esm", "high elf/f", "ms14_ms14returnhome_0001c1cd_2.lip", "other.bsa") };
+        var index = DialogueAudioIndex.Create(entries, TestContext.Current.CancellationToken);
+        var candidate = Assert.Single(index.Resolve(new("Oblivion.esm", 0x1C1CD, 1)).Candidates);
+        Assert.Same(lip, Assert.Single(candidate.LipCompanions));
+        var rows = DialogueAudioCatalog.Build(entries,
+            [new("Oblivion.esm", 0x1C1CD, "Oblivion.esm", 42, [new(1, "Original response")])],
+            ["Oblivion.esm"], TestContext.Current.CancellationToken);
+        var row = Assert.Single(rows);
+        Assert.Equal("matched", row.State);
+        Assert.Equal("high elf/f", row.VoiceType);
+        Assert.Equal("Original response", Assert.Single(row.Matches).Text);
+    }
+
+    /// <summary>An arbitrary extra folder is not an Oblivion sex directory, and malformed IDs still refuse.</summary>
+    [Fact]
+    public void OblivionRejectsUnknownSexAndExtraNesting()
+    {
+        var index = DialogueAudioIndex.Create([
+            Entry("Oblivion.esm", "high elf/other", "topic_00001234_1.mp3", "voices.bsa"),
+            Entry("Oblivion.esm", "high elf/f/extra", "topic_00001234_1.mp3", "voices.bsa"),
+            Entry("Oblivion.esm", "high elf/f", "topic_1234_1.mp3", "voices.bsa"),
+            Entry("Oblivion.esm", "high elf/f", "topic_00001234_256.mp3", "voices.bsa")],
+            TestContext.Current.CancellationToken);
+        Assert.Empty(index.Entries);
+    }
+
     /// <summary>Verifies equal local INFO IDs in different plugins never cross-match.</summary>
     [Fact]
     public void KeepsPluginIdentityWhenLocalFormIdsCollide()

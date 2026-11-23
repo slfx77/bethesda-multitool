@@ -124,6 +124,9 @@ public sealed class ActorSpeechHeadRetailTests(ITestOutputHelper output)
             .Resolve(new DialogueAudioIdentity("FalloutNV.esm", infoId, 1, voiceName));
         Assert.Equal(DialogueAudioMatchState.Resolved, response.State);
         var candidate = Assert.Single(response.Candidates);
+        var speakers = FalloutDialogueSpeakers.Resolve(selected, candidate, info, token);
+        Assert.Equal(boone, Assert.Single(speakers.Candidates).FormId);
+        Assert.True(speakers.DeclaredSpeaker is null || speakers.DeclaredSpeaker == boone);
         Assert.True(string.Equals(voiceStem + ".ogg", candidate.Audio.Path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
         var lipEntry = Assert.Single(candidate.LipCompanions);
         Assert.True(string.Equals(voiceStem + ".lip", lipEntry.Path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));

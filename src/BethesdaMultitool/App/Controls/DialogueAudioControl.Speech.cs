@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -47,6 +48,9 @@ public sealed partial class DialogueAudioControl
     private CancellationTokenSource? _speechContextRequest;
     private Task<NpcAppearanceResolver>? _speechResolver;
     private uint? _speechDeclaredSpeaker;
+    private DialogueRecord? _speechSelectedInfo;
+    private uint? _speechChosenSpeaker;
+    private int _falloutSpeakersGeneration = -1;
     private DialogueAudioIdentity? _speechInfoIdentity;
     private long _speechExpansionCallback;
     private bool _speechPresentationActive;
@@ -132,7 +136,7 @@ public sealed partial class DialogueAudioControl
 
     /// <summary>Captures the same explicit original sources as the selected INFO and actor records.</summary>
     private void SetSpeechContext(LoadOrderSelectionView? selection, string? primaryPath,
-        string? dataDirectory, uint? speakerFormId)
+        string? dataDirectory, uint? speakerFormId, DialogueRecord? selectedInfo)
     {
         var previousRequest = _speechContextRequest;
         _speechContextRequest = null;
@@ -144,8 +148,14 @@ public sealed partial class DialogueAudioControl
         _speechPrimaryPath = primaryPath;
         _speechDataDirectory = dataDirectory;
         _speechDeclaredSpeaker = speakerFormId is > 0 ? speakerFormId : null;
+        _speechSelectedInfo = selectedInfo;
         UpdateSpeechHeadSettingsControls();
         var contextEpoch = ++_speechContextEpoch;
+        // Oblivion's original audio is playable, but its facial rig is not implemented here.
+        // Do not ask for an actor selection that cannot enable the supported audio-only route.
+        var audioOnly = selection?.Records.Game == BethesdaGame.Oblivion;
+        _speakers.Visibility = audioOnly ? Visibility.Collapsed : Visibility.Visible;
+        _speechStatus.Visibility = audioOnly ? Visibility.Collapsed : Visibility.Visible;
         _speakers.IsEnabled = selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim &&
                               !string.IsNullOrEmpty(primaryPath);
         if (!_speakers.IsEnabled)
@@ -173,13 +183,50 @@ public sealed partial class DialogueAudioControl
                 contextEpoch, speakerFormId, request));
             return;
         }
-        var speakers = selection.Records.Npcs.Select(npc => new DialogueSpeakerOption(npc.FormId,
-                $"{npc.FullName ?? npc.EditorId ?? Strings.Get("DialogueSpeech_Unnamed")} [{npc.FormId:X8}]"))
-            .OrderBy(speaker => speaker.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        _speakers.ItemsSource = speakers;
-        // Voice type alone never identifies a speaker. A record's explicit speaker may seed the selection.
-        _speakers.SelectedItem = speakers.FirstOrDefault(speaker => speaker.FormId == speakerFormId);
+        _speakers.IsEnabled = false;
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
+    }
+
+    /// <summary>Retires only candidate-dependent Fallout filtering while retaining a possible compatible manual choice.</summary>
+    private void InvalidateFalloutSpeakers()
+    {
+        if (_speechSelection?.Records.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) { return; }
+        _falloutSpeakersGeneration = -1;
+        _speakers.IsEnabled = false;
+        var request = _speechContextRequest;
+        _speechContextRequest = null;
+        request?.Cancel();
+    }
+
+    /// <summary>Resolves compatible actors only after the exact voice candidate is ready, under its source lease.</summary>
+    private async Task PrepareFalloutSpeakersAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
+    {
+        if (_speechSelection is not { } selection || _speechSelectedInfo is not { } info ||
+            selection.Records.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) { return; }
+        var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
+        _speechContextRequest = request;
+        try
+        {
+            var unnamed = Strings.Get("DialogueSpeech_Unnamed");
+            await using var lease = snapshot.AcquireLease();
+            var choices = await Task.Run(() => DialogueFalloutSpeakerChoices.Resolve(selection, candidate, info,
+                unnamed, request.Token), request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
+                !ReferenceEquals(snapshot, _snapshot) || _nativeSession.Player is null) { return; }
+            _speakers.ItemsSource = choices.Speakers;
+            _speakers.SelectedItem = choices.Select(_speechChosenSpeaker);
+            _speechDeclaredSpeaker = choices.DeclaredSpeaker;
+            _falloutSpeakersGeneration = generation;
+            _speakers.IsEnabled = choices.Speakers.Count != 0;
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
+                ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
+        }
+        finally
+        {
+            if (ReferenceEquals(_speechContextRequest, request)) { _speechContextRequest = null; }
+            request.Dispose();
+        }
     }
 
     /// <summary>Publishes the existing typed appearance inventory under the same source lease and context.</summary>
@@ -220,6 +267,8 @@ public sealed partial class DialogueAudioControl
     /// <summary>Changes only facial preparation; selecting another actor does not restart the audio.</summary>
     private void Speaker_Changed(object sender, SelectionChangedEventArgs args)
     {
+        if (!_speakers.IsEnabled) { return; }
+        _speechChosenSpeaker = (_speakers.SelectedItem as DialogueSpeakerOption)?.FormId;
         RetireSpeech();
         if (_disposed || _snapshot is not { } snapshot || _nativeSession.Player is null ||
             _matches.SelectedItem is not ComboBoxItem { Tag: DialogueAudioCandidate candidate }) return;
@@ -230,6 +279,8 @@ public sealed partial class DialogueAudioControl
     private void StartSpeechPreparation(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
         RetireSpeech();
+        if (_speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
+            _falloutSpeakersGeneration != generation) { return; }
         if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas && _speechHeadSettingsInvalid)
         {
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speechHeadSettingsRequest is null
@@ -435,6 +486,9 @@ public sealed partial class DialogueAudioControl
         _speechResolver = null;
         _speechInfoIdentity = null;
         _speechDeclaredSpeaker = null;
+        _speechSelectedInfo = null;
+        _speechChosenSpeaker = null;
+        _falloutSpeakersGeneration = -1;
         _speechSelection = null;
         _speechPrimaryPath = null;
         _speechDataDirectory = null;

@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -65,14 +66,17 @@ public sealed partial class SingleFileTab
         var number = index < info.AudioSourceResponseNumbers.Count
             ? info.AudioSourceResponseNumbers[index] : info.Responses[index].ResponseNumber;
         var records = _session.EffectiveRecords;
-        var voiceId = info.SpeakerVoiceTypeFormId ?? records?.Npcs
-            .FirstOrDefault(npc => npc.FormId == info.SpeakerFormId)?.VoiceType;
+        // Fallout INFO speaker hints can describe an optional condition. Resolve the actual voice
+        // candidate first; its compatible actors are selected afterward from the effective INFO.
+        var voiceId = records?.Game == BethesdaGame.Skyrim
+            ? info.SpeakerVoiceTypeFormId ?? records.Npcs.FirstOrDefault(npc => npc.FormId == info.SpeakerFormId)?.VoiceType
+            : null;
         var voice = voiceId is { } id
             ? records?.VoiceTypes.FirstOrDefault(item => item.FormId == id)?.EditorId : null;
         var origin = LoadOrderAudioOrigin.Resolve(info, _session.LoadOrder.SelectedView?.Index,
             _session.FilePath, _session.IsEsmFile);
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
             origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
-            _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId);
+            _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info);
     }
 }
