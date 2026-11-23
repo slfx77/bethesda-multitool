@@ -245,6 +245,8 @@ public sealed partial class SingleFileTab
                 if (actorSelection is not null)
                     world.ActorCatalog = new WorldActorCatalog(NpcAppearanceResolver.Build(
                         actorSelection.Order, actorSelection.Index, cancellationToken), actorSelection, cancellationToken);
+                else if (isEsmFile && loadOrderEntries.Count == 0 && primaryScan is not null)
+                    world.ActorCatalog = StandaloneFalloutWorldActors.TryCreate(filePath!, primaryScan, cancellationToken);
                 return world;
             });
             cancellationToken.ThrowIfCancellationRequested();

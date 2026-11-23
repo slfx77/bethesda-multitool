@@ -94,16 +94,17 @@ public sealed class NpcMorrowindActorRouteSourceContractTests
 
         SourceContract.AssertOrder(interaction,
             "var morrowindSource = _npcBrowserService?.Game == Core.Games.BethesdaGame.Morrowind;",
-            "_npcBrowser.FilteredList.Count > 0 && !morrowindSource;",
+            "var legacyRenderAvailable = !morrowindSource && !staticFalloutActor;",
+            "_npcBrowser.FilteredList.Count > 0 && legacyRenderAvailable;",
             "NpcSelectAllButton.IsEnabled = npcBatchSelectionAvailable;",
             "NpcDeselectAllButton.IsEnabled = npcBatchSelectionAvailable;",
             "_npcSelectionState.CanToggleHumanoidOptions && !morrowindSource;",
-            "NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable;",
+            "NpcIdlePoseCheckBox.IsEnabled = humanoidOptionsAvailable && !staticFalloutActor;",
             "NpcListView.SelectedItem is NpcListItem && !morrowindSource;",
             "CanGenerateActorInventory() && !morrowindSource;",
             "HasActorInventoryPreviewIntent && !morrowindSource;",
-            "_npcSelectionState.CanRenderPng && !morrowindSource;",
-            "SetNpcBatchButtonsEnabled(actorFileActionsAvailable && !morrowindSource);");
+            "_npcSelectionState.CanRenderPng && legacyRenderAvailable;",
+            "SetNpcBatchButtonsEnabled(actorFileActionsAvailable && legacyRenderAvailable);");
         var presentation = SourceContract.Extract(host, "private void UpdateNpcActorKindPresentation(",
             "private void RefreshNpcList()");
         Assert.Contains("Strings.Get(\"NpcBrowser_MorrowindUnavailable\")", presentation, StringComparison.Ordinal);

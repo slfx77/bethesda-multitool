@@ -171,6 +171,13 @@ internal static class RendererProfilerDataLoader
         string primaryPath, CancellationToken cancellationToken)
     {
         var materialized = sources.ToArray();
+        if (materialized is [var single] && single.FileType == AnalysisFileType.EsmFile &&
+            single.RawResult?.EsmRecords is { Game: BethesdaGame.Fallout4 or BethesdaGame.Fallout76 } scan)
+        {
+            var standalone = WorldMapOverlayBuilder.BuildFromRecords(single.Records, primaryPath);
+            standalone.ActorCatalog = StandaloneFalloutWorldActors.TryCreate(single.FilePath, scan, cancellationToken);
+            return standalone;
+        }
         if (materialized.Any(source => source.FileType != AnalysisFileType.EsmFile ||
             source.RawResult?.EsmRecords?.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)))
             return null;

@@ -110,6 +110,16 @@ dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json]
                                 #   3 missing, 4 ambiguous, 1 failure, 130 canceled.
 ```
 
+Oblivion's original voice paths are supported by the same index and the normal Dialogue tab's Play button.
+Their identity includes both race and sex: `--voice "high elf/f"`, for example. Omitting the voice retains all
+matching candidates for explicit selection; it never chooses a sex or a filename stem. The installed original
+`Oblivion - Voices1.bsa` contains INFO `0001C1CD`, response 1, at
+`sound/voice/oblivion.esm/high elf/f/ms14_ms14returnhome_0001c1cd_1.mp3`, with its same-stem LIP.
+`dialogue audio <archive-or-install> --plugin Oblivion.esm --info 0001C1CD --response 1 --voice "high elf/f"`
+resolves that original entry. Mod-plugin ownership uses Oblivion's 20-byte TES4 header as well as the later
+games' 24-byte header. Oblivion uses the existing audio transport; its facial animation is not implemented.
+The source/index checks are headless; this does not claim an observed Oblivion GUI playback run.
+
 ## Notes that followed `dialogue audio-catalog` in the command list
 
 ```text
@@ -263,10 +273,9 @@ and every objective "(no text)"; since then DA15Return shows stages 0, 10 and 20
 JailQuest's objective 10 reads "Retrieve your posessions" (the game's spelling). Starfield's schema nests a quest's
 stages the same way; its quests are left as they are (not measured). The Skyrim Xbox 360 master stores INDX big-endian
 (DA15Return's stage 10: `00 0a 00 00`), read in the record's byte order; Fallout 3's and New Vegas's INDX is read
-little-endian on PC and Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. In a load-order view a
-reconstruction (a stage script with no SCTX) names its referenced objects from the SCRO FormIDs as the override plugin
-stores them, not mapped into the load order, so a reference to another plugin's record can show the wrong name or a raw
-FormID; stored SCTX text is not affected (Read; not run).
+little-endian on PC and Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. When a load-order view has the owning plugin's mapping,
+stage reconstruction resolves SCRO operands against the selected records. An unknown slot keeps the file-local
+hexadecimal operand. Stored SCTX is displayed verbatim.
 
 A Skyrim quest's Identity rows read its DNAM "General" since `9e84eaec7`, as the generated schema declares it (Flags
 u16, Priority u8, Form Version u8, 4 unknown bytes, Type u32), in the record's byte order: Priority as stored, Flags by
@@ -1475,16 +1484,28 @@ RecordNavigationAuthorityWiringSourceContractTests (default suite). Nobody has l
 
 ## Animated actor previews (Oblivion, Fallout 3, New Vegas)
 
+Open the original **Oblivion** game folder, go to **Data > Actors**, and select an armed NPC such as Baurus. In the
+native preview, choose **Browse…**, search for `onehandequip.kf`, and select **Load**. The list uses the actor's
+skeleton folder and shows the relative path when filenames repeat. It reads the winning loose or archived copy.
+Play or scrub the clip to see the sword move to the hand at its `Attach` key. In `onehandunequip.kf`, the sword
+returns at `Detach`. The scabbard stays on the hip. For a standing pose, choose `idle.kf` for a sheathed sword or
+`onehandidle.kf` for a drawn sword. The **Browse…** menu also offers **Load KF…** for a local file.
+
+The same **Browse…** control works on full-body NPC and creature previews in original Oblivion, Fallout 3 and
+New Vegas. For a Fallout NPC, search for `mtforward.kf` and choose the male or female walk under `locomotion`.
+A creature lists clips beside its own skeleton, such as the radroach's `mtidle.kf`. Opening **Browse…** starts
+the search. Selecting an actor or generating a thumbnail skips the catalog scan.
+
 Data > Actors (`1c054b670`) plays the KF the actor's static pose is sampled from (BethesdaViewerActorIdleAnimation; the
 pose is that KF's first key, so time zero is the old still): NPCs `_Male\locomotion\mtidle.kf` (Fallout; female
 skeletons take the male file, no build ships a female KF) or `_Male\idle.kf` (Oblivion, every actor: the weapon stands
 sheathed on its Prn node and follows that node; oblivion-engine.md); creatures the KFFZ idle, the folder
 idle, the skeleton's embedded sequence, then the Fallout fallback idles. OURS, not the game's: the accum root and its
-NonAccum node are held (no root motion), only the base idle plays (the game chooses special idles by IDLE conditions,
+NonAccum node are held (no root motion), automatic playback starts with the base idle (the game chooses special idles by IDLE conditions,
 not read), bones a holster layer posed keep their pose, and rigid parts are re-hung under the bone they were placed on
 (head parts `Bip01 Head`, Prn and wrist equipment their node, weapons the holster `prn:` bone or the attachment node); a
-rigid shape inside a skinned NIF and a weapon addon stay still and are counted. Movement clips (`mtforward.kf`) and
-skeleton node controllers are never played. The console archives' idle KFs are the PC files (little-endian, the same
+rigid shape inside a skinned NIF and a weapon addon stay still and are counted. The automatic idle excludes movement
+clips (`mtforward.kf`) and skeleton node controllers. The console archives' idle KFs are the PC files (little-endian, the same
 sizes; measured 2026-11-16 by the package). Tiles, `render npc` without `--idle-time`, GLB export and the speaking head
 keep the static pose. The idle attaches only to an ordinary load (selecting an actor, or the one reload of a tab's first
 actor when the native viewer reports ready) and only while the native viewer is ready, so the WebView compatibility
@@ -1530,9 +1551,10 @@ diffuse and normal paths only (as the world view does), keeping the model's wher
 
 Actors whose OWN CNTO holds such an armor (pinned): New Vegas 171 (PC) and 177 (Xbox 360, PS3), Fallout 3 145; the list
 for the NPC's own sex is non-empty for 143, 149 and 142. 49, 56 and 32 of them carry the Use Inventory template flag
-(measured by the design's scripts, not pinned): the game takes their inventory from the template (GECK semantics, not
-read in the engine), while BMT draws their own CNTO when it is non-empty (NpcInventoryResolver), so BMT shows these
-armors, and their swap, on them, a difference from the game that predates `cb7c95e9c`.
+(measured by the design's scripts). The static preview follows Use Inventory through each Fallout NPC template and
+uses the container of the first actor that supplies its own inventory, even when empty. The flag replaces the
+container in TESNPC::CopyFromTemplateForm (New Vegas MemDebug 0x824461A0, see ActorTemplateResolver).
+For an LVLN template the static preview visits candidates in authored order, skipping missing records and cycles.
 
 The Actors view binds its inventory inspector when the semantic parse completes after the browser was published from the
 structural index (`d20295072`, ActorInspectorBinding.NeedsBinding,

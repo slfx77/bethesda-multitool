@@ -162,12 +162,16 @@ public sealed class GpuReferencePipelineStatisticsTests
         var host = SourceContract.ReadSource("src", "BethesdaRendererProfiler", "MainWindow.cs");
         var timedExit = SourceContract.Extract(
             host,
-            "private void ExitProfiler",
+            "private void ExitProfiler(string message",
             "private void CloseProfilerTrace");
         var windowClose = SourceContract.Extract(
             host,
-            "private void OnClosed",
+            "private async void OnClosed",
             "private async void OnWorldViewLoaded");
+        var completion = SourceContract.Extract(
+            host,
+            "private void CompleteProfilerExit",
+            "void Attempt(string operation, Action action)");
 
         SourceContract.AssertOrder(
             device,
@@ -177,7 +181,11 @@ public sealed class GpuReferencePipelineStatisticsTests
             "EmitCompletedReferencePipelineStatistics();",
             "_gpuReferencePipelineStatistics12?.Dispose();",
             "_gpuTimestampProfiler12?.Dispose();");
-        SourceContract.AssertOrder(timedExit, "Dispose();", "CloseProfilerTrace(message);");
-        SourceContract.AssertOrder(windowClose, "Dispose();", "CloseProfilerTrace(");
+        // A timed exit only requests closure. The window's close handler awaits the retirement of the native owners,
+        // and the trace and the log close after it.
+        Assert.Contains("_ = _lifetime.CloseAsync();", timedExit, StringComparison.Ordinal);
+        Assert.DoesNotContain("CloseProfilerTrace(", timedExit, StringComparison.Ordinal);
+        SourceContract.AssertOrder(windowClose, "await _lifetime.DisposeAsync();", "CompleteProfilerExit();");
+        SourceContract.AssertOrder(completion, "CloseProfilerTrace(_exitReason)", "Log.CloseLogFile");
     }
 }

@@ -146,7 +146,7 @@ public sealed class NativeModelCaptureCommandTests
         Assert.NotEmpty(NativeModelCaptureCommand.Create().Parse(args.ToArray()).Errors);
     }
 
-    /// <summary>Host-specific roots, traversal and non-NIF inputs are refused before filesystem access.</summary>
+    /// <summary>Host-specific roots, traversal and unsupported extensions are refused before filesystem access.</summary>
     [Theory]
     [InlineData("")]
     [InlineData("/meshes/barrel.nif")]
@@ -155,6 +155,7 @@ public sealed class NativeModelCaptureCommandTests
     [InlineData("meshes/./barrel.nif")]
     [InlineData("meshes//barrel.nif")]
     [InlineData("meshes/barrel.dds")]
+    [InlineData("geometries/../part.mesh")]
     public void InvalidAssetSelectorsAreRejected(string selector)
     {
         Assert.ThrowsAny<ArgumentException>(() => NativeModelCaptureCommand.ValidateOptions(selector, "capture.png", 512));
@@ -176,16 +177,46 @@ public sealed class NativeModelCaptureCommandTests
     }
 
     /// <summary>Portable builds accept the syntax but do not probe missing sources or create output.</summary>
-    [Fact]
-    public async Task PortableExecutionReturnsUnsupportedWithoutFileAccess()
+    [Theory]
+    [InlineData("barrel.nif")]
+    [InlineData("geometries/part.mesh")]
+    public async Task PortableExecutionReturnsUnsupportedWithoutFileAccess(string asset)
     {
         var root = Path.Combine(Path.GetTempPath(), "bmt-model-cli-" + Guid.NewGuid().ToString("N"));
-        var parsed = NativeModelCaptureCommand.Create().Parse([Path.Combine(root, "missing.bsa"), "--asset", "barrel.nif",
+        var parsed = NativeModelCaptureCommand.Create().Parse([Path.Combine(root, "missing.bsa"), "--asset", asset,
             "--output", Path.Combine(root, "output", "capture.png")]);
         Assert.Empty(parsed.Errors);
         Assert.Equal(2, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(root));
     }
+
+    [Fact]
+    public void StaticStarfieldCaptureRequiresARecognizedGeometryLeaf()
+    {
+        const string selector = "GEOMETRIES/Part.MESH";
+        var args = new[] { "model", "source.ba2", "--asset", selector, "--output", "capture.png" };
+        Assert.Empty(RenderCommand.Create().Parse(args).Errors);
+        NativeModelCaptureCommand.ValidateOptions(selector, "capture.png", 96);
+        NativeModelCaptureCommand.ValidateAnimationOptions(null, 0, modelPath: selector);
+
+        var root = new AssetNode("root", "", AssetNodeKind.Folder, 0);
+        var geometries = new AssetNode("geometries", "geometries", AssetNodeKind.Folder, 0);
+        root.AddChild(geometries);
+        var part = new AssetNode("part.mesh", @"geometries\part.mesh", AssetNodeKind.Model, 64);
+        geometries.AddChild(part);
+        geometries.AddChild(new AssetNode("unknown.mesh", @"geometries\unknown.mesh", AssetNodeKind.Raw, 64));
+        var token = TestContext.Current.CancellationToken;
+        Assert.Same(part, NativeModelCaptureCommand.SelectAsset(root, selector, token));
+        Assert.Throws<InvalidDataException>(() => NativeModelCaptureCommand.SelectAsset(root, "geometries/unknown.mesh", token));
+    }
+
+    [Theory]
+    [InlineData("idle.kf", 0f, 0)]
+    [InlineData(null, 0.5f, 0)]
+    [InlineData(null, 0f, 1)]
+    public void StandaloneStarfieldGeometryRejectsAnimationSampling(string? animation, float time, int clip) =>
+        Assert.Throws<ArgumentException>(() =>
+            NativeModelCaptureCommand.ValidateAnimationOptions(animation, time, clip, "geometries/part.MESH"));
 
     /// <summary>Case and separator normalization preserve the full path; a matching leaf elsewhere cannot win.</summary>
     [Fact]

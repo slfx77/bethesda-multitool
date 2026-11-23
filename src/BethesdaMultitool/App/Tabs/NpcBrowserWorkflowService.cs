@@ -237,9 +237,11 @@ internal static class NpcBrowserWorkflowService
         NpcBrowserService service,
         NpcListItem npc,
         NpcRenderOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeModelFamilyAnimations = false)
     {
-        return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken), cancellationToken);
+        return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken, includeModelFamilyAnimations),
+            cancellationToken);
     }
 
     /// <summary>
@@ -250,7 +252,8 @@ internal static class NpcBrowserWorkflowService
         NpcBrowserService service,
         NpcListItem npc,
         NpcRenderOptions options,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeModelFamilyAnimations = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var timer = Stopwatch.StartNew();
@@ -270,7 +273,7 @@ internal static class NpcBrowserWorkflowService
                 havokSelection = new(options.HavokAnimationPath!, options.HavokSkeletonPath!, 0f);
             }
             var scene = npc.IsCreature
-                ? service.BuildCreatureViewerScene(npc.FormId, options.BindPose, cancellationToken)
+                ? service.BuildCreatureViewerScene(npc.FormId, options.BindPose, cancellationToken, includeModelFamilyAnimations)
                 : service.BuildViewerScene(
                     npc.FormId,
                     options.HeadOnly,
@@ -280,7 +283,8 @@ internal static class NpcBrowserWorkflowService
                     options.PreviewPlayerLevel,
                     options.Generation,
                     cancellationToken,
-                    havokSelection);
+                    havokSelection,
+                    includeModelFamilyAnimations);
             if (havokSelection is not null && scene is null)
             {
                 throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));

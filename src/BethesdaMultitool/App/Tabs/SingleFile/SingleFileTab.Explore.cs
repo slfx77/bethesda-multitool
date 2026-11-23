@@ -22,6 +22,7 @@ public sealed partial class SingleFileTab
     private bool _exploreHost;
     private bool _recoveryHost;
     private bool _exploreMaps;
+    private bool _presentationActive = true;
     private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
     private QuestRecordDetails? _questDetails;
@@ -32,6 +33,37 @@ public sealed partial class SingleFileTab
     internal event EventHandler<bool>? BusyChanged;
     internal bool IsBusy => _pipelinePhase != AnalysisPipelinePhase.Idle;
     internal AnalysisFileType SourceType => _session.FileType;
+
+    /// <summary>Suspends the retained pane's viewers without retiring its source, scene or camera.</summary>
+    /// <param name="active">Whether the owning workspace currently presents this pane.</param>
+    internal void SetPresentationActive(bool active)
+    {
+        if (_retirement?.IsStopping == true)
+        {
+            return;
+        }
+
+        _presentationActive = active;
+        UpdatePresentationActivity();
+    }
+
+    /// <summary>Combines outer workspace activity with the selected sub-tab, including delayed publications.</summary>
+    private void UpdatePresentationActivity()
+    {
+        // SelectionChanged can fire while InitializeComponent is still assigning named children.
+        if (NpcSceneViewer is null || DialogueAudioPanel is null || WorldView3DControl is null)
+        {
+            return;
+        }
+
+        var selected = SubTabView.SelectedItem;
+        var actorsActive = _presentationActive && ReferenceEquals(selected, NpcBrowserTab);
+        NpcSceneViewer.SetPresentationActive(actorsActive);
+        _classicActorMeshViewer?.SetPresentationActive(actorsActive && ClassicActorMeshHost.Visibility == Visibility.Visible);
+        _actorGallery?.SetPresentationActive(actorsActive);
+        DialogueAudioPanel.SetPresentationActive(_presentationActive && ReferenceEquals(selected, DialogueViewerTab));
+        WorldView3DControl.SetPresentationActive(_presentationActive && ReferenceEquals(selected, WorldMapTab));
+    }
 
     /// <summary>Identifies the authored Dialogue Views tab whose picker and states work without a record source.</summary>
     internal bool IsStandaloneDialogueViewSelected =>

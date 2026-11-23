@@ -16,10 +16,11 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Shell;
 
 namespace BethesdaRendererProfiler;
 
-internal sealed partial class MainWindow : Window, IDisposable
+internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
 {
     private static readonly Logger Log = Logger.Instance;
 
@@ -34,6 +35,14 @@ internal sealed partial class MainWindow : Window, IDisposable
 
     private readonly TextBlock _statusText;
     private readonly WorldView3DControl _worldView;
+    private readonly WindowLifetime _lifetime;
+    private readonly CancellationTokenSource _shutdownCancellation = new();
+    private Task _startupTask = Task.CompletedTask;
+    private Task _timedCompletionTask = Task.CompletedTask;
+    private Task? _profileEndReadbackTask;
+    private string _exitReason = "window-closed";
+    private int _exitCode;
+    private bool _completionReported;
     private CancellationTokenSource? _acceptanceScenarioCancellation;
     private bool _disposed;
     private bool _exiting;
@@ -84,29 +93,81 @@ internal sealed partial class MainWindow : Window, IDisposable
         };
 
         Content = BuildLayout();
+        _lifetime = new WindowLifetime(this, _worldView, ReleaseWindowOwnersAsync, ReportShutdownFailure,
+            () => _disposed, ReleaseWindowOwnersAsync);
         Closed += OnClosed;
         ConfigureWindow();
     }
 
-    public void Dispose()
+    /// <summary>Starts observed asynchronous shutdown without destroying the mounted native window.</summary>
+    public void Dispose() => _ = DisposeAndReportAsync();
+
+    /// <summary>Awaits the same owner retirement used by programmatic and system close requests.</summary>
+    public ValueTask DisposeAsync() => _lifetime.DisposeAsync();
+
+    private async Task DisposeAndReportAsync()
+    {
+        try { await DisposeAsync(); }
+        catch (Exception exception) { ReportShutdownFailure(exception); }
+    }
+
+    /// <summary>Stops producers, drains accepted work, then retires the viewer while its window remains mounted.</summary>
+    private async Task ReleaseWindowOwnersAsync()
     {
         if (_disposed)
         {
             return;
         }
-
-        _disposed = true;
+        _exiting = true;
         _worldView.Loaded -= OnWorldViewLoaded;
-        Closed -= OnClosed;
-        _timedExitTimer?.Stop();
-        _timedExitTimer = null;
-        _acceptanceScenarioCancellation?.Cancel();
-        _acceptanceScenarioCancellation?.Dispose();
-        _acceptanceScenarioCancellation = null;
-        _scenario?.Dispose();
-        _scenario = null;
-        _worldView.Dispose();
+        List<Exception> failures = [];
+        Attempt(() => { _timedExitTimer?.Stop(); _timedExitTimer = null; });
+        Attempt(_shutdownCancellation.Cancel);
+        Attempt(() => _acceptanceScenarioCancellation?.Cancel());
+        var stoppedScenario = _scenario;
+        Attempt(() => { _scenario?.Dispose(); _scenario = null; });
+        // An unrecorded request can be canceled now. A recorded request belongs to its frame/readback worker,
+        // whose actual completion is retained below even if the user-facing epilogue timed out.
+        Attempt(() => _worldView.Profiler_CancelBackBufferReadback());
+        var renderBoundary = _worldView.Profiler_StopRenderingAsync();
+        await DrainAsync(_startupTask);
+        await DrainAsync(_timedCompletionTask);
+        // A producer already on the stack when close reentered may have published its timer after the first stop.
+        if (_scenario is not null && !ReferenceEquals(_scenario, stoppedScenario))
+        {
+            Attempt(() => { _scenario?.Dispose(); _scenario = null; });
+        }
+        await DrainAsync(renderBoundary);
+        if (_profileEndReadbackTask is { } readback)
+        {
+            await DrainAsync(readback);
+        }
+        try { await _worldView.DisposeAsync(); }
+        catch (Exception exception) { failures.Add(exception); }
+        _disposed = _worldView.RenderResourcesRetired && _scenario is null;
+        if (_disposed)
+        {
+            Attempt(() => { _acceptanceScenarioCancellation?.Dispose(); _acceptanceScenarioCancellation = null; });
+            Attempt(_shutdownCancellation.Dispose);
+        }
         GC.SuppressFinalize(this);
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("Profiler shutdown failed.", failures);
+        }
+
+        void Attempt(Action action)
+        {
+            try { action(); }
+            catch (Exception exception) { failures.Add(exception); }
+        }
+
+        async Task DrainAsync(Task task)
+        {
+            try { await task; }
+            catch (OperationCanceledException) when (_shutdownCancellation.IsCancellationRequested) { }
+            catch (Exception exception) { failures.Add(exception); }
+        }
     }
 
     private Grid BuildLayout()
@@ -163,27 +224,51 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    private async void OnClosed(object sender, WindowEventArgs args)
     {
-        Dispose();
-        CloseProfilerTrace(_exiting ? "timed-exit" : "window-closed");
-        Log.CloseLogFile();
+        Closed -= OnClosed;
+        try { await _lifetime.DisposeAsync(); }
+        catch (Exception exception) { ReportShutdownFailure(exception); }
+        if (!_disposed)
+        {
+            return;
+        }
+        CompleteProfilerExit();
     }
 
     private async void OnWorldViewLoaded(object sender, RoutedEventArgs e)
     {
-        if (_started || _disposed)
+        if (_started || _exiting || _disposed)
         {
             return;
         }
 
         _started = true;
+        // Publish the task before startup can synchronously request close. Close awaits this task but startup
+        // merely requests close; it never awaits that request and therefore cannot wait on itself.
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _startupTask = completion.Task;
+        await CompleteStartupAsync(completion);
+    }
+
+    private async Task CompleteStartupAsync(TaskCompletionSource completion)
+    {
+        try { await RunProfilerAsync(); completion.SetResult(); }
+        catch (Exception exception)
+        {
+            completion.SetException(exception);
+            ExitProfiler("startup-exception", 1);
+        }
+    }
+
+    private async Task RunProfilerAsync()
+    {
         try
         {
             SetStatus("Loading renderer data...");
             var progress = new Progress<string>(message =>
             {
-                if (_disposed)
+                if (_exiting || _disposed)
                 {
                     return;
                 }
@@ -197,7 +282,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             EmitSceneLoad(_sceneLoad.MarkDataLoadStart(Stopwatch.GetTimestamp()));
             var data = await Task.Run(async () =>
                 await RendererProfilerDataLoader.LoadAsync(_options, progress));
-            if (_disposed)
+            if (_exiting || _disposed)
             {
                 return;
             }
@@ -225,7 +310,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             }
 
             var sceneReady = await WaitForProfileSceneReadyAsync();
-            if (_disposed)
+            if (_exiting || _disposed)
             {
                 return;
             }
@@ -241,9 +326,9 @@ internal sealed partial class MainWindow : Window, IDisposable
 
             if (!string.IsNullOrWhiteSpace(_options.ScenarioName))
             {
-                _acceptanceScenarioCancellation = new CancellationTokenSource();
+                _acceptanceScenarioCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdownCancellation.Token);
                 var result = await RunAcceptanceScenarioAsync(_acceptanceScenarioCancellation.Token);
-                if (_disposed)
+                if (_exiting || _disposed)
                 {
                     return;
                 }
@@ -256,7 +341,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             {
                 // Autonomous batch top-down capture: render every worldspace + every interior in
                 // this source, one PNG each, then exit.
-                _ = RunTopDownBatchCaptureAsync();
+                await RunTopDownBatchCaptureAsync();
                 return;
             }
 
@@ -265,7 +350,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                 // Autonomous top-down overlay capture: render the 2D-map "Rendered models" overlay
                 // for a window around the camera, save a PNG + log coverage, then exit. No live
                 // scenario / timed exit in this mode.
-                _ = RunTopDownCaptureAsync();
+                await RunTopDownCaptureAsync();
                 return;
             }
 
@@ -273,7 +358,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             {
                 // Autonomous perspective capture: stream the scene, point the camera up, render one live
                 // perspective frame (sky included) to a PNG, then exit. Verifies the sky/sun renders.
-                _ = RunSceneCaptureAsync();
+                await RunSceneCaptureAsync();
                 return;
             }
 
@@ -302,7 +387,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             {
                 var settled = await WaitForProfileSceneSettledAsync(
                     TimeSpan.FromSeconds(profileSettleTimeoutSeconds));
-                if (_disposed)
+                if (_exiting || _disposed)
                 {
                     return;
                 }
@@ -319,7 +404,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                     // the requested pose, which is how the Export tab finds it. No scored window opens and no camera
                     // automation starts; the route exports, records its PNGs and exits.
                     var exportExitCode = await new ExportTileCapture(_worldView, _options).RunAsync();
-                    if (_disposed)
+                    if (_exiting || _disposed)
                     {
                         return;
                     }
@@ -371,7 +456,7 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
         catch (Exception ex)
         {
-            if (_disposed)
+            if (_exiting || _disposed)
             {
                 return;
             }
@@ -440,15 +525,15 @@ internal sealed partial class MainWindow : Window, IDisposable
     private async Task<bool> WaitForProfileSceneReadyAsync()
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (!_disposed && !_worldView.Profiler_IsSceneReady && DateTime.UtcNow < deadline)
+        while (!_exiting && !_disposed && !_worldView.Profiler_IsSceneReady && DateTime.UtcNow < deadline)
         {
             // Yield the UI thread so WorldspaceComboBox_SelectionChanged can resume after its
             // deliberate Task.Yield, build the spatial index, reset the camera, and apply the
             // requested stress bookmark before the scenario captures its initial pose.
-            await Task.Delay(25);
+            await Task.Delay(25, _shutdownCancellation.Token);
         }
 
-        return !_disposed && _worldView.Profiler_IsSceneReady;
+        return !_exiting && !_disposed && _worldView.Profiler_IsSceneReady;
     }
 
     private async Task<bool> WaitForProfileSceneSettledAsync(TimeSpan timeout)
@@ -469,8 +554,8 @@ internal sealed partial class MainWindow : Window, IDisposable
 
         while (timer.Elapsed < timeout)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(250));
-            if (_disposed)
+            await Task.Delay(TimeSpan.FromMilliseconds(250), _shutdownCancellation.Token);
+            if (_exiting || _disposed)
             {
                 return false;
             }
@@ -537,7 +622,7 @@ internal sealed partial class MainWindow : Window, IDisposable
         try
         {
             var batch = new TopDownBatchCapture(_worldView, _options);
-            var result = await batch.RunAsync();
+            var result = await batch.RunAsync(_shutdownCancellation.Token);
             if (result.AbortReason is { } reason)
             {
                 ExitProfiler($"batch-{reason}", 1);
@@ -573,7 +658,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             // is collapsed while the 2D map shows) and avoids sharing the command recorder with live
             // frames during the offscreen capture.
             _worldView.Visibility = Visibility.Collapsed;
-            await Task.Delay(800); // let the worldspace bookmark + initial cell grid settle
+            await Task.Delay(800, _shutdownCancellation.Token); // let the worldspace bookmark + initial cell grid settle
 
             // Center on a specific worldspace's centroid (to exercise the top-down worldspace sync)
             // or, by default, on the camera position. targetFormId drives the sync param so the
@@ -662,6 +747,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             var lastCompleteHash = 0UL;
             for (var attempt = 0; attempt < 200; attempt++)
             {
+                _shutdownCancellation.Token.ThrowIfCancellationRequested();
                 render = await provider.RenderTopDownAsync(
                     minX, maxX, minY, maxY, px, px, true,
                     true,
@@ -677,10 +763,10 @@ internal sealed partial class MainWindow : Window, IDisposable
                     TopDownProjection.Straight,
                     null,
                     TrimetricViewProjBuilder.YawDegrees,
-                    CancellationToken.None);
+                    _shutdownCancellation.Token);
                 if (render is null)
                 {
-                    await Task.Delay(250);
+                    await Task.Delay(250, _shutdownCancellation.Token);
                     continue;
                 }
 
@@ -702,7 +788,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                     lastCompleteDrawn = -1;
                 }
 
-                await Task.Delay(300);
+                await Task.Delay(300, _shutdownCancellation.Token);
             }
 
             if (render is null)
@@ -791,7 +877,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             // AND an atmosphere refresh that resets the active weather back to the climate default; doing it
             // before that refresh lands would just get overwritten. So let the worldspace stabilize first.
             _scenario = Renderer3DScenario.Start(_worldView, DispatcherQueue, _options);
-            await Task.Delay(7000);
+            await Task.Delay(7000, _shutdownCancellation.Token);
             _scenario.Dispose();
             _scenario = null;
 
@@ -864,7 +950,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             // white cards into the capture), so afterwards poll reference-streaming quiescence while the
             // scenario keeps driving frames — time-boxed so a permanently-missing asset can't hang us.
             _scenario = Renderer3DScenario.Start(_worldView, DispatcherQueue, _options);
-            await Task.Delay(movedCamera || captureScopeChanged ? 7000 : 3000);
+            await Task.Delay(movedCamera || captureScopeChanged ? 7000 : 3000, _shutdownCancellation.Token);
             // Pure delay-polling is valid here because the scenario keeps driving frames (stats only
             // advance when frames render). Time-boxed: a permanently-missing asset can pin the counter.
             var quiesceTimer = Stopwatch.StartNew();
@@ -886,7 +972,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             var quiesced = false;
             while (quiesceTimer.Elapsed < settleTimeout)
             {
-                await Task.Delay(quiesceTimerInterval);
+                await Task.Delay(quiesceTimerInterval, _shutdownCancellation.Token);
                 var next = _worldView.Profiler_CaptureSceneCensus;
                 census = next;
                 if (settlementTracker.ObserveForCapture(
@@ -1019,7 +1105,7 @@ internal sealed partial class MainWindow : Window, IDisposable
 
             // Collapse the live view so the capture frame doesn't share the command recorder with a live one.
             _worldView.Visibility = Visibility.Collapsed;
-            await Task.Delay(400);
+            await Task.Delay(400, _shutdownCancellation.Token);
             var motionLiveFrames = _options.CaptureMotionLiveFrames;
 
             // MOTION frames. A single static frame reproduces nothing that lives in frame-to-frame
@@ -1033,6 +1119,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             var capturePose0 = capturePose;
             for (var motionFrame = 0; motionFrame < motionFrames; motionFrame++)
             {
+                _shutdownCancellation.Token.ThrowIfCancellationRequested();
                 if (motionFrame > 0)
                 {
                     const float deg = MathF.PI / 180f;
@@ -1081,11 +1168,11 @@ internal sealed partial class MainWindow : Window, IDisposable
                         _worldView.Visibility = Visibility.Visible;
                         for (var live = 0; live < motionLiveFrames; live++)
                         {
-                            await Task.Delay(16);
+                            await Task.Delay(16, _shutdownCancellation.Token);
                         }
 
                         _worldView.Visibility = Visibility.Collapsed;
-                        await Task.Delay(32);
+                        await Task.Delay(32, _shutdownCancellation.Token);
                     }
                 }
 
@@ -1584,10 +1671,12 @@ internal sealed partial class MainWindow : Window, IDisposable
             var capturePose = _worldView.Profiler_CameraPose;
 
             var readback = _worldView.Profiler_ReadBackNextPresentedFrameAsync();
-            var finished = await Task.WhenAny(readback, Task.Delay(ProfileEndBackBufferTimeout));
+            _profileEndReadbackTask = readback;
+            var finished = await Task.WhenAny(readback, Task.Delay(ProfileEndBackBufferTimeout, _shutdownCancellation.Token));
             if (!ReferenceEquals(finished, readback))
             {
                 _worldView.Profiler_CancelBackBufferReadback();
+                _shutdownCancellation.Token.ThrowIfCancellationRequested();
                 throw new TimeoutException(string.Format(
                     CultureInfo.InvariantCulture,
                     "No live frame presented within {0:0} s of the back-buffer request.",
@@ -1703,12 +1792,19 @@ internal sealed partial class MainWindow : Window, IDisposable
 
     private async void OnTimedExitTimerTick(DispatcherQueueTimer sender, object args)
     {
-        if (_timedExitCompletionStarted)
+        if (_exiting || _timedExitCompletionStarted)
         {
             return;
         }
 
         _timedExitCompletionStarted = true;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _timedCompletionTask = completion.Task;
+        await CompleteTimedExitAsync(sender, completion);
+    }
+
+    private async Task CompleteTimedExitAsync(DispatcherQueueTimer sender, TaskCompletionSource completion)
+    {
         var seconds = _options.DurationSeconds!.Value;
         // Keep this text byte-for-byte identical to the historical timed-exit reason. Existing
         // profile consumers key shutdown lifecycle validation on it; the capture is an awaited
@@ -1730,24 +1826,30 @@ internal sealed partial class MainWindow : Window, IDisposable
                 backBufferExitCode = await CaptureProfileEndBackBufferAsync();
             }
 
-            if (_options.ProfileEndCapturePath is not null)
+            if (!_exiting && _options.ProfileEndCapturePath is not null)
             {
-                exitCode = await CaptureProfileEndFrameAsync();
+                _scenario?.Dispose();
+                _scenario = null;
+                await _worldView.Profiler_StopRenderingAsync();
+                if (!_exiting)
+                {
+                    exitCode = await CaptureProfileEndFrameAsync();
+                }
             }
 
             exitCode = Math.Max(exitCode, backBufferExitCode);
         }
         catch (Exception ex)
         {
-            // DispatcherQueueTimer.Tick is necessarily async void. Keep a final containment layer
-            // here even though the capture routine handles its own failures: no future logging,
-            // tracing, or capture change may turn a timed run into an unhandled UI-thread exception.
+            // The timer handler retains this epilogue task before starting it. Contain
+            // diagnostics and capture failures so every path completes that owner and requests close.
             exitCode = 1;
             TryWriteTimedExitFailure("unexpected timed-exit completion failure", ex);
             TryTraceTimedExitFailure("unexpected timed-exit completion failure", ex);
         }
         finally
         {
+            completion.TrySetResult();
             ExitProfilerAfterTimedBoundary(reason, exitCode);
         }
     }
@@ -1887,57 +1989,42 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    /// <summary>
-    ///     Completes the timed lifecycle with independently guarded cleanup steps. Capture, profile
-    ///     log, and trace failures all force a non-zero process result while the shutdown reason
-    ///     remains the exact historical duration-elapsed text supplied by the caller.
-    /// </summary>
-    private void ExitProfilerAfterTimedBoundary(string reason, int exitCode)
+    /// <summary>Requests the same awaited shutdown for a completed timed epilogue, preserving its historical reason.</summary>
+    private void ExitProfilerAfterTimedBoundary(string reason, int exitCode) => ExitProfiler(reason, exitCode);
+
+    /// <summary>Records cleanup failure while WindowLifetime retains unresolved native owners for a later retry.</summary>
+    private void ReportShutdownFailure(Exception exception)
     {
-        if (_exiting)
+        _exitCode = 1;
+        Environment.ExitCode = 1;
+        TryWriteTimedExitFailure("profiler shutdown failure", exception);
+        TryTraceTimedExitFailure("profiler shutdown failure", exception);
+    }
+
+    /// <summary>Closes diagnostics only after native owner retirement and window closure have both completed.</summary>
+    private void CompleteProfilerExit()
+    {
+        if (_completionReported)
         {
             return;
         }
-
-        _exiting = true;
-        var finalExitCode = exitCode;
+        _completionReported = true;
+        Attempt("trace-close failure", () => CloseProfilerTrace(_exitReason));
+        Attempt("log-close failure", Log.CloseLogFile);
+        Attempt("completion-console failure", () => Console.WriteLine(
+            $"[BethesdaRendererProfiler] Complete (exit code {_exitCode}). Profile log: {_options.ProfileOutputPath}"));
+        Environment.ExitCode = _exitCode;
+        Attempt("application shutdown failure", () => Application.Current.Exit());
+        Environment.ExitCode = _exitCode;
 
         void Attempt(string operation, Action action)
         {
-            try
+            try { action(); }
+            catch (Exception exception)
             {
-                action();
+                _exitCode = 1;
+                TryWriteTimedExitFailure(operation, exception);
             }
-            catch (Exception ex)
-            {
-                finalExitCode = 1;
-                TryWriteTimedExitFailure(operation, ex);
-                TryTraceTimedExitFailure(operation, ex);
-            }
-        }
-
-        Attempt("timed-exit status update failure", () => SetStatus(reason));
-        Attempt("timed-exit profile-log failure", () => Log.Info(reason));
-        Attempt("timed-exit timer-stop failure", () => _timedExitTimer?.Stop());
-        _timedExitTimer = null;
-        Attempt("timed-exit disposal failure", Dispose);
-        Attempt("timed-exit trace-close failure", () => CloseProfilerTrace(reason));
-        Attempt("timed-exit log-close failure", Log.CloseLogFile);
-        Attempt("timed-exit completion-console failure", () => Console.WriteLine(
-            $"[BethesdaRendererProfiler] Complete (exit code {finalExitCode}). Profile log: {_options.ProfileOutputPath}"));
-
-        Environment.ExitCode = finalExitCode;
-        try
-        {
-            Application.Current.Exit();
-        }
-        catch (Exception ex)
-        {
-            // Application.Exit is the graceful route. If WinUI itself rejects it, hard process exit
-            // is the only remaining way to honor the unattended timer's shutdown contract.
-            Environment.ExitCode = 1;
-            TryWriteTimedExitFailure("timed-exit application shutdown failure", ex);
-            Environment.Exit(1);
         }
     }
 
@@ -1972,25 +2059,22 @@ internal sealed partial class MainWindow : Window, IDisposable
         }
     }
 
+    /// <summary>Requests closure without awaiting it from work that the shutdown owner itself must drain.</summary>
     private void ExitProfiler(string message, int exitCode = 0)
     {
         if (_exiting || _disposed)
         {
             return;
         }
-
         _exiting = true;
+        _exitReason = message;
+        _exitCode = exitCode;
         Environment.ExitCode = exitCode;
-        SetStatus(message);
-        Log.Info(message);
-        Console.WriteLine(
-            $"[BethesdaRendererProfiler] Complete (exit code {exitCode}). Profile log: {_options.ProfileOutputPath}");
-        _timedExitTimer?.Stop();
-        _timedExitTimer = null;
-        Dispose();
-        CloseProfilerTrace(message);
-        Log.CloseLogFile();
-        Application.Current.Exit();
+        try { SetStatus(message); }
+        catch (Exception exception) { ReportShutdownFailure(exception); }
+        try { Log.Info(message); }
+        catch (Exception exception) { ReportShutdownFailure(exception); }
+        _ = _lifetime.CloseAsync();
     }
 
     private void CloseProfilerTrace(string reason)

@@ -7,7 +7,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.CLI.Commands.Analysis;
 
 /// <summary>
-///     <c>stats</c> on a classic game's synthesized records: Daggerfall's ten types print under the headings of
+///     <c>stats</c> on a classic game's synthesized records: Daggerfall's types print under the headings of
 ///     Daggerfall's own table, in the table's order, and a type the table does not name stays under "Other"; every
 ///     other game keeps all of its generic types under "Other", by count descending, then by signature.
 /// </summary>
@@ -26,11 +26,13 @@ public sealed class StatsCommandClassicCategoryTests
         ("DVID", 8),
         ("DSND", 9),
         ("DMUS", 10),
+        ("DCRT", 11),
         ("DXYZ", 1)
     ];
 
     private static readonly (string Category, string Type, int Count)[] ExpectedDaggerfall =
     [
+        ("Characters", "DCRT", 11),
         ("Quests & Dialogue", "DQST", 1),
         ("Quests & Dialogue", "DBOK", 2),
         ("Quests & Dialogue", "DTXT", 3),
@@ -46,6 +48,7 @@ public sealed class StatsCommandClassicCategoryTests
 
     private static readonly (string Category, string Type, int Count)[] ExpectedOtherGame =
     [
+        ("Other", "DCRT", 11),
         ("Other", "DMUS", 10),
         ("Other", "DSND", 9),
         ("Other", "DVID", 8),

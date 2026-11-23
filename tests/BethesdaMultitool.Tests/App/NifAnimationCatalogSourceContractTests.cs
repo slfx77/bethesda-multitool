@@ -153,7 +153,7 @@ public sealed class NifAnimationCatalogSourceContractTests
             "private void AnimationLoadHavokItem_Click(");
         SourceContract.AssertOrder(browse, "_disposed || _animationKfLoadInProgress",
             "HavokAnimationRequested.Invoke", "AnimationBrowseRequested is { } browse",
-            "browse.Invoke", "ModelFamilyAnimationLoader is not null", "AnimationLoadModelFamilyItem_Click");
+            "browse.Invoke", "CanBrowseModelFamily", "AnimationLoadModelFamilyItem_Click");
         Assert.DoesNotContain("FileOpenPicker", browse, StringComparison.Ordinal);
         var picker = SourceContract.Extract(control, "private async void AnimationLoadKfButton_Click(",
             "internal bool ApplyKfBindingResult(");
@@ -188,6 +188,9 @@ public sealed class NifAnimationCatalogSourceContractTests
         Assert.Contains("list.SelectedItem as ModelAnimationChoice", source, StringComparison.Ordinal);
         Assert.Contains("filtered.Contains(selected) ? selected : null", source, StringComparison.Ordinal);
         Assert.DoesNotContain("catalog.Animations[list.SelectedIndex]", source, StringComparison.Ordinal);
+        SourceContract.AssertOrder(source, "await discover(scene, cancellation.Token)", "ThrowIfCancellationRequested()",
+            "generation != _animationKfLoadGeneration", "!ReferenceEquals(scene, _scene)", "return;",
+            "scene.SetModelFamilyAnimations(discovered)", "dialog.ShowAsync()");
         SourceContract.AssertOrder(source, "var choice = await dialog.ShowAsync();",
             "cancellation.Token.ThrowIfCancellationRequested();",
             "list.SelectedItem is not ModelAnimationChoice selectedChoice", "generation != _animationKfLoadGeneration",

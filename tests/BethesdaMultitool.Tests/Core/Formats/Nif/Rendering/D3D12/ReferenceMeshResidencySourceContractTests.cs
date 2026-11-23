@@ -18,7 +18,8 @@ public sealed class ReferenceMeshResidencySourceContractTests
         var retain = SourceContract.Extract(source, "private void RetainPublishedMeshesForRecording()",
             "private void VerifyDisposalAccess()");
         SourceContract.AssertOrder(retain, "_recorder.EnqueueDisposeAfterCurrentFrame(pins);",
-            "_recordedMeshPins.Retain(pin);");
+            "_recordedMeshPins.Retain(_publishedBatchSet.GetResidencyCohort());");
+        Assert.DoesNotContain("MeshSnapshots.Values", retain);
         Assert.Contains("_capturedRecordingGeneration != _recorder.RecordingGeneration", source);
         Assert.Contains("if (draw.OwnerMesh is { IsDisposed: true }) { continue; }", source);
         Assert.Contains("if (batchState.Submesh.OwnerMesh is { IsDisposed: true })", source);
@@ -34,6 +35,11 @@ public sealed class ReferenceMeshResidencySourceContractTests
         var skinner = Read("Animation", "CpuMeshSkinner12.cs");
         var entry = Read("Animation", "CpuMeshSkinnerEntry12.cs");
         Assert.Contains("ResidencyPin = mesh?.AcquireResidencyPin();", snapshots);
+        SourceContract.AssertOrder(batches, "public void ReleaseMeshSnapshots()", "_cohort?.Dispose();",
+            "_snapshots.Dispose();", "MeshSnapshots.Clear();", "_cohort = null;");
+        SourceContract.AssertOrder(batches, "public GpuMeshResidencyCohort12 GetResidencyCohort()",
+            "if (!_cohort.IsSealed)", "foreach (var snapshot in MeshSnapshots.Values)",
+            "_cohort.Include(pin);", "_cohort.Seal();");
         SourceContract.AssertOrder(batches, "public void StartReset()", "ReleaseMeshSnapshots();",
             "OpaqueBatches.StartBegin();");
         Assert.Contains("oldPublished.ReleaseMeshSnapshots();", renderer);

@@ -106,7 +106,7 @@ public sealed class ArchiveReturnSourceContractTests
         var back = SourceContract.Extract(explore, "private async void OnArchiveReturnRequested(", "\n    }\n");
         SourceContract.AssertOrder(back, "_archiveTrail.Current",
             "await OpenTrackedAsync(back.SourcePath, ExploreOpeningRoute.Back);", "ExploreTrailChange.Leave",
-            "AssetsBrowser.RevealNode(left.SelectedVirtualPath);");
+            "await AssetsBrowser.RevealNodeAsync(left.SelectedVirtualPath);");
         var open = SourceContract.Extract(explore, "internal async Task OpenSourceAsync(", "\n    }\n");
         Assert.DoesNotContain("_archiveTrail", open, StringComparison.Ordinal);
 

@@ -63,7 +63,7 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
             npcBrowser,
             "NpcSceneViewer.SetScene(scene)",
             "await InitializeWebViewAsync()",
-            "service.ExportViewerSceneToGlb(scene)");
+            "service.ExportViewerSceneToGlb(scene, forCompatibilityPreview: true)");
         Assert.Contains("NpcModelViewer.Close()", npcBrowser, StringComparison.Ordinal);
     }
 
@@ -94,12 +94,12 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
         SourceContract.AssertOrder(
             npcLoad,
             "nativeOutcome = new TaskCompletionSource<BethesdaSceneViewerRenderState>",
-            "NpcSceneViewer.SetPresentationActive(ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab))",
+            "UpdatePresentationActivity();",
             "NpcSceneViewer.SetScene(scene)",
             "await nativeOutcome.Task.WaitAsync(cancellationToken)",
             "nativeState == BethesdaSceneViewerRenderState.Faulted",
             "await InitializeWebViewAsync()",
-            "service.ExportViewerSceneToGlb(scene)");
+            "service.ExportViewerSceneToGlb(scene, forCompatibilityPreview: true)");
 
         Assert.Contains("CompleteNifViewerNativeOutcome(e.State)", meshHost, StringComparison.Ordinal);
         Assert.Contains("CompleteNpcViewerNativeOutcome(e.State)", npcBrowser, StringComparison.Ordinal);
@@ -209,17 +209,18 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
             "CloseNpcViewerCompatibilityHost()");
 
         Assert.Contains("NifSceneViewer.SetPresentationActive(viewerSelected)", meshHost, StringComparison.Ordinal);
-        Assert.Contains("NpcSceneViewer.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab))", npcHost,
-            StringComparison.Ordinal);
-        Assert.Contains("NpcSceneViewer.SetPresentationActive(actorsSelected)", npcHost,
-            StringComparison.Ordinal);
+        var presentation = SourceContract.ReadAppSource("SingleFileTab.Explore.cs");
+        Assert.Contains("var actorsActive = _presentationActive && ReferenceEquals(selected, NpcBrowserTab);",
+            presentation, StringComparison.Ordinal);
+        Assert.Contains("NpcSceneViewer.SetPresentationActive(actorsActive)", presentation, StringComparison.Ordinal);
+        Assert.Contains("UpdatePresentationActivity();", npcHost, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             SourceContract.Extract(
                 npcHost,
                 "private void TrySelectSubTab(AnalysisSubTab tab)",
                 "#endregion"),
             "SubTabView.SelectedItem = item;",
-            "NpcSceneViewer.SetPresentationActive(actorsSelected);",
+            "UpdatePresentationActivity();",
             "NpcSceneViewer.InvalidateViewport();");
         Assert.Contains("internal void SetPresentationActive(bool active)", control, StringComparison.Ordinal);
         var presentationActivation = SourceContract.Extract(
@@ -371,7 +372,8 @@ public sealed class NativeBethesdaViewerHostSourceContractTests
             npcInit,
             "await NpcModelViewer.EnsureCoreWebView2Async();",
             "_webViewInitialized = true;",
-            "if (_npcViewerNativeReady || _npcViewerDisposed)",
+            "if (_npcViewerDisposed) return;",
+            "if (_npcViewerNativeReady)",
             "CloseNpcViewerCompatibilityHost();",
             "NpcModelViewer.Visibility = Visibility.Visible;");
         Assert.Contains("if (_npcViewerDisposed) return;", npcInit, StringComparison.Ordinal);

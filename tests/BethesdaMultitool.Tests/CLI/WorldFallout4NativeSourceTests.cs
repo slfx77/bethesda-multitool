@@ -16,7 +16,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI;
 
-/// <summary>Standalone Fallout 4/76 world admission retains the original source without admitting explicit load orders or actors.</summary>
+/// <summary>Standalone Fallout 4/76 world admission retains terrain and distinguishes a full master from a dependent plugin.</summary>
 public sealed class WorldFallout4NativeSourceTests
 {
     /// <summary>Header admission leaves terrain identities, source bytes and caller-owned mapping unchanged.</summary>
@@ -147,7 +147,7 @@ public sealed class WorldFallout4NativeSourceTests
             WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout4Source(source, cancelled.Token));
     }
 
-    /// <summary>FO76 admission keeps the original 129-grid data and source mapping, and returns no actor catalog.</summary>
+    /// <summary>A terrain-only Fallout 76 master keeps its original grid and source mapping.</summary>
     [Fact]
     public void Fallout76StaticSourcePreservesNativeTerrainAndOwnership()
     {
@@ -166,14 +166,100 @@ public sealed class WorldFallout4NativeSourceTests
         Assert.Equal(fixture.Bytes, File.ReadAllBytes(fixture.Path));
     }
 
-    /// <summary>The shared standalone selector preserves the existing Fallout 4 static-only contract.</summary>
+    /// <summary>A Fallout 4 master without NPC records needs no actor catalog.</summary>
     [Fact]
-    public void Fallout4StaticSourceStillReturnsNoActors()
+    public void Fallout4TerrainOnlySourceReturnsNoActors()
     {
         using var fixture = new SourceFixture();
         Assert.Null(WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
             TestContext.Current.CancellationToken));
         Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+    }
+
+    /// <summary>Physical NPC identities survive lazy decoding; a runtime ID with the same low bits is not an alias.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4, 0x00002F1Eu)]
+    [InlineData(BethesdaGame.Fallout76, 0x00405EA1u)]
+    public void StandaloneActorRetainsPhysicalIdentityAfterMappingRelease(BethesdaGame game, uint id)
+    {
+        using var fixture = new SourceFixture(game: game, additionalRecords:
+            [.. Record("NPC_", id), .. Record("REFR", 0xFF000000 | id)]);
+        var descriptor = Assert.Single(fixture.Source.RawResult.EsmRecords!.MainRecords,
+            record => record.RecordType == "NPC_");
+        var catalog = WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(catalog);
+        var actor = Assert.Single(catalog.Actors);
+        Assert.Equal(id, actor.BaseFormId);
+        Assert.Equal(id, actor.Source.FileLocalFormId);
+        Assert.Equal(id, actor.Source.LoadOrderFormId);
+        Assert.Equal(fixture.Path, actor.Source.FilePath);
+        Assert.Equal(System.IO.Path.GetFileName(fixture.Path), actor.Source.Plugin);
+        Assert.Equal(descriptor.Offset, actor.Source.Offset);
+        Assert.Equal("NPC_", actor.Source.Signature);
+        Assert.Equal("Actor01", actor.Source.EditorId);
+        Assert.False(actor.Source.WasClamped);
+        Assert.Same(actor, catalog.Resolve(new PlacedReference { RecordType = "ACHR", BaseFormId = id }));
+        Assert.Null(catalog.Resolve(new PlacedReference { RecordType = "ACHR", BaseFormId = 0xFF000000 | id }));
+        Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+
+        fixture.Source.Dispose();
+        var resolver = catalog.OpenAppearance(TestContext.Current.CancellationToken);
+        Assert.Equal(game, resolver.Game);
+        Assert.Equal(id, Assert.Single(resolver.GetAllNpcs()).Key);
+        Assert.Equal(fixture.Bytes, File.ReadAllBytes(fixture.Path));
+    }
+
+    /// <summary>Duplicate, deleted, conflicting and foreign-slot identities cannot become a placed actor.</summary>
+    [Theory]
+    [InlineData("NPC_", 0x00002F1Eu, 0u, true)]
+    [InlineData("NPC_", 0x00002F1Eu, 0x20u, true)]
+    [InlineData("NPC_", 0x00002F1Eu, 0x20u, false)]
+    [InlineData("REFR", 0x00002F1Eu, 0u, true)]
+    [InlineData("REFR", 0x01002F1Eu, 0u, true)]
+    public void AmbiguousOrDeletedActorIsExcluded(string signature, uint id, uint flags, bool includeLive)
+    {
+        byte[] original = includeLive ? Record("NPC_", 0x2F1E) : [];
+        using var fixture = new SourceFixture(additionalRecords: [.. original, .. Record(signature, id, flags)]);
+        Assert.Null(WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
+            TestContext.Current.CancellationToken));
+        Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+        Assert.Equal(fixture.Bytes, File.ReadAllBytes(fixture.Path));
+    }
+
+    /// <summary>Lazy reopening refuses stale physical headers and changed files instead of decoding another actor.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LazyActorDecodeRejectsStaleSource(bool staleDescriptor)
+    {
+        using var fixture = new SourceFixture(additionalRecords: Record("NPC_", 0x2F1E));
+        if (staleDescriptor)
+        {
+            var records = fixture.Source.RawResult.EsmRecords!.MainRecords;
+            var index = records.FindIndex(record => record.RecordType == "NPC_");
+            records[index] = records[index] with { Flags = 0x400 };
+        }
+        var catalog = WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(catalog);
+        fixture.Source.Dispose();
+        if (staleDescriptor)
+        {
+            Assert.Throws<InvalidDataException>(() => catalog.OpenAppearance(TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            File.WriteAllBytes(fixture.Path, [.. fixture.Bytes, 0]);
+            Assert.Throws<IOException>(() => catalog.OpenAppearance(TestContext.Current.CancellationToken));
+        }
+    }
+
+    private static byte[] Record(string signature, uint id, uint flags = 0)
+    {
+        var record = EsmTestRecordBuilder.BuildMinimalRecordLE(signature, id, "EDID", "Actor01\0"u8.ToArray());
+        BinaryPrimitives.WriteUInt32LittleEndian(record.AsSpan(8), flags);
+        return record;
     }
 
     /// <summary>FO76 cannot use explicit selected-record composition, even with only one selected plugin.</summary>
@@ -273,7 +359,8 @@ public sealed class WorldFallout4NativeSourceTests
         internal byte[] Bytes { get; }
         internal UnifiedAnalysisResult Source { get; }
 
-        internal SourceFixture(string fault = "none", BethesdaGame game = BethesdaGame.Fallout4)
+        internal SourceFixture(string fault = "none", BethesdaGame game = BethesdaGame.Fallout4,
+            byte[]? additionalRecords = null)
         {
             Directory.CreateDirectory(_directory);
             Path = System.IO.Path.Combine(_directory, game == BethesdaGame.Fallout76 ? "SeventySix.esm" : "Fallout4.esm");
@@ -282,7 +369,8 @@ public sealed class WorldFallout4NativeSourceTests
             var header = EsmTestRecordBuilder.BuildMinimalRecordLE("TES4", 0, "HEDR", hedr);
             BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 1);
             var stat = EsmTestRecordBuilder.BuildMinimalRecordLE("STAT", 0x800, "EDID", "Static01\0"u8.ToArray());
-            var scan = EsmDescriptorScanner.Scan([.. header, .. stat]).ScanResult;
+            additionalRecords ??= [];
+            var scan = EsmDescriptorScanner.Scan([.. header, .. stat, .. additionalRecords]).ScanResult;
             scan.Game = game;
             scan.PluginMasterCount = 0; // Physical header validation must not trust this independent zero.
             if (fault == "not-master") BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 0);
@@ -304,7 +392,7 @@ public sealed class WorldFallout4NativeSourceTests
             {
                 "short" => header[..24],
                 "short-payload" => header[..36],
-                _ => [.. header, .. stat]
+                _ => [.. header, .. stat, .. additionalRecords]
             };
             File.WriteAllBytes(Path, Bytes);
             Source = new UnifiedAnalysisResult

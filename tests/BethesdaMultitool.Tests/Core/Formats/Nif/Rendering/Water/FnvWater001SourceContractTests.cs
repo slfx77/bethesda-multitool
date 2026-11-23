@@ -297,8 +297,13 @@ public sealed class FnvWater001SourceContractTests
         var references = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "ReferenceRenderer12.cs");
-        Assert.Contains("WaterTransparencyPartition.IsWhollyBelow(", references,
+        Assert.Contains("_waterClassifications.IsWhollyBelow(", references,
             StringComparison.Ordinal);
+        var classifications = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Water",
+            "WaterTransparencyClassificationCache.cs");
+        Assert.Contains("WaterTransparencyPartition.IsWhollyBelow(probe, x, y, top, _cameraZ, out surface)",
+            classifications, StringComparison.Ordinal);
         Assert.Contains("DeferredWaterPartition.NotWhollyBelow", references,
             StringComparison.Ordinal);
         // Classification is by the geometry's world-space TOP, not by a bounding-sphere apex: FNV's
@@ -482,7 +487,7 @@ public sealed class FnvWater001SourceContractTests
         var partition = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Water",
             "WaterTransparencyPartition.cs");
-        Assert.Contains("probe.TryGetWaterHeightAt(worldX, worldY, out var surface)", partition,
+        Assert.Contains("probe.TryGetWaterHeightAt(worldX, worldY, out surface)", partition,
             StringComparison.Ordinal);
         // The camera test is per water body, so a camera submerged in one does not flip another.
         Assert.Contains("worldMaxZ < surface && cameraZ > surface", partition, StringComparison.Ordinal);

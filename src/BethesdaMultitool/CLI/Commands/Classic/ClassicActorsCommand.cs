@@ -10,14 +10,14 @@ using Spectre.Console;
 namespace BethesdaMultitool.CLI.Commands.Classic;
 
 /// <summary>
-///     <c>classic actors</c>: the actors of Fallout, Fallout 2, Stormhold, Dawnstar and Oblivion mobile with their pictures, as the Actors
+///     <c>classic actors</c>: the actors of Daggerfall, Fallout, Fallout 2, Stormhold, Dawnstar and Oblivion mobile with their pictures, as the Actors
 ///     tab lists them. One child, <c>export</c>, writes them as files.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>What it writes.</b> For each actor (or the one <c>-e</c> names by its EditorID): one PNG per drawn frame,
 ///         <c>&lt;EditorID&gt;_&lt;key&gt;.png</c> (Stormhold and Dawnstar <c>near</c>, <c>mid</c>, <c>far</c>;
-///         Oblivion mobile <c>facing1</c> to <c>facing4</c>; Fallout <c>portrait</c>); <c>&lt;EditorID&gt;.txt</c> with the actor's name, the
+///         Oblivion mobile <c>facing1</c> to <c>facing4</c>; Fallout <c>portrait</c>; Daggerfall <c>r0f0</c>); <c>&lt;EditorID&gt;.txt</c> with the actor's name, the
 ///         caption and one stat a line; and <c>actors.txt</c>, one line per exported actor with its picture status.
 ///         Texts are UTF-8 without a byte order mark, LF line ends. The pictures come from
 ///         <see cref="ClassicActorPictureSource.Draw" />, the drawing the Actors tab shows.
@@ -46,6 +46,17 @@ internal static class ClassicActorsCommand
         var command = new Command("actors", CliText.Get("Cli_ClassicActorsCommand_Create_command_Help"));
         command.Subcommands.Add(CreateExportCommand());
         return command;
+    }
+
+    private static ClassicActorPictureSet DescribeActorWithoutPicture(ClassicActor actor)
+    {
+        if (actor.RedguardModel is { } model)
+        {
+            var detail = model.UnavailableReason ?? $"{model.Mesh}, rest frame {model.Frame}";
+            return new ClassicActorPictureSet([], detail, "3D actor: " + detail);
+        }
+
+        return new ClassicActorPictureSet([], "No picture is linked to this actor.", "not drawn: no picture is linked");
     }
 
     /// <summary>The <c>export</c> command: every actor's pictures, its text and the index.</summary>
@@ -127,7 +138,7 @@ internal static class ClassicActorsCommand
                 : string.Create(CultureInfo.InvariantCulture, $"ACTOR_{position + 1:D3}");
             var set = actor.Picture is { } picture
                 ? ClassicActorPictureSource.Draw(result.FilePath, picture, cancellationToken, fallout)
-                : new ClassicActorPictureSet([], "No picture is linked to this actor.", "not drawn: no picture is linked");
+                : DescribeActorWithoutPicture(actor);
             foreach (var frame in set.Frames)
             {
                 if (frame.Rgba is { } rgba)

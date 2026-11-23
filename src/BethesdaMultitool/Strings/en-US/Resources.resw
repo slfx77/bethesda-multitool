@@ -1819,6 +1819,7 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
   <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
   <data name="AssetPreview_MeshFormat" xml:space="preserve"><value>{0} · {1:N0} nodes</value></data>
+  <data name="AssetPreview_StarfieldMeshGeometryOnly" xml:space="preserve"><value>Geometry only</value></data>
   <data name="AssetPreview_MeshFormatNoWind" xml:space="preserve"><value>{0} · {1:N0} nodes · no wind drawn</value></data>
   <data name="AssetPreview_MeshFormatPlacement" xml:space="preserve"><value>{0} · {1:N0} nodes · {2}</value></data>
   <data name="ModelPlacement_Never" xml:space="preserve"><value>Never placed by the game's blocks.</value></data>
@@ -2197,6 +2198,7 @@ Creature type: {3}</value></data>
   <data name="VoiceRecord_NoLine" xml:space="preserve"><value>{0} holds no voiced line tagged {1}.</value></data>
   <data name="DialogueSpeech_Speaker" xml:space="preserve"><value>Speaker preview</value></data>
   <data name="DialogueSpeech_ChooseSpeaker" xml:space="preserve"><value>Choose the actor to preview with this response.</value></data>
+  <data name="DialogueSpeech_NoCompatibleSpeaker" xml:space="preserve"><value>No actor in the selected sources matches this response's voice. Audio remains available.</value></data>
   <data name="DialogueSpeech_SelectionRequired" xml:space="preserve"><value>Choose the original game plugins in Load Order to preview the speaking actor. Audio remains available.</value></data>
   <data name="DialogueSpeech_Unnamed" xml:space="preserve"><value>Unnamed actor</value></data>
   <data name="DialogueSpeech_Preparing" xml:space="preserve"><value>Preparing the speaker and original facial animation…</value></data>
@@ -2562,9 +2564,9 @@ Creature type: {3}</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_facingOption_Help" xml:space="preserve"><value>The facing: n, e, s or w</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG and its report (default TestOutput/classic-screens)</value></data>
   <data name="Cli_TravelsScreenCommand_CreateExportCommand_noObjectsOption_Help" xml:space="preserve"><value>Leave out the monsters, chests and people the game draws in view (they are drawn by default, where the game's rules put them at the start)</value></data>
-  <data name="Cli_ClassicActorsCommand_Create_command_Help" xml:space="preserve"><value>Export pictures and details from the Actors tab for Fallout, Fallout 2, Stormhold, Dawnstar and Oblivion mobile</value></data>
-  <data name="Cli_ClassicActorsCommand_CreateExportCommand_command_Help" xml:space="preserve"><value>Write each actor's pictures as PNG files and its caption and stats as text. Fallout and Fallout 2 show the first frame of the critter's prototype art. Stormhold and Dawnstar show the near figure on a transparent background and the whole middle and far pictures. Oblivion mobile shows a template's four standing facings. actors.txt lists each actor's picture status. Existing files are kept.</value></data>
-  <data name="Cli_ClassicActorsCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A Fallout or Fallout 2 install folder, or a Stormhold, Dawnstar or Oblivion mobile JAR or unpacked folder</value></data>
+  <data name="Cli_ClassicActorsCommand_Create_command_Help" xml:space="preserve"><value>Export classic actor details and available sprite images from the Actors tab</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_command_Help" xml:space="preserve"><value>Write each actor's pictures as PNG files and its caption and stats as text. Daggerfall shows record 0, frame 0 from each creature's sprite archive. Fallout and Fallout 2 show the first frame of the critter's prototype art. Stormhold and Dawnstar show the near figure on a transparent background and the whole middle and far pictures. Oblivion mobile shows a template's four standing facings. actors.txt lists each actor's picture status. Existing files are kept.</value></data>
+  <data name="Cli_ClassicActorsCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A Redguard, Daggerfall, Fallout or Fallout 2 install folder, or a Stormhold, Dawnstar or Oblivion mobile JAR or unpacked folder</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG files, the texts and actors.txt</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_entryOption_Help" xml:space="preserve"><value>Only the actor with this EditorID, such as MONSTER_Sickly_Bandit, PERSON_4 or Template10</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; Oblivion PSP: the string database, one line per key; a single .QBN prints its decoded quest program)</value></data>
@@ -3591,12 +3593,12 @@ Creature type: {3}</value></data>
   <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Repeat the selected animation</value></data>
-  <data name="Cli_WorldNative_Help" xml:space="preserve"><value>Capture a bounded native world PNG with terrain, placed objects and supported actors on Windows. For PC Oblivion or Fallout 4, use a standalone master without dependencies and omit --load-order. Fallout 4 captures static placed geometry; actor appearance is not supported.</value></data>
+  <data name="Cli_WorldNative_Help" xml:space="preserve"><value>Capture a bounded native world PNG with terrain, placed objects and supported actors on Windows. For PC Oblivion, Fallout 4 or Fallout 76, use a standalone master without dependencies and omit --load-order. Supported Fallout human actors use authored appearance in a stored pose; animation and runtime state are not simulated.</value></data>
   <data name="Cli_WorldNative_Meshes" xml:space="preserve"><value>Ordered mesh archives; omit to discover assets beside the selected plugins</value></data>
   <data name="Cli_WorldNative_Objects" xml:space="preserve"><value>Placed objects: {0} drawn; {1} unresolved model paths; {2} placements have water geometry outside this capture.</value></data>
   <data name="Cli_WorldNative_Missing" xml:space="preserve"><value>Unresolved model: {0}</value></data>
   <data name="Cli_WorldTerrain_Fallout76Scope" xml:space="preserve"><value>Fallout 76 near terrain and materials from attached BTD data, with a fitted orthographic camera and neutral lighting. Actors, water, distant terrain/object LOD, atmosphere and runtime state are not captured.</value></data>
-  <data name="Cli_WorldNative_Fallout76Scope" xml:space="preserve"><value>Fallout 76 near terrain and static placed geometry use the native viewer with a fitted orthographic camera and neutral lighting. Actors, water, distant terrain/object LOD, atmosphere and runtime state are not captured.</value></data>
+  <data name="Cli_WorldNative_Fallout76Scope" xml:space="preserve"><value>Fallout 76 near terrain, placed geometry and supported authored human actors use the native viewer with a fitted orthographic camera and neutral lighting. Actors use a stored pose. Animation, water, distant terrain/object LOD, atmosphere and runtime state are not captured.</value></data>
   <data name="Cli_WorldTerrain_View" xml:space="preserve"><value>The capture's camera: orthographic (default; the fitted orthographic capture) or perspective (render world-terrain with Fallout 76 only: one perspective frame of its ground grids, aimed at the center of the selected cells from two cells south and eight cells above their highest ground, under fixed neutral lighting, from a standalone master; refuses --water, --hour, --weather and --load-order; render world refuses perspective)</value></data>
   <data name="Cli_WorldTerrain_ViewUnknown" xml:space="preserve"><value>--view must be orthographic or perspective, not '{0}'.</value></data>
   <data name="Cli_WorldTerrain_ViewRefused" xml:space="preserve"><value>--view perspective does not take {0}: it draws the Fallout 76 ground grids from a standalone master under fixed neutral lighting.</value></data>
@@ -3617,27 +3619,31 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_GridsResult" xml:space="preserve"><value>Ground grids: level 0 of {0} texels; {1} levels drawn; patches kept by level 0 to 4: {2}, {3}, {4}, {5}, {6}; written {7}, truncated {8}; far plane {9:0}; reach {10:0}; eye ({11:0}, {12:0}, {13:0}); {14} frames recorded; resident textures not counted (the reads are listed above); D3D12 adapter: {15}.</value></data>
   <data name="Cli_WorldTerrain_GridsScope" xml:space="preserve"><value>Fallout 76 ground grids, one perspective frame from one fixed camera, live memory admission off, fixed neutral lighting: no camera motion, no memory-pressure recovery, no sun shadows, no water mirror, no atmosphere or fog, no placed objects, no water. A diagnostic of the grids, not the app window's view.</value></data>
   <data name="Cli_WorldNative_Scope" xml:space="preserve"><value>Terrain and placed geometry use the native viewer with a fitted orthographic camera, neutral lighting and the selected imagespace. Actors use supported selected-record composition. Automatic classic grading previews authored default weather at noon. Water, weather geometry, weather transitions and runtime quest state are not captured.</value></data>
-  <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a named NIF with the native Assets viewer as a transparent isometric PNG, or over a neutral gray backdrop when a part blends other than by ordinary alpha (Windows)</value></data>
-  <data name="Cli_ModelNative_Source" xml:space="preserve"><value>Loose folder or mesh archive; texture companions follow the Assets viewer's discovery rules</value></data>
-  <data name="Cli_ModelNative_Asset" xml:space="preserve"><value>Exact relative NIF path within the source, including its folders</value></data>
+  <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a NIF model or standalone Starfield geometry as an isometric PNG using the native Windows Assets viewer. The background is transparent except when the model's blend mode requires a gray backdrop.</value></data>
+  <data name="Cli_ModelNative_Source" xml:space="preserve"><value>Loose folder or archive containing the model. The Assets viewer locates companion textures for NIFs.</value></data>
+  <data name="Cli_ModelNative_Asset" xml:space="preserve"><value>Exact relative path to a .nif or Starfield .mesh within the source, including its folders</value></data>
   <data name="Cli_ModelNative_Output" xml:space="preserve"><value>New PNG file; an existing file is never overwritten</value></data>
   <data name="Cli_ModelNative_Size" xml:space="preserve"><value>Square PNG width and height in pixels (64-4096, default 512)</value></data>
   <data name="Cli_ModelNative_Unavailable" xml:space="preserve"><value>Native model capture requires the Windows build; this portable build does not open inputs or create outputs.</value></data>
   <data name="Cli_ModelNative_Failure" xml:space="preserve"><value>Native model capture: {0}</value></data>
   <data name="Cli_ModelNative_InvalidSize" xml:space="preserve"><value>Native model output must be 64-4096 pixels per side.</value></data>
   <data name="Cli_ModelNative_InvalidOutput" xml:space="preserve"><value>The model output must be a new .png file.</value></data>
-  <data name="Cli_ModelNative_InvalidAsset" xml:space="preserve"><value>Select an exact relative .nif path without empty, dot or parent-directory components.</value></data>
+  <data name="Cli_ModelNative_InvalidAsset" xml:space="preserve"><value>Select an exact relative .nif or Starfield .mesh path without empty, dot or parent-directory components.</value></data>
   <data name="Cli_ModelNative_Ambiguous" xml:space="preserve"><value>The model path is ambiguous: {0}</value></data>
-  <data name="Cli_ModelNative_NotFound" xml:space="preserve"><value>No named NIF exists at the exact path: {0}</value></data>
+  <data name="Cli_ModelNative_NotFound" xml:space="preserve"><value>No supported model exists at {0}.</value></data>
   <data name="Cli_ModelNative_Complete" xml:space="preserve"><value>Saved native initial-pose model preview: {0} ({1} x {2})</value></data>
   <data name="Cli_ModelNative_Provenance" xml:space="preserve"><value>Source: {0}; asset: {1}; primary SHA-256: {2}; mesh parts: {3}</value></data>
   <data name="Viewer_LoadModelFamily.Text" xml:space="preserve"><value>From model folder…</value></data>
   <data name="Viewer_LoadModelFamily.AutomationProperties.Name" xml:space="preserve"><value>Load a matching model animation</value></data>
   <data name="Viewer_ModelFamilyTitle" xml:space="preserve"><value>Model animations</value></data>
   <data name="Viewer_ModelFamilyLoad" xml:space="preserve"><value>Load</value></data>
+  <data name="RedguardActor_RestPose" xml:space="preserve"><value>Rest pose</value></data>
+  <data name="RedguardActor_Group" xml:space="preserve"><value>Group {0}</value></data>
+  <data name="RedguardActor_NoPlayableGroups" xml:space="preserve"><value>No playable animation groups.</value></data>
   <data name="Viewer_ModelFamilyLoading" xml:space="preserve"><value>Loading {0}…</value></data>
   <data name="Viewer_ModelFamilyFailed" xml:space="preserve"><value>Animation could not be loaded: {0}</value></data>
-  <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF path from this model's catalog, relative to the source or model family</value></data>
+  <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF path from the NIF model's catalog, relative to the source or model family</value></data>
+  <data name="Cli_ModelNative_StaticGeometry" xml:space="preserve"><value>Standalone Starfield geometry supports static capture only. Omit the animation, clip and time options.</value></data>
   <data name="Cli_ModelNative_Time" xml:space="preserve"><value>Native material-controller time in seconds (default 0); with --animation, also samples the selected clip within its duration</value></data>
   <data name="Cli_ModelNative_Clip" xml:space="preserve"><value>Zero-based accepted sequence within the KF (default 0; requires --animation)</value></data>
   <data name="Cli_ModelNative_InvalidTime" xml:space="preserve"><value>Capture time must be finite and nonnegative; clip index must be nonnegative and requires --animation.</value></data>
@@ -3708,7 +3714,7 @@ SHA-256 {4}</value></data>
   <data name="Viewer_ActorIdleNoTrack" xml:space="preserve"><value>Shown still: {0} has no playable track ({1}).</value></data>
   <data name="Cli_WorldNative_PrecombinedReadScope" xml:space="preserve"><value>The source-read list excludes paged CSG geometry. CSG discovery includes the selected archives' sibling directories.</value></data>
   <data name="Cli_ActorThumbnails_Description" xml:space="preserve">
-    <value>Generate native actor thumbnails from a game installation.</value>
+    <value>Generate actor thumbnails from a game installation. Redguard uses authored actor rest meshes. Daggerfall, Fallout and Fallout 2 use original creature sprites.</value>
   </data>
   <data name="Cli_ActorThumbnails_Install" xml:space="preserve">
     <value>Game installation or Data directory.</value>
@@ -3725,11 +3731,17 @@ SHA-256 {4}</value></data>
   <data name="Cli_ActorThumbnails_Limit" xml:space="preserve">
     <value>Process at most this many matching actors.</value>
   </data>
+  <data name="Cli_ActorThumbnails_LoadOrder" xml:space="preserve">
+    <value>Load plugins in the supplied order for Morrowind, Fallout 3 or New Vegas. List masters before dependent plugins. Relative paths start beside the game's base master.</value>
+  </data>
   <data name="Cli_ActorThumbnails_Force" xml:space="preserve">
     <value>Replace existing thumbnail PNGs. Otherwise existing files are skipped.</value>
   </data>
   <data name="Cli_ActorThumbnails_WindowsRequired" xml:space="preserve">
-    <value>Native actor thumbnails require the Windows application build and Direct3D 12; this portable build has no native actor renderer.</value>
+    <value>The portable build supports Daggerfall, Fallout and Fallout 2 creature sprites. 3D actor thumbnails require the Windows build and Direct3D 12.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_ClassicLoadOrder" xml:space="preserve">
+    <value>Classic actors use the game installation. Omit --load-order.</value>
   </data>
   <data name="Cli_ActorThumbnails_Canceled" xml:space="preserve">
     <value>Actor thumbnail generation canceled.</value>

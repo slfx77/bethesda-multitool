@@ -275,9 +275,9 @@ public sealed partial class SingleFileTab
         await Task.CompletedTask;
     }
 
-    private async Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedLoadOrderViewAsync()
+    private async Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedLoadOrderViewAsync(bool forDialogue = false)
     {
-        var view = await _session.GetSelectedViewAsync();
+        var view = await _session.GetSelectedViewAsync(forDialogue);
         UpdateLoadOrderStatusText();
         return view;
     }

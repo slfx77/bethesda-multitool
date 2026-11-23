@@ -6,6 +6,31 @@ block sat. New notes for this area go here, not into CLAUDE.md.
 "Above" and "below" in the moved text mean the old single file: the passage meant may now be in
 another reference file (the table in CLAUDE.md lists them).
 
+## Current Fallout 4 and Fallout 76 actor source support
+
+The standalone `render world` source now builds an actor catalog from the physical NPC records in the admitted
+master (`CreateStandaloneWorldActors` and `StandaloneFalloutWorldActors`). The same catalog and
+`WorldActorSceneSource` feed the Maps 3D view, including its interior-cell selector, and the standalone profiler.
+The world CLI still selects exterior worldspace cells; it does not acquire a new interior-cell argument.
+
+Actor composition uses the existing Actors service: an explicit race skeleton, the NPC's baked FaceGen mesh,
+and its authored skin and default outfit armatures, in the stored bind pose. This supports the implemented
+Fallout human appearance path; it does not imply support for every NPC or creature. Missing or ambiguous source
+records/assets, template-derived appearance, leveled outfits, generated inventories and runtime outfit/object
+modifications are not substituted with an invented appearance. Animation and runtime state are not simulated,
+and this native viewer/capture route does not add an editable actor export. `render npc --gpu` and
+`generate-actor-thumbnails` use this same composition service for supported sources.
+
+The catalog preserves each original NPC FormID, source plugin and record offset. Deleted records and identities
+shared with another physical record (including an unavailable source-slot alias) are excluded; an unrelated
+`0xFF` runtime identity is not treated as a physical alias. Appearance records are decoded lazily from that
+source. A changed file or mismatching record header fails decoding and requires reopening the source.
+
+Fallout 4 and Fallout 76 world capture still require a standalone PC full master with no dependencies; explicit
+`--load-order` remains unsupported. `render world-terrain` remains terrain-only. Fallout 76 `render world` still
+uses the fitted orthographic camera and neutral lighting and refuses water, atmosphere/time-of-day and non-neutral
+image-space options. The historical capture measurements below predate this actor integration and do not validate it.
+
 ## Notes that followed `render npc` in the command list
 
 ```text
@@ -114,21 +139,19 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
 
 ## `generate-actor-thumbnails`
 
-Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Commands/GenerateActorThumbnailsCommand.cs`,
-`CLI/Rendering/Npc/ActorThumbnailBatch.cs`, `ActorThumbnailInstall.cs` and `App/ActorThumbnailNativeBatch.cs`:
+Examples and game-specific requirements are in the [actor thumbnail guide](../../actor-thumbnail-cli.md).
 
 - `generate-actor-thumbnails <game-install> -o <dir> [--size N] [--filter F] [--limit N] [--force] [--load-order ...]`
-  writes one PNG per actor (512 x 512 unless `--size`, 1 to 4096) with the Actors tab's own native tile producer and
-  its full equipped recipe (`ActorThumbnailRecipe.ActorsTabFullNative(size, 1)`), one actor at a time.
-- ⚠ Windows build only: the portable build registers the same syntax and exits 2. The Windows exe is GUI-subsystem:
-  run it with `Start-Process -Wait -RedirectStandardOutput`.
-- The install is a folder (the root or its `Data`) with exactly ONE recognized base master; other plugins there are
-  not loaded unless `--load-order` names them (its user page: Fallout 3 and New Vegas only). A classic install is
-  refused. NPCs: Oblivion, Fallout 3, New Vegas and original Skyrim. Creatures: Oblivion and New Vegas only
-  (`NpcNativeCapturePolicy.ValidateSelection`); any other actor is reported `unsupported`.
+  writes one square PNG per actor. The default size is 512 pixels and the range is 1 to 4096.
+- Daggerfall, Fallout and Fallout 2 use the original creature sprites and game palette on Windows and Linux.
+  The command accepts the install folder or its data directory and centers the first frame in a transparent square.
+- The Windows build uses Direct3D 12 for equipped 3D portraits. It supports NPCs and creatures in Morrowind,
+  Oblivion, Fallout 3 and New Vegas. Original Skyrim, Fallout 4 and experimental Fallout 76 support selected NPCs.
+  Select plugins explicitly with `--load-order` for Morrowind, Fallout 3 or New Vegas. Use
+  `Start-Process -Wait -RedirectStandardOutput` to wait for the Windows GUI executable and capture its output.
 - ⚠ An existing file is skipped BEFORE anything is checked or drawn (`skipped-existing`): after a change to the
   drawing code or to the sources, a rerun keeps the old pictures unless `--force` is given.
-- The CLI uses the GUI's existing persistent cache, budget and Off setting. Written items report `pixelOrigin`
+- The native 3D renderer uses the GUI's existing persistent cache, budget and Off setting. Written items report `pixelOrigin`
   as `persistent-cache` or `rendered`; the summary's `persistentCacheHits` counts successful cached publications,
   separately from skipped outputs. `--force` overwrites output but permits a verified cache hit. Reuse requires
   the same composing code (its assemblies' module version ids), matching complete recipes, source content/order,
@@ -149,6 +172,10 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
 
 ## Notes that followed `render model` in the command list
 
+`render model` also accepts an exact `geometries/.../*.mesh` path from a recognized Starfield source.
+It captures static geometry with a neutral material. The owning NIF supplies the in-game material.
+For example, `--asset geometries/03a359b50512e9d05bda/73bdc462c6f68bfe9304.mesh` selects a mesh in `SFBGS008 - Main.ba2`.
+
 ```text
                                             #   (`48d99367b`; NativeModelCaptureCommand; Windows build only: the
                                             #   portable CLI exits 2 after checking its options, before opening a file):
@@ -162,7 +189,7 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
                                             #   that tree (an archive's tree starts at its top folder:
                                             #   meshes\clutter\barrelpile01.nif), either separator, case ignored; an
                                             #   absent or ambiguous path, a drive, an empty, . or .. component or a
-                                            #   non-.nif name refuses, never a same-named leaf elsewhere. -o is a new
+                                            #   non-model name refuses, never a same-named leaf elsewhere. -o is a new
                                             #   .png, never overwritten (written beside it, then moved). ⚠ REFUSED
                                             #   (exit 2): incomplete external geometry (a tile draws it partial) and
                                             #   every draw a tile refuses. Since `067a93b88` a model whose only
@@ -509,9 +536,9 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   subrecord is HEDR, TES4 flags & 0x201 = 1, no MAST and a master count
                                             #   read as 0, else exit 2; a truncated or malformed header, or a HEDR that
                                             #   is not exactly one 12-byte subrecord, exits 1; the header is bounded by
-                                            #   the file's length, never by the mapping's page padding. No actor
-                                            #   catalog, so no actor is drawn (its help: "Fallout 4 captures static
-                                            #   placed geometry; actor appearance is not supported"). The capture
+                                            #   the file's length, never by the mapping's page padding. The current
+                                            #   actor catalog retains physical NPC sources and composes supported
+                                            #   authored appearances in a stored pose (see the current support above). The capture
                                             #   publishes the mesh cache's precombined art source before its first bake
                                             #   and clears it first on disposal, so XCRI-listed references hide and
                                             #   their PreCombined _OC.NIF draw as in the 3D view (fallout4-fallout76.md;
@@ -590,7 +617,7 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   batch: 530 cases and both builds; the capture check with and without
                                             #   --detail quality is still owed (its capture hit the 4 GiB guard).
                                             #   Fallout 76 since `7849eb4ff`: a PC master without --load-order is a
-                                            #   STANDALONE source (static placed geometry, no actors; a --load-order
+                                            #   STANDALONE source (now including supported authored actors; a --load-order
                                             #   exits 2), and the camera fit of `67538b2d6` in every game: the section
                                             #   "Fallout 76 world captures and the fitted camera" below.
 ```
@@ -609,16 +636,18 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   Fallout 4 check above with the game changed (ValidateStandaloneCreationSource): 24-byte record headers whose first
   subrecord is HEDR, TES4 flags & 0x201 = 1, no MAST and a master count read as 0, else exit 2; a truncated or malformed
   header, or a HEDR that is not exactly one 12-byte subrecord, exits 1. `render world` runs it through
-  CreateStandaloneWorldActors, which returns no actor catalog (no actor is drawn); `render world-terrain` runs it
-  itself. ⚠ REFUSED (exit 2): a --load-order (PluginLoadOrder.Open, reached through SelectedViewCli, admits only Fallout
+  CreateStandaloneWorldActors, which now catalogs eligible physical NPC records for lazy actor composition;
+  `render world-terrain` remains terrain-only and validates the source itself. ⚠ REFUSED (exit 2): a --load-order
+  (PluginLoadOrder.Open, reached through SelectedViewCli, admits only Fallout
   3 and New Vegas, a single plugin included), --water (ValidateWaterSupport), --hour, and every --imagespace but none
   (the default, the neutral ACES grade).
 - Scope, printed after a Fallout 76 capture in place of the usual scope line: `render world-terrain`
   (Cli_WorldTerrain_Fallout76Scope) "Fallout 76 near terrain and materials from attached BTD data, with a fitted
   orthographic camera and neutral lighting. Actors, water, distant terrain/object LOD, atmosphere and runtime state are
-  not captured."; `render world` (Cli_WorldNative_Fallout76Scope) "Fallout 76 near terrain and static placed geometry
-  use the native viewer with a fitted orthographic camera and neutral lighting. Actors, water, distant terrain/object
-  LOD, atmosphere and runtime state are not captured." Placed objects take the 3D view's material swaps
+  not captured."; the current `render world` scope (Cli_WorldNative_Fallout76Scope) includes supported authored human
+  actors in a stored pose alongside near terrain and placed geometry, with a fitted orthographic camera and neutral
+  lighting. Animation, water, distant terrain/object LOD, atmosphere and runtime state are not captured.
+  Placed objects take the 3D view's material swaps
   (fallout4-fallout76.md, Fallout 76 material swaps).
 - Terrain: every cell of the square, and of its one-cell texture context halo (checked, never drawn), must carry its
   attached BTD heights (Heightmap.ExactHeights, decoded lazily by BtdHeightSource at BtdFile's cell origin, res/2 + 128c

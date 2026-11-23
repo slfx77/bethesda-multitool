@@ -30,7 +30,7 @@ public sealed class WorldOblivionNativeSourceRetailTests
         Assert.NotNull(heightmap);
         Assert.NotNull(visuals);
         var actors = WorldTerrainNativeCaptureCommand.CreateStandaloneOblivionActors(loaded, token);
-        Assert.Equal(BethesdaGame.Oblivion, actors.Resolver.Game);
+        Assert.Equal(BethesdaGame.Oblivion, actors.OpenAppearance(token).Game);
         Assert.Contains(actors.Actors, actor => actor.PlacementType == "ACHR");
         Assert.Contains(actors.Actors, actor => actor.PlacementType == "ACRE");
         var physical = loaded.RawResult.EsmRecords!.MainRecords.ToDictionary(record => record.Offset);

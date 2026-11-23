@@ -762,7 +762,7 @@ public sealed partial class SingleFileTab
     private void EnsureDeferredRawFileTable()
     {
         if (_deferredRawFileList is not { } pending) return;
-        if (_disposeTask is not null || !ReferenceEquals(pending, _analysisResult) ||
+        if (_retirement?.IsStopping == true || !ReferenceEquals(pending, _analysisResult) ||
             !ReferenceEquals(pending, _session.AnalysisResult))
         {
             _deferredRawFileList = null;
@@ -789,6 +789,10 @@ public sealed partial class SingleFileTab
             if (ReferenceEquals(selectedTab, DataBrowserTab) && _session.SaveData != null)
             {
                 await PopulateSaveBrowserAsync();
+            }
+            else if (_exploreHost && ReferenceEquals(selectedTab, WorldMapTab) && !_session.WorldMapPopulated)
+            {
+                _tasks.Post("populate-worldmap", PopulateWorldMapAsync);
             }
 
             return;
@@ -822,7 +826,8 @@ public sealed partial class SingleFileTab
 
         var selected = selectedTab;
 
-        if (ReferenceEquals(selected, SummaryTab) && _session.SemanticResult != null)
+        if (ReferenceEquals(selected, SummaryTab) && !_session.RecordBreakdownPopulated &&
+            _session.SemanticResult != null)
         {
             PopulateRecordBreakdown();
         }
@@ -834,7 +839,7 @@ public sealed partial class SingleFileTab
         {
             _tasks.Post("populate-dialogue", PopulateDialogueViewerAsync);
         }
-        else if (ReferenceEquals(selected, WorldMapTab) && _session.HasEsmRecords)
+        else if (ReferenceEquals(selected, WorldMapTab) && _session.HasEsmRecords && !_session.WorldMapPopulated)
         {
             _tasks.Post("populate-worldmap", PopulateWorldMapAsync);
         }
