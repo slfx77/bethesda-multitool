@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>Orders transparent draws farthest first, using registration order for equal depths.</summary>
@@ -38,10 +40,87 @@ internal static class BlendedDrawDepthOrder
     /// <param name="order">Destination with room for each selected draw index.</param>
     internal static void Sort(Span<ulong> keys, Span<int> order)
     {
-        keys.Sort();
+        if (keys.Length >= RadixThreshold)
+        {
+            SortByDigits(keys);
+        }
+        else
+        {
+            keys.Sort();
+        }
+
         for (var i = 0; i < keys.Length; i++)
         {
             order[i] = unchecked((int)keys[i]);
+        }
+    }
+
+    /// <summary>From this many keys on, counting by digits is faster than comparing.</summary>
+    internal const int RadixThreshold = 2048;
+
+    private const int DigitBits = 11;
+    private const int DigitValues = 1 << DigitBits;
+    private const int DigitCount = (64 + DigitBits - 1) / DigitBits;
+
+    /// <summary>
+    ///     Sorts ascending by counting one 11-bit digit at a time, lowest first. Each pass keeps the order of equal
+    ///     digits, so the result is the same sequence a comparison sort gives. A digit every key shares is skipped.
+    /// </summary>
+    private static void SortByDigits(Span<ulong> keys)
+    {
+        var count = keys.Length;
+        var scratchArray = ArrayPool<ulong>.Shared.Rent(count);
+        var startsArray = ArrayPool<int>.Shared.Rent(DigitCount * DigitValues);
+        try
+        {
+            var starts = startsArray.AsSpan(0, DigitCount * DigitValues);
+            starts.Clear();
+            foreach (var key in keys)
+            {
+                for (var digit = 0; digit < DigitCount; digit++)
+                {
+                    starts[(digit * DigitValues) + (int)((key >> (digit * DigitBits)) & (DigitValues - 1))]++;
+                }
+            }
+
+            var source = keys;
+            var target = scratchArray.AsSpan(0, count);
+            for (var digit = 0; digit < DigitCount; digit++)
+            {
+                var digitStarts = starts.Slice(digit * DigitValues, DigitValues);
+                var shift = digit * DigitBits;
+                if (digitStarts[(int)((source[0] >> shift) & (DigitValues - 1))] == count)
+                {
+                    continue;
+                }
+
+                var next = 0;
+                for (var value = 0; value < DigitValues; value++)
+                {
+                    var occurrences = digitStarts[value];
+                    digitStarts[value] = next;
+                    next += occurrences;
+                }
+
+                foreach (var key in source)
+                {
+                    target[digitStarts[(int)((key >> shift) & (DigitValues - 1))]++] = key;
+                }
+
+                var swap = source;
+                source = target;
+                target = swap;
+            }
+
+            if (source != keys)
+            {
+                source.CopyTo(keys);
+            }
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(startsArray);
+            ArrayPool<ulong>.Shared.Return(scratchArray);
         }
     }
 }
