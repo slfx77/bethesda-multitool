@@ -5,7 +5,52 @@ namespace BethesdaMultitool;
 
 public sealed partial class WorldView3DControl
 {
+    // Standalone profiler hosts have no containing Explore pane and remain active by default.
+    private bool _presentationActive = true;
+
+    /// <summary>Suspends live rendering while an owning retained pane is hidden; captures keep their separate path.</summary>
+    /// <param name="active">Whether the owning pane and its world sub-tab are presented.</param>
+    internal void SetPresentationActive(bool active)
+    {
+        if (_renderRetirement.IsStopping || _presentationActive == active)
+        {
+            return;
+        }
+
+        _presentationActive = active;
+        // A hidden interval must not become a camera step or a frame-pacing sample on return.
+        ReseedFrameClocks();
+        _frameDeltaFilter.Reset();
+        _performanceSampler.Reset();
+        _profileAccumulator.ResetForSceneLoad();
+        if (!active)
+        {
+            _controller.ClearKeys();
+            _toggleKeysDown.Clear();
+            _mouseDragActive = false;
+            _rightButtonActive = false;
+            RenderPanel.ReleasePointerCaptures();
+        }
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_renderRetirement.TryEnterCallback())
+        {
+            return;
+        }
+        try
+        {
+            InitializeLoadedView();
+        }
+        finally
+        {
+            _renderRetirement.LeaveCallback();
+        }
+    }
+
+    /// <summary>Initializes the mounted view under the same close boundary as a live render callback.</summary>
+    private void InitializeLoadedView()
     {
         // The control instance lives for the whole app session; a SubTabView tab switch unloads +
         // reloads its content. First load creates the device-level backend; on return the device +
@@ -65,10 +110,14 @@ public sealed partial class WorldView3DControl
         // vertical sampling so wall sliding cannot disturb stair easing, ledge falls, or jump/ceiling Z.
         _controller.HorizontalMovementResolver = ResolveWalkHorizontalMovement;
 
-        if (firstInit)
+        if (firstInit && _data is not null)
         {
-            if (_data is not null) RebuildAssetPipelines();
-            TryBuildCellGrid();
+            RebuildAssetPipelines();
+            // A yielded picker change will build and bind its grid when it resumes on the UI thread.
+            if (_yieldingWorldspaceGeneration != _sceneSelectionGeneration)
+            {
+                TryBuildCellGrid(bindPreparedExterior: true);
+            }
         }
 
         UpdateHudLayoutBounds();
@@ -108,6 +157,12 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void DetachForUnload()
     {
+        DetachRenderLoop();
+        // Final retirement owns the surface while the window remains mounted and drains the active callback.
+        if (_renderRetirement.IsStopping)
+        {
+            return;
+        }
         // Drain any in-flight top-down readback first — its Task.Run body maps the readback buffer,
         // which must not race the surface release below. Non-pumping: Task.Wait() on the STA UI
         // thread pumps messages and can re-enter XAML → CheckReentrancy fail-fast (see NonPumpingWait).
@@ -157,7 +212,10 @@ public sealed partial class WorldView3DControl
 
     private void TryEnsureSurface()
     {
-        if (_gpu12 is null) return;
+        if (_gpu12 is null || _renderRetirement.IsStopping)
+        {
+            return;
+        }
 
         var widthLayout = RenderPanel.ActualWidth;
         var heightLayout = RenderPanel.ActualHeight;
@@ -489,6 +547,12 @@ public sealed partial class WorldView3DControl
 
     private void DisposeRenderResources()
     {
+        // Only the drained CPU owner may abandon a leftover recording; queued-work completion alone cannot
+        // authorize freeing descriptors while a suspended frame still uses them.
+        if (_commandRecorder12 is { IsRecording: true })
+        {
+            _commandRecorder12.AbortFrame();
+        }
         // Drain any in-flight top-down readback first — its Task.Run body waits on the frame
         // fence and maps a readback buffer, which must not race the device teardown below.
         // Non-pumping: Task.Wait() on the STA UI thread pumps messages and can re-enter XAML

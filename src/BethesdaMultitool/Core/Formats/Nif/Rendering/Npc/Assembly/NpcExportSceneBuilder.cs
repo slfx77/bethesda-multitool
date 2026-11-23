@@ -279,13 +279,13 @@ internal static class NpcExportSceneBuilder
     /// <summary>Adds one rigid model to the scene.</summary>
     /// <param name="followBoneName">The skeleton bone the model was placed on, for an animated preview.</param>
     internal static void AddRigidModel(GlbScene scene, string label, NifRenderableModel model,
-        string? followBoneName = null)
+        string? followBoneName = null, NpcWeaponCompositionPlan? weaponPlan = null)
     {
         foreach (var submesh in model.Submeshes)
         {
             var copy = CloneSubmesh(submesh);
             copy.SourceNifPath = label;
-            AddRigidSubmesh(scene, label, copy, followBoneName);
+            AddRigidSubmesh(scene, label, copy, followBoneName, weaponPlan?.GetWeaponStorageForShape(copy.SourceBlockIndex));
         }
     }
 
@@ -294,7 +294,7 @@ internal static class NpcExportSceneBuilder
     ///     follow bone is metadata only: it changes no node, transform or part order.
     /// </summary>
     internal static void AddRigidSubmesh(GlbScene scene, string label, RenderableSubmesh submesh,
-        string? followBoneName = null)
+        string? followBoneName = null, OblivionWeaponStorageBinding? weaponStorage = null)
     {
         submesh.SourceNifPath ??= label;
         var nodeIndex = scene.AddNode(
@@ -308,7 +308,8 @@ internal static class NpcExportSceneBuilder
             Name = Path.GetFileNameWithoutExtension(label),
             NodeIndex = nodeIndex,
             Submesh = submesh,
-            FollowBoneName = followBoneName
+            FollowBoneName = followBoneName,
+            OblivionWeaponStorage = weaponStorage
         });
     }
 

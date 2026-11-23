@@ -1,0 +1,261 @@
+using System.Buffers.Binary;
+using System.Text;
+using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
+
+public sealed class Fallout4AppearanceSourceTests
+{
+    [Fact]
+    public void NpcReadsTwentyByteFlagsAndExplicitSkinOutfit()
+    {
+        var index = CreateIndex();
+        var acbs = new byte[20];
+        acbs[0] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(14), 0x101);
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("WNAM", U32(3)), ("DOFT", U32(4)));
+        var npc = index.Npcs[1];
+        Assert.True(npc.IsFemale);
+        Assert.Equal(0x101, npc.TemplateFlags);
+        Assert.Equal(2u, npc.RaceFormId);
+        Assert.Equal(3u, npc.SkinFormId);
+        Assert.Equal(4u, npc.DefaultOutfitFormId);
+        Assert.Contains(index.FalloutActorIssues[1], issue => issue.Contains("template", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RaceKeepsSexSelectedSkeletonBeforeBodyAndBehaviorSections()
+    {
+        var index = CreateIndex();
+        Read(index, "RACE", 2, ("WNAM", U32(3)), ("MNAM", []), ("ANAM", Text("male.nif")),
+            ("FNAM", []), ("ANAM", Text("female.nif")), ("NAM1", []), ("MNAM", []),
+            ("MODL", Text("body.nif")), ("NAM3", []), ("FNAM", []), ("MODL", Text("project.hkx")));
+        var race = index.Races[2];
+        Assert.Equal("male.nif", race.MaleSkeletonModelPath);
+        Assert.Equal("female.nif", race.FemaleSkeletonModelPath);
+        Assert.Equal(3u, race.SkinFormId);
+        Assert.Null(race.MaleUpperBodyPath);
+        Assert.Empty(index.FalloutActorIssues);
+    }
+
+    [Fact]
+    public void ArmatureUsesThirdPersonSlotsAndPreservesRaceTextureAndPriority()
+    {
+        var index = CreateIndex();
+        var dnam = new byte[12];
+        dnam[0] = 3;
+        dnam[1] = 10;
+        Read(index, "ARMA", 5, ("BOD2", U32(0x00200030)), ("RNAM", U32(2)), ("DNAM", dnam),
+            ("MOD2", Text("male.nif")), ("MOD3", Text("female.nif")),
+            ("MOD4", Text("first-male.nif")), ("MOD5", Text("first-female.nif")),
+            ("MODL", U32(9)), ("NAM0", U32(20)), ("NAM1", U32(21)));
+        var addon = index.ArmorAddons[5];
+        Assert.Equal("male.nif", addon.MaleModelPath);
+        Assert.Equal("female.nif", addon.FemaleModelPath);
+        Assert.Equal(0x00200030u, addon.BipedFlags);
+        Assert.Equal(new uint[] { 9 }, addon.AdditionalRaceFormIds);
+        Assert.Equal(3, addon.MalePriority);
+        Assert.Equal(10, addon.FemalePriority);
+        Assert.Equal(20u, addon.MaleTextureSetFormId);
+        Assert.Equal(21u, addon.FemaleTextureSetFormId);
+        Assert.False(addon.FemaleWeightSlider);
+        Assert.Empty(index.FalloutActorIssues);
+    }
+
+    [Fact]
+    public void ArmorRetainsEveryBaseArmatureAndNeverUsesGroundModels()
+    {
+        var index = CreateIndex();
+        Read(index, "ARMO", 3, ("BOD2", U32(0xFFF8)), ("MOD2", Text("ground.nif")),
+            ("MOD4", Text("female-ground.nif")), ("INDX", new byte[2]), ("MODL", U32(5)),
+            ("INDX", new byte[2]), ("MODL", U32(6)), ("FNAM", new byte[8]));
+        var armor = index.Armors[3];
+        Assert.Equal(new uint[] { 5, 6 }, armor.AddonFormIds);
+        Assert.Null(armor.MaleBipedModelPath);
+        Assert.Null(armor.FemaleBipedModelPath);
+        Assert.Empty(index.FalloutActorIssues);
+    }
+
+    [Fact]
+    public void UnpairedArmatureAndNonzeroVariantRemainExplicit()
+    {
+        var index = CreateIndex();
+        var fnam = new byte[8];
+        fnam[2] = 1;
+        Read(index, "ARMO", 3, ("BOD2", U32(8)), ("MODL", U32(5)), ("FNAM", fnam));
+        Assert.Empty(index.Armors[3].AddonFormIds);
+        Assert.Contains(index.FalloutActorIssues[3], issue => issue.Contains("paired INDX/MODL", StringComparison.Ordinal));
+        Assert.Contains(index.FalloutActorIssues[3], issue => issue.Contains("nonzero", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MaterialSwapIsNotSkyrimAlternateTextureData()
+    {
+        var index = CreateIndex();
+        Read(index, "ARMA", 5, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male.nif")), ("MOD3", Text("female.nif")), ("MO3S", U32(0x1234)));
+        Assert.Empty(index.ArmorAddons[5].FemaleAlternateTextures);
+        Assert.Contains(index.FalloutActorIssues[5], issue => issue.Contains("MO3S", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FactoryConnectsSkinOutfitGenderAndBakedFaceIdentity()
+    {
+        var index = Actor();
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\Fallout4.esm\00000001.nif", appearance.FaceGenNifPath);
+        Assert.Equal(@"meshes\female-skeleton.nif", appearance.SkeletonNifPath);
+        Assert.Equal(@"meshes\female-skin.nif", Assert.Single(appearance.SkinParts).MeshPath);
+        var clothes = Assert.Single(appearance.EquippedItems!);
+        Assert.Equal(@"meshes\female-clothes.nif", clothes.MeshPath);
+        Assert.Equal(8u, clothes.BipedFlags); // The ARMA slots, not ARMO's broad selection mask.
+        Assert.Equal(6u, clothes.FalloutArmature!.AddonFormId);
+        Assert.Equal(0x20u, appearance.SkinParts[0].FalloutArmature!.TextureSetFormId);
+        Assert.Equal("skin.bgsm", appearance.SkinParts[0].FalloutArmature!.TextureSet!.MaterialPath);
+        Assert.Null(appearance.BaseHeadTriPath);
+    }
+
+    [Fact]
+    public void MissingFemaleModelDoesNotFallBackToMaleOrFirstPerson()
+    {
+        var index = Actor();
+        Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-only.nif")), ("MOD5", Text("first-female.nif")));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("selected sex", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RaceSkinFallbackAndUnavailableOutfitDoNotGuessInventory()
+    {
+        var index = Actor();
+        var acbs = new byte[20];
+        acbs[0] = 1;
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("DOFT", U32(99)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Equal(3u, appearance.SkinFormId);
+        Assert.Single(appearance.SkinParts);
+        Assert.Empty(appearance.EquippedItems!);
+        Assert.Contains(appearance.SourcePreparationIssues, issue => issue.Contains("00000063", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DuplicateOrTruncatedFieldsCannotBecomeSilentAppearance()
+    {
+        var index = Actor();
+        Read(index, "NPC_", 1, ("ACBS", new byte[19]), ("RNAM", U32(2)), ("RNAM", U32(7)));
+        Assert.Contains(index.FalloutActorIssues[1], issue => issue.Contains("ACBS", StringComparison.Ordinal));
+        Assert.Contains(index.FalloutActorIssues[1], issue => issue.Contains("RNAM", StringComparison.Ordinal));
+        Read(index, "OTFT", 4, ("INAM", new byte[5]));
+        Assert.Contains(index.FalloutActorIssues[4], issue => issue.Contains("INAM", StringComparison.Ordinal));
+        Read(index, "OTFT", 4, ("INAM", U32(7)));
+        Assert.False(index.FalloutActorIssues.ContainsKey(4));
+        Assert.Equal(new uint[] { 7 }, index.Outfits[4]);
+    }
+
+    [Fact]
+    public void GeneratedSelectionCannotSilentlyDisplayAuthoredOutfit()
+    {
+        var index = Actor();
+        var generation = new ActorInventoryGeneration(42, 10, [], true)
+        {
+            SourceActorFormId = 1, DefaultOutfitFormId = 4, DefaultOutfitItems = []
+        };
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm", generation: generation);
+        Assert.Contains(appearance.SourcePreparationIssues,
+            issue => issue.Contains("Generated Fallout 4 inventory", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HeadPartsRetainSourceRolesNamesAndExtraPartsWithoutAddingDuplicateMeshes()
+    {
+        var index = Actor();
+        var acbs = new byte[20];
+        acbs[0] = 1;
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("DOFT", U32(4)), ("PNAM", U32(40)));
+        Read(index, "HDPT", 40, ("EDID", Text("AuthoredHair")), ("PNAM", U32(3)),
+            ("MODL", Text("hair.nif")), ("HNAM", U32(41)), ("NAM0", U32(1)), ("NAM1", Text("hair.tri")));
+        Read(index, "HDPT", 41, ("EDID", Text("AuthoredExtra")), ("PNAM", U32(8)), ("MODL", Text("extra.nif")));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(new uint[] { 40, 41 }, appearance.HeadParts.Select(part => part.FormId));
+        Assert.Equal(SkyrimHeadPartType.Hair, appearance.HeadParts[0].Definition.PartType);
+        Assert.Equal("AuthoredHair", appearance.HeadParts[0].Definition.EditorId);
+        Assert.Equal(@"meshes\hair.nif", appearance.HeadParts[0].MeshPath);
+        Assert.Equal(8u, (uint)appearance.HeadParts[1].Definition.PartType!);
+        Assert.Null(appearance.HeadPartNifPaths); // The composer uses the complete baked head only.
+    }
+
+    [Fact]
+    public void SelectedSourcePreservesMappedLinksButUsesFileLocalFaceGenIdentity()
+    {
+        var source = Actor();
+        var target = CreateIndex();
+        static uint Map(uint value) => value == 0 ? 0 : value | 0x03000000;
+        NpcAppearanceSelection.Append(target, source, Map);
+        target.Sources[Map(1)] = new LoadOrderRecordVersion("Faces.esp", @"C:\Game\Faces.esp", 1,
+            Map(1), "NPC_", "Actor", 0, 24);
+        var appearance = new NpcAppearanceFactory(target).Build(Map(1), target.Npcs[Map(1)], "Wrong.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\actors\character\facegendata\facegeom\Faces.esp\00000001.nif", appearance.FaceGenNifPath);
+        Assert.Equal(Map(5), Assert.Single(appearance.SkinParts).FalloutArmature!.AddonFormId);
+        Assert.Equal(Map(0x20), appearance.SkinParts[0].FalloutArmature!.TextureSetFormId);
+        source.FalloutActorIssues[6] = ["unresolved swap"];
+        NpcAppearanceSelection.Append(target, source, Map);
+        var refused = new NpcAppearanceFactory(target).Build(Map(1), target.Npcs[Map(1)], "Faces.esp");
+        Assert.Contains(refused.SourcePreparationIssues, issue => issue.Contains("unresolved swap", StringComparison.Ordinal));
+    }
+
+    internal static NpcAppearanceIndex Actor(BethesdaGame game = BethesdaGame.Fallout4)
+    {
+        var index = new NpcAppearanceIndex { Game = game };
+        var acbs = new byte[20];
+        acbs[0] = 1;
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("WNAM", U32(3)), ("DOFT", U32(4)));
+        Read(index, "RACE", 2, ("WNAM", U32(3)), ("MNAM", []), ("ANAM", Text("male-skeleton.nif")),
+            ("FNAM", []), ("ANAM", Text("female-skeleton.nif")));
+        Read(index, "ARMO", 3, ("BOD2", U32(0x38)), ("INDX", new byte[2]), ("MODL", U32(5)), ("FNAM", new byte[game == BethesdaGame.Fallout76 ? 12 : 8]));
+        Read(index, "ARMA", 5, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-skin.nif")), ("MOD3", Text("female-skin.nif")), ("NAM1", U32(0x20)));
+        Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-clothes.nif")), ("MOD3", Text("female-clothes.nif")));
+        Read(index, "ARMO", 7, ("BOD2", U32(0xFFF8)), ("INDX", new byte[2]), ("MODL", U32(6)), ("FNAM", new byte[game == BethesdaGame.Fallout76 ? 12 : 8]));
+        Read(index, "OTFT", 4, ("INAM", U32(7)));
+        Read(index, "TXST", 0x20, ("TX00", Text("skin_d.dds")), ("TX01", Text("skin_n.dds")),
+            ("TX07", Text("skin_s.dds")), ("MNAM", Text("skin.bgsm")));
+        return index;
+    }
+
+    private static NpcAppearanceIndex CreateIndex() => new() { Game = BethesdaGame.Fallout4 };
+
+    private static byte[] Text(string value) => Encoding.ASCII.GetBytes(value + '\0');
+
+    private static byte[] U32(uint value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+
+    internal static void Read(NpcAppearanceIndex index, string signature, uint formId,
+        params (string Signature, byte[] Data)[] fields)
+    {
+        var bytes = EsmTestRecordBuilder.BuildRecordWithSubrecordsLE(signature, formId, fields);
+        var record = new AnalyzerRecordInfo
+        {
+            Signature = signature, FormId = formId, Flags = 0, DataSize = (uint)bytes.Length - 24,
+            Offset = 0, TotalSize = (uint)bytes.Length
+        };
+        Assert.True(FalloutActorAppearanceRecordScanner.Process(index, bytes, false, record, null, false));
+    }
+}

@@ -16,6 +16,9 @@ internal sealed class EquippedItem
     public string MeshPath { get; init; } = "";
     internal OriginalSkyrimArmature? SkyrimArmature { get; init; }
 
+    /// <summary>The selected Fallout 4/76 armature and its sex-specific skin material, when present.</summary>
+    internal FalloutActorArmature? FalloutArmature { get; init; }
+
     /// <summary>
     ///     Fallout 3 / New Vegas: the alternate-texture list of THIS model (the ARMO's or the ARMA's MODS for
     ///     the male biped model, MO3S for the female one) in stored order, each with its TXST record or null

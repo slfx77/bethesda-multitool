@@ -9,14 +9,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///     back-to-front pass needs to re-sort and re-issue it.
 /// </summary>
 /// <param name="SourceWorld">
-///     The ABSOLUTE placement world matrix, kept so batch-reuse frames can refresh what the
-///     camera moves without re-resolving the reference: the back-to-front sort distance and,
-///     for billboards, the camera-facing <paramref name="World" /> matrix.
+///     The absolute placement matrix used to resample moving geometry and to rebase the
+///     camera-relative <paramref name="World" /> when the render origin changes.
 /// </param>
 internal readonly record struct BlendedReferenceDraw(
     Matrix4x4 World,
     CachedSubmesh12 Submesh,
-    float DistanceSquared,
     Vector4 AlphaState,
     Vector4 RenderState,
     Vector4 Specular,

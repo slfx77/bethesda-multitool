@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
@@ -19,6 +20,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
@@ -51,6 +53,7 @@ internal sealed partial class NpcBrowserService : IDisposable
     // per actor. Keep each compose/capture/evict transaction exclusive so a concurrent preview,
     // export, render, or batch item cannot evict another operation's in-flight payload.
     private readonly NpcBrowserOperationGate _operationGate = new();
+    private readonly NpcModelFamilyAnimations _modelFamilyAnimations = new();
     private readonly string _pluginName;
     private readonly NpcRenderCaches _renderCaches = new();
 
@@ -605,7 +608,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null,
         CancellationToken cancellationToken = default,
-        BethesdaViewerHavokSelection? explicitHavokSelection = null)
+        BethesdaViewerHavokSelection? explicitHavokSelection = null,
+        bool includeModelFamilyAnimations = false)
     {
         return BuildViewerScene(npcFormId, new NpcCompositionOptions
         {
@@ -613,7 +617,7 @@ internal sealed partial class NpcBrowserService : IDisposable
             IncludeEquipment = !noEquip,
             IncludeWeapon = !noEquip && !noWeapon,
             BindPose = bindPose
-        }, previewPlayerLevel, generation, cancellationToken, explicitHavokSelection);
+        }, previewPlayerLevel, generation, cancellationToken, explicitHavokSelection, includeModelFamilyAnimations);
     }
 
     /// <summary>Composes a source-bound native scene with the caller's existing morph, equipment, and pose options.</summary>
@@ -623,6 +627,7 @@ internal sealed partial class NpcBrowserService : IDisposable
     /// <param name="generation">Optional repeatable inventory generation.</param>
     /// <param name="cancellationToken">Cancels preparation before publication.</param>
     /// <param name="explicitHavokSelection">An explicit source clip taking precedence over the authored initial preview pose.</param>
+    /// <param name="includeModelFamilyAnimations">Retain the assembled skeleton path so Browse can discover its KFs.</param>
     /// <returns>The prepared scene, including source receipts and owned generated textures, or null if unresolved.</returns>
     internal BethesdaViewerScene? BuildViewerScene(
         uint npcFormId,
@@ -630,7 +635,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null,
         CancellationToken cancellationToken = default,
-        BethesdaViewerHavokSelection? explicitHavokSelection = null)
+        BethesdaViewerHavokSelection? explicitHavokSelection = null,
+        bool includeModelFamilyAnimations = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
@@ -648,6 +654,19 @@ internal sealed partial class NpcBrowserService : IDisposable
         if (appearance == null)
         {
             return null;
+        }
+
+        if (_game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
+        {
+            if (explicitHavokSelection is not null)
+                throw new NotSupportedException("Explicit HKX binding requires an original Skyrim NPC.");
+
+            var scene = FalloutActorSceneBuilder.Build(appearance, options, _meshArchives, _textureResolver,
+                _textureSourcePaths, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (scene is not null)
+                BindActorSourcesAndPortrait(scene, appearance, options.HeadOnly, meshReads, textureReads);
+            return scene;
         }
 
         try
@@ -689,11 +708,10 @@ internal sealed partial class NpcBrowserService : IDisposable
             {
                 AttachAuthoredInitialHavokPose(viewerScene, plan, cancellationToken);
             }
-            viewerScene.TexturePlan = _textureResolver.AssetSelection?.Plan;
-            viewerScene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
-            viewerScene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(
-                viewerScene.AssetUses, _textureResolver, viewerScene.AssetReadReceipts).Bind(viewerScene.AssetReadReceipts);
-            viewerScene.ActorPortrait = options.HeadOnly ? null : BethesdaActorPortraitPolicy.Bind(viewerScene, appearance);
+            BindActorSourcesAndPortrait(viewerScene, appearance, options.HeadOnly, meshReads, textureReads);
+            if (includeModelFamilyAnimations && BethesdaViewerActorIdleAnimation.AppliesTo(_game) && !options.HeadOnly &&
+                plan.Skeleton is { } skeleton)
+                viewerScene.ModelFamilySkeletonPath = skeleton.SkeletonNifPath;
             CaptureReferencedGeneratedTextures(viewerScene, appearance);
             viewerScene.ActorIdlePose =
                 _game == BethesdaGame.Skyrim || options.HeadOnly ? null : plan.Skeleton?.IdlePose;
@@ -706,24 +724,35 @@ internal sealed partial class NpcBrowserService : IDisposable
         }
     }
 
+    /// <summary>Binds the assets read during this composition and frames the assembled actor for gallery capture.</summary>
+    private void BindActorSourcesAndPortrait(BethesdaViewerScene scene, NpcAppearance appearance, bool headOnly,
+        AssetSelectionSession.AssetReadScope meshReads, AssetSelectionSession.AssetReadScope? textureReads)
+    {
+        scene.TexturePlan = _textureResolver.AssetSelection?.Plan;
+        scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads?.Receipts ?? []).Distinct().ToArray();
+        scene.AssetUses = SceneAssetUses.WithResolvedTextureReads(scene.AssetUses, _textureResolver, scene.AssetReadReceipts)
+            .Bind(scene.AssetReadReceipts);
+        scene.ActorPortrait = headOnly ? null : BethesdaActorPortraitPolicy.Bind(scene, appearance);
+    }
+
     /// <summary>
     ///     Composes a creature into the renderer-neutral native-viewer scene, or <c>null</c> if the
     ///     creature can't be resolved. The existing record-driven skeleton, body, weapon, and skin
     ///     assembly remains unchanged.
     /// </summary>
     public BethesdaViewerScene? BuildCreatureViewerScene(uint creatureFormId, bool bindPose = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool includeModelFamilyAnimations = false)
     {
         return BuildCreatureViewerScene(creatureFormId, new CreatureCompositionOptions
         {
             IncludeWeapon = true,
             BindPose = bindPose
-        }, cancellationToken);
+        }, cancellationToken, includeModelFamilyAnimations);
     }
 
     /// <summary>Composes the same full creature scene while preserving existing command composition choices.</summary>
     internal BethesdaViewerScene? BuildCreatureViewerScene(uint creatureFormId, CreatureCompositionOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool includeModelFamilyAnimations = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         using var operation = _operationGate.Enter();
@@ -781,6 +810,8 @@ internal sealed partial class NpcBrowserService : IDisposable
         viewerScene.AssetUses = BethesdaMultitool.Core.Formats.Nif.Rendering.Scene.SceneAssetUses.WithResolvedTextureReads(
                 viewerScene.AssetUses, _textureResolver, viewerScene.AssetReadReceipts).Bind(viewerScene.AssetReadReceipts);
         viewerScene.ActorIdlePose = plan?.IdlePose;
+        if (includeModelFamilyAnimations && BethesdaViewerActorIdleAnimation.AppliesTo(_game) && plan is not null)
+            viewerScene.ModelFamilySkeletonPath = plan.SkeletonNifPath;
         NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(viewerScene);
         return viewerScene;
     }
@@ -871,14 +902,37 @@ internal sealed partial class NpcBrowserService : IDisposable
             ? data
             : null;
 
+    /// <summary>Lists KFs for the assembled actor when the user opens Browse.</summary>
+    internal NifModelFamilyAnimationCatalog? DiscoverModelFamilyAnimations(BethesdaViewerScene scene,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var operation = _operationGate.Enter();
+        return scene.ModelFamilySkeletonPath is { } path
+            ? _modelFamilyAnimations.Discover(scene, path, _meshArchives.Selection, cancellationToken)
+            : null;
+    }
+
+    /// <summary>Reads a catalogued KF from this actor's current winning mesh source and binds it to the assembled scene.</summary>
+    internal BethesdaViewerKfBindingResult LoadModelFamilyAnimation(BethesdaViewerScene scene,
+        NifModelFamilyAnimationAsset asset, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var operation = _operationGate.Enter();
+        return NpcModelFamilyAnimations.Load(scene, asset, _meshArchives.Selection, cancellationToken);
+    }
+
     /// <summary>
     ///     Serializes a native viewer scene to GLB for compatibility/export callers. Generated
     ///     actor textures are restored to the resolver immediately before serialization so the
     ///     export does not depend on the resolver cache lifetime used during composition.
     /// </summary>
-    public byte[] ExportViewerSceneToGlb(BethesdaViewerScene scene)
+    public byte[] ExportViewerSceneToGlb(BethesdaViewerScene scene, bool forCompatibilityPreview = false)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        if (scene.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && !forCompatibilityPreview)
+            throw new NotSupportedException("Fallout actor export requires the original skin bindings.");
+
         using var operation = _operationGate.Enter();
 
         try

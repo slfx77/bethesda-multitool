@@ -126,11 +126,22 @@ internal sealed class RedguardSceneSource
         var objects = RedguardSceneRecords.Objects(Payload(bytes, chunks, "MPOB"), cancellationToken);
         var statics = RedguardSceneRecords.Statics(Payload(bytes, chunks, "MPSO"), cancellationToken);
         var flats = RedguardSceneRecords.Flats(Payload(bytes, chunks, "MPSF"), cancellationToken);
-        var animations = RedguardRgmAnimations.Read(Payload(bytes, chunks, "RAHD"), Payload(bytes, chunks, "RAAN"),
-            Payload(bytes, chunks, "RAGR"), cancellationToken);
+        var animations = ReadAnimations(bytes, chunks, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return new RedguardSceneSource(name, bytes, chunks, objects, statics, flats, animations);
     }
+
+    /// <summary>Reads the map's object animation tables without preparing geometry or placements.</summary>
+    internal static RedguardRgmAnimationTable ReadAnimations(Stream stream, CancellationToken cancellationToken)
+    {
+        var bytes = RedguardSceneBytes.Read(stream, MaximumSourceBytes, cancellationToken);
+        return ReadAnimations(bytes, Scan(bytes, cancellationToken), cancellationToken);
+    }
+
+    private static RedguardRgmAnimationTable ReadAnimations(byte[] bytes, IReadOnlyList<RedguardRgmChunk> chunks,
+        CancellationToken cancellationToken) =>
+        RedguardRgmAnimations.Read(Payload(bytes, chunks, "RAHD"), Payload(bytes, chunks, "RAAN"),
+            Payload(bytes, chunks, "RAGR"), cancellationToken);
 
     private static IReadOnlyList<RedguardRgmChunk> Scan(byte[] bytes, CancellationToken cancellationToken)
     {

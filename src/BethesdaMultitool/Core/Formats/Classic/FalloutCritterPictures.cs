@@ -14,6 +14,13 @@ internal sealed class FalloutCritterPictures(BethesdaGame game, string root) : I
     private int _users = 1;
     private int _retired;
 
+    /// <summary>Takes ownership of the mount that supplied this batch's prototype list.</summary>
+    internal FalloutCritterPictures(BethesdaGame game, string root, LayeredGameFileSystem ownedFiles)
+        : this(game, root)
+    {
+        _files = ownedFiles ?? throw new ArgumentNullException(nameof(ownedFiles));
+    }
+
     internal ClassicActorPictureSet Draw(string key, CancellationToken token)
     {
         Interlocked.Increment(ref _users);
@@ -38,9 +45,11 @@ internal sealed class FalloutCritterPictures(BethesdaGame game, string root) : I
                 var direction = FalloutArtId.Rotation(fid);
                 if (direction >= sprite.Directions.Count) return Missing($"Invalid sprite direction {direction}.");
                 var bitmap = sprite.Directions[direction].Frames[0].Bitmap;
+                if (bitmap.Width == 0 || bitmap.Height == 0) return Missing($"{sprite.Name} has an empty first frame.");
                 if ((long)bitmap.Width * bitmap.Height > AssetImagePreviewSource.MaximumFramePixels)
                     return Missing($"{sprite.Name} exceeds the picture preview limit.");
                 var image = bitmap.ToDecodedTexture(_art.Palette);
+                token.ThrowIfCancellationRequested();
                 var member = Path.GetFileName(sprite.Name);
                 var frame = new ClassicActorFrame("portrait", member, image.Pixels, image.Width, image.Height, 0, null);
                 return new ClassicActorPictureSet([frame], member, "drawn");

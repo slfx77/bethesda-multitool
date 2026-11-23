@@ -261,7 +261,8 @@ internal static class NpcAppearanceIndexBuilder
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
             (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST") ||
-            (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas && signature == "TXST");
+            (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && signature == "TXST") ||
+            (game == BethesdaGame.Fallout4 && signature == "CLFM");
     }
 
     private static void ProcessRecord(
@@ -272,6 +273,12 @@ internal static class NpcAppearanceIndexBuilder
         LocalizedStringTables? localizedStrings,
         bool isLocalized)
     {
+        if (index.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 &&
+            FalloutActorAppearanceRecordScanner.Process(index, esmData, bigEndian, record, localizedStrings, isLocalized))
+        {
+            return;
+        }
+
         switch (record.Signature)
         {
             case "NPC_":

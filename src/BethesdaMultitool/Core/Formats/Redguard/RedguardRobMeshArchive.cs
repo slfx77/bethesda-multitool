@@ -70,6 +70,8 @@ internal sealed class RedguardRobMeshArchive : IDisposable
         return _entries[index].Size == 0;
     }
 
+    internal int EntrySize(int index) => _entries[index].Size;
+
     /// <summary>The index of a segment name (case-insensitive, with or without <c>.3D</c>), or -1.</summary>
     public int IndexOf(string name)
     {

@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 /// <param name="LeftShoulderNode">Authored left upper-arm origin.</param>
 /// <param name="RightShoulderNode">Authored right upper-arm origin.</param>
 /// <param name="HeadParts">Exact composed head, hair, face and admitted headwear part indices.</param>
-/// <param name="TorsoParts">Composed skinned parts addressing the upper-chest joint.</param>
+/// <param name="TorsoParts">Composed chest-bound skins or source-qualified Fallout body parts.</param>
 internal sealed record BethesdaActorPortraitBinding(
     int HeadNode, int ChestNode, int LeftShoulderNode, int RightShoulderNode,
     IReadOnlySet<int> HeadParts, IReadOnlySet<int> TorsoParts);
@@ -43,6 +43,10 @@ internal static class BethesdaActorPortraitPolicy
         if (scene.Purpose != BethesdaViewerScenePurpose.NpcAppearance || scene.Game != appearance.Game)
         {
             return null;
+        }
+        if (scene.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
+        {
+            return BethesdaFalloutActorPortraitPolicy.Bind(scene, appearance);
         }
 
         string[] names;

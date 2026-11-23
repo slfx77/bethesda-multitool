@@ -50,7 +50,8 @@ public sealed class NpcNativeCapturePolicyTests
     [InlineData(BethesdaGame.Oblivion, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, true)]
     [InlineData(BethesdaGame.Fallout3, true)]
-    [InlineData(BethesdaGame.Fallout4, false)]
+    [InlineData(BethesdaGame.Fallout4, true)]
+    [InlineData(BethesdaGame.Fallout76, true)]
     [InlineData(BethesdaGame.Morrowind, false)]
     [InlineData(BethesdaGame.Unknown, false)]
     public void NativeAdmissionRequiresQualifiedGameAndExplicitGpu(BethesdaGame game, bool admitted)
@@ -61,8 +62,15 @@ public sealed class NpcNativeCapturePolicyTests
 
     /// <summary>Each original-source-qualified record-kind profile is admitted without widening another game.</summary>
     [Theory]
+    [InlineData(BethesdaGame.Morrowind, true, false)]
+    [InlineData(BethesdaGame.Morrowind, false, true)]
+    [InlineData(BethesdaGame.Morrowind, true, true)]
     [InlineData(BethesdaGame.Skyrim, true, false)]
+    [InlineData(BethesdaGame.Fallout4, true, false)]
+    [InlineData(BethesdaGame.Fallout76, true, false)]
     [InlineData(BethesdaGame.Fallout3, true, false)]
+    [InlineData(BethesdaGame.Fallout3, false, true)]
+    [InlineData(BethesdaGame.Fallout3, true, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, true, true)]
     [InlineData(BethesdaGame.Oblivion, true, false)]
     [InlineData(BethesdaGame.Oblivion, false, true)]
@@ -74,11 +82,11 @@ public sealed class NpcNativeCapturePolicyTests
 
     /// <summary>A mixed selection cannot silently lose or reroute an unqualified record kind.</summary>
     [Theory]
-    [InlineData(BethesdaGame.Morrowind, true, false)]
-    [InlineData(BethesdaGame.Fallout4, true, false)]
+    [InlineData(BethesdaGame.Unknown, true, false)]
+    [InlineData(BethesdaGame.Fallout4, true, true)]
+    [InlineData(BethesdaGame.Fallout4, false, true)]
+    [InlineData(BethesdaGame.Fallout76, true, true)]
     [InlineData(BethesdaGame.Skyrim, true, true)]
-    [InlineData(BethesdaGame.Fallout3, true, true)]
-    [InlineData(BethesdaGame.Fallout3, false, true)]
     public void UnqualifiedRecordKindsAreRejectedBeforeTheBatch(BethesdaGame game, bool hasNpcs, bool hasCreatures)
     {
         Assert.Throws<NotSupportedException>(() => NpcNativeCapturePolicy.ValidateSelection(game, hasNpcs, hasCreatures));

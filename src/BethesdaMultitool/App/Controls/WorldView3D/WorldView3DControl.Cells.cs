@@ -22,6 +22,9 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private (float zMin, float zMax)? _worldZExtent;
 
+    private int? _yieldingWorldspaceGeneration;
+    private int? _preparedExteriorIndex;
+
     private async void WorldspaceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressWorldspaceSelectionEvent || _data is null) return;
@@ -35,16 +38,18 @@ public sealed partial class WorldView3DControl
         // used to read as a frozen blank with no feedback. Show a loading overlay first and yield so
         // it actually paints before the blocking work, then hide it once the grid is built (mesh /
         // terrain streaming continues asynchronously afterwards while the controls stay responsive).
-        _selectedInterior = null;
-        HideInteriorBrowser();
-        ShowStatus("Loading worldspace…");
+        _yieldingWorldspaceGeneration = selectionGeneration;
         try
         {
+            _selectedInterior = null;
+            HideInteriorBrowser();
+            ShowStatus("Loading worldspace…");
             await System.Threading.Tasks.Task.Yield();
             // A newer worldspace/interior request may have arrived while this async-void handler was
             // yielded. Never let the stale continuation rebuild the old grid or reset the new camera.
             if (!IsCurrentSceneSelection(selectionGeneration)) return;
 
+            _yieldingWorldspaceGeneration = null;
             TryBuildCellGrid();
             if (_pendingNavigateCell is { } target)
             {
@@ -66,6 +71,11 @@ public sealed partial class WorldView3DControl
         }
         finally
         {
+            if (_yieldingWorldspaceGeneration == selectionGeneration)
+            {
+                _yieldingWorldspaceGeneration = null;
+            }
+
             if (IsCurrentSceneSelection(selectionGeneration))
             {
                 if (selectionCompleted)
@@ -78,7 +88,9 @@ public sealed partial class WorldView3DControl
         }
     }
 
-    private void TryBuildCellGrid()
+    private void TryBuildCellGrid() => TryBuildCellGrid(bindPreparedExterior: false);
+
+    private void TryBuildCellGrid(bool bindPreparedExterior)
     {
         if (_data is null) return;
 
@@ -119,25 +131,32 @@ public sealed partial class WorldView3DControl
 
         if (_selectedInterior is { } interior)
         {
+            _preparedExteriorIndex = null;
             BuildInteriorCellGrid(interior);
             return;
         }
 
         var (cells, defaultWaterHeight, waterFromParent) = GetSelectedWorldspaceCells(_data);
-        var cellList = cells.ToList();
-
-        var activeWorldspaceFormId = GetSelectedWorldspaceFormId(_data);
-        Log.Info(
-            "WorldView3DControl: building cell grid for worldspace[{0}] 0x{1:X8} — {2} gridded cells.",
-            WorldspaceComboBox.SelectedIndex, activeWorldspaceFormId ?? 0, cellList.Count);
-        _spatialIndex = WorldSpatialIndex.BuildFor3D(_data, cellList, defaultWaterHeight, waterFromParent);
+        var pickerIndex = WorldspaceComboBox.SelectedIndex;
+        if (!bindPreparedExterior || _sceneReadyGeneration != _sceneSelectionGeneration ||
+            _preparedExteriorIndex != pickerIndex || _spatialIndex is null || _cellGridLookup is null)
+        {
+            var cellList = cells.ToList();
+            Log.Info(
+                "WorldView3DControl: building cell grid for worldspace[{0}] 0x{1:X8} — {2} gridded cells.",
+                pickerIndex, GetSelectedWorldspaceFormId(_data) ?? 0, cellList.Count);
+            _spatialIndex = WorldSpatialIndex.BuildFor3D(_data, cellList, defaultWaterHeight, waterFromParent);
+            _cellGridLookup = _spatialIndex.CellsByGrid.ToDictionary(kv => kv.Key, kv => kv.Value);
+            _worldZExtent = ComputeGridZExtent(cellList);
+            _preparedExteriorIndex = pickerIndex;
+            cells = cellList;
+        }
 
         // The grass water-cull bake reads the render cache's default; keep it tracking the ACTIVE
         // worldspace (LoadData seeds it from Worldspaces[0] only).
         _data.RenderCache.DefaultWaterHeight = defaultWaterHeight;
         _data.RenderCache.DefaultWaterRequiresCellHasWater = waterFromParent;
 
-        _cellGridLookup = _spatialIndex.CellsByGrid.ToDictionary(kv => kv.Key, kv => kv.Value);
         var activeWorldspace = CurrentSelectedExteriorWorldspace();
         var initialWaterSelection = WaterAppearanceSelectionResolver.Resolve(
             cell: null,
@@ -152,8 +171,8 @@ public sealed partial class WorldView3DControl
             : null;
         var normalIndices = ResolveWaterNormalIndices(appearance, starfieldApproximation);
         var oblivionDetailIndex = ResolveWatrDetailTextureIndex(initialWaterSelection.Water);
-        _cellGrid?.LoadData(cellList, _spatialIndex);
-        _worldZExtent = ComputeGridZExtent(cellList);
+        // The grid overlay receives the actual ordered cells, including duplicate grid coordinates.
+        _cellGrid?.LoadData(cells, _spatialIndex);
         if (_worldZExtent is { } zext) _cellGrid?.SetWorldZExtent(zext.zMin, zext.zMax);
         _terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);
         LoadDistantTerrain(_data, activeWorldspace?.EditorId);

@@ -28,6 +28,8 @@ internal sealed record ClassicActor(
 {
     /// <summary>The picture a view may draw for the actor, or null when the source links no art to it.</summary>
     public ClassicActorPicture? Picture { get; init; }
+
+    public RedguardActorModel? RedguardModel { get; init; }
 }
 
 /// <summary>
@@ -251,6 +253,8 @@ internal static class ClassicActorLists
             BethesdaGame.Stormhold or BethesdaGame.Dawnstar => TravelsActorListBuilder.Build(records, game),
             BethesdaGame.OblivionMobile => OblivionMobileActorListBuilder.Build(records, game.ToString()),
             BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => FalloutCritterActors.Build(records, game),
+            BethesdaGame.Daggerfall => DaggerfallCreatureActors.Build(records),
+            BethesdaGame.Redguard => RedguardActors.Build(records),
             _ => null
         };
     }

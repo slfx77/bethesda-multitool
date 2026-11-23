@@ -22,6 +22,13 @@ public sealed partial class BethesdaSceneViewerControl
     internal Func<BethesdaViewerScene, NifModelFamilyAnimationAsset, CancellationToken,
         Task<BethesdaViewerKfBindingResult>>? ModelFamilyAnimationLoader { get; set; }
 
+    internal Func<BethesdaViewerScene, CancellationToken, Task<NifModelFamilyAnimationCatalog?>>?
+        ModelFamilyCatalogLoader { get; set; }
+
+    private bool CanBrowseModelFamily => ModelFamilyAnimationLoader is not null &&
+        (_scene?.ModelFamilyAnimations is { Animations.Count: > 0 } ||
+         (_scene?.ModelFamilySkeletonPath is not null && ModelFamilyCatalogLoader is not null));
+
     /// <summary>Cancels a pending selection/read when its scene is replaced or the viewer retires.</summary>
     private void CancelModelFamilyAnimationLoad()
     {
@@ -33,7 +40,6 @@ public sealed partial class BethesdaSceneViewerControl
     private async void AnimationLoadModelFamilyItem_Click(object sender, RoutedEventArgs e)
     {
         if (_disposed || _animationKfLoadInProgress || _scene is not { } scene ||
-            scene.ModelFamilyAnimations is not { Animations.Count: > 0 } catalog ||
             ModelFamilyAnimationLoader is not { } loader)
         {
             return;
@@ -46,6 +52,24 @@ public sealed partial class BethesdaSceneViewerControl
         try
         {
             SynchronizeAnimationControls();
+            if (scene.ModelFamilySkeletonPath is not null && ModelFamilyCatalogLoader is { } discover)
+            {
+                var discovered = await discover(scene, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (_disposed || generation != _animationKfLoadGeneration || !ReferenceEquals(scene, _scene))
+                    return;
+                if (discovered is null)
+                {
+                    _animationLoadStatus = Strings.Get("Viewer_AnimationDiscoveryUnavailable");
+                    return;
+                }
+                scene.SetModelFamilyAnimations(discovered);
+            }
+            if (scene.ModelFamilyAnimations is not { Animations.Count: > 0 } catalog)
+            {
+                _animationLoadStatus = Strings.Get("Viewer_AnimationDiscoveryUnavailable");
+                return;
+            }
             var names = catalog.Animations.GroupBy(asset => Path.GetFileName(asset.VirtualPath),
                 StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.Count(),
                 StringComparer.OrdinalIgnoreCase);

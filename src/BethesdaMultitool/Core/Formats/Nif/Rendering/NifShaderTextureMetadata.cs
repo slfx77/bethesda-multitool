@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 
@@ -44,6 +45,9 @@ internal sealed class NifShaderTextureMetadata
     ///     Name that <see cref="TextureSlots" /> carries when the inline set has no diffuse.
     /// </summary>
     public Fallout4LightingBlockFacts? Fallout4Lighting { get; init; }
+
+    /// <summary>Original BS155 inline shader data; CRC flag lists remain distinct from legacy shader bit fields.</summary>
+    public NifFallout76ShaderView? Fallout76InlineShader { get; init; }
 
     /// <summary>Authored BS83 type-6 Hair Tint Color, independent of actor HCLR and diffuse alpha.</summary>
     public Vector3? OriginalSkyrimHairTint { get; init; }

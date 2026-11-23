@@ -41,7 +41,7 @@ public sealed partial class BethesdaSceneViewerControl
         {
             browse.Invoke(this, EventArgs.Empty);
         }
-        else if (ModelFamilyAnimationLoader is not null && _scene?.ModelFamilyAnimations is { Animations.Count: > 0 })
+        else if (CanBrowseModelFamily)
         {
             AnimationLoadModelFamilyItem_Click(sender, new RoutedEventArgs());
         }
@@ -123,9 +123,7 @@ public sealed partial class BethesdaSceneViewerControl
         {
             AnimationPanel.Visibility = canLoadAnimation ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadKfButton.IsEnabled = canLoadAnimation && !_animationKfLoadInProgress;
-            AnimationLoadModelFamilyItem.Visibility = ModelFamilyAnimationLoader is not null &&
-                _scene?.ModelFamilyAnimations is { Animations.Count: > 0 }
-                ? Visibility.Visible : Visibility.Collapsed;
+            AnimationLoadModelFamilyItem.Visibility = CanBrowseModelFamily ? Visibility.Visible : Visibility.Collapsed;
             AnimationLoadHavokItem.Visibility = HavokAnimationRequested is not null &&
                 _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance }
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -296,6 +294,11 @@ public sealed partial class BethesdaSceneViewerControl
             return false;
         }
 
+        if (BethesdaViewerActorIdleAnimation.AppliesTo(targetScene.Game) &&
+            targetScene.Purpose is BethesdaViewerScenePurpose.NpcAppearance or BethesdaViewerScenePurpose.CreatureAppearance)
+        {
+            BethesdaViewerActorIdleAnimation.ApplyRigidFollow(targetScene);
+        }
         var firstAppendedClipIndex = targetScene.AnimationClips.Count;
         var occupiedNames = targetScene.AnimationClips
             .Select(static clip => clip.Name)

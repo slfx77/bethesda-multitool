@@ -29,7 +29,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>
 ///         Every rule is Assumed: Fallout76.exe has not been read. For the material-file branch the precedence and the
 ///         texture roles are BMT's renderer's (<c>NifGeometryExtractor</c>: the FO76 reflectance map as the specular
-///         mask); BMT's renderer reads no Fallout 76 shader data, so the data branch's flag and slot rules are nif.xml's
+///         mask); the inline-data branch's flag and slot rules are nif.xml's
 ///         names, with the texture-set slot roles measured against the retail texture names' suffixes
 ///         (<c>TestOutput/cut2-k7-fallout76-reader-20261012/receipts/k7-census-*.json</c>). Each material records its
 ///         rules as assumptions prefixed <see cref="AssumedPrefix" />, with one <see cref="AssumedDiagnostic" /> per

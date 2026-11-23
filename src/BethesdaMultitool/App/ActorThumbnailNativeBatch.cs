@@ -2,6 +2,7 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Games.Sources;
 
 namespace BethesdaMultitool;
 
@@ -13,13 +14,13 @@ internal static class ActorThumbnailNativeBatch
 
     /// <summary>Reuses the exact Actors tab producer and full equipped initial-pose recipe, without a desktop window.</summary>
     internal static async Task<ActorThumbnailBatchResult> RunAsync(ActorThumbnailBatchOptions options,
-        CancellationToken cancellationToken)
+        GameSourceResolution install, CancellationToken cancellationToken)
     {
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await RetireAsync().ConfigureAwait(false);
-            var source = await ActorThumbnailInstall.OpenAsync(options, cancellationToken).ConfigureAwait(false);
+            var source = await ActorThumbnailInstall.OpenAsync(options, cancellationToken, install).ConfigureAwait(false);
             var owner = new Owner(source.Service, ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1), source.Records);
             _retained = owner;
             try

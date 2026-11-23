@@ -354,15 +354,19 @@ internal static class ClassicLevelPreviewSource
     /// <param name="meshes">The decomposed meshes whose materials are resolved.</param>
     /// <param name="textures">The resolver <see cref="RedguardLevelLoader.OpenTextures" /> built.</param>
     /// <param name="generated">Receives the RGBA textures the scene must register, keyed by viewer path.</param>
+    /// <param name="cancellationToken">Stops a superseded selection between material reads.</param>
+    /// <param name="maximumNewTextureBytes">Optional limit on newly decoded textures retained by this call.</param>
     /// <returns>Material (archive, record) to its registered texture, or null for one that did not resolve.</returns>
     internal static Func<int, int, XnGineViewerTexture?> ResolveRedguardTextures(
         IEnumerable<XnGineTriangleMesh> meshes, RedguardTextureResolver textures,
-        Dictionary<string, DecodedTexture> generated)
+        Dictionary<string, DecodedTexture> generated, CancellationToken cancellationToken = default,
+        long maximumNewTextureBytes = long.MaxValue)
     {
         var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
         foreach (var material in meshes.SelectMany(m => m.SubMeshes)
                      .Select(s => (s.TextureArchive, s.TextureRecord)).Distinct())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var (archive, record) = material;
             var path = RedguardTextureResolver.TexturePathFor(archive, record);
             if (!generated.TryGetValue(path, out var texture))
@@ -371,6 +375,13 @@ internal static class ClassicLevelPreviewSource
                 if (texture is null)
                 {
                     continue;
+                }
+
+                if (maximumNewTextureBytes != long.MaxValue)
+                {
+                    foreach (var mip in texture.MipLevels) maximumNewTextureBytes -= mip.Pixels.LongLength;
+                    if (maximumNewTextureBytes < 0)
+                        throw new NotSupportedException("The selected Redguard textures exceed the viewer's texture budget.");
                 }
 
                 generated[path] = texture;

@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Games;
 
@@ -31,7 +32,10 @@ internal enum BethesdaViewerScenePurpose
     ///     <see cref="ClassicMesh" /> by every reader (no sky pass, the neutral light, the three-quarter orbit)
     ///     except the frame clear: a level is a world and keeps the neutral near-black.
     /// </summary>
-    ClassicLevel
+    ClassicLevel,
+
+    /// <summary>A geometry stream with no owning model, material, environment or skeleton.</summary>
+    StandaloneGeometry
 }
 
 /// <summary>The semantic role of a node in a native Bethesda viewer scene.</summary>
@@ -114,6 +118,7 @@ internal sealed class BethesdaViewerMeshPart
     ///     The skeleton bone a rigid part was placed on, for an animated preview; never read by a static draw.
     /// </summary>
     internal string? FollowBoneName { get; init; }
+    internal OblivionWeaponStorageBinding? OblivionWeaponStorage { get; init; }
 }
 
 /// <summary>
@@ -209,6 +214,9 @@ internal sealed class BethesdaViewerScene
 
     internal List<BethesdaViewerMeshPart> MeshParts { get; } = [];
 
+    /// <summary>Leading parts shown at rest in a scene containing alternative, complete mesh frames.</summary>
+    internal int? RestMeshPartCount { get; set; }
+
     internal List<BethesdaViewerAnimationClip> AnimationClips { get; } = [];
 
     /// <summary>Source-qualified static actor pose, separate from selectable or exported animation clips.</summary>
@@ -230,13 +238,16 @@ internal sealed class BethesdaViewerScene
     internal List<string> SourceNotes { get; } = [];
 
     /// <summary>
-    ///     Deterministic external-skeleton/KF discovery metadata for a raw NIF. This is a deep
+    ///     Deterministic external-skeleton/KF discovery metadata for a raw NIF or assembled actor. This is a deep
     ///     metadata snapshot only: it deliberately contains no VFS, archive lease, reader, stream,
     ///     payload bytes, or callback into the browser service. The Animation tab presents this
     ///     catalog after scene publication and requests only a selected KF through the still-current
     ///     browser service.
     /// </summary>
     internal NifModelFamilyAnimationCatalog? ModelFamilyAnimations { get; private set; }
+
+    /// <summary>The skeleton actually used by an interactive actor. Browse uses it to discover external KFs on demand.</summary>
+    internal string? ModelFamilySkeletonPath { get; set; }
 
     /// <summary>
     ///     Bind-pose boundary matches captured after NPC/creature composition. Mesh-part and vertex
@@ -292,6 +303,28 @@ internal sealed class BethesdaViewerScene
     internal bool TryGetNodeIndex(string lookupName, out int nodeIndex)
     {
         return _namedNodes.TryGetValue(lookupName, out nodeIndex);
+    }
+
+    /// <summary>A rigid attachment can follow a named socket only when it identifies a single skeleton node.</summary>
+    internal bool TryFindUniqueSkeletonBone(string boneName, out int boneIndex)
+    {
+        boneIndex = -1;
+        for (var index = 0; index < Nodes.Count; index++)
+        {
+            var node = Nodes[index];
+            if (node.Role != BethesdaViewerNodeRole.Skeleton ||
+                !string.Equals(node.LookupName ?? node.Name, boneName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (boneIndex >= 0)
+            {
+                boneIndex = -1;
+                return false;
+            }
+            boneIndex = index;
+        }
+        return boneIndex >= 0;
     }
 
     /// <summary>Copies a resolver catalog into the handle-free viewer contract.</summary>

@@ -28,13 +28,33 @@ internal sealed record BethesdaViewerPosedScene12(
     IReadOnlyList<bool>? InitialNodeVisibility = null)
 {
     /// <summary>Preserves authored static visibility without discarding geometry needed by a later selected clip.</summary>
-    internal bool IsPartVisible(int partIndex)
+    internal bool IsPartVisible(int partIndex, BethesdaViewerMeshFrame? frame = null)
     {
+        if (Source.RestMeshPartCount is { } rest) return frame?.Contains(partIndex) ?? partIndex < rest;
         if (InitialNodeVisibility is null) return true;
         var node = Source.MeshParts[partIndex].NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
         if ((uint)node >= (uint)InitialNodeVisibility.Count)
             throw new InvalidDataException("Initial actor visibility lost its source node identity.");
         return InitialNodeVisibility[node];
+    }
+
+    internal BethesdaViewerBounds GetFrameBounds(BethesdaViewerMeshFrame frame)
+    {
+        var minimum = new Vector3(float.PositiveInfinity);
+        var maximum = new Vector3(float.NegativeInfinity);
+        for (var part = frame.FirstPart; part < frame.FirstPart + frame.PartCount; part++)
+        {
+            var mesh = Mesh.Submeshes[part];
+            foreach (var index in mesh.Indices)
+            {
+                var position = mesh.Vertices[index].Position;
+                minimum = Vector3.Min(minimum, position);
+                maximum = Vector3.Max(maximum, position);
+            }
+        }
+        var bounds = new BethesdaViewerBounds(minimum, maximum);
+        if (!bounds.IsFinite) throw new InvalidOperationException("The mesh frame has no visible geometry.");
+        return bounds;
     }
 }
 

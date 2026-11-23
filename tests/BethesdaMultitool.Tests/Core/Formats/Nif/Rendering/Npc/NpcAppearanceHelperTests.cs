@@ -242,10 +242,12 @@ public sealed class NpcAppearanceHelperTests
         Assert.Equal(@"meshes\characters\male\tonguehuman.nif", appearance.TongueNifPath);
     }
 
-    [Fact]
-    public void BuildFromDmpRecord_PrefersRuntimeInventoryForWeaponResolution()
+    [Theory]
+    [InlineData(BethesdaGame.Unknown)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void BuildFromDmpRecord_PrefersRuntimeInventoryForWeaponResolution(BethesdaGame game)
     {
-        var index = new NpcAppearanceIndex();
+        var index = new NpcAppearanceIndex { Game = game };
         index.Races[1] = new RaceScanEntry
         {
             MaleHeadModelPath = @"characters\male\headhuman.nif"
@@ -261,6 +263,10 @@ public sealed class NpcAppearanceHelperTests
             18,
             6f);
         index.Npcs[0x99u] = new NpcScanEntry
+        {
+            TemplateFormId = 0x9A, TemplateFlags = 0x100, InventoryItems = [new InventoryItem(200, 1)]
+        };
+        index.Npcs[0x9A] = new NpcScanEntry
         {
             InventoryItems = [new InventoryItem(200, 1)]
         };
@@ -305,7 +311,7 @@ public sealed class NpcAppearanceHelperTests
             new Dictionary<uint, List<uint>>
             {
                 [100] = [200]
-            });
+            }, BethesdaGame.FalloutNewVegas);
 
         var inventory = resolver.ResolveInventoryItems(childNpc);
 

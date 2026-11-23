@@ -44,13 +44,19 @@ internal static class WaterTransparencyPartition
     /// </param>
     internal static bool IsWhollyBelow(
         IWaterHeightProbe probe, float worldX, float worldY, float worldMaxZ, float cameraZ)
+        => IsWhollyBelow(probe, worldX, worldY, worldMaxZ, cameraZ, out _);
+
+    /// <summary>Classifies below-water geometry and returns the same queried surface for telemetry.</summary>
+    internal static bool IsWhollyBelow(
+        IWaterHeightProbe probe, float worldX, float worldY, float worldMaxZ, float cameraZ, out float surface)
     {
+        surface = float.NaN;
         if (!float.IsFinite(worldMaxZ) || !float.IsFinite(worldX) || !float.IsFinite(worldY))
         {
             return false;
         }
 
-        if (!probe.TryGetWaterHeightAt(worldX, worldY, out var surface) || !float.IsFinite(surface))
+        if (!probe.TryGetWaterHeightAt(worldX, worldY, out surface) || !float.IsFinite(surface))
         {
             return false;
         }
@@ -73,14 +79,14 @@ internal static class WaterTransparencyPartition
     ///         for this frame's stream (visible cell water + placed-NIF planes), not an unbounded
     ///         world gather — water that does not draw cannot occlude anything, and an unbounded
     ///         gather is what disabled the original single-plane submerged split (see
-    ///         <see cref="IsWhollyBelow" />). A distant elevated body inside the view still only
+    ///         <see cref="IsWhollyBelow(IWaterHeightProbe, float, float, float, float)" />). A distant elevated body inside the view still only
     ///         degrades this test toward the interleaved status quo, never past it.
     ///     </para>
     /// </summary>
     /// <param name="worldMinZ">
     ///     The world-space BOTTOM of the submesh's bounds — transformed local-AABB minimum where
     ///     known, else the bounding sphere's lowest point. Same reasoning as
-    ///     <see cref="IsWhollyBelow" />'s top: sphere extents alone misclassify the flat cards and
+    ///     <see cref="IsWhollyBelow(IWaterHeightProbe, float, float, float, float)" />'s top: sphere extents alone misclassify the flat cards and
     ///     shallow plumes this exists to order.
     /// </param>
     internal static bool IsWhollyAboveAllWater(

@@ -60,6 +60,11 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
 
     internal BethesdaSceneViewerRenderState RenderState => _renderState;
 
+    /// <summary>Confirms final native release, including a Dispose deferred by an active viewport callback.</summary>
+    internal bool NativeResourcesRetired => _disposed && (Viewport.Session is null or
+        { IsRetired: true, IsOperating: false, RetirementPending: false, CleanupPending: false,
+            Surface: null, Graphics: null });
+
     internal string? RenderStatusMessage => _renderStatusMessage;
 
     /// <summary>Lets each scene owner describe its empty selection without replacing renderer diagnostics.</summary>
@@ -246,6 +251,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         AbandonSceneReplacement("The native viewer was closed.");
         CancelModelFamilyAnimationLoad();
         ModelFamilyAnimationLoader = null;
+        ModelFamilyCatalogLoader = null;
         _speechAttachment = null;
         unchecked
         {

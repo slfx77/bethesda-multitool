@@ -102,7 +102,7 @@ internal static class BethesdaViewerAnimationClockPolicy
             return 0f;
         }
 
-        if (!clip.Loops)
+        if (!clip.Loops || clip.MeshFrames is not null)
         {
             return (float)Math.Clamp(elapsed, 0d, duration);
         }
@@ -125,7 +125,7 @@ internal static class BethesdaViewerAnimationClockPolicy
     /// <summary>End of the current preview pass when repetition is disabled; authored track clocks stay unchanged.</summary>
     internal static float GetPlaybackStopClock(BethesdaViewerAnimationClip clip, in Window window, float rawClockSeconds)
     {
-        if (!clip.Loops || window.PresentationDurationSeconds <= 0f)
+        if (!clip.Loops || clip.MeshFrames is not null || window.PresentationDurationSeconds <= 0f)
             return window.ClampEndClockSeconds;
         var elapsed = Math.Max(0d, (double)rawClockSeconds - window.RawOriginSeconds);
         var pass = Math.Floor(elapsed / window.PresentationDurationSeconds) + 1d;
@@ -139,6 +139,11 @@ internal static class BethesdaViewerAnimationClockPolicy
         var next = (double)rawClockSeconds + deltaSeconds;
         ended = !repeat && next >= stopClockSeconds;
         if (ended) return stopClockSeconds;
+        if (repeat && clip.MeshFrames is { } frames && next >= clip.EndTime)
+        {
+            var start = frames.LoopStartTime ?? clip.StartTime;
+            return (float)(start + (next - clip.EndTime) % ((double)clip.EndTime - start));
+        }
         if (!clip.Loops && repeat && window.PresentationDurationSeconds > 0f &&
             next >= window.ClampEndClockSeconds)
         {

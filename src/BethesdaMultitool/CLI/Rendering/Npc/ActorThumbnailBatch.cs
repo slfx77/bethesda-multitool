@@ -63,7 +63,7 @@ internal static class ActorThumbnailBatch
     }
 
     /// <summary>Uses exact source paths/order, kind and FormID; labels cannot collide or escape the output directory.</summary>
-    internal static string FileName(NpcListItem actor, IReadOnlyList<string> sources)
+    internal static string FileName(NpcListItem actor, IReadOnlyList<string> sources, BethesdaGame game = BethesdaGame.Unknown)
     {
         var identity = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(identity))
@@ -78,7 +78,7 @@ internal static class ActorThumbnailBatch
             writer.Flush();
         }
         var key = Convert.ToHexStringLower(SHA256.HashData(identity.WrittenSpan))[..16];
-        return $"{(actor.IsCreature ? "creature" : "npc")}_{actor.FormId:X8}-{key}.png";
+        return $"{ActorKind(actor, game)}_{actor.FormId:X8}-{key}.png";
     }
 
     /// <summary>Captures one actor at a time and atomically publishes successful PNGs; a failed item does not discard earlier output.</summary>
@@ -88,12 +88,19 @@ internal static class ActorThumbnailBatch
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(producer);
-        if (producer.Recipe != ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1))
-            throw new ArgumentException("The batch requires the Actors tab's complete native portrait recipe.", nameof(producer));
+        var expectedRecipe = game switch
+        {
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => ActorThumbnailRecipe.FalloutCritterSprite(options.Size),
+            BethesdaGame.Daggerfall => ActorThumbnailRecipe.DaggerfallCreatureSprite(options.Size),
+            BethesdaGame.Redguard => ActorThumbnailRecipe.RedguardRestMesh(options.Size),
+            _ => ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1)
+        };
+        if (producer.Recipe != expectedRecipe)
+            throw new ArgumentException("The portrait recipe must match the game and requested size.", nameof(producer));
         cancellationToken.ThrowIfCancellationRequested();
         var selected = Select(actors, options.Filter, options.Limit);
         if (selected.Count == 0) throw new InvalidOperationException("No actors match the requested filter.");
-        if (selected.Select(actor => FileName(actor, sourcePaths)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Count)
+        if (selected.Select(actor => FileName(actor, sourcePaths, game)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Count)
             throw new InvalidDataException("The selected actor source contains duplicate kind/FormID identities.");
         Directory.CreateDirectory(options.Output);
         var reportPath = Path.Combine(options.Output, $"actor-thumbnails-{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}.jsonl");
@@ -110,7 +117,7 @@ internal static class ActorThumbnailBatch
         var canceled = false;
         foreach (var actor in selected)
         {
-            var fileName = FileName(actor, sourcePaths);
+            var fileName = FileName(actor, sourcePaths, game);
             var destination = Path.Combine(options.Output, fileName);
             Item item;
             try
@@ -118,23 +125,26 @@ internal static class ActorThumbnailBatch
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!options.Force && File.Exists(destination))
                 {
-                    item = Describe(actor, fileName, "skipped-existing", null);
+                    item = Describe(actor, game, fileName, "skipped-existing", null);
                 }
                 else
                 {
-                    NpcNativeCapturePolicy.ValidateSelection(game, !actor.IsCreature, actor.IsCreature);
+                    if (expectedRecipe.Renderer == ActorThumbnailRecipe.NativeFullActorRenderer)
+                    {
+                        NpcNativeCapturePolicy.ValidateSelection(game, !actor.IsCreature, actor.IsCreature);
+                    }
                     var tile = producer.Render(actor, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (tile.Image is not { } image)
                     {
-                        item = Describe(actor, fileName, "unsupported", tile.ReasonKey ?? "No actor geometry.");
+                        item = Describe(actor, game, fileName, "unsupported", tile.ReasonKey ?? "No actor geometry.");
                     }
                     else
                     {
                         if (image.Width != options.Size || image.Height != options.Size)
-                            throw new InvalidDataException("The native actor tile has an unexpected output size.");
+                            throw new InvalidDataException("The actor tile has an unexpected output size.");
                         await PngExporter.SavePngAsync(image, destination, options.Force, cancellationToken).ConfigureAwait(false);
-                        item = Describe(actor, fileName, "written", null,
+                        item = Describe(actor, game, fileName, "written", null,
                             tile.PersistentCacheHit ? "persistent-cache" : "rendered");
                     }
                 }
@@ -142,15 +152,15 @@ internal static class ActorThumbnailBatch
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 canceled = true;
-                item = Describe(actor, fileName, "canceled", "Canceled before publication.");
+                item = Describe(actor, game, fileName, "canceled", "Canceled before publication.");
             }
             catch (NotSupportedException error)
             {
-                item = Describe(actor, fileName, "unsupported", error.Message);
+                item = Describe(actor, game, fileName, "unsupported", error.Message);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                item = Describe(actor, fileName, "failed", $"{error.GetType().Name}: {error.Message}");
+                item = Describe(actor, game, fileName, "failed", $"{error.GetType().Name}: {error.Message}");
             }
             // Report I/O errors stop the batch rather than being misreported as a recoverable actor failure.
             await report.WriteLineAsync(ItemLine(item)).ConfigureAwait(false);
@@ -182,7 +192,8 @@ internal static class ActorThumbnailBatch
         writer.WriteString("type", "batch");
         writer.WriteNumber("version", 1);
         writer.WriteString("game", game.ToString());
-        writer.WriteString("primaryPlugin", Path.GetFullPath(primary));
+        writer.WriteString(recipe.Renderer == ActorThumbnailRecipe.NativeFullActorRenderer ? "primaryPlugin" : "installRoot",
+            Path.GetFullPath(primary));
         writer.WriteStartArray("sources");
         foreach (var path in sourcePaths)
         {
@@ -250,8 +261,14 @@ internal static class ActorThumbnailBatch
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private static Item Describe(NpcListItem actor, string path, string status, string? reason, string? pixelOrigin = null) =>
-        new($"0x{actor.FormId:X8}", actor.EditorId, actor.FullName, actor.IsCreature ? "creature" : "npc", path, status, reason, pixelOrigin);
+    private static Item Describe(NpcListItem actor, BethesdaGame game, string path, string status, string? reason, string? pixelOrigin = null) =>
+        new($"0x{actor.FormId:X8}", actor.EditorId, actor.FullName, ActorKind(actor, game), path, status, reason, pixelOrigin);
+
+    private static string ActorKind(NpcListItem actor, BethesdaGame game)
+    {
+        if (game == BethesdaGame.Redguard) return "actor";
+        return actor.IsCreature ? "creature" : "npc";
+    }
 
     private sealed record Item(string FormId, string? EditorId, string? Name, string Kind, string File, string Status,
         string? Reason, string? PixelOrigin)

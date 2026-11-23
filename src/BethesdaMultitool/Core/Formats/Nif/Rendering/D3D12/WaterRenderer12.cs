@@ -30,7 +30,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///     </para>
 /// </summary>
 internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
-    BethesdaMultitool.Core.Formats.Nif.Rendering.Water.IWaterHeightProbe
+    BethesdaMultitool.Core.Formats.Nif.Rendering.Water.IRevisionedWaterHeightProbe
 {
     private static readonly Logger Log = Logger.Instance;
 
@@ -177,6 +177,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _visibleWaterScratch = new();
     // Point-query index over _waterCells; see RebuildWaterHeightLookup / TryGetWaterHeightAt.
     private readonly Dictionary<(int gx, int gy), float> _waterHeightByGrid = new();
+    private long _waterHeightRevision;
+
+    /// <summary>
+    /// Copied CELL regions stay fixed until LoadData. Visible authored NIF surfaces can have a
+    /// dynamic publication, so their query domain deliberately does not promise reuse.
+    /// </summary>
+    public long? WaterHeightRevision => _visibleNifScratch.Count == 0 ? _waterHeightRevision : null;
     private float _waterGridCellSize = WorldGridConstants.CellSize;
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _irregularWaterCells = new();
     // Placed-NIF water geometry (cave/pool/reflecting-pool water embedded in REFR meshes). Owned by
@@ -510,6 +517,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         BethesdaMultitool.Core.Formats.Esm.Models.Records.World.WaterAppearance? appearance,
         IReadOnlyList<uint?>? normalMapBindlessIndices)
     {
+        _waterHeightRevision = checked(_waterHeightRevision + 1);
         _worldspaceDefaultWaterHeight = worldspaceDefaultWaterHeight;
         _spatialIndex = spatialIndex;
         _waterGridCellSize = spatialIndex?.CellSize ?? WorldGridConstants.CellSize;

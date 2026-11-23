@@ -38,8 +38,9 @@ namespace BethesdaMultitool;
 ///         so the host tab can toggle between 2D and 3D without reshaping data flow.
 ///     </para>
 /// </summary>
-public sealed partial class WorldView3DControl : UserControl, IDisposable, ITopDownSceneRenderer
+public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyncDisposable, ITopDownSceneRenderer
 {
+    private readonly Core.Orchestration.RenderCallbackRetirement _renderRetirement = new();
     // Render distance is authored in CELLS and converted to world units via the active worldspace's
     // cell size (4096 Fallout-family, 8192 Morrowind) so "16 cells of view" holds for every game.
     private const float DefaultRenderDistanceCells = 16f;
@@ -577,11 +578,44 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, ITopD
     private bool HdrGuiActive =>
         _tonemapGuiMode == Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapGuiMode.Hdr;
 
-    public void Dispose()
+    /// <summary>Starts observed retirement for legacy callers; window owners must await <see cref="DisposeAsync" />.</summary>
+    public void Dispose() => _ = DisposeAndReportAsync();
+
+    /// <summary>Stops live frames and awaits their complete callback before releasing the native resource graph.</summary>
+    public ValueTask DisposeAsync()
     {
-        UnbindAssetSources();
+        _ = Profiler_StopRenderingAsync();
+        Profiler_CancelBackBufferReadback();
+        return new ValueTask(_renderRetirement.RetireAsync(ReleaseRenderResourcesAsync));
+    }
+
+    /// <summary>Whether final native teardown succeeded, permitting the profiler's mounted window to close.</summary>
+    internal bool RenderResourcesRetired => _renderRetirement.IsRetired;
+
+    /// <summary>Stops live frames at their CPU boundary while retaining the device for an accepted final capture.</summary>
+    internal Task Profiler_StopRenderingAsync()
+    {
+        var boundary = _renderRetirement.StopAsync();
         DetachRenderLoop();
+        return boundary;
+    }
+
+    private async Task ReleaseRenderResourcesAsync()
+    {
+        await Profiler_StopRenderingAsync();
+        UnbindAssetSources();
+        if (_topDownReadbackTask is { } readback)
+        {
+            try { await readback; }
+            catch (Exception exception) { Log.Warn("WorldView3DControl: readback failed during retirement: {0}", exception); }
+        }
         DisposeRenderResources();
+    }
+
+    private async Task DisposeAndReportAsync()
+    {
+        try { await DisposeAsync(); }
+        catch (Exception exception) { Log.Warn("WorldView3DControl: retirement failed: {0}", exception); }
     }
 
     // Public surface mirroring WorldMapControl ----------------------------------------------

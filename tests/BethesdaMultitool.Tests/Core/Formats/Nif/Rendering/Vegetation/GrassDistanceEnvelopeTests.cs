@@ -226,19 +226,18 @@ public sealed class GrassDistanceEnvelopeTests
         SourceContract.AssertContainsIgnoringWhitespace("float GrassWaveMultiplier,", blendedDraw);
         SourceContract.AssertOrderIgnoringWhitespace(renderer,
             "new BlendedReferenceDraw(", "r.IsGrass,", "r.GrassWaveMultiplier,");
-        Assert.Equal(
-            2,
-            SourceContract.CountOccurrences(renderer,
-                "PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)"));
-        // The blended passes sort an INDEX array rather than the ~220-byte draws, so the reservation
-        // mask reads draws[order[i]]. What this pins is unchanged: that mask must gate on the same
-        // grass envelope as the draw itself, or a blended grass card outside the envelope would
-        // reserve constant-buffer space it never uses (and could evict a nearer draw's reservation).
-        Assert.Contains("var draw = draws[order[i]];", renderer, StringComparison.Ordinal);
-        Assert.Contains(
-            RemoveWhitespace("PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)"),
-            compactRenderer,
-            StringComparison.Ordinal);
+        var reservation = SourceContract.Extract(renderer, "private int ReserveNearestBlendedDrawConstants(",
+            "private void DrawBlendedSubmesh(");
+        SourceContract.AssertOrderIgnoringWhitespace(reservation,
+            "ref readonly var draw = ref draws[order[i]];",
+            "PassesExactCull(draw.ReferenceBounds)",
+            "PassesExactGrassDistance(draw.SourceWorld.Translation, draw.IsGrass)",
+            "BlendedConstantReservations.Reserve(_ringBuffer, frameIndex, drawable.AsSpan(0, order.Length)");
+        // Both passes use the reservation decision and recheck the two live mesh properties.
+        // A skipped pooled entry must never be mistaken for a reservation from the current frame.
+        Assert.Equal(2, SourceContract.CountOccurrences(compactRenderer, RemoveWhitespace(
+            "reservations[i].Size == 0 || draw.Submesh.OwnerMesh is { IsDisposed: true } || " +
+            "draw.Submesh.EffectiveIndexCount <= 0")));
 
         // Widened off-screen shadow casters are independently restored to the exact endpoint in
         // both shared-ring and fallback-ring copies.

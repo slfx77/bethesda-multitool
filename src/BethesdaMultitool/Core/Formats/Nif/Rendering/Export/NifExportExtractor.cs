@@ -29,6 +29,8 @@ internal static class NifExportExtractor
     /// True restores APP_CULLED geometry; false omits it. Missing keys retain ordinary authored visibility.</param>
     /// <param name="collectBillboards">Whether the existing scene walk strips billboard rotations and retains
     /// their camera-facing modes and node frames for native preview. False preserves authored export transforms.</param>
+    /// <param name="storedActorBindPose">Use native FO76 weights for a static actor bind bake;
+    /// validate optional runtime scales without applying them, and fail on unsupported skin.</param>
     /// <returns>A detached hierarchy and its extracted mesh parts.</returns>
     /// <exception cref="InvalidDataException">A visibility key refers to an unclassified or excluded shape,
     /// or source extraction detects malformed data.</exception>
@@ -44,7 +46,8 @@ internal static class NifExportExtractor
         NifPreSkinMorphTarget? preSkinMorphTarget = null,
         bool preserveDismemberPartitions = false,
         IReadOnlyDictionary<int, bool>? sourceShapeVisibilityOverrides = null,
-        bool collectBillboards = false)
+        bool collectBillboards = false,
+        bool storedActorBindPose = false)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         var nodeChildren = new Dictionary<int, List<int>>();
@@ -85,7 +88,8 @@ internal static class NifExportExtractor
             worldTransforms,
             localTransforms,
             preSkinMorphDeltas,
-            preSkinMorphTarget);
+            preSkinMorphTarget,
+            storedActorBindPose);
 
         if (billboardShapes is not null)
         {
@@ -277,7 +281,8 @@ internal static class NifExportExtractor
         Dictionary<int, Matrix4x4> worldTransforms,
         Dictionary<int, Matrix4x4> localTransforms,
         float[]? preSkinMorphDeltas,
-        NifPreSkinMorphTarget? preSkinMorphTarget)
+        NifPreSkinMorphTarget? preSkinMorphTarget,
+        bool storedActorBindPose)
     {
         var meshParts = new List<ExtractedMeshPart>();
         var parentByChild = new Dictionary<int, int>();
@@ -317,9 +322,13 @@ internal static class NifExportExtractor
             // inline SkinRef through the bounded BSSkin path. A candidate with an unsupported scale,
             // skeleton, or vertex layout is omitted rather than exported as a plausible rigid mesh in
             // raw skin space.
-            var fo76Skin = Fo76BsSkinBindingExtractor.Extract(data, nif, shapeIndex, nodeChildren);
+            var fo76Skin = Fo76BsSkinBindingExtractor.Extract(data, nif, shapeIndex, nodeChildren, storedActorBindPose);
             if (fo76Skin.IsHardFailure)
             {
+                if (storedActorBindPose)
+                {
+                    throw new InvalidDataException(fo76Skin.Diagnostic);
+                }
                 continue;
             }
 

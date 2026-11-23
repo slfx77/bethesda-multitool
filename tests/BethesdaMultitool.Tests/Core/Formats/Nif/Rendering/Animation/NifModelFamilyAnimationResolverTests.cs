@@ -7,6 +7,27 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Animation;
 public sealed class NifModelFamilyAnimationResolverTests
 {
     [Fact]
+    public void CancelingActorBrowseStopsBeforeEnumeratingTheNextMount()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var first = new ResolverFileSystem();
+        using var next = new ResolverFileSystem();
+        const string skeleton = @"meshes\actor\skeleton.nif";
+        first.AddMetadata(skeleton, 32, "actors.bsa");
+        first.EnumerationOverride = _ =>
+        {
+            stop.Cancel();
+            return [];
+        };
+        using var files = new LayeredGameFileSystem([first, next], ownsLayers: false);
+
+        Assert.Throws<OperationCanceledException>(() =>
+            NifModelFamilyAnimationResolver.ResolveForSkeleton(files, skeleton, stop.Token));
+        Assert.Equal(1, first.EnumerationCount);
+        Assert.Equal(0, next.EnumerationCount);
+    }
+
+    [Fact]
     public void Resolve_SelectsNearestCompatibleCanonicalSkeleton_AndBoundsItsFamily()
     {
         using var files = new ResolverFileSystem { HonorRequestedPrefix = false };

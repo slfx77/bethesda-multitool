@@ -28,7 +28,7 @@ internal sealed class NpcAppearanceFactory
     {
         _index = index;
         _headPartPathResolver = new NpcHeadPartPathResolver(index.HeadParts);
-        _inventoryResolver = new NpcInventoryResolver(index.Npcs, index.LeveledNpcs);
+        _inventoryResolver = new NpcInventoryResolver(index.Npcs, index.LeveledNpcs, index.Game);
         _equipmentResolver = new NpcEquipmentResolver(
             index.Armors,
             index.ArmorAddons,
@@ -55,6 +55,11 @@ internal sealed class NpcAppearanceFactory
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null)
     {
+        if (_index.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
+        {
+            return FalloutActorNpcAppearanceFactory.Build(_index, formId, npc, pluginName, generation);
+        }
+
         var assetOrigin = _index.Sources.GetValueOrDefault(formId);
         var assetPlugin = assetOrigin?.Plugin ?? pluginName;
         var assetFormId = assetOrigin?.FileLocalFormId ?? formId;
@@ -467,7 +472,9 @@ internal sealed class NpcAppearanceFactory
         var (hairColor, headPartIds) = ResolveDmpFallbacks(npcRecord);
         _index.Npcs.TryGetValue(npcRecord.FormId, out var esmNpc);
         var weaponResolutionNpc = BuildWeaponResolutionNpc(npcRecord, esmNpc, isFemale);
-        var inventoryItems = ResolveDmpInventoryItems(weaponResolutionNpc, npcRecord);
+        var inventoryItems = npcRecord.Inventory.Count > 0
+            ? npcRecord.Inventory
+            : _inventoryResolver.ResolveInventoryItems(weaponResolutionNpc);
         var symmetricCoefficients = NpcFaceGenCoefficientMerger.Merge(
             npcRecord.FaceGenGeometrySymmetric,
             SelectGenderValue(
@@ -757,25 +764,10 @@ internal sealed class NpcAppearanceFactory
             PackageFormIds = npcRecord.Packages.Count > 0
                 ? npcRecord.Packages
                 : esmNpc?.PackageFormIds,
-            InventoryItems = npcRecord.Inventory.Count > 0
-                ? npcRecord.Inventory
-                : esmNpc?.InventoryItems,
+            InventoryItems = esmNpc?.InventoryItems,
             TemplateFormId = esmNpc?.TemplateFormId,
             TemplateFlags = esmNpc?.TemplateFlags ?? 0
         };
-    }
-
-    private List<InventoryItem>? ResolveDmpInventoryItems(
-        NpcScanEntry weaponResolutionNpc,
-        NpcRecord npcRecord)
-    {
-        var inventory = _inventoryResolver.ResolveInventoryItems(weaponResolutionNpc);
-        if (inventory is { Count: > 0 })
-        {
-            return inventory;
-        }
-
-        return npcRecord.Inventory.Count > 0 ? npcRecord.Inventory : null;
     }
 
     private static T? SelectGenderValue<T>(

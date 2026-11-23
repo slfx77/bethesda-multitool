@@ -25,6 +25,15 @@ internal static class BethesdaViewerAnimationValidator
             return false;
         }
 
+        if (clip.MeshFrames is { } frames &&
+            (clip.StartTime != 0f || clip.PingPongs || clip.Loops != frames.LoopStartTime.HasValue ||
+             clip.NodeTracks.Length != 0 || clip.MorphWeightTracks.Length != 0 || clip.HavokAnimation is not null ||
+             clip.GeometryMorphTracks is { Length: > 0 } || !frames.Fits(clip.EndTime, meshPartCount)))
+        {
+            error = "discrete mesh frames require complete part ranges, their source clock, and static geometry";
+            return false;
+        }
+
         var claimedNodes = new HashSet<int>();
         if (clip.HavokAnimation is { } havok &&
             (havok.NodeCount != nodeCount || clip.NodeTracks.Length != 0 ||

@@ -838,6 +838,7 @@ public sealed partial class WorldView3DControl
         }
 
         var request = new GpuBackBufferReadback12();
+        _renderRetirement.RetainReadback(request.Completion, request);
         _profilerBackBufferReadback = request;
         return request.Completion;
     }
@@ -907,6 +908,8 @@ public sealed partial class WorldView3DControl
     /// <summary>Hands a recorded readback to its worker once the frame that carries it has been submitted.</summary>
     private void SubmitProfilerBackBufferReadback(GpuBackBufferReadback12 request, ulong fenceValue)
     {
+        // Only the active slot is cleared. The retirement owner retains this exact request through worker
+        // completion and successful native release, including cleanup-only retries after a faulted Completion.
         _profilerBackBufferReadback = null;
         request.Submit(fenceValue);
     }

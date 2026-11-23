@@ -159,7 +159,9 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // v109: Starfield VegetationStandard2Layer stacks draw standing still (SF-PLANTS-STILL, owner November 13): warm v108
     // entries hold the plants' `shader-model: ... is held back` refusal and no wind note, and every game's meshes
     // re-decode once.
-    internal const int DecoderVersion = 109;
+    // v110: Fallout 76 empty-Name BS155 inline materials now retain source textures and shader inputs. Old entries
+    // contain untextured white FaceGen and other inline-shaded meshes and must be decoded from their source again.
+    internal const int DecoderVersion = 110;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;

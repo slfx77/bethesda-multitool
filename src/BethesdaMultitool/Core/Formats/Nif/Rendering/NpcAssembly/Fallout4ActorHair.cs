@@ -1,0 +1,59 @@
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+
+/// <summary>Binds the selected actor's color to its original baked hair material.</summary>
+internal static class Fallout4ActorHair
+{
+    internal static bool Apply(RenderableSubmesh mesh, NpcAppearance appearance)
+    {
+        if (appearance.Fallout4HairColor is not { } color ||
+            mesh.ShapeName is null || !PartNames(appearance).Contains(mesh.ShapeName))
+        {
+            return false;
+        }
+        if (color.UsesExtendedLookup || color.RemappingIndex is not { } remap ||
+            color.PackedColor is not null || !float.IsFinite(remap) || remap is < 0 or > 1)
+        {
+            // Keep the stored material for an unimplemented color mode. Static actor composition
+            // remains available; this does not claim that its actor-specific color was applied.
+            return false;
+        }
+        // Baked FaceGen can have an inline texture set and no BGSM name. The ordinary extractor
+        // retains its engine slot3 even when it has not promoted that path to the gradient binding.
+        var palette = mesh.GradientMapTexturePath ?? mesh.Fallout4Material?.Slot(3);
+        if (string.IsNullOrWhiteSpace(palette))
+        {
+            return false;
+        }
+        // CNAM is Float32 when CLFM.FNAM selects a remapping index. It replaces the material's
+        // palette row, not the texture's RGB, vertex colors, coverage alpha or shader lighting.
+        mesh.GradientMapTexturePath = palette;
+        mesh.GradientMapV = remap;
+        return true;
+    }
+
+    internal static HashSet<string> PartNames(NpcAppearance appearance)
+    {
+        var active = appearance.HeadParts.Where(static part => !part.IsRaceDefaultOnly)
+            .ToDictionary(static part => part.FormId);
+        var pending = new Stack<uint>(active.Values.Where(static part =>
+            part.Definition.PartType == SkyrimHeadPartType.Hair).Select(static part => part.FormId));
+        var visited = new HashSet<uint>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.TryPop(out var id))
+        {
+            if (!visited.Add(id) || !active.TryGetValue(id, out var part))
+            {
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(part.Definition.EditorId))
+            {
+                names.Add(part.Definition.EditorId);
+            }
+            foreach (var extra in part.Definition.ExtraPartFormIds)
+            {
+                pending.Push(extra);
+            }
+        }
+        return names;
+    }
+}

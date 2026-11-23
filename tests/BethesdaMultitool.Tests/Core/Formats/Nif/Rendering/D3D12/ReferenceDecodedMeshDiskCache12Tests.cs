@@ -1130,6 +1130,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(106)] // Fallout 4 near-only mesh LOD pieces dropped and the box-copy rule applied (FO4-MESHLOD).
     [InlineData(107)] // Refusals the game reads otherwise; no channel-Two byte (SF-LAYERS part-b2).
     [InlineData(108)] // Plants held back at shader-model: and no wind note (SF-PLANTS-STILL).
+    [InlineData(109)] // Fallout 76 inline FaceGen and other BS155 materials rendered on the white fallback.
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

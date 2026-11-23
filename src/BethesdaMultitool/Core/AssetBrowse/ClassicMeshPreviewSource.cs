@@ -584,7 +584,12 @@ internal static class ClassicMeshPreviewSource
         }
 
         mesh ??= XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Daggerfall);
-        var decomposed = XnGineMeshDecomposer.Decompose(mesh);
+        return CreateRedguardScene(XnGineMeshDecomposer.Decompose(mesh), node.Name, dataRoot, palette, notes);
+    }
+
+    internal static BethesdaViewerScene CreateRedguardScene(XnGineTriangleMesh decomposed, string name,
+        string? dataRoot, RedguardPaletteChoice? palette, List<string> notes, CancellationToken cancellationToken = default)
+    {
         var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
         Func<int, int, XnGineViewerTexture?>? textureFor = null;
         if (dataRoot is null)
@@ -594,12 +599,12 @@ internal static class ClassicMeshPreviewSource
         else if (palette is not null)
         {
             var textures = RedguardLevelLoader.OpenTextures(dataRoot, palette);
-            textureFor = ClassicLevelPreviewSource.ResolveRedguardTextures([decomposed], textures, generated);
+            textureFor = ClassicLevelPreviewSource.ResolveRedguardTextures([decomposed], textures, generated, cancellationToken);
             notes.Add(PaletteNote(palette));
             AddUnresolvedMaterialsNote(decomposed, generated.Count, @"3dart\TEXTURE.nnn under " + dataRoot, notes);
         }
 
-        return Finish(decomposed, node.Name, textureFor, generated, notes);
+        return Finish(decomposed, name, textureFor, generated, notes);
     }
 
     /// <summary>The note a Redguard mesh carries for the palette it was drawn in.</summary>
@@ -613,7 +618,7 @@ internal static class ClassicMeshPreviewSource
     ///     A palette rule's answer, or null with its reason noted when no clause names a file that exists; the
     ///     mesh is then drawn bare rather than refused, since it read.
     /// </summary>
-    private static RedguardPaletteChoice? TryChoosePalette(Func<RedguardPaletteChoice> choose, List<string> notes)
+    internal static RedguardPaletteChoice? TryChoosePalette(Func<RedguardPaletteChoice> choose, List<string> notes)
     {
         try
         {

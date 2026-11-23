@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Redguard;
 
@@ -138,7 +139,7 @@ internal static class RedguardLevelLoader
 
         for (var depth = 0; current is not null && depth <= MaxAncestorProbes; depth++)
         {
-            if (File.Exists(Path.Combine(current, RegistryFileName)))
+            if (HostPath.FileExists(current, RegistryFileName))
             {
                 return current;
             }
@@ -148,6 +149,11 @@ internal static class RedguardLevelLoader
 
         return null;
     }
+
+    /// <summary>Resolves the game directory for an actor opened from an install or its distribution wrapper.</summary>
+    internal static string ResolveActorDataRoot(string install) =>
+        FindDataRoot(install) ?? FindDataRoot(HostPath.ResolveDirectory(install, "Redguard"))
+        ?? throw new DirectoryNotFoundException($"Redguard's {RegistryFileName} is unavailable.");
 
     /// <summary>
     ///     Loads a map from its file, resolving the install from the file's own location.

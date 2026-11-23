@@ -38,7 +38,7 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 internal sealed class DaggerfallTextureFile
 {
     /// <summary>Bytes in the file header (record count + name).</summary>
-    private const int HeaderLength = 26;
+    internal const int HeaderLength = 26;
 
     /// <summary>Bytes in one record header.</summary>
     private const int RecordHeaderLength = 20;
@@ -114,18 +114,7 @@ internal sealed class DaggerfallTextureFile
                 "(215/217/436); the reference refuses them and so does this decoder.");
         }
 
-        if (bytes.Length < HeaderLength)
-        {
-            throw new InvalidDataException($"'{name}' is too small for a TEXTURE header ({bytes.Length} bytes).");
-        }
-
-        int recordCount = BinaryPrimitives.ReadInt16LittleEndian(bytes);
-        if (recordCount <= 0)
-        {
-            throw new InvalidDataException($"'{name}' declares {recordCount} records.");
-        }
-
-        var setName = ReadCString(bytes.Slice(2, HeaderLength - 2));
+        var (recordCount, setName) = ReadSetHeader(bytes, name);
 
         // TEXTURE.000/.001 hold solid colour swatches: descriptors exist but the pixels are
         // generated, one 32x32 fill per record.
@@ -274,19 +263,7 @@ internal sealed class DaggerfallTextureFile
     public static DaggerfallTextureFileHeaders ReadHeaders(ReadOnlySpan<byte> bytes, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-
-        if (bytes.Length < HeaderLength)
-        {
-            throw new InvalidDataException($"'{name}' is too small for a TEXTURE header ({bytes.Length} bytes).");
-        }
-
-        int recordCount = BinaryPrimitives.ReadInt16LittleEndian(bytes);
-        if (recordCount <= 0)
-        {
-            throw new InvalidDataException($"'{name}' declares {recordCount} records.");
-        }
-
-        var setName = ReadCString(bytes.Slice(2, HeaderLength - 2));
+        var (recordCount, setName) = ReadSetHeader(bytes, name);
         var solidBase = SolidBaseOf(name.ToUpperInvariant());
         var records = new DaggerfallTextureRecordHeader[recordCount];
         for (var r = 0; r < recordCount; r++)
@@ -609,10 +586,17 @@ internal sealed class DaggerfallTextureFile
         return frames;
     }
 
-    private static string ReadCString(ReadOnlySpan<byte> raw)
+    /// <summary>The archive's label and record count require only its fixed 26-byte header.</summary>
+    internal static (int RecordCount, string SetName) ReadSetHeader(ReadOnlySpan<byte> bytes, string name)
     {
+        if (bytes.Length < HeaderLength)
+            throw new InvalidDataException($"'{name}' is too small for a TEXTURE header ({bytes.Length} bytes).");
+        int recordCount = BinaryPrimitives.ReadInt16LittleEndian(bytes);
+        if (recordCount <= 0)
+            throw new InvalidDataException($"'{name}' declares {recordCount} records.");
+        var raw = bytes.Slice(2, HeaderLength - 2);
         var end = raw.IndexOf((byte)0);
-        return Encoding.Latin1.GetString(end < 0 ? raw : raw[..end]).Trim();
+        return (recordCount, Encoding.Latin1.GetString(end < 0 ? raw : raw[..end]).Trim());
     }
 }
 

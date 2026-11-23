@@ -46,10 +46,20 @@ public sealed class ActorThumbnailBatchTests
     [Fact]
     public async Task PortableExecutionIsExplicitlyUnsupportedWithoutCreatingOutputs()
     {
-        var path = Path.Combine(Path.GetTempPath(), "actor-cli-" + Guid.NewGuid().ToString("N"));
-        var parsed = GenerateActorThumbnailsCommand.Create().Parse(["missing-game", "--output", path]);
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Install);
+        var parsed = GenerateActorThumbnailsCommand.Create().Parse([fixture.Install, "--output", fixture.Output]);
         Assert.Equal(2, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
-        Assert.False(Directory.Exists(path));
+        Assert.False(Directory.Exists(fixture.Output));
+    }
+
+    [Fact]
+    public async Task MissingInstallFailsBeforeCreatingOutputs()
+    {
+        using var fixture = new Fixture();
+        var parsed = GenerateActorThumbnailsCommand.Create().Parse([fixture.Install, "--output", fixture.Output]);
+        Assert.Equal(1, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(fixture.Output));
     }
 
     [Theory]
@@ -324,12 +334,15 @@ public sealed class ActorThumbnailBatchTests
     {
         using var fixture = new Fixture();
         var producer = new RecordingProducer((_, _) => Pixel());
-        var result = await fixture.Run(producer, [Creature(1, "A")], game: BethesdaGame.Fallout3);
+        var result = await fixture.Run(producer, [Creature(1, "A")], game: BethesdaGame.Fallout4);
         Assert.Equal(1, result.Unsupported);
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(producer.Visited);
         Assert.Empty(Directory.GetFiles(fixture.Output, "*.png"));
-        Assert.Contains("currently admits", File.ReadAllText(result.ReportPath));
+        using var item = JsonDocument.Parse(File.ReadAllLines(result.ReportPath)[1]);
+        Assert.Equal("unsupported", item.RootElement.GetProperty("status").GetString());
+        Assert.Contains(nameof(BethesdaGame.Fallout4), item.RootElement.GetProperty("reason").GetString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -392,8 +405,9 @@ public sealed class ActorThumbnailBatchTests
     private sealed class Fixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "actor-thumbnail-batch-" + Guid.NewGuid().ToString("N"));
+        internal string Install => Path.Combine(_root, "game");
         internal string Output => Path.Combine(_root, "output");
-        private string Primary => Path.Combine(_root, "game", "FalloutNV.esm");
+        private string Primary => Path.Combine(Install, "FalloutNV.esm");
         internal string Image(NpcListItem actor) => Path.Combine(Output, ActorThumbnailBatch.FileName(actor, [Primary]));
         internal Task<ActorThumbnailBatchResult> Run(IActorTileProducer producer, IEnumerable<NpcListItem> actors,
             bool force = false, int? limit = null, BethesdaGame game = BethesdaGame.FalloutNewVegas, CancellationToken? token = null,

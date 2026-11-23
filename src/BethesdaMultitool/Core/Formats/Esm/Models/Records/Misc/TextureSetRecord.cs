@@ -45,6 +45,12 @@ public record TextureSetRecord : IReflectedEsmModel
     /// <summary>Authored TX07 path (original Skyrim model-space-normal specular map).</summary>
     public string? Texture07 { get; init; }
 
+    /// <summary>Authored Fallout 76 TX08 path; retained without a cross-game shader-slot interpretation.</summary>
+    public string? Texture08 { get; init; }
+
+    /// <summary>Authored Fallout 76 TX09 path; retained without a cross-game shader-slot interpretation.</summary>
+    public string? Texture09 { get; init; }
+
     /// <summary>
     ///     Decal data (DODT subrecord, 36 bytes). Present on TXSTs that emit decals — blood
     ///     splatter, bullet impacts, weather-driven decals, etc. Pure terrain texture sets

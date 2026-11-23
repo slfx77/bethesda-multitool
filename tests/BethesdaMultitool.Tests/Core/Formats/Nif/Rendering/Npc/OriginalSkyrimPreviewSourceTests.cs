@@ -129,7 +129,7 @@ public sealed class OriginalSkyrimPreviewSourceTests
         File.Delete(path);
 
         using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(
-            catalog.Resolver, path, Assets(directory.Path), cancellationToken: token,
+            catalog.OpenAppearance(token), path, Assets(directory.Path), cancellationToken: token,
             originalSkyrimMultiplier: snapshot));
         var result = service.ResolveOriginalSkyrimPreviewContext(Plan(), token);
         if (expected is { } value)

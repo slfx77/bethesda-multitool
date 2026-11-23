@@ -50,7 +50,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             clip, scene.InitialHavokPose);
 
         var effectiveHavok = _evaluator?.HavokAnimation;
-        var affectedNodes = ResolveAffectedNodes(scene, clip, effectiveHavok);
+        var affectedNodes = BethesdaViewerAnimatedParts12.ResolveAffectedNodes(scene, clip, effectiveHavok);
         if (effectiveHavok is { } havok)
         {
             var mapped = havok.BoundNodeIndices.ToHashSet();
@@ -63,7 +63,7 @@ internal sealed class BethesdaViewerAnimatedPose12
             }
         }
         speech?.IncludeHeadNodes(affectedNodes);
-        var affectedParts = ResolveAffectedParts(scene, affectedNodes);
+        var affectedParts = BethesdaViewerAnimatedParts12.ResolveAffectedParts(scene, affectedNodes);
         if (effectiveHavok is not null)
         {
             for (var partIndex = 0; partIndex < scene.MeshParts.Count; partIndex++)
@@ -89,7 +89,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 affectedParts[partIndex] = true;
             }
         }
-        ExpandBoundaryClosure(scene, affectedParts);
+        BethesdaViewerAnimatedParts12.ExpandBoundaryClosure(scene, affectedParts);
 
         var cachedBySource = new CachedSubmesh12?[scene.MeshParts.Count];
         foreach (var cached in mesh.Submeshes)
@@ -349,98 +349,6 @@ internal sealed class BethesdaViewerAnimatedPose12
     private static uint AlignUp(uint value, uint alignment)
     {
         return checked(value + alignment - 1u) & ~(alignment - 1u);
-    }
-
-    private static bool[] ResolveAffectedNodes(
-        DecodedBethesdaViewerScene12 scene,
-        BethesdaViewerAnimationClip? clip,
-        BethesdaViewerHavokAnimation? havok)
-    {
-        var affected = new bool[scene.Nodes.Count];
-        foreach (var track in clip?.NodeTracks ?? [])
-        {
-            if ((uint)track.NodeIndex < (uint)affected.Length)
-            {
-                affected[track.NodeIndex] = true;
-            }
-        }
-        if (havok is not null)
-        {
-            foreach (var node in havok.BoundNodeIndices)
-            {
-                affected[node] = true;
-            }
-            foreach (var node in havok.VisibilityNodeIndices)
-            {
-                affected[node] = true;
-            }
-        }
-
-        for (var nodeIndex = 0; nodeIndex < scene.Nodes.Count; nodeIndex++)
-        {
-            var parentIndex = scene.Nodes[nodeIndex].ParentIndex;
-            if (parentIndex is int parent && (uint)parent < (uint)nodeIndex && affected[parent])
-            {
-                affected[nodeIndex] = true;
-            }
-        }
-
-        return affected;
-    }
-
-    private static bool[] ResolveAffectedParts(
-        DecodedBethesdaViewerScene12 scene,
-        bool[] affectedNodes)
-    {
-        var affected = new bool[scene.MeshParts.Count];
-        for (var partIndex = 0; partIndex < scene.MeshParts.Count; partIndex++)
-        {
-            var part = scene.MeshParts[partIndex];
-            if (part.Skin is { } skin)
-            {
-                affected[partIndex] = skin.JointNodeIndices.Any(
-                    nodeIndex => (uint)nodeIndex < (uint)affectedNodes.Length && affectedNodes[nodeIndex]);
-            }
-            else
-            {
-                var nodeIndex = part.NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
-                affected[partIndex] = (uint)nodeIndex < (uint)affectedNodes.Length &&
-                                      affectedNodes[nodeIndex];
-            }
-        }
-
-        return affected;
-    }
-
-    private static void ExpandBoundaryClosure(
-        DecodedBethesdaViewerScene12 scene,
-        bool[] affectedParts)
-    {
-        var changed = true;
-        while (changed)
-        {
-            changed = false;
-            foreach (var group in scene.BoundaryStitchGroups)
-            {
-                var touchesAnimation = group.Vertices.Any(address =>
-                    (uint)address.MeshPartIndex < (uint)affectedParts.Length &&
-                    affectedParts[address.MeshPartIndex]);
-                if (!touchesAnimation)
-                {
-                    continue;
-                }
-
-                foreach (var address in group.Vertices)
-                {
-                    if ((uint)address.MeshPartIndex < (uint)affectedParts.Length &&
-                        !affectedParts[address.MeshPartIndex])
-                    {
-                        affectedParts[address.MeshPartIndex] = true;
-                        changed = true;
-                    }
-                }
-            }
-        }
     }
 
     private sealed class PartScratch

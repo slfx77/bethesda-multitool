@@ -28,6 +28,11 @@ internal static class NifShaderTexturePropertyReader
                 continue;
             }
 
+            if (NifFallout76InlineShaderReader.Read(data, nif, propRef) is { } fallout76Inline)
+            {
+                return fallout76Inline;
+            }
+
             // Skyrim / Skyrim SE use BSLightingShaderProperty (a different layout from FO3/FNV's
             // BSShaderPPLightingProperty). Its texture set is reached after the NiObjectNET base +
             // Skyrim shader flags + UV transform; BSShaderTextureSet itself is identical across games.
@@ -657,8 +662,9 @@ internal static class NifShaderTexturePropertyReader
         var pos = propBlock.DataOffset;
         var end = propBlock.DataOffset + propBlock.Size;
 
-        // Fallout 76 (bsVer >= 155) has no inline Texture Set ref (nif.xml gates it to <= FO4) and no
-        // leading "Shader Type" field. The shader's Name instead points at a .bgsm/.bgem material file
+        // Named Fallout 76 shaders have no inline data and no leading "Shader Type" field. Empty-Name
+        // BS155 inline data is handled by NifFallout76InlineShaderReader before this legacy slot path.
+        // The shader's Name points at a .bgsm/.bgem material file
         // under materials\; hand that to the resolver as the diffuse slot — it parses the material and
         // resolves the real texture. (See NifTextureResolver.LoadFromMaterial.)
         if (nif.BsVersion >= 155)
@@ -700,7 +706,7 @@ internal static class NifShaderTexturePropertyReader
 
     /// <summary>
     ///     Fallout 76 BSLightingShaderProperty texture resolution: the NiObjectNET <c>Name</c> (a String
-    ///     table index, since FO76 has no inline texture set) is a <c>.bgsm</c>/<c>.bgem</c> material
+    ///     table index, when the property stores no inline data) is a <c>.bgsm</c>/<c>.bgem</c> material
     ///     path. Returned as the diffuse slot so the resolver can parse the material and load its
     ///     textures. Returns empty when the Name isn't a material path.
     /// </summary>

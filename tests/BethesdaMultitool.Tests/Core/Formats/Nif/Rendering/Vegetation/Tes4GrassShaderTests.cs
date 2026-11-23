@@ -140,17 +140,16 @@ public sealed class Tes4GrassShaderTests
         // Oblivion grass authors 0x12ED (blend AND test) and BuildAlphaState keeps the test live for
         // a depth-writing blend, so grass reaches BOTH lists. Routing only one would light half the
         // carpet with the shared shader — the same both-sites lesson the A2C work already learned.
-        // Three sites since the unified transparency stream: the legacy hoisted depth-writing loop,
-        // and BOTH arms of the stream's per-draw PSO choice inside DrawBlended.
         // ⚠ Since 2026-08-13 the BULK of TES4 grass no longer reaches these lists at all — it batches
-        // through the instanced+blended route (Tes4GrassInstancingTests). These three sites now serve
+        // through the instanced+blended route (Tes4GrassInstancingTests). These two loops now serve
         // the residual the instanced ABI cannot express (billboarded submeshes, NiAlphaController
         // material alpha), which is exactly why they must keep routing grass: that residual is a
         // handful of draws sharing a carpet with thousands of batched ones, and lighting it through
         // the shared shader would be the same half-lit carpet in miniature.
-        Assert.Contains("_pipelines.GetBlendPipeline(", compact, StringComparison.Ordinal);
-        Assert.Contains("_pipelines.GetBlendDepthWritePipeline(", compact, StringComparison.Ordinal);
-        Assert.Equal(3, SourceContract.CountOccurrences(compact, "grassRoute:draw.IsGrass"));
+        Assert.Contains("blendPass.Resolve(_pipelines,material,depthWrite:_lastBuildStreamActive&&writesDepth,grassRoute:draw.IsGrass)",
+            compact, StringComparison.Ordinal);
+        Assert.Contains("blendPass.Resolve(_pipelines,material,depthWrite:true,grassRoute:draw.IsGrass)",
+            compact, StringComparison.Ordinal);
     }
 
     [Fact]

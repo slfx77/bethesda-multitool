@@ -28,7 +28,10 @@ public sealed class OpaqueSubmissionTelemetryTests
             ReferenceOpaqueIndirectArgumentBytes = 5120,
             ReferenceOpaqueIndirectFallbackReason = 0,
             ReferenceOpaqueSubmissionMilliseconds = 12.5,
-            ReferenceBlendedSubmissionMilliseconds = 3.25
+            ReferenceBlendedSubmissionMilliseconds = 3.25,
+            ReferenceBlendedSortCandidates = 109,
+            ReferenceBlendedKeyMilliseconds = 0.25,
+            ReferenceBlendedSortMilliseconds = 1.5
         };
 
         var snapshot = stats.Snapshot();
@@ -49,6 +52,9 @@ public sealed class OpaqueSubmissionTelemetryTests
         Assert.Equal(0, snapshot.ReferenceOpaqueIndirectFallbackReason);
         Assert.Equal(12.5, snapshot.ReferenceOpaqueSubmissionMilliseconds);
         Assert.Equal(3.25, snapshot.ReferenceBlendedSubmissionMilliseconds);
+        Assert.Equal(109, snapshot.ReferenceBlendedSortCandidates);
+        Assert.Equal(0.25, snapshot.ReferenceBlendedKeyMilliseconds);
+        Assert.Equal(1.5, snapshot.ReferenceBlendedSortMilliseconds);
 
         var fields = RendererProfilerTrace.StatsFields("refs.", snapshot);
         Assert.Equal(101, Assert.IsType<int>(fields["refs.refOpaqueActiveDraws"]));
@@ -67,6 +73,9 @@ public sealed class OpaqueSubmissionTelemetryTests
         Assert.Equal(0, Assert.IsType<int>(fields["refs.refOpaqueIndirectFallbackReason"]));
         Assert.Equal(12.5, Assert.IsType<double>(fields["refs.refOpaqueSubmissionMs"]));
         Assert.Equal(3.25, Assert.IsType<double>(fields["refs.refBlendedSubmissionMs"]));
+        Assert.Equal(109, Assert.IsType<int>(fields["refs.refBlendedSortCandidates"]));
+        Assert.Equal(0.25, Assert.IsType<double>(fields["refs.refBlendedKeyMs"]));
+        Assert.Equal(1.5, Assert.IsType<double>(fields["refs.refBlendedSortMs"]));
 
         stats.Reset();
 
@@ -86,6 +95,9 @@ public sealed class OpaqueSubmissionTelemetryTests
         Assert.Equal(0, stats.ReferenceOpaqueIndirectFallbackReason);
         Assert.Equal(0, stats.ReferenceOpaqueSubmissionMilliseconds);
         Assert.Equal(0, stats.ReferenceBlendedSubmissionMilliseconds);
+        Assert.Equal(0, stats.ReferenceBlendedSortCandidates);
+        Assert.Equal(0, stats.ReferenceBlendedKeyMilliseconds);
+        Assert.Equal(0, stats.ReferenceBlendedSortMilliseconds);
     }
 
     [Fact]

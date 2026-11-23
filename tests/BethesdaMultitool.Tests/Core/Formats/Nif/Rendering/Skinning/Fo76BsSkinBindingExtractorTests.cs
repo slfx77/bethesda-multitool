@@ -100,10 +100,88 @@ public sealed class Fo76BsSkinBindingExtractorTests
         Assert.Contains("direct bone 2", result.Diagnostic, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void StaticActorBind_ValidatesButDoesNotApplyRuntimeScales()
+    {
+        var fixture = CreateFixture(1);
+        var scaleOffset = fixture.Nif.Blocks[2].DataOffset + 24;
+        WriteSingle(fixture.Data, scaleOffset, 0f);
+        var result = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren, storedActorBindPose: true);
+        Assert.Equal(Fo76BsSkinBindingStatus.Success, result.Status);
+        var binding = Assert.IsType<Fo76BsSkinBinding>(result.Binding);
+        Assert.Equal(Matrix4x4.Identity, binding.InverseBindMatrices[0]);
+        Assert.Equal((1, 0.25f), binding.PerVertexInfluences[0][2]);
+
+        WriteSingle(fixture.Data, scaleOffset, float.NaN);
+        result = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren, storedActorBindPose: true);
+        Assert.Equal(Fo76BsSkinBindingStatus.MalformedData, result.Status);
+        Assert.Null(result.Binding);
+    }
+
+    [Fact]
+    public void StaticActorBind_RetainsNativeWeightsAboveOneWhileDefaultExportNormalizes()
+    {
+        var fixture = CreateFixture();
+        WriteHalf(fixture.Data, 162, 0.75f);
+        WriteHalf(fixture.Data, 164, 0.5f);
+        var native = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren, storedActorBindPose: true);
+        var export = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren);
+        var nativeLanes = Assert.IsType<Fo76BsSkinBinding>(native.Binding).PerVertexInfluences[0];
+        var exportLanes = Assert.IsType<Fo76BsSkinBinding>(export.Binding).PerVertexInfluences[0];
+        Assert.Equal(2, nativeLanes.Length);
+        Assert.Equal((1, 0.75f), nativeLanes[0]);
+        Assert.Equal((0, 0.5f), nativeLanes[1]);
+        Assert.Equal(1.25f, nativeLanes.Sum(static lane => lane.Weight));
+        Assert.Equal(1f, exportLanes.Sum(static lane => lane.Weight));
+    }
+
+    [Fact]
+    public void StaticActorBind_AcceptsAuthoredSiblingBonesWithoutChangingTheirIdentityOrInverseBinds()
+    {
+        var fixture = CreateFixture(flattenedRoot: true);
+        var actor = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren, storedActorBindPose: true);
+        var ordinary = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren);
+
+        var binding = Assert.IsType<Fo76BsSkinBinding>(actor.Binding);
+        Assert.Equal(new[] { fixture.BoneA, fixture.BoneB }, binding.BoneBlockIndices);
+        Assert.Equal(new[] { "Bone A", "Bone B" }, binding.BoneNames);
+        Assert.Equal(Matrix4x4.Identity, binding.InverseBindMatrices[0]);
+        Assert.Equal(new Vector3(1, 2, 3), binding.InverseBindMatrices[1].Translation);
+        Assert.Equal(Fo76BsSkinBindingStatus.UnsupportedSkeleton, ordinary.Status);
+    }
+
+    [Theory]
+    [InlineData(0)] // A bone is disconnected from the authored source tree.
+    [InlineData(1)] // A bone has two original parents.
+    [InlineData(2)] // The source ancestry cycles.
+    [InlineData(3)] // An authored child reference is out of range.
+    public void StaticActorBind_RejectsMalformedOrDisconnectedSourceTopology(int failure)
+    {
+        var fixture = CreateFixture(flattenedRoot: true);
+        switch (failure)
+        {
+            case 0: fixture.NodeChildren[6].Remove(fixture.BoneB); break;
+            case 1: fixture.NodeChildren[1].Add(fixture.BoneB); break;
+            case 2: fixture.NodeChildren[1].Add(6); break;
+            case 3: fixture.NodeChildren[6].Add(999); break;
+        }
+        var result = Fo76BsSkinBindingExtractor.Extract(fixture.Data, fixture.Nif,
+            fixture.ShapeBlockIndex, fixture.NodeChildren, storedActorBindPose: true);
+        Assert.Equal(Fo76BsSkinBindingStatus.UnsupportedSkeleton, result.Status);
+        Assert.Null(result.Binding);
+    }
+
     private static SyntheticFixture CreateFixture(
         uint scaleCount = 0,
         bool includeBoneBUnderRoot = true,
-        byte lastJointIndex = 1)
+        byte lastJointIndex = 1,
+        bool flattenedRoot = false)
     {
         const int shapeIndex = 0;
         const int rootIndex = 1;
@@ -120,7 +198,7 @@ public sealed class Fo76BsSkinBindingExtractorTests
         var boneBOffset = boneAOffset + 4;
         var boneDataOffset = boneBOffset + 4;
         const int boneDataSize = 4 + 2 * 68;
-        var data = new byte[boneDataOffset + boneDataSize];
+        var data = new byte[boneDataOffset + boneDataSize + (flattenedRoot ? 4 : 0)];
 
         // BSTriShape NiAVObject base, FO76 bounding sphere + box, inline refs and descriptor.
         WriteInt32(data, 0, 0); // Shape name string index.
@@ -197,13 +275,23 @@ public sealed class Fo76BsSkinBindingExtractorTests
         var children = includeBoneBUnderRoot
             ? new List<int> { boneAIndex, boneBIndex }
             : [boneAIndex];
+        var hierarchy = new Dictionary<int, List<int>> { [rootIndex] = children };
+        if (flattenedRoot)
+        {
+            var sourceRoot = boneDataOffset + boneDataSize;
+            WriteInt32(data, sourceRoot, -1);
+            nif.Blocks.Add(Block(6, "NiNode", sourceRoot, 4));
+            nif.BlockCount = 7;
+            hierarchy[rootIndex] = [];
+            hierarchy[6] = [rootIndex, boneAIndex, boneBIndex];
+        }
         return new SyntheticFixture(
             data,
             nif,
             shapeIndex,
             boneAIndex,
             boneBIndex,
-            new Dictionary<int, List<int>> { [rootIndex] = children });
+            hierarchy);
     }
 
     private static BlockInfo Block(int index, string type, int offset, int size)

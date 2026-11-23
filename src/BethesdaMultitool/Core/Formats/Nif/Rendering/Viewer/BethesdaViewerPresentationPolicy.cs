@@ -70,8 +70,7 @@ internal static class BethesdaViewerPresentationPolicy
     /// </summary>
     internal static Vector4 ResolveSceneClearColor(BethesdaViewerScenePurpose purpose)
     {
-        return purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.ClassicMesh ||
-               IsActorAppearance(purpose)
+        return TakesViewerBackdrop(purpose)
             ? NavySceneClearColor
             : NeutralSceneClearColor;
     }
@@ -83,7 +82,8 @@ internal static class BethesdaViewerPresentationPolicy
     /// <param name="purpose">The scene's purpose.</param>
     /// <returns>True when the view draws the setting.</returns>
     internal static bool TakesViewerBackdrop(BethesdaViewerScenePurpose purpose) =>
-        purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.ClassicMesh ||
+        purpose is BethesdaViewerScenePurpose.RawNif or BethesdaViewerScenePurpose.ClassicMesh or
+            BethesdaViewerScenePurpose.StandaloneGeometry ||
         IsActorAppearance(purpose);
 
     /// <summary>
