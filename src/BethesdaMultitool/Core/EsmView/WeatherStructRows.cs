@@ -16,7 +16,13 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     own record text (EsmPropertyFormatter.FormatPropertyValue's value.ToString()), in which every absent member is
 ///     empty: a Fallout 3 weather's "HighNoon = , Midnight = , ..." (Fallout 3 stores the four bands \0IAD..\3IAD
 ///     only) and "CloudSpeedLower = , ..." (DATA bytes 1 and 2, which Oblivion alone reads). A list item that is a
-///     weather color, cloud alpha or cloud layer takes the same members as one line (<see cref="ItemText" />).
+///     weather color (an item of Colors or Cloud Colors) is a group of lines, one per stored time of day
+///     (<see cref="ItemRow" />); a cloud alpha or cloud layer item takes its members as one line
+///     (<see cref="ItemText" />).
+///     A member whose value is one stored color (a WeatherColor's band, DATA's lightning color) carries that color's
+///     red, green and blue bytes as its <see cref="EsmPropertyEntry.Swatch" />, which the panel draws to the right of
+///     the value, as stored: no gamma or color-space step, and the alpha byte stays in the text only (WEATHER-PRES-1).
+///     Directional Ambient's bands are the model's mean of the DALC cube, not stored bytes, and take no swatch.
 ///     Labels are the model's member names, spaced by the caller's label function (the panel's FormatPropertyName),
 ///     so no text is new; numbers are written in the invariant culture (floats with two decimals, as the panel's
 ///     other float rows).
@@ -42,6 +48,14 @@ internal static class WeatherStructRows
             return null;
         }
 
+        // Directional Ambient (WeatherRecord.DirectionalAmbient) is the model's per-band MEAN of the DALC cube, a
+        // compatibility projection, not stored bytes: its rows keep their text and take no swatch. The panel names a
+        // field with the same label function it passes here (EsmBrowserTreeBuilder: FormatPropertyName(prop.Name)).
+        if (string.Equals(displayName, label(nameof(WeatherRecord.DirectionalAmbient)), StringComparison.Ordinal))
+        {
+            members = [.. members.Select(member => new EsmPropertyEntry(member) { Swatch = null })];
+        }
+
         return new EsmPropertyEntry
         {
             Name = displayName,
@@ -63,6 +77,29 @@ internal static class WeatherStructRows
         return members is null ? null : Line(members);
     }
 
+    /// <summary>
+    ///     A list item's entry when it is a weather struct. A weather color (an item of Colors or Cloud Colors) is a
+    ///     line group (<see cref="EsmPropertyEntry.IsLineGroup" />): one line per stored time of day, its band's label
+    ///     and RGBA text with the band's swatch, where the item was one "; "-joined line. A cloud layer or cloud alpha
+    ///     keeps its one line (<see cref="ItemText" />). Null for any other item.
+    /// </summary>
+    internal static EsmPropertyEntry? ItemRow(object? item, Func<string, string> label, FormIdResolver? resolver)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        if (item is WeatherColor color)
+        {
+            return new EsmPropertyEntry
+            {
+                Name = "",
+                Value = "",
+                IsLineGroup = true,
+                SubItems = Members(color.Bands, label, resolver)
+            };
+        }
+
+        return ItemText(item, label, resolver) is { } text ? new EsmPropertyEntry { Name = "", Value = text } : null;
+    }
+
     private static List<EsmPropertyEntry>? Members(object? value, Func<string, string> label,
         FormIdResolver? resolver)
     {
@@ -70,7 +107,7 @@ internal static class WeatherStructRows
         {
             WeatherTimeBands<uint> references => References(references, label, resolver),
             WeatherTimeBands<WeatherRgba> colors =>
-                Bands(colors, label, (name, rgba) => Member(name, Rgba(rgba, label, true))),
+                Bands(colors, label, (name, rgba) => ColorMember(name, rgba, label, true)),
             WeatherTimeBands<float> alphas =>
                 Bands(alphas, label, (name, opacity) => Member(name, Number(opacity))),
             WeatherTimeBands<WeatherAmbientCube> cubes =>
@@ -142,7 +179,7 @@ internal static class WeatherStructRows
         rows.Add(ByteMember(label(nameof(data.ThunderLightningEndFadeOut)), data.ThunderLightningEndFadeOut));
         rows.Add(ByteMember(label(nameof(data.ThunderLightningFrequency)), data.ThunderLightningFrequency));
         rows.Add(ByteMember(label(nameof(data.Flags)), data.Flags));
-        rows.Add(Member(label(nameof(data.LightningColor)), Rgba(data.LightningColor, label, false)));
+        rows.Add(ColorMember(label(nameof(data.LightningColor)), data.LightningColor, label, false));
         AddStored(rows, label(nameof(data.WindDirection)), data.WindDirection, ByteMember);
         AddStored(rows, label(nameof(data.WindDirectionRange)), data.WindDirectionRange, ByteMember);
         AddStored(rows, label(nameof(data.WindTurbulence)), data.WindTurbulence, ByteMember);
@@ -239,6 +276,19 @@ internal static class WeatherStructRows
         }
 
         return Line(members);
+    }
+
+    // A member that is one stored color: its RGB(A) text and the swatch of its stored red, green and blue bytes. The
+    // cube's directions and a cloud layer's bracketed bands stay text: several colors share one line there.
+    private static EsmPropertyEntry ColorMember(string name, WeatherRgba color, Func<string, string> label,
+        bool withAlpha)
+    {
+        return new EsmPropertyEntry
+        {
+            Name = name,
+            Value = Rgba(color, label, withAlpha),
+            Swatch = new RgbSwatch(color.R, color.G, color.B)
+        };
     }
 
     private static string Rgba(WeatherRgba color, Func<string, string> label, bool withAlpha)

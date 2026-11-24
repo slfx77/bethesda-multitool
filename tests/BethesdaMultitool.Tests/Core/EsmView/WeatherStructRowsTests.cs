@@ -33,6 +33,23 @@ public sealed class WeatherStructRowsTests
         "Sunrise: R 1, G 2, B 3, A 4; Day: R 5, G 6, B 7, A 8; Sunset: R 9, G 10, B 11, A 12; " +
         "Night: R 13, G 14, B 15, A 16";
 
+    private static readonly string[] FourBandColorLines =
+    [
+        "Sunrise|R 1, G 2, B 3, A 4", "Day|R 5, G 6, B 7, A 8", "Sunset|R 9, G 10, B 11, A 12",
+        "Night|R 13, G 14, B 15, A 16"
+    ];
+
+    private static readonly RgbSwatch?[] FourBandSwatches =
+        [new RgbSwatch(1, 2, 3), new RgbSwatch(5, 6, 7), new RgbSwatch(9, 10, 11), new RgbSwatch(13, 14, 15)];
+
+    private static readonly RgbSwatch?[] SunGlareSwatches =
+        [new RgbSwatch(10, 20, 30), new RgbSwatch(40, 50, 60), new RgbSwatch(70, 80, 90), new RgbSwatch(1, 2, 3)];
+
+    private static readonly string[] SixBandNames = ["Sunrise", "Day", "Sunset", "Night", "High Noon", "Midnight"];
+
+    private static readonly RgbSwatch?[] GlareSwatches =
+        [new RgbSwatch(200, 100, 50), new RgbSwatch(1, 2, 3), new RgbSwatch(0, 0, 0), new RgbSwatch(255, 255, 255)];
+
     // MegatonFalloutDecay's four bands \0IAD..\3IAD and their IMADs, on the Fallout 3 PC and Xbox 360 masters alike.
     private static readonly (int Band, uint FormId)[] MegatonBands =
     [
@@ -227,6 +244,169 @@ public sealed class WeatherStructRowsTests
 
         Assert.EndsWith("; High Noon: R 5, G 5, B 5, A 0; Midnight: R 6, G 6, B 6, A 0", text,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     WEATHER-PRES-1, the owner's November 23 note on the New Vegas Records card ("line breaks between each time
+    ///     of day"): a color list item (Colors, Cloud Colors) is a line group, one line per stored band, where it was
+    ///     one "; "-joined line. Each line carries its band's stored red, green and blue as its swatch. Near miss: the
+    ///     item's one line (ItemText), still what a cloud layer's bracketed color shows.
+    /// </summary>
+    [Fact]
+    public void A_color_list_item_is_a_line_per_time_of_day_with_its_swatch()
+    {
+        var color = new WeatherColor(new WeatherRgba(1, 2, 3, 4), new WeatherRgba(5, 6, 7, 8),
+            new WeatherRgba(9, 10, 11, 12), new WeatherRgba(13, 14, 15, 16));
+
+        var item = WeatherStructRows.ItemRow(color, Label, null);
+
+        Assert.NotNull(item);
+        Assert.True(item.IsLineGroup);
+        Assert.False(item.IsExpandable);
+        Assert.Equal("", item.Name);
+        Assert.Equal("", item.Value);
+        Assert.Null(item.Swatch);
+        Assert.Equal(FourBandColorLines, Items(item));
+        Assert.Equal(FourBandSwatches, item.SubItems!.Select(line => line.Swatch));
+        Assert.All(item.SubItems!, line => Assert.DoesNotContain(";", line.Value, StringComparison.Ordinal));
+
+        // Near miss, the line HEAD drew: every band on one line.
+        Assert.Equal(FourBandColorText, WeatherStructRows.ItemText(color, Label, null));
+    }
+
+    [Fact]
+    public void A_six_band_color_item_has_a_high_noon_and_a_midnight_line()
+    {
+        var color = new WeatherColor(new WeatherRgba(1, 1, 1, 0), new WeatherRgba(2, 2, 2, 0),
+            new WeatherRgba(3, 3, 3, 0), new WeatherRgba(4, 4, 4, 0), new WeatherRgba(5, 5, 5, 0),
+            new WeatherRgba(6, 6, 6, 0));
+
+        var item = WeatherStructRows.ItemRow(color, Label, null);
+
+        Assert.NotNull(item);
+        Assert.Equal(SixBandNames, item.SubItems!.Select(line => line.Name));
+        Assert.Equal("R 5, G 5, B 5, A 0", item.SubItems![4].Value);
+        Assert.Equal(new RgbSwatch(5, 5, 5), item.SubItems![4].Swatch);
+        Assert.Equal(new RgbSwatch(6, 6, 6), item.SubItems![5].Swatch);
+    }
+
+    [Fact]
+    public void A_creation_color_item_has_its_four_transition_lines_in_stored_order()
+    {
+        var bands = new WeatherTimeBands<WeatherRgba>(new WeatherRgba(1, 0, 0, 0), new WeatherRgba(2, 0, 0, 0),
+            new WeatherRgba(3, 0, 0, 0), new WeatherRgba(4, 0, 0, 0))
+        {
+            EarlySunrise = new WeatherRgba(5, 0, 0, 0),
+            LateSunrise = new WeatherRgba(6, 0, 0, 0),
+            EarlySunset = new WeatherRgba(7, 0, 0, 0),
+            LateSunset = new WeatherRgba(8, 0, 0, 0)
+        };
+
+        var item = WeatherStructRows.ItemRow(new WeatherColor(bands), Label, null);
+
+        Assert.NotNull(item);
+        Assert.Equal(Fallout4ImageSpaceNames, item.SubItems!.Select(line => line.Name));
+        Assert.Equal(Enumerable.Range(1, 8).Select(red => (byte)red),
+            item.SubItems!.Select(line => line.Swatch!.Value.R));
+    }
+
+    /// <summary>
+    ///     The swatch is the stored bytes, no more: red, green and blue as stored, the alpha left to the text. Skyrim's
+    ///     glare row (a WeatherColor field) and DATA's lightning color take one; every other DATA member and an
+    ///     image-space band take none. Near miss: a swatch that took the alpha byte or a converted value.
+    /// </summary>
+    [Fact]
+    public void A_color_member_carries_its_stored_rgb_and_no_other_member_a_swatch()
+    {
+        var glare = new WeatherColor(new WeatherRgba(200, 100, 50, 40), new WeatherRgba(1, 2, 3, 255),
+            new WeatherRgba(0, 0, 0, 0), new WeatherRgba(255, 255, 255, 0));
+        byte[] stored = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 2, 1, 2, 3];
+        var data = MiscEnvironmentHandler.ReadWeatherData(stored, BethesdaGame.Oblivion);
+
+        var glareRow = WeatherStructRows.Row("Sun Glare Color", "General", glare, Label, null);
+        var dataRow = WeatherStructRows.Row("Data", "General", data, Label, null);
+        var bandsRow = WeatherStructRows.Row("Image Space Modifiers", "General",
+            new WeatherTimeBands<uint>(0x0001_0000, 0x0001_0001, 0x0001_0002, 0x0001_0003), Label, null);
+
+        Assert.NotNull(glareRow);
+        Assert.Equal(GlareSwatches, glareRow.SubItems!.Select(line => line.Swatch));
+        Assert.Equal("R 200, G 100, B 50, A 40", glareRow.SubItems![0].Value);
+        Assert.NotNull(dataRow);
+        var lightning = Assert.Single(dataRow.SubItems!, line => line.Swatch is not null);
+        Assert.Equal("Lightning Color", lightning.Name);
+        Assert.Equal(new RgbSwatch(1, 2, 3), lightning.Swatch);
+        Assert.NotNull(bandsRow);
+        Assert.All(bandsRow.SubItems!, line => Assert.Null(line.Swatch));
+    }
+
+    /// <summary>
+    ///     Directional Ambient is the model's mean of the DALC cube (WeatherRecord.DirectionalAmbient, a compatibility
+    ///     projection), not stored bytes: through the reflection route its band rows keep their text and take no
+    ///     swatch, where the same WeatherColor as Sun Glare Color takes one per band. Near miss: HEAD of this package,
+    ///     which drew the mean as if it were stored.
+    /// </summary>
+    [Fact]
+    public void Directional_ambient_takes_no_swatch_and_sun_glare_does()
+    {
+        var color = new WeatherColor(new WeatherRgba(10, 20, 30, 255), new WeatherRgba(40, 50, 60, 255),
+            new WeatherRgba(70, 80, 90, 255), new WeatherRgba(1, 2, 3, 255));
+        var weather = new WeatherRecord { FormId = 0x400, DirectionalAmbient = color, SunGlareColor = color };
+
+        var rows = ReflectionRoute(weather, null);
+
+        var ambient = Assert.Single(rows, row => row.Name == "Directional Ambient");
+        var glare = Assert.Single(rows, row => row.Name == "Sun Glare Color");
+        Assert.Equal(Items(glare), Items(ambient));
+        Assert.All(ambient.SubItems!, line => Assert.Null(line.Swatch));
+        Assert.Equal(SunGlareSwatches, glare.SubItems!.Select(line => line.Swatch));
+    }
+
+    [Fact]
+    public void A_cloud_layer_and_a_cloud_alpha_item_keep_their_one_line()
+    {
+        var layer = new WeatherCloudLayer
+        {
+            SourceIndex = 1,
+            Texture = @"sky\cloudsupper.dds",
+            SpeedU = 0.1f,
+            SpeedV = 0f,
+            Color = new WeatherColor(new WeatherRgba(1, 2, 3, 4), new WeatherRgba(5, 6, 7, 8),
+                new WeatherRgba(9, 10, 11, 12), new WeatherRgba(13, 14, 15, 16))
+        };
+        var alpha = new WeatherCloudAlpha(1f, 0.5f, 0.25f, 0f);
+
+        var layerItem = WeatherStructRows.ItemRow(layer, Label, null);
+        var alphaItem = WeatherStructRows.ItemRow(alpha, Label, null);
+
+        Assert.NotNull(layerItem);
+        Assert.False(layerItem.IsLineGroup);
+        Assert.Null(layerItem.SubItems);
+        Assert.Null(layerItem.Swatch);
+        Assert.Equal(WeatherStructRows.ItemText(layer, Label, null), layerItem.Value);
+        Assert.NotNull(alphaItem);
+        Assert.False(alphaItem.IsLineGroup);
+        Assert.Equal("Sunrise: 1.00; Day: 0.50; Sunset: 0.25; Night: 0.00", alphaItem.Value);
+        Assert.Null(WeatherStructRows.ItemRow(new WeatherSound { SoundFormId = 0x0001_0000, Type = 2 }, Label, null));
+        Assert.Null(WeatherStructRows.ItemRow(0.5f, Label, null));
+    }
+
+    /// <summary>The panel's copy of a row (PanelRowRules) keeps the swatch and the line group.</summary>
+    [Fact]
+    public void A_copied_entry_keeps_its_swatch_and_its_line_group()
+    {
+        var source = new EsmPropertyEntry
+        {
+            Name = "Day",
+            Value = "R 1, G 2, B 3, A 0",
+            Swatch = new RgbSwatch(1, 2, 3),
+            IsLineGroup = true
+        };
+
+        var copy = new EsmPropertyEntry(source);
+
+        Assert.Equal(new RgbSwatch(1, 2, 3), copy.Swatch);
+        Assert.True(copy.IsLineGroup);
+        Assert.Null(new EsmPropertyEntry(new EsmPropertyEntry()).Swatch);
     }
 
     [Fact]
