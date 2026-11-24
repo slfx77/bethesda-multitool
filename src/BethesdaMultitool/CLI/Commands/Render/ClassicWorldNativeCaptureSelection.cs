@@ -4,7 +4,6 @@ using System.Text;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Capture;
@@ -241,19 +240,8 @@ internal static class ClassicWorldNativeCaptureSelection
             }
         }
 
-        // The game's depth scale shows the game's own background in place of the floor and ceiling (TravelsGameBackground).
-        if (options.GameLens > 0)
-        {
-            foreach (var id in (string[])
-                     [SceneLayerKinds.LayerId(SceneLayerKinds.Terrain), SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings)])
-            {
-                if (!sets.Contains(id, StringComparer.Ordinal))
-                {
-                    sets.Add(id);
-                }
-            }
-        }
-
+        // Under --game-lens the source's own sets carry the floor and ceiling (TravelsGameBackground.ReplacedLayerSets),
+        // as they do for Explore > Maps: one rule for the view and the capture.
         // D9: --no-fog shows the plain copy the Travels adapter hides and hides the faded copy.
         return options.NoFog ? TravelsSceneFog.HiddenSets(sets, false) : sets.AsReadOnly();
     }

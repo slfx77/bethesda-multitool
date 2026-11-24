@@ -165,7 +165,11 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _lensChosen = lensChosen;
     }
 
-    /// <summary>Shows the Game lens switch's state without reporting it.</summary>
+    /// <summary>
+    ///     Shows the Game lens switch's state without reporting it; while it is on, the Fog and Game's frame switches
+    ///     cannot be changed (the pane has turned both on: the game's depth scale draws through the fog in the game's
+    ///     view shape).
+    /// </summary>
     /// <param name="lens">Whether the switch is on.</param>
     internal void SetLens(bool lens)
     {
@@ -173,6 +177,8 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         try
         {
             _lens.IsOn = lens;
+            _fog.IsEnabled = !lens;
+            _frame.IsEnabled = !lens;
         }
         finally
         {

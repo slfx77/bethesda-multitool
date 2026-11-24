@@ -81,7 +81,8 @@ public sealed class TravelsWorldSceneSourceTests
     ///     start at the return doorway's cell (17, 34) facing north, world (0 + 144 x 17 + 72, 111.972,
     ///     -5040 + 144 x 34 + 72 + 47) = (2520, 111.972, -25), 25 units inside its south edge, looking north turned
     ///     0.43 degrees left and down by the slope 0.1570169; the Inspection panel names the start's rule, gives the
-    ///     floor and ceiling as derived tiles of bmt.travels.background-unprojected/1 and the camera in words (32.5
+    ///     floor and ceiling as derived tiles of bmt.travels.background-unprojected/1, evened by /2, and the camera in
+    ///     words (32.5
     ///     degrees, the 267.3-pixel lens, the turn, 8.9 degrees down, the horizon on row 36.028 of the synthetic art:
     ///     top 9, wall 139, a 7, b 29). The camp's scene starts
     ///     at the new game's cell (9, 10), world (1152 + 144 x 9 + 72, 111.972, 1152 + 144 x 10 + 72 + 47) =
@@ -119,7 +120,8 @@ public sealed class TravelsWorldSceneSourceTests
             "cell (17, 34) facing north: the return doorway's cell on the south edge, facing north: where the game's " +
             "step across that edge puts a player arriving from the hub's side"), details.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
-            "derived tiles (bmt.travels.background-unprojected/1)"), details.Properties);
+            "derived tiles (bmt.travels.background-unprojected/1, evened: " +
+            "bmt.travels.background-unprojected-evened/2)"), details.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Camera", CameraText), details.Properties);
         Assert.Null(scene.DescribeElement((1UL << 56) | 4));
 

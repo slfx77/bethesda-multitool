@@ -1049,7 +1049,9 @@ internal static class TravelsSceneDocuments
     /// <summary>
     ///     The wall face as a payload object: its kind and rule; for a cut face the cut, the piece it was cut from and,
     ///     where its sheet's flattening was refused, the refusal (<c>flattening</c>); for a flattened brick face the side
-    ///     wall's columns, the point, the period, the cut, the slopes, the fit, the size, the digest and the recipe; for
+    ///     wall's columns, the point, the period, the cut, the slopes, the fit and the recipe of its brick-lines tile, the
+    ///     size of the picture it draws and the sheet's digest, which tile it draws (<c>draws</c>: <c>edges</c> or <c>brick-lines</c>) and the edge tile's
+    ///     numbers (<c>edges</c>, null for the brick-lines tile: <see cref="EdgesNode" />); for
     ///     a flattened ice face the side wall's columns, the edges' point, the distances, the brick search's point and
     ///     share, the tile's share, the cut, the tile's width, the mirror, the size, the digest, its ratio to the face
     ///     two cells ahead (stated, not applied: it is its own brightness reference) and the recipe.
@@ -1078,7 +1080,9 @@ internal static class TravelsSceneDocuments
                 ["pictureRgbaSha256"] = face.PictureSha256,
                 ["transparent"] = face.HasTransparency,
                 ["recipe"] = TravelsSceneSideWall.Recipe,
-                ["rule"] = TravelsSceneArt.WallFaceRule
+                ["rule"] = TravelsSceneArt.WallFaceRule,
+                ["draws"] = face.Edges is null ? "brick-lines" : "edges",
+                ["edges"] = EdgesNode(face.Edges)
             };
         }
 
@@ -1134,6 +1138,35 @@ internal static class TravelsSceneDocuments
     }
 
     /// <summary>
+    ///     The edge-flattened tile a flattened brick face draws, as a payload object (<see cref="TravelsSceneEdgeWall" />):
+    ///     the sheet, the side wall's columns, the free columns the picture does not clip, the joint the tile starts at,
+    ///     its period and rows, the clamped channel values, the gain levels and the recipe; null when the face draws the
+    ///     brick-lines tile, whose numbers are the wall face's own (the game lens's art map reads that tile).
+    /// </summary>
+    /// <param name="edges">The tile, or null.</param>
+    /// <returns>The object, or null.</returns>
+    private static JsonObject? EdgesNode(TravelsSceneEdgeWallTile? edges)
+    {
+        if (edges is null)
+        {
+            return null;
+        }
+
+        return new JsonObject
+        {
+            ["picture"] = edges.Picture,
+            ["columns"] = new JsonArray(edges.First, edges.Last),
+            ["free"] = new JsonArray(edges.FreeFirst, edges.FreeLast),
+            ["start"] = edges.Start,
+            ["period"] = edges.Period,
+            ["rows"] = edges.Rows,
+            ["clamped"] = edges.Clamped,
+            ["gainLevels"] = edges.GainLevels,
+            ["recipe"] = TravelsSceneEdgeWall.Recipe
+        };
+    }
+
+    /// <summary>
     ///     Why the wall image holds its columns: the walls beside the corridor (a flattened face), or the front face two
     ///     or four cells ahead (a cut face), with the flattening's refusal where one was tried.
     /// </summary>
@@ -1141,6 +1174,15 @@ internal static class TravelsSceneDocuments
     /// <returns>The phrase.</returns>
     private static string WallReason(TravelsSceneWallFace face)
     {
+        if (face.Edges is { } edges && face.Flat is { } brick)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"the game draws the sheet's side wall, columns {brick.First} to {brick.Last}, as the walls beside the " +
+                $"corridor one to four cells away; the part of it the picture does not clip, columns {edges.FreeFirst} " +
+                $"to {edges.FreeLast}, flattened by this app between its own top and bottom edges, one brick period " +
+                $"of it");
+        }
+
         if (face.Flat is { } tile)
         {
             return string.Create(CultureInfo.InvariantCulture,
@@ -1364,7 +1406,14 @@ internal static class TravelsSceneDocuments
             $"the eye {art.EyeHeight:0.###} units above the floor (where the top and bottom edges of the faces two " +
             $"and three cells ahead, rows {wall.Y} to {wall.LastRow} and {art.FarFirstRow} to {art.FarLastRow}, " +
             $"would meet); the floor and ceiling tiles ({TravelsSceneLook.TileRecipe})");
-        if (flat is not null)
+        if (face.Edges is { } edges)
+        {
+            derived += string.Create(CultureInfo.InvariantCulture,
+                $"; the wall tile, one brick period of the game's side wall flattened by this app between its own " +
+                $"top and bottom edges ({edges.Picture} columns {edges.FreeFirst} to {edges.FreeLast}; diagnostic " +
+                $"{FlattenedWallDiagnostic})");
+        }
+        else if (flat is not null)
         {
             derived += string.Create(CultureInfo.InvariantCulture,
                 $"; the wall tile, two brick periods of the game's side wall, flattened by this app ({flat.Picture} " +

@@ -83,6 +83,38 @@ public sealed class TravelsLensSwitchSourceContractTests
     }
 
     /// <summary>
+    ///     While the lens is on, the Fog and Game's frame switches are on and locked (the scale draws through the fog's
+    ///     faded copy only, as <c>render classic-world</c> refuses <c>--game-lens</c> with <c>--no-fog</c>, and its
+    ///     background is the game's 176 x 156 view), and a source opened without the lens on a presenter an earlier lens
+    ///     source left shows the floor and ceiling again (the lens source hid them: <c>TravelsGameBackground.ReplacedLayerSets</c>,
+    ///     whose rule is tested for real in <c>TravelsGameLensLayerSetsTests</c>). Controls that must fail: the lens
+    ///     turned on with the fog left off; the switches left enabled under the lens; the floor and ceiling never shown
+    ///     again after the lens is turned off.
+    /// </summary>
+    [Fact]
+    public void LensSwitch_LocksFogAndFrameAndRestoresTheFloor()
+    {
+        var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "internal void SetLens(bool lens)", "\n    }\n"),
+            "_lens.IsOn = lens;", "_fog.IsEnabled = !lens;", "_frame.IsEnabled = !lens;");
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
+            "_gameLens = lens;", "if (lens)", "if (!_fogged)", "FogChosen(true);", "if (!_framed)",
+            "FrameChosen(true);", "_viewChoice?.SetFogged(_fogged);", "_viewChoice?.SetFramed(_framed);",
+            "_viewChoice?.SetLens(lens);", "_ = ReopenForLensAsync();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n"),
+            "_ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));",
+            "if (TravelsSceneFog.IsOfferedFor(source.Profile.Game) && !_gameLens)",
+            "_ = ShowLayerSetsAsync(presenter, TravelsGameBackground.ReplacedLayerSets);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(pane, "private static async Task ShowLayerSetsAsync(", "\n    }\n"),
+            "foreach (var setId in setIds)", "await presenter.SetLayerSetVisibleAsync(setId, true);");
+    }
+
+    /// <summary>
     ///     The source's code lines (comment lines dropped, so a commented-out line cannot satisfy a contract), with line
     ///     endings made LF so the extracts' "\n    }\n" ends match either checkout.
     /// </summary>

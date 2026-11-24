@@ -48,6 +48,12 @@ internal sealed record TravelsWorldSceneResult(
     ///     The pictures of the map's wall sheet left unfaded (more colors than a palette holds); empty for none.
     /// </summary>
     public IReadOnlyList<string> Unfaded { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    ///     Whether the scene was built under the game's depth scale (<see cref="TravelsGameLens" />): a level start that
+    ///     faces a side, the game's own background in place of the floor and ceiling (<see cref="TravelsGameBackground" />).
+    /// </summary>
+    public bool GameLens { get; init; }
 }
 
 /// <summary>
@@ -259,7 +265,8 @@ internal static class TravelsWorldSceneBuilder
         };
         return new TravelsWorldSceneResult(document, map.Id, grid.Size, art, start)
         {
-            Neighbors = neighbors.Select(static shown => shown.Neighbor).ToArray()
+            Neighbors = neighbors.Select(static shown => shown.Neighbor).ToArray(),
+            GameLens = gameLens
         };
     }
 

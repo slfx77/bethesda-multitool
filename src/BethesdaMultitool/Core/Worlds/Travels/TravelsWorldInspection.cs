@@ -130,13 +130,48 @@ internal static class TravelsWorldInspection
             Property("Start", string.Create(culture,
                 $"cell ({start.X}, {start.Y}) facing {TravelsWorldSceneBuilder.FacingName(start.Facing)}: " +
                 $"{start.Rule}")),
-            Property("Camera", TravelsSceneCamera.Describe(art)),
+            Property("Game lens", LensText(scene)),
+            Property("Camera", scene.GameLens ? LensCameraText : TravelsSceneCamera.Describe(art)),
             Property("Fog", FogText(scene)),
-            Property("Floor and ceiling", string.Create(culture, $"derived tiles ({TravelsSceneLook.TileRecipe})")),
+            Property("Floor and ceiling", scene.GameLens
+                ? string.Create(culture,
+                    $"the game's own background, drawn behind the walls in their place; the floor and ceiling tiles " +
+                    $"are cut by the game's rows ({TravelsGameLensTiles.Rule}) and turned off")
+                : TilesText(art)),
             Property("Beyond its passages",
                 TravelsSceneNeighbors.Describe(scene.Neighbors, scene.MapId == TravelsDungeonLayout.HubId)),
             Property("Element ID", "0x" + elementId.ToString("X16", culture))
         ]);
+    }
+
+    /// <summary>The camera under the game's depth scale: level, unturned, at the start cell's spot.</summary>
+    private const string LensCameraText =
+        "the game's view: level, facing the start's side, the eye where the game puts the player in the start cell; " +
+        "its depth is the game's own scale, not a lens";
+
+    /// <summary>
+    ///     The Floor and ceiling row without the game's depth scale: the derived tiles' copy recipe, and the evening recipe
+    ///     when the drawn tiles were evened (<see cref="TravelsSceneLook.Evened" />, which the art applies to every tile it
+    ///     cuts).
+    /// </summary>
+    /// <param name="art">The map's art.</param>
+    /// <returns>The text.</returns>
+    private static string TilesText(TravelsSceneArt art)
+    {
+        return art.FloorTile.Unevened is null
+            ? "derived tiles (" + TravelsSceneLook.TileRecipe + ")"
+            : "derived tiles (" + TravelsSceneLook.TileRecipe + ", evened: " + TravelsSceneLook.EvenedTileRecipe + ")";
+    }
+
+    /// <summary>The Game lens row: whether the scene draws through the game's depth scale.</summary>
+    /// <param name="scene">The scene.</param>
+    /// <returns>The text.</returns>
+    private static string LensText(TravelsWorldSceneResult scene)
+    {
+        return scene.GameLens
+            ? "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the game " +
+              "puts the player (" + TravelsGameLens.Rule + ")"
+            : "off: a true perspective for roaming";
     }
 
     /// <summary>

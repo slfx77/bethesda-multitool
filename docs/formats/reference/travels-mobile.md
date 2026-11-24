@@ -157,7 +157,8 @@ errors, and "the 79 selected cases all pass", 0 skipped.
 [--no-objects] -o <dir>`
 (`d71b0ee46`) writes the view area of the game's screen, 176 x 156 (x 0 to 175, y 0 to 155), and a report beside it:
 `<stem>_<x>_<y>_<f>_screen.png` and `.txt`, new files only (an existing output is refused; `classic map export` for
-these games overwrites).
+these games and Shadowkey overwrites by design: the PNG is rendered whole before it replaces the file, so a failed
+render keeps the old one).
 
 - Pictures: Stormhold reads `floor3.png` (36 x 210) and `newwallsnok.png` (144 x 176) loose from the JAR or folder.
   Dawnstar reads `floor3.png` (36 x 210), `floorIce.png` (36 x 180), `wallsr.png` and `wallsi.png` (231 x 176) and
@@ -356,7 +357,24 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   rows of that face's tile on the install's own sheet (Dawnstar 138, Stormhold 140); the eye where the faces two and
   three cells ahead would meet (Dawnstar 107.3, Stormhold 112); the horizon row, the wall's first row plus the wall
   height less the eye height (Dawnstar 38.667, Stormhold 36, of 156: the upper quarter). ASSUMED: 2 m a cell.
-- Walls: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead, `wallsi.png`
+- ⚠ **Walls since `92d4b7f3d`** (rule bmt.travels.wall-face/2, `TravelsSceneArt.WallFaceOf`; DERIVED; the owner's
+  review of November 20: walls cropped and sheared, a seam at the left edge): a wall face draws the game's SIDE wall,
+  the pieces it draws beside the corridor one to four cells away, flattened by this app. On a brick sheet (Stormhold's
+  `newwallsnok.png`, Dawnstar's town `wallsr.png`) the tile is flattened by its own edges (`TravelsSceneEdgeWall`,
+  recipe bmt.travels.edge-flattened-side-wall/1): the top and bottom edges are fitted on the columns the picture does
+  not clip, a strip is resampled evenly in 1 / height, the three mortar lines are leveled, the tile is one brick
+  period from a vertical joint (Measured on retail: Stormhold 70 columns, Dawnstar's town 73), and each column and
+  channel is evened toward the nearest wall's color with gains grouped so the tile keeps at most 256 colors (the fog's
+  palette needs that); drawn 2 times a cell (bmt.travels.wall-repeat/2). Every texel is a pixel of the sheet scaled per
+  channel; the columns nearest the viewer, which the picture clips, are not used. Dawnstar's ice (`wallsi.png`) draws
+  no brick courses and is flattened between its own edges (`TravelsSceneIceWall`, recipe
+  bmt.travels.flattened-ice-wall/1); it is its own brightness reference, so with the fog it draws about 1.22 times
+  brighter than the game's front faces at the same distance (Measured on the retail sheet). The Game lens draws the
+  brick-lines tile instead (bmt.travels.flattened-side-wall/1, two brick periods, repeated once), the picture its art
+  map reads. The image's reason, the geometry text, the `bmt.travels.flattened-wall` diagnostic and the payload's
+  `wallFace` (`draws`: `edges` or `brick-lines`, and `edges` with the edge tile's numbers) name the tile drawn. The
+  two bullets below describe the faces of before (rule /1): the strip two cells ahead, and Dawnstar's far wall.
+- Walls before `92d4b7f3d`: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead, `wallsi.png`
   x 0-35, the town's `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 times across a face in both games
   (`15f240509`; DERIVED, rules bmt.travels.wall-repeat/1 and bmt.travels.wall-face/1, approximate). The games draw no
   one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws one
@@ -410,8 +428,13 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   Dawnstar's dungeons `floorIce.png`) that never moves. With a lens of 288 pixels a cell from the back edge of the
   player's cell, each of a tile's 108 rows takes the background row that lies 2 to 3 cells ahead at its depth
   (Stormhold: floor rows 110 to 147, ceiling 17 to 8; Dawnstar: 110 to 145 and 18 to 8), the picture's 36 columns
-  three times across the cell, row 0 on the cell's north edge, as for a viewer facing north. ⚠ Not evened out: the
-  picture's shading for its fixed view repeats cell by cell, and the ceiling tile spans only 10 or 11 picture rows.
+  three times across the cell, row 0 on the cell's north edge, as for a viewer facing north. Since `92d4b7f3d` the
+  drawn tile is evened (recipe bmt.travels.background-unprojected-evened/2, `TravelsSceneLook.Evened`): the near half
+  of those rows followed by its mirror image, each row evened by one brightness gain capped per texel so no channel
+  passes 255 (the hue kept), and every other row of cells mirrored, so the picture's darkening with distance does not
+  repeat as a gradient and neighboring tiles meet on equal rows (before, not evened out, the shading repeated cell by
+  cell). The ceiling tile spans only 10 or 11 picture rows. The Inspection panel's Floor and ceiling row names both
+  recipes.
   In `scene.terrain` and `scene.ceilings`, both drawn, each with a switch; images `bmt.travels.unprojected-tile`,
   36 x 108, diagnostic `bmt.travels.derived-floor-ceiling`. The flat colors of before
   (bmt.travels.background-beside-reference-face/1) are still measured, not drawn.
@@ -450,9 +473,17 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   Stormhold. The measure sees outlines only: not the size of the bricks inside them, the colors or the floor. No lens
   reproduces the wall ONE cell ahead, which the game draws 180 pixels wide and this lens about 323 (267.3 x 144 /
   119, the face 119 units from the start eye; Inferred).
+- ⚠ **The fog since `92d4b7f3d`** (rule bmt.travels.distance-fade/2, `TravelsSceneShade`): the level is keyed to the
+  width w that the scene's lens (F pixels a cell, `TravelsSceneCamera.FocalPixels`, about 267.3) gives a face one cell
+  wide at view depth d, w = F x 144 / d: 1 for w at or above the game's 144 pixels, B2 / B1 at 108, B3 / B1 at 72 and
+  0 at or below 36, linear in w between. In depth: 1 to F, B2 / B1 at 4 F / 3, B3 / B1 at 2 F and black from 4 F
+  (about 1,069 units, 7.4 cells), not linear in depth between. The row table holds one row for each 4 units of depth to
+  the first row at or past 4 F. A flattened brick wall is evened toward B1 (its P near 1); a flattened ice wall is its
+  own reference (divisor 1). The rest of this bullet describes rule /1, whose stops were fixed depths (288, 432, 576
+  and 720 units) and whose table held 181 rows.
 - **The fog is a fade to black by depth from the eye, built from the install's own art** (`645c3f08c`,
-  `TravelsSceneShade`, `TravelsSceneFade`; DERIVED, rule bmt.travels.distance-fade/1; the owner's review of November
-  16, point 2). ⚠ The games have no fog or light: they draw a front face in the art of the face two cells ahead one
+  `TravelsSceneShade`, `TravelsSceneFade`; DERIVED, rule bmt.travels.distance-fade/1 until `92d4b7f3d`; the owner's
+  review of November 16, point 2). ⚠ The games have no fog or light: they draw a front face in the art of the face two cells ahead one
   and two cells ahead, a darker picture three cells ahead (piece 2), a darker one four cells ahead (piece 3) and
   nothing past the far edge of the fourth cell; the fog stands in for that, it is not the games'. B1, B2 and B3 are
   the mean of 0.299 R + 0.587 G + 0.114 B over the opaque pixels of pieces 1, 2 and 3 as the game cuts them on the
@@ -490,6 +521,29 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   the game's: it has no fog)", and ends "the Fog switch under Game's frame turns it off". `render classic-world
   --no-fog` draws the plain copy (render-and-capture.md). The Faithful mode is untouched. ⚠ No fog in `scene info`,
   `scene convert` or `classic screen export`: their sources open without a palette light environment.
+- **The Game lens switch** (`92d4b7f3d`; the owner's ruling of November 20: the switch is enough, no per-frame
+  blend): Explore > Maps' side panel (Settings) shows "Game lens" under "Fog", off by default, shown exactly when Fog
+  is. On, the install is opened again with the game's own depth scale at full strength (`TravelsGameLens`, rule
+  bmt.travels.game-lens/2; Shared's palette light depth scale and art map): walls shrink by the game's fixed step a
+  cell, as the game draws them, and the map opens again in 3D at its start pose, level and facing a side, a spot the
+  game puts the player, so the view looks close to the game's screen there; off, the view is a true perspective for
+  free roaming. Under the lens the game's own background (`TravelsGameBackground`) is drawn in place of the floor and
+  ceiling, whose layer sets the world source then turns off itself (`TravelsGameBackground.ReplacedLayerSets`, in
+  `ClassicWorldSource.HiddenLayerSets`), for Explore > Maps and `render classic-world` alike; turning the lens off
+  shows them again. While the lens is on, Fog and Game's frame are on and cannot be changed (the scale draws through
+  the fog's faded copy only, and the background is the game's 176 x 156 view). The Inspection panel gains a Game lens
+  row, and under the lens its Camera row gives the game's level view and its Floor and ceiling row the game's
+  background. `render classic-world --game-lens <strength>` (above 0, at most 1) draws the same headless; it refuses
+  `--no-fog` and any other game (render-and-capture.md). The GUI switch is fixed at strength 1.
+- **The Export panel** (the owner's ruling of November 24: "Yes, add GUI export"; `ClassicTravelsExportPanel`,
+  `TravelsExportActions`): Explore > Maps' side panel tab Export, for a Stormhold or Dawnstar map, offers "Export the 3D
+  model (GLB)…", "Export the 3D model for Blender…", "Save the floor plan (PNG)…" and, in 3D, "Save the game screen
+  (PNG)…"; the layout entry offers the floor plan only. Each runs the command line's own route with the same inputs:
+  `scene convert <install> -e travels/dungeon/N --include markers` (default layers with the object cards; the save
+  dialog replaces an existing file), `classic map export --world-entry travels/dungeon/N` into a chosen folder, and
+  `classic screen export` at the place the Game screen panel shows (map, cell and facing; new files only, an existing
+  output refused in the export's own words). The Blender package needs Blender, refused by the writer's own preflight
+  without it. One export runs at a time; a new entry cancels it. Nobody has used the panel in the app window yet.
 - A refused fade: when its tables exceed one palette light environment's bounds (4,096 tables or 32 MiB; the opt-in
   retail test asserts that retail stays within them), the source draws every scene without its fog for its life, and
   the scene always opens. The Fog row then reads "none: " and the refusal, and the model's fog diagnostic names it;

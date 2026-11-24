@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Formats.Travels.View;
+using BethesdaMultitool.Core.Modeling.Scene;
 using Slfx77.Multitool.Core.Presentation;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -48,6 +49,34 @@ internal sealed class TravelsGameBackground : IScreenBackgroundSource
 
     /// <inheritdoc />
     public long FirstFrame => ClassicSolidScreenBackground.FirstFrameNumber;
+
+    /// <summary>
+    ///     The layer sets the background takes the place of, the floor and the ceiling meshes: turned off wherever a
+    ///     scene draws under the game's depth scale, in Explore &gt; Maps and in <c>render classic-world --game-lens</c>
+    ///     alike (<c>ClassicWorldSource.HiddenLayerSets</c>), since Shared's lowering draws a set that is not in an
+    ///     exclusive group unless the viewer turns it off, whatever the set's DefaultOn says.
+    /// </summary>
+    public static IReadOnlyList<string> ReplacedLayerSets { get; } =
+        [SceneLayerKinds.LayerId(SceneLayerKinds.Terrain), SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings)];
+
+    /// <summary>A list of layer sets with <see cref="ReplacedLayerSets" /> after it, each set once, in order.</summary>
+    /// <param name="sets">The sets turned off without the depth scale.</param>
+    /// <returns>The sets turned off under the depth scale.</returns>
+    /// <exception cref="ArgumentNullException">The sets are null.</exception>
+    public static IReadOnlyList<string> WithReplacedSets(IReadOnlyList<string> sets)
+    {
+        ArgumentNullException.ThrowIfNull(sets);
+        var all = new List<string>(sets.Count + ReplacedLayerSets.Count);
+        foreach (var id in sets.Concat(ReplacedLayerSets))
+        {
+            if (!all.Contains(id, StringComparer.Ordinal))
+            {
+                all.Add(id);
+            }
+        }
+
+        return all.AsReadOnly();
+    }
 
     /// <summary>The background of a map's view, drawn by the game's compositor from the install's pictures.</summary>
     /// <param name="pictures">The install's view pictures.</param>

@@ -2593,14 +2593,20 @@ public static class ClassicCommand
         return command;
     }
 
-    private static Task<int> Guarded(Action action)
+    /// <summary>
+    ///     Runs an action and turns a refusal (a file error, unreadable or unsupported data, an access refusal) into an
+    ///     error line and exit code 1.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>0, or 1 after a refusal.</returns>
+    internal static Task<int> Guarded(Action action)
     {
         try
         {
             action();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
-                                       or NotSupportedException)
+                                       or NotSupportedException or UnauthorizedAccessException)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
             return Task.FromResult(1);
