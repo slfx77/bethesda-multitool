@@ -34,9 +34,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///     <para>
 ///         The digests are expected values from ow_digest.py, written with the package's own formatting rules (xEdit's
 ///         names, flags as "0x{hex} ({names})", floats by OblivionActorProfileFields.AsStored (the shortest round-trip
-///         text, ".0" on a whole number), the marker flags as their bytes); what they pin independently is the bytes:
-///         every field at its offset in every record. They were not computed by a run of this class: its first run
-///         confirms them.
+///         text, ".0" on a whole number), the marker flags as their set markers and bits); what they pin independently
+///         is the bytes: every field at its offset in every record. They were not computed by a run of this class: its
+///         first run confirms them. RECORDS-POLISH-1 changed the marker flags' text: the two FURN digests are its
+///         copy of ow_digest.py's (TestOutput/matrix-plan-20261116/RECORDS-POLISH-1/tools), whose --stored-bytes run
+///         reproduces the two digests they replace.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -65,7 +67,7 @@ public sealed class OblivionWorldObjectFieldsRetailTests
     [
         "640419723b9d097ad5867f234dfccb629a6a48a9989f7a2d12130a29cd727cb2",
         "71fe6eab37fe63b335a51c442deec8f6c70a6b31aa47468fc762ab9fb83b523f",
-        "5a4aa0f47e976d69e65f403ef22722f7f5e59d37fa6e1c490056ade908ec86d2",
+        "d04429d70f3c692b25cd9a82c85de8aaf29b79a3b6b153170f905422873a3a19",
         "d95c234bdff4c01cd6fd42eaf73a20a10aa94923823054f44b9d552c5ecc1dd6",
         "636a43171c3ef91025e141bccaefeb72e65962dae6a826e3bfcb5051a2833a66",
         "9d1a108f6ea5a2ce6a9a1d306dda49df100a8d0269804a4895928afffa2235bd"
@@ -75,7 +77,7 @@ public sealed class OblivionWorldObjectFieldsRetailTests
     [
         "9d1304fe24023c62098f6548b622290eb5e2d58c66adb1bff360a7281553ab45",
         "98b0d81ee9a4cbe44ebe20e2818bc3b0d82a45e7f0e5b7a921ce41e6ec1660af",
-        "f18387662d30af535731ce32eae177506221fcbde7f98c835343f632cfb64dc5",
+        "738fb95cc140b915845c740a73bb0d3524aeb36cee67172dcbe01d6aa5b54ff0",
         "4c193aa12e12e62636b8143f01d40d1b9f87529a8067ff45295cd7cba4dcf9dc",
         "25233e6fa716fca0da3484e0debd161bd5465b200356b2ed9a953ab9298f2af7",
         "3d7974a78efd8b47d60c1b82feeae12630c38db76d19ae54b657142148ebb35d"
@@ -237,7 +239,7 @@ public sealed class OblivionWorldObjectFieldsRetailTests
             Assert.Equal("1500.0", Row(model, "Billboard Dimensions", "Height"));
         });
         AssertModel(built["FURN"], DoubleBed,
-            model => Assert.Equal("02 00 00 80", Row(model, "Furniture", "Marker Flags")));
+            model => Assert.Equal("0x80000002 (Marker 1, bit 31)", Row(model, "Furniture", "Marker Flags")));
         AssertModel(built["ACTI"], SigilStone, model =>
         {
             Assert.Equal(0x000BF02Eu, Entry(model, "References", "Script")?.LinkedFormId);

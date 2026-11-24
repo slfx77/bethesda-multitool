@@ -304,10 +304,11 @@ public sealed class OblivionWorldObjectFieldsTests
     }
 
     [Theory]
-    [InlineData("02 00 00 80")]
-    [InlineData("A0 00 00 40")]
-    [InlineData("01 00 00 40")]
-    public void Furniture_MarkerFlags_AreTheStoredBytes(string stored)
+    [InlineData("02 00 00 80", "0x80000002", "Marker 1, bit 31")]
+    [InlineData("A0 00 00 40", "0x400000A0", "Marker 5, Marker 7, bit 30")]
+    [InlineData("01 00 00 40", "0x40000001", "Marker 0, bit 30")]
+    [InlineData("00 00 00 00", "0x00000000", "None")]
+    public void Furniture_MarkerFlags_AreTheSetMarkersAndBits(string stored, string hex, string meaning)
     {
         ArgumentNullException.ThrowIfNull(stored);
         var model = Build("FURN", Throne, "MankarCamoransThrone", "Mankar Camoran's Throne",
@@ -318,9 +319,13 @@ public sealed class OblivionWorldObjectFieldsTests
             Sub("MNAM", Hex(stored))
         ]);
 
-        // xEdit names no bit of the four bytes: they print as stored, with no meaning claimed.
-        Assert.Equal(stored, Row(model, "Furniture", "Marker Flags"));
-        Assert.Null(Entry(model, "Furniture", "Marker Flags")?.CodeMeaning);
+        // xEdit names no bit of the four bytes (RECORDS-POLISH-1): a little-endian u32 whose bits 0 to 23 are read as
+        // the markers they select (xEdit's Skyrim layout of the field) and higher bits by number; zero reads "None"
+        // beside its hex. Near miss: the stored bytes with no meaning ("02 00 00 80", before), the bytes read
+        // big-endian, or a zero value as the hex alone.
+        Assert.Equal($"{hex} ({meaning})", Row(model, "Furniture", "Marker Flags"));
+        Assert.Equal(meaning, Entry(model, "Furniture", "Marker Flags")?.CodeMeaning);
+        Assert.Equal(hex, Entry(model, "Furniture", "Marker Flags")?.CodeText);
         Assert.Equal(ThroneScript, Entry(model, "References", "Script")?.LinkedFormId);
         Assert.Equal("Mankar Camoran's Throne", Row(model, "Identity", "Name"));
         Assert.Equal("106.50603", Row(model, "Presentation", "Bound Radius"));

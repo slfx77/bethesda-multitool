@@ -830,9 +830,12 @@ internal static class EsmBrowserTreeBuilder
 
         // An Oblivion activator, door, furniture, light, static or tree shows Oblivion's own fields, read from its
         // stored subrecords (OB-WORLDOBJ-SHOW), never the New Vegas rows of the typed record the load keeps for the
-        // world viewer. The rows the typed route adds after the record's own are kept.
+        // world viewer. The rows the typed route adds after the record's own are kept. An Oblivion script listed as
+        // its typed record shows Oblivion's SCPT fields the same way (RECORDS-POLISH-1, OblivionScriptFields), never
+        // the New Vegas ScriptRecord's ("Is Compiled" read from bytes Oblivion stores its Type in).
         if (resolver != null &&
-            OblivionWorldObjectFields.TryBuildForRecord(record, allRecords, resolver, out var oblivionModel) &&
+            (OblivionWorldObjectFields.TryBuildForRecord(record, allRecords, resolver, out var oblivionModel) ||
+             OblivionScriptFields.TryBuildForRecord(record, allRecords, resolver, out oblivionModel)) &&
             oblivionModel != null)
         {
             var oblivionRows = RecordDetailPropertyAdapter.Convert(oblivionModel);

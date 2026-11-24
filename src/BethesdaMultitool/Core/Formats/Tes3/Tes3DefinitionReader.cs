@@ -173,7 +173,12 @@ internal sealed class Tes3DefinitionReader(RecordParserContext context, bool inc
                 editorId = ReadString(span);
                 return true;
 
-            case "FNAM" when type != "GLOB":
+            // A BODY's FNAM is the race whose skin the part is (xEdit's 'Skin Race', wbDefinitionsTES3.pas line 980)
+            // and a SOUN's the sound's file (xEdit's 'Sound Filename', line 2315), not names: each stays in the field
+            // table and the decoded tree, and the record is titled by its id (RECORDS-POLISH-1: the boot part
+            // a_netch_m_boot_f opened as "Argonian", a sound as its .wav). xEdit gives BODY, GLOB and SOUN no name
+            // FNAM (wbKnownSubRecordSignaturesNoFNAM). Tes3IdIndex names no BODY, and a SOUN now has no FullName.
+            case "FNAM" when type is not ("GLOB" or "BODY" or "SOUN"):
                 fullName = ReadString(span);
                 return true;
 

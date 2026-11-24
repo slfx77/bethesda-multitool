@@ -21,6 +21,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///         not a flags byte: it is shown as "Complete Quest: Yes" or "No" (another stored value as its number), as
 ///         the Records tab's Quest mode names it (OB-TOPIC-QUEST-SHOW, 2026-11-17).
 ///     </para>
+///     <para>
+///         A Fallout 3 or New Vegas log entry's QSDT is a flags byte, shown by xEdit's names with the byte after them
+///         ("Complete Quest (0x01)"), "None" when no bit is set (RECORDS-POLISH-1; it read "0x00"). The game reaches
+///         here from the caller: the typed quest routes pass the collection's (<see cref="ForQuest" />).
+///     </para>
 /// </summary>
 internal static class QuestStageEntrySection
 {
@@ -153,7 +158,7 @@ internal static class QuestStageEntrySection
 
         items.Add(game == BethesdaGame.Oblivion
             ? new RecordDetailListItem { Label = "Complete Quest", Value = CompleteQuest(entry.Flags, game) }
-            : new RecordDetailListItem { Label = "Flags", Value = $"0x{entry.Flags:X2}" });
+            : new RecordDetailListItem { Label = "Flags", Value = StageFlags(entry.Flags, game) });
         items.Add(new RecordDetailListItem
         {
             Label = "Log Entry",
@@ -203,6 +208,16 @@ internal static class QuestStageEntrySection
             [{ LabelKey: QuestStageFlagNames.CompleteQuestKey }] => "Yes",
             _ => value.ToString(CultureInfo.InvariantCulture)
         };
+    }
+
+    // A Fallout 3 or New Vegas log entry's QSDT flags by xEdit's names (QuestStageFlagNames.FalloutFlagsText:
+    // "None", "Complete Quest (0x01)"); any other game, Unknown included, the stored byte in hex (a memory dump's
+    // collection is New Vegas, MinidumpAnalyzer).
+    private static string StageFlags(byte value, BethesdaGame game)
+    {
+        return game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+            ? QuestStageFlagNames.FalloutFlagsText(value, game)
+            : $"0x{value:X2}";
     }
 
     private static string LineCount(string text)

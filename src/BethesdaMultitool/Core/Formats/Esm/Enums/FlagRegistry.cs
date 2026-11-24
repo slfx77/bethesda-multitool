@@ -581,6 +581,14 @@ public static class FlagRegistry
     ];
 
     /// <summary>
+    ///     The word a flags value with no bit set reads as (<see cref="DecodeFlagNames" />,
+    ///     <see cref="DecodeFlagNamesWithHex" />); the record views that show a zero flags value by name take it from
+    ///     here (Morrowind's flags, Tes3RecordLabels.FlagsParts; a quest stage's flags, QuestStageFlagNames; Oblivion's
+    ///     furniture markers, OblivionWorldObjectFields; a magic effect's absent value, MagicEffectValueRows).
+    /// </summary>
+    public const string NoneName = "None";
+
+    /// <summary>
     ///     Decode a flags value into a comma-separated list of set flag names.
     ///     Returns "None" if no recognized bits are set.
     /// </summary>
@@ -588,7 +596,7 @@ public static class FlagRegistry
     {
         if (value == 0)
         {
-            return "None";
+            return NoneName;
         }
 
         var names = new List<string>(4);
@@ -611,7 +619,7 @@ public static class FlagRegistry
     {
         if (value == 0)
         {
-            return "None";
+            return NoneName;
         }
 
         var names = DecodeFlagNames(value, definitions);

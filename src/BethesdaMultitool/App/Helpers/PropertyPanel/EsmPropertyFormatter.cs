@@ -582,6 +582,15 @@ internal static class EsmPropertyFormatter
             return true;
         }
 
+        // A magic effect's Magic School, Resist Value and Actor Value (MagicEffectValueRows, RECORDS-POLISH-1): -1 is
+        // "None", an actor value its name with the number under Advanced; the default below printed "-1".
+        if (MagicEffectValueRows.Row(recordType, prop.Name, value, displayName, CategorizeProperty(prop.Name),
+                resolver) is { } effectRow)
+        {
+            properties.Add(effectRow);
+            return true;
+        }
+
         // Default value formatting
         var valueStr = FormatPropertyValue(prop.Name, value, prop.PropertyType, resolver);
         if (valueStr == null)

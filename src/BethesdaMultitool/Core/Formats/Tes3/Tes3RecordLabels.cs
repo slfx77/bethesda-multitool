@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -227,15 +228,18 @@ internal static class Tes3RecordLabels
 
     /// <summary>
     ///     The two parts of <see cref="Flags" /> for the record panel: the names of the set bits joined by ", " and the
-    ///     value in hex, as Flags words them. (null, null) for a zero value or when a set bit has no name (Flags then
-    ///     says "bit N": a code with no read name stays a number).
+    ///     value in hex, as Flags words them. A zero value is <see cref="FlagRegistry.NoneName" /> beside its hex
+    ///     (RECORDS-POLISH-1): the word the Fallout 3 and New Vegas flag rows read when no bit is set
+    ///     (FlagRegistry.DecodeFlagNamesWithHex), so the panel shows it and keeps "0x00000000" under Advanced, as for a
+    ///     set value. (null, null) when a set bit has no name (Flags then says "bit N": a code with no read name stays
+    ///     a number).
     /// </summary>
     internal static (string? Meaning, string? Code) FlagsParts(uint value, (int Bit, string Label)[] names)
     {
         ArgumentNullException.ThrowIfNull(names);
         if (value == 0)
         {
-            return (null, null);
+            return (FlagRegistry.NoneName, string.Create(CultureInfo.InvariantCulture, $"0x{value:X8}"));
         }
 
         var set = new List<string>();

@@ -86,6 +86,14 @@ internal static class Tes3SubrecordDecoder
                 return One("Value", c.ReadFloat());
             case "FNAM" when recordType == "GLOB":
                 return One("Type", c.ReadFixedString(1));
+            case "FNAM" when recordType == "BODY":
+                // The skin race (wbDefinitionsTES3.pas line 980); Tes3DefinitionReader no longer takes it as the
+                // BODY's name.
+                return One("SkinRace", c.ReadRemainingString());
+            case "FNAM" when recordType == "SOUN":
+                // The sound's file (wbDefinitionsTES3.pas line 2315); Tes3DefinitionReader no longer takes it as the
+                // SOUN's name.
+                return One("SoundFilename", c.ReadRemainingString());
 
             // ---- Per-type fixed structs -------------------------------------------------------
             case "WPDT":
