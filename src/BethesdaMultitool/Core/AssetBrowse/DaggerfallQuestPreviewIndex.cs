@@ -257,7 +257,7 @@ internal static class DaggerfallQuestPreviewIndex
             DaggerfallQuestPreviewLimits.CountBytes, stop);
         components.Add(count.Evidence);
         var opcodes = count.Bytes is { } digits
-            ? DaggerfallQbnOpcodes.FromCountDat(digits, build, count.Evidence.ActualSource + "!" + count.Evidence.ActualPath)
+            ? DaggerfallQbnOpcodes.FromCountDat(digits, build, DaggerfallQuestGamePath.Of(count.Evidence))
             : DaggerfallQbnOpcodes.ForBuild(build);
         stop.ThrowIfStopping();
         if (count.Bytes is null)

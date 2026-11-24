@@ -204,27 +204,6 @@ internal sealed class DaggerfallQuestStep
 
     /// <summary>Everything the listing prints after the slot 0 column.</summary>
     public string Body => OperandsText + ChanceText + MessageText + CountsText;
-
-    /// <summary>The step's index, opcode and name, as the quest page leads its line: <c>#3 op 51 say</c>.</summary>
-    public string CompactHead => string.Create(CultureInfo.InvariantCulture, $"#{Index} op {Opcode} {DisplayName}");
-
-    /// <summary>
-    ///     The rest of the page's line, without the listing's columns: the other slots and the chance, the message and
-    ///     the count note, separated by semicolons (empty when the step has none of them).
-    /// </summary>
-    public string CompactRest
-    {
-        get
-        {
-            var parts = new[] { (OperandsText + ChanceText).Trim(), MessageText.Trim(), CountsText.Trim() };
-            return string.Join("; ", parts.Where(part => part.Length > 0));
-        }
-    }
-
-    /// <summary>The step on one line: <see cref="CompactHead" />, <see cref="RoleText" /> and <see cref="CompactRest" />.</summary>
-    public string CompactText => CompactRest.Length == 0
-        ? CompactHead + "; " + RoleText
-        : CompactHead + "; " + RoleText + "; " + CompactRest;
 }
 
 /// <summary>

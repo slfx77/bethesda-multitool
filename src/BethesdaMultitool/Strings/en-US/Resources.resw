@@ -1954,8 +1954,8 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_FactQuestorNo" xml:space="preserve"><value>not set: the name's sixth letter is not Y</value></data>
   <data name="DaggerfallQuest_FactBuildNote" xml:space="preserve"><value>Build note</value></data>
   <data name="DaggerfallQuest_BuildNoteRefused" xml:space="preserve"><value>FALL.EXE 1.07 refuses this quest by name at load</value></data>
-  <data name="DaggerfallQuest_BuildNoteOp87" xml:space="preserve"><value>uses op 87 (send foe every), which only the 1.07 dispatcher has</value></data>
-  <data name="DaggerfallQuest_BuildNoteOp65" xml:space="preserve"><value>uses op 65 (legal repute), whose clamp to plus or minus 100 is 1.07 only</value></data>
+  <data name="DaggerfallQuest_BuildNoteOp87" xml:space="preserve"><value>uses the action send foe every, which only version 1.07 of the game runs</value></data>
+  <data name="DaggerfallQuest_BuildNoteOp65" xml:space="preserve"><value>uses the action legal repute; only version 1.07 of the game limits the result to between -100 and 100</value></data>
   <data name="DaggerfallQuest_FactNames" xml:space="preserve"><value>Names</value></data>
   <data name="DaggerfallQuest_FactNamesValue" xml:space="preserve"><value>{0:N0} from the symbol table, {1:N0} from QRC macros, {2:N0} from game data, {3:N0} synthetic</value></data>
   <data name="DaggerfallQuest_FactGameData" xml:space="preserve"><value>Game data</value></data>
@@ -1976,9 +1976,9 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_SectionOffer" xml:space="preserve"><value>Offer and outcome</value></data>
   <data name="DaggerfallQuest_EngineMessageName" xml:space="preserve"><value>Message {0}, {1}</value></data>
   <data name="DaggerfallQuest_EngineOffer" xml:space="preserve"><value>the offer</value></data>
-  <data name="DaggerfallQuest_EngineGivePc" xml:space="preserve"><value>shown by op 4 (give pc)</value></data>
+  <data name="DaggerfallQuest_EngineGivePc" xml:space="preserve"><value>shown by the action give pc</value></data>
   <data name="DaggerfallQuest_EngineAfterLoad" xml:space="preserve"><value>shown after a load</value></data>
-  <data name="DaggerfallQuest_EngineEndQuest" xml:space="preserve"><value>shown by op 6 (end quest): 1006 or 1007, by the reward-given bit op 4 sets</value></data>
+  <data name="DaggerfallQuest_EngineEndQuest" xml:space="preserve"><value>shown by the action end quest: 1006 or 1007, by the reward-given mark that give pc sets</value></data>
   <data name="DaggerfallQuest_NotInQrc" xml:space="preserve"><value>not in {0}.QRC</value></data>
   <data name="DaggerfallQuest_SectionPlaces" xml:space="preserve"><value>Places</value></data>
   <data name="DaggerfallQuest_PlacePermanent" xml:space="preserve"><value>permanent: location {0}; sub id 0x{1:X4}</value></data>
@@ -1993,11 +1993,15 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_PlaceBuilding" xml:space="preserve"><value>building</value></data>
   <data name="DaggerfallQuest_PlaceDungeon" xml:space="preserve"><value>dungeon</value></data>
   <data name="DaggerfallQuest_Random" xml:space="preserve"><value>random</value></data>
-  <data name="DaggerfallQuest_FilterAny" xml:space="preserve"><value>any</value></data>
-  <data name="DaggerfallQuest_FilterFlag" xml:space="preserve"><value>location flag 0x{0:X4}</value></data>
+  <data name="DaggerfallQuest_FilterAny" xml:space="preserve"><value>any location</value></data>
+  <data name="DaggerfallQuest_FilterFlag" xml:space="preserve"><value>only locations with flag 0x{0:X4} set (the flag has no known name)</value></data>
   <data name="DaggerfallQuest_RecordMessages" xml:space="preserve"><value>{0} messages</value></data>
   <data name="DaggerfallQuest_SectionPeople" xml:space="preserve"><value>People</value></data>
-  <data name="DaggerfallQuest_Npc" xml:space="preserve"><value>{0}; {1}; {2}; flags 0x{3:X4}</value></data>
+  <data name="DaggerfallQuest_Npc" xml:space="preserve"><value>{0}; {1}; {2}</value></data>
+  <data name="DaggerfallQuest_NpcPart" xml:space="preserve"><value>{0}; {1}</value></data>
+  <data name="DaggerfallQuest_NpcModeBit" xml:space="preserve"><value>mode bit set (what it does is not read yet)</value></data>
+  <data name="DaggerfallQuest_NpcFace" xml:space="preserve"><value>face value {0} stored in the file, which the game clears at load</value></data>
+  <data name="DaggerfallQuest_NpcOtherFlags" xml:space="preserve"><value>other flag bits 0x{0:X4}, not named</value></data>
   <data name="DaggerfallQuest_NpcQuestor" xml:space="preserve"><value>the questor (people group 21)</value></data>
   <data name="DaggerfallQuest_NpcGroup" xml:space="preserve"><value>people group {0}</value></data>
   <data name="DaggerfallQuest_NpcFaction" xml:space="preserve"><value>a member of FACTION.TXT faction {0}</value></data>
@@ -2007,7 +2011,7 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_NpcIndividualNamed" xml:space="preserve"><value>FACTION.TXT individual {0} = {1}</value></data>
   <data name="DaggerfallQuest_NpcOther" xml:space="preserve"><value>kind {0}, value {1} (not decoded)</value></data>
   <data name="DaggerfallQuest_SexFemale" xml:space="preserve"><value>female</value></data>
-  <data name="DaggerfallQuest_SexFemaleBoth" xml:space="preserve"><value>female (both sex bits set; 0x200 is tested first)</value></data>
+  <data name="DaggerfallQuest_SexFemaleBoth" xml:space="preserve"><value>female (both the female and the male flag are set; the game reads the female flag first)</value></data>
   <data name="DaggerfallQuest_SexMale" xml:space="preserve"><value>male</value></data>
   <data name="DaggerfallQuest_SexRandom" xml:space="preserve"><value>either sex, chosen at random</value></data>
   <data name="DaggerfallQuest_NpcMessages" xml:space="preserve"><value>dialog messages {0} and {1} (daggerfall-unity's anyInfo and rumors; 0 is none)</value></data>
@@ -2028,7 +2032,7 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_TimerTravelToKind4" xml:space="preserve"><value>the travel time to {0} (kind 4), x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
   <data name="DaggerfallQuest_TimerTravelToThenBetween" xml:space="preserve"><value>the travel time to {0}, then from {0} to {1}, x1.5, plus 10,080 minutes for each listed endpoint type</value></data>
   <data name="DaggerfallQuest_TimerKind" xml:space="preserve"><value>kind {0}, past the six-entry tables</value></data>
-  <data name="DaggerfallQuest_TimerDoubled" xml:space="preserve"><value>, doubled (flag 0x10)</value></data>
+  <data name="DaggerfallQuest_TimerDoubled" xml:space="preserve"><value>, doubled</value></data>
   <data name="DaggerfallQuest_TimerSets" xml:space="preserve"><value>its expiry sets {0}</value></data>
   <data name="DaggerfallQuest_TimerSetsNothing" xml:space="preserve"><value>its expiry sets nothing: no state carries its hash</value></data>
   <data name="DaggerfallQuest_Duration" xml:space="preserve"><value>{0}{1}d {2}h {3}m</value></data>

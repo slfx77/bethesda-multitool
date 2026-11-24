@@ -91,7 +91,11 @@ public class DaggerfallQbnOpcodesTests
 
             var table = DaggerfallQbnOpcodes.ForDataRoot(directory);
             Assert.Equal(2, table.OperandCounts[7]);
-            Assert.EndsWith("count.dat", table.Source, StringComparison.OrdinalIgnoreCase);
+
+            // The data root's own folder name and the file's name, never the path on this computer: the source is
+            // shown on the quest page, in the listing and in the diagnostics. Case is ignored because the name's
+            // spelling follows the host: Windows' exact probe gives COUNT.DAT, a case-sensitive host gives count.dat.
+            Assert.Equal(Path.GetFileName(directory) + "\\count.dat", table.Source, ignoreCase: true);
         }
         finally
         {

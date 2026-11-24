@@ -162,7 +162,8 @@ internal sealed class DaggerfallQuestDocument
         Key("ScopeLocal"), Key("ScopeRemote"), Key("ScopeRemoteByte"), Key("ScopeRandom"), Key("PlaceBuilding"),
         Key("PlaceDungeon"), Key("Random"), Key("FilterAny"), Key("FilterFlag"), Key("RecordMessages"),
         Key("SectionPeople"), Key("Npc"), Key("NpcQuestor"), Key("NpcGroup"), Key("NpcFaction"), Key("NpcFactionNamed"),
-        Key("NpcFactionType"), Key("NpcIndividual"), Key("NpcIndividualNamed"), Key("NpcOther"), Key("SexFemale"),
+        Key("NpcFactionType"), Key("NpcIndividual"), Key("NpcIndividualNamed"), Key("NpcOther"), Key("NpcPart"),
+        Key("NpcModeBit"), Key("NpcFace"), Key("NpcOtherFlags"), Key("SexFemale"),
         Key("SexFemaleBoth"), Key("SexMale"), Key("SexRandom"), Key("NpcMessages"), Key("SectionItems"),
         Key("ItemGoldLevel"), Key("ItemGoldRange"), Key("ItemLetter"), Key("ItemTemplate"), Key("SectionFoes"),
         Key("FoeCreature"), Key("FoeClass"), Key("SectionTimers"), Key("TimerRow"), Key("TimerRandom"),
@@ -719,7 +720,7 @@ internal sealed class DaggerfallQuestDocument
             DaggerfallQbnSex.Male => Text("SexMale"),
             _ => Text("SexRandom")
         };
-        var row = new DocumentProperty(DocumentText.Raw(label), Text("Npc", kind, scope, sex, npc.Flags));
+        var row = new DocumentProperty(DocumentText.Raw(label), NpcFlags(npc, Text("Npc", kind, scope, sex)));
         if (npc.Message1 == 0 && npc.Message2 == 0)
         {
             return [row];
@@ -729,6 +730,34 @@ internal sealed class DaggerfallQuestDocument
         [
             row, new DocumentProperty(Text("RecordMessages", label), Text("NpcMessages", npc.Message1, npc.Message2))
         ];
+    }
+
+    /// <summary>
+    ///     The flag bits an NPC row has not already put in words, by the names the format notes give them
+    ///     (<see cref="DaggerfallQbnNpc" />): the low byte is the scope and 0x200 and 0x400 the sex, which the row words;
+    ///     0x100 is the mode bit; the high nibble is the face value the game clears at load; any other bit is shown as
+    ///     stored. Nothing is added for a bit that is clear.
+    /// </summary>
+    private static DocumentText NpcFlags(DaggerfallQbnNpc npc, DocumentText row)
+    {
+        const int worded = 0x00FF | 0x0100 | 0x0200 | 0x0400 | 0xF000;
+        if (npc.ModeBit)
+        {
+            row = Text("NpcPart", row, Text("NpcModeBit"));
+        }
+
+        if (npc.RuntimeNibble != 0)
+        {
+            row = Text("NpcPart", row, Text("NpcFace", npc.RuntimeNibble));
+        }
+
+        var other = npc.Flags & ~worded;
+        if (other != 0)
+        {
+            row = Text("NpcPart", row, Text("NpcOtherFlags", other));
+        }
+
+        return row;
     }
 
     private static DocumentProperty[] ItemRows(DaggerfallQuestView view, DaggerfallQbnItem item)
@@ -819,7 +848,7 @@ internal sealed class DaggerfallQuestDocument
                 group.Timers.Select(timer => view.Label(DaggerfallQbnSection.Clock, timer.Index))))));
         }
 
-        var setters = group.Setters.Select(step => step.CompactHead).ToList();
+        var setters = group.Setters.Select(StepHead).ToList();
         if (setters.Count > 0)
         {
             rows.Add(new DocumentProperty(Text("TaskSetBy"), DocumentText.Raw(string.Join(", ", setters))));
@@ -831,7 +860,7 @@ internal sealed class DaggerfallQuestDocument
             lines.Add(Text(group.Kind == DaggerfallQuestGroupKind.Always ? "AlwaysNote" : "OtherNote"));
         }
 
-        lines.AddRange(group.Steps.Select(StepLine));
+        lines.AddRange(group.Steps.Select(step => StepLine(view, group, step)));
         return new DocumentSection(GroupTitle(group), rows, lines);
     }
 
@@ -846,13 +875,84 @@ internal sealed class DaggerfallQuestDocument
         };
     }
 
-    /// <summary>A step's line on the page, its slot 0 worded through <see cref="DaggerfallQuestRoles" />.</summary>
-    private static DocumentText StepLine(DaggerfallQuestStep step)
+    /// <summary>
+    ///     A step's line on the page: its head (<see cref="StepHead" />), its slot 0 worded through
+    ///     <see cref="DaggerfallQuestRoles" /> unless the section's title already says it (<see cref="SaysSlot0" />), and
+    ///     the rest (<see cref="StepRest" />). The program listing (the document's text) keeps the full technical form.
+    /// </summary>
+    private static DocumentText StepLine(DaggerfallQuestView view, DaggerfallQuestTask group, DaggerfallQuestStep step)
     {
+        var head = StepHead(step);
+        var rest = StepRest(view, step);
+        if (SaysSlot0(group, step))
+        {
+            return rest.Length == 0 ? DocumentText.Raw(head) : Text("StepLineBare", head, rest);
+        }
+
         var role = DocumentText.Resource(DaggerfallQuestRoles.ResourceKey(step.Role), step.OwnerText);
-        return step.CompactRest.Length == 0
-            ? Text("StepLineBare", step.CompactHead, role)
-            : Text("StepLine", step.CompactHead, role, step.CompactRest);
+        return rest.Length == 0 ? Text("StepLineBare", head, role) : Text("StepLine", head, role, rest);
+    }
+
+    /// <summary>
+    ///     The step's action number and the action's name as the opcode table names it (<c>#6 when and</c>, with the
+    ///     dispatch marker where there is one); the opcode number stays in the listing. An opcode no source names keeps
+    ///     its <c>op&lt;N&gt;</c> name.
+    /// </summary>
+    private static string StepHead(DaggerfallQuestStep step)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"#{step.Index} {step.DisplayName}");
+    }
+
+    /// <summary>
+    ///     Whether the section the step sits in already says what its slot 0 holds, so the neutral "owner" words would only
+    ///     repeat the title: a task's own state, not negated, or the always group's absent slot. A read role (a condition
+    ///     or a setter), a negated state and the other group's slot 0 are always worded.
+    /// </summary>
+    private static bool SaysSlot0(DaggerfallQuestTask group, DaggerfallQuestStep step)
+    {
+        if (step.Role != DaggerfallQuestOwnerRole.Unread || step.Owner is not { IsResidue: false } owner)
+        {
+            return false;
+        }
+
+        return group.Kind switch
+        {
+            DaggerfallQuestGroupKind.Task => owner is { IsStateReference: true, IsNegated: false } &&
+                                             owner.Operand.RecordIndex == group.StateIndex,
+            DaggerfallQuestGroupKind.Always => owner.Kind == DaggerfallQbnOperandKind.Absent,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    ///     The rest of a step's line: its other slots without the empty list entries (<c>~</c>, which the listing keeps),
+    ///     the chance, the message quoted whole on one line, and the count note, separated by semicolons.
+    /// </summary>
+    private static string StepRest(DaggerfallQuestView view, DaggerfallQuestStep step)
+    {
+        // Retail writes -2 only as list entries, so dropping AbsentListEntry drops no fixed slot.
+        var operands = string.Join(" ", step.Terms
+            .Where(term => term.IsResidue || term.Kind != DaggerfallQbnOperandKind.AbsentListEntry)
+            .Select(term => term.Text));
+        var parts = new[] { (operands + step.ChanceText).Trim(), StepMessage(view, step), step.CountsText.Trim() };
+        return string.Join("; ", parts.Where(part => part.Length > 0));
+    }
+
+    /// <summary>
+    ///     A step's message: a quest message the QRC holds quoted whole on one line, else the step's own message words
+    ///     (an engine text, a message without a QRC, a message the QRC lacks), else nothing.
+    /// </summary>
+    private static string StepMessage(DaggerfallQuestView view, DaggerfallQuestStep step)
+    {
+        var action = step.Action;
+        if (action.MessageKind == DaggerfallQbnMessageKind.Quest &&
+            view.Quest.Text?.FindById(action.MessageId) is { } message)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"message {action.MessageId} \"{ClassicRecordNaming.OneLine(message.Text)}\"");
+        }
+
+        return step.MessageText.Trim();
     }
 
     private static DocumentSection MessageSection(DaggerfallQuestView view, DaggerfallQuestMessage message)

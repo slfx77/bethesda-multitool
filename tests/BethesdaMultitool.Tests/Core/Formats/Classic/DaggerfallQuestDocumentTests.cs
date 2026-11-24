@@ -59,7 +59,8 @@ public class DaggerfallQuestDocumentTests
     /// <summary>
     ///     A quest with one of nearly everything the page shows: every place scope, NPC kind and sex rule, item kind, foe
     ///     kind and timer kind, media, op 8 with and without a target, residue, a prompt, a log step, a rumor, a repeated,
-    ///     an unused and a missing message, two variants and a macro that resolves and one that does not.
+    ///     an unused and a missing message, two variants and a macro that resolves and one that does not. P7's flags
+    ///     (0x398C) carry every NPC flag part the row words: the mode bit, a stored face value and a bit no source names.
     /// </summary>
     private static DaggerfallQuestFile KitchenSink()
     {
@@ -77,7 +78,7 @@ public class DaggerfallQuestDocumentTests
                 Npc(0, 0x0000, 21, 0, Hash("qgiver")), Npc(1, 0x0201, 3, 0, Hash("guard")),
                 Npc(2, 0x04FF, -1, 77, Hash("member")), Npc(3, 0x0601, -1, 5, Hash("stranger")),
                 Npc(4, 0x0001, -2, 3, Hash("kind")), Npc(5, 0x0001, -8, 393, Hash("lord")),
-                Npc(6, 0x0001, -8, 6, Hash("ghost")), Npc(7, 0x008C, -5, 2, Hash("odd"), 1012, 1013)
+                Npc(6, 0x0001, -8, 6, Hash("ghost")), Npc(7, 0x398C, -5, 2, Hash("odd"), 1012, 1013)
             ],
             [DaggerfallQbnSection.Place] =
             [
@@ -461,15 +462,84 @@ public class DaggerfallQuestDocumentTests
             return section.Lines[line].Resolve(catalog);
         }
 
-        Assert.Equal("#2 op 51 say; owner S1", Line(neutral, "Task S1", 0));
-        Assert.Equal("#2 op 51 say; while S1 is set", Line(read, "Task S1", 0));
+        // A task's own state in slot 0 is what the section's title says, so the neutral words are left out; a read role
+        // is worded, and so is a negated state (#6 names not S2 under Task S2). The opcode number stays in the listing.
+        Assert.Equal("#2 say", Line(neutral, "Task S1", 0));
+        Assert.Equal("#2 say; while S1 is set", Line(read, "Task S1", 0));
+        Assert.Equal("#6 say; owner not S2", Line(neutral, "Task S2", 1));
 
-        // The always group's note line comes first, then its step.
-        Assert.Equal("#0 op 30 place npc at; owner -; P0 -", Line(neutral, "Always: slot 0 absent", 1));
+        // The always group's note line comes first, then its step: its absent slot 0 is the title's, unless a role is
+        // read for the opcode.
+        Assert.Equal("#0 place npc at; P0 -", Line(neutral, "Always: slot 0 absent", 1));
+        Assert.Equal("#0 place npc at; sets -; P0 -", Line(read, "Always: slot 0 absent", 1));
 
         // The program listing is the document's text, and it carries the tasks section; the diagnostics are the note.
         Assert.Contains("tasks (3)", neutral.Text!.Resolve(catalog), StringComparison.Ordinal);
         Assert.StartsWith("TextMissing: no TEST0010.QRC", neutral.Note!.Resolve(catalog), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A step's line on the page drops the opcode number and the empty list entries, and quotes its message whole on
+    ///     one line, while the program listing keeps its technical form (op 52's five slots with their ~ entries, and the
+    ///     message cut at 60 characters). ⛔ Rivals: the listing's 60-character excerpt on the page (the cut line the
+    ///     looks of November 24 showed), or "op 52" left in the line.
+    /// </summary>
+    [Fact]
+    public void Build_AStepLineQuotesItsMessageWhole_WithoutTheOpcodeNumber()
+    {
+        const string said = "I am the witch of the deep wood. So, you want the bow. It is true that I know where it " +
+                            "lies, but nothing I know is free.";
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.State] =
+                [State(0, false, 0, Hash("s0")), State(1, false, 0, Hash("s1")), State(2, false, 0, Hash("s2"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                ActionRecord(52, 5, 1000, Reference(9, 0), Reference(9, 1), Reference(9, 2), Absent(9, -2),
+                    Absent(9, -2))
+            ]
+        };
+        var quest = DaggerfallQuestFile.Create("TEST0021",
+            DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes(said))), Build(sections));
+        var catalog = new EnglishCatalog();
+
+        var document = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(quest), new object(), 0).Document;
+
+        var task = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "Task S0");
+        Assert.Equal("#0 when and; S1 S2; message 1000 \"" + said + "\"",
+            Assert.Single(task.Lines).Resolve(catalog));
+        var listing = document.Text!.Resolve(catalog);
+        Assert.Contains("message 1000 \"" + said[..57] + "...\"", listing, StringComparison.Ordinal);
+        Assert.Contains("S1 S2 ~ ~", listing, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     An NPC row words the flags by the names the format notes give them and shows no flags word: the scope and the
+    ///     sex are already in words, then the mode bit, the face value the game clears at load and, as stored, a bit no
+    ///     source names. A place's filter names its location flag and says the flag has no known name. ⛔ Rival: the
+    ///     whole flags word in hex ("flags 0x0101" in the looks of November 24).
+    /// </summary>
+    [Fact]
+    public void Build_NpcFlagsAreWorded_AndNoRowShowsTheFlagsWord()
+    {
+        var catalog = new EnglishCatalog();
+
+        var document = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(KitchenSink(), Index()), new object(), 0)
+            .Document;
+
+        var people = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "People");
+        var values = people.Properties.Select(property => property.Value.Resolve(catalog)).ToList();
+        Assert.All(values, value => Assert.DoesNotContain("flags 0x", value, StringComparison.Ordinal));
+        Assert.Contains("kind -5, value 2 (not decoded); remote (scope byte 0x8C); either sex, chosen at random; " +
+                        "mode bit set (what it does is not read yet); face value 3 stored in the file, which the game " +
+                        "clears at load; other flag bits 0x0800, not named", values);
+        Assert.Contains(values, value => value.EndsWith(
+            "female (both the female and the male flag are set; the game reads the female flag first)",
+            StringComparison.Ordinal));
+        var places = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "Places");
+        Assert.Contains(places.Properties, property => property.Value.Resolve(catalog).EndsWith(
+            "filter only locations with flag 0x4000 set (the flag has no known name)", StringComparison.Ordinal));
+        Assert.Empty(catalog.Missing);
     }
 
     /// <summary>Resolves keys from the English resources, recording each key asked for and each one missing.</summary>

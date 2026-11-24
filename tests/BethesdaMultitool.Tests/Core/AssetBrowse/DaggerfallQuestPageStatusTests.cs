@@ -19,7 +19,7 @@ public sealed class DaggerfallQuestPageStatusTests
     private static readonly string[] HalfNames = ["Program (A.QBN)", "Text (A.QRC)"];
 
     private static readonly string[] HalfValues =
-        ["read from lower, 1,234 bytes", "not in this source (observed when the source was listed)"];
+        [@"read from lower\ARENA2, 1,234 bytes", "not in this source (observed when the source was listed)"];
 
     private static readonly string[] QuestReturnSuffixes =
     [
@@ -81,6 +81,38 @@ public sealed class DaggerfallQuestPageStatusTests
         Assert.Equal("A.QBN read from lower; A.QRC is not in this source (observed when the source was listed)",
             DaggerfallQuestPageStatus.StatusLine(textAbsent)!.Resolve(catalog));
         Assert.Null(DaggerfallQuestPageStatus.StatusLine(neither));
+        Assert.Empty(catalog.Missing);
+    }
+
+    /// <summary>
+    ///     The status line names the folder or archive a half was read from by its own last name and the entry's folders
+    ///     inside the source, never the location on this computer: a Windows install path, a path written with forward
+    ///     slashes and a source ending in a separator all give ARENA2, and an archive source gives its file name. ⛔
+    ///     Rival: the source as stored (the E: path the looks of November 24 showed, which the owner's note of
+    ///     November 23 asks to remove).
+    /// </summary>
+    [Fact]
+    public void StatusLine_NamesTheGameFolder_NeverThePathOnThisComputer()
+    {
+        var catalog = new EnglishQuestCatalog();
+        const string steam = @"E:\SteamLibrary\SteamApps\common\The Elder Scrolls Daggerfall\DF\DAGGER\ARENA2";
+        var windows = Preview(DaggerfallQuestPreparationStatus.Prepared,
+            Component(DaggerfallQuestAvailability.Readable, "B0B71Y03.QBN", steam, 60),
+            Component(DaggerfallQuestAvailability.Readable, "B0B71Y03.QRC", "/home/player/dagger/ARENA2/", 40));
+        var nested = Preview(DaggerfallQuestPreparationStatus.Prepared,
+            Component(DaggerfallQuestAvailability.Readable, "ARENA2/B0B71Y03.QBN", @"D:\Games\DAGGER", 60),
+            Component(DaggerfallQuestAvailability.Readable, "B0B71Y03.QRC", @"F:\DAGGER\ARENA2\PACKED.DAT", 40));
+
+        var line = DaggerfallQuestPageStatus.StatusLine(windows)!.Resolve(catalog);
+
+        Assert.Equal("B0B71Y03.QBN read from ARENA2; B0B71Y03.QRC read from ARENA2", line);
+        Assert.Equal(@"B0B71Y03.QBN read from DAGGER\ARENA2; B0B71Y03.QRC read from PACKED.DAT",
+            DaggerfallQuestPageStatus.StatusLine(nested)!.Resolve(catalog));
+        Assert.Equal("read from ARENA2, 60 bytes", DaggerfallQuestPageStatus.StatusDocument(
+                windows with { Status = DaggerfallQuestPreparationStatus.Unavailable }, new object()).Facts[0].Value
+            .Resolve(catalog));
+        Assert.Equal(@"ARENA2\COUNT.DAT", DaggerfallQuestGamePath.Of(
+            Component(DaggerfallQuestAvailability.Readable, "COUNT.DAT", steam, 89)));
         Assert.Empty(catalog.Missing);
     }
 
