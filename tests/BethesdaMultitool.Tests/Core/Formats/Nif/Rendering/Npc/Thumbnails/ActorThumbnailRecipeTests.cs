@@ -18,7 +18,10 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(18, native.Revision);
+        Assert.Equal(19, native.Revision);
+        // 19: Morrowind NPCs are framed by head and shoulders; a revision-18 tile drew the whole standing figure.
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 18, false, false, false,
+            native.Azimuth, native.Elevation, 96, 1.25, null), native);
         // 18: Oblivion actors stand sheathed; a revision-17 tile drew the drawn stance.
         Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 17, false, false, false,
             native.Azimuth, native.Elevation, 96, 1.25, null), native);

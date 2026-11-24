@@ -50,7 +50,14 @@ internal sealed record MorrowindSceneBuild(
     GlbScene? Scene,
     MorrowindActorRefusal Refusal,
     string? RefusalSubject,
-    IReadOnlyList<MorrowindSceneSkip> Skips);
+    IReadOnlyList<MorrowindSceneSkip> Skips)
+{
+    /// <summary>
+    ///     The planned part that placed each mesh part of an NPC's <see cref="Scene" />, in mesh-part order (one entry
+    ///     per mesh part); empty for a creature or a refusal. The portrait reads its head and chest slots here.
+    /// </summary>
+    internal IReadOnlyList<MorrowindPlannedPart> PartOwners { get; init; } = [];
+}
 
 /// <summary>
 ///     Builds the scene of a <see cref="MorrowindActorPlan" /> the way Morrowind.exe attaches the parts to the skeleton
@@ -140,9 +147,10 @@ internal static class MorrowindActorSceneBuilder
 
         var extracted = NifExportExtractor.Extract(skeleton.Value.Data, skeleton.Value.Info);
         var skips = new List<MorrowindSceneSkip>();
+        var owners = new List<MorrowindPlannedPart>();
         var scene = plan.IsCreature
             ? BuildCreature(extracted, plan.SkeletonPath ?? "", skips)
-            : BuildNpc(plan, extracted, meshArchives, skips);
+            : BuildNpc(plan, extracted, meshArchives, skips, owners);
         if (scene.MeshParts.Count == 0)
         {
             // Nothing to show although the skeleton (or the creature's model) loaded: its own reason, never a file
@@ -153,7 +161,7 @@ internal static class MorrowindActorSceneBuilder
                     plan.Parts.Count.ToString(CultureInfo.InvariantCulture), skips);
         }
 
-        return new MorrowindSceneBuild(scene, MorrowindActorRefusal.None, null, skips);
+        return new MorrowindSceneBuild(scene, MorrowindActorRefusal.None, null, skips) { PartOwners = owners };
     }
 
     /// <summary>
@@ -276,8 +284,12 @@ internal static class MorrowindActorSceneBuilder
         }
     }
 
+    /// <summary>
+    ///     The NPC's skeleton and its planned parts in plan order; <paramref name="owners" /> receives, for every mesh
+    ///     part added, the planned part that placed it.
+    /// </summary>
     private static GlbScene BuildNpc(MorrowindActorPlan plan, NifExportExtractor.ExtractedScene skeleton,
-        MeshArchiveSet meshArchives, List<MorrowindSceneSkip> skips)
+        MeshArchiveSet meshArchives, List<MorrowindSceneSkip> skips, List<MorrowindPlannedPart> owners)
     {
         var nodes = ScaledNodes(skeleton.Nodes, plan.RaceScale);
         var scene = new GlbScene();
@@ -325,6 +337,7 @@ internal static class MorrowindActorSceneBuilder
             }
 
             var (slotLocal, parentWorld) = Attachment(slotNode, nodesByBlock);
+            var first = scene.MeshParts.Count;
             if (model.Tree.HasSkinnedGeometry)
             {
                 AddSkinnedPart(scene, part, model, parentWorld, plan.RaceScale, bones, skips);
@@ -332,6 +345,11 @@ internal static class MorrowindActorSceneBuilder
             else
             {
                 AddRigidPart(scene, part, model, slotLocal, parentWorld, part.Side == LeftSide);
+            }
+
+            for (var added = first; added < scene.MeshParts.Count; added++)
+            {
+                owners.Add(part);
             }
         }
 
