@@ -39,31 +39,4 @@ internal static class BlendedStaticConstantsPolicy
     /// </summary>
     internal static bool AreLanesEligible(in BlendedMaterialPass12.Material lanes, bool specularLodFadeEnabled) =>
         lanes.TextureState.Y <= 0.5f && !(specularLodFadeEnabled && !(lanes.Specular.W <= 0f));
-
-    /// <summary>
-    /// How the first pass after a publication takes the published list's slots. A list without a reservation
-    /// is assigned in the pass. A reservation is committed only when it covered the whole list and neither a
-    /// clear nor another commit happened since it began: then every slot it holds is still live with the
-    /// identity it was acquired for. Any other reservation is stale and the list is assigned in the pass, so the
-    /// rule fails closed.
-    /// </summary>
-    /// <param name="reservation">The published list's ticket.</param>
-    /// <param name="tableGeneration">The clear generation of the tables now.</param>
-    /// <param name="commits">The number of commits now.</param>
-    /// <param name="drawCount">The length of the published transparent list.</param>
-    internal static BlendedStaticCommitKind ResolveCommit(
-        in BlendedStaticReservation reservation, ulong tableGeneration, ulong commits, int drawCount)
-    {
-        if (!reservation.Begun)
-        {
-            return BlendedStaticCommitKind.Assigned;
-        }
-
-        return reservation.Complete
-               && reservation.TableGeneration == tableGeneration
-               && reservation.Commits == commits
-               && reservation.DrawCount == drawCount
-            ? BlendedStaticCommitKind.Reserved
-            : BlendedStaticCommitKind.Stale;
-    }
 }
