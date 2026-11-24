@@ -81,14 +81,14 @@ internal static class TravelsScreenCommand
     /// <summary>Runs an action and turns a refusal into an error line and exit code 1.</summary>
     /// <param name="action">The action.</param>
     /// <returns>0, or 1 after a refusal.</returns>
-    private static Task<int> Guarded(Action action)
+    internal static Task<int> Guarded(Action action)
     {
         try
         {
             action();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException
-                                       or NotSupportedException)
+                                       or NotSupportedException or UnauthorizedAccessException)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(ex.Message));
             return Task.FromResult(1);

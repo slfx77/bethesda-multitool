@@ -290,6 +290,58 @@ public sealed class TravelsSceneFlattenedWallTests
     }
 
     /// <summary>
+    ///     A face drawing the edge-flattened tile (the brick rule's face as made, the picture free roam and a model export
+    ///     draw) is described as that tile everywhere the document names the wall: image 0's reason names the free
+    ///     columns and one brick period, the geometry text names the edge tile and not the brick-lines tile's two
+    ///     periods, and the payload's wallFace says it draws the edges and carries the edge tile's numbers and recipe,
+    ///     beside the brick-lines tile's own (which the game lens draws). The same art drawing the brick-lines tile
+    ///     (<see cref="TravelsSceneWallFace.WithoutEdges" />) says brick-lines with no edge object, as the control.
+    ///     Catches the texts of the brick-lines tile left on an edge face (found on the 044x export: "columns 87 to
+    ///     143" beside a picture of columns 72 to 136).
+    /// </summary>
+    [Fact]
+    public void AnEdgeFlattenedFace_IsDescribedAsTheEdgeTile()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var pictures = TravelsSceneTestPictures.Stormhold(named: false, change: TravelsSceneTestPictures.SideWall);
+        var cut = TravelsSceneArt.Cut(pictures, 2);
+        var face = TravelsSceneArt.MakeWallFace(pictures, cut.Wall, TravelsSceneWallFaceKind.Flattened);
+        Assert.True(face.Edges is not null, "No edge-flattened tile: " + face.EdgesRefusal);
+        var edges = face.Edges;
+        Assert.NotNull(edges);
+        var brick = face.Flat;
+        Assert.NotNull(brick);
+
+        var document = TravelsSceneDocuments.Build(StormholdInputs(cut.WithWallFace(face)), token);
+        var control = TravelsSceneDocuments.Build(StormholdInputs(cut.WithWallFace(face.WithoutEdges())), token);
+
+        var reason = document.Images[0].Source?.Derivation?.Reason;
+        Assert.NotNull(reason);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture,
+            $"columns {edges.FreeFirst} to {edges.FreeLast}, flattened by this app between its own top and bottom " +
+            $"edges, one brick period of it"), reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("two brick periods", reason, StringComparison.Ordinal);
+        var geometry = Text(document, 1);
+        Assert.Contains(string.Create(CultureInfo.InvariantCulture,
+            $"; the wall tile, one brick period of the game's side wall flattened by this app between its own top " +
+            $"and bottom edges ({StormholdSheet} columns {edges.FreeFirst} to {edges.FreeLast}; diagnostic " +
+            $"bmt.travels.flattened-wall)"), geometry, StringComparison.Ordinal);
+        Assert.DoesNotContain("two brick periods", geometry, StringComparison.Ordinal);
+        var wallFace = RowPayload(document)["wallFace"]!;
+        Assert.Equal("edges", wallFace["draws"]!.GetValue<string>());
+        Assert.Equal("bmt.travels.edge-flattened-side-wall/1", wallFace["edges"]!["recipe"]!.GetValue<string>());
+        Assert.Equal(edges.FreeFirst, wallFace["edges"]!["free"]![0]!.GetValue<int>());
+        Assert.Equal(edges.FreeLast, wallFace["edges"]!["free"]![1]!.GetValue<int>());
+        Assert.Equal(edges.Period, wallFace["edges"]!["period"]!.GetValue<int>());
+        Assert.Equal(brick.CutFirst, wallFace["cut"]![0]!.GetValue<int>());
+
+        var controlFace = RowPayload(control)["wallFace"]!;
+        Assert.Equal("brick-lines", controlFace["draws"]!.GetValue<string>());
+        Assert.Null(controlFace["edges"]);
+        Assert.Contains("two brick periods", Text(control, 1), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     A refused brick flattening is stated in the document, which is otherwise the cut face's: Stormhold over the
     ///     plain pictures, given the brick rule, draws its strip two cells ahead (image 0 "wall tile (newwallsnok.png
     ///     x 18-35, y 9-147)", masked by its one transparent texel), its image's reason ends with the refusal, the

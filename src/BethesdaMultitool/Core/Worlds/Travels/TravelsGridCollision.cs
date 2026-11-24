@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     <para>
 ///         <b>Which cells.</b> The game refuses a step into a cell with bit 1 (rock), 32 (a person) or 2 (a monster)
 ///         (S5 2.1); bit 2 never occurs in a generated grid (S2 3.3), so here rock and the people block. The special
-///         cell (8) is walkable; Dawnstar warps the player to the town there (S4 1.6), the scene does not.
+///         cell (8) is walkable; the game warps the player there (S4 1.6; S7 3.3: Dawnstar to the town at (13, 6)
+///         facing west, Stormhold to the camp at (12, 14) facing north), the scene does not.
 ///     </para>
 ///     <para>
 ///         <b>Frame.</b> Every query is in WORLD coordinates: the map's scene instance stands at its layout offset

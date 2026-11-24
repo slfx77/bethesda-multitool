@@ -140,6 +140,52 @@ public sealed class TravelsWorldFadeSourceTests
     }
 
     /// <summary>
+    ///     The Inspection panel names the Game lens: off for a scene built without the game's depth scale, with the
+    ///     free-roam camera and the derived floor and ceiling tiles; on for the same scene built under it, with the
+    ///     game's level view in place of the fitted lens and the game's background in place of the floor and ceiling.
+    ///     Controls that must fail: a lens scene described with the turned free-roam camera or the derived tiles (found
+    ///     by the open-work inventory, T133); no lens row at all.
+    /// </summary>
+    [Fact]
+    public async Task TheInspection_NamesTheGameLens()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsSceneTestInstalls.DawnstarDirectory();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Dawnstar, install.Root);
+        var catalog = await source.LoadCatalogResultAsync(token);
+        var entry = Entry(catalog.Catalog, MapTwo);
+        var scene = await source.LoadSceneResultAsync(entry, token);
+        Assert.NotNull(scene);
+        Assert.False(scene.GameLens);
+
+        var off = TravelsWorldInspection.DescribeSceneElement(entry, scene, TravelsWorldLegend.MapElement(2));
+        var on = TravelsWorldInspection.DescribeSceneElement(entry, scene with { GameLens = true },
+            TravelsWorldLegend.MapElement(2));
+
+        Assert.NotNull(off);
+        Assert.NotNull(on);
+        Assert.Contains(new KeyValuePair<string, string>("Game lens", "off: a true perspective for roaming"),
+            off.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Camera", TravelsSceneCamera.Describe(scene.Art)),
+            off.Properties);
+        Assert.NotNull(scene.Art.FloorTile.Unevened);
+        Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
+            "derived tiles (" + TravelsSceneLook.TileRecipe + ", evened: " + TravelsSceneLook.EvenedTileRecipe + ")"),
+            off.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Game lens",
+            "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the game puts " +
+            "the player (" + TravelsGameLens.Rule + ")"), on.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Camera",
+            "the game's view: level, facing the start's side, the eye where the game puts the player in the start " +
+            "cell; its depth is the game's own scale, not a lens"), on.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Floor and ceiling",
+            "the game's own background, drawn behind the walls in their place; the floor and ceiling tiles are cut " +
+            "by the game's rows (" + TravelsGameLensTiles.Rule + ") and turned off"), on.Properties);
+        Assert.DoesNotContain(on.Properties, static row => row.Key == "Camera" && row.Value.Contains("turned",
+            StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     The Wall picture row states the face of the scene's art, of each kind (the wall tile design; SC-6 of the ice
     ///     rule's tests), each face given through the two seams (<see cref="TravelsSceneArt.MakeWallFace" />,
     ///     <see cref="TravelsSceneArt.WithWallFace" />) so the rows hold whatever the table names: map 2's ice over the

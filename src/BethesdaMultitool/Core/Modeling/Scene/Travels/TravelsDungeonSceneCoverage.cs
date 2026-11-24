@@ -30,8 +30,8 @@ internal static class TravelsDungeonSceneCoverage
         "solid and every other cell as floor: its mesh is a model of that space, not the game's art as polygons";
 
     private const string SpecialReason =
-        "drawn as floor, as every cell without the rock bit; what the game does on its special cell (in Dawnstar, a " +
-        "warp to the town) is not modeled";
+        "drawn as floor, as every cell without the rock bit; what the game does on its special cell (a warp: in " +
+        "Dawnstar to the town, in Stormhold to the camp) is not modeled";
 
     private const string PersonReason =
         "drawn as floor, as every cell without the rock bit; the person who stands there is not part of the cell " +

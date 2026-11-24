@@ -288,7 +288,13 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   for Arena; a --hide-layer naming the fog set the choice SHOWS,
                                             #   travels.fog.faded without --no-fog or travels.fog.plain with it, is
                                             #   refused, exit 1, and one naming the set it hides is admitted and
-                                            #   changes nothing; --list --no-fog is not refused). Exit 2 =
+                                            #   changes nothing; --list --no-fog is not refused), --game-lens
+                                            #   <strength> (since `92d4b7f3d`: a Stormhold or Dawnstar scene through
+                                            #   the game's own depth scale, above 0 and at most 1, as Explore > Maps'
+                                            #   Game lens switch draws it at 1; the floor and ceiling sets are turned
+                                            #   off by the world source itself, the game's background drawn in their
+                                            #   place; refused with --no-fog, exit 1, and for any other game, exit 2;
+                                            #   travels-mobile.md). Exit 2 =
                                             #   unsupported.
                                             #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
                                             #   as the presenter does, restoring each model's palette light streams

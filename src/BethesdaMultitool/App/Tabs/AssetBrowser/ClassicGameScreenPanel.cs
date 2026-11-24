@@ -67,6 +67,13 @@ internal sealed partial class ClassicGameScreenPanel : UserControl, IDisposable
     /// <summary>The update shown, or null before the first.</summary>
     private TravelsScreenUpdate? _shown;
 
+    /// <summary>
+    ///     The map, cell and facing of the picture shown, which the Export panel saves (<see cref="ClassicTravelsExportPanel" />);
+    ///     null while no picture is shown (no cell, a refusal, or before the first).
+    /// </summary>
+    internal TravelsScreenPlace? ShownPlace =>
+        _shown is { Kind: TravelsScreenUpdateKind.Picture, Place: { } place } ? place : null;
+
     /// <summary>Builds the heading, the picture and the two lines; nothing is read until an entry is shown.</summary>
     /// <param name="camera">Reads the 3D view's camera, or null while no scene is bound.</param>
     internal ClassicGameScreenPanel(Func<CameraNavigationState?> camera)

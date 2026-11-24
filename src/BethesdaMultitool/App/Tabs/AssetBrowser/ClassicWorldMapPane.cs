@@ -144,6 +144,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>The game screen panel, created the first time the host asks for it and reused for every entry.</summary>
     private ClassicGameScreenPanel? _gameScreen;
 
+    /// <summary>
+    ///     The Export panel of a Stormhold or Dawnstar entry (<see cref="ClassicTravelsExportPanel" />), created the first
+    ///     time the host asks for it and reused for every entry.
+    /// </summary>
+    private ClassicTravelsExportPanel? _travelsExport;
+
     /// <summary>The 3D camera's compass on the 2D map in the side-by-side layout, created with the host.</summary>
     private ClassicMapCompass? _compass;
 
@@ -486,7 +492,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
             // D9: a Travels source's plain copy is hidden while the Fog switch is on, its faded copy while it is off.
+            // Under the Game lens the source hides the floor and ceiling too (TravelsGameBackground.ReplacedLayerSets);
+            // without it they are shown again, since the presenter kept the sets the lens source turned off.
             _ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));
+            if (TravelsSceneFog.IsOfferedFor(source.Profile.Game) && !_gameLens)
+            {
+                _ = ShowLayerSetsAsync(presenter, TravelsGameBackground.ReplacedLayerSets);
+            }
         }
 
         _ = OpenSourceAsync(host, source);
@@ -545,6 +557,24 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             Logger.Instance.Warn("[Maps] The world viewer could not turn a default-off layer set off: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>Turns layer sets back on, on the presenter an earlier source created.</summary>
+    /// <param name="presenter">The host's presenter.</param>
+    /// <param name="setIds">The sets to turn on.</param>
+    private static async Task ShowLayerSetsAsync(NativeWorldScenePresenter presenter, IReadOnlyList<string> setIds)
+    {
+        try
+        {
+            foreach (var setId in setIds)
+            {
+                await presenter.SetLayerSetVisibleAsync(setId, true);
+            }
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Maps] The world viewer could not turn a layer set back on: {0}", failure.Message);
         }
     }
 
@@ -617,8 +647,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>
     ///     The Faithful / 3D choice with the game screen panel for a Stormhold or Dawnstar map in 3D, and the Height
     ///     colors dropdown for a map of a game
-    ///     that offers it (see the type remarks), each one instance for every entry; nothing for the export slot or any
-    ///     other case.
+    ///     that offers it (see the type remarks), and the Export panel of a Stormhold or Dawnstar entry
+    ///     (<see cref="ClassicTravelsExportPanel" />), each one instance for every entry; nothing in any other case.
     /// </summary>
     /// <param name="slot">The side panel slot.</param>
     /// <param name="mode">The view.</param>
@@ -627,6 +657,15 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     public Microsoft.UI.Xaml.FrameworkElement? GetPanel(WorldViewerPanelSlot slot, WorldViewerMode mode,
         WorldEntry? entry)
     {
+        if (slot == WorldViewerPanelSlot.Export && entry is not null && _source is { } exportSource &&
+            TravelsExportActions.IsOfferedFor(exportSource.Profile.Game, entry.Id))
+        {
+            // The owner's ruling of November 24: GUI export, the command line's own routes (TravelsExportActions).
+            _travelsExport ??= new ClassicTravelsExportPanel(() => _gameScreen?.ShownPlace);
+            _travelsExport.Show(exportSource.InstallRoot, entry.Id, mode);
+            return _travelsExport;
+        }
+
         if (slot == WorldViewerPanelSlot.Settings && mode == WorldViewerMode.Scene3D && entry is not null &&
             _source is { } screenSource && TravelsScreenFollower.IsOfferedFor(screenSource.Profile.Game, entry.Id))
         {
@@ -936,7 +975,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>
     ///     Applies the user's Game lens switch: the install is opened again with the game's depth scale at full strength
     ///     (on) or without it (off), and the map shown opens again in 3D, at its start pose, which under the scale is a
-    ///     spot the game puts the player (a cell's middle, level, facing a side).
+    ///     spot the game puts the player (a cell's middle, level, facing a side). While the switch is on, the Fog and Game's
+    ///     frame switches are on and cannot be changed: the scale draws through the fog's faded copy only
+    ///     (<c>TravelsGameLens</c>; <c>render classic-world</c> refuses <c>--game-lens</c> with <c>--no-fog</c>), and the
+    ///     game's background is the 176 x 156 view, which only the frame shows in its own shape.
     /// </summary>
     /// <param name="lens">Whether the switch is on.</param>
     private void LensChosen(bool lens)
@@ -947,6 +989,22 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
 
         _gameLens = lens;
+        if (lens)
+        {
+            if (!_fogged)
+            {
+                FogChosen(true);
+            }
+
+            if (!_framed)
+            {
+                FrameChosen(true);
+            }
+        }
+
+        _viewChoice?.SetFogged(_fogged);
+        _viewChoice?.SetFramed(_framed);
+        _viewChoice?.SetLens(lens);
         _ = ReopenForLensAsync();
     }
 
@@ -1326,6 +1384,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _pending = null;
         _gameScreen?.Dispose();
         _gameScreen = null;
+        _travelsExport?.Dispose();
+        _travelsExport = null;
         if (_walkView is { } walkView)
         {
             walkView.Presented -= WalkPresented;
