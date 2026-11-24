@@ -125,6 +125,18 @@ internal readonly record struct Frustum(
     }
 
     /// <summary>
+    ///     Returns this frustum moved by <paramref name="offset" />: a point p is inside the result exactly when
+    ///     p - offset is inside this frustum (plane form Dot(n, p) + D, so D' = D - Dot(n, offset)). The tolerant
+    ///     reference cull uses it to cull for a camera displaced from the actual eye.
+    /// </summary>
+    public Frustum Translate(Vector3 offset)
+    {
+        return new Frustum(Move(Left), Move(Right), Move(Bottom), Move(Top), Move(Near), Move(Far));
+
+        Plane Move(Plane plane) => new(plane.Normal, plane.D - Vector3.Dot(plane.Normal, offset));
+    }
+
+    /// <summary>
     ///     Recovers the frustum apex as the common point of three planes, via the standard
     ///     three-plane intersection formula. Returns false when they are near-coplanar (no finite
     ///     apex), which is what an orthographic projection looks like here.

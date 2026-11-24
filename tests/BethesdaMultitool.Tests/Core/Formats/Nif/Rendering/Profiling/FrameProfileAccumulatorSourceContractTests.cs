@@ -223,6 +223,42 @@ public sealed class FrameProfileAccumulatorSourceContractTests
         Assert.Contains("_refBuildPhases.Clear();", reset, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     The pose-refresh figures are counted by ReferencePoseRefreshAggregate, which its own unit tests
+    ///     exercise. This pins only that the accumulator, which no test can reach, feeds, emits and resets it.
+    /// </summary>
+    [Fact]
+    public void Pose_refresh_figures_come_from_the_tested_aggregate()
+    {
+        var source = Source();
+        var add = SourceContract.Extract(source, "internal void Add(", "internal bool TryFlush(");
+        var reset = SourceContract.Extract(source, "private void Reset()", "private static void IncrementHistogram");
+
+        Assert.Contains("ReferencePoseRefreshAggregate _refPoseRefresh = new();", source, StringComparison.Ordinal);
+        Assert.Contains("_refPoseRefresh.Add(references);", add, StringComparison.Ordinal);
+        Assert.Contains("_refPoseRefresh.Reset();", reset, StringComparison.Ordinal);
+        foreach (var mapping in new[]
+                 {
+                     "[\"refsPoseRefreshStarts\"] = _refPoseRefresh.Starts,",
+                     "[\"refsPoseRefreshUnneeded\"] = _refPoseRefresh.Unneeded,",
+                     "[\"refsPublishedEnvelopeLeftFrames\"] = _refPoseRefresh.EnvelopeLeftFrames,",
+                     "[\"refsPoseRefreshPublished\"] = _refPoseRefresh.PoseRefreshPublications,",
+                     "[\"refsPoseRefreshBuildFramesSum\"] = _refPoseRefresh.PoseRefreshBuildFramesSum,",
+                     "[\"refsPoseRefreshBuildFramesMax\"] = _refPoseRefresh.PoseRefreshBuildFramesMax,",
+                     "[\"refsPoseRefreshSlackLeftMin\"] = _refPoseRefresh.PoseRefreshSlackLeftMin,",
+                     "[\"refsPoseRefreshEstimateMs\"] = _refPoseRefresh.EstimateMilliseconds,",
+                     "[\"refsShadowArmedFrames\"] = _refPoseRefresh.ShadowArmedFrames,",
+                     "[\"refsShadowPrefixFrames\"] = _refPoseRefresh.ShadowPrefixFrames,",
+                     "[\"refsDiscardedBuildTriggerHistogram\"] = _refPoseRefresh.DiscardedByTrigger(),",
+                     "[\"refsPublishedSpreadTriggerHistogram\"] = _refPoseRefresh.SpreadByTrigger(),",
+                     "[\"refsPublishedEarlyTriggerHistogram\"] = _refPoseRefresh.FinishedEarlyByTrigger(),",
+                     "[\"refsPublishedOneFrameTriggerHistogram\"] = _refPoseRefresh.OneFrameByTrigger(),",
+                 })
+        {
+            Assert.Contains(mapping, source, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Capture_blockers_are_emitted_as_interval_maxima_and_reset_after_flush()
     {
