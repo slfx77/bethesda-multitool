@@ -57,6 +57,8 @@ internal readonly record struct FrameProfileSample(
 internal sealed class FrameProfileAccumulator
 {
     private readonly List<double> _frameSamples = new(256);
+    // How the first transparent pass after each publication took its static slots, by BlendedStaticCommitKind.
+    private readonly Dictionary<int, int> _refBlendedStaticCommits = [];
     private readonly Dictionary<int, int> _refBuildPhases = [];
     private readonly Dictionary<int, int> _refBuildTriggers = [];
     private readonly Core.Formats.Nif.Rendering.Profiling.ReferencePoseRefreshAggregate _refPoseRefresh = new();
@@ -182,6 +184,7 @@ internal sealed class FrameProfileAccumulator
     private double _refBlendedStaticLiveSlots;
     private double _refBlendedStaticOriginPatches;
     private double _refBlendedStaticAssignmentMs;
+    private double _refBlendedStaticReservationMs;
     private double _refOpaqueOrdinaryDraws;
     private double _refOpaquePsoTransitions;
     private double _refOpaqueSubmission;
@@ -421,6 +424,12 @@ internal sealed class FrameProfileAccumulator
             _refBlendedStaticLiveSlots += references.ReferenceBlendedStaticLiveSlots;
             _refBlendedStaticOriginPatches += references.ReferenceBlendedStaticOriginPatches;
             _refBlendedStaticAssignmentMs += references.ReferenceBlendedStaticAssignmentMilliseconds;
+            _refBlendedStaticReservationMs += references.ReferenceBlendedStaticReservationMilliseconds;
+            if (references.ReferenceBlendedStaticCommit != 0)
+            {
+                IncrementHistogram(_refBlendedStaticCommits, references.ReferenceBlendedStaticCommit);
+            }
+
             _refOpaqueIndirectArgumentBytes += references.ReferenceOpaqueIndirectArgumentBytes;
             if (references.ReferenceOpaqueIndirectFallbackReason != 0)
             {
@@ -722,6 +731,8 @@ internal sealed class FrameProfileAccumulator
             ["refsBlendedStaticLiveSlotsAvg"] = Avg(_refBlendedStaticLiveSlots),
             ["refsBlendedStaticOriginPatchesAvg"] = Avg(_refBlendedStaticOriginPatches),
             ["refsBlendedStaticAssignMsAvg"] = Avg(_refBlendedStaticAssignmentMs),
+            ["refsBlendedStaticReserveMsAvg"] = Avg(_refBlendedStaticReservationMs),
+            ["refsBlendedStaticCommitHistogram"] = SnapshotHistogram(_refBlendedStaticCommits),
             ["refsOpaqueIndirectArgumentBytesAvg"] = Avg(_refOpaqueIndirectArgumentBytes),
             ["refsOpaqueIndirectFallbackHistogram"] = SnapshotHistogram(_refOpaqueIndirectFallbacks),
             ["refsOpaqueFrontToBackActiveRate"] =
@@ -979,6 +990,8 @@ internal sealed class FrameProfileAccumulator
         _refBlendedStaticLiveSlots = 0;
         _refBlendedStaticOriginPatches = 0;
         _refBlendedStaticAssignmentMs = 0;
+        _refBlendedStaticReservationMs = 0;
+        _refBlendedStaticCommits.Clear();
         _refOpaqueIndirectArgumentBytes = 0;
         _refOpaqueIndirectFallbacks.Clear();
         _refOpaqueFrontToBackActiveFrames = 0;

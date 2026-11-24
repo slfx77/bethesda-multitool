@@ -325,6 +325,171 @@ public sealed class BlendedStaticConstantSlotsTests
         Assert.Throws<InvalidOperationException>(() => slots.SetStamp(0, 0, 1));
     }
 
+    /// <summary>
+    ///     A staged build reserves by beginning an assignment that it never ends. Begun assignments free nothing,
+    ///     and their acquisitions count for the next commit, so that commit frees none of them either.
+    /// </summary>
+    [Fact]
+    public void AnAssignmentThatIsNeverEndedFreesNothing()
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var committed = new object();
+        var a = Commit(slots, committed)[0];
+        slots.SetStamp(0, a, 5);
+        slots.SetStamp(1, a, 6);
+
+        slots.BeginAssignment();
+        var b = slots.Acquire(Identity(new object()));
+        slots.BeginAssignment();
+        var c = slots.Acquire(Identity(new object()));
+
+        Assert.True(slots.IsLive(a));
+        Assert.True(slots.IsLive(b));
+        Assert.True(slots.IsLive(c));
+        Assert.Equal(3, slots.LiveCount);
+        Assert.Equal(5ul, slots.Stamp(0, a));
+        Assert.Equal(6ul, slots.Stamp(1, a));
+
+        // Near miss: an assignment counted at its begin would make b two commits old here and free it.
+        Commit(slots, committed);
+        Assert.True(slots.IsLive(b));
+        Assert.True(slots.IsLive(c));
+        Assert.Equal(3, slots.LiveCount);
+    }
+
+    [Fact]
+    public void ASlotOfTheCommittedSetSurvivesAnyNumberOfAbandonedAssignments()
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var first = new object();
+        var second = new object();
+        var committed = Commit(slots, first, second);
+        slots.SetStamp(0, committed[0], 7);
+        slots.SetStamp(1, committed[1], 8);
+
+        for (var abandoned = 0; abandoned < 5; abandoned++)
+        {
+            slots.BeginAssignment();
+            slots.Acquire(Identity(new object()));
+        }
+
+        Assert.True(slots.IsLive(committed[0]));
+        Assert.True(slots.IsLive(committed[1]));
+        Assert.Equal(7ul, slots.Stamp(0, committed[0]));
+        Assert.Equal(8ul, slots.Stamp(1, committed[1]));
+
+        // The five abandoned acquisitions all count for this commit, so none is old enough to go.
+        Assert.Equal(committed, Commit(slots, first, second));
+        Assert.Equal(7, slots.LiveCount);
+        Assert.Equal(7ul, slots.Stamp(0, committed[0]));
+        Assert.Equal(8ul, slots.Stamp(1, committed[1]));
+    }
+
+    /// <summary>
+    ///     An abandoned acquisition is kept as if the next commit had acquired it: it survives that commit and the
+    ///     one after, and the ordinary rule frees it at the third commit that does not acquire it.
+    /// </summary>
+    [Fact]
+    public void AnAbandonedAcquisitionCountsAsTheNextCommits()
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var kept = new object();
+        Commit(slots, kept);
+
+        slots.BeginAssignment();
+        var x = slots.Acquire(Identity(new object()));
+        slots.SetStamp(0, x, 9);
+
+        Commit(slots, kept);
+        Assert.True(slots.IsLive(x));
+        Commit(slots, kept);
+        Assert.True(slots.IsLive(x));
+        Assert.Equal(9ul, slots.Stamp(0, x));
+        Commit(slots, kept);
+        Assert.False(slots.IsLive(x));
+        Assert.Equal(0ul, slots.Stamp(0, x));
+        Assert.Equal(0ul, slots.Stamp(1, x));
+        Assert.Equal(1, slots.LiveCount);
+    }
+
+    /// <summary>
+    ///     Sequence B of the design: the live set is committed, a staged build of the live view reserves and is
+    ///     abandoned, a capture commits its own set. The abandoned reservation is not an assignment, so the live
+    ///     set keeps every slot and stamp across the capture's commit, exactly as with no staged build at all.
+    /// </summary>
+    [Fact]
+    public void ACaptureAfterAnAbandonedStagedAssignmentKeepsTheLiveSetForOneMoreCommit()
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var l = new object();
+        var k = new object();
+        var live = Commit(slots, l, k);
+        slots.SetStamp(0, live[0], 5);
+        slots.SetStamp(0, live[1], 6);
+
+        slots.BeginAssignment();
+        slots.Acquire(Identity(l));
+        slots.Acquire(Identity(new object()));
+        Commit(slots, new object());
+
+        Assert.True(slots.IsLive(live[0]));
+        Assert.True(slots.IsLive(live[1]));
+        Assert.Equal(5ul, slots.Stamp(0, live[0]));
+        Assert.Equal(6ul, slots.Stamp(0, live[1]));
+
+        Assert.Equal(live, Commit(slots, l, k));
+        Assert.Equal(5ul, slots.Stamp(0, live[0]));
+        Assert.Equal(6ul, slots.Stamp(0, live[1]));
+
+        Commit(slots);
+        Assert.True(slots.IsLive(live[0]));
+        Assert.True(slots.IsLive(live[1]));
+        Commit(slots);
+        Assert.False(slots.IsLive(live[0]));
+        Assert.False(slots.IsLive(live[1]));
+        Assert.Equal(0, slots.LiveCount);
+    }
+
+    /// <summary>
+    ///     A reservation may take a slot from the free list, which holds only slots freed by earlier commits; no
+    ///     slot is freed between a reservation and its commit, so a later assignment never gets the same slot.
+    /// </summary>
+    [Fact]
+    public void AReservationOfAFreedSlotIsNeverHandedOutBeforeItsCommit()
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var a = Commit(slots, new object())[0];
+        slots.SetStamp(0, a, 4);
+        slots.SetStamp(1, a, 5);
+        Commit(slots);
+        Commit(slots);
+        Assert.False(slots.IsLive(a));
+
+        slots.BeginAssignment();
+        var y = slots.Acquire(Identity(new object()));
+        Assert.Equal(a, y);
+        Assert.Equal(0ul, slots.Stamp(0, y));
+        Assert.Equal(0ul, slots.Stamp(1, y));
+
+        slots.BeginAssignment();
+        var z = slots.Acquire(Identity(new object()));
+        slots.EndAssignment();
+
+        Assert.NotEqual(y, z);
+        Assert.True(slots.IsLive(y));
+        Assert.True(slots.IsLive(z));
+        Assert.Equal(2, slots.HighWater);
+    }
+
+    // One committed assignment of these submeshes, in order; returns their slots.
+    private static int[] Commit(BlendedStaticConstantSlots slots, params object[] submeshes)
+    {
+        slots.BeginAssignment();
+        var acquired = submeshes.Select(submesh => slots.Acquire(Identity(submesh))).ToArray();
+        slots.EndAssignment();
+        return acquired;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference AcquireUnreferencedSubmesh(BlendedStaticConstantSlots slots)
     {
