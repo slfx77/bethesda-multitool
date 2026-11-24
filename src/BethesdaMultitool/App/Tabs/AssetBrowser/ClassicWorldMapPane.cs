@@ -108,6 +108,13 @@ namespace BethesdaMultitool;
 ///         <see cref="CatalogChanged" /> says when a catalog arrives, from either load. Closing the source or disposing the
 ///         pane cancels that load and awaits it before the source is disposed.
 ///     </para>
+///     <para>
+///         <b>2D + 3D.</b> In the side-by-side layout (Arena's default, <see cref="WorldViewerHost.PreferSplitView" />)
+///         the host draws the 3D view as tall as the 2D map's frame, and <see cref="ClassicMapCompass" /> marks the 3D
+///         camera on the map: an arrow at the eye pointing the way the camera looks, moved with every camera step and
+///         every pan or zoom of the map (owner's card of November 23). It is created with the host, follows each
+///         presenter the pane creates (<see cref="WithFog" />) and is disposed before the host.
+///     </para>
 ///     Use on the UI thread.
 /// </remarks>
 internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelProvider
@@ -136,6 +143,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>The game screen panel, created the first time the host asks for it and reused for every entry.</summary>
     private ClassicGameScreenPanel? _gameScreen;
+
+    /// <summary>The 3D camera's compass on the 2D map in the side-by-side layout, created with the host.</summary>
+    private ClassicMapCompass? _compass;
 
     /// <summary>
     ///     Whether a Stormhold or Dawnstar map opens in Faithful mode: false, 3D first, as every other game (a question
@@ -540,7 +550,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>
     ///     A presenter just created, with the Fog switch's state applied: with the fog off, its faded copy's layer set is
-    ///     turned off and its plain copy's on before the first scene it shows (D9 ruling 5).
+    ///     turned off and its plain copy's on before the first scene it shows (D9 ruling 5). The map's compass follows
+    ///     its camera from here on (the factory's one place where a presenter is created).
     /// </summary>
     /// <param name="presenter">The presenter just created.</param>
     /// <returns>The same presenter.</returns>
@@ -551,6 +562,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _ = ApplyFogAsync(presenter, false);
         }
 
+        _compass?.Follow(presenter);
         return presenter;
     }
 
@@ -594,6 +606,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         host.Map.DocumentChanged += MapDocumentChanged;
         host.EntryChanged += HostEntryChanged;
         host.ModeChanged += HostModeChanged;
+        _compass = new ClassicMapCompass(host);
         NativeResourcesRetired = false;
         host.SetPresentationActive(_active);
         _host = host;
@@ -1351,6 +1364,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 host.Map.DocumentChanged -= MapDocumentChanged;
                 host.EntryChanged -= HostEntryChanged;
                 host.ModeChanged -= HostModeChanged;
+                // The compass gives the map's viewport cover back while the host still takes calls.
+                _compass?.Dispose();
+                _compass = null;
                 host.SetPanelProvider(null);
             }
 

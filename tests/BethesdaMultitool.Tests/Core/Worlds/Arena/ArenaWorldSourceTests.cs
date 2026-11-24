@@ -62,7 +62,8 @@ public sealed class ArenaWorldSourceTests
 
         var numeric = Entry(catalog, "arena/mif/12345678.MIF");
         Assert.Equal(ArenaWorldFamilies.MainQuestGroup, numeric.GroupId);
-        Assert.Equal(2L, numeric.ContentCount);
+        Assert.Equal("12345678, 2 levels", numeric.Label);
+        Assert.Null(numeric.ContentCount);
         Assert.Equal(NumericLevelLabels, catalog.GetChildren(numeric.Id).Select(static child => child.Label));
         Assert.Equal(NumericLevelIds,
             catalog.GetChildren(numeric.Id).Select(static child => child.Id));
@@ -95,6 +96,7 @@ public sealed class ArenaWorldSourceTests
         Assert.DoesNotContain(source.GeneratorUnavailableReason, town.Detail, StringComparison.Ordinal);
         Assert.Equal(WorldCapabilities.None, Entry(catalog, "arena/location/8:0").Capabilities);
         var random = Entry(catalog, "arena/location/3:40");
+        Assert.Equal("Random dungeon 7 of 14", random.Label);
         Assert.Equal(WorldCapabilities.None, random.Capabilities);
         Assert.NotNull(source.RandomDungeonsUnavailableReason);
         Assert.Contains("RANDOM1.MIF", source.RandomDungeonsUnavailableReason, StringComparison.Ordinal);
