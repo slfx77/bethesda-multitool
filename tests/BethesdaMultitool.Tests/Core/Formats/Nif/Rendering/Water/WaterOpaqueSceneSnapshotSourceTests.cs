@@ -377,7 +377,8 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
             "NativeFrameRecorder.cs");
         var nativeAbort = Extract(nativeRecorder, "public NativeFrameAbortResult AbortFrame()", "public void WaitForFence(");
         SourceContract.AssertOrder(nativeAbort,
-            "if (!_frameOpen) return default;",
+            "if (!_frameOpen)",
+            "return default;",
             "_commands!.Close();",
             "NotifyOutcome(SubmissionOutcome.DefinitelyAbandoned);",
             "ReleaseCompletedCore(0);",

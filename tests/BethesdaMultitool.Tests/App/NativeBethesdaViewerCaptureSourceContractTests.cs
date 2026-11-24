@@ -175,9 +175,10 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
         SourceContract.AssertOrder(
             finalizeFailure,
             "possible ? SubmissionOutcome.SubmissionUncertain : SubmissionOutcome.DefinitelyAbandoned",
-            "if (possible) conditional?.TakeOwnership();",
+            "if (possible)",
+            "conditional?.TakeOwnership();",
             "NotifyOutcome(outcome);",
-            "_submissionPoisoned = true;",
+            "IsSubmissionPoisoned = true;",
             "AdvanceFrame();");
         Assert.Contains("VerifyRecordingAdmission();", nativeRecorder, StringComparison.Ordinal);
         Assert.Contains("_gpu.TryForceDeviceRemoval(\"command-recorder-teardown\")", recorder,
