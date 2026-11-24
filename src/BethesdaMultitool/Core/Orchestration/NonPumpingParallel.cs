@@ -22,12 +22,14 @@ namespace BethesdaMultitool.Core.Orchestration;
 ///     <para>
 ///         Semantics match <c>Parallel</c> closely enough to be a drop-in for the render paths:
 ///         the calling thread runs the FIRST partition itself (as <c>Parallel</c> does, so its core
-///         is not idle), the rest go to the thread pool, and the join spins briefly before falling
-///         back to <see cref="NonPumpingWait" />'s 1 ms non-alertable sleep — the spin matters
-///         because these loops finish in single-digit milliseconds, where a pure 1 ms sleep
-///         granularity would dominate. Exceptions from every partition are aggregated and rethrown
-///         after all of them complete, so no partition is left running against state the caller is
-///         about to reuse.
+///         is not idle) and the rest go to the thread pool. <see cref="For" /> hands the rest out
+///         from an interlocked cursor, so the caller also runs every partition the pool has not
+///         started, and its join waits only for partitions already running, spinning and yielding
+///         before it falls back to <see cref="NonPumpingWait" />'s 1 ms non-alertable sleep
+///         (<see cref="NonPumpingPartitionRun" /> says why: that sleep wakes on the 15.6 ms system
+///         timer tick). <see cref="ForEach{T}" /> joins with a brief pure spin and then that sleep.
+///         Exceptions from every partition are aggregated and rethrown after all of them complete,
+///         so no partition is left running against state the caller is about to reuse.
 ///     </para>
 /// </summary>
 internal static class NonPumpingParallel
@@ -36,6 +38,9 @@ internal static class NonPumpingParallel
     ///     Runs <paramref name="body" /> for each index in
     ///     <c>[fromInclusive, toExclusive)</c>, one partition per index. Callers that already chunk
     ///     their own work (the reference cull partitions cells itself) map one index to one chunk.
+    ///     The calling thread runs <paramref name="fromInclusive" />; which thread runs any other
+    ///     index is unspecified, so a body keeps its results in per-index state that the caller
+    ///     merges after the call.
     /// </summary>
     public static void For(int fromInclusive, int toExclusive, Action<int> body)
     {
@@ -52,25 +57,15 @@ internal static class NonPumpingParallel
             return;
         }
 
-        var tasks = new Task[count - 1];
-        for (var i = 1; i < count; i++)
-        {
-            var index = fromInclusive + i;
-            tasks[i - 1] = Task.Run(() => body(index));
-        }
+        // One pool worker for every partition but the caller's, as before; a worker the pool starts
+        // after every partition was claimed returns without running anything.
+        var run = new NonPumpingPartitionRun(fromInclusive, count, body);
+        run.StartPoolWorkers(count - 1);
 
-        List<Exception>? failures = null;
-        try
-        {
-            // The caller's own core does real work instead of spinning on the join below.
-            body(fromInclusive);
-        }
-        catch (Exception ex)
-        {
-            failures = [ex];
-        }
-
-        JoinAndThrow(tasks, failures);
+        // The caller's own core does real work instead of spinning on the join below: the first
+        // partition, then every partition no worker has claimed yet.
+        run.RunOnCaller();
+        run.JoinAndThrow();
     }
 
     /// <summary>
@@ -134,9 +129,9 @@ internal static class NonPumpingParallel
     }
 
     /// <summary>
-    ///     Waits for every pool partition WITHOUT pumping, then rethrows anything that failed.
-    ///     Always waits — even when the inline partition already threw — because a partition still
-    ///     running would keep writing into state the caller is about to read or reuse.
+    ///     Waits for every pool worker of <see cref="ForEach{T}" /> WITHOUT pumping, then rethrows
+    ///     anything that failed. Always waits — even when the inline worker already threw — because
+    ///     a worker still running would keep writing into state the caller is about to read or reuse.
     /// </summary>
     private static void JoinAndThrow(Task[] tasks, List<Exception>? failures)
     {
