@@ -52,7 +52,8 @@ internal static class DaggerfallQuestPageStatus
 
     /// <summary>
     ///     The status line of a prepared quest: where each half was actually read from (its own layer's provenance,
-    ///     which need not be the selected file's), or that it was observed absent, the program first.
+    ///     which need not be the selected file's), named as the game's data names it
+    ///     (<see cref="DaggerfallQuestGamePath.FolderOf" />), or that it was observed absent, the program first.
     /// </summary>
     /// <param name="preview">A prepared preview.</param>
     /// <returns>The text, or null when neither half has readable or absent evidence.</returns>
@@ -202,11 +203,15 @@ internal static class DaggerfallQuestPageStatus
     private static DocumentText? Evidence(DaggerfallQuestComponent? component)
     {
         if (component is null)
+        {
             return null;
+        }
+
+        // The folder or archive by the name the game's data gives it, never its location on this computer.
         return component.Availability switch
         {
             DaggerfallQuestAvailability.Readable => Text("ReadFrom", FileName(component),
-                component.ActualSource ?? string.Empty),
+                DaggerfallQuestGamePath.FolderOf(component)),
             DaggerfallQuestAvailability.AbsentObserved => Text("AbsentObserved", FileName(component)),
             _ => null
         };
@@ -220,7 +225,7 @@ internal static class DaggerfallQuestPageStatus
 
     private static DocumentText Availability(DaggerfallQuestComponent component) => component.Availability switch
     {
-        DaggerfallQuestAvailability.Readable => Text("ComponentReadable", component.ActualSource ?? string.Empty,
+        DaggerfallQuestAvailability.Readable => Text("ComponentReadable", DaggerfallQuestGamePath.FolderOf(component),
             component.ByteLength ?? 0),
         DaggerfallQuestAvailability.AbsentObserved => Text("ComponentAbsent"),
         DaggerfallQuestAvailability.Unavailable => Text("ComponentUnavailable", component.Reason),

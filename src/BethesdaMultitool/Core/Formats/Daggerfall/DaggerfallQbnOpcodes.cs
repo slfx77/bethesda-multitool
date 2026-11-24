@@ -161,7 +161,10 @@ internal sealed class DaggerfallQbnOpcodes
     /// <summary>The operand count per opcode, 0..5.</summary>
     public IReadOnlyList<int> OperandCounts => _counts;
 
-    /// <summary>Where the counts came from: the COUNT.DAT path, or the baked table.</summary>
+    /// <summary>
+    ///     Where the counts came from: COUNT.DAT as the caller names it (<c>ARENA2\COUNT.DAT</c> from
+    ///     <see cref="ForDataRoot" />), or the baked table.
+    /// </summary>
     public string Source { get; }
 
     /// <summary>Where COUNT.DAT disagrees with, or falls short of, the baked table of <see cref="Build" />.</summary>
@@ -236,7 +239,12 @@ internal sealed class DaggerfallQbnOpcodes
 
     /// <summary>
     ///     The table for an install's data root (ARENA2): its COUNT.DAT when present (name matched ignoring case), else the
-    ///     baked table of <paramref name="build" />.
+    ///     baked table of <paramref name="build" />. The table's <see cref="Source" /> names the file by the data root's
+    ///     own folder name (taken from its full path, so <c>.</c> gives a real name) and the file's name as
+    ///     <see cref="HostPath.TryResolveExisting" /> returns it (<c>ARENA2\COUNT.DAT</c>), never by its location on
+    ///     this computer: it is shown on the quest page, in the listing and in the diagnostics. The name's case follows
+    ///     the host: on Windows the exact probe succeeds whatever the file's own spelling, so it reads
+    ///     <c>COUNT.DAT</c>; on a case-sensitive host it is the spelling found on disk.
     /// </summary>
     public static DaggerfallQbnOpcodes ForDataRoot(string dataRoot,
         DaggerfallQbnBuild build = DaggerfallQbnBuild.Release107)
@@ -244,9 +252,14 @@ internal sealed class DaggerfallQbnOpcodes
         ArgumentNullException.ThrowIfNull(dataRoot);
 
         var path = Directory.Exists(dataRoot) ? HostPath.TryResolveExisting(dataRoot, CountFileName) : null;
-        return path is not null && File.Exists(path)
-            ? FromCountDat(File.ReadAllBytes(path), build, path)
-            : ForBuild(build);
+        if (path is null || !File.Exists(path))
+        {
+            return ForBuild(build);
+        }
+
+        var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataRoot)));
+        var name = Path.GetFileName(path);
+        return FromCountDat(File.ReadAllBytes(path), build, folder.Length > 0 ? folder + "\\" + name : name);
     }
 
     /// <summary>The effective operand count of an opcode, when the table has an entry for it.</summary>
