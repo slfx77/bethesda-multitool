@@ -316,11 +316,10 @@ internal static class ArenaWorldCatalogBuilder
             }
             var info = map.Levels[map.PreviewLevel].Info;
             var detail = map.FileName.ToUpperInvariant() + " (" + Residency(map.Residency) + ")";
-            AddEntry(new WorldEntry(entryId, stem, kind, groupId, WorldCapabilities.Map2D | WorldCapabilities.Scene3D,
-                generation)
+            AddEntry(new WorldEntry(entryId, ArenaWorldLabels.WithLevels(stem, map.Levels.Count), kind, groupId,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
             {
                 Detail = string.IsNullOrWhiteSpace(info) ? detail : detail + ", " + info,
-                ContentCount = map.Levels.Count > 1 ? map.Levels.Count : null,
                 Coordinates = ArenaWorldFrame.Coordinates(preview.Id)
             }, preview, null);
             if (map.Levels.Count > 1)
@@ -496,11 +495,14 @@ internal static class ArenaWorldCatalogBuilder
             }
         }
 
-        /// <summary>A named random dungeon (locals 34 to 47): its entry opens level 0, its levels are children.</summary>
+        /// <summary>
+        ///     A named random dungeon (locals 34 to 47), labeled by its place among the province's fourteen
+        ///     (<see cref="ArenaWorldLabels.RandomDungeon" />): its entry opens level 0, its levels are children.
+        /// </summary>
         private void AddRandomDungeon(string groupId, int province, ArenaLocation slot, string? unavailable)
         {
             var entryId = ArenaWorldIds.Location(province, slot.Slot);
-            var label = string.Create(CultureInfo.InvariantCulture, $"Random dungeon (slot {slot.Slot})");
+            var label = ArenaWorldLabels.RandomDungeon(slot.Slot);
             var layout = ArenaRandomDungeonGenerator.Layout(ArenaDungeonSeed.Seed(slot.X, slot.Y, province),
                 ArenaRandomDungeonKind.Named);
             var detail = "Random dungeon, " + DungeonDetail(layout);
@@ -562,16 +564,15 @@ internal static class ArenaWorldCatalogBuilder
                     level));
         }
 
-        /// <summary>A generated dungeon's entry: it opens level 0 and counts the levels when there are several.</summary>
+        /// <summary>A generated dungeon's entry: it opens level 0, and its label counts several levels.</summary>
         private WorldEntry DungeonRoot(string id, string label, string groupId, string? parentId, string detail,
             ArenaWorldDocument[] documents)
         {
-            return new WorldEntry(id, label, WorldEntryKind.Interior, groupId,
-                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            return new WorldEntry(id, ArenaWorldLabels.WithLevels(label, documents.Length), WorldEntryKind.Interior,
+                groupId, WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
             {
                 ParentId = parentId,
                 Detail = detail,
-                ContentCount = documents.Length > 1 ? documents.Length : null,
                 Coordinates = ArenaWorldFrame.Coordinates(documents[0].Id)
             };
         }
@@ -664,11 +665,10 @@ internal static class ArenaWorldCatalogBuilder
 
             var documents = Levels(map);
             var preview = documents[map.PreviewLevel];
-            AddEntry(new WorldEntry(entryId, slot.Name, WorldEntryKind.Interior, groupId,
-                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            AddEntry(new WorldEntry(entryId, ArenaWorldLabels.WithLevels(slot.Name, map.Levels.Count),
+                WorldEntryKind.Interior, groupId, WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
             {
                 Detail = kindLabel + ", " + map.FileName.ToUpperInvariant(),
-                ContentCount = map.Levels.Count > 1 ? map.Levels.Count : null,
                 Coordinates = ArenaWorldFrame.Coordinates(preview.Id)
             }, preview, null);
             if (map.Levels.Count > 1)

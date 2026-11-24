@@ -1915,6 +1915,9 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFog_Help" xml:space="preserve"><value>A fade to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded.</value></data>
   <data name="ClassicMapLens_Toggle" xml:space="preserve"><value>Game lens</value></data>
   <data name="ClassicMapLens_Help" xml:space="preserve"><value>Draws the 3D view through the game's own depth scale, so that at a spot the game puts you it looks like the game's screen; off shows a true perspective for roaming. Switching it reopens the install.</value></data>
+  <!-- ===== Explore > Maps, Arena catalog rows (ArenaWorldLabels; ArenaWorldCatalogBuilder) ===== -->
+  <data name="ClassicMapArena_RandomDungeon" xml:space="preserve"><value>Random dungeon {0} of {1}</value></data>
+  <data name="ClassicMapArena_EntryLevels" xml:space="preserve"><value>{0}, {1:N0} levels</value></data>
   <!-- ===== Daggerfall quest page (DaggerfallQuestDocument; quest view slice Q3) ===== -->
   <data name="DaggerfallQuest_CaptionProgram" xml:space="preserve"><value>Quest program: {0:N0} action(s) in {1:N0} task(s); {2}</value></data>
   <data name="DaggerfallQuest_CaptionUndecoded" xml:space="preserve"><value>Quest program not decoded ({0}); {1}</value></data>

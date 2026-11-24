@@ -49,7 +49,9 @@ public sealed class ArenaWorldRandomDungeonTests
         Assert.True(catalog.TryGetEntry(Entry, out var entry));
         Assert.True(entry.HasMap2D && entry.HasScene3D);
         Assert.Equal(WorldEntryKind.Interior, entry.Kind);
-        Assert.Equal(2L, entry.ContentCount);
+        // Location 34 is the province's first of fourteen; its two levels are named, not a bare count after a comma.
+        Assert.Equal("Random dungeon 1 of 14, 2 levels", entry.Label);
+        Assert.Null(entry.ContentCount);
         Assert.StartsWith("Random dungeon, seed 0xFB7FEEBF, 2 level(s) of 64 x 32 voxels", entry.Detail, StringComparison.Ordinal);
         Assert.Equal(LevelEntries, catalog.GetChildren(Entry).Select(static child => child.Id));
         Assert.Equal(LevelLabels, catalog.GetChildren(Entry).Select(static child => child.Label));
@@ -61,6 +63,7 @@ public sealed class ArenaWorldRandomDungeonTests
 
         Assert.True(catalog.TryGetEntry("arena/location/3:40", out var single));
         Assert.True(single.HasMap2D && single.HasScene3D);
+        Assert.Equal("Random dungeon 7 of 14", single.Label);
         Assert.Null(single.ContentCount);
         Assert.Empty(catalog.GetChildren(single.Id));
         Assert.True(source.TryGetTarget(single.Id, out var singleTarget));

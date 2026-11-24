@@ -45,7 +45,8 @@ public sealed class ArenaWorldRandomDungeonRetailTests
             Assert.True(entry.HasMap2D && entry.HasScene3D, entry.Id);
             var children = catalog.GetChildren(entry.Id);
             Assert.True(children.Count is 0 or 2, entry.Id);
-            Assert.Equal(children.Count == 0 ? (long?)null : children.Count, entry.ContentCount);
+            Assert.EndsWith(children.Count == 0 ? " of 14" : " of 14, 2 levels", entry.Label, StringComparison.Ordinal);
+            Assert.Null(entry.ContentCount);
             var map = await source.LoadMapAsync(entry, token);
             var scene = await source.LoadSceneAsync(entry, token);
             Assert.NotNull(map);
