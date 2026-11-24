@@ -103,14 +103,21 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-fo76utils - BA2 archive parser and BTD terrain reader
+fo76utils - BA2 archive parser, BTD terrain reader and material readers
 ================================================================================
 
 Source: https://github.com/fo76utils/fo76utils
 License: MIT
 
 The BA2 (Fallout 4 / Fallout 76) archive parser and the BTD terrain reader are
-re-implemented from fo76utils (src/ba2file.cpp, src/btdfile.cpp).
+re-implemented from fo76utils (src/ba2file.cpp, src/btdfile.cpp). Two more files
+state a fo76utils origin themselves:
+
+  - Core/Formats/Nif/Materials/BgsmMaterial.cs - the BGSM/BGEM material file
+    parser; its header says it is ported from fo76utils src/bgsmfile.cpp
+  - Core/Formats/Nif/Materials/StarfieldMaterialDatabase.cs - the Starfield
+    material database reader; its class remarks say it is derived from the
+    MIT-licensed libfo76utils (bsrefl, bsmatcdb)
 
 MIT License
 
@@ -155,6 +162,14 @@ a header comment:
   - Core/Formats/Xngine/Bsa/ArenaBsaParser.cs
       (components/archives/bsaarchive.cpp)
   - Core/Formats/Xngine/Flic/FlicFile.cs (src/Assets/FLCFile)
+  - Core/Formats/Arena/ArenaCityDataFile.cs (src/Assets/CityDataFile)
+  - Core/Formats/Arena/ArenaExeUnpacker.cs (src/Assets/ExeUnpacker)
+  - Core/Formats/Arena/ArenaInfVoxelTextures.cs
+      (src/Assets/INFFile, src/Voxels/ArenaVoxelUtils)
+  - Core/Formats/Arena/ArenaRaisedPlatformTable.cs
+      (src/Assets/ExeData, data/text/aExeStrings.txt)
+  - Core/Formats/Arena/ArenaSceneAssembler.cs
+      (src/World/MapGeneration, ArenaLevelUtils, ArenaMeshUtils)
 
 The MIT License (MIT)
 
@@ -222,6 +237,10 @@ The Battlespire per-entry BSA compression (Core/Compression/LzssCodec.Decompress
 and the 10-byte plane header its .3D meshes use follow ariscop/battlespire-tools
 (https://github.com/ariscop/battlespire-tools), released into the public domain under the
 Unlicense; its bsatool and 3dtool are the working references for those two details.
+Two Battlespire readers name the same project in their headers: the chunk grammar and the
+group/leaf tag list of Core/Formats/Battlespire/Bs6File.cs follow its bs6tool/bs6tool.py, and
+the chunk grammar and line-table decompression of Core/Formats/Battlespire/BsiFile.cs follow
+its bsitool/bsi.py, bsistructs.py and bsi_format.txt.
 
 and under Core/Formats/Xngine/Mesh/ (the mesh format shared by the XnGine games):
   XnGineMesh.cs             <- Arch3dFile.cs (header, plane list, point/normal readers, UVunpack)
@@ -843,7 +862,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ================================================================================
-xEdit (TES5Edit) - generated Starfield record schema
+xEdit (TES5Edit) - generated record schemas and condition tables
 ================================================================================
 
 Source: https://github.com/TES5Edit/TES5Edit
@@ -868,6 +887,49 @@ field names, enums and flags. SF1 constructor factories reduce repeated emitted
 code while creating separate schema objects. No Starfield executable source is
 included by this attribution.
 
+The same generator translates one xEdit definitions file per game, read together
+with Core/wbDefinitionsCommon.pas, into the seven other schemas in
+src/BethesdaMultitool/Core/Formats/Esm/RecordModel/Generated/. Each generated
+file names xEdit as its origin in its first line; tools/EsmSchemaGen/Program.cs
+holds the map from game to file:
+
+  Tes3Schema.g.cs       <- Core/wbDefinitionsTES3.pas
+  OblivionSchema.g.cs   <- Core/wbDefinitionsTES4.pas
+  Fallout3Schema.g.cs   <- Core/wbDefinitionsFO3.pas
+  FalloutNvSchema.g.cs  <- Core/wbDefinitionsFNV.pas
+  SkyrimSchema.g.cs     <- Core/wbDefinitionsTES5.pas
+  Fallout4Schema.g.cs   <- Core/wbDefinitionsFO4.pas
+  Fallout76Schema.g.cs  <- Core/wbDefinitionsFO76.pas
+
+These seven files are generated C# adaptations of xEdit record definitions in the
+same way as the Starfield schema, and the xEdit-derived schema data in them
+retains the MPL-2.0 terms. The generated files do not record the upstream
+revision of their inputs.
+
+Five generated tables in src/BethesdaMultitool/Core/Formats/Esm/Script/ state in
+their headers that part of their content comes from xEdit definitions at the
+revision above under MPL-2.0, and give the SHA-256 of the input file:
+
+  Fallout4ScriptFunctionTable.Generated.cs
+      wbDefinitionsFO4.pas: CTDA parameter storage kinds and Type-override
+      eligibility
+  Fallout76ConditionFunctionTable.Generated.cs
+      wbDefinitionsFO76.pas: 638 condition rows
+  OblivionScriptFunctionTable.Generated.cs
+      wbDefinitionsTES4.pas: 31 xOBSE command and condition definitions
+  SkyrimConditionFunctionTable.Generated.cs
+      wbDefinitionsTES5.pas: CTDA storage kinds, six untagged rows (730-735)
+      and five SKSE rows (1024-1028)
+  StarfieldConditionFunctionTable.Generated.cs
+      wbDefinitionsSF1.pas: 610 condition rows
+
+Their generators are tools/extract_fo4_script_functions.py,
+tools/extract_fo76_condition_functions.py, tools/extract_tes4_script_functions.py,
+tools/extract_skyrim_condition_functions.py and
+tools/extract_starfield_condition_functions.py. The xEdit-derived content of
+these tables retains the MPL-2.0 terms. Fallout3ConditionFunctionTable.Generated.cs
+names xEdit only as a cross-check of rows that come from the game executable.
+
 Source availability:
   Upstream files and license at the exact revision:
   https://github.com/TES5Edit/TES5Edit/tree/e0e529a2d473756520f2d41f72c24dea0cf5ee0d
@@ -875,7 +937,8 @@ Source availability:
   https://github.com/slfx77/bethesda-multitool
 
 Use the BMT source revision identified by the corresponding delivery's build
-record, including the generated file above and tools/EsmSchemaGen. A distributor
+record, including the generated files above, tools/EsmSchemaGen and the
+tools/extract_*_functions.py generators named above. A distributor
 must provide recipient access to that corresponding source and any distributed
 modifications under the applicable MPL-2.0 terms. The upstream link alone does
 not supply the BMT adaptation. The private Sample checkout is not a recipient
