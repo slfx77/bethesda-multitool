@@ -651,4 +651,6 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   Meshes DMSH, Regions DREG), Graphics (Movies DVID), Audio (Sounds DSND, Music DMUS); `stats` prints them under
 #   Quests & Dialogue, World and Graphics & Audio, counts unchanged. A type the table does not name stays under Other
 #   Records. Every other classic game's types still sit under Other Records. Nobody has looked at it in the app.
+#   DSND records play in Explore > Data > Records, read from DAGGER.SND (loose or PACKED.DAT) by directory index,
+#   11,025 Hz 8-bit mono as stored; the quest page's sound row opens them.
 ```

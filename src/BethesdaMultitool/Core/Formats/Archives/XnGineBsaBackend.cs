@@ -39,6 +39,9 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
     /// <summary>The separator between a repeated record id and its occurrence ordinal (D6): <c>5090~1</c>.</summary>
     public const char DuplicateSeparator = '~';
 
+    /// <summary>The <see cref="FormatName" /> of a numbered archive (Daggerfall's DAGGER.SND and ARCH3D.BSA).</summary>
+    public const string NumberedFormatName = "BSA (XnGine, numbered)";
+
     private readonly MemoryMappedViewAccessor? _accessor;
     private readonly XnGineBsaArchive _archive;
     private readonly byte[]? _bytes;
@@ -66,7 +69,7 @@ internal sealed class XnGineBsaBackend : IBoundedArchiveBackend
         _bytes = bytes;
     }
 
-    public string FormatName => _archive.IsNumbered ? "BSA (XnGine, numbered)" : "BSA (XnGine)";
+    public string FormatName => _archive.IsNumbered ? NumberedFormatName : "BSA (XnGine)";
 
     public string PlatformLabel => "DOS";
 

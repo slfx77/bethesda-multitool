@@ -163,7 +163,7 @@ public sealed class DaggerfallQuestLinkRoutingTests
 
     /// <summary>
     ///     Data opens a record through its history and Assets shows it only; both relay a place or a movie; a sound
-    ///     opens nowhere yet (Q4c).
+    ///     opens its DSND record as a record does (DF-AUDIO-1), so Data opens it and Assets does not.
     /// </summary>
     /// <param name="host">The pane.</param>
     /// <param name="kind">The link's kind.</param>
@@ -180,7 +180,7 @@ public sealed class DaggerfallQuestLinkRoutingTests
     [InlineData(DaggerfallQuestPageHostKind.Data, DaggerfallQuestLinkKind.Asset, DaggerfallQuestLinkAction.Relay)]
     [InlineData(DaggerfallQuestPageHostKind.Assets, DaggerfallQuestLinkKind.Asset, DaggerfallQuestLinkAction.Relay)]
     [InlineData(DaggerfallQuestPageHostKind.Data, DaggerfallQuestLinkKind.Sound,
-        DaggerfallQuestLinkAction.NotAvailable)]
+        DaggerfallQuestLinkAction.NavigateRecord)]
     [InlineData(DaggerfallQuestPageHostKind.Assets, DaggerfallQuestLinkKind.Sound,
         DaggerfallQuestLinkAction.NotAvailable)]
     internal void Classify_FollowsHostAndKind(DaggerfallQuestPageHostKind host, DaggerfallQuestLinkKind kind,
@@ -196,6 +196,22 @@ public sealed class DaggerfallQuestLinkRoutingTests
         };
 
         Assert.Equal(expected, DaggerfallQuestLinkRouting.Classify(host, target));
+    }
+
+    /// <summary>
+    ///     A sound link carries its DSND record's FormID (the records analysis numbers DSND records by DAGGER.SND
+    ///     directory index), so the record navigation a Data page already does opens the record, where the sound plays.
+    ///     Near miss: HEAD's sound target, whose FormID was 0 and would have opened nothing.
+    /// </summary>
+    [Fact]
+    public void SoundLink_CarriesItsDsndRecordsFormId()
+    {
+        var sound = DaggerfallQuestLinkTarget.Sound(17);
+
+        Assert.Equal((DaggerfallQuestLinkKind.Sound, 17, DaggerfallRecordSource.SoundRecordType),
+            (sound.Kind, sound.SoundIndex, sound.RecordType));
+        // Domain 0x17 (DSND), index 17.
+        Assert.Equal(0x1700_0011u, sound.FormId);
     }
 
     /// <summary>A preview belongs only to the live opening whose source identity and generation it carries.</summary>
@@ -232,16 +248,16 @@ public sealed class DaggerfallQuestLinkRoutingTests
     }
 
     /// <summary>
-    ///     Each pane's policy: Data opens records and Assets shows them only, both open places only while Maps shows
-    ///     the source's world, both open movies and neither opens sounds yet. ⛔ Rival: an Assets page opening records
-    ///     (it would start the records analysis).
+    ///     Each pane's policy: Data opens records and sounds (a sound opens its record) and Assets shows both only,
+    ///     both open places only while Maps shows the source's world, and both open movies. ⛔ Rival: an Assets page
+    ///     opening records or sounds (it would start the records analysis).
     /// </summary>
     [Fact]
     public void ForHost_IsEachPanesPolicy()
     {
-        Assert.Equal(new DaggerfallQuestLinkPolicy(Records: true, Maps: true, Assets: true, Sounds: false),
+        Assert.Equal(new DaggerfallQuestLinkPolicy(Records: true, Maps: true, Assets: true, Sounds: true),
             DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Data, mapsAvailable: true));
-        Assert.Equal(new DaggerfallQuestLinkPolicy(Records: true, Maps: false, Assets: true, Sounds: false),
+        Assert.Equal(new DaggerfallQuestLinkPolicy(Records: true, Maps: false, Assets: true, Sounds: true),
             DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Data, mapsAvailable: false));
         Assert.Equal(new DaggerfallQuestLinkPolicy(Records: false, Maps: true, Assets: true, Sounds: false),
             DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Assets, mapsAvailable: true));

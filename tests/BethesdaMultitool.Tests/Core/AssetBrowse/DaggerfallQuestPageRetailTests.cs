@@ -64,8 +64,8 @@ public sealed class DaggerfallQuestPageRetailTests
     ///     Every program's page, prepared through Explore's owner with the Data pane's policy, links only to what this
     ///     source opens: the 30 named places' DLOC records and Maps entries (11 exteriors, 19 dungeons), every one
     ///     listed by the source's world catalog; the 10 named movies, each the file beside its quest in the fixed tree,
-    ///     and their DVID records; the 2 named sounds' DSND records, and no sound link. How many dungeon entries offer
-    ///     a scene is printed.
+    ///     and their DVID records; the 2 named sounds' links, each opening its DSND record, with no second record row
+    ///     (DF-AUDIO-1). How many dungeon entries offer a scene is printed.
     /// </summary>
     [Fact]
     public async Task Steam_EveryQuestPage_LinksOnlyToWhatThisSourceOpens()
@@ -112,8 +112,8 @@ public sealed class DaggerfallQuestPageRetailTests
         Assert.All(movies, link => Assert.NotNull(
             DaggerfallQuestAssetLocator.FindSibling(root, link.Leaf.VirtualPath, link.Target.FileName!)));
         Assert.Equal(10, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.VideoRecordType));
-        Assert.Equal(2, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.SoundRecordType));
-        Assert.Equal(0, Count(DaggerfallQuestLinkKind.Sound));
+        Assert.Equal(0, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.SoundRecordType));
+        Assert.Equal(2, Count(DaggerfallQuestLinkKind.Sound, DaggerfallRecordSource.SoundRecordType));
         var started = Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.QuestRecordType);
         output?.WriteLine(string.Create(CultureInfo.InvariantCulture, $"started-quest record links: {started}"));
 

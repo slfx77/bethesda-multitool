@@ -21,7 +21,10 @@ internal enum DaggerfallQuestLinkKind
     /// <summary>A file of the install's data root (ARENA2), revealed in Explore &gt; Assets: a movie or a face sheet.</summary>
     Asset,
 
-    /// <summary>A DAGGER.SND entry, by directory index: the one the engine plays for the id, for the page's media strip.</summary>
+    /// <summary>
+    ///     A DAGGER.SND entry, by directory index: the one the engine plays for the id; it opens the entry's
+    ///     <c>DSND</c> record, where the sound plays.
+    /// </summary>
     Sound
 }
 
@@ -35,10 +38,12 @@ internal sealed record DaggerfallQuestLinkTarget
     /// <summary>What the link opens.</summary>
     public required DaggerfallQuestLinkKind Kind { get; init; }
 
-    /// <summary>A record's FormID.</summary>
+    /// <summary>A record's FormID; for a sound, its <c>DSND</c> record's.</summary>
     public uint FormId { get; init; }
 
-    /// <summary>A record's signature: <c>DQST</c>, <c>DLOC</c>, <c>DSND</c> or <c>DVID</c>.</summary>
+    /// <summary>
+    ///     A record's signature: <c>DQST</c>, <c>DLOC</c>, <c>DSND</c> or <c>DVID</c>; a sound's is <c>DSND</c>.
+    /// </summary>
     public string? RecordType { get; init; }
 
     /// <summary>A map location's MAPS.BSA region index.</summary>
@@ -87,11 +92,21 @@ internal sealed record DaggerfallQuestLinkTarget
         return new DaggerfallQuestLinkTarget { Kind = DaggerfallQuestLinkKind.Asset, FileName = fileName };
     }
 
-    /// <summary>A link to a DAGGER.SND entry for the media strip.</summary>
+    /// <summary>
+    ///     A link to a DAGGER.SND entry, carrying the FormID of the entry's <c>DSND</c> record (the records
+    ///     analysis numbers DSND records by directory index: <see cref="DaggerfallRecordSource.BuildSoundRecord" />),
+    ///     which a host that opens records opens, and where the sound plays.
+    /// </summary>
     public static DaggerfallQuestLinkTarget Sound(int soundIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(soundIndex);
-        return new DaggerfallQuestLinkTarget { Kind = DaggerfallQuestLinkKind.Sound, SoundIndex = soundIndex };
+        return new DaggerfallQuestLinkTarget
+        {
+            Kind = DaggerfallQuestLinkKind.Sound,
+            SoundIndex = soundIndex,
+            RecordType = DaggerfallRecordSource.SoundRecordType,
+            FormId = ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, (uint)soundIndex)
+        };
     }
 }
 
@@ -99,10 +114,10 @@ internal sealed record DaggerfallQuestLinkTarget
 ///     A quest lowered to Shared's <see cref="StructuredDocument" /> (the quest view design's section 3.2) with the
 ///     table of what each navigable occurrence opens: title and caption; facts (records, tasks, operand counts, text
 ///     pairing, questor faction, build notes, names, game data, diagnostics); the links (places with their map entries
-///     and people first, then each task's started quests, sounds and movies with their records, each label led by its
-///     task, then the candidate face sheets) and the quests that start this one; one section per offer and outcome
-///     message, place, person, item, foe, timer, task group and message; the diagnostics as the note; the listing as
-///     the text.
+///     and people first, then each task's started quests, sounds (each opening its record) and movies with their
+///     records, each label led by its task, then the candidate face sheets) and the quests that start this one; one
+///     section per offer and outcome message, place, person, item, foe, timer, task group and message; the
+///     diagnostics as the note; the listing as the text.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -155,7 +170,7 @@ internal sealed class DaggerfallQuestDocument
         Key("BuildNoteOp87"), Key("BuildNoteOp65"), Key("FactNames"), Key("FactNamesValue"), Key("FactGameData"),
         Key("FactDiagnostics"), Key("Number"), Key("LinkPlace"), Key("LinkPlaceMap"), Key("LinkFaction"),
         Key("LinkIndividual"), Key("LinkQuestStarted"), Key("LinkQuestRange"), Key("LinkSound"), Key("LinkMovie"),
-        Key("LinkFaceSheet"), Key("LinkSoundRecord"), Key("LinkMovieRecord"), Key("LinkStartedBy"), Key("LinkInTask"),
+        Key("LinkFaceSheet"), Key("LinkMovieRecord"), Key("LinkStartedBy"), Key("LinkInTask"),
         Key("SectionOffer"), Key("EngineMessageName"), Key("EngineOffer"), Key("EngineGivePc"), Key("EngineAfterLoad"),
         Key("EngineEndQuest"), Key("NotInQrc"), Key("SectionPlaces"), Key("PlacePermanent"),
         Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandom"), Key("PlaceScopeByte"),
@@ -438,8 +453,8 @@ internal sealed class DaggerfallQuestDocument
     /// <summary>
     ///     Each group's links, the groups in the order the Tasks sections show them
     ///     (<see cref="DaggerfallQuestView.Groups" />) and every step in file order: the quests the step starts, then
-    ///     the sound or movie it plays followed by that media's record; each label is led by its group's title (the
-    ///     quest view design's Q5 fallback).
+    ///     the sound it plays (whose row opens its record) or the movie followed by its record; each label is led by
+    ///     its group's title (the quest view design's Q5 fallback).
     /// </summary>
     private static void AddTaskLinks(List<Link> links, DaggerfallQuestView view)
     {
@@ -488,8 +503,9 @@ internal sealed class DaggerfallQuestDocument
     }
 
     /// <summary>
-    ///     A sound or movie step's links: the media itself (the media strip's sound, the movie in Assets), then its
-    ///     record when the install's data names it.
+    ///     A sound or movie step's links. A sound has one row, the sound itself, which opens its DSND record (where it
+    ///     plays) whenever the install's data names it: a second row for the record would open the same record. A
+    ///     movie has two: the movie in Assets, then its DVID record when the install's data names it.
     /// </summary>
     private static List<Link> MediaLinks(DaggerfallQuestMediaUse use)
     {
@@ -499,13 +515,6 @@ internal sealed class DaggerfallQuestDocument
             var index = SoundIndex(sound);
             result.Add(new Link(Text("LinkSound", use.RecordIndex, use.Value ?? sound.Value, sound.Text),
                 index is { } entry ? DaggerfallQuestLinkTarget.Sound(entry) : null));
-            if (index is { } soundIndex)
-            {
-                result.Add(new Link(Text("LinkSoundRecord", sound.RecordIndex,
-                        string.Create(CultureInfo.InvariantCulture, $"SOUND{sound.Value}")),
-                    DaggerfallQuestLinkTarget.Record(DaggerfallRecordSource.SoundRecordType,
-                        ClassicFormIdScheme.Compose(DaggerfallRecordSource.SoundDomain, (uint)soundIndex))));
-            }
         }
         else if (use is { Kind: DaggerfallQuestMediaKind.Movie, Reference: { } movie })
         {

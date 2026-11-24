@@ -18,22 +18,26 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </param>
 /// <param name="Maps">Place links, which open an entry of Explore &gt; Maps.</param>
 /// <param name="Assets">Movie links, which reveal the file beside the quest in Explore &gt; Assets.</param>
-/// <param name="Sounds">Sound links, for the media strip (quest view slice Q4c; no host opens them yet).</param>
+/// <param name="Sounds">
+///     Sound links, which open the sound's <c>DSND</c> record in Explore &gt; Data, where the record plays
+///     (DF-AUDIO-1); a host that does not open records does not open them either.
+/// </param>
 internal sealed record DaggerfallQuestLinkPolicy(bool Records, bool Maps, bool Assets, bool Sounds)
 {
     /// <summary>Every kind: the document as the CLI, the records and the tests lower it.</summary>
     internal static DaggerfallQuestLinkPolicy All { get; } = new(true, true, true, true);
 
     /// <summary>
-    ///     What a pane's quest page opens: Data opens record links and Assets shows them only (an Assets page never
-    ///     starts the records analysis); both open places while Explore &gt; Maps shows the source's world, and movies;
-    ///     no host opens sounds until the media strip (quest view slice Q4c).
+    ///     What a pane's quest page opens: Data opens record links and sound links (a sound opens its record, which
+    ///     plays) and Assets shows both only (an Assets page never starts the records analysis); both open places while
+    ///     Explore &gt; Maps shows the source's world, and movies.
     /// </summary>
     /// <param name="host">The pane.</param>
     /// <param name="mapsAvailable">Whether Explore &gt; Maps shows the source's world now.</param>
     /// <returns>The pane's policy.</returns>
     internal static DaggerfallQuestLinkPolicy ForHost(DaggerfallQuestPageHostKind host, bool mapsAvailable) =>
-        new(Records: host == DaggerfallQuestPageHostKind.Data, Maps: mapsAvailable, Assets: true, Sounds: false);
+        new(Records: host == DaggerfallQuestPageHostKind.Data, Maps: mapsAvailable, Assets: true,
+            Sounds: host == DaggerfallQuestPageHostKind.Data);
 
     /// <summary>Whether a host with this policy opens links of a kind.</summary>
     /// <param name="kind">The link's kind.</param>
@@ -225,8 +229,9 @@ internal static class DaggerfallQuestLinkRouting
 
     /// <summary>
     ///     What a host does with a link: Data opens a record through its history and Assets shows it only (an Assets
-    ///     page never starts the records analysis); a place or a movie is relayed to Explore; a sound waits for the
-    ///     media strip (quest view slice Q4c).
+    ///     page never starts the records analysis); a place or a movie is relayed to Explore; a sound opens its
+    ///     <c>DSND</c> record as a record link does (the target carries the record's FormID,
+    ///     <see cref="DaggerfallQuestLinkTarget.Sound" />), so Data opens it and Assets does not.
     /// </summary>
     /// <param name="host">The pane hosting the page.</param>
     /// <param name="target">The followed link.</param>
@@ -238,7 +243,7 @@ internal static class DaggerfallQuestLinkRouting
         ArgumentNullException.ThrowIfNull(target);
         return target.Kind switch
         {
-            DaggerfallQuestLinkKind.Record => host == DaggerfallQuestPageHostKind.Data
+            DaggerfallQuestLinkKind.Record or DaggerfallQuestLinkKind.Sound => host == DaggerfallQuestPageHostKind.Data
                 ? DaggerfallQuestLinkAction.NavigateRecord
                 : DaggerfallQuestLinkAction.NotAvailable,
             DaggerfallQuestLinkKind.MapLocation or DaggerfallQuestLinkKind.Asset => DaggerfallQuestLinkAction.Relay,
