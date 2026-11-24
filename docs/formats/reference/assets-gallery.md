@@ -144,9 +144,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   same frame) and lit by the earlier neutral key the pane gives a classic mesh (BethesdaViewerPreviewLightPolicy:
 #   normalize(0.5, 0.5, 1) at 0.6, ambient 0.4), not the raw-NIF rig above: OURS, not any game's light. PERSISTENCE: in
 #   the application store under PersistentThumbnailKey (the source, the path, the winning layer, a SHA-256 of the mesh
-#   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v1, the light, the code identity and a SHA-256
+#   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v2 and the tile's eye, the light, the code identity and a SHA-256
 #   of the drawn scene (parts with their node transforms, positions, normals, UVs, triangles, texture paths and emissive
 #   flags; generated textures with size and pixels; notes), so a palette, companion, light or reader change misses.
+#   EYE (rule v2, 2026-11-24, ClassicMeshThumbnailEye): the tile looks from the default diagonal (-1, 1, 1) unless
+#   another of the eight diagonals shows at least twice its front-facing projected area (single-sided classic
+#   materials: a mesh authored upside down, such as Battlespire's 1CHAMTEL disc, showed nothing from above); then
+#   from that diagonal, +Z still up. Battlespire 129 install-tree tiles change, Daggerfall about 1,910 (1,635 of them
+#   blank before), Redguard ROB segments about 118.
 #   A change to a mesh's UVs misses by itself (the stored identity hashes the drawn scene's UVs): after
 #   `1369cde27` the tiles of 779 Daggerfall records draw again, no revision bump: the 766 whose plane
 #   gradient FALL.EXE wraps, and 13 more below id 905 whose only change is the former unfold (12 invisible corner-0

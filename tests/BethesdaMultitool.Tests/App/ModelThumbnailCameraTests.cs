@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 using System.Numerics;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Xunit;
 
@@ -54,4 +55,58 @@ public sealed class ModelThumbnailCameraTests
     [Fact]
     public void MissingBoundsDoNotInventATileCamera() =>
         Assert.Throws<ArgumentException>(() => BethesdaSceneViewerCamera.CreateModelThumbnailFrame(null));
+
+    /// <summary>
+    ///     The one-argument frame is the stated-eye frame at (-1, 1, 1), the classic tile's default eye. Near miss: two
+    ///     spellings of the default that drift apart.
+    /// </summary>
+    [Fact]
+    public void TheDefaultFrameIsTheStatedFrameAtTheDefaultEye()
+    {
+        var bounds = new BethesdaViewerBounds(new(-3, -1, 0), new(5, 2, 7));
+        var implicitEye = BethesdaSceneViewerCamera.CreateModelThumbnailFrame(bounds);
+        var statedEye = BethesdaSceneViewerCamera.CreateModelThumbnailFrame(bounds,
+            BethesdaSceneViewerCamera.ModelThumbnailEyeDirection);
+
+        Assert.Equal(new Vector3(-1, 1, 1), BethesdaSceneViewerCamera.ModelThumbnailEyeDirection);
+        Assert.Equal(ClassicMeshThumbnailEye.Default, BethesdaSceneViewerCamera.ModelThumbnailEyeDirection);
+        Assert.Equal(implicitEye.ViewProjection, statedEye.ViewProjection);
+        Assert.Equal(implicitEye.Position, statedEye.Position);
+    }
+
+    /// <summary>
+    ///     A lower eye, (1, 1, -1): the camera sits below the center and looks up along (-1, -1, 1), the bounds stay
+    ///     inside the frame, and +Z still projects screen-up (the model is looked up at, not rolled).
+    /// </summary>
+    [Fact]
+    public void ALowerEyeLooksUpWithZStillScreenUp()
+    {
+        var bounds = new BethesdaViewerBounds(new(-2), new(2));
+        var frame = BethesdaSceneViewerCamera.CreateModelThumbnailFrame(bounds, new Vector3(1, 1, -1));
+        Vector3 Project(Vector3 point) => Vector3.Transform(point, frame.ViewProjection);
+
+        Assert.True(frame.Position.Z < 0);
+        var expectedForward = Vector3.Normalize(new Vector3(-1, -1, 1));
+        Assert.InRange(Vector3.Dot(frame.Forward, expectedForward), 0.99999f, 1.00001f);
+        Assert.True((Project(Vector3.UnitZ) - Project(Vector3.Zero)).Y > 0);
+        for (var i = 0; i < 8; i++)
+        {
+            var corner = new Vector4((i & 1) == 0 ? -2 : 2, (i & 2) == 0 ? -2 : 2, (i & 4) == 0 ? -2 : 2, 1);
+            var clip = Vector4.Transform(corner, frame.ViewProjection);
+            Assert.InRange(clip.X / clip.W, -1f, 1f);
+            Assert.InRange(clip.Y / clip.W, -1f, 1f);
+            Assert.InRange(clip.Z / clip.W, 0f, 1f);
+        }
+    }
+
+    /// <summary>An eye along the +Z up hint, or not finite, is refused before any framing.</summary>
+    [Fact]
+    public void AnEyeTheUpHintCannotOrientIsRefused()
+    {
+        var bounds = new BethesdaViewerBounds(new(-2), new(2));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            BethesdaSceneViewerCamera.CreateModelThumbnailFrame(bounds, Vector3.UnitZ));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            BethesdaSceneViewerCamera.CreateModelThumbnailFrame(bounds, new Vector3(float.NaN, 1, 1)));
+    }
 }

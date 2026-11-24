@@ -46,6 +46,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private CancellationToken _commandCancellationToken;
     private bool _portrait;
     private bool _modelThumbnail;
+    // The model tile's stated eye (a classic mesh tile's octant); null keeps the fixed model tile eye.
+    private System.Numerics.Vector3? _modelEyeDirection;
     private bool _straightAlphaCapture;
     private bool _statedBackdropCapture;
     private float _animationTime;
@@ -154,17 +156,29 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <param name="cancellationToken">Caller cancellation observed during preparation and capture.</param>
     /// <param name="animationTime">Optional selected skeletal clip sample; null keeps initial-pose framing.</param>
     /// <param name="materialTime">Optional native material-controller sample; null retains the static poster clock.</param>
+    /// <param name="eyeDirection">
+    ///     Optional direction from the bounds' center toward the eye (a classic mesh tile's
+    ///     <c>ClassicMeshTilePreparation.Eye</c>); null keeps
+    ///     <see cref="BethesdaSceneViewerCamera.ModelThumbnailEyeDirection" />.
+    /// </param>
     /// <returns>Pixels after native retirement, and whether they were drawn over the stated backdrop.</returns>
     internal static NativeModelCaptureResult CapturePreparedModel(BethesdaViewerScene scene, int size,
-        CancellationToken cancellationToken, float? animationTime = null, float? materialTime = null) =>
+        CancellationToken cancellationToken, float? animationTime = null, float? materialTime = null,
+        System.Numerics.Vector3? eyeDirection = null) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
-            modelThumbnail: true, animationTime: animationTime, materialTime: materialTime);
+            modelThumbnail: true, animationTime: animationTime, materialTime: materialTime,
+            modelEyeDirection: eyeDirection);
 
     /// <summary>Captures the same model framing, retaining native texture dependencies after graphics retirement.</summary>
+    /// <param name="scene">Prepared scene whose source owner remains alive through capture.</param>
+    /// <param name="size">Square output dimension.</param>
+    /// <param name="cancellationToken">Caller cancellation observed during preparation and capture.</param>
+    /// <param name="eyeDirection">As <see cref="CapturePreparedModel" /> takes it; null keeps the fixed eye.</param>
     internal static NativeModelCaptureResult
-        CapturePreparedModelWithDependencies(BethesdaViewerScene scene, int size, CancellationToken cancellationToken) =>
+        CapturePreparedModelWithDependencies(BethesdaViewerScene scene, int size, CancellationToken cancellationToken,
+            System.Numerics.Vector3? eyeDirection = null) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: true, cancellationToken,
-            modelThumbnail: true);
+            modelThumbnail: true, modelEyeDirection: eyeDirection);
 
     /// <summary>Captures one exact full-actor speech pose and returns pixels only after native retirement.</summary>
     /// <remarks>The fixed audio position is reused during texture settlement; detached or unuploaded speech refuses output.</remarks>
@@ -218,7 +232,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private static NativeModelCaptureResult
         CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
             CancellationToken cancellationToken, bool modelThumbnail = false, float? animationTime = null,
-            float? materialTime = null)
+            float? materialTime = null, System.Numerics.Vector3? modelEyeDirection = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
@@ -227,6 +241,22 @@ internal sealed class NpcNativeCapture12 : IDisposable
             throw new ArgumentOutOfRangeException(nameof(animationTime));
         if (materialTime is { } materialSeconds && (!float.IsFinite(materialSeconds) || materialSeconds < 0))
             throw new ArgumentOutOfRangeException(nameof(materialTime));
+        // A stated eye belongs to a model tile only, and is refused before any native work when the tile camera could
+        // not use it (the same test BethesdaSceneViewerCamera.CreateModelThumbnailFrame makes).
+        if (modelEyeDirection is { } eye)
+        {
+            if (!modelThumbnail)
+            {
+                throw new ArgumentException("Only a model tile takes a stated eye.", nameof(modelEyeDirection));
+            }
+
+            if (!float.IsFinite(eye.X) || !float.IsFinite(eye.Y) || !float.IsFinite(eye.Z) ||
+                (eye.X == 0f && eye.Y == 0f))
+            {
+                throw new ArgumentOutOfRangeException(nameof(modelEyeDirection));
+            }
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         SpriteResult? image = null;
         BethesdaViewerRenderSession12? receiptSession = null;
@@ -239,6 +269,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             var token = preparation.Token;
             owner._portrait = portrait;
             owner._modelThumbnail = modelThumbnail;
+            owner._modelEyeDirection = modelEyeDirection;
             owner._animationTime = animationTime ?? 0;
             owner._materialTime = materialTime;
             owner._modelAnimationSample = animationTime.HasValue;
@@ -604,8 +635,11 @@ internal sealed class NpcNativeCapture12 : IDisposable
             }
             camera.Frame(captureBounds, scene.Game, scene.Purpose);
         }
+        // Only a model tile can state an eye (CapturePreparedCore refuses one elsewhere); actor tiles, portraits and
+        // speech keep their camera.
         return _modelThumbnail
-            ? BethesdaSceneViewerCamera.CreateModelThumbnailFrame(captureBounds)
+            ? BethesdaSceneViewerCamera.CreateModelThumbnailFrame(captureBounds,
+                _modelEyeDirection ?? BethesdaSceneViewerCamera.ModelThumbnailEyeDirection)
             : camera.GetFrame(1f);
     }
 

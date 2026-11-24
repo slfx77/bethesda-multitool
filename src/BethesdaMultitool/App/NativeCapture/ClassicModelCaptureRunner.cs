@@ -33,8 +33,9 @@ internal static class ClassicModelCaptureRunner
             throw new InvalidDataException(Unprepared(prepared, selector));
         if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
             throw new NotSupportedException(Unprepared(prepared, selector));
-        // This synchronous call owns initialization, settlement, readback and fenced retirement on this thread.
-        var capture = NpcNativeCapture12.CapturePreparedModel(scene, size, token);
+        // This synchronous call owns initialization, settlement, readback and fenced retirement on this thread. The eye
+        // is the tile's own (ClassicMeshThumbnailEye's octant), so the PNG is the tile.
+        var capture = NpcNativeCapture12.CapturePreparedModel(scene, size, token, eyeDirection: prepared.Eye);
         var image = capture.Sprite;
         token.ThrowIfCancellationRequested();
         await WorldPreviewCommand.SaveRgbaAsync(image.Pixels, image.Width, image.Height, output, token);

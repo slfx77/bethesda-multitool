@@ -241,6 +241,38 @@ public sealed class ClassicMeshThumbnailSourceTests : IDisposable
                 identity, rig);
     }
 
+    /// <summary>
+    ///     The preparation carries the eye its scene chooses (the synthetic triangle fronts +Y in the viewer frame, which
+    ///     the default eye sees, so the default), and the eye is part of the key: the same scene from another eye is
+    ///     another tile. Near miss: a key that ignores the eye, serving a v1 picture for a tile now drawn from below.
+    /// </summary>
+    [Fact]
+    public void ThePreparationCarriesItsEyeAndTheKeyFollowsIt()
+    {
+        File.WriteAllBytes(Path.Combine(_root, "SYNTH.3D"), BuildStack());
+        using var session = AssetBrowseSession.OpenFolder(_root);
+        var node = RequireLeaf(session, "SYNTH.3D");
+        var code = new Guid("0f0e0d0c-0b0a-0908-0706-050403020100");
+        var light = ClassicMeshThumbnailSource.PreviewLight;
+        var prepared = ClassicMeshThumbnailSource.Prepare(session, node, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(prepared.Scene);
+        Assert.Equal(ClassicMeshThumbnailEye.For(prepared.Scene), prepared.Eye);
+        Assert.Equal(ClassicMeshThumbnailEye.Default, prepared.Eye);
+        var declined = new ClassicMeshTilePreparation(ClassicMeshTileOutcome.NotAMesh, null, null, null, 0, 0);
+        Assert.Equal(ClassicMeshThumbnailEye.Default, declined.Eye);
+
+        var fromDefault = Key(prepared);
+        var fromBelow = Key(prepared with { Eye = new Vector3(1, 1, -1) });
+        Assert.NotNull(fromDefault);
+        Assert.NotNull(fromBelow);
+        Assert.NotEqual(fromDefault, fromBelow);
+        Assert.Equal("eye=(1,1,-1)", ClassicMeshThumbnailSource.EyeToken(new Vector3(1, 1, -1)));
+
+        ThumbnailCacheKey? Key(ClassicMeshTilePreparation tile) =>
+            ClassicMeshThumbnailSource.Identity(tile, session.SourcePath, node.VirtualPath, 96, 1.0, code, light);
+    }
+
     /// <summary>Near miss: storing when the reads are null (incomplete upload) or over the stated backdrop.</summary>
     [Fact]
     public void ATileIsStoredOnlyFromTheAdmittedProfile()
