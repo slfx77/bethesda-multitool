@@ -193,6 +193,33 @@ public sealed class ActorTilePersistentKeysTests : IDisposable
             ActorTilePersistentKeys.CodeIdentity);
     }
 
+    /// <summary>
+    ///     In the Windows executable the native renderer that draws GPU tiles is compiled beside the registered
+    ///     backend, not in the library (CORE-SPLIT), so the backend's assembly joins the hash last; without a
+    ///     backend (the test host, the portable executable) the identity is the three-assembly one above. Near
+    ///     miss: the three-assembly hash with a backend registered, which would let a stored GPU tile outlive a
+    ///     change to the native renderer.
+    /// </summary>
+    [Fact]
+    public void ARegisteredBackendsAssemblyJoinsTheCodeIdentity()
+    {
+        var host = typeof(ActorTilePersistentKeysTests).Assembly;
+        var ids = new[]
+            {
+                typeof(ActorTilePersistentKeys).Assembly,
+                typeof(DdxParser).Assembly,
+                typeof(ThumbnailCacheKey).Assembly,
+                host
+            }
+            .SelectMany(static assembly => assembly.ManifestModule.ModuleVersionId.ToByteArray())
+            .ToArray();
+        var expected = new Guid(SHA256.HashData(ids).AsSpan(0, 16));
+
+        Assert.Equal(expected, ActorTilePersistentKeys.ComposeCodeIdentity(host));
+        Assert.Equal(ActorTilePersistentKeys.CodeIdentity, ActorTilePersistentKeys.ComposeCodeIdentity(null));
+        Assert.NotEqual(ActorTilePersistentKeys.ComposeCodeIdentity(null), expected);
+    }
+
     private static ActorThumbnailRecipe Recipe(string renderer = ActorThumbnailRecipe.CpuSpriteRenderer,
         int revision = 1, bool headOnly = true, bool noEquip = false, bool noWeapon = false, float azimuth = 90f,
         float elevation = 0f, int cellPixels = 96, double deviceScale = 1.0, ushort? previewPlayerLevel = null)

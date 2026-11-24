@@ -100,15 +100,16 @@ internal static class ClassicWorldNativeCaptureCommand
                     NoFog = parsed.GetValue(noFog),
                     GameLens = parsed.GetValue(gameLens)
                 };
-#if WINDOWS_GUI
-                return ExecuteAsync(options, token);
-#else
+                if (WindowsNativeCapture.Backend is { } native)
+                {
+                    return native.ClassicWorldAsync(options, token);
+                }
+
                 _ = options;
                 if (token.IsCancellationRequested) return Task.FromResult(3);
                 Console.Error.WriteLine(
                     "Native classic world capture is unavailable in this portable build; use the Windows GUI build.");
                 return Task.FromResult(2);
-#endif
             }
             catch (ArgumentException exception)
             {
@@ -118,48 +119,4 @@ internal static class ClassicWorldNativeCaptureCommand
         });
         return command;
     }
-
-#if WINDOWS_GUI
-    /// <summary>Maps capture outcomes to stable success, failure, unsupported, and cancellation exit statuses.</summary>
-    /// <param name="options">The validated request.</param>
-    /// <param name="token">Command cancellation; GPU retirement remains mandatory after cancellation.</param>
-    /// <returns>Zero on a listing or a complete PNG plus receipt, one on failure, two on unsupported, three on cancellation.</returns>
-    private static async Task<int> ExecuteAsync(ClassicWorldNativeCaptureOptions options, CancellationToken token)
-    {
-        try
-        {
-            if (options.List)
-            {
-                foreach (var line in await ClassicWorldNativeCapture.ListAsync(options, token).ConfigureAwait(false))
-                    Console.WriteLine(line);
-                return 0;
-            }
-
-            await ClassicWorldNativeCapture.RunAsync(options, token).ConfigureAwait(false);
-            Console.WriteLine(options.OutputPath);
-            Console.WriteLine(options.ReceiptPath);
-            return 0;
-        }
-        catch (OperationCanceledException)
-        {
-            await Console.Error.WriteLineAsync("Native classic world capture was canceled.").ConfigureAwait(false);
-            return 3;
-        }
-        catch (NotSupportedException exception)
-        {
-            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
-            return 2;
-        }
-        catch (ArgumentException exception)
-        {
-            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
-            return 1;
-        }
-        catch (Exception exception)
-        {
-            await Console.Error.WriteLineAsync(exception.ToString()).ConfigureAwait(false);
-            return 1;
-        }
-    }
-#endif
 }

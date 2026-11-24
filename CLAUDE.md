@@ -679,6 +679,9 @@ dotnet test --project tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.cspr
 ### Build Flags
 
 - `BuildTestsOnly=true` — Skips `net10.0-windows` TFM (WinUI 3 GUI). Saves ~2 min. Safe for test runs since the test project only targets `net10.0`. Also skips the standalone WinUI app projects (`BethesdaAudioTranscriber`, `BethesdaRendererProfiler`, `BethesdaMap2DProfiler`) — they depend on the dropped GUI TFM, so each no-ops its `Build` under this flag via `eng/SkipBuildInTestsOnly.targets` (wired in through a `BuildTestsOnly`-gated `CustomAfterMicrosoftCommonTargets`). Build them with a normal (no-flag) build.
+- `src/BethesdaMultitool.Core` compiles `Core/**` and `CLI/**` once, in place, for every target; the executable
+  compiles `Program.cs`, plus `App/**` and the files `src/BethesdaMultitool/WindowsGuiSources.props` lists on
+  Windows.
 - `AnalyzerProfile=Development` is the local default. It runs the .NET SDK analyzers (latest-recommended), Roslynator 5.0.0 with Shared's `build/Multitool.Quality.globalconfig` baseline (projects named `BethesdaMultitool*`) and the test code analyzers while deferring trimming, single-file, and AOT analysis. ⚠ Sonar is gone since 2026-10-24 (`36244e964`; the installed SSAL license does not establish permission for agent-driven analysis): its former dispositions are source-review obligations listed in the shared analyzer documentation, not diagnostics to add back. `Full` is required for CI, pack, and publish. `Fast` skips build analyzers; the legacy `SkipAnalyzers=true` selects it. All profiles still enforce compiler errors.
 - Development and Fast use `bin/development`, `obj/development`, `bin/fast`, and `obj/fast`. Full retains `bin` and `obj`. Match the profile on build, restore, test, and `--no-build` commands. Switching profiles preserves each cache.
 - The wrapper's `-Full` includes GUI projects; `-AnalyzerProfile Full` selects complete analysis. They control different things. `-MaxNodes` limits projects; `-CompilerParallel $false` uses Roslyn's `/parallel-`. Analyzer exceptions (`AD0001`/`AD0002`) fail analyzed builds. See [shared analyzer documentation](shared/Multitool.Shared/docs/analyzer-profiles.md) for profiling and memory controls. Admission (`36244e964`): a build takes one of two machine-wide slots only while, on Windows, commit headroom (commit limit less committed bytes) is at least `-MinCommitHeadroomGB` (default 4) and available physical memory at least `-MinFreeGB` (default 0 on Windows; 4 elsewhere, where commit is not sampled); one `-TimeoutMinutes` (90) deadline covers the checkout lock, the slot and memory, and a slot or memory timeout names the last slot-held sample.
@@ -690,8 +693,8 @@ bin\Release\net10.0\BethesdaMultitool.Tests.exe (or BethesdaMultitool.dll/.exe),
 the copy to _warning_ MSB3026 ("The file is locked by: BethesdaMultitool.Tests (<pid>)") and can
 still print "Build succeeded, 0 Errors" while the old binary stays in place — deliberately wrong
 assertions then PASS. Checking the DLL's mtime is NOT enough: COUNT the MSB3026 lines in the
-captured build output and compare obj\ against bin\ timestamps (and bin\BethesdaMultitool.dll
-against src\...\bin\BethesdaMultitool.dll) before believing a test run.
+captured build output and compare obj\ against bin\ timestamps (and bin\BethesdaMultitool.dll and
+bin\BethesdaMultitool.Core.dll against their src\...\bin copies) before believing a test run.
 ⚠ Capture build.ps1 to a FILE, not through a pipe. `build.ps1 ... | tail -n` buffers until the
 process exits, so a build that is queued for admission (observed at ~50 minutes on 2026-09-07) looks
 like a hung command with an empty log. ⚠ A queued build prints NOTHING until it is admitted, then
@@ -727,13 +730,25 @@ overstates what a tiling test can see.
 
 ### Source-contract tests: last resort, not first
 
-~76 test files assert on production **source text** (`Helpers/SourceContract.cs`) rather than behaviour. This exists only because `App/**` is `Compile Remove`d from the `net10.0` TFM (csproj line ~165) and ~30 `Core/` files sit behind `#if WINDOWS_GUI`, leaving that code unreachable from the test project. The cost is real: the 2026-08-20 ReSharper sweep produced 9 test failures, 8 of them source pins broken by pure style churn with zero behaviour change.
+~76 test files assert on production **source text** (`Helpers/SourceContract.cs`) rather than behaviour. This
+exists only because `App/**` is `Compile Remove`d from the `net10.0` TFM and the files listed in
+`src/BethesdaMultitool/WindowsGuiSources.props` sit behind `#if WINDOWS_GUI`, leaving that code unreachable from
+the test project. The cost is real: the 2026-08-20 ReSharper sweep produced 9 test failures, 8 of them source pins
+broken by pure style churn with zero behaviour change.
+The whole-file `#if WINDOWS_GUI` files under `Core/` and `CLI/` compile only in the executable's Windows target,
+listed in `src/BethesdaMultitool/WindowsGuiSources.props`; `WindowsGuiSourcesRatchetTests` fails on one that is
+unlisted or not gated whole.
 
 Before adding one, apply the rule the csproj already states (line ~162): **if the logic is platform-neutral, move it to `Core/` and test it for real.** `Core/Formats/Nif/NifHeaderFormat.cs` and `Core/Formats/Ddx/DdxHeaderFormat.cs` are the worked example — the NIF/DDX header classifiers used to be private copies in `App/Tabs/`, which forced the test file to keep its own duplicate of the logic and assert against itself. A source-contract test is acceptable only when the behaviour genuinely cannot run headless (D3D12 call ordering, HLSL text, XAML markup, decompile-derived constants).
 
 ### Code Coverage
 
-Opt-in only, via `tools/scripts/coverage.ps1` (coverlet static IL instrumentation, scoped to `[BethesdaMultitool]*`; full default suite ≈ 2 min; baseline 2026-07-20: 64% line). Coverage never runs in the default test path. Do NOT use the Microsoft dynamic-instrumentation engine — VS coverage, `dotnet-coverage`, the MTP CodeCoverage extension, and VSTest `--collect:"XPlat Code Coverage"` all deadlock instrumenting `BethesdaMultitool.dll` (collector burns 200-300s CPU to ~8 GB with the test host frozen; reproduced 2026-07-19 on a single test class). The old `-p:CollectCoverage=false` flag is gone (it bound to nothing).
+Opt-in only, via `tools/scripts/coverage.ps1` (coverlet static IL instrumentation, scoped to `[BethesdaMultitool]*`
+and `[BethesdaMultitool.Core]*`; full default suite ≈ 2 min; baseline 2026-07-20: 64% line). Coverage never runs
+in the default test path. Do NOT use the Microsoft dynamic-instrumentation engine: VS coverage, `dotnet-coverage`,
+the MTP CodeCoverage extension, and VSTest `--collect:"XPlat Code Coverage"` all deadlock instrumenting
+`BethesdaMultitool.dll` (collector burns 200-300s CPU to ~8 GB with the test host frozen; reproduced 2026-07-19 on
+a single test class). The old `-p:CollectCoverage=false` flag is gone (it bound to nothing).
 
 ### CI/CD
 

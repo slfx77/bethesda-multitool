@@ -13,6 +13,7 @@
     test host frozen; reproduced 2026-07-19 on a single test class). Do not re-try it.
 
     Scope is locked to [BethesdaMultitool]* with the test assembly and EsmAnalyzer excluded.
+    [BethesdaMultitool.Core]* is included too: Core and CLI compile into that library.
     Coverage stays OUT of the default test path — run this script only when you want numbers.
 
 .PARAMETER FilterClass
@@ -74,6 +75,7 @@ $coverletArgs = @(
     $testDll,
     '--target', $testExe,
     '--include', '[BethesdaMultitool]*',
+    '--include', '[BethesdaMultitool.Core]*',
     '--exclude', '[BethesdaMultitool.Tests]*',
     '--exclude', '[EsmAnalyzer]*',
     '--format', 'cobertura',

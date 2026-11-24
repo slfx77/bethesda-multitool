@@ -71,14 +71,13 @@ internal static class MorrowindActorCapture
             return Refuse(refusal.Message);
         }
 
-#if WINDOWS_GUI
-        return Render(settings,
-            scene => NpcNativeCapture12.CapturePrepared(scene, settings.SpriteSize, portrait: false, cancellationToken),
-            cancellationToken);
-#else
+        if (WindowsNativeCapture.Backend is { } native)
+        {
+            return native.MorrowindActors(settings, cancellationToken);
+        }
+
         throw new PlatformNotSupportedException(
             "Native actor capture requires the Windows application and Direct3D 12.");
-#endif
     }
 
     /// <summary>

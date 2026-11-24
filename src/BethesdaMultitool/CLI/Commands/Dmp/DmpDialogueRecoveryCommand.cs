@@ -160,7 +160,9 @@ internal static class DmpDialogueRecoveryCommand
     ///     that carries the assembly.
     /// </summary>
     /// <param name="baseDirectory">The directory the host loads the application from.</param>
-    /// <param name="assemblyFileName">The application assembly's file name (<c>BethesdaMultitool.dll</c>).</param>
+    /// <param name="assemblyFileName">
+    ///     The file name of the assembly that holds this command (<c>BethesdaMultitool.Core.dll</c>).
+    /// </param>
     /// <param name="processPath">The host executable's path, or null when the runtime does not know it.</param>
     /// <returns>The tool file to name and hash.</returns>
     /// <exception cref="InvalidOperationException">Neither file has a path.</exception>

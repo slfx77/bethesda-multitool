@@ -117,12 +117,14 @@ internal static class NpcRenderPipeline
         if (NpcNativeCapturePolicy.ShouldUseNativeCapture(resolver.Game, settings.ForceGpu))
         {
             NpcNativeCapturePolicy.Validate(settings);
-#if WINDOWS_GUI
-            return RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken, selectedSources);
-#else
+            if (WindowsNativeCapture.Backend is { } native)
+            {
+                return native.NpcNativeActors(settings, resolver, texturesBsaPaths, generation, selectedSources,
+                    cancellationToken);
+            }
+
             throw new PlatformNotSupportedException(
                 "Native actor capture requires the Windows application and Direct3D 12.");
-#endif
         }
 
         if (settings.Portrait)
@@ -240,79 +242,6 @@ internal static class NpcRenderPipeline
             failed);
         return 0;
     }
-
-#if WINDOWS_GUI
-    /// <summary>Captures admitted original actors and creatures through the live native scene renderer.</summary>
-    /// <param name="settings">Existing command options admitted by the native capture policy.</param>
-    /// <param name="resolver">The already decoded source-aware appearance index.</param>
-    /// <param name="texturePaths">Validated texture archives in their original resolution order.</param>
-    /// <param name="generation">The selected NPC's concrete inventory, prepared once before opening graphics.</param>
-    /// <param name="cancellationToken">The existing command cancellation signal.</param>
-    /// <param name="selectedSources">Original setting records retained with the prepared appearance source.</param>
-    /// <returns>Sequence commands fail when no complete sequence was written or an actor failed; still captures retain their existing batch policy.</returns>
-    private static int RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
-        string[] texturePaths, ActorInventoryGeneration? generation, CancellationToken cancellationToken,
-        LoadOrderSelectionView? selectedSources)
-    {
-        var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath), generation);
-        var creatures = ResolveCreatures(settings, resolver);
-        NpcNativeCapturePolicy.ValidateSelection(resolver.Game, appearances is { Count: > 0 }, creatures is { Count: > 0 });
-        if (creatures is { Count: > 0 })
-        {
-            NpcNativeCapturePolicy.ValidateCreatureOptions(settings);
-        }
-        if (appearances is not { Count: > 0 } && creatures is not { Count: > 0 })
-        {
-            if (settings.NpcFilters is { Length: > 0 })
-            {
-                AnsiConsole.MarkupLine("[red]Error:[/] None of the specified NPCs or creatures found in ESM");
-                AnsiConsole.MarkupLine("  Filters: {0}", string.Join(", ", settings.NpcFilters));
-            }
-            return settings.AnimationFrames ? 1 : 0;
-        }
-
-        var options = NpcCompositionOptions.From(settings);
-        var creatureOptions = CreatureCompositionOptions.From(settings);
-        var rendered = 0;
-        var skipped = 0;
-        var failed = 0;
-        try
-        {
-            NpcNativeCapture12.Run(settings, resolver, texturePaths, capture =>
-            {
-                if (appearances is { Count: > 0 })
-                {
-                    if (settings.AnimationFrames)
-                    {
-                        RenderCapturedNpcSequences(appearances, settings,
-                            (npc, onFrame) => capture.CaptureSequence(npc.NpcFormId, options, onFrame,
-                                settings.PreviewPlayerLevel, generation),
-                            () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
-                    }
-                    else
-                    {
-                        RenderCapturedNpcs(appearances, settings,
-                            npc => capture.Capture(npc.NpcFormId, options, settings.PreviewPlayerLevel, generation),
-                            () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
-                    }
-                }
-                if (creatures is { Count: > 0 })
-                {
-                    NpcCreatureRenderer.RenderCapturedCreatures(creatures, settings, resolver.Game,
-                        formId => capture.CaptureCreature(formId, creatureOptions), () => capture.CanContinue,
-                        ref rendered, ref skipped, ref failed, cancellationToken);
-                }
-            }, cancellationToken, selectedSources);
-        }
-        finally
-        {
-            AnsiConsole.MarkupLine(
-                "\nRendered: [green]{0}[/]  Skipped: [yellow]{1}[/]  Failed: [red]{2}[/]",
-                rendered, skipped, failed);
-        }
-        return settings.AnimationFrames && (rendered == 0 || failed != 0) ? 1 : 0;
-    }
-#endif
 
     /// <summary>Streams ordered actor frames to separate directories, retaining completed frames after cancellation or failure.</summary>
     /// <param name="appearances">Actors in source order.</param>
@@ -521,7 +450,7 @@ internal static class NpcRenderPipeline
         }
     }
 
-    private static List<NpcAppearance>? ResolveAppearances(
+    internal static List<NpcAppearance>? ResolveAppearances(
         NpcRenderSettings settings,
         NpcAppearanceResolver resolver,
         string pluginName,
@@ -567,7 +496,7 @@ internal static class NpcRenderPipeline
         return result;
     }
 
-    private static List<(uint FormId, CreatureScanEntry Creature)>? ResolveCreatures(
+    internal static List<(uint FormId, CreatureScanEntry Creature)>? ResolveCreatures(
         NpcRenderSettings settings,
         NpcAppearanceResolver resolver)
     {

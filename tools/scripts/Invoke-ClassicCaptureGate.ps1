@@ -932,6 +932,7 @@ $gate = [ordered]@{
   executable = [ordered]@{
     exe = Get-FileIdentity $exe
     managedAssembly = Get-FileIdentity (Join-Path (Split-Path -Parent $exe) 'BethesdaMultitool.dll')
+    coreAssembly = Get-FileIdentity (Join-Path (Split-Path -Parent $exe) 'BethesdaMultitool.Core.dll')
   }
   repository = [ordered]@{
     bmt = Get-GitState $repoRoot

@@ -558,7 +558,8 @@ public sealed class PerformanceSettingsSourceContractTests
 
         var command = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "CLI", "Commands", "Render", "WorldTerrainNativeCaptureCommand.cs");
-        var run = command[command.IndexOf("private static async Task<int> RunAsync(", StringComparison.Ordinal)..];
+        var runner = SourceContract.ReadAppSource("WorldTerrainNativeCaptureRunner.cs");
+        var run = runner[runner.IndexOf("internal static async Task<int> RunAsync(", StringComparison.Ordinal)..];
         SourceContract.AssertOrderIgnoringWhitespace(run,
             "var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);",
             "Detail = detail };",
@@ -566,6 +567,7 @@ public sealed class PerformanceSettingsSourceContractTests
             "Console.WriteLine(DetailReceipt.Line(captured.Detail ?? detail, renderDistanceUnits: null, " +
             "decodedCacheBytes: null, uploadRingBytes: null));");
         Assert.Equal(1, SourceContract.CountOccurrences(command, "ViewerDetailResolver.Resolve("));
+        Assert.Equal(0, SourceContract.CountOccurrences(runner, "ViewerDetailResolver.Resolve("));
         // T36 (design PERF-P3B 4.4, 7.1): the one resolve names the orthographic view. A last resort, stated: Unset and
         // Orthographic print the same by design, so no behavior test can tell them apart. Near miss: the four-argument
         // Resolve (DetailView.Unset), which WorldTerrainNativeCaptureCommandTests cannot see. Since FO76-GROUND-CLI
@@ -574,13 +576,12 @@ public sealed class PerformanceSettingsSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("BethesdaMultitool.Core.EnvironmentVariables.Get, view)", command, StringComparison.Ordinal);
 
-        // The action hands RunAsync the PARSED mode and the app's file (review CL-3): a constant mode, or a source over
-        // another file, passes every headless test.
+        // The action hands the backend the PARSED mode and the app's file (review CL-3): a constant mode, or a
+        // source over another file, passes every headless test.
         SourceContract.AssertOrderIgnoringWhitespace(command,
             "var detailMode = ParseDetailMode(parsed.GetValue(detail)!);",
-            "#if WINDOWS_GUI",
-            "detailMode, new FileViewerDetailSettingsSource());",
-            "private static async Task<int> RunAsync(");
+            "if (WindowsNativeCapture.Backend is { } native)",
+            "detailMode, new FileViewerDetailSettingsSource(), token);");
         Assert.Equal(1, SourceContract.CountOccurrences(command, "new FileViewerDetailSettingsSource("));
     }
 

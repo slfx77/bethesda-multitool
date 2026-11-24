@@ -1,14 +1,11 @@
-#if WINDOWS_GUI
-using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-#else
 using BethesdaMultitool.CLI.Shared;
-#endif
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
@@ -63,13 +60,12 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
 
         if (game == BethesdaGame.Redguard)
         {
-#if WINDOWS_GUI
+            if (WindowsNativeCapture.Backend is null)
+                throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
+
             var placedActors = RedguardMapRecordSource.ReadPlacedActors(root, cancellationToken);
             return new ClassicActorThumbnailSource(root, ActorThumbnailRecipe.RedguardRestMesh(size),
                 RedguardActors.Build(placedActors), cancellationToken);
-#else
-            throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
-#endif
         }
 
         if (game == BethesdaGame.Daggerfall)
@@ -108,10 +104,8 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_art.TryGetValue(actor.FormId, out var entry))
             return ActorTileResult.Declined("This actor is absent from the selected installation.");
-#if WINDOWS_GUI
-        if (entry.Model is { } model && !actor.IsCreature)
-            return CaptureRestMesh(model, cancellationToken);
-#endif
+        if (entry.Model is { } model && !actor.IsCreature && WindowsNativeCapture.Backend is { } native)
+            return CaptureRestMesh(model, native, cancellationToken);
         if (!actor.IsCreature) return ActorTileResult.Declined("This creature is absent from the selected installation.");
         if (entry.Picture is not { } picture) return ActorTileResult.Declined("No picture is linked to this actor.");
 
@@ -136,8 +130,9 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         return ActorTileResult.Drawn(new DecodedImage(size, size, square));
     }
 
-#if WINDOWS_GUI
-    private ActorTileResult CaptureRestMesh(RedguardActorModel model, CancellationToken token)
+    /// <summary>Prepares the rest mesh here; the native capture and its retirement retry run in the backend.</summary>
+    private ActorTileResult CaptureRestMesh(RedguardActorModel model, IWindowsNativeCapture native,
+        CancellationToken token)
     {
         if (model.UnavailableReason is { } reason) return ActorTileResult.Declined(reason);
         BethesdaViewerScene scene;
@@ -145,26 +140,8 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         catch (FileNotFoundException missing) { return ActorTileResult.Declined(missing.Message); }
         if (scene.MeshParts.Count == 0) return ActorTileResult.Declined("The rest mesh has no drawable geometry.");
 
-        try
-        {
-            var sprite = NpcNativeCapture12.CapturePreparedModel(scene, Recipe.CellPixels, token).Sprite;
-            return ActorTileResult.Drawn(new DecodedImage(sprite.Width, sprite.Height, sprite.Pixels));
-        }
-        catch (Exception captureFailure)
-        {
-            // A retry must occur here, on the same thread as the native capture.
-            try { NpcNativeCapture12.RetryRetirementOnCurrentThread(); }
-            catch (Exception retirementFailure)
-            {
-                CanContinue = false;
-                throw new AggregateException("Redguard actor capture could not retire its native resources.",
-                    captureFailure, retirementFailure);
-            }
-
-            throw;
-        }
+        return native.CaptureRedguardRestMesh(scene, Recipe.CellPixels, () => CanContinue = false, token);
     }
-#endif
 
     public void Dispose()
     {

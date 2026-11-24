@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Tests.Core.AssetBrowse;
 using BethesdaMultitool.Tests.Core.Worlds.Redguard;
 using BethesdaMultitool.Tests.Helpers;
@@ -13,8 +14,9 @@ namespace BethesdaMultitool.Tests.CLI;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class RedguardActorThumbnailsCommandTests
 {
-    private static bool HasNativeCapture =>
-        typeof(GenerateActorThumbnailsCommand).Assembly.GetType("BethesdaMultitool.CLI.Rendering.Npc.NpcNativeCapture12") is not null;
+    // CORE-SPLIT: the command compiles into BethesdaMultitool.Core.dll, which never holds NpcNativeCapture12; the
+    // native capture exists exactly when the Windows executable has registered its backend.
+    private static bool HasNativeCapture => WindowsNativeCapture.Backend is not null;
 
     [Fact]
     public async Task MissingAuthoredPoseIsAnUnsupportedActorAndPortableRefusesBeforeOutput()

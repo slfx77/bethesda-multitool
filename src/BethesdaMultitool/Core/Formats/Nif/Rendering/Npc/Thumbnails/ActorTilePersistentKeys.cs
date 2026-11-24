@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using BethesdaMultitool.CLI.Shared;
 using DDXConv;
 using Slfx77.Multitool.Core.Caching;
 
@@ -44,11 +45,25 @@ internal static class ActorTilePersistentKeys
     ///     would not move with theirs; ConvertedPcmAudioInput names two assemblies for the same reason. Builds are
     ///     deterministic, so the same sources give the same ids and a rebuild of unchanged code still hits; any change to
     ///     any of them misses, which is what keeps a stored tile from outliving the code that drew it.
+    ///     The Windows executable compiles the native renderer that draws GPU tiles (CORE-SPLIT), so there the
+    ///     registered <see cref="WindowsNativeCapture.Backend" />'s assembly is hashed too (see
+    ///     <see cref="ComposeCodeIdentity" />); the portable executable and the test host have neither.
     /// </summary>
-    internal static Guid CodeIdentity { get; } = HashModuleVersionIds(
-        typeof(ActorTilePersistentKeys).Assembly,
-        typeof(DdxParser).Assembly,
-        typeof(ThumbnailCacheKey).Assembly);
+    internal static Guid CodeIdentity { get; } =
+        ComposeCodeIdentity(WindowsNativeCapture.Backend?.GetType().Assembly);
+
+    /// <summary>
+    ///     The code identity over this library, DDXConv and Shared's core, in that order, then
+    ///     <paramref name="host" /> when given: the assembly that holds the native renderer.
+    /// </summary>
+    /// <param name="host">The registered backend's assembly, or null where there is none.</param>
+    /// <returns>The first 16 bytes of the SHA-256 of the assemblies' module version ids.</returns>
+    internal static Guid ComposeCodeIdentity(System.Reflection.Assembly? host)
+    {
+        System.Reflection.Assembly[] composing =
+            [typeof(ActorTilePersistentKeys).Assembly, typeof(DdxParser).Assembly, typeof(ThumbnailCacheKey).Assembly];
+        return HashModuleVersionIds(host is null ? composing : [.. composing, host]);
+    }
 
     /// <summary>Encodes the manifest identity of one actor's tile.</summary>
     /// <param name="code">The composing code's identity (<see cref="CodeIdentity" /> in production).</param>

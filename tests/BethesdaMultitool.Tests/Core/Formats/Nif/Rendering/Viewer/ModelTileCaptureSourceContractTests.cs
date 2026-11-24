@@ -167,8 +167,7 @@ public sealed class ModelTileCaptureSourceContractTests
         Assert.Contains("AssetModelTileDiagnostic.For(hit.StatedBackdrop, null)", producer, StringComparison.Ordinal);
         Assert.Contains("AssetModelTileDiagnostic.For(captured.StatedBackdrop,", producer, StringComparison.Ordinal);
 
-        var command = SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Commands", "Render",
-            "NativeModelCaptureCommand.cs");
+        var command = SourceContract.ReadAppSource("NativeModelCaptureRunner.cs");
         SourceContract.AssertOrder(command, "var capture = NpcNativeCapture12.CapturePreparedModel(",
             "var image = capture.Sprite;", "\"Cli_ModelNative_Complete\"",
             "if (capture.StatedBackdrop) Console.WriteLine(CliText.Get(\"Cli_ModelNative_StatedBackdrop\"));");

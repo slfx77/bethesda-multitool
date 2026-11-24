@@ -77,6 +77,26 @@
         "type": "Project",
         "dependencies": {
           "BCnEncoder.Net": "[2.2.0, )",
+          "BethesdaMultitool.Core": "[1.0.0, )",
+          "DDXConv": "[1.0.0, )",
+          "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
+          "MeltySynth": "[2.4.1, )",
+          "SharpGLTF.Toolkit": "[1.0.6, )",
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media.Blender": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
+          "Spectre.Console": "[0.55.2, )",
+          "System.CommandLine": "[2.0.8, )",
+          "Vortice.D3DCompiler": "[3.8.3, )",
+          "Vortice.DXGI": "[3.8.3, )",
+          "Vortice.Direct3D12": "[3.8.2, )"
+        }
+      },
+      "bethesdamultitool.core": {
+        "type": "Project",
+        "dependencies": {
+          "BCnEncoder.Net": "[2.2.0, )",
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
           "MeltySynth": "[2.4.1, )",
@@ -115,7 +135,6 @@
           "CommunityToolkit.HighPerformance": "[8.4.0, )",
           "Magick.NET-Q16-AnyCPU": "[15.0.0, )",
           "SharpGLTF.Core": "[1.0.6, )",
-          "SixLabors.ImageSharp": "[3.1.12, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media.Processing": "[0.1.0-preview.20260910.1, )"
         }

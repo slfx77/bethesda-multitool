@@ -1,0 +1,66 @@
+<Project>
+
+  <!-- The whole-file WINDOWS_GUI sources under Core/ and CLI/: the one list both projects read (CORE-SPLIT).
+       BethesdaMultitool.Core removes them from its compile and the executable's Windows target compiles them,
+       so each file is in exactly one assembly. A file under Core/ or CLI/ with any WINDOWS_GUI directive must be
+       whole-file gated and listed here: unlisted, it would compile to nothing in the library and be absent
+       from the executable. WindowsGuiSourcesRatchetTests holds the list and the tree in step. -->
+  <PropertyGroup>
+    <BmtWindowsGuiRendering>$(MSBuildThisFileDirectory)Core\Formats\Nif\Rendering\</BmtWindowsGuiRendering>
+    <BmtWindowsGuiCli>$(MSBuildThisFileDirectory)CLI\Rendering\</BmtWindowsGuiCli>
+  </PropertyGroup>
+  <ItemGroup>
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiCli)Npc\NativeModelCaptureResult.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiCli)Npc\NpcNativeCapture12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiCli)World\WorldReferenceNativeCapture12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiCli)World\WorldTerrainNativeCapture12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiCli)World\WorldWaterNativeCapture12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Camera\FlythroughCameraController.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Animation\CpuMeshSkinner12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Animation\CpuMeshSkinnerEntry12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\AtmosphereConstants12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BatchMeshSnapshot.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedIndirectSubmission12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedReferenceDraw.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BlendedStaticConstants12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\BuiltCellCpuData.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedCellMesh12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedNifMesh12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CachedSubmesh12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CellGridDebugRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\CollisionDebugRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ExportFramingOverlay.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\GeometryDrawValidator12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\LiveParticleOwner12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\MeshMaterializationResult.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ModernWaterResources12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\NavMeshRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueBatchRegistry12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueSubmissionPacket12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceBatchSet.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshCache12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshDecoder12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceRenderer12.FnvDiagnostics.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SelectionHighlightRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ShadowMapRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SkyBillboardRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\SkyGeometryRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\StarfieldLayerStackFrameTable12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainCellCpuBuilder.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainClipmapRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainDrawBindings12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\TerrainRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerAnimatedPose12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerFrameConstants12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerRenderSession12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerStaticRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\ClassicSkinIndependentGpuBinding12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\OblivionEyeGpuBinding12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\WaterRenderer12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Gpu\D3D12\GpuBackBufferReadback12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Gpu\D3D12\GpuBackBufferReadbackResult.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Gpu\D3D12\GpuSwapChainSurface12.cs" />
+  </ItemGroup>
+
+</Project>
