@@ -156,7 +156,8 @@
    "cell": "frames=1|sequences=1|skins=1|texture=32x64",
    "tags": [
     "closed",
-    "non-square-texture"
+    "non-square-texture",
+    "uv-beyond-texture"
    ],
    "edges": []
   },
