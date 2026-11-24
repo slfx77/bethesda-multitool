@@ -20,7 +20,8 @@ namespace BethesdaMultitool;
 /// thread starts only on the first model request. Complete model preparations reuse the application's
 /// persistent cache after companion/material and native texture content verification.
 /// Unstated or incomplete inputs remain memory-only. A Daggerfall, Battlespire or Redguard mesh takes the
-/// preview's own classic scene (ClassicMeshThumbnailSource) and an identity that digests that scene.
+/// preview's own classic scene (ClassicMeshThumbnailSource) and an identity that digests that scene, and is drawn
+/// from the eye its preparation chose (ClassicMeshTilePreparation.Eye); every other model keeps the fixed tile eye.
 /// </remarks>
 internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 {
@@ -74,7 +75,7 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
                     ? ClassicMeshThumbnailSource.Identity(classic, source.SourcePath, node.VirtualPath, pixels, scale,
                         ActorTilePersistentKeys.CodeIdentity, ClassicMeshThumbnailSource.PreviewLight)
                     : null;
-                return RenderSelfContained(node, pixels, key, () => classicScene, token);
+                return RenderSelfContained(node, pixels, key, () => classicScene, token, eyeDirection: classic.Eye);
             }
 
             var prepared = AssetNifPreviewSource.Load(source, node, token, out var primaryHash, out var physicalSource);
@@ -149,8 +150,13 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
     }
 
     /// <summary>Loads or captures one model whose geometry and appearance need no other file.</summary>
+    /// <remarks>
+    /// A stated <paramref name="eyeDirection" /> (a classic mesh's octant) must be part of <paramref name="key" />;
+    /// null keeps the fixed model tile eye.
+    /// </remarks>
     private static AssetThumbnailResult RenderSelfContained(AssetNode node, int pixels, ThumbnailCacheKey? key,
-        Func<BethesdaViewerScene> createScene, CancellationToken token, DocumentText? note = null)
+        Func<BethesdaViewerScene> createScene, CancellationToken token, DocumentText? note = null,
+        System.Numerics.Vector3? eyeDirection = null)
     {
         ThumbnailDiskCache? storage = null;
         if (key is not null)
@@ -177,7 +183,7 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 
         var scene = createScene();
         scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
-        var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token);
+        var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token, eyeDirection);
         var image = captured.Sprite;
         token.ThrowIfCancellationRequested();
         if (storage is not null && key is not null &&

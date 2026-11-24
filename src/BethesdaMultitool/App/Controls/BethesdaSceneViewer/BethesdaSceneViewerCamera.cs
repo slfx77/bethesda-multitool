@@ -57,18 +57,48 @@ internal sealed class BethesdaSceneViewerCamera
 
     internal float FieldOfViewRadians { get; set; } = MathF.PI / 3f;
 
+    /// <summary>
+    ///     The direction from the bounds' center toward the eye of every model tile whose source states no other: above,
+    ///     from the northwest. A classic mesh tile states its own (<c>ClassicMeshThumbnailEye</c>, whose default is this).
+    /// </summary>
+    internal static Vector3 ModelThumbnailEyeDirection { get; } = new(-1, 1, 1);
+
     /// <summary>Fits complete model bounds with equal-axis orthographic foreshortening and a transparent-tile camera.</summary>
     /// <remarks>
     /// Bethesda uses Z up and conventional Y front. Looking from northwest and above projects +Y
     /// toward the lower left. Source geometry is not rotated and no actor pose or gaze is inferred.
     /// </remarks>
-    internal static BethesdaSceneViewerCameraFrame CreateModelThumbnailFrame(BethesdaViewerBounds? bounds)
+    internal static BethesdaSceneViewerCameraFrame CreateModelThumbnailFrame(BethesdaViewerBounds? bounds) =>
+        CreateModelThumbnailFrame(bounds, ModelThumbnailEyeDirection);
+
+    /// <summary>The same tile camera looking from a stated direction (a classic mesh tile's chosen octant).</summary>
+    /// <remarks>
+    /// The up hint stays +Z, so +Z is screen-up from a lower eye too: the camera looks up at the model, it does not
+    /// roll it. Source geometry is not rotated.
+    /// </remarks>
+    /// <param name="bounds">Complete finite geometry bounds.</param>
+    /// <param name="eyeDirection">Direction from the bounds' center toward the eye, finite, not parallel to Z.</param>
+    /// <returns>The orthographic tile frame.</returns>
+    /// <exception cref="ArgumentException">The bounds are missing or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The direction is not finite or has no horizontal part.</exception>
+    internal static BethesdaSceneViewerCameraFrame CreateModelThumbnailFrame(BethesdaViewerBounds? bounds,
+        Vector3 eyeDirection)
     {
         if (bounds is not { IsFinite: true } finite)
+        {
             throw new ArgumentException("Model thumbnails require finite complete geometry bounds.", nameof(bounds));
+        }
+
+        if (!float.IsFinite(eyeDirection.X) || !float.IsFinite(eyeDirection.Y) || !float.IsFinite(eyeDirection.Z) ||
+            (eyeDirection.X == 0f && eyeDirection.Y == 0f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(eyeDirection), eyeDirection,
+                "A model tile eye must be finite and not parallel to the +Z up hint.");
+        }
+
         var sourceBounds = new Slfx77.Multitool.Core.Presentation.Bounds3(finite.Minimum, finite.Maximum);
         var frame = Slfx77.Multitool.Core.Presentation.CameraFraming.Orthographic(sourceBounds,
-            new Vector3(-1, 1, 1), Vector3.UnitZ, 1f, minimumRadius: 0.001);
+            eyeDirection, Vector3.UnitZ, 1f, minimumRadius: 0.001);
         var projection = frame.Projection * CameraState.ReverseZ;
         return new BethesdaSceneViewerCameraFrame(frame.View, projection, frame.View * projection,
             frame.Pose.Position, sourceBounds.Center, frame.Pose.Forward, frame.Pose.Right, frame.Pose.Up,

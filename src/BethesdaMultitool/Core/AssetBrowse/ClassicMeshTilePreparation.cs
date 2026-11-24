@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Vfs;
 
@@ -11,4 +12,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <param name="Bytes">The entry's listed size.</param>
 /// <param name="Budget">The read budget that applied.</param>
 internal sealed record ClassicMeshTilePreparation(ClassicMeshTileOutcome Outcome, BethesdaViewerScene? Scene,
-    GameFileReadResult? Read, string? Detail, long Bytes, long Budget);
+    GameFileReadResult? Read, string? Detail, long Bytes, long Budget)
+{
+    /// <summary>
+    ///     The direction from the scene's center toward the tile's eye: <see cref="ClassicMeshThumbnailEye.For" /> of
+    ///     the prepared scene, <see cref="ClassicMeshThumbnailEye.Default" /> when there is none.
+    /// </summary>
+    public Vector3 Eye { get; init; } = ClassicMeshThumbnailEye.Default;
+}

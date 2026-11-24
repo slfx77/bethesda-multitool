@@ -22,13 +22,19 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         The tile is lit by the neutral preview light the pane gives a classic mesh
 ///         (<see cref="BethesdaViewerPreviewLightPolicy" />): ours, not any game's.
 ///     </para>
+///     <para>
+///         ⚑ The tile looks from the eye <see cref="ClassicMeshThumbnailEye" /> chooses for the prepared scene (best
+///         octant, 2026-11-24; <see cref="ClassicMeshTilePreparation.Eye" />), where every other model tile keeps the
+///         fixed (-1, 1, 1). ⛔ Until then (rule v1) a classic tile always looked from (-1, 1, 1), so a single-sided
+///         mesh authored upside down showed nothing or a sliver (Battlespire's 1CHAMTEL.3D and 1CORR12.3D).
+///     </para>
 /// </summary>
 internal static class ClassicMeshThumbnailSource
 {
-    /// <summary>The versioned tile rule; bump it when the route or the capture profile changes.</summary>
-    internal const string Rule = "bmt-classic-mesh-tile/v1;ClassicMeshPreviewSource.LoadFromBytes;" +
-                                 "CreateModelThumbnailFrame;straight-alpha-or-stated-backdrop-unstored;msaa4;" +
-                                 "hdr-gamma-aces;rgba8";
+    /// <summary>The versioned tile rule; bump it when the route, the eye rule or the capture profile changes.</summary>
+    internal const string Rule = "bmt-classic-mesh-tile/v2;ClassicMeshPreviewSource.LoadFromBytes;" +
+                                 "CreateModelThumbnailFrame;ClassicMeshThumbnailEye.best-octant-2x;" +
+                                 "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-gamma-aces;rgba8";
 
     /// <summary>The decline of a Redguard 3dfx mesh, with its tag.</summary>
     internal const string FxartDeclinedKey = "AssetGallery_ClassicMesh3dfxDeclined";
@@ -128,6 +134,9 @@ internal static class ClassicMeshThumbnailSource
             var scene = ClassicMeshPreviewSource.LoadFromBytes(session, node, bytes, null, token);
             return scene is { MeshParts.Count: > 0 }
                 ? new(ClassicMeshTileOutcome.Prepared, scene, read, null, node.Size, budget)
+                {
+                    Eye = ClassicMeshThumbnailEye.For(scene)
+                }
                 : new(ClassicMeshTileOutcome.Failed, null, read, null, node.Size, budget);
         }
         catch (Exception failure) when (failure is InvalidDataException or NotSupportedException or IOException
@@ -161,9 +170,9 @@ internal static class ClassicMeshThumbnailSource
     }
 
     /// <summary>
-    ///     The persistent key of a prepared tile: the tile rule, the light, the code identity and the digest of the
-    ///     drawn scene, with the source occurrence, the mesh bytes, the size and the scale; null when the preparation
-    ///     has no scene or the identity does not fit the store.
+    ///     The persistent key of a prepared tile: the tile rule, the light, the eye, the code identity and the digest of
+    ///     the drawn scene, with the source occurrence, the mesh bytes, the size and the scale; null when the
+    ///     preparation has no scene or the identity does not fit the store.
     /// </summary>
     /// <param name="prepared">The preparation.</param>
     /// <param name="sourcePath">The session's fully qualified source path.</param>
@@ -183,7 +192,7 @@ internal static class ClassicMeshThumbnailSource
         }
 
         var recipe = string.Create(CultureInfo.InvariantCulture,
-            $"{Rule};{LightToken(light)};code={code:N};scene={SceneDigest(scene)}");
+            $"{Rule};{LightToken(light)};{EyeToken(prepared.Eye)};code={code:N};scene={SceneDigest(scene)}");
         return PersistentThumbnailKey.TryCreate(recipe, sourcePath, requestedPath, read, pixels, scale,
             ClassicMeshPreviewSource.AnimatedMeshProbeBudget);
     }
@@ -205,6 +214,12 @@ internal static class ClassicMeshThumbnailSource
         return string.Create(CultureInfo.InvariantCulture,
             $"light=key({key.X:R},{key.Y:R},{key.Z:R})x{light.KeyStrength:R}+ambient{light.AmbientStrength:R}");
     }
+
+    /// <summary>The eye as the tile rule spells it: the direction from the scene's center toward the camera.</summary>
+    /// <param name="eye">The prepared tile's <see cref="ClassicMeshTilePreparation.Eye" />.</param>
+    /// <returns>The token, round-trip formatted.</returns>
+    internal static string EyeToken(Vector3 eye) =>
+        string.Create(CultureInfo.InvariantCulture, $"eye=({eye.X:R},{eye.Y:R},{eye.Z:R})");
 
     /// <summary>SHA-256 (lower-case hex) of what the capture draws from: parts, generated textures, notes.</summary>
     /// <param name="scene">The prepared scene.</param>
