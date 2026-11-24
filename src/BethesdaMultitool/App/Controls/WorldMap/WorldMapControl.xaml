@@ -21,12 +21,21 @@
          WireSettingsPanel). -->
     <toolkit:WrapPanel Grid.Row="0" Margin="0,0,0,8" Orientation="Horizontal"
                        HorizontalSpacing="8" VerticalSpacing="8">
-      <!-- Worldspace / cell navigation -->
+      <!-- Worldspace / cell navigation. The selected entry is trimmed to the box with an ellipsis, and the box's
+           tooltip is the whole entry: New Vegas's "Mojave Wasteland (WastelandNV)" and its cell count were cut at the
+           edge (look 96 of November 24). The items stay strings. -->
       <ComboBox x:Name="WorldspaceComboBox" MinWidth="220" MaxWidth="240"
                 VerticalAlignment="Center"
                 SelectionChanged="WorldspaceComboBox_SelectionChanged"
                 AutomationProperties.Name="Worldspace"
-                PlaceholderText="Select Worldspace" />
+                PlaceholderText="Select Worldspace"
+                ToolTipService.ToolTip="{x:Bind WorldspaceComboBox.SelectedItem, Mode=OneWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
       <Button x:Name="WorldspacesButton" Content="Worldspaces" IsEnabled="False"
               Click="WorldspacesButton_Click"
               ToolTipService.ToolTip="Search every worldspace by editor ID or name" />

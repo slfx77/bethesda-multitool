@@ -287,6 +287,8 @@
   <data name="NpcBrowser_MorrowindRefusal_NoPartDrawable" xml:space="preserve"><value>None of its {0} parts could be drawn.</value></data>
   <data name="NpcBrowser_MorrowindRefusal_CreatureNothingDrawable" xml:space="preserve"><value>Its model holds nothing to draw.</value></data>
   <data name="NpcBrowser_MorrowindUnavailable" xml:space="preserve"><value>Not available for Morrowind actors yet: sprites, batches, level and inventory.</value></data>
+  <data name="NpcBrowser_NoRecordSource" xml:space="preserve"><value>No actors are listed: this source has no game records.</value></data>
+  <data name="NpcBrowser_RedguardDemo" xml:space="preserve"><value>The 1998 Redguard demo is not read as a game, so no actors are listed.</value></data>
   <data name="Status_BuildingDataBrowserTree" xml:space="preserve">
     <value>Building records tree...</value>
   </data>

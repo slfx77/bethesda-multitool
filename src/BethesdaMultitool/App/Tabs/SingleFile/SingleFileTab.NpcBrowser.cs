@@ -2241,10 +2241,28 @@ public sealed partial class SingleFileTab
         NpcBrowserContent.Visibility = Visibility.Collapsed;
         NpcBrowserProgressBar.Visibility = Visibility.Collapsed;
         NpcBsaPathPanel.Visibility = Visibility.Collapsed;
-        NpcBrowserStatusText.Text = "Run analysis on an ESM to browse NPCs";
+        // SetRaw retires a sentence bound by key (ShowActorsWithoutRecords, Status_ParsingEsmRecords), which a plain
+        // Text assignment left bound: a language change would have brought the old sentence back.
+        RuntimeLocalization.SetRaw(NpcBrowserStatusText, TextBlock.TextProperty,
+            "Run analysis on an ESM to browse NPCs");
         NpcNativeViewerWarning.IsOpen = false;
         NpcBatchProgressBar.Visibility = Visibility.Collapsed;
         NpcBatchStatusText.Text = "";
+    }
+
+    /// <summary>
+    ///     Says why the Actors tab lists nothing for an Explore source without a record file, in place of the ESM
+    ///     prompt the tab keeps from its reset: the 1998 Redguard demo's folder is named (RedguardDemoFolder; the demo
+    ///     is not read as a game, since its text database is ENGDEMO.RTX and the install markers name ENGLISH.RTX),
+    ///     and any other source gets the plain sentence. Look 88 of November 24 showed "Run analysis on an ESM to
+    ///     browse NPCs" for the demo. The sentence is bound by key, and the next source's reset retires it
+    ///     (ResetNpcBrowser).
+    /// </summary>
+    /// <param name="redguardDemo">Whether the source is the Redguard demo's game folder.</param>
+    internal void ShowActorsWithoutRecords(bool redguardDemo)
+    {
+        RuntimeLocalization.SetText(NpcBrowserStatusText,
+            redguardDemo ? "NpcBrowser_RedguardDemo" : "NpcBrowser_NoRecordSource");
     }
 
     private static string EscapeJsString(string s)

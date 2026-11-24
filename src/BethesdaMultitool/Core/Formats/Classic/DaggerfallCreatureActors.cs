@@ -10,7 +10,10 @@ using BethesdaMultitool.Core.Worlds.Daggerfall;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
-/// <summary>Creatures from FALL.EXE's texture-archive mapping, named by the installed archive headers.</summary>
+/// <summary>
+///     Creatures from FALL.EXE's texture-archive mapping, named by the installed archive headers; a name two
+///     creatures share is told apart by the editor id (<see cref="TellSharedNamesApart" />).
+/// </summary>
 internal static class DaggerfallCreatureActors
 {
     private const string NamePrefix = "TEXTURE.";
@@ -79,7 +82,36 @@ internal static class DaggerfallCreatureActors
                 "Creature", stats) { Picture = new ClassicActorPicture(Game, archive) });
         }
 
+        TellSharedNamesApart(actors);
         return new ClassicActorList(Game, actors);
+    }
+
+    /// <summary>
+    ///     Adds the editor id to every name that two or more creatures carry, so that their rows can be told apart; a
+    ///     name no other creature has stays as it is, and names compare ignoring case. The game ships two creatures
+    ///     under one name: creature 34 (TEXTURE.289) and creature 40 (TEXTURE.295) are byte-identical archives whose
+    ///     headers both read "Faery Dragon", and MONSTER.BSA keeps a configuration for each (ENEMY034.CFG "Dragonling"
+    ///     and ENEMY040.CFG "dragonling", 28 of their 74 bytes different), so the list shows "Faery Dragon
+    ///     (CREATURE_34)" and "Faery Dragon (CREATURE_40)". A creature without an editor id is told apart by its
+    ///     archive.
+    /// </summary>
+    private static void TellSharedNamesApart(List<ClassicActor> actors)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var actor in actors)
+        {
+            counts[actor.Name] = counts.GetValueOrDefault(actor.Name) + 1;
+        }
+
+        for (var i = 0; i < actors.Count; i++)
+        {
+            var actor = actors[i];
+            var tag = actor.EditorId.Length > 0 ? actor.EditorId : actor.Picture?.Key;
+            if (counts[actor.Name] > 1 && tag is not null)
+            {
+                actors[i] = actor with { Name = actor.Name + " (" + tag + ")" };
+            }
+        }
     }
 
     public static ClassicActorPictureSet Draw(string installRoot, string key, CancellationToken token)

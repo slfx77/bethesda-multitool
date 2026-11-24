@@ -8,12 +8,23 @@ namespace BethesdaMultitool;
 /// <summary>Keeps playback beside the actor while secondary source details remain available.</summary>
 public sealed partial class DialogueAudioControl
 {
+    /// <summary>
+    ///     The playback and details surface's height under the conversation, where the host row is sized to its content
+    ///     and bounds nothing: the surface scrolls past this height there (<see cref="SetHostBoundsHeight" />).
+    /// </summary>
+    internal const double StackedMaxHeight = 440;
+
     private readonly Grid _playbackLayout = new() { RowSpacing = 8 };
     private readonly StackPanel _playbackControls = new() { Spacing = 8 };
     private readonly Expander _sourceDetails = new()
     {
         HorizontalAlignment = HorizontalAlignment.Stretch,
         HorizontalContentAlignment = HorizontalAlignment.Stretch
+    };
+    private readonly ScrollViewer _playbackScroller = new()
+    {
+        MaxHeight = StackedMaxHeight,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
     };
     private long _speechVisibilityCallback;
     private bool _playbackSideBySide;
@@ -56,11 +67,21 @@ public sealed partial class DialogueAudioControl
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(_playbackLayout);
         body.Children.Add(_sourceDetails);
-        return new ScrollViewer
-        {
-            Content = body, MaxHeight = 440,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        };
+        _playbackScroller.Content = body;
+        return _playbackScroller;
+    }
+
+    /// <summary>
+    ///     Bounds the surface's height only where its host does not. Beside the conversation the speech pane has the
+    ///     tab's height and bounds the surface itself, and the fixed 440 DIP cut the expanded source details off at
+    ///     their third row there (Oblivion's MS14ReturnHome, look 90 of November 24): every row shows now, and the
+    ///     surface scrolls only past the pane's height. Under the conversation the host row is sized to its content, so
+    ///     the 440 DIP stay.
+    /// </summary>
+    /// <param name="hostBoundsHeight">True beside the conversation, false under it.</param>
+    internal void SetHostBoundsHeight(bool hostBoundsHeight)
+    {
+        _playbackScroller.MaxHeight = hostBoundsHeight ? double.PositiveInfinity : StackedMaxHeight;
     }
 
     /// <summary>Reflows within the measured viewport rather than imposing a minimum pane width.</summary>
