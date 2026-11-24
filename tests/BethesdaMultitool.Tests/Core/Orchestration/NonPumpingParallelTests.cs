@@ -123,6 +123,96 @@ public sealed class NonPumpingParallelTests
     }
 
     [Fact]
+    public void For_runs_every_index_exactly_once_on_every_call()
+    {
+        // The caller and the pool workers claim indices from one cursor; a double claim or a lost one
+        // shows up as a count other than 1 in some round.
+        for (var round = 0; round < 200; round++)
+        {
+            var counts = new int[8];
+
+            NonPumpingParallel.For(0, counts.Length, i => Interlocked.Increment(ref counts[i]));
+
+            Assert.All(counts, c => Assert.Equal(1, c));
+        }
+    }
+
+    [Fact]
+    public void For_partition_results_merge_in_index_order_whichever_thread_ran_them()
+    {
+        // The reference cull's contract: each partition fills only its own reused state, and the caller
+        // merges the states in partition order after the call, so the survivor sequence equals the
+        // sequential loop's. That also needs every partition's writes visible once For returns.
+        const int Items = 20_000;
+        const int Partitions = 8;
+        var perPartition = (Items + Partitions - 1) / Partitions;
+        var states = new List<int>[Partitions];
+        for (var p = 0; p < Partitions; p++)
+        {
+            states[p] = new List<int>(perPartition);
+        }
+
+        for (var round = 0; round < 20; round++)
+        {
+            var salt = round;
+            NonPumpingParallel.For(0, Partitions, p =>
+            {
+                var state = states[p];
+                state.Clear();
+                var end = Math.Min((p + 1) * perPartition, Items);
+                for (var i = p * perPartition; i < end; i++)
+                {
+                    if (i % 3 != 0)
+                    {
+                        state.Add((i * 7) + salt);
+                    }
+                }
+            });
+
+            var merged = new List<int>(Items);
+            foreach (var state in states)
+            {
+                merged.AddRange(state);
+            }
+
+            var expected = Enumerable.Range(0, Items).Where(static i => i % 3 != 0).Select(i => (i * 7) + salt);
+            Assert.Equal(expected, merged);
+        }
+    }
+
+    [Fact]
+    public void For_rethrows_every_failing_partition_in_index_order()
+    {
+        var finished = 0;
+        var ex = Assert.Throws<AggregateException>(() =>
+            NonPumpingParallel.For(0, 8, i =>
+            {
+                Interlocked.Increment(ref finished);
+                if (i is 2 or 5 or 7)
+                {
+                    throw new InvalidOperationException($"partition {i}");
+                }
+            }));
+
+        Assert.Equal(8, finished);
+        Assert.Equal(["partition 2", "partition 5", "partition 7"], ex.InnerExceptions.Select(static e => e.Message));
+    }
+
+    [Fact]
+    public void For_over_a_single_index_runs_it_inline_and_throws_unwrapped()
+    {
+        var callerThread = Environment.CurrentManagedThreadId;
+        var ranOn = 0;
+
+        NonPumpingParallel.For(3, 4, _ => ranOn = Environment.CurrentManagedThreadId);
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            NonPumpingParallel.For(0, 1, static _ => throw new InvalidOperationException("only")));
+
+        Assert.Equal(callerThread, ranOn);
+        Assert.Equal("only", ex.Message);
+    }
+
+    [Fact]
     public void ForEach_runs_every_item_exactly_once()
     {
         var items = Enumerable.Range(0, 500).ToArray();
