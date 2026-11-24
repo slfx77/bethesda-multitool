@@ -26,8 +26,8 @@ internal readonly record struct ActorThumbnailRecipe
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
     /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; HDR/Gamma-ACES with four samples.</summary>
-    /// <remarks>18: an Oblivion actor stands with the plain idle and its weapon sheathed at its Prn node.</remarks>
-    internal const int NativeFullActorRevision = 18;
+    /// <remarks>19: a Morrowind NPC is framed by its head and upper shoulders, as the later games are.</remarks>
+    internal const int NativeFullActorRevision = 19;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

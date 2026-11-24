@@ -113,7 +113,8 @@ internal sealed class MorrowindActorSource
     /// <summary>
     ///     Plans and builds one actor's scene for the native viewer, or null with its refusal kept
     ///     (<see cref="LastRefusal" />). <paramref name="creature" /> is the list row's kind; an actor of the other
-    ///     kind is refused as not found.
+    ///     kind is refused as not found. An NPC whose rig and head and chest parts resolve exactly carries its
+    ///     portrait binding (<see cref="MorrowindActorPortraitPolicy" />).
     /// </summary>
     internal BethesdaViewerScene? BuildScene(uint formId, bool creature, MeshArchiveSet meshArchives,
         IReadOnlyList<string> textureSourcePaths, CancellationToken cancellationToken)
@@ -146,9 +147,14 @@ internal sealed class MorrowindActorSource
         }
 
         var label = string.IsNullOrEmpty(plan.Name) ? plan.ActorId : plan.ActorId + " (" + plan.Name + ")";
-        return BethesdaViewerSceneGlbAdapter.FromGlbScene(build.Scene, label,
+        var scene = BethesdaViewerSceneGlbAdapter.FromGlbScene(build.Scene, label,
             plan.IsCreature ? BethesdaViewerScenePurpose.CreatureAppearance : BethesdaViewerScenePurpose.NpcAppearance,
             game: BethesdaGame.Morrowind, textureSourcePaths: textureSourcePaths);
+
+        // The adapter keeps the mesh-part order, so the builder's owners address the viewer scene's parts. A creature
+        // or an unresolved rig gets no binding and keeps the complete-actor frame.
+        scene.ActorPortrait = BethesdaActorPortraitPolicy.Bind(scene, build.PartOwners);
+        return scene;
     }
 
     /// <summary>The last refusal of <paramref name="formId" />, or null when it was built or never asked.</summary>

@@ -488,6 +488,32 @@ public sealed class MorrowindActorSceneBuilderTests
         Assert.NotEqual(new Vector3(1.35f, 0f, 15.75f), Round(corner));
     }
 
+    /// <summary>
+    ///     The portrait's part ownership: each mesh part records the planned part that placed it, in mesh-part order,
+    ///     a skipped slot ("Tail", which this skeleton lacks) recording none. Near miss: owners by model path, which
+    ///     cannot tell the skins NIF's chest from its other shapes.
+    /// </summary>
+    [Fact]
+    public void EachMeshPartRecordsThePlannedPartThatPlacedIt()
+    {
+        using var folder = Folder();
+        folder.Write(RigidModel, MorrowindNif4002Fixture.RigidPart());
+        folder.Write(SkinnedModel, MorrowindNif4002Fixture.SkinnedPart(("Tri Chest", true)));
+        using var archives = folder.Open();
+        var right = Part(MorrowindPartSlot.RightForearm, RigidModel);
+        var tail = Part(MorrowindPartSlot.Tail, RigidModel);
+        var chest = Part(MorrowindPartSlot.Chest, SkinnedModel, "Tri Chest");
+
+        var build = MorrowindActorSceneBuilder.Build(Plan(right, tail, chest), archives);
+
+        var scene = Assert.IsType<GlbScene>(build.Scene);
+        Assert.Equal(scene.MeshParts.Count, build.PartOwners.Count);
+        Assert.Collection(build.PartOwners,
+            owner => Assert.Same(right, owner),
+            owner => Assert.Same(chest, owner));
+        Assert.NotNull(scene.MeshParts[1].Skin);
+    }
+
     private static MorrowindMeshFolder Folder()
     {
         var folder = new MorrowindMeshFolder();

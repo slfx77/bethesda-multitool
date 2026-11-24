@@ -110,6 +110,42 @@ public sealed class MorrowindActorSceneRetailTests
     }
 
     /// <summary>
+    ///     The portrait over the shipped skeletons, through the Actors service: a man (braynas hlervu, base_anim.nif),
+    ///     a woman (farusea salas, base_anim_female.nif), an Argonian (huleeya, base_animKnA.nif) and the helmeted
+    ///     ordinator bind "Bip01 Head", "Bip01 Neck", "Bip01 Spine2", both clavicles and both upper arms by exact name
+    ///     and parent (ours, not read: the Character Studio biped hierarchy MorrowindActorPortraitPolicy assumes), with
+    ///     head and chest parts; the mudcrab keeps the complete frame. Near miss: clavicles under "Bip01 Spine2", or
+    ///     no "Bip01 Spine2", which would bind nobody and leave every portrait the whole standing figure.
+    /// </summary>
+    [Fact]
+    public async Task HumanoidsBindThePortraitAndACreatureDoesNot()
+    {
+        var (records, discovery) = await MasterAsync();
+        using var service = NpcBrowserService.TryCreateMorrowind(records, RealAssetPaths.Masters.Morrowind()!,
+            discovery, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.NotNull(service);
+        string[] actors = ["braynas hlervu", "farusea salas", "huleeya", "ordinator wander"];
+        foreach (var actorId in actors)
+        {
+            var scene = service.BuildViewerScene(Resolve(records, actorId), headOnly: false, noEquip: false,
+                noWeapon: false, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.NotNull(scene);
+            var binding = Assert.IsType<BethesdaActorPortraitBinding>(scene.ActorPortrait);
+            Assert.Equal("Bip01 Head", scene.Nodes[binding.HeadNode].LookupName);
+            Assert.Equal("Bip01 Spine2", scene.Nodes[binding.ChestNode].LookupName);
+            Assert.NotEmpty(binding.HeadParts);
+            Assert.NotEmpty(binding.TorsoParts);
+        }
+
+        var creature = service.BuildCreatureViewerScene(Resolve(records, "mudcrab"),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(creature);
+        Assert.Null(creature.ActorPortrait);
+    }
+
+    /// <summary>
     ///     B R7-3: a woman with no MODL, farusea salas, is built on base_anim_female.nif (its root node is named so, B
     ///     R7-10). Near miss: base_anim.nif for every empty MODL (the first design).
     /// </summary>

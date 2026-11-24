@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 using System.Numerics;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 
@@ -165,6 +166,13 @@ internal static class BethesdaActorPortraitPolicy
         return torsoParts.Count == 0 ? null : new BethesdaActorPortraitBinding(
             nodes[0], nodes[chest], nodes[left], nodes[right], headParts, torsoParts);
     }
+
+    /// <summary>Resolves a Morrowind NPC, which has no TES4-family appearance, from its own composition.</summary>
+    /// <param name="scene">The Morrowind actor scene built by <see cref="MorrowindActorSceneBuilder" />.</param>
+    /// <param name="partOwners">The planned part that placed each mesh part, in mesh-part order.</param>
+    /// <returns>A portrait binding, or null for a creature, an unresolved biped or unowned geometry.</returns>
+    internal static BethesdaActorPortraitBinding? Bind(BethesdaViewerScene scene,
+        IReadOnlyList<MorrowindPlannedPart> partOwners) => MorrowindActorPortraitPolicy.Bind(scene, partOwners);
 
     /// <summary>Fits the posed head, hair and headwear without widening the crop for arms or equipment.</summary>
     /// <param name="binding">Previously resolved exact anatomical and source-part addresses.</param>
