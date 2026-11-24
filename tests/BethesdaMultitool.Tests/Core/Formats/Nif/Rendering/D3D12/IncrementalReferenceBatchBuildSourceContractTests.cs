@@ -229,4 +229,138 @@ public sealed class IncrementalReferenceBatchBuildSourceContractTests
             "BlendedReferenceDraw.cs"), StringComparison.Ordinal);
         Assert.Contains("PassesExactCull(draw.ReferenceBounds)", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Pose_refresh_is_staged_and_a_left_published_envelope_forces_publication()
+    {
+        var source = RendererSource();
+
+        SourceContract.AssertOrder(
+            source,
+            "var publishedEnvelopeLeft = tolerant && _lastBuildValid",
+            "&& _poseRefresh.RefreshRefusedLastFrame;",
+            "var poseRefreshEligible = tolerant && throttled && BatchReuseEnabled && _lastBuildValid",
+            "&& _lastBuildCullEpoch == _cullEpoch",
+            "var poseRefreshDue = poseRefreshEligible",
+            "_poseRefresh.NoteRefreshRefused(",
+            "BatchReuseBlocker ResolveReuseBlocker()",
+            "if (!cullCacheValid || poseRefreshDue)",
+            "var reuseBatches = reuseBlocker == BatchReuseBlocker.None && !publishedEnvelopeLeft;",
+            "if (cullCacheValid && !poseRefreshDue)",
+            "ReferenceBatchBuildPolicy.CanAmortize(",
+            "var buildMode = ReferenceBatchBuildPolicy.ResolveBuildMode(",
+            "if (buildMode != ReferenceBatchBuildMode.Synchronous)",
+            "poseRefreshDue ? BatchReuseBlocker.PoseRefresh : reuseBlocker,",
+            "budgeted: buildMode == ReferenceBatchBuildMode.Slice,");
+        // Only a refusal by the timing rules is noted, so only such a refusal can lower the estimate: a frame
+        // refused by a turn that the shortest build could not outrun is not counted. The turn is tested against
+        // the shortest build, so a raised estimate cannot hide its own refusals.
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_poseRefresh.NoteRefreshRefused(poseRefreshEligible && _poseRefresh.HasMotion && !poseRefreshDue"
+            + " && _poseRefresh.AngularSpeed"
+            + " * (ReferenceBatchBuildPolicy.MinimumBuildEstimateSeconds"
+            + " + ReferenceBatchBuildPolicy.PoseRefreshSafetySeconds)"
+            + " <= effectiveAngleSlack);",
+            source);
+        var amortize = SourceContract.Extract(source, "var refreshOnlyBlocker =", "var buildMode =");
+        Assert.Equal(2, SourceContract.CountOccurrences(amortize, "|| poseRefreshDue"));
+
+        var advance = SourceContract.Extract(
+            source,
+            "private BatchBuildAdvanceResult AdvanceBatchBuild(",
+            "private BatchMeshSnapshot ResolveBatchMesh(");
+        Assert.Contains("state.SliceBudgetMilliseconds;", advance, StringComparison.Ordinal);
+        Assert.DoesNotContain("IncrementalBatchBuildBudgetMilliseconds", advance, StringComparison.Ordinal);
+
+        // The decision is the pure policy's, and the trigger code has one definition.
+        Assert.Contains("ReferenceBatchBuildPolicy.IsPoseRefreshDue(", source, StringComparison.Ordinal);
+        Assert.Contains("PoseRefresh = ReferenceBatchBuildPolicy.PoseRefreshTriggerCode", source,
+            StringComparison.Ordinal);
+        Assert.Contains("_poseRefresh.NoteMissedRefresh();", source, StringComparison.Ordinal);
+        // An urgent slice is charged the cull's WALL time: cullMs is 0 unless detailed profiling is on, and the
+        // application must slice as the profiler does.
+        var cull = SourceContract.Extract(
+            source, "var cullStarted = StartTiming();", "cullMs = ElapsedMilliseconds(cullStarted);");
+        Assert.Contains("var cullWallStarted = Stopwatch.GetTimestamp();", cull, StringComparison.Ordinal);
+        Assert.Contains("cullWallMs = Stopwatch.GetElapsedTime(cullWallStarted).TotalMilliseconds;", source,
+            StringComparison.Ordinal);
+        Assert.Contains("urgentSlice, IncrementalBatchBuildBudgetMilliseconds, cullWallMs);", source,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Tolerant_recull_is_centred_on_the_lead_in_every_cull_term()
+    {
+        var source = RendererSource();
+
+        Assert.Contains("var cullLead = tolerant ? _poseRefresh.CullLead(CullPositionSlack) : Vector3.Zero;", source,
+            StringComparison.Ordinal);
+        Assert.Contains("frustum.Translate(cullLead)", source, StringComparison.Ordinal);
+        Assert.Contains("? leadFrustum.WidenAngular(CullAngleSlackRadians, maxCullReach, out angularWidened)",
+            source, StringComparison.Ordinal);
+        Assert.Contains(": leadFrustum;", source, StringComparison.Ordinal);
+        Assert.Contains("_cullCachePosition = cullPosition;", source, StringComparison.Ordinal);
+        Assert.Contains("cullFit.Anchor.X + cullLead.X", source, StringComparison.Ordinal);
+        var cull = SourceContract.Extract(
+            source, "var cullStarted = StartTiming();", "cullMs = ElapsedMilliseconds(cullStarted);");
+        Assert.DoesNotContain("cylinderX", cull, StringComparison.Ordinal);
+        Assert.DoesNotContain("cylinderY", cull, StringComparison.Ordinal);
+        Assert.DoesNotContain("cylinder.Position,", cull, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Published_envelope_and_scene_extent_follow_the_drawn_set()
+    {
+        var source = RendererSource();
+
+        var publish = SourceContract.Extract(
+            source, "private void PublishBatchBuild(", "private void ClearPublishedBatchSnapshotAfterEviction()");
+        SourceContract.AssertOrder(
+            publish,
+            "state.CullEpoch != _cullEpoch ||",
+            "_poseRefresh.Publish(",
+            "state.Widened && _cullCachePose is",
+            "state.SurvivorZExtent.Extent)",
+            "state.Trigger == BatchReuseBlocker.PoseRefresh,");
+        var eviction = SourceContract.Extract(
+            source, "private void ClearPublishedBatchSnapshotAfterEviction()", "\n    }\n");
+        Assert.Contains("_poseRefresh.ClearPublished();", eviction, StringComparison.Ordinal);
+        var residency = SourceContract.Extract(source, "private void ReleaseBatchResidency()", "\n    }\n");
+        Assert.Contains("_poseRefresh.ClearPublished();", residency, StringComparison.Ordinal);
+        Assert.Contains("_poseRefresh.Reset();", source, StringComparison.Ordinal);
+        // The drawn set's extent has one home, the published record: no second field on the renderer.
+        Assert.DoesNotContain("_publishedSceneZExtent", source, StringComparison.Ordinal);
+
+        var cached = SourceContract.Extract(
+            source,
+            "internal (float Min, float Max)? GetRenderedSceneWorldZExtentCached()",
+            "private int _zExtentEpoch");
+        SourceContract.AssertOrder(
+            cached, "if (_lastBuildValid && _poseRefresh.Published is { } published)",
+            "return published.SceneZExtent;", "if (_zExtentEpoch != _cullEpoch)");
+        SourceContract.AssertOrder(
+            source, "if (state.Widened)", "AddSurvivorZExtent(state.SurvivorZExtent, in survivor);");
+        var fit = SourceContract.Extract(source, "(float Min, float Max)? buildZExtent)", "private static (");
+        SourceContract.AssertOrder(
+            fit, "var centreZ = _cullCachePosition.Z;", "var sceneZSpan = buildZExtent is",
+            "if (ShadowCascadeCullEnabled)", "fit.SceneZSpan);");
+
+        // The published-envelope test and the cull-cache key run the same two policy functions.
+        Assert.Contains("!_poseRefresh.PublishedContains(", source, StringComparison.Ordinal);
+        Assert.Contains("ReferenceBatchBuildPolicy.ForwardWithin(cached, current, cosSlack);", source,
+            StringComparison.Ordinal);
+        Assert.Contains("=> ReferenceBatchBuildPolicy.ChebyshevWithin(a, b, slack);", source,
+            StringComparison.Ordinal);
+
+        // The shadow replay state is written where the prefix decision is made, without a nested conditional.
+        var prefixes = SourceContract.Extract(
+            source, "private void DrawOpaqueBatches(", "var packet = ResolveOpaqueSubmissionPacket(");
+        SourceContract.AssertOrder(
+            prefixes,
+            "var useCascadePrefixes = CascadeFitsCompatible(_publishedBatchSet.CascadeFit, _cascadeFit);",
+            "var shadowCascadePrefixState = 0;",
+            "if (includeShadow)",
+            "shadowCascadePrefixState = useCascadePrefixes ? 2 : 1;",
+            "LastStats.ReferenceShadowCascadePrefixState = shadowCascadePrefixState;");
+    }
 }

@@ -258,6 +258,16 @@ internal static class RendererProfilerTrace
         Add("refBatchBuildProcessed", stats.ReferenceBatchBuildProcessed);
         Add("refBatchBuildTotal", stats.ReferenceBatchBuildTotal);
         Add("refBatchBuildBudgetMs", stats.ReferenceBatchBuildBudgetMilliseconds);
+        Add("refPoseRefreshStarted", stats.ReferencePoseRefreshStarted);
+        Add("refPoseRefreshUnneeded", stats.ReferencePoseRefreshUnneeded);
+        Add("refPublishedEnvelopeLeft", stats.ReferencePublishedEnvelopeLeft);
+        Add("refStagedBuildFinishedEarly", stats.ReferenceStagedBuildFinishedEarly);
+        Add("refDiscardedBuildTrigger", stats.ReferenceDiscardedBuildTrigger);
+        Add("refPublishedBuildFrames", stats.ReferencePublishedBuildFrames);
+        Add("refPublishedSlackLeft", stats.ReferencePublishedSlackLeft);
+        Add("refPoseRefreshEstimateMs", stats.ReferencePoseRefreshEstimateMilliseconds);
+        Add("refPoseRefreshExitMs", stats.ReferencePoseRefreshExitMilliseconds);
+        Add("refShadowCascadePrefixState", stats.ReferenceShadowCascadePrefixState);
         Add("refMeshMissing", stats.ReferenceMeshMissing);
         Add("refShadowMeshMissing", stats.ReferenceShadowMeshMissing);
         Add("refTexturePending", stats.ReferenceTexturePending);

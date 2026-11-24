@@ -170,6 +170,42 @@ internal sealed class WorldRenderStats
     internal int ReferenceBatchBuildTotal { get; set; }
     internal double ReferenceBatchBuildBudgetMilliseconds { get; set; }
 
+    /// <summary>This frame re-culled ahead of the camera and started a staged pose refresh.</summary>
+    internal bool ReferencePoseRefreshStarted { get; set; }
+
+    /// <summary>This frame showed that the last staged pose refresh was not needed: the camera stayed inside the
+    /// envelope it replaced for twice the build estimate, or the next pose refresh published first.</summary>
+    internal bool ReferencePoseRefreshUnneeded { get; set; }
+
+    /// <summary>The camera was outside the envelope of the published batches, so this frame had to publish.</summary>
+    internal bool ReferencePublishedEnvelopeLeft { get; set; }
+
+    /// <summary>A staged build was completed unbudgeted because the published envelope was left.</summary>
+    internal bool ReferenceStagedBuildFinishedEarly { get; set; }
+
+    /// <summary>Trigger (BatchReuseBlocker code) of the last staged build discarded inside this Render call;
+    /// 0 = none.</summary>
+    internal int ReferenceDiscardedBuildTrigger { get; set; }
+
+    /// <summary>Frames the build published this frame advanced over (1 for a one-frame build); 0 = none.</summary>
+    internal int ReferencePublishedBuildFrames { get; set; }
+
+    /// <summary>Least per-axis slack (units) left inside the published envelope at this frame's build decision,
+    /// before any publication of this frame; negative when outside. 0 without a tolerant record, so it is read
+    /// only on frames that published a staged pose refresh.</summary>
+    internal double ReferencePublishedSlackLeft { get; set; }
+
+    /// <summary>Current estimate (ms) of a staged pose refresh from its re-cull to its publication.</summary>
+    internal double ReferencePoseRefreshEstimateMilliseconds { get; set; }
+
+    /// <summary>Predicted time (ms, at most 10,000) until the camera's position leaves the published envelope;
+    /// -1 when not predicted this frame.</summary>
+    internal double ReferencePoseRefreshExitMilliseconds { get; set; } = -1.0;
+
+    /// <summary>Shadow replay of this frame: 0 = capture not armed, 1 = armed with a full replay for every
+    /// cascade, 2 = armed with per-cascade prefixes.</summary>
+    internal int ReferenceShadowCascadePrefixState { get; set; }
+
     internal int ReferenceMeshMissing { get; set; } // GetOrUpload returned null this frame
     internal int ReferenceShadowMeshMissing { get; set; }
     internal int ReferenceTexturePending { get; set; } // mesh ready, but at least one texture still streaming
@@ -565,6 +601,16 @@ internal sealed class WorldRenderStats
         ReferenceBatchBuildProcessed = 0;
         ReferenceBatchBuildTotal = 0;
         ReferenceBatchBuildBudgetMilliseconds = 0;
+        ReferencePoseRefreshStarted = false;
+        ReferencePoseRefreshUnneeded = false;
+        ReferencePublishedEnvelopeLeft = false;
+        ReferenceStagedBuildFinishedEarly = false;
+        ReferenceDiscardedBuildTrigger = 0;
+        ReferencePublishedBuildFrames = 0;
+        ReferencePublishedSlackLeft = 0;
+        ReferencePoseRefreshEstimateMilliseconds = 0;
+        ReferencePoseRefreshExitMilliseconds = -1.0;
+        ReferenceShadowCascadePrefixState = 0;
         ReferenceMeshMissing = 0;
         ReferenceShadowMeshMissing = 0;
         ReferenceTexturePending = 0;
@@ -857,6 +903,16 @@ internal sealed class WorldRenderStats
             ReferenceBatchBuildProcessed = ReferenceBatchBuildProcessed,
             ReferenceBatchBuildTotal = ReferenceBatchBuildTotal,
             ReferenceBatchBuildBudgetMilliseconds = ReferenceBatchBuildBudgetMilliseconds,
+            ReferencePoseRefreshStarted = ReferencePoseRefreshStarted,
+            ReferencePoseRefreshUnneeded = ReferencePoseRefreshUnneeded,
+            ReferencePublishedEnvelopeLeft = ReferencePublishedEnvelopeLeft,
+            ReferenceStagedBuildFinishedEarly = ReferenceStagedBuildFinishedEarly,
+            ReferenceDiscardedBuildTrigger = ReferenceDiscardedBuildTrigger,
+            ReferencePublishedBuildFrames = ReferencePublishedBuildFrames,
+            ReferencePublishedSlackLeft = ReferencePublishedSlackLeft,
+            ReferencePoseRefreshEstimateMilliseconds = ReferencePoseRefreshEstimateMilliseconds,
+            ReferencePoseRefreshExitMilliseconds = ReferencePoseRefreshExitMilliseconds,
+            ReferenceShadowCascadePrefixState = ReferenceShadowCascadePrefixState,
             ReferenceMeshMissing = ReferenceMeshMissing,
             ReferenceShadowMeshMissing = ReferenceShadowMeshMissing,
             ReferenceTexturePending = ReferenceTexturePending,

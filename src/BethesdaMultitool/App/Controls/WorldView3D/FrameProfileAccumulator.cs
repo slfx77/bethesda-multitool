@@ -59,6 +59,7 @@ internal sealed class FrameProfileAccumulator
     private readonly List<double> _frameSamples = new(256);
     private readonly Dictionary<int, int> _refBuildPhases = [];
     private readonly Dictionary<int, int> _refBuildTriggers = [];
+    private readonly Core.Formats.Nif.Rendering.Profiling.ReferencePoseRefreshAggregate _refPoseRefresh = new();
     private readonly Dictionary<string, int> _refLightTileFallbacks = new(StringComparer.Ordinal);
     private readonly Dictionary<int, int> _refOpaqueFrontToBackFallbacks = new();
     private readonly Dictionary<int, int> _refOpaqueIndirectFallbacks = new();
@@ -363,6 +364,7 @@ internal sealed class FrameProfileAccumulator
             IncrementHistogram(_refReuseBlockers, references.ReferenceBatchReuseBlocker);
             IncrementHistogram(_refBuildTriggers, references.ReferenceBatchBuildTrigger);
             IncrementHistogram(_refBuildPhases, references.ReferenceBatchBuildPhase);
+            _refPoseRefresh.Add(references);
             _refBatchBuildProcessed += references.ReferenceBatchBuildProcessed;
             _refBatchBuildTotal += references.ReferenceBatchBuildTotal;
             _refBatchBuildBudget += references.ReferenceBatchBuildBudgetMilliseconds;
@@ -677,6 +679,20 @@ internal sealed class FrameProfileAccumulator
             ["refsReuseBlockerHistogram"] = SnapshotHistogram(_refReuseBlockers),
             ["refsBatchBuildTriggerHistogram"] = SnapshotHistogram(_refBuildTriggers),
             ["refsBatchBuildPhaseHistogram"] = SnapshotHistogram(_refBuildPhases),
+            ["refsPoseRefreshStarts"] = _refPoseRefresh.Starts,
+            ["refsPoseRefreshUnneeded"] = _refPoseRefresh.Unneeded,
+            ["refsPublishedEnvelopeLeftFrames"] = _refPoseRefresh.EnvelopeLeftFrames,
+            ["refsPoseRefreshPublished"] = _refPoseRefresh.PoseRefreshPublications,
+            ["refsPoseRefreshBuildFramesSum"] = _refPoseRefresh.PoseRefreshBuildFramesSum,
+            ["refsPoseRefreshBuildFramesMax"] = _refPoseRefresh.PoseRefreshBuildFramesMax,
+            ["refsPoseRefreshSlackLeftMin"] = _refPoseRefresh.PoseRefreshSlackLeftMin,
+            ["refsPoseRefreshEstimateMs"] = _refPoseRefresh.EstimateMilliseconds,
+            ["refsShadowArmedFrames"] = _refPoseRefresh.ShadowArmedFrames,
+            ["refsShadowPrefixFrames"] = _refPoseRefresh.ShadowPrefixFrames,
+            ["refsDiscardedBuildTriggerHistogram"] = _refPoseRefresh.DiscardedByTrigger(),
+            ["refsPublishedSpreadTriggerHistogram"] = _refPoseRefresh.SpreadByTrigger(),
+            ["refsPublishedEarlyTriggerHistogram"] = _refPoseRefresh.FinishedEarlyByTrigger(),
+            ["refsPublishedOneFrameTriggerHistogram"] = _refPoseRefresh.OneFrameByTrigger(),
             ["refsCbAvgMs"] = Avg(_refCb),
             ["refsDrawAvgMs"] = Avg(_refDrawCall),
             ["refsCbDrawTimingScope"] = "legacy-partial; use refsOpaqueSubmitAvgMs/refsBlendedSubmitAvgMs",
@@ -1024,6 +1040,7 @@ internal sealed class FrameProfileAccumulator
         _refReuseBlockers.Clear();
         _refBuildTriggers.Clear();
         _refBuildPhases.Clear();
+        _refPoseRefresh.Reset();
         _refCb = 0;
         _refSrvBind = 0;
         _refDrawCall = 0;

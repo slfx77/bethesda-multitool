@@ -794,6 +794,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </summary>
     internal (float Min, float Max)? GetRenderedSceneWorldZExtentCached()
     {
+        // While a tolerant set is published the shadow fit describes the DRAWN set: its record holds the Z extent of
+        // the survivors it was built from. During a staged refresh the live survivor lists already hold the newer
+        // cull and must not feed the host's anchor or span.
+        if (_lastBuildValid && _poseRefresh.Published is { } published)
+        {
+            return published.SceneZExtent;
+        }
+
         if (_zExtentEpoch != _cullEpoch)
         {
             _zExtentCache = GetRenderedSceneWorldZExtent();
@@ -808,33 +816,24 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     internal (float Min, float Max)? GetRenderedSceneWorldZExtent()
     {
-        var minZ = float.MaxValue;
-        var maxZ = float.MinValue;
-        var any = false;
+        var extent = new SceneZExtentAccumulator();
         foreach (var r in _cachedCullSurvivors)
         {
-            if (!_meshLocalBounds.TryGetValue(r.MeshId, out var b))
-            {
-                continue;
-            }
-
-            // Transform the 8 local-AABB corners by the instance world matrix; keep the Z extent. (A
-            // rotated box's world-Z span needs all 8 corners, not just min/max.)
-            for (var c = 0; c < 8; c++)
-            {
-                var corner = new Vector3(
-                    (c & 1) == 0 ? b.Min.X : b.Max.X,
-                    (c & 2) == 0 ? b.Min.Y : b.Max.Y,
-                    (c & 4) == 0 ? b.Min.Z : b.Max.Z);
-                var wz = Vector3.Transform(corner, r.WorldMatrix).Z;
-                if (wz < minZ) minZ = wz;
-                if (wz > maxZ) maxZ = wz;
-            }
-
-            any = true;
+            AddSurvivorZExtent(extent, in r);
         }
 
-        return any ? (minZ, maxZ) : null;
+        return extent.Extent;
+    }
+
+    /// <summary>Adds one survivor's transformed mesh AABB; skipped until its mesh bounds are resident.</summary>
+    private void AddSurvivorZExtent(SceneZExtentAccumulator extent, in RenderableReference r)
+    {
+        if (_meshLocalBounds.TryGetValue(r.MeshId, out var bounds))
+        {
+            // The accumulator takes the matrix by reference: copy the record's property to a local first.
+            var world = r.WorldMatrix;
+            extent.Add(bounds.Min, bounds.Max, in world);
+        }
     }
 
     // === FormID-heatmap frame state ===
@@ -1385,6 +1384,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _lastBuildValid = false;
         unchecked { _batchInvalidationGeneration++; }
         unchecked { BatchContentVersion++; }
+        _poseRefresh.Reset();
         // Drop placed-NIF water ownership so it cannot leak across worldspace loads. The registry
         // clears its stable publication list in place for consumers that retained the reference.
         _nifWaterRegistry.Clear();
@@ -1814,6 +1814,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <summary>Bumped on every fresh cull — identifies the survivor-set generation (batch reuse keys on it).</summary>
     private int _cullEpoch;
 
+    /// <summary>
+    ///     Published envelope (with its survivors' Z extent), camera motion and build estimate of the tolerant pose
+    ///     refresh: the cull is refreshed ahead of the camera before it leaves the envelope the published batches
+    ///     were culled for.
+    /// </summary>
+    private readonly ReferencePoseRefreshState _poseRefresh = new();
+
     // === Batch reuse on quiesced frames ===
     // When the cull cache hit, the render origin (snapped by the host) is unchanged, and the LAST
     // build frame streamed nothing (quiescent: every mesh + texture resolved, zero uploads/misses,
@@ -1942,6 +1949,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         ViewProj,
         /// <summary>Exact mode: the visibility cylinder differs from the snapshot.</summary>
         Cylinder,
+        /// <summary>Tolerant mode: the pose is still inside the tolerance but predicted to leave it before a staged
+        /// rebuild could finish, so the cull is refreshed now and rebuilt behind the published set.</summary>
+        PoseRefresh,
     }
 
     /// <summary>Why a frame did not reuse its frozen batches. Ordered as the gate tests them, so the
@@ -1960,7 +1970,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         StreamRouting = 9,
         /// <summary>The build being considered still had unresolved meshes; freezing it would stop
         /// the resolve pass from ever requesting their decodes.</summary>
-        MeshesMissing = 10
+        MeshesMissing = 10,
+        /// <summary>Build trigger only, never a reuse blocker: a staged pose refresh (CullCacheVeto.PoseRefresh).
+        /// 11; not 4, which capture settlement treats as FrameCeiling maintenance.</summary>
+        PoseRefresh = ReferenceBatchBuildPolicy.PoseRefreshTriggerCode
     }
 
     internal enum BatchBuildPhase
@@ -2054,6 +2067,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public Dictionary<CachedNifMesh12, float> PendingSkinnerRegistrations { get; } =
             new(ReferenceEqualityComparer.Instance);
         public (Vector3 Anchor, Vector3 SunDirection, float[] Radii, float[] Snaps, float SceneZSpan)? CascadeFit { get; set; }
+        // When the state was created; a staged pose refresh's duration feeds the build estimate.
+        public long StartTimestamp { get; } = Stopwatch.GetTimestamp();
+        // Budget of the current frame's slice; set by the caller before every budgeted advance.
+        public double SliceBudgetMilliseconds { get; set; } = IncrementalBatchBuildBudgetMilliseconds;
+        // Z extent of the survivors a widened build processed: its own shadow-fit band and, once published, the
+        // drawn set's.
+        public SceneZExtentAccumulator SurvivorZExtent { get; } = new();
     }
 
     private bool _lastBuildValid;
@@ -2348,13 +2368,31 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // the frame's EXACT frustum (PassesExactCull), so widening here can only add candidates, never
         // change what is drawn. `frustum` itself stays exact and is what _frameFrustum is assigned.
         var tolerant = cullCameraPose is not null;
+        // Camera motion over a window of tolerant frames, and the lead that centres a tolerant re-cull's envelope
+        // where the camera is predicted to be when its batches publish. Exact views keep no motion and no lead.
+        var poseNowSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        if (tolerant)
+        {
+            _poseRefresh.ObserveFrame(
+                cylinder.Position, cullCameraPose!.Value.Forward, poseNowSeconds, CullPositionSlack);
+        }
+        else
+        {
+            _poseRefresh.ForgetMotion();
+        }
+
+        var cullLead = tolerant ? _poseRefresh.CullLead(CullPositionSlack) : Vector3.Zero;
         var exitMargin = WorldGridConstants.CellSize;
         var maxCullReach =
             ((cylinder.Radius + exitMargin) * SquareBroadphaseFactor) + (CullPositionSlack * 1.41422f);
         var angularWidened = false;
+        // The establishment cull is the cull a camera at the lead centre would make. The actual camera stays inside
+        // that envelope (the lead is at most 0.75 x slack long), so the superset argument above is unchanged.
+        // `frustum` itself stays exact and is what _frameFrustum is assigned.
+        var leadFrustum = hasFrustum && cullLead != Vector3.Zero ? frustum.Translate(cullLead) : frustum;
         var establishmentFrustum = hasFrustum && tolerant && CullAngleSlackRadians > 0f
-            ? frustum.WidenAngular(CullAngleSlackRadians, maxCullReach, out angularWidened)
-            : frustum;
+            ? leadFrustum.WidenAngular(CullAngleSlackRadians, maxCullReach, out angularWidened)
+            : leadFrustum;
         // Declined widening (orthographic capture paths) falls back to an exact-forward compare.
         var effectiveAngleSlack = angularWidened ? CullAngleSlackRadians : 0f;
 
@@ -2484,6 +2522,87 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 #pragma warning restore S3358
 #pragma warning restore S1244
 
+        // === Published envelope and pose refresh ===
+        // The published batches are a superset only inside the envelope of the cull they were built from. While a
+        // staged build of a newer cull is in flight the cull cache describes that newer cull, so the drawn set's
+        // own record is tested. A frame outside it must publish before it draws (ResolveBuildMode below).
+        var framePose = cullCameraPose.GetValueOrDefault();
+        var publishedEnvelopeLeft = tolerant && _lastBuildValid
+                                    && !_poseRefresh.PublishedContains(
+                                        cylinder.Position,
+                                        framePose.Forward,
+                                        framePose.FovYRadians,
+                                        framePose.Aspect,
+                                        cylinder.Radius,
+                                        CullPositionSlack);
+        var publishedSlackLeft = tolerant ? _poseRefresh.SlackLeft(cylinder.Position, CullPositionSlack) : null;
+        LastStats.ReferencePublishedEnvelopeLeft = publishedEnvelopeLeft;
+        LastStats.ReferencePublishedSlackLeft = publishedSlackLeft ?? 0.0;
+        // A synchronous rebuild after the POSITION left the envelope, when the frame before could have started a
+        // refresh in every respect but the policy's timing, is a refresh the estimate did not allow. It lowers the
+        // estimate a little, so a too-high one cannot keep refreshes off. (Read before this frame is noted below.)
+        var missedPoseRefresh = publishedEnvelopeLeft && publishedSlackLeft is <= 0f
+                                && _poseRefresh.HasMotion
+                                && _poseRefresh.RefreshRefusedLastFrame;
+        var positionExitSeconds = tolerant
+            ? _poseRefresh.SecondsToPublishedPositionExit(cylinder.Position, CullPositionSlack)
+            : double.PositiveInfinity;
+        var coneExitSeconds = tolerant
+            ? _poseRefresh.SecondsToPublishedConeExit(framePose.Forward)
+            : double.PositiveInfinity;
+        // Re-cull at the lead-shifted pose and stage its batches while the published set, still valid here, keeps
+        // drawing. Each condition of "eligible" is one CanAmortize needs, so a due frame never builds
+        // synchronously; the epoch term lets a staged newer cull finish first instead of restarting it. Only the
+        // position starts a refresh; the policy also refuses one that a turn or a too-slow build would waste.
+        var poseRefreshEligible = tolerant && throttled && BatchReuseEnabled && _lastBuildValid
+                                  && cullCacheValid && !publishedEnvelopeLeft
+                                  && _lastBuildCullEpoch == _cullEpoch
+                                  && _lastBuildRenderOrigin == renderOrigin
+                                  && _lastBuildEvictionGen == _meshCache.EvictionGeneration
+                                  && _lastBuildStreamActive == _transparencyStreamActive;
+        var poseRefreshDue = poseRefreshEligible
+                             && ReferenceBatchBuildPolicy.IsPoseRefreshDue(
+                                 _poseRefresh.HasMotion,
+                                 positionExitSeconds,
+                                 coneExitSeconds,
+                                 _poseRefresh.BuildEstimateSeconds,
+                                 ReferenceBatchBuildPolicy.LedCrossingSeconds(
+                                     cullLead, _poseRefresh.Velocity, CullPositionSlack),
+                                 _poseRefresh.AngularSpeed,
+                                 effectiveAngleSlack);
+        // Only a refusal by the timing rules is noted. A refusal by a turn that even the shortest build could
+        // not outrun says nothing about the build estimate and must not lower it. The turn is tested against
+        // the shortest build, not the current estimate: a raised estimate makes the turn veto bind at a gentle
+        // turn, and such a refusal is the estimate's own doing and must stay able to lower it.
+        _poseRefresh.NoteRefreshRefused(
+            poseRefreshEligible
+            && _poseRefresh.HasMotion
+            && !poseRefreshDue
+            && _poseRefresh.AngularSpeed
+            * (ReferenceBatchBuildPolicy.MinimumBuildEstimateSeconds
+               + ReferenceBatchBuildPolicy.PoseRefreshSafetySeconds)
+            <= effectiveAngleSlack);
+        if (poseRefreshDue)
+        {
+            LastStats.ReferenceCullCacheVeto = (int)CullCacheVeto.PoseRefresh;
+        }
+
+        LastStats.ReferencePoseRefreshUnneeded = tolerant && _poseRefresh.ObserveReplacedEnvelope(
+            cylinder.Position,
+            framePose.Forward,
+            framePose.FovYRadians,
+            framePose.Aspect,
+            cylinder.Radius,
+            CullPositionSlack,
+            poseNowSeconds);
+        LastStats.ReferencePoseRefreshExitMilliseconds = double.IsFinite(positionExitSeconds)
+            ? Math.Min(positionExitSeconds, 10.0) * 1000.0
+            : -1.0;
+        LastStats.ReferencePoseRefreshEstimateMilliseconds = _poseRefresh.BuildEstimateSeconds * 1000.0;
+        // Wall time of this frame's cull, for the slice budget: cullMs is 0 unless detailed profiling is on, and
+        // the application must slice exactly as the profiler does.
+        var cullWallMs = 0.0;
+
         // === Batch reuse decision ===
         // cullCacheValid ⇒ no re-cull this frame ⇒ _cullEpoch is stable, so an epoch match means
         // the frozen batches were built from exactly the survivor set this frame would iterate.
@@ -2510,7 +2629,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 return BatchReuseBlocker.Disabled;
             }
 
-            if (!cullCacheValid)
+            if (!cullCacheValid || poseRefreshDue)
             {
                 return BatchReuseBlocker.CullCacheMiss;
             }
@@ -2601,13 +2720,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             _meshCache.FrameActiveDecodes == 0;
 
         var reuseBlocker = ResolveReuseBlocker();
-        var reuseBatches = reuseBlocker == BatchReuseBlocker.None;
+        var reuseBatches = reuseBlocker == BatchReuseBlocker.None && !publishedEnvelopeLeft;
         LastStats.ReferenceBatchReuseBlocker = (int)reuseBlocker;
         _frameReusedBatches = reuseBatches;
 
-        LastStats.ReferenceCullCacheHit = cullCacheValid;
+        LastStats.ReferenceCullCacheHit = cullCacheValid && !poseRefreshDue;
 
-        if (cullCacheValid)
+        if (cullCacheValid && !poseRefreshDue)
         {
             // Restore the cull HUD counters so they don't read zero while the survivor set is reused.
             cellsVisited = _cullCacheCellsVisited;
@@ -2617,6 +2736,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         else
         {
             var cullStarted = StartTiming();
+            var cullWallStarted = Stopwatch.GetTimestamp();
             _cachedCullSurvivors.Clear();
             _cachedShadowOnlyCasters.Clear();
             _cullQueryCounters.Reset();
@@ -2626,11 +2746,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // frustum drift, 1× for the per-axis Chebyshev test and the small-prop LOD ring.
             var driftSlack = tolerant ? CullPositionSlack : 0f;
             var frustumSlack = tolerant ? CullPositionSlack * 1.7321f : 0f;
+            // The envelope's centre. Every cull test below uses it; the frame's exact values keep the camera.
+            var cullPosition = cylinder.Position + cullLead;
+            var cullX = cullPosition.X;
+            var cullY = cullPosition.Y;
             // exitMargin (one cell, hoisted above) matches the terrain/water gathers' draw hysteresis
             // so a boundary cell's references leave the screen in lockstep with its terrain instead
             // of popping a frame earlier at the strict square edge.
             var cullCylinder = new VisibilityCylinder(
-                cylinder.Position, cylinder.Radius + exitMargin + driftSlack);
+                cullPosition, cylinder.Radius + exitMargin + driftSlack);
             var smallPropCutoff = (cylinderRadius * SmallPropDistanceFraction) + driftSlack;
             var smallPropCutoffSq = smallPropCutoff * smallPropCutoff;
             var broadphaseReach =
@@ -2663,8 +2787,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         in r,
                         cullCenter,
                         cullRadius,
-                        cylinderX,
-                        cylinderY,
+                        cullX,
+                        cullY,
                         cylinderRadius,
                         exitMargin,
                         FrustumCullMargin,
@@ -2743,7 +2867,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 {
                     _cullCandidateScratch.Clear();
                     var totalPlacements = _renderCache.QueryPlacementCandidates(
-                        _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                        _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
                         FrustumCullMargin + frustumSlack, _cullCandidateScratch, broadphaseRingReach,
                         _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters);
                     if (totalPlacements == 0 || _cullCandidateScratch.Count == 0) continue;
@@ -2790,7 +2914,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     {
                         state.Candidates.Clear();
                         var totalPlacements = _renderCache.QueryPlacementCandidates(
-                            _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                            _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
                             FrustumCullMargin + frustumSlack, state.Candidates, broadphaseRingReach,
                             _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters);
                         if (totalPlacements == 0 || state.Candidates.Count == 0) continue;
@@ -2829,6 +2953,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
             }
             cullMs = ElapsedMilliseconds(cullStarted);
+            cullWallMs = Stopwatch.GetElapsedTime(cullWallStarted).TotalMilliseconds;
             LastStats.ReferenceBroadphaseResolvedChecks = _cullQueryCounters.ResolvedChecks;
             LastStats.ReferenceBroadphaseResolvedAdmissions = _cullQueryCounters.ResolvedAdmissions;
 
@@ -2840,7 +2965,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             _cullCacheViewProj = cullFrustumSource;
             _cullCacheCylinder = cylinder;
             _cullCachePose = cullCameraPose;
-            _cullCachePosition = cylinder.Position;
+            _cullCachePosition = cullPosition;
             _cullCacheRadius = cylinder.Radius;
             // How far the survivor set above tolerates rotation. 1f (no widening applied) keeps the
             // historical exact-forward compare.
@@ -2848,7 +2973,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             _cullCacheMeshRadiusCount = _meshLocalRadius.Count;
             _cullCacheBoundsGrowthGeneration = _resolvedBoundsGrowthGeneration;
             _cullCacheCascadeAnchorXY = _cascadeFit is { } cullFit
-                ? new Vector2(cullFit.Anchor.X, cullFit.Anchor.Y)
+                ? new Vector2(cullFit.Anchor.X + cullLead.X, cullFit.Anchor.Y + cullLead.Y)
                 : null;
             _cullCacheShowMarkers = ShowMarkers;
             _cullCacheShowGrass = ShowGrass;
@@ -2888,7 +3013,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // (origin, routing or eviction) also changed.
         var refreshOnlyBlocker =
             reuseBlocker is BatchReuseBlocker.FrameCeiling or BatchReuseBlocker.MeshesMissing
-            || meshBoundsOnlyCullRefresh;
+            || meshBoundsOnlyCullRefresh
+            || poseRefreshDue;
         var validStagedContinuation = _batchBuildState is not null
                                       && BatchBuildMatchesCurrent(_batchBuildState, renderOrigin, tolerant);
         var canBuildIncrementally = ReferenceBatchBuildPolicy.CanAmortize(
@@ -2902,10 +3028,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // mesh-bounds refresh, turning each bounded slice into a full synchronous rebuild.
             cullEpochMatches: validStagedContinuation
                               || _lastBuildCullEpoch == _cullEpoch
-                              || meshBoundsOnlyCullRefresh,
+                              || meshBoundsOnlyCullRefresh
+                              || poseRefreshDue,
             renderOriginMatches: _lastBuildRenderOrigin == renderOrigin,
             evictionGenerationMatches: _lastBuildEvictionGen == _meshCache.EvictionGeneration,
             streamRoutingMatches: _lastBuildStreamActive == _transparencyStreamActive);
+        // A frame outside the published envelope publishes before it draws: by finishing the staged build of the
+        // newer cull whose envelope this frame's cull cache accepted, or synchronously.
+        var buildMode = ReferenceBatchBuildPolicy.ResolveBuildMode(
+            canBuildIncrementally, publishedEnvelopeLeft, validStagedContinuation);
         var buildPublished = false;
         var incrementalAdvanced = false;
         var synchronousFallback = false;
@@ -2924,7 +3055,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // is not discarded after the refresh trigger clears.
             var buildStarted = StartTiming();
             var blendedRefreshBeforeBuild = blendedRefreshMs;
-            if (canBuildIncrementally)
+            if (buildMode != ReferenceBatchBuildMode.Synchronous)
             {
                 // Charge fresh-state setup to the same best-effort slice as traversal. StartBatchBuild
                 // clears auxiliary staging collections synchronously; starting the clock afterwards
@@ -2938,16 +3069,35 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
 
                 _batchBuildState ??= StartBatchBuild(
-                    reuseBlocker,
+                    poseRefreshDue ? BatchReuseBlocker.PoseRefresh : reuseBlocker,
                     renderOrigin,
                     tolerant,
                     frameCameraPosition,
                     frameCameraForward);
                 frameBuildState = _batchBuildState;
+                // The pose budget serves a pose refresh, and any staged build of a newer cull once the camera is about
+                // to leave the published envelope. Only those slices are charged this frame's cull.
+                var urgentSlice = frameBuildState.Trigger == BatchReuseBlocker.PoseRefresh
+                                  || (frameBuildState.CullEpoch != _lastBuildCullEpoch
+                                      && positionExitSeconds <= _poseRefresh.BuildEstimateSeconds
+                                      + ReferenceBatchBuildPolicy.PoseRefreshSafetySeconds);
+                frameBuildState.SliceBudgetMilliseconds = ReferenceBatchBuildPolicy.SliceBudgetMilliseconds(
+                    urgentSlice, IncrementalBatchBuildBudgetMilliseconds, cullWallMs);
+                LastStats.ReferenceBatchBuildBudgetMilliseconds = frameBuildState.SliceBudgetMilliseconds;
+                LastStats.ReferencePoseRefreshStarted = poseRefreshDue;
+                if (poseRefreshDue)
+                {
+                    _poseRefresh.BeginBuild();
+                }
+
+                // What a finish-now frame knows of the staged build before it completes the rest unbudgeted.
+                var stagedSeconds = Stopwatch.GetElapsedTime(frameBuildState.StartTimestamp).TotalSeconds;
+                var stagedFraction = BatchBuildProcessed(frameBuildState)
+                                     / (double)Math.Max(BatchBuildTotal(frameBuildState), 1);
                 var advance = AdvanceBatchBuild(
                     frameBuildState,
                     cmd,
-                    budgeted: true,
+                    budgeted: buildMode == ReferenceBatchBuildMode.Slice,
                     sliceStartedTimestamp: batchSliceStarted,
                     cylinderX,
                     cylinderY,
@@ -2998,6 +3148,19 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
                 else if (advance == BatchBuildAdvanceResult.Complete)
                 {
+                    var finishedEarly = buildMode == ReferenceBatchBuildMode.FinishNow;
+                    if (frameBuildState.Trigger == BatchReuseBlocker.PoseRefresh)
+                    {
+                        // A completion inside the budget measures the whole staged build. A finish-now completion
+                        // measures the part that was staged; the estimate scales it by the fraction of work done.
+                        _poseRefresh.CompleteBuild(
+                            finishedEarly
+                                ? stagedSeconds
+                                : Stopwatch.GetElapsedTime(frameBuildState.StartTimestamp).TotalSeconds,
+                            finishedEarly ? stagedFraction : 1.0);
+                    }
+
+                    LastStats.ReferenceStagedBuildFinishedEarly = finishedEarly;
                     PublishBatchBuild(
                         frameBuildState,
                         frameCameraPosition,
@@ -3020,7 +3183,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 synchronousFallback = _batchBuildState is not null;
                 DiscardBatchBuild();
                 if (TryCompleteSynchronousBatchBuild(
-                        reuseBlocker,
+                        reuseBlocker == BatchReuseBlocker.None ? BatchReuseBlocker.CullCacheMiss : reuseBlocker,
                         renderOrigin,
                         tolerant,
                         cmd,
@@ -3049,6 +3212,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
 
                 reuseBatches = false;
+                if (missedPoseRefresh)
+                {
+                    _poseRefresh.NoteMissedRefresh();
+                }
             }
 
             batchBuildMs = Math.Max(
@@ -3081,6 +3248,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceBatchBuildIncrementalAdvanced = incrementalAdvanced;
         LastStats.ReferenceBatchBuildPublished = buildPublished;
         LastStats.ReferenceBatchBuildSynchronousFallback = synchronousFallback;
+        LastStats.ReferencePublishedBuildFrames = buildPublished && frameBuildState is not null
+            ? frameBuildState.ObservedFrames
+            : 0;
         LastStats.ReferenceBatchBuildTrigger = (int)(frameBuildState?.Trigger ?? BatchReuseBlocker.None);
         LastStats.ReferenceBatchBuildPhase = (int)(frameBuildState?.Phase ?? BatchBuildPhase.None);
         LastStats.ReferenceBatchBuildProcessed = frameBuildState is null
@@ -3286,7 +3456,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 budgeted
                 && performedWork
                 && Stopwatch.GetElapsedTime(sliceStartedTimestamp).TotalMilliseconds >=
-                IncrementalBatchBuildBudgetMilliseconds;
+                state.SliceBudgetMilliseconds;
 
             BatchBuildAdvanceResult CheckBoundary()
             {
@@ -3347,16 +3517,23 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             state.ReferenceIndex + referenceWorkChunk, _cachedCullSurvivors.Count);
                         while (state.ReferenceIndex < mainStop)
                         {
+                            var survivor = _cachedCullSurvivors[state.ReferenceIndex++];
                             ProcessMainBatchReference(
                                 state,
                                 commandList,
-                                _cachedCullSurvivors[state.ReferenceIndex++],
+                                survivor,
                                 cylinderX,
                                 cylinderY,
                                 cameraPosition,
                                 cameraForward,
                                 ref uploadBudget,
                                 ref meshResolveMs);
+                            // A tolerant build keeps its own survivors' Z band, sampled after the resolve that may
+                            // land bounds; exact builds leave it to the per-epoch scan.
+                            if (state.Widened)
+                            {
+                                AddSurvivorZExtent(state.SurvivorZExtent, in survivor);
+                            }
                         }
                         instanceBucketingMs += Math.Max(
                             0.0, ElapsedMilliseconds(mainChunkStarted) - (meshResolveMs - mainResolveBefore));
@@ -3409,7 +3586,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             state.Target.OpaqueBatches.OrderGrassBatchesLast();
                             var frontToBackView = state.OpaqueFrontToBackView;
                             state.Target.OpaqueBatches.OrderForSubmission(in frontToBackView);
-                            state.CascadeFit = SnapshotCascadeFitForBuild(state.Widened, state.Target.CascadeCasterReaches);
+                            state.CascadeFit = SnapshotCascadeFitForBuild(
+                                state.Widened,
+                                state.Target.CascadeCasterReaches,
+                                state.SurvivorZExtent.Extent);
                             state.SortIndex = 0;
                             batchFinalizeMs += ElapsedMilliseconds(orderStarted);
                             performedWork = true;
@@ -4251,6 +4431,22 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             _lastBuildDrawableSubmeshPlacements = state.DrawableSubmeshPlacements;
             _lastBuildContentFingerprint = state.ContentFingerprint;
             _batchesWidened = state.Widened;
+            // The envelope this set is a superset for, with the Z extent of the survivors it was built from. The
+            // epoch check at the top proves the cull cache is this build's cull, so its lead-shifted centre and its
+            // cone are that envelope. An exact build keeps no record.
+            _poseRefresh.Publish(
+                state.Widened && _cullCachePose is { } publishedPose
+                    ? new ReferencePoseRefreshState.PublishedPose(
+                        _cullCachePosition,
+                        publishedPose.Forward,
+                        _cullCacheForwardCos,
+                        publishedPose.FovYRadians,
+                        publishedPose.Aspect,
+                        _cullCacheRadius,
+                        state.SurvivorZExtent.Extent)
+                    : null,
+                state.Trigger == BatchReuseBlocker.PoseRefresh,
+                Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
             state.Phase = BatchBuildPhase.Complete;
         }
         catch
@@ -4280,6 +4476,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _lastBuildTexturePending = 0;
         _lastBuildDrawableSubmeshPlacements = 0;
         _batchesWidened = false;
+        _poseRefresh.ClearPublished();
         unchecked
         {
             _publishedBatchIdentity++;
@@ -4311,10 +4508,31 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Vector3 SunDirection,
         float[] Radii,
         float[] Snaps,
-        float SceneZSpan)? SnapshotCascadeFitForBuild(bool widened, Span<float> casterReaches)
+        float SceneZSpan)? SnapshotCascadeFitForBuild(
+        bool widened,
+        Span<float> casterReaches,
+        (float Min, float Max)? buildZExtent)
     {
         var snapshot = SnapshotCascadeFit(_cascadeFit);
-        if (snapshot is not { } fit) return null;
+        if (snapshot is not { } fit)
+        {
+            return null;
+        }
+
+        if (widened && _cullCacheCascadeAnchorXY is { } cullAnchor)
+        {
+            // Classify around the envelope centre (lead-shifted at the cull; the cull cache is this build's cull
+            // while it is staged) and with THIS build's survivor Z band. The host's fit describes the drawn set,
+            // which during a staged refresh is the older cull; after this build publishes the host derives its fit
+            // from the same band, and the camera stays within the envelope of this centre on every axis, so
+            // CascadeFitsCompatible holds.
+            var centreZ = _cullCachePosition.Z;
+            var anchorZ = buildZExtent is { } band ? Math.Clamp(centreZ, band.Min, band.Max) : centreZ;
+            var sceneZSpan = buildZExtent is { } span ? MathF.Max(span.Max - span.Min, 0f) : 0f;
+            fit = (new Vector3(cullAnchor.X, cullAnchor.Y, anchorZ), fit.SunDirection, fit.Radii, fit.Snaps,
+                sceneZSpan);
+        }
+
         if (ShadowCascadeCullEnabled)
         {
             // Both caster lists use this same fit, even when the build spans several frames.
@@ -4325,17 +4543,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     fit.SunDirection, fit.Radii[cascade], fit.SceneZSpan);
             }
         }
-        if (!widened || _cullCacheCascadeAnchorXY is not { } cullAnchor)
-        {
-            return snapshot;
-        }
 
-        return (
-            new Vector3(cullAnchor.X, cullAnchor.Y, fit.Anchor.Z),
-            fit.SunDirection,
-            fit.Radii,
-            fit.Snaps,
-            fit.SceneZSpan);
+        return fit;
     }
 
     private static (
@@ -4835,6 +5044,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     {
         if (_batchBuildState is { } state && !ReferenceEquals(state.Target, _publishedBatchSet))
         {
+            LastStats.ReferenceDiscardedBuildTrigger = (int)state.Trigger;
             state.Target.ReleaseMeshSnapshots();
         }
         _batchBuildState = null;
@@ -4855,6 +5065,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _publishedBatchSet.ClearBlendedDraws();
         ClearBlendedStaticConstants();
         _publishedBatchSet.OpaqueBatches.Begin();
+        _poseRefresh.ClearPublished();
         if (failures is not null) { throw new AggregateException("Reference residency remains owned for retry.", failures); }
 
         // Each collection retains its own failed release; independent siblings can still return theirs.
@@ -4899,13 +5110,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     <c>Dot &gt;= cos θ</c> is exactly "angle &lt;= θ".
     /// </summary>
     private static bool ForwardWithin(Vector3 cached, Vector3 current, float cosSlack) =>
-        cosSlack >= 1f ? cached == current : Vector3.Dot(cached, current) >= cosSlack;
+        ReferenceBatchBuildPolicy.ForwardWithin(cached, current, cosSlack);
 
     // Per-axis drift bound for the tolerant cull cache (see CullCameraPose).
     private static bool ChebyshevWithin(Vector3 a, Vector3 b, float slack)
-        => MathF.Abs(a.X - b.X) < slack
-           && MathF.Abs(a.Y - b.Y) < slack
-           && MathF.Abs(a.Z - b.Z) < slack;
+        => ReferenceBatchBuildPolicy.ChebyshevWithin(a, b, slack);
 
     private IEnumerable<CellRecord> EnumerateVisibleCells(VisibilityCylinder cylinder)
     {
@@ -5934,6 +6143,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // sun/ladder/Z clamp changes before the next batch publication, keep shadows correct by
         // replaying the full copied range for every cascade on those frames.
         var useCascadePrefixes = CascadeFitsCompatible(_publishedBatchSet.CascadeFit, _cascadeFit);
+        // 0 = shadow capture not armed, 1 = armed with a full replay for every cascade, 2 = armed with prefixes.
+        var shadowCascadePrefixState = 0;
+        if (includeShadow)
+        {
+            shadowCascadePrefixState = useCascadePrefixes ? 2 : 1;
+        }
+
+        LastStats.ReferenceShadowCascadePrefixState = shadowCascadePrefixState;
         var packet = ResolveOpaqueSubmissionPacket(
             cmd, activeBatches, useCascadePrefixes, out var packetFallback, out var packetBuildMs);
         GpuRingBuffer12.RingAllocation packetTailAllocation = default;
