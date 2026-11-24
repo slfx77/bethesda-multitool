@@ -254,13 +254,17 @@ internal sealed class WorldRenderStats
     internal int ReferenceBlendedIndirectDraws { get; set; }
     internal int ReferenceBlendedIndirectExecuteCalls { get; set; }
     // Static transparent draws: draws served from a current persistent block, blocks rewritten because they
-    // were stale, live constant slots, blocks whose translation was patched for a new render origin, and the
-    // time spent assigning slots after a publication.
+    // were stale, live constant slots, blocks whose translation was patched for a new render origin, the time
+    // the first pass after a publication spent taking slots (the commit of a staged reservation, or the whole
+    // assignment), the time a staged build spent reserving slots in its last phase, and how that first pass
+    // took its slots (BlendedStaticCommitKind: 0 none, 1 reserved, 2 assigned, 3 stale).
     internal int ReferenceBlendedStaticServedDraws { get; set; }
     internal int ReferenceBlendedStaticRewrittenBlocks { get; set; }
     internal int ReferenceBlendedStaticLiveSlots { get; set; }
     internal int ReferenceBlendedStaticOriginPatches { get; set; }
     internal double ReferenceBlendedStaticAssignmentMilliseconds { get; set; }
+    internal double ReferenceBlendedStaticReservationMilliseconds { get; set; }
+    internal int ReferenceBlendedStaticCommit { get; set; }
     internal int ReferenceOpaqueIndirectArgumentBytes { get; set; }
     internal int ReferenceOpaqueIndirectFallbackReason { get; set; }
     internal bool ReferenceOpaqueFrontToBackActive { get; set; }
@@ -658,6 +662,8 @@ internal sealed class WorldRenderStats
         ReferenceBlendedStaticLiveSlots = 0;
         ReferenceBlendedStaticOriginPatches = 0;
         ReferenceBlendedStaticAssignmentMilliseconds = 0;
+        ReferenceBlendedStaticReservationMilliseconds = 0;
+        ReferenceBlendedStaticCommit = 0;
         ReferenceOpaqueIndirectArgumentBytes = 0;
         ReferenceOpaqueIndirectFallbackReason = 0;
         ReferenceOpaqueFrontToBackActive = false;
@@ -960,6 +966,8 @@ internal sealed class WorldRenderStats
             ReferenceBlendedStaticLiveSlots = ReferenceBlendedStaticLiveSlots,
             ReferenceBlendedStaticOriginPatches = ReferenceBlendedStaticOriginPatches,
             ReferenceBlendedStaticAssignmentMilliseconds = ReferenceBlendedStaticAssignmentMilliseconds,
+            ReferenceBlendedStaticReservationMilliseconds = ReferenceBlendedStaticReservationMilliseconds,
+            ReferenceBlendedStaticCommit = ReferenceBlendedStaticCommit,
             ReferenceOpaqueIndirectArgumentBytes = ReferenceOpaqueIndirectArgumentBytes,
             ReferenceOpaqueIndirectFallbackReason = ReferenceOpaqueIndirectFallbackReason,
             ReferenceOpaqueFrontToBackActive = ReferenceOpaqueFrontToBackActive,

@@ -40,7 +40,8 @@ internal sealed class BlendedStaticConstants12(
     private const int TranslationOffset = 48;
 
     // A capture, an export or the top-down map publishes its own batch on the same renderer between two frames
-    // of the live view. Keeping what one assignment did not acquire lets the live view find its blocks again.
+    // of the live view. Keeping what one commit did not acquire lets the live view find its blocks again; a
+    // staged reservation that is never committed is not counted.
     private const int AssignmentsKept = 2;
 
     private readonly BlendedStaticConstantSlots _slots = new(GpuCommandRecorder12.FramesInFlight, AssignmentsKept);
@@ -62,6 +63,13 @@ internal sealed class BlendedStaticConstants12(
     // Grows at every publish and every clear of the published list; 0 is never used, so a batch set whose
     // ordinal is 0 is always assigned before its slots are trusted.
     private ulong _publication = 1;
+
+    // Grows at every Clear, so a reservation begun before a clear is never committed.
+    private ulong _tableGeneration;
+
+    // Grows at every commit, so a reservation is committed only when no other commit happened since it began:
+    // between its begin and its commit nothing was freed, and every slot it holds is still its identity's.
+    private ulong _commits;
 
     // One counter for material versions and block stamps: the two batch sets swap back and forth, so nothing
     // here may be counted per batch set.
@@ -100,15 +108,21 @@ internal sealed class BlendedStaticConstants12(
     {
         _slots.Clear();
         _materials.Clear();
+        unchecked
+        {
+            _tableGeneration++;
+        }
+
         Array.Clear(_originKnown);
         Array.Clear(_psos);
         AdvancePublication();
     }
 
     /// <summary>
-    ///     Decides whether this transparent pass may use persistent blocks, assigns slots after a publication,
-    ///     prepares this frame slot's buffer and patches its blocks for a new render origin. False means every
-    ///     draw of the pass takes the per-frame path. Fails closed.
+    ///     Decides whether this transparent pass may use persistent blocks, commits the staged reservation of a
+    ///     newly published list (or assigns its slots when the reservation is missing or void), prepares this
+    ///     frame slot's buffer and patches its blocks for a new render origin. False means every draw of the
+    ///     pass takes the per-frame path. Fails closed.
     /// </summary>
     /// <param name="frameIndex">The frame slot the pass records into.</param>
     /// <param name="batch">The published batch whose transparent list the pass draws.</param>
@@ -139,7 +153,13 @@ internal sealed class BlendedStaticConstants12(
                 return false;
             }
 
-            AssignSlots(batch);
+            var started = Stopwatch.GetTimestamp();
+            if (!TryCommitReservation(batch))
+            {
+                AssignSlots(batch);
+            }
+
+            stats.ReferenceBlendedStaticAssignmentMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
 
         stats.ReferenceBlendedStaticLiveSlots = _slots.LiveCount;
@@ -287,20 +307,36 @@ internal sealed class BlendedStaticConstants12(
     }
 
     /// <summary>
-    ///     Gives every static-class draw of the published list its slot and material entry, in list order, and
-    ///     frees the slots and entries that two assignments in a row did not acquire. Runs at the first pass
-    ///     after a publication, so an abandoned build never touches the tables.
+    ///     Begins a staged build's reservation of static slots for its transparent list: sizes the list's slot
+    ///     and material arrays and gives the list its ticket, the clear generation and the commit count of now.
+    ///     A build reserves in its last phase, when its list is complete.
     /// </summary>
-    private void AssignSlots(ReferenceBatchSet batch)
+    internal void BeginReservation(ReferenceBatchSet batch)
     {
-        var started = Stopwatch.GetTimestamp();
-        var draws = CollectionsMarshal.AsSpan(batch.BlendedDraws);
-        batch.EnsureBlendedStaticCapacity(draws.Length);
-        var slots = batch.BlendedStaticSlots;
-        var materials = batch.BlendedStaticMaterials;
+        batch.EnsureBlendedStaticCapacity(batch.BlendedDraws.Count);
+        batch.BlendedStaticReservation = BlendedStaticReservation.Start(_tableGeneration, _commits);
         _slots.BeginAssignment();
         _materials.BeginAssignment();
-        for (var i = 0; i < draws.Length; i++)
+    }
+
+    /// <summary>
+    ///     Gives each static-class draw of the list from <paramref name="start" />, at most
+    ///     <paramref name="maxDraws" /> of them, its slot and material entry in list order, and marks both for
+    ///     the next commit. A reservation acquires and marks only: it frees nothing and trusts nothing, so the
+    ///     published set keeps drawing with its slots while a build is staged, and the acquisitions of an
+    ///     abandoned build are released by the ordinary rule of the tables.
+    /// </summary>
+    /// <returns>The index of the first draw not reserved yet.</returns>
+    internal int Reserve(ReferenceBatchSet batch, int start, int maxDraws)
+    {
+        var draws = CollectionsMarshal.AsSpan(batch.BlendedDraws);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, draws.Length);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxDraws);
+        var end = start + Math.Min(maxDraws, draws.Length - start);
+        var slots = batch.BlendedStaticSlots;
+        var materials = batch.BlendedStaticMaterials;
+        for (var i = start; i < end; i++)
         {
             ref readonly var draw = ref draws[i];
             if (!IsStaticClass(in draw))
@@ -316,15 +352,81 @@ internal sealed class BlendedStaticConstants12(
             materials[i] = _materials.Acquire(draw.Submesh, draw.ExternalEmittanceFormId);
         }
 
+        return end;
+    }
+
+    /// <summary>
+    ///     Completes the reservation once <paramref name="next" /> has passed the end of the list; the ticket then
+    ///     records the length of the list it covered.
+    /// </summary>
+    /// <returns>True when the reservation covers the whole list.</returns>
+    internal bool TryEndReservation(ReferenceBatchSet batch, int next)
+    {
+        var count = batch.BlendedDraws.Count;
+        if (next < count)
+        {
+            return false;
+        }
+
+        batch.BlendedStaticReservation = batch.BlendedStaticReservation.Completed(count);
+        return true;
+    }
+
+    /// <summary>
+    ///     Applies the commit rule to the ticket of the newly published list, records which way the pass takes
+    ///     its slots, and commits the reservation when the rule allows it.
+    /// </summary>
+    /// <returns>True when the reservation was committed; false when the list must be assigned in full.</returns>
+    private bool TryCommitReservation(ReferenceBatchSet batch)
+    {
+        var reservation = batch.BlendedStaticReservation;
+        var kind = BlendedStaticConstantsPolicy.ResolveCommit(
+            in reservation, _tableGeneration, _commits, batch.BlendedDraws.Count);
+        stats.ReferenceBlendedStaticCommit = (int)kind;
+        if (kind != BlendedStaticCommitKind.Reserved)
+        {
+            return false;
+        }
+
+        Commit(batch);
+        return true;
+    }
+
+    /// <summary>
+    ///     The commit, the only point apart from <see cref="Clear" /> where slots and material entries are freed:
+    ///     frees what two commits in a row did not acquire, counts the commit, drops the list's ticket and trusts
+    ///     its slots for this publication. Runs only inside <see cref="BeginPass" />, for the published list,
+    ///     behind the guard against reassignment under commands already recorded.
+    /// </summary>
+    private void Commit(ReferenceBatchSet batch)
+    {
         _slots.EndAssignment();
         _materials.EndAssignment();
+        unchecked
+        {
+            _commits++;
+        }
+
+        batch.BlendedStaticReservation = default;
         batch.BlendedStaticPublication = _publication;
         if (_commands.Length < _slots.HighWater)
         {
             Array.Resize(ref _commands, Math.Max(_slots.HighWater, _commands.Length * 2));
         }
+    }
 
-        stats.ReferenceBlendedStaticAssignmentMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+    /// <summary>
+    ///     A staged build reserves: it acquires and marks, and never frees. Only a commit frees, and a commit runs
+    ///     only at the first pass after a publication, for the published set; so an abandoned build never frees
+    ///     or reuses a slot, and a slot the drawn set uses is never freed. This is that pass's fallback when the
+    ///     published list holds no valid reservation: a whole reservation and its commit in one call.
+    /// </summary>
+    private void AssignSlots(ReferenceBatchSet batch)
+    {
+        BeginReservation(batch);
+        var next = Reserve(batch, 0, batch.BlendedDraws.Count);
+        TryEndReservation(batch, next);
+        Commit(batch);
     }
 
     /// <summary>The fixed properties that make a draw's constants change from frame to frame.</summary>

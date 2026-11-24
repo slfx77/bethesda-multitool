@@ -262,6 +262,70 @@ public sealed class BlendedStaticMaterialTableTests
         table.EndAssignment();
     }
 
+    /// <summary>
+    ///     A staged build reserves by beginning an assignment that it never ends. Begun assignments free no entry,
+    ///     their acquisitions count for the next commit, and the committed entry keeps its version throughout.
+    /// </summary>
+    [Fact]
+    public void AnAssignmentThatIsNeverEndedFreesNoEntry()
+    {
+        var table = new BlendedStaticMaterialTable(assignmentsKept: 2);
+        var committed = new object();
+        var entry = Commit(table, committed)[0];
+        ulong sequence = 0;
+        var lanes = Lanes();
+        var version = table.Evaluate(entry, 1, in lanes, true, ref sequence);
+
+        table.BeginAssignment();
+        table.Acquire(new object(), 0);
+        table.BeginAssignment();
+        table.Acquire(new object(), 0);
+
+        Assert.Equal(3, table.Count);
+        Assert.True(table.TryGetEvaluated(entry, 1, out var stored, out _));
+        Assert.Equal(version, stored);
+
+        // Near miss: an assignment counted at its begin would make the first abandoned entry two commits old here.
+        Commit(table, committed);
+        Assert.Equal(3, table.Count);
+        Assert.True(table.TryGetEvaluated(entry, 1, out stored, out _));
+        Assert.Equal(version, stored);
+    }
+
+    [Fact]
+    public void AnEntryOfAnAbandonedAssignmentIsFreedAtTheThirdCommitWithoutIt()
+    {
+        var table = new BlendedStaticMaterialTable(assignmentsKept: 2);
+        var kept = new object();
+        Commit(table, kept);
+
+        table.BeginAssignment();
+        var abandoned = table.Acquire(new object(), 7);
+        ulong sequence = 0;
+        var lanes = Lanes();
+        var version = table.Evaluate(abandoned, 1, in lanes, true, ref sequence);
+
+        Commit(table, kept);
+        Assert.True(table.TryGetEvaluated(abandoned, 1, out var stored, out _));
+        Assert.Equal(version, stored);
+        Commit(table, kept);
+        Assert.True(table.TryGetEvaluated(abandoned, 1, out stored, out _));
+        Assert.Equal(version, stored);
+        Commit(table, kept);
+
+        Assert.Equal(1, table.Count);
+        Assert.Throws<InvalidOperationException>(() => table.TryGetEvaluated(abandoned, 1, out _, out _));
+    }
+
+    // One committed assignment of these submeshes at external emittance 0, in order; returns their entries.
+    private static int[] Commit(BlendedStaticMaterialTable table, params object[] submeshes)
+    {
+        table.BeginAssignment();
+        var acquired = submeshes.Select(submesh => table.Acquire(submesh, 0)).ToArray();
+        table.EndAssignment();
+        return acquired;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference AcquireUnreferencedSubmesh(BlendedStaticMaterialTable table)
     {

@@ -30,13 +30,16 @@ internal sealed class BlendedStaticMaterialTable
     private int[] _free = new int[InitialCapacity];
     private int _freeCount;
     private int _highWater;
+
+    // The number of committed assignments (EndAssignment calls). An assignment that is begun and never ended
+    // counts nothing.
     private ulong _assignment;
     private readonly ulong _assignmentsKept;
 
     /// <summary>Creates an empty table.</summary>
     /// <param name="assignmentsKept">
-    ///     An entry is freed when this many assignments in a row did not acquire it. 1 frees it at the first; 2
-    ///     keeps the entries of a batch alive across one assignment of another batch.
+    ///     An entry is freed when this many commits in a row did not acquire it. 1 frees it at the first; 2
+    ///     keeps the entries of a batch alive across one commit of another batch.
     /// </param>
     internal BlendedStaticMaterialTable(int assignmentsKept = 1)
     {
@@ -48,14 +51,19 @@ internal sealed class BlendedStaticMaterialTable
     internal int Count { get; private set; }
 
     /// <summary>
-    /// Starts an assignment. EndAssignment frees every entry that the last assignments (as many as the
+    /// Starts an assignment whose acquisitions count for the next commit; an assignment that is never ended
+    /// frees nothing. EndAssignment, the commit, frees every entry that the last commits (as many as the
     /// constructor was given) did not acquire.
     /// </summary>
-    internal void BeginAssignment() => _assignment++;
+    internal void BeginAssignment()
+    {
+        // Acquisitions count for the next commit: Acquire marks an entry with the count EndAssignment reaches next.
+    }
 
     /// <summary>
-    /// Returns the entry of this submesh object and external emittance, creating one when needed. A new entry,
-    /// including one that reuses a freed index, has version 0 and has not been evaluated.
+    /// Returns the entry of this submesh object and external emittance, creating one when needed, and marks it
+    /// as seen by the next commit. A new entry, including one that reuses a freed index, has version 0 and has
+    /// not been evaluated.
     /// </summary>
     internal int Acquire(object submesh, uint externalEmittance)
     {
@@ -63,7 +71,7 @@ internal sealed class BlendedStaticMaterialTable
         var key = new Key(submesh, externalEmittance);
         if (_indexByKey.TryGetValue(key, out var existing))
         {
-            _seenAssignment[existing] = _assignment;
+            _seenAssignment[existing] = _assignment + 1;
             return existing;
         }
 
@@ -82,7 +90,7 @@ internal sealed class BlendedStaticMaterialTable
         _owners[material] = submesh;
         _emittance[material] = externalEmittance;
         _live[material] = true;
-        _seenAssignment[material] = _assignment;
+        _seenAssignment[material] = _assignment + 1;
         _lanes[material] = default;
         _versions[material] = 0;
         _evaluated[material] = false;
@@ -94,12 +102,14 @@ internal sealed class BlendedStaticMaterialTable
     }
 
     /// <summary>
-    /// Frees every entry that the last assignments (as many as the constructor was given) did not acquire and
-    /// drops its submesh, so a submesh stays reachable through the table for at most that many assignments
-    /// after its last published draw. Lower indices are handed out again first.
+    /// The commit: counts one more committed assignment, then frees every entry that the last commits (as many
+    /// as the constructor was given) did not acquire and drops its submesh, so a submesh stays reachable through
+    /// the table for at most that many commits after its last published draw. Lower indices are handed out
+    /// again first. Nothing else frees an entry except <see cref="Clear" />.
     /// </summary>
     internal void EndAssignment()
     {
+        _assignment++;
         for (var material = _highWater - 1; material >= 0; material--)
         {
             if (_live[material] && _assignment - _seenAssignment[material] >= _assignmentsKept)
