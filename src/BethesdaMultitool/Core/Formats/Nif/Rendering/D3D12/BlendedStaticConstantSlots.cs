@@ -86,16 +86,13 @@ internal sealed class BlendedStaticConstantSlots
     private ulong[] _seenAssignment = new ulong[InitialCapacity];
     private int[] _free = new int[InitialCapacity];
     private int _freeCount;
-
-    // The number of committed assignments (EndAssignment calls). An assignment that is begun and never ended
-    // counts nothing.
     private ulong _assignment;
 
     /// <summary>Creates the table with one stamp array per frame slot that can be in flight.</summary>
     /// <param name="frameSlots">The number of frame slots that can be in flight.</param>
     /// <param name="assignmentsKept">
-    ///     A slot is freed when this many commits in a row did not acquire it. 1 frees it at the first; 2
-    ///     keeps the blocks of a batch alive across one commit of another batch.
+    ///     A slot is freed when this many assignments in a row did not acquire it. 1 frees it at the first; 2
+    ///     keeps the blocks of a batch alive across one assignment of another batch.
     /// </param>
     internal BlendedStaticConstantSlots(int frameSlots, int assignmentsKept = 1)
     {
@@ -119,24 +116,20 @@ internal sealed class BlendedStaticConstantSlots
     internal int LiveCount { get; private set; }
 
     /// <summary>
-    /// Starts an assignment whose acquisitions count for the next commit; an assignment that is never ended
-    /// frees nothing. EndAssignment, the commit, frees every live slot that the last commits (as many as the
+    /// Starts an assignment. EndAssignment frees every live slot that the last assignments (as many as the
     /// constructor was given) did not acquire.
     /// </summary>
-    internal void BeginAssignment()
-    {
-        // Acquisitions count for the next commit: Acquire marks a slot with the count EndAssignment reaches next.
-    }
+    internal void BeginAssignment() => _assignment++;
 
     /// <summary>
     /// Returns the slot of a live identity (equal identities share one slot), else a free slot whose stamps are
-    /// zero in every frame slot. Marks the slot as seen by the next commit.
+    /// zero in every frame slot. Marks the slot as seen in this assignment.
     /// </summary>
     internal int Acquire(in BlendedStaticDrawIdentity identity)
     {
         if (_slotByIdentity.TryGetValue(identity, out var existing))
         {
-            _seenAssignment[existing] = _assignment + 1;
+            _seenAssignment[existing] = _assignment;
             return existing;
         }
 
@@ -159,21 +152,19 @@ internal sealed class BlendedStaticConstantSlots
         _identities[slot] = identity;
         _sourceTranslations[slot] = identity.SourceTranslation;
         _live[slot] = true;
-        _seenAssignment[slot] = _assignment + 1;
+        _seenAssignment[slot] = _assignment;
         _slotByIdentity.Add(identity, slot);
         LiveCount++;
         return slot;
     }
 
     /// <summary>
-    /// The commit: counts one more committed assignment, then frees every live slot that the last commits (as
-    /// many as the constructor was given) did not acquire and drops its identity, so a submesh object stays
-    /// reachable through a slot for at most that many commits after its last published draw. Lower slots are
-    /// handed out again first. Nothing else frees a slot except <see cref="Clear" />.
+    /// Frees every live slot that the last assignments (as many as the constructor was given) did not acquire
+    /// and drops its identity, so a submesh object stays reachable through a slot for at most that many
+    /// assignments after its last published draw. Lower slots are handed out again first.
     /// </summary>
     internal void EndAssignment()
     {
-        _assignment++;
         for (var slot = HighWater - 1; slot >= 0; slot--)
         {
             if (_live[slot] && _assignment - _seenAssignment[slot] >= _assignmentsKept)

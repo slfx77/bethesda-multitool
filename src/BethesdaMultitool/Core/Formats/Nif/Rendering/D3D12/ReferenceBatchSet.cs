@@ -39,18 +39,10 @@ internal sealed class ReferenceBatchSet : IDisposable
     public int[] BlendedStaticMaterials { get; private set; } = [];
 
     /// <summary>
-    ///     The renderer's publication ordinal at which the static slots of these draws were committed; 0 means
-    ///     not committed, so a cleared or refilled list is always committed or assigned again before its slots
-    ///     are trusted.
+    ///     The renderer's publication ordinal at which the static slots of these draws were assigned; 0 means
+    ///     not assigned, so a cleared or refilled list is always assigned again before its slots are trusted.
     /// </summary>
     public ulong BlendedStaticPublication { get; set; }
-
-    /// <summary>
-    ///     What the staged build's slot reservation for these draws was made against; default when there is
-    ///     none. Valid only for the commit rule of <see cref="BlendedStaticConstantsPolicy.ResolveCommit" />,
-    ///     which the first transparent pass after this set's publication applies.
-    /// </summary>
-    public BlendedStaticReservation BlendedStaticReservation { get; set; }
 
     /// <summary>Grows the static assignment arrays so they can be indexed like the whole blended list.</summary>
     public void EnsureBlendedStaticCapacity(int count)
@@ -85,7 +77,6 @@ internal sealed class ReferenceBatchSet : IDisposable
         MovingBlendedDraws.Clear();
         MovingDepthWritingDraws.Clear();
         BlendedStaticPublication = 0;
-        BlendedStaticReservation = default;
     }
 
     /// <summary>Transfers a new snapshot before exposing it to batch construction.</summary>
