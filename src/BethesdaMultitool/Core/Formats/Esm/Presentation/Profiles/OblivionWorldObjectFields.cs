@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -39,9 +40,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///             ACTI (wbDefinitionsTES4.pas lines 1746 to 1756): FULL, SCRI "Script", SNAM "Sound". DOOR (lines 2298 to
 ///             2319): SNAM "Open Sound", ANAM "Close Sound", BNAM "Loop Sound", FNAM "Flags" (u8: 0 Oblivion Gate,
 ///             1 Automatic Door, 2 Hidden, 3 Minimal Use) and TNAM "Random Teleport Destinations" (a CELL or WRLD
-///             each). FURN (lines 2464 to 2473): MNAM "Marker Flags", a 4-byte byte array xEdit names no bit of,
-///             shown as its stored bytes. STAT (lines 3663 to 3675): the model only (no DMTL is stored in either
-///             master).
+///             each). FURN (lines 2464 to 2473): MNAM "Marker Flags", a 4-byte byte array xEdit names no bit of, read
+///             as a little-endian u32 and shown by its set bits (RECORDS-POLISH-1; it printed the stored bytes, "02 00
+///             00 80"): bits 0 to 23 as the furniture marker each selects, "Marker 1", by the layout xEdit gives the
+///             same field for Skyrim ('Sit 0' to 'Sit 23', wbDefinitionsTES5.pas lines 5476 to 5499), and any higher
+///             bit by its number, "bit 31": no source names those for Oblivion (measured: bit 30 is set on the 114
+///             chairs, benches and thrones of the Steam master, bit 31 on its 72 beds and bedrolls, never both).
+///             STAT (lines 3663 to 3675): the model only (no DMTL is stored in either master).
 ///         </item>
 ///         <item>
 ///             LIGH (lines 2675 to 2712): FULL, ICON "Icon Filename", DATA "Data" (Time s32 +0, Radius u32 +4, Color
@@ -94,6 +99,11 @@ internal static class OblivionWorldObjectFields
 
     // One MODT texture entry: File Hash (PC), File Hash (Console) and Folder Hash, a u64 each (wbModelInfo).
     private const int TextureEntrySize = 24;
+
+    // FURN MNAM: the highest bit read as a marker ('Sit 23' in xEdit's Skyrim layout of the same field).
+    private const int LastMarkerBit = 23;
+
+    private const string MarkerFlagsLabel = "Marker Flags";
 
     /// <summary>Whether this view takes the record type (for an Oblivion record).</summary>
     internal static bool Handles(string recordType)
@@ -314,9 +324,8 @@ internal static class OblivionWorldObjectFields
         return RecordDetailHelpers.Model("FURN", formId, editorId, displayName,
         [
             Identity(formId, editorId, displayName, true),
-            // xEdit reads MNAM as 4 bytes with no named bit: the bytes as stored, no meaning claimed.
-            RecordDetailHelpers.Section("Furniture",
-                [RecordDetailHelpers.Scalar("Marker Flags", StoredBytes(First(subrecords, "MNAM")))]),
+            // xEdit reads MNAM as 4 bytes with no named bit: the set markers and bits by number (MarkerFlagsEntry).
+            RecordDetailHelpers.Section("Furniture", [MarkerFlagsEntry(First(subrecords, "MNAM"))]),
             RecordDetailHelpers.Section("References",
                 [Reference("Script", First(subrecords, "SCRI"), resolver, map)]),
             Presentation(subrecords, null)
@@ -481,6 +490,37 @@ internal static class OblivionWorldObjectFields
         return data is { Length: 1 }
             ? FlagsEntry(label, data[0], 2, names)
             : RecordDetailHelpers.Scalar(label, StoredBytes(data));
+    }
+
+    // FURN MNAM as a little-endian u32: "0x80000002 (Marker 1, bit 31)" for `show`; the panel shows "Marker 1, bit 31"
+    // and keeps the hex under Advanced. Bits 0 to 23 name the furniture marker they select (the layout xEdit gives the
+    // field for Skyrim), a higher bit its number (no source names it for Oblivion). Zero reads FlagRegistry.NoneName
+    // beside its hex, the package's rule for a flags value with no bit set (as the Fallout 3 and New Vegas flag rows;
+    // this view's older FlagsEntry keeps the hex alone, NOTES-draft.md); another size, its stored bytes.
+    private static RecordDetailEntry MarkerFlagsEntry(byte[]? data)
+    {
+        if (data is not { Length: 4 })
+        {
+            return RecordDetailHelpers.Scalar(MarkerFlagsLabel, StoredBytes(data));
+        }
+
+        var value = BinaryPrimitives.ReadUInt32LittleEndian(data);
+        var hex = Hex(value, 8);
+        var set = new List<string>();
+        for (var bit = 0; bit < 32; bit++)
+        {
+            if ((value & (1u << bit)) != 0)
+            {
+                set.Add((bit <= LastMarkerBit ? "Marker " : "bit ") + bit.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
+        var meaning = set.Count == 0 ? FlagRegistry.NoneName : string.Join(", ", set);
+        return RecordDetailHelpers.Scalar(MarkerFlagsLabel, $"{hex} ({meaning})") with
+        {
+            CodeMeaning = meaning,
+            CodeText = hex
+        };
     }
 
     // FlagsText for `show`; the panel shows the names and keeps the hex under Advanced. A zero value is hex only.

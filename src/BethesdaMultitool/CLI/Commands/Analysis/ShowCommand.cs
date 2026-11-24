@@ -29,6 +29,9 @@ public static class ShowCommand
         new CreatureShowRenderer(),
         new RaceShowRenderer(),
         new FactionShowRenderer(),
+        // An Oblivion script takes Oblivion's own SCPT fields first (RECORDS-POLISH-1); the typed renderer after it
+        // shows every other game's.
+        new OblivionScriptShowRenderer(),
         new ScriptShowRenderer(),
         // Quest domain
         new QuestShowRenderer(),

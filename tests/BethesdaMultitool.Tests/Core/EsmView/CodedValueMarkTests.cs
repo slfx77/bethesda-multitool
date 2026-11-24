@@ -99,8 +99,9 @@ public sealed class CodedValueMarkTests
     /// <summary>
     ///     Morrowind's flags: the entry's value is Tes3RecordLabels.Flags' text, unchanged ("0x0000000A (Essential, Can
     ///     Hold Items)", what <c>show</c> prints), marked with its two parts; through the adapter the panel shows
-    ///     "Essential, Can Hold Items" with "0x0000000A" in Advanced. A value with an unnamed bit ("bit 21") and a zero
-    ///     value carry no mark. Near miss: the entry's value changed to the names (a CLI change).
+    ///     "Essential, Can Hold Items" with "0x0000000A" in Advanced. A value with an unnamed bit ("bit 21") carries
+    ///     no mark; a zero value is marked "None" beside "0x00000000" (RECORDS-POLISH-1), its text unchanged. Near
+    ///     miss: the entry's value changed to the names (a CLI change).
     /// </summary>
     [Fact]
     public void Morrowind_flags_keep_their_text_and_carry_their_parts()
@@ -110,7 +111,8 @@ public sealed class CodedValueMarkTests
         Assert.Equal("Essential, Can Hold Items", entry.CodeMeaning);
         Assert.Equal("0x0000000A", entry.CodeText);
         Assert.Null(Tes3ViewEntries.Flags("Services", 0x00A00000u, Tes3RecordLabels.ServiceFlags).CodeMeaning);
-        Assert.Null(Tes3ViewEntries.Flags("Flags", 0u, Tes3RecordLabels.NpcFlags).CodeMeaning);
+        var zero = Tes3ViewEntries.Flags("Flags", 0u, Tes3RecordLabels.NpcFlags);
+        Assert.Equal(("0x00000000", "None", "0x00000000"), (zero.Value, zero.CodeMeaning, zero.CodeText));
         Assert.Null(Tes3ViewEntries.Flags("Flags", null, Tes3RecordLabels.NpcFlags).Value);
 
         var rows = RecordDetailPropertyAdapter.Convert(Model(entry));

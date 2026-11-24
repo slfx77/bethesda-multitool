@@ -242,9 +242,11 @@ public sealed class OblivionTopicQuestPackageProfileTests
         Assert.Equal(OblivionStageItems, StageItems(oblivion.Entries[0]));
         Assert.Equal("Complete Quest|No", StageItems(oblivion.Entries[1])[0]);
         Assert.Equal("Complete Quest|2", StageItems(oblivion.Entries[2])[0]);
-        // New Vegas keeps its flags byte (its QSDT has a Fail Quest bit too).
-        Assert.Equal("Flags|0x01", StageItems(fallout.Entries[0])[0]);
-        Assert.Equal("Flags|0x02", StageItems(fallout.Entries[2])[0]);
+        // New Vegas keeps its flags byte (its QSDT has a Fail Quest bit too), named by xEdit's flags since
+        // RECORDS-POLISH-1, "None" when no bit is set.
+        Assert.Equal("Flags|Complete Quest (0x01)", StageItems(fallout.Entries[0])[0]);
+        Assert.Equal("Flags|None", StageItems(fallout.Entries[1])[0]);
+        Assert.Equal("Flags|Fail Quest (0x02)", StageItems(fallout.Entries[2])[0]);
     }
 
     [Fact]
