@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -502,6 +503,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 RuntimeLocalization.SetText(RecordPlaceholder, plan.RecordCandidates.Count > 1
                     ? "Explore_ChoosePlugin" : "Explore_NoRecords");
                 WorkspaceShell.SelectedView = "assets";
+                if (plan.RecordCandidates.Count <= 1)
+                {
+                    // The Actors tab says why it lists nothing in place of its ESM prompt: the Redguard demo's folder
+                    // is named (look 88 of November 24), any other source gets the plain sentence.
+                    var redguardDemo = await Task.Run(() => RedguardDemoFolder.Matches(plan.SourcePath),
+                        cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    DataBrowser.ShowActorsWithoutRecords(redguardDemo);
+                }
             }
             else
             {

@@ -2233,7 +2233,8 @@ public sealed partial class SingleFileTab
     ///     width change within a mode, so the widths a person drags are kept. While beside, the main column keeps the
     ///     picker's and the conversation's minimums, so the speech splitter cannot squeeze the conversation. The speech
     ///     host moves between its column and the row under the conversation in one Grid: the D3D12 viewer is never
-    ///     re-parented.
+    ///     re-parented. Beside the conversation the pane bounds the audio surface's height; under it the surface keeps
+    ///     its own 440 DIP (DialogueAudioControl.SetHostBoundsHeight).
     /// </summary>
     private void ApplyDialoguePaneLayout()
     {
@@ -2263,6 +2264,8 @@ public sealed partial class SingleFileTab
         DialogueSpeechSplitter.Visibility = columns.SpeechBeside ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(DialogueSpeechHost, columns.SpeechBeside ? 0 : 1);
         Grid.SetColumn(DialogueSpeechHost, columns.SpeechBeside ? 2 : 0);
+        // Beside, the pane's star row bounds the audio surface; under, the Auto row does not (look 90 of November 24).
+        DialogueAudioPanel.SetHostBoundsHeight(beside);
         UpdateDialogueSpeechHost();
     }
 
