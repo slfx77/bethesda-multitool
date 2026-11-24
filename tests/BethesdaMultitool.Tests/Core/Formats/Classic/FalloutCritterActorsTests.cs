@@ -99,6 +99,44 @@ public sealed class FalloutCritterActorsTests : IDisposable
         Assert.Equal(new byte[] { 255, 0, 0, 255 }, frame.Rgba);
     }
 
+    /// <summary>
+    ///     Every critter's portrait is the first frame of its standing animation, the frame the game draws a standing
+    ///     critter at: all 1,095 critters the Fallout maps place and all 2,451 the Fallout 2 maps place store frame 0
+    ///     (measured on the retail MAP files, 2026-11-24). The later frames are the idle fidget.
+    /// </summary>
+    [Fact]
+    public void PortraitIsTheFirstStandingFrame()
+    {
+        const BethesdaGame game = BethesdaGame.Fallout1;
+        var data = _root.CreateSubdirectory(GameProfiles.For(game).ClassicLooseRoot);
+        var pro = data.CreateSubdirectory("PROTO/CRITTERS");
+        File.WriteAllText(Path.Combine(pro.FullName, "CRITTERS.LST"), "00000007.pro\n");
+        var prototype = new byte[412];
+        BinaryPrimitives.WriteUInt32BigEndian(prototype, 0x01000001);
+        BinaryPrimitives.WriteUInt32BigEndian(prototype.AsSpan(4), 100);
+        BinaryPrimitives.WriteUInt32BigEndian(prototype.AsSpan(8), 0x01000002);
+        File.WriteAllBytes(Path.Combine(pro.FullName, "00000007.pro"), prototype);
+        var messages = data.CreateSubdirectory("TEXT/ENGLISH/GAME");
+        File.WriteAllText(Path.Combine(messages.FullName, "PRO_CRIT.MSG"), "{100}{}{Rat}\n");
+        var art = data.CreateSubdirectory("ART/CRITTERS");
+        File.WriteAllText(Path.Combine(art.FullName, "CRITTERS.LST"), "reserv\nwrong\nrat\n");
+        // Palette index 3 is the only lit one, and only the south-east direction's first frame holds it.
+        var palette = new byte[768];
+        palette[3 * 3] = 63;
+        File.WriteAllBytes(Path.Combine(data.FullName, "COLOR.PAL"), palette);
+        File.WriteAllBytes(Path.Combine(art.FullName, "rataa.frm"), SixDirectionsOfTwoFrames());
+
+        var records = new RecordCollection { Game = game };
+        FalloutRecordSource.Populate(_root.FullName, records, game);
+        var actor = Assert.Single(ClassicActorLists.For(game, records.GenericRecords)!.Actors);
+        var picture = Assert.IsType<ClassicActorPicture>(actor.Picture);
+        var set = ClassicActorPictureSource.Draw(_root.FullName, picture, CancellationToken.None);
+        Assert.Equal("rataa.frm", set.Caption, ignoreCase: true);
+        var frame = Assert.Single(set.Frames);
+        Assert.Equal((1, 1), (frame.Width, frame.Height));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, frame.Rgba);
+    }
+
     [Fact]
     public void CancelledOrRetiredReadersDoNotOpenTheInstall()
     {
@@ -159,6 +197,36 @@ public sealed class FalloutCritterActorsTests : IDisposable
         BinaryPrimitives.WriteUInt16BigEndian(frame[2..], 1);
         BinaryPrimitives.WriteUInt32BigEndian(frame[4..], 1);
         frame[^1] = paletteIndex;
+        return bytes;
+    }
+
+    /// <summary>
+    ///     Six directions of two 1 x 1 frames each: direction d's first frame holds palette index d + 1 and every second
+    ///     frame holds index 7.
+    /// </summary>
+    private static byte[] SixDirectionsOfTwoFrames()
+    {
+        const int frameBytes = FalloutFrmFile.FrameHeaderLength + 1;
+        const int directionBytes = 2 * frameBytes;
+        var bytes = new byte[FalloutFrmFile.HeaderLength + FalloutFrmFile.DirectionCount * directionBytes];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, FalloutFrmFile.RetailVersion);
+        BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(8), 2);
+        BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(FalloutFrmFile.FrameAreaSizePosition),
+            FalloutFrmFile.DirectionCount * directionBytes);
+        for (var direction = 0; direction < FalloutFrmFile.DirectionCount; direction++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(
+                bytes.AsSpan(FalloutFrmFile.DirectionOffsetsPosition + 4 * direction), (uint)(direction * directionBytes));
+            for (var index = 0; index < 2; index++)
+            {
+                var frame = bytes.AsSpan(FalloutFrmFile.HeaderLength + direction * directionBytes + index * frameBytes);
+                BinaryPrimitives.WriteUInt16BigEndian(frame, 1);
+                BinaryPrimitives.WriteUInt16BigEndian(frame[2..], 1);
+                BinaryPrimitives.WriteUInt32BigEndian(frame[4..], 1);
+                frame[FalloutFrmFile.FrameHeaderLength] = index == 0 ? (byte)(direction + 1) : (byte)7;
+            }
+        }
+
         return bytes;
     }
 

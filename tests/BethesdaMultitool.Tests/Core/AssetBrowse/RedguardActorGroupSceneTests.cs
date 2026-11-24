@@ -1,5 +1,7 @@
+using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
@@ -105,6 +107,61 @@ public sealed class RedguardActorGroupSceneTests
             Assert.Equal(expected.MeshParts.Count, pose.PartCount);
             for (var part = 0; part < pose.PartCount; part++)
                 Assert.Equal(expected.MeshParts[part].Submesh.Positions, scene.MeshParts[pose.FirstPart + part].Submesh.Positions);
+        }
+    }
+
+    /// <summary>
+    ///     GUARDCT1's sword is not an attached item: it is part of his own vertex-animated mesh, the GARDA001.3DC planes of
+    ///     texture archive 404, record 34, and every pose of group 8 (GARDA001 frames 88 to 99) draws it. Group 8 holds the
+    ///     blade almost straight along the actor viewer's opening sight line (the asset orbit, azimuth 315 and elevation
+    ///     30), so from that eye it is seen end on, behind the hilt: the farthest pair of blade vertices lies 12.3 degrees
+    ///     off that line in each of the twelve poses and 50.0 degrees off it at rest (measured 2026-11-24).
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.BucketB)]
+    public void CatacombGuardHoldsHisSwordAlongTheOpeningSightLineInGroupEight()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.Redguard();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Redguard"));
+        var token = TestContext.Current.CancellationToken;
+        var actor = new RedguardActorModel("CATACOMB", "GUARDCT1", "garda001", 1, null);
+        var catalog = RedguardActorAnimationCatalog.Load(root, actor, token);
+        var group = Assert.Single(catalog.Groups, item => item.GroupId == 8);
+        Assert.Equal(Enumerable.Range(88, 12), group.Frames.Select(frame => frame.Frame));
+        var scene = RedguardActorPreviewSource.LoadGroup(root, actor, group, catalog.TicksPerSecond, token);
+        var sequence = Assert.IsType<BethesdaViewerMeshFrameSequence>(Assert.Single(scene.AnimationClips).MeshFrames);
+        var orbit = BethesdaViewerPresentationPolicy.ResolveInitialOrbit(scene.Purpose, dedicatedRawSky: false);
+        var sight = -OrthoViewProjBuilder.EyeDirection(orbit.AzimuthDegrees, orbit.ElevationDegrees);
+
+        Assert.True(BladeAlignment(0, scene.RestMeshPartCount!.Value) < MathF.Cos(40f * MathF.PI / 180f));
+        for (var index = 0; index < group.Frames.Count; index++)
+        {
+            var pose = sequence.FrameAt((index + 0.5f) * group.TicksPerFrame / catalog.TicksPerSecond);
+            Assert.True(BladeAlignment(pose.FirstPart, pose.PartCount) > MathF.Cos(15f * MathF.PI / 180f));
+        }
+
+        // The absolute cosine between the sight line and the farthest pair of one pose's blade vertices.
+        float BladeAlignment(int firstPart, int partCount)
+        {
+            var blade = Assert.Single(Enumerable.Range(firstPart, partCount),
+                part => scene.MeshParts[part].Submesh.ShapeName == "archive404_record34");
+            var positions = scene.MeshParts[blade].Submesh.Positions;
+            var axis = Vector3.Zero;
+            for (var a = 0; a < positions.Length; a += 3)
+            {
+                for (var b = a + 3; b < positions.Length; b += 3)
+                {
+                    var between = new Vector3(positions[b] - positions[a], positions[b + 1] - positions[a + 1],
+                        positions[b + 2] - positions[a + 2]);
+                    if (between.LengthSquared() > axis.LengthSquared())
+                    {
+                        axis = between;
+                    }
+                }
+            }
+
+            return MathF.Abs(Vector3.Dot(Vector3.Normalize(axis), sight));
         }
     }
 }
