@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Media.Music;
@@ -25,6 +26,13 @@ namespace BethesdaMultitool;
 ///         handed to the same transport as a mono PCM WAV under the heading Voice line, with its rate, depth and length
 ///         on the status line. A text-only line hides the control as any other record does.
 ///     </para>
+///     <para>
+///         A Daggerfall sound plays here too (DF-AUDIO-1): a <c>DSND</c> record's DAGGER.SND record is read by its
+///         directory index from the DAGGER.SND layer of Explore's source, loose or inside the 1.0 CD's PACKED.DAT
+///         (<see cref="DaggerfallSoundSource" />), and handed to the same transport as an 8-bit unsigned mono PCM WAV
+///         under the heading Sound, with the index, the sound id, the rate, the depth and the length on the status
+///         line. A quest page's sound row opens this record.
+///     </para>
 /// </summary>
 public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposable
 {
@@ -34,7 +42,10 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
     private readonly NativeMediaSession _session;
     private BrowserSnapshot? _snapshot;
 
-    /// <summary>The shown record's sound: "song:" and the song's name, or "voice:" and the line's tag.</summary>
+    /// <summary>
+    ///     The shown record's sound: "song:" and the song's name, "voice:" and the line's tag, or "sound:" and the
+    ///     DAGGER.SND directory index.
+    /// </summary>
     private string? _selection;
     private long _generation;
     private long _failureGeneration = -1;
@@ -76,8 +87,8 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Shows a selected record: a DMUS record's song preview, a voiced RTXT record's voice line, or nothing for any
-    ///     other record.
+    ///     Shows a selected record: a DMUS record's song preview, a voiced RTXT record's voice line, a DSND record's
+    ///     sound, or nothing for any other record.
     /// </summary>
     /// <param name="record">The record node's data object.</param>
     internal void Select(object? record)
@@ -89,13 +100,16 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
 
         var song = AssetMusicSource.SongNameOf(record);
         var voice = song is null ? RedguardVoiceSource.TagOf(record) : null;
-        if ((song is null && voice is null) || _snapshot is not { } snapshot)
+        var sound = song is null && voice is null ? DaggerfallSoundSource.IndexOf(record) : null;
+        if ((song is null && voice is null && sound is null) || _snapshot is not { } snapshot)
         {
             Leave();
             return;
         }
 
-        var selection = song is not null ? "song:" + song : "voice:" + voice;
+        var selection = song is not null ? "song:" + song
+            : voice is not null ? "voice:" + voice
+            : "sound:" + sound!.Value.ToString(CultureInfo.InvariantCulture);
         if (string.Equals(selection, _selection, StringComparison.Ordinal) && Visibility == Visibility.Visible &&
             _ready)
         {
@@ -107,11 +121,13 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
         _shown = null;
         _ready = false;
         Visibility = Visibility.Visible;
-        RuntimeLocalization.SetText(_heading, song is not null ? "MusicRecord_Heading" : "VoiceRecord_Heading");
+        RuntimeLocalization.SetText(_heading, song is not null ? "MusicRecord_Heading"
+            : voice is not null ? "VoiceRecord_Heading"
+            : DaggerfallSoundSource.HeadingKey);
         RuntimeLocalization.SetText(_status, "Status_LoadingFile");
-        _ = song is not null
-            ? PrepareAsync(snapshot, song, generation)
-            : PrepareVoiceAsync(snapshot, voice!, generation);
+        _ = song is not null ? PrepareAsync(snapshot, song, generation)
+            : voice is not null ? PrepareVoiceAsync(snapshot, voice, generation)
+            : PrepareSoundAsync(snapshot, sound!.Value, generation);
     }
 
     /// <summary>Hides the control and retires its playback.</summary>
@@ -311,6 +327,77 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
 
             RuntimeLocalization.SetText(_status, "VoiceRecord_Ready", voice.Database, voice.Tag, played.SampleRate,
                 played.BitsPerSample, voice.DurationSeconds);
+            _ready = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // A replaced record or source publishes nothing.
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrent(snapshot, generation))
+            {
+                RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, exception.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Retires the previous player, reads the record's sound from Explore's source by its DAGGER.SND directory
+    ///     index (<see cref="DaggerfallSoundSource" />) and hands its WAV to the converted-PCM route; a source without
+    ///     the archive, an index past its directory and an empty record are stated on the status line
+    ///     (<see cref="DaggerfallSoundSource.StatusOf" />). The next selection cancels it.
+    /// </summary>
+    private async Task PrepareSoundAsync(BrowserSnapshot snapshot, int index, long generation)
+    {
+        try
+        {
+            await ClearAudioAsync();
+            if (!IsCurrent(snapshot, generation))
+            {
+                return;
+            }
+
+            DaggerfallSoundClip? prepared = null;
+            await _session.ReplaceAsync(async cancellationToken =>
+            {
+                BrowserLease? lease = snapshot.AcquireLease();
+                try
+                {
+                    var source = (BethesdaBrowseSource)snapshot.Source;
+                    var clip = await Task.Run(
+                        () => DaggerfallSoundSource.Read(source.Session.FileSystem, index, cancellationToken),
+                        cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (clip.Audio is not { } audio)
+                    {
+                        var (key, arguments) = DaggerfallSoundSource.StatusOf(clip);
+                        throw new InvalidDataException(Strings.GetFormat(key, arguments));
+                    }
+
+                    prepared = clip;
+                    var retained = lease;
+                    lease = null;
+                    // Named as its record is (SOUND19): a basename for display only, the bytes being converted PCM.
+                    var name = string.Create(CultureInfo.InvariantCulture, $"SOUND{clip.SoundId}");
+                    return await AudioPreviewInput.CreateAsync(audio.Riff, name, true, retained, cancellationToken);
+                }
+                finally
+                {
+                    if (lease is not null)
+                    {
+                        await lease.DisposeAsync();
+                    }
+                }
+            }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
+            if (!IsCurrent(snapshot, generation) || _session.Player is null || _failureGeneration == generation ||
+                prepared is not { Audio: not null } sound)
+            {
+                return;
+            }
+
+            var (readyKey, readyArguments) = DaggerfallSoundSource.StatusOf(sound);
+            RuntimeLocalization.SetText(_status, readyKey, readyArguments);
             _ready = true;
         }
         catch (OperationCanceledException)

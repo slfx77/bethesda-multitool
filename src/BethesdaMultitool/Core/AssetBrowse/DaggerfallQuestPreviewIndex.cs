@@ -415,7 +415,8 @@ internal static class DaggerfallQuestPreviewIndex
                 stop.ThrowIfStopping();
                 var reader = ObserveReader(mount, out reason);
                 stop.ThrowIfStopping();
-                if (reader is null || reader.Backend is not XnGineBsaBackend || reader.FormatName != "BSA (XnGine, numbered)"
+                if (reader is null || reader.Backend is not XnGineBsaBackend
+                    || reader.FormatName != XnGineBsaBackend.NumberedFormatName
                     || reader.TotalFiles > DaggerfallQuestPreviewLimits.ArchiveDirectoryEntries)
                     throw new InvalidDataException("Sound mount is not an admitted retail-numbered directory.");
                 var directory = reader.ListFiles();

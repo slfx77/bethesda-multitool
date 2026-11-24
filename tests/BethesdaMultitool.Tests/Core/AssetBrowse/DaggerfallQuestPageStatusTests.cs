@@ -138,7 +138,7 @@ public sealed class DaggerfallQuestPageStatusTests
 
         Assert.Null(DaggerfallQuestPageStatus.RefusedLinks([], data));
         Assert.Equal("Record links open from Explore > Data > Records. Place links need the Map Viewer to show " +
-                     "this source's world. Sounds do not play here yet.",
+                     "this source's world. Sounds play from their records in Explore > Data > Records.",
             DaggerfallQuestPageStatus.RefusedLinks(refusedOnAssets, assets)!.Resolve(catalog));
         Assert.Equal("A movie link opens only when its file is beside the quest in this source.",
             DaggerfallQuestPageStatus.RefusedLinks([DaggerfallQuestLinkTarget.Asset("ANIM0008.VID")], data)!

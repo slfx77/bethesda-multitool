@@ -1970,7 +1970,6 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_LinkSound" xml:space="preserve"><value>Sound {1} (action #{0}): {2}</value></data>
   <data name="DaggerfallQuest_LinkMovie" xml:space="preserve"><value>Movie (action #{0}): {1}</value></data>
   <data name="DaggerfallQuest_LinkFaceSheet" xml:space="preserve"><value>Face sheet {0}, a candidate for {1}; the game picks the face at run time by the current region's race and the sex</value></data>
-  <data name="DaggerfallQuest_LinkSoundRecord" xml:space="preserve"><value>Sound record {1} (action #{0})</value></data>
   <data name="DaggerfallQuest_LinkMovieRecord" xml:space="preserve"><value>Movie record {1} (action #{0})</value></data>
   <data name="DaggerfallQuest_LinkStartedBy" xml:space="preserve"><value>Started by {0}</value></data>
   <data name="DaggerfallQuest_SectionOffer" xml:space="preserve"><value>Offer and outcome</value></data>
@@ -2109,7 +2108,7 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuestPage_RefusedPlaces" xml:space="preserve"><value>Place links need the Map Viewer to show this source's world.</value></data>
   <data name="DaggerfallQuestPage_RefusedMovies" xml:space="preserve"><value>Movie links do not open here.</value></data>
   <data name="DaggerfallQuestPage_RefusedMovieMissing" xml:space="preserve"><value>A movie link opens only when its file is beside the quest in this source.</value></data>
-  <data name="DaggerfallQuestPage_RefusedSounds" xml:space="preserve"><value>Sounds do not play here yet.</value></data>
+  <data name="DaggerfallQuestPage_RefusedSounds" xml:space="preserve"><value>Sounds play from their records in Explore &gt; Data &gt; Records.</value></data>
   <data name="DaggerfallQuestPage_NotePair" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="DaggerfallQuestPage_StatusName" xml:space="preserve"><value>Quest page status</value></data>
   <data name="DaggerfallQuestPage_DetailsName" xml:space="preserve"><value>Quest page</value></data>
@@ -2216,6 +2215,11 @@ Creature type: {3}</value></data>
   <data name="VoiceRecord_Ready" xml:space="preserve"><value>{0}, line {1}: {2:N0} Hz, {3}-bit mono, {4:F2} s</value></data>
   <data name="VoiceRecord_NoDatabase" xml:space="preserve"><value>This source holds no loose {0}, its text database, so the voice line cannot be read.</value></data>
   <data name="VoiceRecord_NoLine" xml:space="preserve"><value>{0} holds no voiced line tagged {1}.</value></data>
+  <data name="SoundRecord_Heading" xml:space="preserve"><value>Sound</value></data>
+  <data name="SoundRecord_Ready" xml:space="preserve"><value>{0} record {1}, sound {2}: {3:N0} Hz, {4}-bit unsigned mono, {5:F2} s</value></data>
+  <data name="SoundRecord_NoArchive" xml:space="preserve"><value>This source holds no {0} that opens as a numbered sound archive, so the sound cannot be read.</value></data>
+  <data name="SoundRecord_NoRecord" xml:space="preserve"><value>{0} holds no record at index {1}.</value></data>
+  <data name="SoundRecord_NoSamples" xml:space="preserve"><value>{0} record {1}, sound {2}, holds no samples.</value></data>
   <data name="DialogueSpeech_Speaker" xml:space="preserve"><value>Speaker preview</value></data>
   <data name="DialogueSpeech_ChooseSpeaker" xml:space="preserve"><value>Choose the actor to preview with this response.</value></data>
   <data name="DialogueSpeech_NoCompatibleSpeaker" xml:space="preserve"><value>No actor in the selected sources matches this response's voice. Audio remains available.</value></data>
