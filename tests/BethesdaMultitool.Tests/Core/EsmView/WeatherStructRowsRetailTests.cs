@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -24,6 +25,18 @@ public sealed class WeatherStructRowsRetailTests
 
     private static readonly string[] DayOnly = ["Day"];
 
+    private static readonly string[] MegatonFirstColorLines =
+    [
+        "Sunrise|R 157, G 172, B 164, A 0", "Day|R 200, G 219, B 209, A 0", "Sunset|R 112, G 112, B 101, A 0",
+        "Night|R 22, G 37, B 30, A 0"
+    ];
+
+    private static readonly RgbSwatch?[] MegatonFirstColorSwatches =
+    [
+        new RgbSwatch(157, 172, 164), new RgbSwatch(200, 219, 209), new RgbSwatch(112, 112, 101),
+        new RgbSwatch(22, 37, 30)
+    ];
+
     [Fact]
     public async Task Megaton_fallout_decay_shows_its_four_image_space_bands_and_its_data_members()
     {
@@ -45,6 +58,20 @@ public sealed class WeatherStructRowsRetailTests
         Assert.Equal(0x0006A082u, modifiers.SubItems![0].LinkedFormId);
         var data = Assert.Single(rows, row => row.Name == "Data");
         Assert.Equal(WeatherStructRowsTests.MegatonDataRows, WeatherStructRowsTests.Items(data));
+        // WEATHER-PRES-1: the lightning color, DATA bytes 12 to 14 (00 00 00), is the one DATA member with a swatch.
+        var lightning = Assert.Single(data.SubItems!, item => item.Swatch is not null);
+        Assert.Equal("Lightning Color", lightning.Name);
+        Assert.Equal(new RgbSwatch(0, 0, 0), lightning.Swatch);
+
+        // WEATHER-PRES-1: NAM0's first color category, a line per band with its swatch. Expected bytes read
+        // independently by FO3-WEATHER-STRUCTS/tools/read_wthr.py from the same master (measure/fo3-pc.txt: "NAM0
+        // (160) first category, four RGBA bands: [(157, 172, 164, 0), (200, 219, 209, 0), (112, 112, 101, 0),
+        // (22, 37, 30, 0)]"), the raw bytes 0 to 15 of the subrecord in file order.
+        var firstColor = WeatherStructRows.ItemRow(weather.Colors[0], WeatherStructRowsTests.Label, resolver);
+        Assert.NotNull(firstColor);
+        Assert.True(firstColor.IsLineGroup);
+        Assert.Equal(MegatonFirstColorLines, WeatherStructRowsTests.Items(firstColor));
+        Assert.Equal(MegatonFirstColorSwatches, firstColor.SubItems!.Select(line => line.Swatch));
 
         // The census: 17 weathers show the four base bands, UrbanOvercast01Intro01 its Day alone (the reader's filled
         // zeros have no row), 9 have no row; no weather shows a fifth band.

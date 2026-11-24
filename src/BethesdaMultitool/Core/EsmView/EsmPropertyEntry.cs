@@ -46,6 +46,8 @@ public sealed class EsmPropertyEntry
         CodeText = source.CodeText;
         IsCode = source.IsCode;
         CodeKind = source.CodeKind;
+        Swatch = source.Swatch;
+        IsLineGroup = source.IsLineGroup;
     }
 
     public string Name { get; init; } = "";
@@ -141,4 +143,19 @@ public sealed class EsmPropertyEntry
     ///     scrolls) or a script record's own text (shown whole).
     /// </summary>
     internal CodeBlockKind CodeKind { get; init; }
+
+    /// <summary>
+    ///     The stored red, green and blue of a value that is one stored color (a weather color's band, a weather's
+    ///     lightning color; WeatherStructRows): the record panel draws its swatch to the right of <see cref="Value" />.
+    ///     Null for every other value, a computed color included (a weather's Directional Ambient mean).
+    /// </summary>
+    public RgbSwatch? Swatch { get; init; }
+
+    /// <summary>
+    ///     A list item of several lines (a weather color's times of day; WeatherStructRows.ItemRow): not expandable, it
+    ///     has no text of its own, and the record panel draws each of <see cref="SubItems" /> as a line of the list, by
+    ///     its name and value, in place of one line for the item. Only a list item of the Records panel
+    ///     (PropertyPanelBuilder.BuildSubItemsGrid) is drawn so; no other route produces one.
+    /// </summary>
+    public bool IsLineGroup { get; init; }
 }

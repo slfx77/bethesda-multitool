@@ -35,6 +35,12 @@ internal static class PropertyPanelBuilder
     private const string RecordCodeBlockId = "Record.CodeBlock";
 
     /// <summary>
+    ///     The height of the unbanded gap between a line group and the list item before it (AddLineGroup): an estimate,
+    ///     not a measurement; the look settles it.
+    /// </summary>
+    private const double LineGroupGap = 8;
+
+    /// <summary>
     ///     Builds the main property panel Grid from a list of property entries: the sections in their order, then the
     ///     one Advanced area (an Expander, collapsed) with the developer facts and, when
     ///     <paramref name="showGoToOffset" />, the Go to Offset button. Values are in the type ramp's Body; only the
@@ -582,6 +588,13 @@ internal static class PropertyPanelBuilder
                 continue;
             }
 
+            if (sub.IsLineGroup && sub.SubItems is { Count: > 0 })
+            {
+                // An item of several lines (a weather color: a line per time of day): its lines are the list's rows.
+                subRow = AddLineGroup(subItemsGrid, sub, subRow, innerBands);
+                continue;
+            }
+
             var rowBand = new Border();
             Grid.SetRow(rowBand, subRow);
             Grid.SetColumnSpan(rowBand, 5);
@@ -906,23 +919,95 @@ internal static class PropertyPanelBuilder
         Grid.SetColumnSpan(subNameText, 2);
         grid.Children.Add(subNameText);
 
-        AddSubItemValue(grid, sub.Value, row);
+        if (sub.Swatch is { } swatch)
+        {
+            AddSwatchedSubItemValue(grid, sub.Value, swatch, row);
+        }
+        else
+        {
+            AddSubItemValue(grid, sub.Value, row);
+        }
     }
 
     /// <summary>A sub-item's value in the value column (columns 3 and 4), for a plain and for a linked item.</summary>
     private static void AddSubItemValue(Grid grid, string value, int row)
     {
-        var valText = new TextBlock
-        {
-            Text = value,
-            Style = TextStyle("BodyTextBlockStyle"),
-            Padding = new Thickness(0, 1, 4, 1),
-            IsTextSelectionEnabled = true
-        };
+        var valText = SubItemValueText(value);
         Grid.SetRow(valText, row);
         Grid.SetColumn(valText, 3);
         Grid.SetColumnSpan(valText, 2);
         grid.Children.Add(valText);
+    }
+
+    /// <summary>
+    ///     A color value in the value column (WEATHER-PRES-1): its text, then the swatch of its stored red, green and
+    ///     blue (EsmPropertyEntry.Swatch) to its right, named for UI Automation by the three numbers
+    ///     (RgbSwatch.AccessibleNameKey). Two columns (*, Auto) in a left-aligned grid: the text takes its own width
+    ///     and still wraps when the panel is narrow, the swatch stays beside it, on the first line.
+    /// </summary>
+    private static void AddSwatchedSubItemValue(Grid grid, string value, RgbSwatch swatch, int row)
+    {
+        var line = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.Children.Add(SubItemValueText(value));
+        var swatchView = new PropertyColorSwatch(swatch,
+            Strings.GetFormat(RgbSwatch.AccessibleNameKey, swatch.R, swatch.G, swatch.B))
+        {
+            // Centered on the first Body line (20 epx, the text's top padding 1): (22 - 16) / 2 = 3.
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(4, 3, 4, 0)
+        };
+        Grid.SetColumn(swatchView, 1);
+        line.Children.Add(swatchView);
+        Grid.SetRow(line, row);
+        Grid.SetColumn(line, 3);
+        Grid.SetColumnSpan(line, 2);
+        grid.Children.Add(line);
+    }
+
+    /// <summary>A sub-item's value text: Body, selectable, as every value of the list.</summary>
+    private static TextBlock SubItemValueText(string value) => new()
+    {
+        Text = value,
+        Style = TextStyle("BodyTextBlockStyle"),
+        Padding = new Thickness(0, 1, 4, 1),
+        IsTextSelectionEnabled = true
+    };
+
+    /// <summary>
+    ///     A line group (EsmPropertyEntry.IsLineGroup; a weather color's times of day, WEATHER-PRES-1): each of its
+    ///     lines a row of the list with its own band, by name and value, as a struct row's members are. After the
+    ///     list's first item, the row the item took is a gap with no band (<see cref="LineGroupGap" />), so one group
+    ///     stands apart from the item before it. Returns the next free row; the grid then has that many rows.
+    /// </summary>
+    private static int AddLineGroup(Grid grid, EsmPropertyEntry group, int row, List<Border> innerBands)
+    {
+        if (row > 0)
+        {
+            grid.RowDefinitions[row].Height = new GridLength(LineGroupGap);
+            row++;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        var lines = group.SubItems!;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (index > 0)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+
+            var band = new Border();
+            Grid.SetRow(band, row);
+            Grid.SetColumnSpan(band, 5);
+            grid.Children.Add(band);
+            innerBands.Add(band);
+            AddNameValueSubItem(grid, lines[index], row);
+            row++;
+        }
+
+        return row;
     }
 
     /// <summary>

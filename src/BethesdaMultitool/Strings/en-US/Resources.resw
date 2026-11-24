@@ -983,6 +983,7 @@
   <data name="Dialogue_Tes3ChoiceRule" xml:space="preserve"><value>Each choice lists this topic's responses whose conditions include Choice = n (our rule; Morrowind.exe not read).</value></data>
   <data name="PropertyPanel_ListHeadingName" xml:space="preserve"><value>{0}, {1} items</value></data>
   <data name="PropertyPanel_ListHeadingNameOne" xml:space="preserve"><value>{0}, 1 item</value></data>
+  <data name="PropertyPanel_ColorSwatchName" xml:space="preserve"><value>Color swatch, red {0}, green {1}, blue {2}</value></data>
   <data name="Records_KindLine" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="Records_Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="Records_OpenInDialogue" xml:space="preserve"><value>Open all {0} in the Dialogue tab</value></data>
