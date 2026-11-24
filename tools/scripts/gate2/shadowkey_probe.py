@@ -342,8 +342,11 @@ def mesh_facts(record, data):
     frame0 = [[min(positions[axis:3 * vertices:3]), max(positions[axis:3 * vertices:3])] for axis in range(3)]
     u_values = uvs[0::2]
     v_values = uvs[1::2]
+    # V is divided by the rows the drawer shows: it masks v with the width's mask, so a skin taller than wide shows
+    # its first `width` rows (BMT d1500069b, ShadowkeyMeshTexelFetch.ShownRows). Every caller passes a pack record.
+    shown_rows = min(width, height)
     uv_beyond = sum(1 for k in range(record["uv_count"])
-                    if u_values[k] > 256 * width or v_values[k] > 256 * height)
+                    if u_values[k] > 256 * width or v_values[k] > 256 * shown_rows)
     uv_fraction_bits = sum(1 for value in uvs if value & 0x1F)
 
     # Winding: closed oriented manifolds (by index, then with positions welded) and their signed volume.
