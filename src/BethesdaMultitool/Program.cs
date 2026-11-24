@@ -125,6 +125,7 @@ public static class Program
         ArgumentNullException.ThrowIfNull(args);
 
 #if WINDOWS_GUI
+        WindowsNativeCapture.Backend = new WindowsNativeCaptureBackend();
         if (!ShouldRunCli(args))
         {
             AutoLoadFile = GetAutoLoadFile(args);

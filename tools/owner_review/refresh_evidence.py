@@ -252,6 +252,7 @@ def write_stamp(repo: Repo, exe: Path) -> Path:
 def admit_exe(repo: Repo, exe: Path) -> dict:
     """The provenance block for captures made with `exe`, or RefreshError with the reasons it cannot be used."""
     dll = exe.with_name("BethesdaMultitool.dll")
+    core = exe.with_name("BethesdaMultitool.Core.dll")  # absent in a build from before CORE-SPLIT
     stamp_path = exe.parent / STAMP_NAME
     if not exe.is_file() or not dll.is_file():
         raise RefreshError(f"no executable and DLL at {exe.parent}")
@@ -261,16 +262,25 @@ def admit_exe(repo: Repo, exe: Path) -> dict:
     stamp = B.load_json_file(stamp_path, STAMP_NAME)
     problems = stamp_matches(stamp, repo.head_inputs(), repo.git.gitlink("HEAD"))
     written = B.parse_utc(stamp["writtenAt"]).timestamp()
-    if exe.stat().st_mtime < written or dll.stat().st_mtime < written:
+    # Before CORE-SPLIT a build rewrote both files; since, a Core-only change rewrites the library alone, so
+    # with a library the newest of the three must postdate the stamp.
+    outputs = [exe, dll, core] if core.is_file() else [exe, dll]
+    times = [path.stat().st_mtime for path in outputs]
+    if (max(times) if core.is_file() else min(times)) < written:
         problems.append("the executable or DLL is older than its stamp (built before the stamp was taken)")
-    embedded = dll_commit(dll.read_bytes())
     head = repo.git.head()
-    if embedded and repo.git.is_ancestor(embedded, head) is not True:
-        problems.append(f"the DLL names a commit that is not HEAD or an ancestor of it")
+    for assembly in outputs[1:]:
+        embedded = dll_commit(assembly.read_bytes())
+        if embedded and repo.git.is_ancestor(embedded, head) is not True:
+            problems.append(f"the {assembly.name} names a commit that is not HEAD or an ancestor of it")
     if problems:
         raise RefreshError("; ".join(problems))
-    return {"bmt": head, "shared": repo.git.gitlink("HEAD"), "exe": B.sha256_file(exe), "dll": B.sha256_file(dll),
-            "label": build_label(repo.git.commit_date(head) or "1970-01-01"), "admittedBy": "build stamp"}
+    build = {"bmt": head, "shared": repo.git.gitlink("HEAD"), "exe": B.sha256_file(exe),
+             "dll": B.sha256_file(dll), "label": build_label(repo.git.commit_date(head) or "1970-01-01"),
+             "admittedBy": "build stamp"}
+    if core.is_file():
+        build["core"] = B.sha256_file(core)
+    return build
 
 
 def admission(repo: Repo, exe: Path | None, processes: list[dict] | None = None) -> dict:
@@ -416,7 +426,9 @@ def capture_world(repo: Repo, slot_path: Path, slot: dict, build: dict, exe: Pat
         raise RefreshError(f"{name}: the gate wrote no receipt ({result.get('error') or result.get('exitCode')})")
     gate = json.loads(gate_path.read_text(encoding="utf-8-sig"))
     if (gate["executable"]["exe"]["sha256"].lower() != build["exe"] or
-            gate["executable"]["managedAssembly"]["sha256"].lower() != build["dll"]):
+            gate["executable"]["managedAssembly"]["sha256"].lower() != build["dll"] or
+            (build.get("core") and ((gate["executable"].get("coreAssembly") or {}).get("sha256") or "").lower()
+             != build["core"])):
         raise RefreshError(f"{name}: the gate ran another executable than the admitted one")
     entry = gate["entries"][0]
     png = Path(entry["capture"]["png"]["path"]) if entry.get("capture") and entry["capture"].get("png") else None

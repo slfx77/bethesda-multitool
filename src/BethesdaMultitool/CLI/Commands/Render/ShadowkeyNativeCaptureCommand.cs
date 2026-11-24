@@ -27,14 +27,15 @@ internal static class ShadowkeyNativeCaptureCommand
             {
                 var options = new ShadowkeyNativeCaptureOptions(parsed.GetValue(pack)!, parsed.GetValue(output)!,
                     parsed.GetValue(slot), parsed.GetValue(frame), parsed.GetValue(skin));
-#if WINDOWS_GUI
-                return ExecuteAsync(options, token);
-#else
+                if (WindowsNativeCapture.Backend is { } native)
+                {
+                    return native.ShadowkeyAsync(options, token);
+                }
+
                 _ = options;
                 if (token.IsCancellationRequested) return Task.FromResult(3);
                 Console.Error.WriteLine("Native Shadowkey capture is unavailable in this portable build; use the Windows GUI build.");
                 return Task.FromResult(2);
-#endif
             }
             catch (ArgumentException exception)
             {
@@ -44,36 +45,4 @@ internal static class ShadowkeyNativeCaptureCommand
         });
         return command;
     }
-
-#if WINDOWS_GUI
-    /// <summary>Maps capture outcomes to stable success, failure, unsupported, and cancellation exit statuses.</summary>
-    /// <param name="options">Validated paths and explicit source selection.</param>
-    /// <param name="token">Command cancellation; GPU retirement remains mandatory after cancellation.</param>
-    /// <returns>Zero on complete PNG plus receipt, one on failure, two on unsupported, or three on cancellation.</returns>
-    private static async Task<int> ExecuteAsync(ShadowkeyNativeCaptureOptions options, CancellationToken token)
-    {
-        try
-        {
-            await ShadowkeyNativeCapture.RunAsync(options, token).ConfigureAwait(false);
-            Console.WriteLine(options.OutputPath);
-            Console.WriteLine(options.ReceiptPath);
-            return 0;
-        }
-        catch (OperationCanceledException)
-        {
-            await Console.Error.WriteLineAsync("Native Shadowkey capture was canceled.").ConfigureAwait(false);
-            return 3;
-        }
-        catch (NotSupportedException exception)
-        {
-            await Console.Error.WriteLineAsync(exception.Message).ConfigureAwait(false);
-            return 2;
-        }
-        catch (Exception exception)
-        {
-            await Console.Error.WriteLineAsync(exception.ToString()).ConfigureAwait(false);
-            return 1;
-        }
-    }
-#endif
 }

@@ -7,8 +7,9 @@ namespace BethesdaMultitool.Tests.CLI;
 /// <summary>
 ///     Pins the Windows-only path of <c>render world-terrain --view perspective</c> (FO76-GROUND-CLI design D4, D5 and
 ///     D7). A source-contract test, the repo's last resort, on the stated exception: WorldTerrainNativeCapture12, the
-///     grids' renderer (TerrainClipmapRenderer12) and RunAsync are <c>#if WINDOWS_GUI</c> code that needs a D3D12
-///     device, so the test project cannot run them, and each defect guarded is silent: a loop that cuts before the
+///     grids' renderer (TerrainClipmapRenderer12) and RunAsync (WorldTerrainNativeCaptureRunner) are Windows-only
+///     code that needs a D3D12 device, so the test project cannot run them, and each defect guarded is silent: a
+///     loop that cuts before the
 ///     refill or the far plane draws a frame with a stale or short cut and still writes a PNG; a gate that skipped the
 ///     settlement check publishes a half-filled ground; a near-ground fallback writes a plausible picture of the wrong
 ///     renderer. The pure pieces are tested for real (TerrainClipmapCaptureCameraTests,
@@ -19,8 +20,7 @@ public sealed class WorldTerrainGridsCaptureSourceContractTests
     private static string Capture => SourceContract.ReadSource(
         "src", "BethesdaMultitool", "CLI", "Rendering", "World", "WorldTerrainNativeCapture12.cs");
 
-    private static string Command => SourceContract.ReadSource(
-        "src", "BethesdaMultitool", "CLI", "Commands", "Render", "WorldTerrainNativeCaptureCommand.cs");
+    private static string Runner => SourceContract.ReadAppSource("WorldTerrainNativeCaptureRunner.cs");
 
     /// <summary>
     ///     The grids' loop keeps the live frame's order (WorldView3DControl.Frame.cs): Update at the eye, the far plane
@@ -140,7 +140,7 @@ public sealed class WorldTerrainGridsCaptureSourceContractTests
 
         foreach (var source in new[] { "loaded", "owned" })
         {
-            SourceContract.AssertOrderIgnoringWhitespace(Command,
+            SourceContract.AssertOrderIgnoringWhitespace(Runner,
                 $"var transferredSource = {source} is null ? null : new WorldTerrainCaptureSourceLease({source});",
                 $"{source} = null;",
                 "var captured = WorldTerrainNativeCapture12.");
@@ -157,7 +157,7 @@ public sealed class WorldTerrainGridsCaptureSourceContractTests
     [Fact]
     public void TheCommandRoutesThePerspectiveViewToTheGridsAlone()
     {
-        var run = SourceContract.Extract(Command, "private static async Task<int> RunAsync(",
+        var run = SourceContract.Extract(Runner, "internal static async Task<int> RunAsync(",
             "private static async Task<int> RunGridsAsync(");
         SourceContract.AssertOrderIgnoringWhitespace(run,
             "ValidateStandaloneFallout76Source(loaded!, token);",
@@ -166,9 +166,9 @@ public sealed class WorldTerrainGridsCaptureSourceContractTests
             "return await RunGridsAsync(",
             "var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);");
 
-        var start = Command.IndexOf("private static async Task<int> RunGridsAsync(", StringComparison.Ordinal);
+        var start = Runner.IndexOf("private static async Task<int> RunGridsAsync(", StringComparison.Ordinal);
         Assert.True(start >= 0);
-        var grids = Command[start..];
+        var grids = Runner[start..];
         SourceContract.AssertOrderIgnoringWhitespace(grids,
             "var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine, " +
             "DetailView.Perspective);",

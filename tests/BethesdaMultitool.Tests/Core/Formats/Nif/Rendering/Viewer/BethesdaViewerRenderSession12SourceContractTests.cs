@@ -34,7 +34,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         SourceContract.AssertOrder(bounds, "if (materialTimeSeconds is { } materialSeconds)",
             "!float.IsFinite(materialSeconds) || materialSeconds < 0", "_elapsedSeconds = materialSeconds;",
             "SetAnimationPlaying(false);", "SeekAnimation(timeSeconds);");
-        var command = SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Commands", "Render", "NativeModelCaptureCommand.cs");
+        var command = SourceContract.ReadAppSource("NativeModelCaptureRunner.cs");
         Assert.Contains("animation is null ? null : time, materialTime: time", command, StringComparison.Ordinal);
         SourceContract.AssertOrder(command, "var selected = binding.AcceptedClips[clipIndex];",
             "ValidateAnimationTimeWithinClip(time,", "scene.AnimationClips.Clear();", "scene.AnimationClips.Add(selected);");

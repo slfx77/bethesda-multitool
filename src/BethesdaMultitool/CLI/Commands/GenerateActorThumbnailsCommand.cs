@@ -87,10 +87,11 @@ internal static class GenerateActorThumbnailsCommand
                 .ConfigureAwait(false);
         }
 
-#if WINDOWS_GUI
-        return await ActorThumbnailNativeBatch.RunAsync(options, install, token).ConfigureAwait(false);
-#else
+        if (WindowsNativeCapture.Backend is { } native)
+        {
+            return await native.GenerateActorThumbnailsAsync(options, install, token).ConfigureAwait(false);
+        }
+
         throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
-#endif
     }
 }

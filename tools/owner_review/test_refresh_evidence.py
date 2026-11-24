@@ -130,6 +130,39 @@ class RepoTests(unittest.TestCase):
             R.admit_exe(R.Repo(root), bin_dir / "BethesdaMultitool.exe")
         self.assertIn("not HEAD or an ancestor", str(caught.exception))
 
+    def old_build_with_library(self, bin_dir):
+        """Writes an exe, a dll and a BethesdaMultitool.Core.dll, all an hour old; returns the library."""
+        core = bin_dir / "BethesdaMultitool.Core.dll"
+        for name, data in (("BethesdaMultitool.exe", b"exe"), ("BethesdaMultitool.dll", b"dll"),
+                           ("BethesdaMultitool.Core.dll", b"core")):
+            (bin_dir / name).write_bytes(data)
+            old = time.time() - 3600
+            os.utime(bin_dir / name, (old, old))
+        return core
+
+    def test_a_library_newer_than_the_stamp_admits_an_older_exe_and_dll(self):
+        # A Core-only change rewrites the library alone (CORE-SPLIT). Near miss: the old rule (both exe and dll
+        # newer than the stamp) refuses this build, and a rule that ignored the library would not record it.
+        root, bin_dir = self.make()
+        repo = R.Repo(root)
+        core = self.old_build_with_library(bin_dir)
+        R.write_stamp(repo, bin_dir / "BethesdaMultitool.exe")
+        later = time.time() + 2
+        os.utime(core, (later, later))
+        build = R.admit_exe(R.Repo(root), bin_dir / "BethesdaMultitool.exe")
+        self.assertEqual(B.sha256_file(core), build["core"])
+        self.assertEqual(B.sha256_file(bin_dir / "BethesdaMultitool.dll"), build["dll"])
+
+    def test_an_exe_dll_and_library_all_older_than_the_stamp_are_refused(self):
+        # Near miss: admitting a build whose three outputs all predate the stamp, the build of another commit.
+        root, bin_dir = self.make()
+        repo = R.Repo(root)
+        self.old_build_with_library(bin_dir)
+        R.write_stamp(repo, bin_dir / "BethesdaMultitool.exe")
+        with self.assertRaises(R.RefreshError) as caught:
+            R.admit_exe(R.Repo(root), bin_dir / "BethesdaMultitool.exe")
+        self.assertIn("older than its stamp", str(caught.exception))
+
     def test_no_stamp_is_refused_with_the_instruction(self):
         root, bin_dir = self.make()
         self.build(bin_dir)

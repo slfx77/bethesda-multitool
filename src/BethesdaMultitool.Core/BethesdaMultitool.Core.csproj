@@ -1,0 +1,113 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The platform-neutral code of BethesdaMultitool, compiled once (CORE-SPLIT): Core/** and CLI/** of
+       src/BethesdaMultitool, in place. The files keep their paths, so no namespace, using, source-contract path or
+       .editorconfig scope changes. The whole-file WINDOWS_GUI files, listed once in WindowsGuiSources.props, are
+       left to the executable's Windows target; the executable reaches the Windows native captures this library
+       declares through IWindowsNativeCapture (CLI/Shared), which Program.Main registers. -->
+  <Import Project="..\BethesdaMultitool\WindowsGuiSources.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The executable's root namespace: no namespace or using line changes. The assembly name starts with
+         BethesdaMultitool, so Directory.Build.props turns the owned analyzer packages on as before. -->
+    <RootNamespace>BethesdaMultitool</RootNamespace>
+    <AssemblyName>BethesdaMultitool.Core</AssemblyName>
+    <Platforms>x64;AnyCPU</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <!-- The renderer's Map/Unmap helpers write D3D12 mapped memory through raw pointers (as in the executable). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- DDXConv is an executable referenced for its managed library API. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- Every item is named below; the project folder holds no sources of its own. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- Full keeps the coverage the executable's net10.0 compile gave this code: trimming and single-file analysis.
+         No IsTrimmable and no runtime identifier: the library stays RID-agnostic, so both executable targets share
+         one build of it, and TrimMode=partial keeps it whole as it kept the executable's own assembly. -->
+    <EnableTrimAnalyzer Condition="'$(AnalyzerProfile)' == 'Full'">true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer Condition="'$(AnalyzerProfile)' == 'Full'">true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <!-- The analyzers above make the SDK add the ILLink tool package under Full only. Keep it in every profile, as
+       Multitool.Analyzers.props keeps it for single-file applications, so the locked restore graph (and this
+       project's packages.lock.json) is the same under Development, Fast and Full. No analyzer is enabled by it. -->
+  <Target Name="KeepBethesdaCorePackagingDependencies"
+          BeforeTargets="_ComputeToolPackInputsToProcessFrameworkReferences">
+    <PropertyGroup>
+      <_RequiresILLinkPack>true</_RequiresILLinkPack>
+    </PropertyGroup>
+  </Target>
+
+  <ItemGroup>
+    <Compile Include="..\BethesdaMultitool\Core\**\*.cs" LinkBase="Core" />
+    <Compile Include="..\BethesdaMultitool\CLI\**\*.cs" LinkBase="CLI" />
+    <Compile Remove="@(BmtWindowsGuiSource)" />
+  </ItemGroup>
+
+  <!-- Moved from BethesdaMultitool.csproj with the same logical names: every lookup is typeof(<a type of this
+       library>).Assembly, so each resource sits in the assembly that holds the code reading it. The map markers keep
+       the name the executable's default gave them (MapMarkerIconProvider matches it by suffix). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\BethesdaMultitool\Strings\en-US\Resources.resw"
+                      LogicalName="BethesdaMultitool.Localization.en-US.resw" WithCulture="false" />
+    <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Nif\nif.xml" LogicalName="BethesdaMultitool.nif.xml" />
+    <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Esm\Runtime\pdb_layouts.json"
+                      LogicalName="BethesdaMultitool.pdb_layouts.json" />
+    <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Esm\Export\Resources\comparison-renderer.js"
+                      LogicalName="BethesdaMultitool.comparison-renderer.js" />
+    <!-- Flat, explicit shader names (BethesdaMultitool.csproj's rationale): an exact lookup, subdirectories and .hlsli
+         headers embedded, two shaders sharing a file name a build error, and no culture split of a name. -->
+    <EmbeddedResource Include="..\BethesdaMultitool\Core\Formats\Nif\Rendering\Gpu\Shaders\**\*.hlsl*">
+      <LogicalName>BethesdaMultitool.Shaders.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\BethesdaMultitool\Assets\MapMarkers\*.png"
+                      LogicalName="BethesdaMultitool.Assets.MapMarkers.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The platform-neutral references of BethesdaMultitool.csproj, copied line for line (the four Shared lines are
+       its long lines: the solution test reads each Include literally), so each Shared project is evaluated with one
+       global-property set whichever project reaches it first. -->
+  <ItemGroup>
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12.Shaders/Slfx77.Multitool.WinUI.Direct3D12.Shaders.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Slfx77.Multitool.Core.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Media/Slfx77.Multitool.Media.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Media.Blender/Slfx77.Multitool.Media.Blender.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="..\DDXConv\DDXConv\DDXConv.csproj"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" />
+    <PackageReference Include="MeltySynth" />
+    <PackageReference Include="BCnEncoder.Net" />
+    <PackageReference Include="SharpGLTF.Toolkit" />
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Vortice.Direct3D12" />
+    <PackageReference Include="Vortice.DXGI" />
+    <PackageReference Include="Vortice.D3DCompiler" />
+  </ItemGroup>
+
+  <!-- The executable's eight names, plus the executable itself, which names library internals throughout App/,
+       Program.cs and the Windows-only sources. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="BethesdaMultitool" />
+    <InternalsVisibleTo Include="BethesdaMultitool.Tests" />
+    <InternalsVisibleTo Include="EsmAnalyzer" />
+    <InternalsVisibleTo Include="NifAnalyzer" />
+    <InternalsVisibleTo Include="MinidumpAnalyzer" />
+    <InternalsVisibleTo Include="BethesdaAudioTranscriber" />
+    <InternalsVisibleTo Include="BethesdaRendererProfiler" />
+    <InternalsVisibleTo Include="BethesdaMap2DProfiler" />
+    <InternalsVisibleTo Include="EgtAnalyzer" />
+  </ItemGroup>
+
+</Project>

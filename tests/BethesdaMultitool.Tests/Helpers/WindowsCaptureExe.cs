@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Xml.Linq;
 
 namespace BethesdaMultitool.Tests.Helpers;
 
@@ -21,6 +22,15 @@ namespace BethesdaMultitool.Tests.Helpers;
 ///         treated as absent when its <c>BethesdaMultitool.dll</c> is more than an hour older than the portable one this test
 ///         build copied, which a <c>-Full</c> build (both target frameworks of one project, compiled minutes apart) never is.
 ///     </para>
+///     <para>
+///         Core and CLI compile once, into <c>BethesdaMultitool.Core.dll</c>, which a build copies beside both the
+///         Windows build and this test build. A Core change does not rewrite <c>BethesdaMultitool.dll</c>, so a
+///         Windows build whose library is not byte for byte this test build's is treated as absent too. A source
+///         only the Windows target compiles (<c>App/**</c>, <c>App.xaml</c>, <c>Program.cs</c> and the files
+///         <c>WindowsGuiSources.props</c> lists) changes neither the library nor the portable assembly, so the
+///         Windows build is also treated as absent when such a source is newer than its
+///         <c>BethesdaMultitool.dll</c>.
+///     </para>
 /// </remarks>
 internal static class WindowsCaptureExe
 {
@@ -32,9 +42,13 @@ internal static class WindowsCaptureExe
 
     private const string ExecutableName = "BethesdaMultitool.exe";
     private const string AssemblyName = "BethesdaMultitool.dll";
+    private const string LibraryName = "BethesdaMultitool.Core.dll";
+    private const int SourceBound = 20_000;
 
     private static readonly TimeSpan StaleAfter = TimeSpan.FromHours(1);
     private static readonly UTF8Encoding Utf8NoBom = new(false);
+    private static readonly Lock NewestSourceLock = new();
+    private static (string Root, DateTime? Newest)? _newestSource;
 
     /// <summary>Finds the Windows build of the exe.</summary>
     /// <returns>Its path, or null with the reason a test skips.</returns>
@@ -66,7 +80,121 @@ internal static class WindowsCaptureExe
             File.GetLastWriteTimeUtc(windows) < File.GetLastWriteTimeUtc(portable) - StaleAfter)
             return (null, "The Windows GUI build at " + executable + " is more than an hour older than this test " +
                           "build's BethesdaMultitool.dll (rebuild with tools/scripts/build.ps1 -Full).");
+        var windowsLibrary = Path.Combine(Path.GetDirectoryName(executable)!, LibraryName);
+        var portableLibrary = Path.Combine(AppContext.BaseDirectory, LibraryName);
+        if (File.Exists(windowsLibrary) && File.Exists(portableLibrary) &&
+            !File.ReadAllBytes(windowsLibrary).AsSpan().SequenceEqual(File.ReadAllBytes(portableLibrary)))
+        {
+            return (null, "The Windows GUI build at " + executable + " carries another " + LibraryName +
+                          " than this test build (rebuild with tools/scripts/build.ps1 -Full).");
+        }
+
+        var newestSource = NewestWindowsSource(testBin[..at]);
+        if (newestSource is null || newestSource.Value > File.GetLastWriteTimeUtc(windows))
+        {
+            return (null, "The Windows GUI build at " + executable + " is older than a source only the Windows " +
+                          "target compiles, or those sources cannot be read (rebuild with " +
+                          "tools/scripts/build.ps1 -Full).");
+        }
+
         return (executable, string.Empty);
+    }
+
+    /// <summary>
+    ///     The newest write time of a source only the Windows target compiles: <c>App/**/*.cs</c> and
+    ///     <c>App/**/*.xaml</c>, <c>App.xaml</c>, <c>App.xaml.cs</c>, <c>Program.cs</c> and the files
+    ///     <c>WindowsGuiSources.props</c> lists. Enumerated once per process; null (the Windows build counts as
+    ///     absent, never an exception) when a folder, the list or a listed file is missing or unreadable, or
+    ///     when <c>App/</c> holds more than <see cref="SourceBound" /> files.
+    /// </summary>
+    /// <param name="repositoryRoot">The checkout that holds this test build.</param>
+    /// <returns>The newest write time in UTC, or null.</returns>
+    private static DateTime? NewestWindowsSource(string repositoryRoot)
+    {
+        lock (NewestSourceLock)
+        {
+            if (_newestSource is { } cached && cached.Root == repositoryRoot)
+            {
+                return cached.Newest;
+            }
+
+            var newest = ReadNewestWindowsSource(repositoryRoot);
+            _newestSource = (repositoryRoot, newest);
+            return newest;
+        }
+    }
+
+    /// <summary>Reads the newest write time <see cref="NewestWindowsSource" /> caches.</summary>
+    /// <param name="repositoryRoot">The checkout that holds this test build.</param>
+    /// <returns>The newest write time in UTC, or null.</returns>
+    private static DateTime? ReadNewestWindowsSource(string repositoryRoot)
+    {
+        var project = Path.Combine(repositoryRoot, "src", "BethesdaMultitool");
+        try
+        {
+            var files = new List<string>
+            {
+                Path.Combine(project, "App.xaml"),
+                Path.Combine(project, "App.xaml.cs"),
+                Path.Combine(project, "Program.cs")
+            };
+            var count = 0;
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(project, "App"), "*",
+                         SearchOption.AllDirectories))
+            {
+                if (++count > SourceBound)
+                {
+                    return null;
+                }
+
+                if (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+                {
+                    files.Add(path);
+                }
+            }
+
+            var props = XDocument.Load(Path.Combine(project, "WindowsGuiSources.props"));
+            var properties = props.Descendants("PropertyGroup").Elements()
+                .ToDictionary(static element => element.Name.LocalName, static element => element.Value,
+                    StringComparer.Ordinal);
+            properties["MSBuildThisFileDirectory"] = project + Path.DirectorySeparatorChar;
+            foreach (var item in props.Descendants("BmtWindowsGuiSource"))
+            {
+                var path = (string?)item.Attribute("Include") ?? string.Empty;
+                for (var pass = 0; pass < 4 && path.Contains("$(", StringComparison.Ordinal); pass++)
+                {
+                    foreach (var (name, value) in properties)
+                    {
+                        path = path.Replace("$(" + name + ")", value, StringComparison.Ordinal);
+                    }
+                }
+
+                files.Add(path.Replace('\\', Path.DirectorySeparatorChar));
+            }
+
+            var newest = DateTime.MinValue;
+            foreach (var file in files)
+            {
+                if (!File.Exists(file))
+                {
+                    return null;
+                }
+
+                var time = File.GetLastWriteTimeUtc(file);
+                if (time > newest)
+                {
+                    newest = time;
+                }
+            }
+
+            return newest;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                              System.Xml.XmlException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Runs the exe and captures both streams as UTF-8.</summary>
