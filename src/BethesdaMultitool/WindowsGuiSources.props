@@ -38,6 +38,7 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueBatchRegistry12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueSubmissionPacket12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceBatchSet.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceBlendedStaticDraws.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshCache12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshDecoder12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceRenderer12.FnvDiagnostics.cs" />

@@ -44,6 +44,22 @@ internal sealed class ReferenceBatchSet : IDisposable
     /// </summary>
     public ulong BlendedStaticPublication { get; set; }
 
+    /// <summary>
+    ///     When the static slots of these draws were assigned: the assignment's number, the tables' clear
+    ///     generation and the length of the list. The default means not assigned. The next published set's first
+    ///     pass copies slots from this set only while the stamp still describes it
+    ///     (<see cref="BlendedStaticConstantsPolicy.CanHintFrom" />).
+    /// </summary>
+    public BlendedStaticAssignmentStamp BlendedStaticAssignedAt { get; set; }
+
+    /// <summary>
+    ///     Where each static slot sits in <see cref="BlendedDraws" />, indexed by slot and written at this set's
+    ///     assignment, so the next set's assignment finds its place in this list again after a lookup. An entry
+    ///     is trusted only when <see cref="BlendedStaticSlots" /> at that index names the same slot; entries of
+    ///     slots this set does not hold are left from earlier assignments.
+    /// </summary>
+    public int[] BlendedStaticIndexBySlot { get; private set; } = [];
+
     /// <summary>Grows the static assignment arrays so they can be indexed like the whole blended list.</summary>
     public void EnsureBlendedStaticCapacity(int count)
     {
@@ -54,6 +70,17 @@ internal sealed class ReferenceBatchSet : IDisposable
         var capacity = Math.Max(count, Math.Max(256, BlendedStaticSlots.Length * 2));
         BlendedStaticSlots = new int[capacity];
         BlendedStaticMaterials = new int[capacity];
+    }
+
+    /// <summary>Grows the slot-to-index array so it can be indexed by every slot the assignment can hand out.</summary>
+    public void EnsureBlendedStaticIndexCapacity(int count)
+    {
+        if (BlendedStaticIndexBySlot.Length >= count)
+        {
+            return;
+        }
+        var capacity = Math.Max(count, Math.Max(256, BlendedStaticIndexBySlot.Length * 2));
+        BlendedStaticIndexBySlot = new int[capacity];
     }
 
     /// <summary>Retains the original draw order and indexes placements whose transforms can change between frames.</summary>
@@ -77,6 +104,7 @@ internal sealed class ReferenceBatchSet : IDisposable
         MovingBlendedDraws.Clear();
         MovingDepthWritingDraws.Clear();
         BlendedStaticPublication = 0;
+        BlendedStaticAssignedAt = default;
     }
 
     /// <summary>Transfers a new snapshot before exposing it to batch construction.</summary>

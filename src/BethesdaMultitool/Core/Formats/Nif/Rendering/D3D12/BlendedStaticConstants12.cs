@@ -1,7 +1,6 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.WorldData;
 using Vortice.Direct3D12;
@@ -63,6 +62,10 @@ internal sealed class BlendedStaticConstants12(
     // ordinal is 0 is always assigned before its slots are trusted.
     private ulong _publication = 1;
 
+    // Grows at every Clear of both tables. A batch set assigned before a clear names slots and material entries
+    // that no longer exist, so its stamp no longer matches and it is no hint source.
+    private ulong _tableGeneration;
+
     // One counter for material versions and block stamps: the two batch sets swap back and forth, so nothing
     // here may be counted per batch set.
     private ulong _sequence;
@@ -100,6 +103,11 @@ internal sealed class BlendedStaticConstants12(
     {
         _slots.Clear();
         _materials.Clear();
+        unchecked
+        {
+            _tableGeneration++;
+        }
+
         Array.Clear(_originKnown);
         Array.Clear(_psos);
         AdvancePublication();
@@ -112,8 +120,13 @@ internal sealed class BlendedStaticConstants12(
     /// </summary>
     /// <param name="frameIndex">The frame slot the pass records into.</param>
     /// <param name="batch">The published batch whose transparent list the pass draws.</param>
+    /// <param name="previous">
+    ///     The batch set the publication replaced (the renderer's staging set), whose slots and material entries
+    ///     an assignment may copy for the draws both lists share; null or any set that no longer qualifies leaves
+    ///     the assignment to the lookup alone.
+    /// </param>
     /// <returns>True when the pass may classify and draw static draws through this class.</returns>
-    internal bool BeginPass(int frameIndex, ReferenceBatchSet batch)
+    internal bool BeginPass(int frameIndex, ReferenceBatchSet batch, ReferenceBatchSet? previous)
     {
         if (!recorder.IsRecording || frameIndex != recorder.FrameIndex)
         {
@@ -139,7 +152,7 @@ internal sealed class BlendedStaticConstants12(
                 return false;
             }
 
-            AssignSlots(batch);
+            AssignSlots(batch, previous);
         }
 
         stats.ReferenceBlendedStaticLiveSlots = _slots.LiveCount;
@@ -289,46 +302,52 @@ internal sealed class BlendedStaticConstants12(
     /// <summary>
     ///     Gives every static-class draw of the published list its slot and material entry, in list order, and
     ///     frees the slots and entries that two assignments in a row did not acquire. Runs at the first pass
-    ///     after a publication, so an abandoned build never touches the tables.
+    ///     after a publication, so an abandoned build never touches the tables. A draw whose identity equals
+    ///     the previously published set's draw at the walking cursor renews that draw's slot and material entry;
+    ///     the lemma in the design notes (D14, section 2) says why they are still live with that identity. The
+    ///     tables end as the plain lookup would leave them.
     /// </summary>
-    private void AssignSlots(ReferenceBatchSet batch)
+    private void AssignSlots(ReferenceBatchSet batch, ReferenceBatchSet? previous)
     {
         var started = Stopwatch.GetTimestamp();
-        var draws = CollectionsMarshal.AsSpan(batch.BlendedDraws);
-        batch.EnsureBlendedStaticCapacity(draws.Length);
-        var slots = batch.BlendedStaticSlots;
-        var materials = batch.BlendedStaticMaterials;
+        var count = batch.BlendedDraws.Count;
+        batch.EnsureBlendedStaticCapacity(count);
         _slots.BeginAssignment();
         _materials.BeginAssignment();
-        for (var i = 0; i < draws.Length; i++)
-        {
-            ref readonly var draw = ref draws[i];
-            if (!IsStaticClass(in draw))
-            {
-                slots[i] = BlendedStaticConstantSlots.NoSlot;
-                materials[i] = BlendedStaticMaterialTable.NoMaterial;
-                continue;
-            }
-
-            var identity = new BlendedStaticDrawIdentity(draw.Submesh, draw.PhysicsLiteSeed,
-                draw.ExternalEmittanceFormId, draw.SourceWorld, draw.AlphaState, draw.RenderState);
-            slots[i] = _slots.Acquire(in identity);
-            materials[i] = _materials.Acquire(draw.Submesh, draw.ExternalEmittanceFormId);
-        }
-
+        // A slot handed out by this assignment is below the high water before it plus the draws that can add one.
+        batch.EnsureBlendedStaticIndexCapacity(_slots.HighWater + count);
+        var hintable = previous is not null && !ReferenceEquals(previous, batch)
+            && BlendedStaticConstantsPolicy.CanHintFrom(previous.BlendedStaticAssignedAt, _slots.Assignment,
+                AssignmentsKept, _tableGeneration, previous.BlendedDraws.Count);
+        var before = hintable
+            ? new BlendedStaticPreviousAssignment(previous!.BlendedStaticSlots, previous.BlendedStaticMaterials,
+                previous.BlendedStaticIndexBySlot, previous.BlendedDraws.Count)
+            : BlendedStaticPreviousAssignment.None;
+        // With no hint source the previous list is never read (its count is 0), so the batch's own list stands in.
+        BlendedStaticAssignment.Run(_slots, _materials, new ReferenceBlendedStaticDraws(batch.BlendedDraws),
+            batch.BlendedStaticSlots, batch.BlendedStaticMaterials, batch.BlendedStaticIndexBySlot,
+            new ReferenceBlendedStaticDraws(hintable ? previous!.BlendedDraws : batch.BlendedDraws), in before,
+            out var hinted, out var lookedUp);
         _slots.EndAssignment();
         _materials.EndAssignment();
         batch.BlendedStaticPublication = _publication;
+        batch.BlendedStaticAssignedAt = new BlendedStaticAssignmentStamp(_slots.Assignment, _tableGeneration, count);
         if (_commands.Length < _slots.HighWater)
         {
             Array.Resize(ref _commands, Math.Max(_slots.HighWater, _commands.Length * 2));
         }
 
         stats.ReferenceBlendedStaticAssignmentMilliseconds += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        stats.ReferenceBlendedStaticHintedDraws += hinted;
+        stats.ReferenceBlendedStaticLookedUpDraws += lookedUp;
     }
 
-    /// <summary>The fixed properties that make a draw's constants change from frame to frame.</summary>
-    private static bool IsStaticClass(in BlendedReferenceDraw draw)
+    /// <summary>
+    ///     The fixed properties that make a draw's constants change from frame to frame. A function of the
+    ///     submesh object, whose facts are init-only, and of <see cref="BlendedReferenceDraw.IsGrass" /> alone, so
+    ///     a draw with the same submesh and grass flag as a draw assigned earlier has the same class.
+    /// </summary>
+    internal static bool IsStaticClass(in BlendedReferenceDraw draw)
     {
         var submesh = draw.Submesh;
         var facts = new BlendedStaticDrawFacts(

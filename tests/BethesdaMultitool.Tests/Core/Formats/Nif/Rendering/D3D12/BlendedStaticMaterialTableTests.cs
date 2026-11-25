@@ -262,6 +262,96 @@ public sealed class BlendedStaticMaterialTableTests
         table.EndAssignment();
     }
 
+    /// <summary>
+    ///     A renew marks a live entry as an acquire of its submesh and emittance does, and leaves its version, its
+    ///     evaluation and its eligibility as they were; both tables free the same entries at the same assignment.
+    /// </summary>
+    [Fact]
+    public void TryRenewMarksALiveEntryExactlyAsAnAcquireHit()
+    {
+        var acquired = new BlendedStaticMaterialTable(assignmentsKept: 2);
+        var renewed = new BlendedStaticMaterialTable(assignmentsKept: 2);
+        var kept = new object();
+        var dropped = new object();
+        var lanes = Lanes();
+        foreach (var table in new[] { acquired, renewed })
+        {
+            table.BeginAssignment();
+            Assert.Equal(0, table.Acquire(kept, 3));
+            Assert.Equal(1, table.Acquire(dropped, 3));
+            table.EndAssignment();
+            ulong sequence = 10;
+            Assert.Equal(11ul, table.Evaluate(0, 1, in lanes, true, ref sequence));
+        }
+
+        acquired.BeginAssignment();
+        Assert.Equal(0, acquired.Acquire(kept, 3));
+        acquired.EndAssignment();
+        renewed.BeginAssignment();
+        Assert.True(renewed.TryRenew(0));
+        renewed.EndAssignment();
+
+        foreach (var table in new[] { acquired, renewed })
+        {
+            Assert.Equal(2, table.Count);
+            Assert.True(table.TryGetEvaluated(0, 1, out var version, out var eligible));
+            Assert.Equal(11ul, version);
+            Assert.True(eligible);
+
+            // Assignment 3 frees the entry last seen at 1, assignment 4 the one seen at 2.
+            table.BeginAssignment();
+            table.EndAssignment();
+            Assert.Equal(1, table.Count);
+            Assert.Throws<InvalidOperationException>(() => table.TryGetEvaluated(1, 1, out _, out _));
+            ulong sequence = 20;
+            Assert.Equal(11ul, table.Evaluate(0, 2, in lanes, true, ref sequence));
+            Assert.Equal(20ul, sequence);
+            table.BeginAssignment();
+            table.EndAssignment();
+            Assert.Equal(0, table.Count);
+        }
+    }
+
+    [Fact]
+    public void TryRenewRefusesAFreedEntry()
+    {
+        var table = new BlendedStaticMaterialTable();
+        var kept = new object();
+        table.BeginAssignment();
+        var freed = table.Acquire(new object(), 0);
+        var live = table.Acquire(kept, 0);
+        table.EndAssignment();
+        ulong sequence = 0;
+        var lanes = Lanes();
+        Assert.Equal(1ul, table.Evaluate(live, 1, in lanes, true, ref sequence));
+        table.BeginAssignment();
+        table.Acquire(kept, 0);
+        table.EndAssignment();
+        Assert.Equal(1, table.Count);
+
+        table.BeginAssignment();
+        Assert.False(table.TryRenew(freed));
+        Assert.False(table.TryRenew(BlendedStaticMaterialTable.NoMaterial));
+        Assert.False(table.TryRenew(2));
+        Assert.False(table.TryRenew(int.MaxValue));
+        Assert.True(table.TryRenew(live));
+        table.EndAssignment();
+
+        Assert.Equal(1, table.Count);
+        Assert.Throws<InvalidOperationException>(() => table.TryGetEvaluated(freed, 1, out _, out _));
+        Assert.True(table.TryGetEvaluated(live, 1, out var version, out _));
+        Assert.Equal(1ul, version);
+
+        // The refused index is still free: the next new entry takes it, at version 0 and not evaluated.
+        table.BeginAssignment();
+        Assert.True(table.TryRenew(live));
+        Assert.Equal(freed, table.Acquire(new object(), 0));
+        table.EndAssignment();
+        Assert.Equal(2, table.Count);
+        Assert.False(table.TryGetEvaluated(freed, 1, out version, out _));
+        Assert.Equal(0ul, version);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference AcquireUnreferencedSubmesh(BlendedStaticMaterialTable table)
     {

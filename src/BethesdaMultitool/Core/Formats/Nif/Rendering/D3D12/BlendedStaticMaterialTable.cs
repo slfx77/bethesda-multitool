@@ -94,6 +94,23 @@ internal sealed class BlendedStaticMaterialTable
     }
 
     /// <summary>
+    /// Marks a live entry as seen in this assignment, exactly as an Acquire of its submesh and emittance would,
+    /// without the lookup; its lanes, version and evaluation stay as they are. The caller must know the entry
+    /// still belongs to the submesh and emittance it stands for. False, and nothing changes, for an entry that
+    /// is not live: NoMaterial, a freed entry or one out of range.
+    /// </summary>
+    internal bool TryRenew(int material)
+    {
+        if ((uint)material >= (uint)_highWater || !_live[material])
+        {
+            return false;
+        }
+
+        _seenAssignment[material] = _assignment;
+        return true;
+    }
+
+    /// <summary>
     /// Frees every entry that the last assignments (as many as the constructor was given) did not acquire and
     /// drops its submesh, so a submesh stays reachable through the table for at most that many assignments
     /// after its last published draw. Lower indices are handed out again first.
