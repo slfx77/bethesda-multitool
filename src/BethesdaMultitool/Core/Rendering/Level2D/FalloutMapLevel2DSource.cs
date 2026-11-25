@@ -272,7 +272,7 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
     /// <summary>
     ///     Whether <see cref="Level2DLayer.Walls" /> and <see cref="Level2DLayer.Overlay" /> draw an object: it is one of
     ///     this elevation's objects, a draw candidate (placed, not hidden) and its art resolves to a frame
-    ///     (<see cref="SpriteFor" />), the very tests <see cref="DrawObjects" /> applies through <see cref="DrawOrder" />.
+    ///     (<see cref="SpriteFor" />), the very tests <see cref="Placements" /> applies through <see cref="DrawOrder" />.
     /// </summary>
     /// <param name="item">An object.</param>
     /// <returns>True when its frame is drawn; false for an object of another elevation or map.</returns>
@@ -288,6 +288,46 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
         var placed = _elevation.Objects.Where(IsDrawCandidate).ToList();
         return placed.Where(o => o.IsFlat).OrderBy(o => o.Hex)
             .Concat(placed.Where(o => !o.IsFlat).OrderBy(o => o.Hex));
+    }
+
+    /// <summary>
+    ///     What <see cref="Level2DLayer.Walls" /> and <see cref="Level2DLayer.Overlay" /> blit, back to front: each object
+    ///     of <see cref="DrawOrder" /> whose frame resolves (<see cref="SpriteFor" />), with that frame's bitmap at
+    ///     <see cref="ObjectPosition" />. The pictures, the crop and <see cref="MeasureCover" /> all read this one list.
+    /// </summary>
+    /// <returns>The placements, in draw order.</returns>
+    public IReadOnlyList<FalloutMapSpritePlacement> Placements()
+    {
+        var placements = new List<FalloutMapSpritePlacement>();
+        foreach (var item in DrawOrder())
+        {
+            if (SpriteFor(item) is not var (direction, frame))
+            {
+                continue;
+            }
+
+            var (left, top) = ObjectPosition(item, direction, frame);
+            placements.Add(new FalloutMapSpritePlacement(item, frame.Bitmap, left, top));
+        }
+
+        return placements;
+    }
+
+    /// <summary>
+    ///     How much of each drawn object <see cref="Level2DLayer.Walls" /> ("Floor and objects") shows: each object's own
+    ///     opaque pixels that are still on top after the whole elevation is drawn (<see cref="FalloutMapCover" />). Roofs,
+    ///     which only <see cref="Level2DLayer.Overlay" /> draws, are not counted. Nothing is rendered; the owner buffer is
+    ///     bounded as <see cref="FalloutMapCover" /> states.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels between bands.</param>
+    /// <returns>The cover of every drawn object, in draw order.</returns>
+    /// <exception cref="InvalidDataException">
+    ///     An object's frame lies more than <see cref="FalloutMapCover.LatticeMargin" /> pixels past the floor lattice
+    ///     (a malformed offset or frame); the message names the object.
+    /// </exception>
+    public FalloutMapCover MeasureCover(CancellationToken cancellationToken = default)
+    {
+        return FalloutMapCover.Measure(Placements(), _art.Palette, cancellationToken);
     }
 
     /// <summary>A direction's stored frame of a sprite (clamped to its frames), or null without a sprite or frames.</summary>
@@ -350,15 +390,9 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
             }
         }
 
-        foreach (var item in DrawOrder())
+        foreach (var placed in Placements())
         {
-            if (SpriteFor(item) is not var (direction, frame))
-            {
-                continue;
-            }
-
-            var (left, top) = ObjectPosition(item, direction, frame);
-            Include(left, top, frame.Width, frame.Height);
+            Include(placed.Left, placed.Top, placed.Bitmap.Width, placed.Bitmap.Height);
         }
 
         if (minX > maxX)
@@ -415,15 +449,9 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
 
     private void DrawObjects(byte[] canvas)
     {
-        foreach (var item in DrawOrder())
+        foreach (var placed in Placements())
         {
-            if (SpriteFor(item) is not var (direction, frame))
-            {
-                continue;
-            }
-
-            var (left, top) = ObjectPosition(item, direction, frame);
-            Blit(canvas, frame.Bitmap, left, top);
+            Blit(canvas, placed.Bitmap, placed.Left, placed.Top);
         }
     }
 
