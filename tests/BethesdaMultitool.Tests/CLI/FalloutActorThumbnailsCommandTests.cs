@@ -136,7 +136,7 @@ public sealed class FalloutActorThumbnailsCommandTests : IDisposable
         File.WriteAllText(Path.Combine(messages.FullName, "PRO_CRIT.MSG"), "{100}{}{Ant}\n{200}{}{Tunnel Rat}\n{300}{}{Rat}\n");
         var art = data.CreateSubdirectory("ART/CRITTERS");
         File.WriteAllText(Path.Combine(art.FullName, "CRITTERS.LST"), original ? "reserv\nmissing\nrat\n" : "reserv\nmissing\nrat,21,1\n");
-        File.WriteAllBytes(Path.Combine(art.FullName, original ? "rataa.frm" : "rataa.fr0"), Portrait());
+        File.WriteAllBytes(Path.Combine(art.FullName, "rataa.frm"), Portrait());
         WritePalette(data, blue: false);
         return data;
 

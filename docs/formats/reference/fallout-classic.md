@@ -128,6 +128,28 @@ another reference file (the table in CLAUDE.md lists them).
 #     floor cell carrying it is skipped). ⛔ The old "LAGUNRUN has 257 stray roof words" was that flag:
 #     2,120,150 of 2,120,150 non-empty words resolve to a shipped FRM. The five script lists and the
 #     OBJECT section (three per-elevation counts, present or not; FalloutMapObject) ARE decoded.
+#     ⚑⚑ A CRITTER's art file is <base><first><second>, the WEAPON (or series) letter FIRST (FalloutArtId; read in
+#     the CD executables, the same code in both games: letters FALLOUTW.EXE 0x418a78 / FALLOUT2.EXE 0x419314,
+#     art_get_name 0x418b8c / 0x419428, the alias 0x4190c4 / 0x4199d4, art_id 0x419258 / 0x419c88; the letters and
+#     art_get_name are 0x70 higher in the installs' FALLOUTW.EXE, 0x418ae8 and 0x418bfc, the second inferred). Weapon
+#     letter 'c' + code (1 = d) on animations 0 and 1, 0x0D (e; an unarmed) and the armed series 0x26-0x2F ('c' +
+#     code - 0x26; none unarmed); 0x12 dm / gm / as; the b series 0x14-0x23 b + 'a'..'p'; 0x24 ch, 0x25 cj, 0x40 na;
+#     the r series 0x30+ r + 'a'..; every other code a + 'a' + code; a weapon code above 10 names no file. Animations
+#     0x1B 0x1D 0x1E 0x21 0x37 0x39 0x3A 0x40 take the ALIAS line (the number after the .LST line's comma). The
+#     rotation field (bits 28-30) is the direction PLUS ONE and names .fr<field - 1>; art_id sets it only for
+#     0x14-0x23 but 0x21 (the caller read, FUN_0041299c, passes rotation + 1), trying that file, then .fr0, then
+#     .frm. ⛔ NOT animation letter first: that names an unarmed animation for an armed critter (ab, animation 1, for
+#     weapon 1) and only <base>aa above 0x12. Measured over the CDs' maps: the game's name exists for 1,095 of 1,095
+#     and 2,451 of 2,451 placed critters; the old rule drew 275 and 377 of them from another file (177 and 368 fell
+#     back to <base>aa, 39 and 75 of those in the r series; 98 and 9 drew an unarmed animation counted as found).
+#     CRITTER.DAT splits ONLY the b series (495 stems on each CD); no retail file is named *AA.FR?. Every critter
+#     prototype (312, 483) stands unarmed, so portraits do not change. An entry without a comma aliases to a default
+#     critter's line (hmjmps, hmwarr), which FalloutArtId does not apply: only line 0 reserv lacks one. ⚠ Not read:
+#     what the map loader does with a stored split-series id (no retail map stores one) and what the game draws when
+#     the named file is absent (FalloutArtId names no stand-in).
+#     ⚠ Fallout 1 Steam (2023-6-13): its 25 placed children (line 27 nachld, PIDs 0x0100002A and 0x010000C7, 8
+#     maps) name nachldaa.frm, which its DATs lack (NACHLD art only BN, NA, RH, RJ, RK; the CD has 106 with AA):
+#     nothing is drawn, as at the base, and their dots stay in the always-visible layer. The game names no other file.
 
 #   Fallout 1 AND 2 (pass the INSTALL root — assets are in the DATs, not loose) synthesize FPRO, one
 #   per prototype: FO1 4,306 (242 items / 312 critters / 908 scenery / 1,176 walls / 1,622 tiles /

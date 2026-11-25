@@ -64,7 +64,10 @@ internal sealed class FalloutMapArt
         return Sprite($"ART/TILES/{list.Names[artIndex]}");
     }
 
-    /// <summary>The sprite an art id names, trying the file names <see cref="FalloutArtId.FileNamesFor" /> gives.</summary>
+    /// <summary>
+    ///     The sprite an art id names: the file <see cref="FalloutArtId.FileNamesFor" /> builds from the list line the id
+    ///     names, which for a critter animation that takes its alias is the alias line (<see cref="FalloutArtId.WithAlias" />).
+    /// </summary>
     public FalloutFrmFile? Sprite(uint fid)
     {
         if (_byFid.TryGetValue(fid, out var cached))
@@ -76,10 +79,11 @@ internal sealed class FalloutMapArt
         var type = FalloutArtId.Type(fid);
         var list = List(type);
         var directory = FalloutArtId.DirectoryFor(type);
-        var index = FalloutArtId.Index(fid);
+        var named = list is null ? fid : FalloutArtId.WithAlias(fid, list.Names);
+        var index = FalloutArtId.Index(named);
         if (list is not null && directory is not null && index < list.Count)
         {
-            foreach (var candidate in FalloutArtId.FileNamesFor(fid, list.Names[index]))
+            foreach (var candidate in FalloutArtId.FileNamesFor(named, list.Names[index]))
             {
                 found = Sprite($"ART/{directory}/{candidate}");
                 if (found is not null)
@@ -98,7 +102,8 @@ internal sealed class FalloutMapArt
     ///     in the same order, stopping at the first file that parses, through the same file cache. It reads nothing
     ///     <see cref="Sprite(uint)" /> would not read for the id and leaves its per-id cache alone. An absent list, a line
     ///     past the list and a type past the art table each leave <see cref="FalloutMapArtTrace.Files" /> empty and add no
-    ///     sprite path to <see cref="Missing" /> (an absent list adds its own path there).
+    ///     sprite path to <see cref="Missing" /> (an absent list adds its own path there). The line and entry it reports are
+    ///     the ones the file name is built from: a critter's alias line where <see cref="FalloutArtId.WithAlias" /> takes it.
     /// </summary>
     /// <param name="fid">The art id.</param>
     /// <returns>The resolution, step by step.</returns>
@@ -107,14 +112,15 @@ internal sealed class FalloutMapArt
         var type = FalloutArtId.Type(fid);
         var list = List(type);
         var directory = FalloutArtId.DirectoryFor(type);
-        var index = FalloutArtId.Index(fid);
+        var named = list is null ? fid : FalloutArtId.WithAlias(fid, list.Names);
+        var index = FalloutArtId.Index(named);
         var files = new List<FalloutMapArtFile>();
         string? entry = null;
         FalloutFrmFile? found = null;
         if (list is not null && directory is not null && index < list.Count)
         {
             entry = list.Names[index];
-            foreach (var candidate in FalloutArtId.FileNamesFor(fid, entry))
+            foreach (var candidate in FalloutArtId.FileNamesFor(named, entry))
             {
                 var path = $"ART/{directory}/{candidate}";
                 found = Sprite(path);
@@ -222,7 +228,7 @@ internal sealed record FalloutMapArtFile(string Path, FalloutMapArtFileOutcome O
 /// <param name="FrameId">The art id.</param>
 /// <param name="ListPath">The type's <c>.LST</c>, or null for a type past the art table.</param>
 /// <param name="ListCount">The list's line count, or null when the list is absent.</param>
-/// <param name="Index">The 0-based line the id names.</param>
+/// <param name="Index">The 0-based line the id names (a critter's alias line where the game takes it).</param>
 /// <param name="ListEntry">That line, or null when the list is absent or shorter.</param>
 /// <param name="Files">Each file name tried, in order, up to and including the first that parsed.</param>
 /// <param name="Sprite">The sprite the id resolves to, or null (what <see cref="FalloutMapArt.Sprite(uint)" /> returns).</param>

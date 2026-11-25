@@ -31,9 +31,9 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
     ///     images in scope, 50 Bink 2 movies), whose tiles never ask for artwork. A plain .FRM keeps its row.
     /// </summary>
     [Theory]
-    [InlineData("HMJMPSAA.FR0", AssetNodeKind.Sprite)]
-    [InlineData("HMJMPSAA.FR3", AssetNodeKind.Sprite)]
-    [InlineData("HMJMPSAA.FR5", AssetNodeKind.Sprite)]
+    [InlineData("HMJMPSBA.FR0", AssetNodeKind.Sprite)]
+    [InlineData("HMJMPSBA.FR3", AssetNodeKind.Sprite)]
+    [InlineData("HMJMPSBA.FR5", AssetNodeKind.Sprite)]
     [InlineData("HMJMPSAA.FRM", AssetNodeKind.Sprite)]
     [InlineData("SPLASH0.RIX", AssetNodeKind.Sprite)]
     [InlineData("Splash_Netch.tga", AssetNodeKind.Texture)]
@@ -59,10 +59,10 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
     [Fact]
     public void DirectionFile_DecodesAsAnFrm()
     {
-        Write("HMJMPSAA.FR3", Frm());
+        Write("HMJMPSBA.FR3", Frm());
         Write("COLOR.PAL", Vga(0, 63, 0));
         using var session = Open(BethesdaGame.Fallout1, out _);
-        var node = Node(session, "HMJMPSAA.FR3");
+        var node = Node(session, "HMJMPSBA.FR3");
 
         var frames = AssetImageDecoding.TryDecodeFrames(session, node);
 

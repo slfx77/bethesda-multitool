@@ -315,15 +315,19 @@ internal static class FalloutWorldMapBuilder
     /// <summary>The file an art id names in its family's list, or null when the list or line is absent.</summary>
     /// <param name="art">The install's art.</param>
     /// <param name="frameId">The art id.</param>
-    /// <returns>The first file name the game tries for it, or null.</returns>
+    /// <returns>The file name the game builds for it (from a critter's alias line where it takes one), or null.</returns>
     public static string? ArtFile(FalloutMapArt art, uint frameId)
     {
         ArgumentNullException.ThrowIfNull(art);
         var list = art.List(FalloutArtId.Type(frameId));
-        var index = FalloutArtId.Index(frameId);
-        return list is not null && index < list.Count
-            ? FalloutArtId.FileNamesFor(frameId, list.Names[index]).FirstOrDefault()
-            : null;
+        if (list is null)
+        {
+            return null;
+        }
+
+        var named = FalloutArtId.WithAlias(frameId, list.Names);
+        var index = FalloutArtId.Index(named);
+        return index < list.Count ? FalloutArtId.FileNamesFor(named, list.Names[index]).FirstOrDefault() : null;
     }
 
     /// <summary>One of the source's pictures, placed over its crop at its downscale, superseding the given layers.</summary>
