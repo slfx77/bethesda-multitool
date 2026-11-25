@@ -28,8 +28,10 @@ public sealed class DaggerfallExteriorTopViewTests
 
     /// <summary>
     ///     With PAL.RAW the map opens on the top view: it is first and visible with a tile source and no raster, both automaps
-    ///     are hidden (one click away), and the game automap keeps superseding the diagnostic one while it is shown. ⚠ Near
-    ///     miss: the visibilities before this package (the game automap visible, no top view).
+    ///     are hidden (one click away), and the game automap keeps superseding the diagnostic one while it is shown; the top
+    ///     view supersedes the building dots (owner's note, 2026-11-23: it draws the buildings' models). ⚠ Near misses: the
+    ///     visibilities before the top view package (the game automap visible, no top view) and the top view before
+    ///     TOPVIEW-DOTS-1 (superseding nothing).
     /// </summary>
     [Fact]
     public async Task ExteriorMap_TopViewIsTheDefault()
@@ -51,6 +53,7 @@ public sealed class DaggerfallExteriorTopViewTests
         Assert.Equal(new[] { true, false, false, true, true }, layers.Select(static layer => layer.Visible));
         Assert.Equal(new[] { DaggerfallExteriorMapBuilder.AutomapLayerId },
             Layer(layers, DaggerfallExteriorMapBuilder.GameColorsLayerId).SupersedesLayerIds);
+        Assert.Equal(new[] { DaggerfallExteriorMapBuilder.BuildingsLayerId }, layers[0].SupersedesLayerIds);
         Assert.All(layers, static layer => Assert.Null(layer.ExclusiveGroupId));
     }
 

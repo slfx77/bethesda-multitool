@@ -31,10 +31,23 @@ internal sealed record DaggerfallDungeonMapResult(MapDocument Document, Daggerfa
 ///         call O-2, recorded at the design's recommendation 2026-10-28: where the 3D view opens; "All" when the dungeon has
 ///         no start marker or its storey is not offered). The slices are a presentation choice measured on the data: how
 ///         FALL.EXE's own dungeon automap presents levels is not read. Then the blocks (outlines and block markers), then the
-///         objects (models, models with an action, flats, and, off by default, editor flats, lights and what FALL.EXE never
-///         loads), then the start marker, which draws last and wins a click: the CLI's dungeon plan
+///         dots of the objects the top views lay (<see cref="DrawnObjectsLayerId" />: models, models with an action,
+///         flats), then the other objects (<see cref="ObjectsLayerId" />: off by default by their categories, editor
+///         flats, lights and what FALL.EXE never loads or deletes), then the start marker, which draws last and wins a
+///         click: the CLI's dungeon plan
 ///         (<c>classic block export</c>'s RDB plan, one dot per object) over the whole grid, as <c>classic dungeon export</c>
 ///         assembles it.
+///     </para>
+///     <para>
+///         <b>Dots</b> (owner's note on the Daggerfall top views, 2026-11-23: "I don't think the model dots are needed if
+///         the model itself is rendered"). Every top-view layer, "All" and each slice, supersedes the drawn objects' dots
+///         (<see cref="MapLayer.SupersedesLayerIds" />: while it shows, Shared neither draws nor hit-tests them). The
+///         superseding is per top-view layer, not per storey: a slice keeps everything below its cut, not one storey, and
+///         one dots layer per storey would take up to 64 more layers next to up to 65 top-view layers, past Shared's 128.
+///         So in a storey slice a model or flat above the cut has no dot (it shows in the higher slices and in "All"), and
+///         in "All" one covered by a higher storey's floor has none either. The start marker and the block markers stay;
+///         the editor flats, lights, unloaded and deleted objects keep their layer and their defaults (no top view lays
+///         them). While a top view shows, a click on a model or flat does not select it.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> Every block square and every object position (seven retail objects stray up to 664 units past their
@@ -52,8 +65,14 @@ internal static class DaggerfallDungeonMapBuilder
     /// <summary>The blocks layer.</summary>
     public const string BlocksLayerId = "daggerfall.dungeon.blocks";
 
-    /// <summary>The objects layer.</summary>
+    /// <summary>The objects layer: the objects no top view lays (see the type remarks).</summary>
     public const string ObjectsLayerId = "daggerfall.dungeon.objects";
+
+    /// <summary>The dots of the models, the models with an action and the flats, which every top-view layer supersedes.</summary>
+    public const string DrawnObjectsLayerId = "daggerfall.dungeon.objects.drawn";
+
+    /// <summary>The drawn objects' dots layer's label.</summary>
+    public const string DrawnObjectsLabel = "Models and flats (dots, under the top views)";
 
     /// <summary>The start layer.</summary>
     public const string StartLayerId = "daggerfall.dungeon.start";
@@ -103,7 +122,8 @@ internal static class DaggerfallDungeonMapBuilder
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var markers = DaggerfallDungeonMarkers.Build(level, cancellationToken);
-        var layers = new List<MapLayer>(3 + (topViews is null ? 0 : 1 + topViews.Slices.Count));
+        var layers = new List<MapLayer>(4 + (topViews is null ? 0 : 1 + topViews.Slices.Count));
+        string[] supersedes = [DrawnObjectsLayerId];
         List<TopDownTileSource> tiles = [];
         if (topViews is not null)
         {
@@ -115,7 +135,8 @@ internal static class DaggerfallDungeonMapBuilder
                 visible: visible == DaggerfallDungeonTopView.AllLayerId)
             {
                 TileSource = topViews.All,
-                ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId
+                ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId,
+                SupersedesLayerIds = supersedes
             });
             tiles.Add(topViews.All);
             foreach (var (storey, slice) in topViews.Slices)
@@ -125,7 +146,8 @@ internal static class DaggerfallDungeonMapBuilder
                     visible: visible == id)
                 {
                     TileSource = slice,
-                    ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId
+                    ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId,
+                    SupersedesLayerIds = supersedes
                 });
                 tiles.Add(slice);
             }
@@ -136,9 +158,16 @@ internal static class DaggerfallDungeonMapBuilder
             Markers = markers.Blocks,
             MarkerStyle = BlockStyle
         });
+        layers.Add(new MapLayer(DrawnObjectsLayerId, DrawnObjectsLabel, [], [])
+        {
+            Markers = markers.Objects.Where(static marker => DaggerfallDungeonLegend.IsDrawnByTopView(marker.CategoryIndex))
+                .ToList(),
+            MarkerStyle = ObjectStyle
+        });
         layers.Add(new MapLayer(ObjectsLayerId, "Objects", [], [])
         {
-            Markers = markers.Objects,
+            Markers = markers.Objects.Where(static marker => !DaggerfallDungeonLegend.IsDrawnByTopView(marker.CategoryIndex))
+                .ToList(),
             MarkerStyle = ObjectStyle
         });
         layers.Add(new MapLayer(StartLayerId, "Start", [], [])

@@ -57,6 +57,16 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
 ///         or no readable PAL.RAW) the diagnostic automap is the only automap and stays visible.
 ///     </para>
 ///     <para>
+///         <b>Building dots.</b> The top view supersedes the buildings layer (<see cref="MapLayer.SupersedesLayerIds" />:
+///         while it shows, Shared neither draws nor hit-tests the building dots; owner's note on the Daggerfall top views,
+///         2026-11-23: "I don't think the model dots are needed if the model itself is rendered"): every sub-block of a
+///         resolved block is part of the block the top view draws whole, so its exterior models show there, and a block
+///         that does not load fails the whole top view rather than dropping its buildings. With the top view turned off
+///         the building dots show over the automaps again. The block markers and outlines stay: a block is a grid cell, no
+///         model. While the top view shows, a click on a building does not select it (the superseded layer is not
+///         hit-tested).
+///     </para>
+///     <para>
 ///         The building classes take PAL.RAW's entries under the same condition (the legend is
 ///         <see cref="DaggerfallExteriorLegend.Create" /> of PAL.RAW where the game opens a town automap, else of null), so
 ///         a location without one keeps BMT's hues, like its automap, and the Inspection says why
@@ -109,6 +119,9 @@ internal static class DaggerfallExteriorMapBuilder
 
     /// <summary>The layers the game's automap supersedes while it is visible: the diagnostic automap.</summary>
     private static readonly string[] GameColorsSupersedes = [AutomapLayerId];
+
+    /// <summary>The layers the top view supersedes while it is visible: the building dots.</summary>
+    private static readonly string[] TopViewSupersedes = [BuildingsLayerId];
 
     /// <summary>Block markers: 10-DIP dots at block centers, labeled above 0.01 DIP per block unit, hit last.</summary>
     public static MapMarkerStyle BlockStyle { get; } = new()
@@ -168,9 +181,11 @@ internal static class DaggerfallExteriorMapBuilder
         var layers = new List<MapLayer>(5);
         if (topView is not null)
         {
+            // The top view draws every building's model, so it supersedes their dots (see the type remarks).
             layers.Add(new MapLayer(DaggerfallExteriorTopView.TopLayerId, DaggerfallExteriorTopView.TopLayerLabel, [], [])
             {
-                TileSource = topView
+                TileSource = topView,
+                SupersedesLayerIds = TopViewSupersedes
             });
         }
 

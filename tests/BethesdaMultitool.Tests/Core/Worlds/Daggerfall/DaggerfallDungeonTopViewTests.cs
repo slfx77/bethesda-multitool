@@ -18,12 +18,12 @@ public sealed class DaggerfallDungeonTopViewTests
 {
     private const string HoldDungeon = "daggerfall/location/17/0/dungeon";
 
-    /// <summary>The dungeon map's layers, in drawing order: "All", storeys -1 and 0, then the existing three.</summary>
+    /// <summary>The dungeon map's layers, in drawing order: "All", storeys -1 and 0, then the existing four.</summary>
     private static readonly string[] Layers =
     [
         DaggerfallDungeonTopView.AllLayerId, "daggerfall.dungeon.top.storey.-1", "daggerfall.dungeon.top.storey.0",
-        DaggerfallDungeonMapBuilder.BlocksLayerId, DaggerfallDungeonMapBuilder.ObjectsLayerId,
-        DaggerfallDungeonMapBuilder.StartLayerId
+        DaggerfallDungeonMapBuilder.BlocksLayerId, DaggerfallDungeonMapBuilder.DrawnObjectsLayerId,
+        DaggerfallDungeonMapBuilder.ObjectsLayerId, DaggerfallDungeonMapBuilder.StartLayerId
     ];
 
     /// <summary>

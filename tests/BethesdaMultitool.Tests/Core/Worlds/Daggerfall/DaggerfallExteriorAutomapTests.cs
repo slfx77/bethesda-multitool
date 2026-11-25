@@ -118,7 +118,8 @@ public sealed class DaggerfallExteriorAutomapTests
     ///     With PAL.RAW, Test City's map carries the textured top view first (visible), then the game automap after the
     ///     diagnostic one, all plain checkboxes (no exclusive group, so every raster can be hidden): both automaps hidden
     ///     under the top view, one click away (owner call O-1), the game automap superseding the diagnostic one while it is
-    ///     shown (near miss: the visibilities before the top view, the game automap visible). Codes 19 and 22 in entry 0x4D,
+    ///     shown and the top view superseding only the building dots (near miss: the visibilities before the top view, the
+    ///     game automap visible). Codes 19 and 22 in entry 0x4D,
     ///     3 and 7 in 0xF0, code 0 and the missing block transparent (near miss: the diagnostic layer's dark gray and hues).
     /// </summary>
     [Fact]
@@ -136,7 +137,10 @@ public sealed class DaggerfallExteriorAutomapTests
         Assert.False(game.Visible);
         Assert.All(layers, static layer => Assert.Null(layer.ExclusiveGroupId));
         Assert.Equal(SupersededByTheGameAutomap, game.SupersedesLayerIds);
-        Assert.All(layers.Where(static layer => layer.Id != DaggerfallExteriorMapBuilder.GameColorsLayerId),
+        Assert.Equal(new[] { DaggerfallExteriorMapBuilder.BuildingsLayerId },
+            Layer(map, DaggerfallExteriorTopView.TopLayerId).SupersedesLayerIds);
+        Assert.All(layers.Where(static layer => layer.Id is not DaggerfallExteriorMapBuilder.GameColorsLayerId and not
+                DaggerfallExteriorTopView.TopLayerId),
             static layer => Assert.Empty(layer.SupersedesLayerIds));
         var raster = Assert.Single(game.Rasters);
         Assert.Equal(new MapRectangle(0, -4096, 8192, 8192), raster.Bounds);
@@ -163,7 +167,8 @@ public sealed class DaggerfallExteriorAutomapTests
             static layer => layer.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
         Assert.False(DiagnosticLayer(refused).Visible);
         Assert.True(Layer(refused, DaggerfallExteriorTopView.TopLayerId).Visible);
-        Assert.All(refused.Document.Layers, static layer => Assert.Empty(layer.SupersedesLayerIds));
+        Assert.All(refused.Document.Layers.Where(static layer => layer.Id != DaggerfallExteriorTopView.TopLayerId),
+            static layer => Assert.Empty(layer.SupersedesLayerIds));
 
         using var install = DaggerfallWorldTestData.CreateInstall();
         await using var source = DaggerfallWorldSource.Open(install.Root);

@@ -18,11 +18,12 @@ public sealed class FalloutWorldMapDocumentTests
     [
         FalloutWorldMapBuilder.FloorLayerId, FalloutWorldMapBuilder.ObjectsPictureLayerId,
         FalloutWorldMapBuilder.RoofLayerId, FalloutWorldMapBuilder.EverythingLayerId,
-        FalloutWorldMapBuilder.GridLayerId, FalloutWorldMapBuilder.ExitsLayerId, FalloutWorldMapBuilder.ObjectsLayerId,
+        FalloutWorldMapBuilder.GridLayerId, FalloutWorldMapBuilder.ExitsLayerId,
+        FalloutWorldMapBuilder.DrawnObjectsLayerId, FalloutWorldMapBuilder.ObjectsLayerId,
         FalloutWorldMapBuilder.StartLayerId
     ];
 
-    private static readonly bool[] LayerVisibility = [false, true, false, false, false, true, true, true];
+    private static readonly bool[] LayerVisibility = [false, true, false, false, false, true, true, true, true];
 
     private static readonly MapGridCell[] AlphaCells = [new(10, 20), new(11, 20), new(12, 20)];
 
@@ -91,7 +92,8 @@ public sealed class FalloutWorldMapDocumentTests
     /// <summary>
     ///     Every placed object of elevation 0 is a marker at its anchor with its prototype's name and family's category; the
     ///     exit grids are labeled by their destinations (map 1 is GAMMA; -2 names no map); the hidden rock is disabled; the
-    ///     misc object without a prototype file takes its list line's name; the header's start stands on hex 8025.
+    ///     misc object without a prototype file takes its list line's name; the header's start stands on hex 8025. The rock,
+    ///     the only object whose frame the pictures draw, is in the drawn objects' layer; the other five are not drawn.
     /// </summary>
     [Fact]
     public async Task Markers_AreTheDecodedObjectsAndTheHeadersStart()
@@ -100,6 +102,7 @@ public sealed class FalloutWorldMapDocumentTests
         var layers = presentation.Document.Layers;
         var exits = layers.Single(static layer => layer.Id == FalloutWorldMapBuilder.ExitsLayerId).Markers;
         var objects = layers.Single(static layer => layer.Id == FalloutWorldMapBuilder.ObjectsLayerId).Markers;
+        var drawn = layers.Single(static layer => layer.Id == FalloutWorldMapBuilder.DrawnObjectsLayerId).Markers;
         var start = Assert.Single(layers.Single(static layer => layer.Id == FalloutWorldMapBuilder.StartLayerId).Markers);
 
         Assert.Equal(FalloutWorldLegend.StartElement(0), start.Id);
@@ -114,15 +117,82 @@ public sealed class FalloutWorldMapDocumentTests
             (exits[1].Id, exits[1].Position, exits[1].Label));
         Assert.All(exits, static marker => Assert.Equal(FalloutWorldLegend.ExitGrid, marker.CategoryIndex));
 
-        Assert.Equal(6, objects.Count);
-        AssertObject(objects[0], 0, "Rock", FalloutWorldLegend.Scenery, new MapPoint(4928, -580), false);
-        AssertObject(objects[1], 1, "Rat", FalloutWorldLegend.Critter, new MapPoint(4880, -568), false);
-        AssertObject(objects[2], 2, "Ammo box", FalloutWorldLegend.Item, FalloutWorldFrame.HexAnchor(40 * 200 + 27),
+        AssertObject(Assert.Single(drawn), 0, "Rock", FalloutWorldLegend.Scenery, new MapPoint(4928, -580), false);
+        Assert.Equal(5, objects.Count);
+        AssertObject(objects[0], 1, "Rat", FalloutWorldLegend.Critter, new MapPoint(4880, -568), false);
+        AssertObject(objects[1], 2, "Ammo box", FalloutWorldLegend.Item, FalloutWorldFrame.HexAnchor(40 * 200 + 27),
             false);
-        AssertObject(objects[3], 3, "Wall", FalloutWorldLegend.Wall, FalloutWorldFrame.HexAnchor(40 * 200 + 29), false);
-        AssertObject(objects[4], 6, "Rock", FalloutWorldLegend.Scenery, FalloutWorldFrame.HexAnchor(40 * 200 + 35), true);
-        AssertObject(objects[5], 7, "00000012.pro", FalloutWorldLegend.Other, FalloutWorldFrame.HexAnchor(40 * 200 + 37),
+        AssertObject(objects[2], 3, "Wall", FalloutWorldLegend.Wall, FalloutWorldFrame.HexAnchor(40 * 200 + 29), false);
+        AssertObject(objects[3], 6, "Rock", FalloutWorldLegend.Scenery, FalloutWorldFrame.HexAnchor(40 * 200 + 35), true);
+        AssertObject(objects[4], 7, "00000012.pro", FalloutWorldLegend.Other, FalloutWorldFrame.HexAnchor(40 * 200 + 37),
             false);
+    }
+
+    /// <summary>
+    ///     Sprites, not dots (owner's note, 2026-11-23): the rock, whose frame "Floor and objects" draws (its blue at its
+    ///     anchor), has its dot in the drawn objects' layer, which "Floor and objects" and "Everything" supersede; the other
+    ///     layer keeps a dot for each object no picture draws: the rat, the ammo box, the wall and the misc object, whose
+    ///     art lists the install does not hold, and the hidden rock, whose art does resolve. Through Shared's own draw plan
+    ///     and hit test over the layers the map opens with, the rock's dot is neither drawn nor hit while the rat's and an
+    ///     exit grid's are both. Near misses: today's map (one "Placed objects" layer, the rock's dot drawn over its
+    ///     sprite), a rule that drops every object's dot (the rat's goes too), and a rule that asks only whether the art
+    ///     resolves (the hidden rock, flag 0x1, would move to the superseded layer though nothing draws it).
+    /// </summary>
+    [Fact]
+    public async Task DrawnObjects_AreSupersededByThePicturesThatDrawThem()
+    {
+        var presentation = await LoadAlphaAsync();
+        var document = presentation.Document;
+        var layers = document.Layers;
+        var drawn = Layer(document, FalloutWorldMapBuilder.DrawnObjectsLayerId);
+        var objects = Layer(document, FalloutWorldMapBuilder.ObjectsLayerId);
+        var exits = Layer(document, FalloutWorldMapBuilder.ExitsLayerId);
+        var rockAnchor = FalloutWorldFrame.HexAnchor(FalloutWorldTestData.RockHex);
+        var shown = Shown(document);
+
+        Assert.True(drawn.Visible);
+        Assert.Equal(FalloutWorldMapBuilder.DrawnObjectsLabel, drawn.Label);
+        var rock = Assert.Single(drawn.Markers);
+        Assert.Equal(FalloutWorldLegend.ObjectElement(0, 0), rock.Id);
+        Assert.Equal((0, 0, 255, 255), Pixel(layers[1], rockAnchor));
+        Assert.Equal(FalloutWorldMapBuilder.ObjectsLabel, objects.Label);
+        Assert.Equal(new[] { 1, 2, 3, 6, 7 }.Select(static ordinal => FalloutWorldLegend.ObjectElement(0, ordinal)),
+            objects.Markers.Select(static marker => marker.Id));
+        Assert.Equal(new[] { FalloutWorldMapBuilder.DrawnObjectsLayerId },
+            Layer(document, FalloutWorldMapBuilder.ObjectsPictureLayerId).SupersedesLayerIds);
+        Assert.Equal(new[] { FalloutWorldMapBuilder.DrawnObjectsLayerId },
+            Layer(document, FalloutWorldMapBuilder.EverythingLayerId).SupersedesLayerIds);
+        Assert.Empty(Layer(document, FalloutWorldMapBuilder.FloorLayerId).SupersedesLayerIds);
+        Assert.Empty(Layer(document, FalloutWorldMapBuilder.RoofLayerId).SupersedesLayerIds);
+
+        Assert.False(IsDrawn(document, rock, shown));
+        Assert.False(IsHit(document, rock, shown));
+        var rat = objects.Markers[0];
+        Assert.True(IsDrawn(document, rat, shown));
+        Assert.True(IsHit(document, rat, shown));
+        Assert.True(IsDrawn(document, exits.Markers[0], shown));
+    }
+
+    /// <summary>
+    ///     A picture that draws no object brings the dots back: with "Floor tiles" or "Roof tiles" shown instead of
+    ///     "Floor and objects", the rock's dot draws and is hit. Near miss: the drawn objects' dots hidden by default
+    ///     instead of superseded (they would stay off).
+    /// </summary>
+    /// <param name="picture">The picture shown instead of "Floor and objects".</param>
+    [Theory]
+    [InlineData(FalloutWorldMapBuilder.FloorLayerId)]
+    [InlineData(FalloutWorldMapBuilder.RoofLayerId)]
+    public async Task APictureWithoutObjects_LeavesTheDotsDrawn(string picture)
+    {
+        var presentation = await LoadAlphaAsync();
+        var document = presentation.Document;
+        var shown = Shown(document);
+        shown.Remove(FalloutWorldMapBuilder.ObjectsPictureLayerId);
+        shown.Add(picture);
+        var rock = Assert.Single(Layer(document, FalloutWorldMapBuilder.DrawnObjectsLayerId).Markers);
+
+        Assert.True(IsDrawn(document, rock, shown));
+        Assert.True(IsHit(document, rock, shown));
     }
 
     /// <summary>
@@ -173,7 +243,9 @@ public sealed class FalloutWorldMapDocumentTests
         Assert.Empty(inspection.Query(Context(document, FalloutWorldFrame.TileCenter(30, 30)),
             TestContext.Current.CancellationToken));
 
-        var hits = inspection.Query(Context(document, FalloutWorldFrame.HexAnchor(FalloutWorldTestData.RockHex)),
+        // With "Floor tiles" shown: the pictures with objects supersede the rock's dot (see the drawn-objects tests).
+        var hits = inspection.Query(Context(document, FalloutWorldFrame.HexAnchor(FalloutWorldTestData.RockHex),
+                FalloutWorldMapBuilder.ObjectsPictureLayerId, FalloutWorldMapBuilder.EverythingLayerId),
             TestContext.Current.CancellationToken);
         Assert.Equal(InspectionHitKind.MapMarker, hits[0].Kind);
         Assert.True(elements.TryGetElementId(hits[0].Target, out var id));
@@ -281,10 +353,38 @@ public sealed class FalloutWorldMapDocumentTests
         return presentation.Describe!(target);
     }
 
-    private static MapInspectionContext Context(MapDocument document, MapPoint point)
+    private static MapInspectionContext Context(MapDocument document, MapPoint point, params string[] hidden)
     {
         return new MapInspectionContext(point, 2,
-            document.Layers.Select(static layer => layer.Id).ToHashSet(StringComparer.Ordinal));
+            document.Layers.Select(static layer => layer.Id).Except(hidden).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>The layers the map opens with: those visible by default.</summary>
+    private static HashSet<string> Shown(MapDocument document)
+    {
+        return document.Layers.Where(static layer => layer.Visible).Select(static layer => layer.Id)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether Shared's draw plan draws a marker in a view centered on it, every category shown.</summary>
+    private static bool IsDrawn(MapDocument document, MapMarker marker, IReadOnlySet<string> visible)
+    {
+        var items = new List<MapMarkerDrawItem>();
+        MapMarkerDrawPlan.Build(document, new MapViewportState(marker.Position, 1, 2000, 2000), visible, null, true,
+            items, TestContext.Current.CancellationToken);
+        return items.Any(item => item.Marker.Id == marker.Id);
+    }
+
+    /// <summary>Whether Shared's hit test finds a marker at its own position, every category shown.</summary>
+    private static bool IsHit(MapDocument document, MapMarker marker, IReadOnlySet<string> visible)
+    {
+        return MapMarkerHitTest.Query(document, new MapInspectionContext(marker.Position, 2, visible),
+            TestContext.Current.CancellationToken).Any(hit => hit.Marker.Id == marker.Id);
+    }
+
+    private static MapLayer Layer(MapDocument document, string id)
+    {
+        return Assert.Single(document.Layers, layer => layer.Id == id);
     }
 
     private static (int R, int G, int B, int A) Pixel(MapLayer layer, MapPoint point)

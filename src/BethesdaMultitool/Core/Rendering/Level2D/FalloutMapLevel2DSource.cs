@@ -77,6 +77,10 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
 
     private readonly FalloutMapArt _art;
     private readonly FalloutMapElevation _elevation;
+
+    /// <summary>This elevation's objects, by reference: <see cref="Draws" /> answers false for any other object.</summary>
+    private readonly HashSet<FalloutMapObject> _objects;
+
     private readonly int _minX;
     private readonly int _minY;
 
@@ -96,6 +100,7 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
         _art = art;
         var wanted = elevationIndex >= 0 ? elevationIndex : (int)map.PlayerElevation;
         _elevation = map.Elevations.FirstOrDefault(e => e.Index == wanted, map.Elevations[0]);
+        _objects = new HashSet<FalloutMapObject>(_elevation.Objects, ReferenceEqualityComparer.Instance);
         DisplayName = $"{Path.GetFileNameWithoutExtension(map.MapName)} elevation {_elevation.Index}";
 
         var (minX, minY, maxX, maxY) = ContentBounds();
@@ -220,34 +225,73 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
         return ((x - _minX) / Downscale, (y - _minY) / Downscale);
     }
 
-    /// <summary>The frame a placed object draws with, or null when its art is missing.</summary>
+    /// <summary>
+    ///     The frame a placed object draws with, or null when its art is missing: the direction its rotation names and its
+    ///     stored frame. A critter whose art id carries no rotation asks first for that id with the object's rotation
+    ///     (<see cref="FalloutArtId.WithRotation" />), so <see cref="FalloutArtId.FileNamesFor" /> tries the split
+    ///     <c>.fr&lt;rotation&gt;</c> file CRITTER.DAT stores for some critters before the whole <c>.frm</c>; then the
+    ///     stored id, as <c>FalloutCritterPictures</c> resolves a portrait. Asked unrotated only, a split critter got
+    ///     <c>aa.fr0</c>, direction 0, at every rotation. Every other type uses the stored id (its file names ignore the
+    ///     rotation bits).
+    /// </summary>
     public (FalloutFrmDirection Direction, FalloutFrmFrame Frame)? SpriteFor(FalloutMapObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
 
-        var frm = _art.Sprite(item.FrameId);
+        var rotation = Math.Clamp(item.Rotation, 0, FalloutFrmFile.DirectionCount - 1);
+        var stored = item.FrameId;
+        if (FalloutArtId.Type(stored) == FalloutArtId.CritterType && FalloutArtId.Rotation(stored) == 0 &&
+            rotation != 0 && FrameOf(_art.Sprite(FalloutArtId.WithRotation(stored, rotation)), rotation, item.Frame) is { } rotated)
+        {
+            return rotated;
+        }
+
+        return FrameOf(_art.Sprite(stored), rotation, item.Frame);
+    }
+
+    /// <summary>
+    ///     Whether <see cref="Level2DLayer.Walls" /> and <see cref="Level2DLayer.Overlay" /> draw an object: it is one of
+    ///     this elevation's objects, a draw candidate (placed, not hidden) and its art resolves to a frame
+    ///     (<see cref="SpriteFor" />), the very tests <see cref="DrawObjects" /> applies through <see cref="DrawOrder" />.
+    /// </summary>
+    /// <param name="item">An object.</param>
+    /// <returns>True when its frame is drawn; false for an object of another elevation or map.</returns>
+    public bool Draws(FalloutMapObject item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return _objects.Contains(item) && IsDrawCandidate(item) && SpriteFor(item) is not null;
+    }
+
+    /// <summary>The objects that would be drawn, back to front: flat ones first, then the rest, each in hex order.</summary>
+    public IEnumerable<FalloutMapObject> DrawOrder()
+    {
+        var placed = _elevation.Objects.Where(IsDrawCandidate).ToList();
+        return placed.Where(o => o.IsFlat).OrderBy(o => o.Hex)
+            .Concat(placed.Where(o => !o.IsFlat).OrderBy(o => o.Hex));
+    }
+
+    /// <summary>A direction's stored frame of a sprite (clamped to its frames), or null without a sprite or frames.</summary>
+    private static (FalloutFrmDirection Direction, FalloutFrmFrame Frame)? FrameOf(FalloutFrmFile? frm, int rotation,
+        int frame)
+    {
         if (frm is null)
         {
             return null;
         }
 
-        var rotation = Math.Clamp(item.Rotation, 0, FalloutFrmFile.DirectionCount - 1);
         var direction = frm.Directions[rotation];
         if (direction.Frames.Count == 0)
         {
             return null;
         }
 
-        var frameIndex = Math.Clamp(item.Frame, 0, direction.Frames.Count - 1);
-        return (direction, direction.Frames[frameIndex]);
+        return (direction, direction.Frames[Math.Clamp(frame, 0, direction.Frames.Count - 1)]);
     }
 
-    /// <summary>The objects that would be drawn, back to front: flat ones first, then the rest, each in hex order.</summary>
-    public IEnumerable<FalloutMapObject> DrawOrder()
+    /// <summary>An object the pictures may draw: placed on the grid and not hidden (flag 0x1).</summary>
+    private static bool IsDrawCandidate(FalloutMapObject item)
     {
-        var placed = _elevation.Objects.Where(o => o.IsPlaced && !o.IsHidden).ToList();
-        return placed.Where(o => o.IsFlat).OrderBy(o => o.Hex)
-            .Concat(placed.Where(o => !o.IsFlat).OrderBy(o => o.Hex));
+        return item.IsPlaced && !item.IsHidden;
     }
 
     private (int MinX, int MinY, int MaxX, int MaxY) ContentBounds()

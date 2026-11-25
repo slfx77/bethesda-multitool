@@ -15,11 +15,13 @@ internal readonly record struct FalloutWorldExit(int Map, int Hex, int Elevation
 /// <summary>The markers of one elevation's map.</summary>
 /// <param name="Start">The header's start, when it is on this elevation and on the grid.</param>
 /// <param name="Exits">The exit grids.</param>
-/// <param name="Objects">Every other placed object.</param>
+/// <param name="Objects">Every other placed object the map's pictures do not draw (no frame resolves, or hidden).</param>
+/// <param name="Drawn">Every other placed object whose frame the pictures with objects draw.</param>
 internal sealed record FalloutWorldMarkerSet(
     IReadOnlyList<MapMarker> Start,
     IReadOnlyList<MapMarker> Exits,
-    IReadOnlyList<MapMarker> Objects);
+    IReadOnlyList<MapMarker> Objects,
+    IReadOnlyList<MapMarker> Drawn);
 
 /// <summary>
 ///     Turns one elevation's decoded objects (<see cref="FalloutMapObject" />) and the header's start into markers in the
@@ -31,6 +33,13 @@ internal sealed record FalloutWorldMarkerSet(
 ///         (<see cref="FalloutMapObject.IsPlaced" />); carried objects (an inventory's) are not on the map. A hidden object
 ///         (flag 0x1, which the renderer skips) is kept and marked disabled, so the viewer's disabled filter shows it; retail
 ///         places none. The marker stands at the object's anchor, the hex point plus (16, 8).
+///     </para>
+///     <para>
+///         <b>Drawn or not.</b> An object other than an exit grid goes to <see cref="FalloutWorldMarkerSet.Drawn" /> when
+///         the map's pictures draw its frame (the caller's test,
+///         <see cref="BethesdaMultitool.Core.Rendering.Level2D.FalloutMapLevel2DSource.Draws" />), else to <see cref="FalloutWorldMarkerSet.Objects" />, so the map can keep a dot only where no sprite shows the
+///         object (owner's note on the Fallout and Fallout 2 CD maps, 2026-11-23: "I would prefer if the sprites rendered
+///         instead of having dots"). Exit grids keep their own layer either way: their dot carries the destination.
 ///     </para>
 ///     <para>
 ///         <b>Labels.</b> The prototype's name (<c>PRO_*.MSG</c>), else its <c>.LST</c> file, else its id. An exit grid is
@@ -59,15 +68,17 @@ internal static class FalloutWorldMarkers
     /// <param name="elevation">The elevation shown.</param>
     /// <param name="prototypes">Each placed object's prototype, by id.</param>
     /// <param name="table">The game's map table, for exit grid destinations.</param>
+    /// <param name="drawn">Whether the map's pictures draw an object's frame (see the type remarks).</param>
     /// <param name="cancellationToken">Cancels between objects.</param>
     /// <returns>The markers.</returns>
     public static FalloutWorldMarkerSet Build(FalloutMapFile map, FalloutMapElevation elevation,
         IReadOnlyDictionary<uint, FalloutWorldPrototype> prototypes, FalloutWorldMapTable table,
-        CancellationToken cancellationToken)
+        Func<FalloutMapObject, bool> drawn, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(prototypes);
         ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(drawn);
         var start = new List<MapMarker>(1);
         if (map.PlayerElevation == (uint)elevation.Index && map.PlayerPosition < HexCount)
         {
@@ -77,6 +88,7 @@ internal static class FalloutWorldMarkers
 
         var exits = new List<MapMarker>();
         var objects = new List<MapMarker>();
+        var shown = new List<MapMarker>();
         for (var ordinal = 0; ordinal < elevation.Objects.Count; ordinal++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -94,13 +106,17 @@ internal static class FalloutWorldMarkers
             {
                 exits.Add(marker);
             }
+            else if (drawn(item))
+            {
+                shown.Add(marker);
+            }
             else
             {
                 objects.Add(marker);
             }
         }
 
-        return new FalloutWorldMarkerSet(start, exits, objects);
+        return new FalloutWorldMarkerSet(start, exits, objects, shown);
     }
 
     /// <summary>A placed object's label (see the type remarks).</summary>

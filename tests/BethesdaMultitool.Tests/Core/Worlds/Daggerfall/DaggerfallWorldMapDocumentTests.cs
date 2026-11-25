@@ -36,7 +36,8 @@ public sealed class DaggerfallWorldMapDocumentTests
     [
         DaggerfallDungeonTopView.AllLayerId, DaggerfallDungeonTopView.StoreyLayerId(-1),
         DaggerfallDungeonTopView.StoreyLayerId(0), DaggerfallDungeonMapBuilder.BlocksLayerId,
-        DaggerfallDungeonMapBuilder.ObjectsLayerId, DaggerfallDungeonMapBuilder.StartLayerId
+        DaggerfallDungeonMapBuilder.DrawnObjectsLayerId, DaggerfallDungeonMapBuilder.ObjectsLayerId,
+        DaggerfallDungeonMapBuilder.StartLayerId
     ];
 
     /// <summary>The block markers' labels, in slot order.</summary>
@@ -246,7 +247,7 @@ public sealed class DaggerfallWorldMapDocumentTests
     }
 
     /// <summary>
-    ///     Test Hold's dungeon: blocks, objects and start layers; three block squares and markers (the start block, the
+    ///     Test Hold's dungeon: blocks, drawn objects (model, flat, action model), other objects and start layers; three block squares and markers (the start block, the
     ///     other, the absent one) at the centers (1,024, 1,024), (3,072, 3,072) and (1,024, -1,024); the start block's
     ///     objects at (100, 1,948) model, (50, 1,998) flat, (1,000, 1,448) the start marker, (300, 1,748) light; the other
     ///     block's action model at (2,248, 2,196), its record-10 flat an editor flat at (2,748, 3,396), and its list-2 model,
@@ -282,12 +283,14 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Equal(new MapPoint(1000, 1448), start.Position);
         Assert.Equal("Start marker", start.Label);
 
+        var drawn = DungeonLayer(document, DaggerfallDungeonMapBuilder.DrawnObjectsLayerId).Markers;
         var objects = DungeonLayer(document, DaggerfallDungeonMapBuilder.ObjectsLayerId).Markers;
-        Assert.Equal(6, objects.Count);
-        AssertObject(objects, DaggerfallDungeonLegend.Model, 0, 0, new MapPoint(100, 1948), "Model 5090 (DOR)");
-        AssertObject(objects, DaggerfallDungeonLegend.Flat, 0, 1, new MapPoint(50, 1998), "TEXTURE.210 record 0");
+        Assert.Equal(3, drawn.Count);
+        Assert.Equal(3, objects.Count);
+        AssertObject(drawn, DaggerfallDungeonLegend.Model, 0, 0, new MapPoint(100, 1948), "Model 5090 (DOR)");
+        AssertObject(drawn, DaggerfallDungeonLegend.Flat, 0, 1, new MapPoint(50, 1998), "TEXTURE.210 record 0");
         AssertObject(objects, DaggerfallDungeonLegend.Light, 0, 3, new MapPoint(300, 1748), "Light, radius 50");
-        AssertObject(objects, DaggerfallDungeonLegend.ActionModel, 1, 0, new MapPoint(2248, 2196), "Model 5090 (LEV)");
+        AssertObject(drawn, DaggerfallDungeonLegend.ActionModel, 1, 0, new MapPoint(2248, 2196), "Model 5090 (LEV)");
         AssertObject(objects, DaggerfallDungeonLegend.EditorFlat, 1, 1, new MapPoint(2748, 3396),
             "TEXTURE.199 record 10");
         AssertObject(objects, DaggerfallDungeonLegend.Unloaded, 1, 2, new MapPoint(2548, 3596),
