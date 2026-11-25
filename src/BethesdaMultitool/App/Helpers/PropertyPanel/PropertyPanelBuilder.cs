@@ -979,13 +979,23 @@ internal static class PropertyPanelBuilder
     ///     A line group (EsmPropertyEntry.IsLineGroup; a weather color's times of day, WEATHER-PRES-1): each of its
     ///     lines a row of the list with its own band, by name and value, as a struct row's members are. After the
     ///     list's first item, the row the item took is a gap with no band (<see cref="LineGroupGap" />), so one group
-    ///     stands apart from the item before it. Returns the next free row; the grid then has that many rows.
+    ///     stands apart from the item before it. A named group (a weather's NAM0 category, "Sky-Upper", "Fog", ...:
+    ///     WeatherStructRows.ColorItems, WEATHER-LABELS-1) opens with its name as a heading line
+    ///     (<see cref="AddLineGroupHeading" />); an unnamed one starts with its first line, as before. Returns the next
+    ///     free row; the grid then has that many rows.
     /// </summary>
     private static int AddLineGroup(Grid grid, EsmPropertyEntry group, int row, List<Border> innerBands)
     {
         if (row > 0)
         {
             grid.RowDefinitions[row].Height = new GridLength(LineGroupGap);
+            row++;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        if (!string.IsNullOrEmpty(group.Name))
+        {
+            AddLineGroupHeading(grid, group.Name, row, innerBands);
             row++;
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         }
@@ -1008,6 +1018,33 @@ internal static class PropertyPanelBuilder
         }
 
         return row;
+    }
+
+    /// <summary>
+    ///     A line group's name as its first line (WEATHER-LABELS-1): banded as the group's lines, Body Strong across the
+    ///     name and value columns, selectable, and a heading for UI Automation one level under the section headings
+    ///     (AddCategoryHeader's Level3), so a screen reader can move from one category to the next.
+    /// </summary>
+    private static void AddLineGroupHeading(Grid grid, string name, int row, List<Border> innerBands)
+    {
+        var headingBand = new Border();
+        Grid.SetRow(headingBand, row);
+        Grid.SetColumnSpan(headingBand, 5);
+        grid.Children.Add(headingBand);
+        innerBands.Add(headingBand);
+        var heading = new TextBlock
+        {
+            Text = name,
+            Style = TextStyle("BodyStrongTextBlockStyle"),
+            Padding = new Thickness(0, 1, 4, 1),
+            IsTextSelectionEnabled = true
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading,
+            Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
+        Grid.SetRow(heading, row);
+        Grid.SetColumn(heading, 1);
+        Grid.SetColumnSpan(heading, 4);
+        grid.Children.Add(heading);
     }
 
     /// <summary>

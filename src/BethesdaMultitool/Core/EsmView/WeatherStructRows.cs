@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -18,7 +19,8 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     only) and "CloudSpeedLower = , ..." (DATA bytes 1 and 2, which Oblivion alone reads). A list item that is a
 ///     weather color (an item of Colors or Cloud Colors) is a group of lines, one per stored time of day
 ///     (<see cref="ItemRow" />); a cloud alpha or cloud layer item takes its members as one line
-///     (<see cref="ItemText" />).
+///     (<see cref="ItemText" />). A Colors (NAM0) group is named by its category for the record's game
+///     (<see cref="ColorItems" />, WeatherColorCategoryNames; WEATHER-LABELS-1).
 ///     A member whose value is one stored color (a WeatherColor's band, DATA's lightning color) carries that color's
 ///     red, green and blue bytes as its <see cref="EsmPropertyEntry.Swatch" />, which the panel draws to the right of
 ///     the value, as stored: no gamma or color-space step, and the alpha byte stays in the text only (WEATHER-PRES-1).
@@ -88,16 +90,45 @@ internal static class WeatherStructRows
         ArgumentNullException.ThrowIfNull(label);
         if (item is WeatherColor color)
         {
-            return new EsmPropertyEntry
-            {
-                Name = "",
-                Value = "",
-                IsLineGroup = true,
-                SubItems = Members(color.Bands, label, resolver)
-            };
+            return ColorGroup(color, "", label, resolver);
         }
 
         return ItemText(item, label, resolver) is { } text ? new EsmPropertyEntry { Name = "", Value = text } : null;
+    }
+
+    /// <summary>
+    ///     The items of a weather's Colors (NAM0), in stored order: each category the line group of
+    ///     <see cref="ItemRow" />, named by its position for <paramref name="game" /> (WeatherColorCategoryNames: "Sky-Upper",
+    ///     "Fog", ...), which the panel draws as the group's heading line (WEATHER-LABELS-1). A position the game's table
+    ///     does not name, and every position of a game with no table, keeps the empty name: the group is unnamed, as
+    ///     <see cref="ItemRow" /> gives it. Cloud Colors (PNAM) are indexed by cloud layer, not by category, and do not
+    ///     come here.
+    /// </summary>
+    internal static List<EsmPropertyEntry> ColorItems(IReadOnlyList<WeatherColor> colors, BethesdaGame game,
+        Func<string, string> label, FormIdResolver? resolver)
+    {
+        ArgumentNullException.ThrowIfNull(colors);
+        ArgumentNullException.ThrowIfNull(label);
+        var items = new List<EsmPropertyEntry>(colors.Count);
+        for (var index = 0; index < colors.Count; index++)
+        {
+            items.Add(ColorGroup(colors[index], WeatherColorCategoryNames.Name(game, index) ?? "", label, resolver));
+        }
+
+        return items;
+    }
+
+    // A weather color as a line group: a line per stored time of day with its swatch, under its name ("" for none).
+    private static EsmPropertyEntry ColorGroup(WeatherColor color, string name, Func<string, string> label,
+        FormIdResolver? resolver)
+    {
+        return new EsmPropertyEntry
+        {
+            Name = name,
+            Value = "",
+            IsLineGroup = true,
+            SubItems = Members(color.Bands, label, resolver)
+        };
     }
 
     private static List<EsmPropertyEntry>? Members(object? value, Func<string, string> label,

@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Tests.App;
 ///     default suite, WeatherStructRowsTests) before it prints a value as text: TryAddCommonProperty for a field and
 ///     CreateListItemEntry for a list item. The panel is App code, compiled by no test, so the two call sites and
 ///     their place before the text fall-through are pinned by source. Near miss: build 41c's files, where neither call
-///     exists and a weather struct reached value.ToString().
+///     exists and a weather struct reached value.ToString(). A weather's Colors go round the common list route, to be
+///     named for their game (WEATHER-LABELS-1).
 /// </summary>
 public sealed class WeatherStructRowsSourceContractTests
 {
@@ -83,6 +84,41 @@ public sealed class WeatherStructRowsSourceContractTests
             "BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, OuterRing, OuterRing, OuterRing));",
             "Children.Add(new Border",
             "BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, InnerRing, InnerRing, InnerRing)),");
+    }
+
+    /// <summary>
+    ///     WEATHER-LABELS-1: a weather's Colors reach the panel through the reflection route (EsmBrowserTreeBuilder.
+    ///     BuildProperties), which holds the load's game (allRecords.Game) and the whole list; it hands both to
+    ///     EsmItemPropertyBuilder.AddWeatherColors, which asks the Core rule WeatherStructRows.ColorItems (tested in the
+    ///     default suite, WeatherColorCategoryNamesTests), before the common list route that sees one item at a time.
+    ///     The panel draws a named group's name as a heading line before its lines. Near miss: the base's files, where
+    ///     Colors took the common list route and AddLineGroup drew no name.
+    /// </summary>
+    [Fact]
+    public void The_panel_names_a_weather_color_group_by_its_category_for_the_game()
+    {
+        var treeBuilder = SourceContract.ReadAppSource("EsmBrowserTreeBuilder.cs");
+        var buildProperties = SourceContract.Extract(treeBuilder,
+            "public static List<EsmPropertyEntry> BuildProperties(", "private static void AddCountAndUse(");
+        SourceContract.AssertOrderIgnoringWhitespace(buildProperties,
+            "if (record is WeatherRecord && prop.Name == nameof(WeatherRecord.Colors) &&",
+            "value is IReadOnlyList<WeatherColor> { Count: > 0 } weatherColors)",
+            "EsmItemPropertyBuilder.AddWeatherColors(properties, displayName, prop.Name, weatherColors,",
+            "allRecords?.Game ?? BethesdaGame.Unknown, resolver);", "continue;",
+            "EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);");
+
+        var itemBuilder = SourceContract.ReadAppSource("EsmItemPropertyBuilder.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(itemBuilder, "internal static void AddWeatherColors(",
+            "WeatherStructRows.ColorItems(colors, game, EsmPropertyFormatter.FormatPropertyName, resolver)");
+
+        var panel = SourceContract.ReadAppSource("PropertyPanelBuilder.cs");
+        var group = SourceContract.Extract(panel, "private static int AddLineGroup(",
+            "private static void UseBodyText(");
+        SourceContract.AssertOrderIgnoringWhitespace(group, "if (!string.IsNullOrEmpty(group.Name))",
+            "AddLineGroupHeading(grid, group.Name, row, innerBands);", "var lines = group.SubItems!;",
+            "AddNameValueSubItem(grid, lines[index], row);", "private static void AddLineGroupHeading(",
+            "innerBands.Add(headingBand);", "Style = TextStyle(\"BodyStrongTextBlockStyle\"),",
+            "AutomationHeadingLevel.Level4");
     }
 
     /// <summary>
