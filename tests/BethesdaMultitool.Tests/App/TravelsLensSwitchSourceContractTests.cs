@@ -13,9 +13,10 @@ namespace BethesdaMultitool.Tests.App;
 /// </summary>
 /// <remarks>
 ///     A source contract because the control and the pane are WinUI-bound (<c>App/**</c> is excluded from the portable
-///     target) and the XAML accessibility ratchet scans only XAML files. The portable half, a source opened with the
-///     scale (<c>ClassicWorldSource.TrySetTravelsGameLens</c>, the CLI's <c>--game-lens</c>), is tested for real in the
-///     Travels world and capture tests.
+///     target) and the XAML accessibility ratchet scans only XAML files. The portable half is tested for real: the
+///     source's floor and ceiling rule (<c>TravelsGameLensLayerSetsTests</c>), the lens scene path
+///     (<c>TravelsGameLensSceneTests</c>) and the CLI's <c>--game-lens</c> checks
+///     (<c>ClassicWorldNativeCaptureGameLensTests</c>).
 /// </remarks>
 public sealed class TravelsLensSwitchSourceContractTests
 {

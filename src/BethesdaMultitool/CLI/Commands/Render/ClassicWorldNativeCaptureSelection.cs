@@ -247,6 +247,42 @@ internal static class ClassicWorldNativeCaptureSelection
     }
 
     /// <summary>
+    ///     Applies <c>--game-lens</c> to the install's world source before any scene loads
+    ///     (<see cref="ClassicWorldSource.TrySetTravelsGameLens" />): nothing for a strength of 0, the default; a strength
+    ///     above 0 and at most 1 sets Stormhold's or Dawnstar's game depth scale, which draws through the fog's faded copy
+    ///     only, so <c>--no-fog</c> beside it is refused, as is any other game, which has no such scale.
+    /// </summary>
+    /// <param name="options">The validated request.</param>
+    /// <param name="source">The install's world source, before its first scene.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">A strength outside (0, 1] (NaN included), or <c>--game-lens</c> with <c>--no-fog</c>.</exception>
+    /// <exception cref="NotSupportedException">The install is not a Stormhold or Dawnstar install.</exception>
+    internal static void ApplyGameLens(ClassicWorldNativeCaptureOptions options, ClassicWorldSource source)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(source);
+        if (options.GameLens == 0)
+        {
+            return;
+        }
+
+        if (!(options.GameLens > 0 && options.GameLens <= 1))
+        {
+            throw new ArgumentException("--game-lens is a strength above 0 and at most 1.", nameof(options));
+        }
+
+        if (options.NoFog)
+        {
+            throw new ArgumentException("--game-lens draws through the fog's copy: drop --no-fog.", nameof(options));
+        }
+
+        if (!source.TrySetTravelsGameLens(options.GameLens))
+        {
+            throw new NotSupportedException("--game-lens applies to Stormhold and Dawnstar only.");
+        }
+    }
+
+    /// <summary>
     ///     The receipt's <c>request.distanceFade</c> (D9): <see cref="ClassicCaptureReceipt.FadeOn" /> for a Stormhold or
     ///     Dawnstar scene drawn with its fog, <see cref="ClassicCaptureReceipt.FadeOff" /> with <c>--no-fog</c>, and
     ///     <see cref="ClassicCaptureReceipt.FadeNone" /> for every other game, whose scene draws no fade.

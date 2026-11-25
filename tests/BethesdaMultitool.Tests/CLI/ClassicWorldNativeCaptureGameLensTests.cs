@@ -1,0 +1,91 @@
+using BethesdaMultitool.CLI.Commands.Render;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.CLI;
+
+/// <summary>
+///     <c>render classic-world --game-lens</c>'s checks (<see cref="ClassicWorldNativeCaptureSelection.ApplyGameLens" />),
+///     which the Windows capture calls before any scene loads: a strength of 0 sets nothing; a strength above 0 and at most
+///     1 sets Stormhold's or Dawnstar's game depth scale on the source (its floor and ceiling sets then turned off, the
+///     world source's own rule); any other strength, and the lens beside <c>--no-fog</c>, are refused before the source is
+///     touched.
+/// </summary>
+public sealed class ClassicWorldNativeCaptureGameLensTests
+{
+    /// <summary>
+    ///     0 leaves a Stormhold source as it was; 1 and 0.5 set the scale (the source then hides the floor and ceiling).
+    ///     Controls that must fail: a strength of 0 that sets the scale; a valid strength that sets nothing.
+    /// </summary>
+    /// <param name="strength">The --game-lens strength.</param>
+    /// <param name="set">Whether the scale is set.</param>
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(1.0, true)]
+    [InlineData(0.5, true)]
+    public async Task AValidStrength_SetsTheScaleOnAStormholdSource(double strength, bool set)
+    {
+        var folder = Directory.CreateTempSubdirectory("bmt-game-lens-");
+        try
+        {
+            await using var source = ClassicWorldAdapters.TryOpen(GameProfiles.For(BethesdaGame.Stormhold),
+                folder.FullName, 1);
+            Assert.NotNull(source);
+
+            ClassicWorldNativeCaptureSelection.ApplyGameLens(Options(strength, false), source);
+
+            Assert.Equal(set, source.HiddenLayerSets.Contains("scene.terrain", StringComparer.Ordinal));
+            Assert.Equal(set, source.HiddenLayerSets.Contains("scene.ceilings", StringComparer.Ordinal));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    /// <summary>
+    ///     A strength outside (0, 1] (below 0, above 1, not a number) and the lens beside --no-fog are refused with an
+    ///     argument error naming the option, and the source is left as it was. Control that must fail: a check that lets
+    ///     NaN through (NaN fails every comparison, so a check written as "below 0 or above 1" would admit it).
+    /// </summary>
+    /// <param name="strength">The --game-lens strength.</param>
+    /// <param name="noFog">Whether --no-fog is given too.</param>
+    /// <param name="message">The refusal's words.</param>
+    [Theory]
+    [InlineData(-0.5, false, "--game-lens is a strength above 0 and at most 1.")]
+    [InlineData(1.5, false, "--game-lens is a strength above 0 and at most 1.")]
+    [InlineData(double.NaN, false, "--game-lens is a strength above 0 and at most 1.")]
+    [InlineData(1.0, true, "--game-lens draws through the fog's copy: drop --no-fog.")]
+    public async Task AnInvalidRequest_IsRefusedBeforeTheSourceChanges(double strength, bool noFog, string message)
+    {
+        var folder = Directory.CreateTempSubdirectory("bmt-game-lens-");
+        try
+        {
+            await using var source = ClassicWorldAdapters.TryOpen(GameProfiles.For(BethesdaGame.Stormhold),
+                folder.FullName, 1);
+            Assert.NotNull(source);
+
+            var refusal = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ApplyGameLens(Options(strength, noFog), source));
+
+            Assert.StartsWith(message, refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("scene.terrain", source.HiddenLayerSets);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    /// <summary>A capture request with a lens strength and a fog choice; nothing else is set.</summary>
+    private static ClassicWorldNativeCaptureOptions Options(double strength, bool noFog)
+    {
+        return new ClassicWorldNativeCaptureOptions("install", null, "travels/dungeon/2", "capture.png", false, null,
+            null)
+        {
+            GameLens = strength,
+            NoFog = noFog
+        };
+    }
+}
