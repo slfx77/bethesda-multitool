@@ -1034,6 +1034,17 @@ internal static class EsmBrowserTreeBuilder
                 continue;
             }
 
+            // A weather's Colors (NAM0): each category's line group named by its position for the load's game
+            // (WeatherColorCategoryNames, xEdit's wbWeatherColors; WEATHER-LABELS-1). The common list route below sees
+            // one item at a time, without its position or the game. An empty list still takes that route (no row).
+            if (record is WeatherRecord && prop.Name == nameof(WeatherRecord.Colors) &&
+                value is IReadOnlyList<WeatherColor> { Count: > 0 } weatherColors)
+            {
+                EsmItemPropertyBuilder.AddWeatherColors(properties, displayName, prop.Name, weatherColors,
+                    allRecords?.Game ?? BethesdaGame.Unknown, resolver);
+                continue;
+            }
+
             // Handle flags, fields dict, lists, FormID refs, and default values
             EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);
         }

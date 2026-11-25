@@ -6,8 +6,10 @@ using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool;
 
@@ -143,14 +145,36 @@ internal static class EsmItemPropertyBuilder
             subItems.Add(CreateListItemEntry(item, resolver));
         }
 
-        properties.Add(new EsmPropertyEntry
+        properties.Add(ListRow(displayName, propertyName, subItems));
+    }
+
+    /// <summary>
+    ///     A weather's Colors (WeatherRecord.Colors, NAM0) as the list row <see cref="AddListProperty" /> builds, each
+    ///     category a line group named by its position for the record's game (WeatherStructRows.ColorItems,
+    ///     WEATHER-LABELS-1): the list builder sees one item at a time, without its position or the game.
+    /// </summary>
+    internal static void AddWeatherColors(
+        List<EsmPropertyEntry> properties,
+        string displayName,
+        string propertyName,
+        IReadOnlyList<WeatherColor> colors,
+        BethesdaGame game,
+        FormIdResolver? resolver)
+    {
+        properties.Add(ListRow(displayName, propertyName,
+            WeatherStructRows.ColorItems(colors, game, EsmPropertyFormatter.FormatPropertyName, resolver)));
+    }
+
+    private static EsmPropertyEntry ListRow(string displayName, string propertyName, List<EsmPropertyEntry> subItems)
+    {
+        return new EsmPropertyEntry
         {
-            Name = $"{displayName} ({list.Count} items)",
+            Name = $"{displayName} ({subItems.Count} items)",
             Value = "",
             Category = EsmPropertyFormatter.CategorizeProperty(propertyName),
             IsExpandable = true,
             SubItems = subItems
-        });
+        };
     }
 
     /// <summary>

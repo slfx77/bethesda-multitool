@@ -984,6 +984,29 @@
   <data name="PropertyPanel_ListHeadingName" xml:space="preserve"><value>{0}, {1} items</value></data>
   <data name="PropertyPanel_ListHeadingNameOne" xml:space="preserve"><value>{0}, 1 item</value></data>
   <data name="PropertyPanel_ColorSwatchName" xml:space="preserve"><value>Color swatch, red {0}, green {1}, blue {2}</value></data>
+  <data name="Weather_ColorCategory_SkyUpper" xml:space="preserve"><value>Sky-Upper</value></data>
+  <data name="Weather_ColorCategory_Fog" xml:space="preserve"><value>Fog</value></data>
+  <data name="Weather_ColorCategory_FogNear" xml:space="preserve"><value>Fog Near</value></data>
+  <data name="Weather_ColorCategory_CloudsLower" xml:space="preserve"><value>Clouds-Lower</value></data>
+  <data name="Weather_ColorCategory_Unused" xml:space="preserve"><value>Unused</value></data>
+  <data name="Weather_ColorCategory_Ambient" xml:space="preserve"><value>Ambient</value></data>
+  <data name="Weather_ColorCategory_Sunlight" xml:space="preserve"><value>Sunlight</value></data>
+  <data name="Weather_ColorCategory_Sun" xml:space="preserve"><value>Sun</value></data>
+  <data name="Weather_ColorCategory_Stars" xml:space="preserve"><value>Stars</value></data>
+  <data name="Weather_ColorCategory_SkyLower" xml:space="preserve"><value>Sky-Lower</value></data>
+  <data name="Weather_ColorCategory_Horizon" xml:space="preserve"><value>Horizon</value></data>
+  <data name="Weather_ColorCategory_CloudsUpper" xml:space="preserve"><value>Clouds-Upper</value></data>
+  <data name="Weather_ColorCategory_CloudsUnused" xml:space="preserve"><value>Clouds (Unused)</value></data>
+  <data name="Weather_ColorCategory_EffectLighting" xml:space="preserve"><value>Effect Lighting</value></data>
+  <data name="Weather_ColorCategory_CloudLodDiffuse" xml:space="preserve"><value>Cloud LOD Diffuse</value></data>
+  <data name="Weather_ColorCategory_CloudLodAmbient" xml:space="preserve"><value>Cloud LOD Ambient</value></data>
+  <data name="Weather_ColorCategory_FogFar" xml:space="preserve"><value>Fog Far</value></data>
+  <data name="Weather_ColorCategory_SkyStatics" xml:space="preserve"><value>Sky Statics</value></data>
+  <data name="Weather_ColorCategory_WaterMultiplier" xml:space="preserve"><value>Water Multiplier</value></data>
+  <data name="Weather_ColorCategory_SunGlare" xml:space="preserve"><value>Sun Glare</value></data>
+  <data name="Weather_ColorCategory_MoonGlare" xml:space="preserve"><value>Moon Glare</value></data>
+  <data name="Weather_ColorCategory_FogNearHigh" xml:space="preserve"><value>Fog Near High</value></data>
+  <data name="Weather_ColorCategory_FogFarHigh" xml:space="preserve"><value>Fog Far High</value></data>
   <data name="Records_KindLine" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="Records_Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="Records_OpenInDialogue" xml:space="preserve"><value>Open all {0} in the Dialogue tab</value></data>
