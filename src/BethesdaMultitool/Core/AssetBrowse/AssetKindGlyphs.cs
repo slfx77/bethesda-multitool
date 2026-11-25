@@ -13,7 +13,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         A picture whose producer declined it (a texture container or format this build has no exact reader for) shows
 ///         <see cref="DeclinedPicture" />, a circle with a bar, so it looks neither like a tile still waiting for its
-///         artwork (the Shared tile's default, U+E91B) nor like one that failed (U+E783). A declined movie keeps its film.
+///         artwork (the Shared tile's default, U+E91B) nor like one that failed (U+E783). A classic mesh the gallery
+///         declines (too large, not a mesh, a Redguard fxart file) shows the same glyph rather than the cube it shows
+///         while it waits; NIF models have no declined result. A declined movie keeps its film.
 ///     </para>
 /// </summary>
 internal static class AssetKindGlyphs
@@ -63,7 +65,11 @@ internal static class AssetKindGlyphs
     ///     its film).
     /// </summary>
     /// <param name="kind">Any node kind.</param>
-    /// <returns><see cref="DeclinedPicture" /> for a texture or sprite, else null.</returns>
+    /// <returns><see cref="DeclinedPicture" /> for a texture, sprite or model, else null.</returns>
+    /// <remarks>
+    ///     A model joined on 2026-11-24: a declined mesh (too large, not a mesh, a Redguard fxart file) used to keep the
+    ///     cube it shows while it waits, so a Battlespire gallery's waiting and declined tiles looked the same.
+    /// </remarks>
     internal static string? DeclinedFor(AssetNodeKind kind) =>
-        kind is AssetNodeKind.Texture or AssetNodeKind.Sprite ? DeclinedPicture : null;
+        kind is AssetNodeKind.Texture or AssetNodeKind.Sprite or AssetNodeKind.Model ? DeclinedPicture : null;
 }
