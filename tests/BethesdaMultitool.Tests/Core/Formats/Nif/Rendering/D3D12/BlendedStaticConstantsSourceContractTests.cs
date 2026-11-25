@@ -252,6 +252,57 @@ public sealed class BlendedStaticConstantsSourceContractTests
         Assert.DoesNotContain("new BlendedStaticDrawIdentity(", statics, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     The build places every transparent draw through the helper the refresh uses, and a recorded mesh bound
+    ///     is never removed, so a publication refreshes only the moving draws, and all of them only when a recorded
+    ///     bound changed while the set was staged. The moving set is exactly the camera- and clock-dependent one.
+    /// </summary>
+    [Fact]
+    public void APublicationRefreshesTheMovingDrawsUnlessARecordedBoundChanged()
+    {
+        var renderer = D3D12Source("ReferenceRenderer12.cs");
+        var publish = SourceContract.Extract(renderer, "private void PublishBatchBuild(",
+            "private void ClearPublishedBatchSnapshotAfterEviction()");
+        Assert.Contains("refreshAll: state.MeshBoundsChangeGeneration != _meshBoundsChangeGeneration", publish,
+            StringComparison.Ordinal);
+
+        var resolve = SourceContract.Extract(renderer, "private BatchMeshSnapshot ResolveBatchMesh(",
+            "private static void AddMeshSnapshotToFingerprint(");
+        SourceContract.AssertOrder(resolve,
+            "if (!hadBounds || bounds.Min != mesh.LocalBoundsMin || bounds.Max != mesh.LocalBoundsMax)",
+            "if (hadBounds)",
+            "_meshBoundsChangeGeneration++;",
+            "_meshBoundsVersion++;");
+
+        var start = SourceContract.Extract(renderer, "private BatchBuildState StartBatchBuild(",
+            "private bool BatchBuildMatchesCurrent(");
+        Assert.Contains("MeshBoundsChangeGeneration = _meshBoundsChangeGeneration", start, StringComparison.Ordinal);
+
+        Assert.Equal(3, SourceContract.CountOccurrences(renderer, "ResolveBlendedPlacement("));
+        var main = SourceContract.Extract(renderer, "private void ProcessMainBatchReference(",
+            "private void TraceReferenceTextureOverrides(");
+        Assert.Equal(1, SourceContract.CountOccurrences(main, "ResolveBlendedPlacement("));
+        var refresh = SourceContract.Extract(renderer, "private void RefreshBlendedDrawList(",
+            "private Matrix4x4 ApplyRigidNodeAnimation(");
+        Assert.Equal(1, SourceContract.CountOccurrences(refresh, "ResolveBlendedPlacement("));
+        var placement = SourceContract.Extract(renderer,
+            "private (Matrix4x4 World, float CenterZ, float Radius, float MaxZ, float MinZ, Vector2 CenterXY)",
+            "private void RefreshBlendedDraws(");
+        Assert.Equal(2, SourceContract.CountOccurrences(renderer, "BuildBillboardWorld("));
+        Assert.Contains("private static Matrix4x4 BuildBillboardWorld(", renderer, StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(placement, "BuildBillboardWorld("));
+
+        // The proof that a non-moving draw needs no refresh needs records that are never removed.
+        Assert.DoesNotContain("_meshLocalBounds.Remove(", renderer, StringComparison.Ordinal);
+        Assert.DoesNotContain("_meshLocalBounds.Clear(", renderer, StringComparison.Ordinal);
+
+        var batchSet = D3D12Source("ReferenceBatchSet.cs");
+        var add = SourceContract.Extract(batchSet, "public void AddBlendedDraw(", "\n    }\n");
+        Assert.Contains(
+            "if (submesh.IsBillboard || submesh.RigidNodeAnimation is not null || submesh.PhysicsLiteSway is not null)",
+            add, StringComparison.Ordinal);
+    }
+
     /// <summary>Recorded commands may still read a replaced buffer, so it retires after the frame.</summary>
     [Fact]
     public void PersistentBufferIsRetiredAfterTheCurrentFrame()
