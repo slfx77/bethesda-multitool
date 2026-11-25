@@ -19,6 +19,15 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         category palette (<see cref="DaggerfallWorldLegend.Swatch" />).
 ///     </para>
 ///     <para>
+///         <b>Laid in the top views</b> (<see cref="IsDrawnByTopView" />): the models, the models with an action and the
+///         flats are the categories whose objects the top views' surface sets hold (the loaded models in the dungeon's
+///         composed geometry, every non-editor flat laid as its sprite, <see cref="DaggerfallTopViewFlats" />). That is not
+///         "always visible": "All" keeps the highest surface, so an object under a higher storey's floor is covered, and a
+///         storey slice keeps only what lies below its cut, so an object above it is not in that slice; a flat whose
+///         sprite does not resolve or whose size factor is 0 builds no quad. The start marker, the blocks, the editor
+///         flats, the lights and the objects FALL.EXE never loads or deletes are in no top view.
+///     </para>
+///     <para>
 ///         Element identities (<see cref="MapMarker.Id" />, <c>WorldSceneInstance.Id</c>): the top byte is the category
 ///         ordinal plus one, bits 32 to 55 the MAPS.BSA block-table slot, the low 32 bits the object's ordinal over its block's
 ///         lists (<c>DaggerfallSceneObject.Ordinal</c>, the <c>k</c> of the scene's <c>block:slot/object:k</c> and
@@ -65,6 +74,17 @@ internal static class DaggerfallDungeonLegend
     private const int SlotShift = 32;
     private const ulong SlotMask = 0x00FF_FFFF;
     private const ulong OrdinalMask = 0xFFFF_FFFF;
+
+    /// <summary>
+    ///     Whether a category's objects are laid in the top views' surface sets (see the type remarks): the models, the
+    ///     models with an action and the flats. The dungeon map puts their markers in a layer the top views supersede.
+    /// </summary>
+    /// <param name="category">The legend ordinal.</param>
+    /// <returns>True for <see cref="Model" />, <see cref="ActionModel" /> and <see cref="Flat" />.</returns>
+    public static bool IsDrawnByTopView(int category)
+    {
+        return category is Model or ActionModel or Flat;
+    }
 
     /// <summary>The legend.</summary>
     public static MapLegend Legend { get; } = new(

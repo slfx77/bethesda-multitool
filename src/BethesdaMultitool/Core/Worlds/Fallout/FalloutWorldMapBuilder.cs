@@ -64,8 +64,23 @@ internal sealed record FalloutWorldMapResult(
 ///     </para>
 ///     <para>
 ///         <b>Layers above.</b> The tile lattice (off by default; <see cref="FalloutWorldFrame.GridLines" />), the exit
-///         grids, the other placed objects and the header's start, which draws last and wins a click
-///         (<see cref="FalloutWorldMarkers" />, <see cref="FalloutWorldLegend" />).
+///         grids, the dots of the placed objects the pictures with objects draw (<see cref="DrawnObjectsLayerId" />), the
+///         dots of the placed objects no picture draws (<see cref="ObjectsLayerId" />) and the header's start, which draws
+///         last and wins a click (<see cref="FalloutWorldMarkers" />, <see cref="FalloutWorldLegend" />).
+///     </para>
+///     <para>
+///         <b>Sprites, not dots</b> (owner's note on the Fallout and Fallout 2 CD maps, 2026-11-23: "I would prefer if the
+///         sprites rendered instead of having dots"). "Floor and objects" and "Everything" draw every placed object's own
+///         frame (<see cref="FalloutMapLevel2DSource" />: its art id through its type's <c>.LST</c>, the direction its
+///         rotation names and its stored frame, its bottom center at the hex point plus (16, 8) plus the direction's shift
+///         and its own offset, <c>obj_bound</c>); an object whose frame that source draws
+///         (<see cref="FalloutMapLevel2DSource.Draws" />) has its dot in the drawn layer, which those two pictures
+///         supersede (<see cref="MapLayer.SupersedesLayerIds" />: while either shows, Shared neither draws nor hit-tests
+///         the drawn layer), so "Floor tiles" and "Roof tiles", which draw no object, bring those dots back. A dot shows
+///         over the objects' pictures only where no frame resolves (the art's list line or file is missing) or the object
+///         is hidden. The legend's categories still filter both layers. The exit grids keep their dots: a dot carries the
+///         destination, which no sprite shows. While a picture with objects shows, a click on a drawn object selects the
+///         tile under it, not the object (the superseded layer is not hit-tested).
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The rasters, the tiles and every marker. <b>Inspection domain.</b> Source: the world source;
@@ -96,8 +111,20 @@ internal static class FalloutWorldMapBuilder
     /// <summary>The exit grid markers.</summary>
     public const string ExitsLayerId = "fallout.exits";
 
-    /// <summary>The other object markers.</summary>
+    /// <summary>The markers of the other placed objects the pictures do not draw (no frame resolves, or hidden).</summary>
     public const string ObjectsLayerId = "fallout.objects";
+
+    /// <summary>
+    ///     The markers of the other placed objects whose sprites the pictures draw: visible, superseded by "Floor and
+    ///     objects" and "Everything" (see the type remarks).
+    /// </summary>
+    public const string DrawnObjectsLayerId = "fallout.objects.drawn";
+
+    /// <summary>The label of the objects no picture draws.</summary>
+    public const string ObjectsLabel = "Placed objects not drawn in the picture";
+
+    /// <summary>The label of the drawn objects' dots.</summary>
+    public const string DrawnObjectsLabel = "Placed objects drawn in the picture (dots)";
 
     /// <summary>The header's start.</summary>
     public const string StartLayerId = "fallout.start";
@@ -119,6 +146,9 @@ internal static class FalloutWorldMapBuilder
 
     /// <summary>The tile lattice's label.</summary>
     public const string GridLabel = "Floor tile grid (100 x 100 on the game's isometric lattice)";
+
+    /// <summary>The layers the pictures with objects supersede: the drawn objects' dots.</summary>
+    private static readonly string[] DrawnBySprites = [DrawnObjectsLayerId];
 
     /// <summary>The lattice's stroke: white at 40 of 255, the shared grid's own look.</summary>
     public static readonly Vector4 GridColor = new(1f, 1f, 1f, 40f / 255f);
@@ -198,12 +228,14 @@ internal static class FalloutWorldMapBuilder
         var art = new FalloutMapArt(install.Read);
         var picture = new FalloutMapLevel2DSource(parsed, art, elevation);
         var shown = picture.Elevation;
-        var layers = new List<MapLayer>(8)
+        var layers = new List<MapLayer>(9)
         {
             Picture(picture, Level2DLayer.Floor, FloorLayerId, FloorLabel, false, cancellationToken),
-            Picture(picture, Level2DLayer.Walls, ObjectsPictureLayerId, ObjectsPictureLabel, true, cancellationToken),
+            Picture(picture, Level2DLayer.Walls, ObjectsPictureLayerId, ObjectsPictureLabel, true, cancellationToken,
+                DrawnBySprites),
             Picture(picture, Level2DLayer.Ceiling, RoofLayerId, RoofLabel, false, cancellationToken),
-            Picture(picture, Level2DLayer.Overlay, EverythingLayerId, EverythingLabel, false, cancellationToken),
+            Picture(picture, Level2DLayer.Overlay, EverythingLayerId, EverythingLabel, false, cancellationToken,
+                DrawnBySprites),
             new(GridLayerId, GridLabel, [], FalloutWorldFrame.GridLines(GridColor), false)
         };
 
@@ -220,10 +252,16 @@ internal static class FalloutWorldMapBuilder
             }
         }
 
-        var markers = FalloutWorldMarkers.Build(parsed, shown, resolved, table, cancellationToken);
+        var markers = FalloutWorldMarkers.Build(parsed, shown, resolved, table, picture.Draws, cancellationToken);
         layers.Add(new MapLayer(ExitsLayerId, "Exit grids", [], []) { Markers = markers.Exits, MarkerStyle = ExitStyle });
+        // The dots of the objects the pictures draw as sprites, superseded by those pictures (see the type remarks).
+        layers.Add(new MapLayer(DrawnObjectsLayerId, DrawnObjectsLabel, [], [])
+        {
+            Markers = markers.Drawn,
+            MarkerStyle = ObjectStyle
+        });
         layers.Add(new MapLayer(ObjectsLayerId,
-            objectsNote is null ? "Placed objects" : "Placed objects: none decoded (" + objectsNote + ")", [], [])
+            objectsNote is null ? ObjectsLabel : "Placed objects: none decoded (" + objectsNote + ")", [], [])
         {
             Markers = markers.Objects,
             MarkerStyle = ObjectStyle
@@ -269,9 +307,9 @@ internal static class FalloutWorldMapBuilder
             : null;
     }
 
-    /// <summary>One of the source's pictures, placed over its crop at its downscale.</summary>
+    /// <summary>One of the source's pictures, placed over its crop at its downscale, superseding the given layers.</summary>
     private static MapLayer Picture(FalloutMapLevel2DSource picture, Level2DLayer layer, string id, string label,
-        bool visible, CancellationToken cancellationToken)
+        bool visible, CancellationToken cancellationToken, IReadOnlyList<string>? supersedes = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var render = picture.Render(layer) ??
@@ -281,7 +319,8 @@ internal static class FalloutWorldMapBuilder
         return new MapLayer(id, label, [new MapRaster(new DecodedImage(render.Width, render.Height, render.Rgba), bounds)],
             [], visible)
         {
-            ExclusiveGroupId = PictureGroupId
+            ExclusiveGroupId = PictureGroupId,
+            SupersedesLayerIds = supersedes ?? []
         };
     }
 
