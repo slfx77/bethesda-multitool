@@ -10,7 +10,7 @@ namespace BethesdaMultitool.Tests.App;
 ///     CreateListItemEntry for a list item. The panel is App code, compiled by no test, so the two call sites and
 ///     their place before the text fall-through are pinned by source. Near miss: build 41c's files, where neither call
 ///     exists and a weather struct reached value.ToString(). A weather's Colors go round the common list route, to be
-///     named for their game (WEATHER-LABELS-1).
+///     named for their game (WEATHER-LABELS-1). Every swatch of a list sits at one place (WEATHER-ALIGN-1).
 /// </summary>
 public sealed class WeatherStructRowsSourceContractTests
 {
@@ -48,8 +48,10 @@ public sealed class WeatherStructRowsSourceContractTests
 
         var nameValue = SourceContract.Extract(panel, "private static void AddNameValueSubItem(",
             "private static void AddSubItemValue(");
+        // WEATHER-ALIGN-1 added the widest value of the row's kind to the call (pinned below).
         SourceContract.AssertOrderIgnoringWhitespace(nameValue, "if (sub.Swatch is { } swatch)",
-            "AddSwatchedSubItemValue(grid, sub.Value, swatch, row);", "AddSubItemValue(grid, sub.Value, row);");
+            "AddSwatchedSubItemValue(grid, sub.Value, swatch, sub.WidestValue, row);",
+            "AddSubItemValue(grid, sub.Value, row);");
 
         var swatched = SourceContract.Extract(panel, "private static void AddSwatchedSubItemValue(",
             "private static TextBlock SubItemValueText(");
@@ -119,6 +121,48 @@ public sealed class WeatherStructRowsSourceContractTests
             "AddNameValueSubItem(grid, lines[index], row);", "private static void AddLineGroupHeading(",
             "innerBands.Add(headingBand);", "Style = TextStyle(\"BodyStrongTextBlockStyle\"),",
             "AutomationHeadingLevel.Level4");
+    }
+
+    /// <summary>
+    ///     WEATHER-ALIGN-1: every swatch of a list sits at one place. The panel hands each swatched line's widest value
+    ///     of its kind (EsmPropertyEntry.WidestValue, written by WeatherStructRows and tested in the default suite,
+    ///     WeatherSwatchAlignmentTests) to the line, which puts a PropertyWidthStrut holding that text, built by the
+    ///     value's own text factory (the same style and padding), in the text's column, before the swatch's column. The
+    ///     strut measures its text with unbounded room, asks for PropertyValueSlot.Width of it (tested for real,
+    ///     PropertyValueSlotTests) and no height, and never shows its text: transparent, arranged in an empty
+    ///     rectangle, no pointer or selection, raw to UI Automation. Layout runs only in a live WinUI tree, so the
+    ///     calls are pinned here. Near miss: the base's line, where the column was the value's own width and the swatch
+    ///     followed each value's text ("R 2, G 1, B 5, A 0" against "R 102, G 91, B 159, A 0" in the owner's look).
+    /// </summary>
+    [Fact]
+    public void The_panel_holds_each_swatch_at_the_widest_value_of_its_kind()
+    {
+        var panel = SourceContract.ReadAppSource("PropertyPanelBuilder.cs");
+        var swatched = SourceContract.Extract(panel, "private static void AddSwatchedSubItemValue(",
+            "private static TextBlock SubItemValueText(");
+        SourceContract.AssertOrderIgnoringWhitespace(swatched,
+            "private static void AddSwatchedSubItemValue(Grid grid, string value, RgbSwatch swatch, " +
+            "string? widestValue, int row)",
+            "line.Children.Add(SubItemValueText(value));", "if (!string.IsNullOrEmpty(widestValue))",
+            "line.Children.Add(new PropertyWidthStrut(SubItemValueText(widestValue)));",
+            "new PropertyColorSwatch(swatch,", "Grid.SetColumn(swatchView, 1);");
+        // The strut shares the text's column 0: the columns set are the swatch's (1) and the line's in the list (3).
+        Assert.Equal(2, SourceContract.CountOccurrences(swatched, "Grid.SetColumn("));
+        SourceContract.AssertContainsIgnoringWhitespace("Grid.SetColumn(line, 3);", swatched);
+
+        var strut = SourceContract.ReadAppSource("PropertyWidthStrut.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("internal sealed class PropertyWidthStrut : Panel", strut);
+        SourceContract.AssertOrderIgnoringWhitespace(strut, "text.Opacity = 0;", "text.IsHitTestVisible = false;",
+            "text.IsTextSelectionEnabled = false;", "text.TextWrapping = TextWrapping.NoWrap;",
+            "AutomationProperties.SetAccessibilityView(text, AccessibilityView.Raw);", "IsHitTestVisible = false;",
+            "Children.Add(text);");
+        var measure = SourceContract.Extract(strut, "protected override Size MeasureOverride(",
+            "protected override Size ArrangeOverride(");
+        SourceContract.AssertOrderIgnoringWhitespace(measure,
+            "_text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));",
+            "return new Size(PropertyValueSlot.Width(availableSize.Width, _text.DesiredSize.Width), 0);");
+        SourceContract.AssertContainsIgnoringWhitespace("_text.Arrange(new Rect(0, 0, 0, 0));",
+            SourceContract.Extract(strut, "protected override Size ArrangeOverride(", "return finalSize;"));
     }
 
     /// <summary>

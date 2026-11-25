@@ -25,6 +25,9 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     red, green and blue bytes as its <see cref="EsmPropertyEntry.Swatch" />, which the panel draws to the right of
 ///     the value, as stored: no gamma or color-space step, and the alpha byte stays in the text only (WEATHER-PRES-1).
 ///     Directional Ambient's bands are the model's mean of the DALC cube, not stored bytes, and take no swatch.
+///     A member with a swatch also carries the widest text its kind can have
+///     (<see cref="EsmPropertyEntry.WidestValue" />: the same labels with every channel at 255), which the panel
+///     measures to hold every swatch of a list at one place (WEATHER-ALIGN-1).
 ///     Labels are the model's member names, spaced by the caller's label function (the panel's FormatPropertyName),
 ///     so no text is new; numbers are written in the invariant culture (floats with two decimals, as the panel's
 ///     other float rows).
@@ -35,6 +38,12 @@ internal static class WeatherStructRows
 
     // Sunrise, Day, Sunset, Night: the bands every WeatherTimeBands holds; the optional bands follow them.
     private const int BaseBandCount = 4;
+
+    // The color whose text is the widest a color member's can be (WEATHER-ALIGN-1): every channel a byte, written in
+    // at most three digits, here three and none of them 1. In the panel's face every digit but 1 has one advance and 1
+    // a narrower one (Segoe UI Variable, read from the font file: WEATHER-ALIGN-1's PACKAGE.md; in Segoe UI all ten
+    // share one), so no byte's text is wider than 255's.
+    private static readonly WeatherRgba WidestColor = new(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue);
 
     /// <summary>
     ///     The expandable row of a weather struct field: <paramref name="displayName" />, a sub-row per stored member.
@@ -55,7 +64,14 @@ internal static class WeatherStructRows
         // field with the same label function it passes here (EsmBrowserTreeBuilder: FormatPropertyName(prop.Name)).
         if (string.Equals(displayName, label(nameof(WeatherRecord.DirectionalAmbient)), StringComparison.Ordinal))
         {
-            members = [.. members.Select(member => new EsmPropertyEntry(member) { Swatch = null })];
+            members =
+            [
+                .. members.Select(member => new EsmPropertyEntry(member)
+                {
+                    Swatch = null,
+                    WidestValue = null
+                })
+            ];
         }
 
         return new EsmPropertyEntry
@@ -318,7 +334,8 @@ internal static class WeatherStructRows
         {
             Name = name,
             Value = Rgba(color, label, withAlpha),
-            Swatch = new RgbSwatch(color.R, color.G, color.B)
+            Swatch = new RgbSwatch(color.R, color.G, color.B),
+            WidestValue = Rgba(WidestColor, label, withAlpha)
         };
     }
 
