@@ -235,6 +235,8 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
         Assert.Equal(everyGlyph.Length, everyGlyph.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(AssetKindGlyphs.DeclinedPicture, AssetKindGlyphs.DeclinedFor(AssetNodeKind.Texture));
         Assert.Equal(AssetKindGlyphs.DeclinedPicture, AssetKindGlyphs.DeclinedFor(AssetNodeKind.Sprite));
+        Assert.Equal(AssetKindGlyphs.DeclinedPicture, AssetKindGlyphs.DeclinedFor(AssetNodeKind.Model));
+        Assert.NotEqual(AssetKindGlyphs.For(AssetNodeKind.Model), AssetKindGlyphs.DeclinedFor(AssetNodeKind.Model));
         Assert.Null(AssetKindGlyphs.DeclinedFor(AssetNodeKind.Video));
     }
 
