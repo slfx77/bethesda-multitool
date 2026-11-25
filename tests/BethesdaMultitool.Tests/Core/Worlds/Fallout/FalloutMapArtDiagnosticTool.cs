@@ -34,12 +34,23 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Fallout;
 ///         <b>Critters</b> (HALLDED only). One line per placed critter, drawn or not: the file its frame came from, whether
 ///         its art id's own coded name was found (or the standing <c>&lt;stem&gt;aa</c> name stood in), the floor tile
 ///         under its anchor, its sprite box, and how many of its opaque pixels the objects drawn AFTER it in
-///         <see cref="FalloutMapLevel2DSource.DrawOrder" /> cover, with the object covering most. That cover is the
-///         "Floor and objects (roofs lifted)" picture's only: "Everything" also draws the roofs over the objects, which
-///         this measure does not count. A drawn critter whose pixels are all covered shows nothing; since
-///         <c>9dbe17a68</c> its dot is hidden too (the drawn-objects layer is superseded by the pictures with objects).
+///         <see cref="FalloutMapLevel2DSource.DrawOrder" /> cover. That count is <see cref="FalloutMapCover" />'s, the
+///         measure the map's dots follow (<see cref="FalloutMapLevel2DSource.MeasureCover" />), so the diagnostic and the
+///         app share one implementation. It is the "Floor and objects (roofs lifted)" picture's only: "Everything" also
+///         draws the roofs over the objects, which this measure does not count. The line also names the later object that
+///         overlaps most of the critter's opaque pixels (each later object counted on its own; attribution only), the
+///         share that shows, and whether the map keeps its dot (<see cref="FalloutWorldMarkers.PictureShows" />: a
+///         critter or item showing less than <see cref="FalloutWorldMarkers.LeastVisibleShare" /> keeps it).
 ///         "Coded name found" is no when <see cref="FalloutArtId.FileNamesFor" /> names no coded file for the art id
 ///         (animation code above 0x12 or weapon code above 10) or the frame came from another file.
+///     </para>
+///     <para>
+///         <b>Cover by family</b> (every elevation, both reports). For every drawn object, by prototype type: how many
+///         show less than 10 %, 25 % and 50 % of their opaque pixels, how many have no opaque pixel at all, and how many
+///         drawn critters and items keep their dot under the map's rule (showing less than a quarter of their opaque
+///         pixels, or having none). These are the counts the threshold and the
+///         families the rule covers were chosen from (<see cref="FalloutWorldMarkers" /> remarks). The critters' "covered"
+///         count stays at 10 %, as first reported; a critter without an opaque pixel now counts as covered.
 ///     </para>
 ///     <para>
 ///         <b>Output</b> under <c>TestOutput/f1-map-art/</c>: <c>HALLDED.tsv</c>, <c>HALLDED-critters.tsv</c> and
@@ -49,7 +60,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Fallout;
 ///         <see cref="RowBound" />; the summary says when it was cut) and <c>cd-maps-summary.txt</c>. Expected cost:
 ///         HALLDED a few seconds; the sweep, 72 and 155 maps with one art cache per map as the app keeps one per
 ///         document, about one to three minutes and a few hundred MB, stopped and reported after
-///         <see cref="SweepBudget" />. Explicit, and needs <c>RUN_BUCKET_B=1</c>.
+///         <see cref="SweepBudget" />. The cover of every elevation adds an owner buffer of at most 128 rows of the
+///         drawn objects' width (under 5 MiB) and about the time of drawing each elevation's objects twice (the sweep
+///         before the cover took 4.5 s). Explicit, and needs <c>RUN_BUCKET_B=1</c>.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -86,6 +99,9 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
     /// <summary>The sweep stops after this long and says where.</summary>
     private static readonly TimeSpan SweepBudget = TimeSpan.FromMinutes(10);
 
+    /// <summary>The shares the cover by family is counted below (see the type remarks).</summary>
+    private static readonly double[] Shares = [0.10, 0.25, 0.50];
+
     private static readonly UTF8Encoding Utf8 = new(false);
 
     private static readonly (BethesdaGame Game, string Build)[] Cds =
@@ -116,14 +132,15 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
         "map", "elevation", "ordinal", "hex", "pid", "proto_name", "fid", "anim", "weapon", "fid_rotation", "rotation",
         "frame", "flags", "hidden", "flat", "drawn", "file", "coded_name_found", "floor_tile", "floor_id", "floor_drawn",
         "left", "top", "width", "height", "opaque_px", "covered_px", "visible_px", "top_cover_ordinal", "top_cover_type",
-        "top_cover_pid", "top_cover_name", "top_cover_hex", "top_cover_flat", "top_cover_px"
+        "top_cover_pid", "top_cover_name", "top_cover_hex", "top_cover_flat", "top_cover_px", "visible_share", "dot_kept"
     ];
 
     private static readonly string[] SweepHeader =
     [
         "game", "map", "source", "elevation", "objects_note", "placed", "hidden", "not_placed", "drawn", "not_drawn",
         "not_drawn_by_reason", "not_drawn_by_type", "critters", "critters_not_drawn", "critters_covered",
-        "critters_coded_name_missing", "critters_anim_over_0x12_drawn_standing"
+        "critters_coded_name_missing", "critters_anim_over_0x12_drawn_standing", "drawn_below_10pc_by_type",
+        "drawn_below_25pc_by_type", "drawn_below_50pc_by_type", "drawn_without_opaque_px_by_type", "covered_dots_kept"
     ];
 
     /// <summary>
@@ -231,6 +248,9 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                 var crittersCovered = 0;
                 var crittersFellBack = 0;
                 var crittersStanding = 0;
+                var below = Shares.Select(static _ => new SortedDictionary<string, int>(StringComparer.Ordinal)).ToList();
+                var withoutOpaque = new SortedDictionary<string, int>(StringComparer.Ordinal);
+                var coveredDotsKept = 0;
                 foreach (var file in install.ListMaps(token))
                 {
                     token.ThrowIfCancellationRequested();
@@ -270,18 +290,28 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                             crittersStanding += report.CrittersAnimatedStanding;
                             Merge(reasons, report.Reasons);
                             Merge(byType, report.NotDrawnByType);
+                            for (var share = 0; share < Shares.Length; share++)
+                            {
+                                Merge(below[share], report.BelowShare[share]);
+                            }
+
+                            Merge(withoutOpaque, report.WithoutOpaque);
+                            coveredDotsKept += report.CoveredDotsKept;
                             lines.Append(Line(game, file.Stem, file.Source, report.Elevation,
                                 parsed.ObjectsNote ?? "-", report.Drawn + report.NotDrawn, report.Hidden,
                                 report.NotPlaced, report.Drawn, report.NotDrawn, Counts(report.Reasons),
                                 Counts(report.NotDrawnByType), report.Critters, report.CrittersNotDrawn,
-                                report.CrittersCovered, report.CrittersFellBack, report.CrittersAnimatedStanding));
+                                report.CrittersCovered, report.CrittersFellBack, report.CrittersAnimatedStanding,
+                                Counts(report.BelowShare[0]), Counts(report.BelowShare[1]), Counts(report.BelowShare[2]),
+                                Counts(report.WithoutOpaque), report.CoveredDotsKept));
                         }
                     }
                     catch (Exception failure) when (failure is InvalidDataException or IOException or
                                                         ArgumentException or OverflowException)
                     {
                         // What a malformed map or sprite raises in these readers: InvalidDataException (a map, palette or
-                        // list that does not read; an FRM the art cache does not already catch), IOException (an archive
+                        // list that does not read; an FRM the art cache does not already catch; an object FalloutMapCover
+                        // refuses because its frame lies far past the floor lattice), IOException (an archive
                         // read), ArgumentException (a slice or count out of range in a malformed record) and
                         // OverflowException (a size word past int). Anything else stops the sweep with the test's failure;
                         // this line names the map.
@@ -300,6 +330,7 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                     .Append(Text($"drawn and covered (< {CoveredShare:P0} visible) {crittersCovered}, "))
                     .Append(Text($"coded name missing {crittersFellBack}, "))
                     .Append(Text($"animation above 0x12 drawn standing {crittersStanding}\n"));
+                AppendCover(summary, below, withoutOpaque, coveredDotsKept);
                 AppendReasons(summary, reasons);
                 summary.Append('\n');
             }
@@ -377,21 +408,11 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
         var picture = new FalloutMapLevel2DSource(map, art, elevationIndex);
         var elevation = picture.Elevation;
         var report = new ElevationReport(elevation.Index);
-        var alpha = Alpha(art.Palette);
 
-        // The draw sequence, each drawn object's bitmap and box, and every object's place in it.
-        var order = picture.DrawOrder().ToList();
-        var drawn = new DrawnSprite?[order.Count];
-        var position = new Dictionary<FalloutMapObject, int>(ReferenceEqualityComparer.Instance);
-        for (var i = 0; i < order.Count; i++)
-        {
-            position[order[i]] = i;
-            if (picture.SpriteFor(order[i]) is var (direction, frame))
-            {
-                var (left, top) = FalloutMapLevel2DSource.ObjectPosition(order[i], direction, frame);
-                drawn[i] = new DrawnSprite(order[i], frame.Bitmap, left, top);
-            }
-        }
+        // The cover the map's dots follow (one implementation with FalloutWorldMapBuilder), and the palette's alpha for
+        // the critter lines' top-cover attribution.
+        var cover = picture.MeasureCover(token);
+        var alpha = Alpha(art.Palette);
 
         var ordinals = new Dictionary<FalloutMapObject, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < elevation.Objects.Count; i++)
@@ -415,7 +436,8 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                 report.Hidden++;
                 Increment(report.HiddenByType, item.Type.ToString());
                 critterLines?.Append(critter
-                    ? CritterLine(mapLabel, elevation, ordinal, item, prototypes, true, null, null, null, null, null)
+                    ? CritterLine(mapLabel, elevation, ordinal, item, prototypes, true, null, null, null,
+                        new TopCover(-1, 0), null, true)
                     : string.Empty);
                 continue;
             }
@@ -451,6 +473,12 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                 report.Drawn++;
             }
 
+            var at = cover.IndexOf(item);
+            if (at >= 0)
+            {
+                CountCover(report, item, cover, at);
+            }
+
             if (!critter)
             {
                 continue;
@@ -468,8 +496,7 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                              FalloutArtId.WeaponCode(item.FrameId) <= LastPlainWeapon;
             var codedFound = file is not null && codedNamed && traces[0].Files.Count > 0 &&
                              SameStem(file, traces[0].Files[0].Path);
-            Cover? cover = null;
-            DrawnSprite? drawnAs = null;
+            FalloutMapSpriteCover? measured = at >= 0 ? cover[at] : null;
             if (sprite is null)
             {
                 report.CrittersNotDrawn++;
@@ -486,27 +513,20 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                     report.CrittersAnimatedStanding++;
                 }
 
-                if (position.TryGetValue(item, out var at) && drawn[at] is { } placed)
+                if (measured is { } shown && !shown.ShowsAtLeast(CoveredShare))
                 {
-                    drawnAs = placed;
-                    var measured = CoverOf(at, drawn, alpha);
-                    cover = measured;
-                    if (measured.Visible < CoveredShare * measured.Opaque)
-                    {
-                        report.CrittersCovered++;
-                    }
+                    report.CrittersCovered++;
                 }
             }
 
             if (critterLines is not null)
             {
                 (string Path, bool CodedFound)? resolved = file is { } resolvedFile ? (resolvedFile, codedFound) : null;
-                DrawnSprite? topCover = cover is { Top: >= 0 } measuredCover ? drawn[measuredCover.Top] : null;
-                int? topCoverOrdinal = topCover is { } coverObject
-                    ? ordinals.GetValueOrDefault(coverObject.Item, -1)
-                    : null;
+                FalloutMapSpritePlacement? drawnAs = at >= 0 ? cover.Placements[at] : null;
+                var topCover = at >= 0 ? TopCoverOf(cover.Placements, at, alpha) : new TopCover(-1, 0);
+                int? topCoverOrdinal = topCover.Item is { } coverObject ? ordinals.GetValueOrDefault(coverObject, -1) : null;
                 critterLines.Append(CritterLine(mapLabel, elevation, ordinal, item, prototypes, false, resolved, drawnAs,
-                    cover, topCover, topCoverOrdinal));
+                    measured, topCover, topCoverOrdinal, !FalloutWorldMarkers.PictureShows(item, cover)));
             }
         }
 
@@ -552,39 +572,49 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
     }
 
     /// <summary>
-    ///     How many of a drawn object's opaque pixels the objects drawn after it cover (each pixel once), and which later
-    ///     object covers most of them. Opaque is the palette's alpha, as <c>Blit</c> tests it.
+    ///     One drawn object's cover counted by family (see the type remarks): below each of <see cref="Shares" />, without
+    ///     an opaque pixel, and, for a critter or item, whether the map keeps its dot although the picture draws it.
     /// </summary>
-    private static Cover CoverOf(int at, DrawnSprite?[] drawn, byte[] alpha)
+    private static void CountCover(ElevationReport report, FalloutMapObject item, FalloutMapCover cover, int at)
     {
-        if (drawn[at] is not { } target)
+        var measured = cover[at];
+        var family = item.Type.ToString();
+        for (var share = 0; share < Shares.Length; share++)
         {
-            return new Cover(0, 0, -1, 0);
+            if (!measured.ShowsAtLeast(Shares[share]))
+            {
+                Increment(report.BelowShare[share], family);
+            }
         }
 
+        if (measured.Opaque == 0)
+        {
+            Increment(report.WithoutOpaque, family);
+        }
+
+        if (FalloutWorldMarkers.FollowsCoverRule(item.Type) && !FalloutWorldMarkers.PictureShows(item, cover))
+        {
+            report.CoveredDotsKept++;
+        }
+    }
+
+    /// <summary>
+    ///     The later object that overlaps most of a drawn object's opaque pixels, and how many it overlaps (each later
+    ///     object counted on its own, so a pixel two of them cover counts for both), or index -1: which object covers it,
+    ///     for the critter lines only. How much shows is <see cref="FalloutMapCover" />'s. Opaque is the palette's alpha,
+    ///     as <c>Blit</c> tests it.
+    /// </summary>
+    private static TopCover TopCoverOf(IReadOnlyList<FalloutMapSpritePlacement> placements, int at, byte[] alpha)
+    {
+        var target = placements[at];
         var width = target.Bitmap.Width;
         var height = target.Bitmap.Height;
         var indices = target.Bitmap.Indices;
-        var covered = new bool[width * height];
-        var opaque = 0;
-        for (var p = 0; p < covered.Length; p++)
-        {
-            if (alpha[indices[p]] != 0)
-            {
-                opaque++;
-            }
-        }
-
-        var coveredCount = 0;
         var topIndex = -1;
         var topPixels = 0;
-        for (var j = at + 1; j < drawn.Length; j++)
+        for (var j = at + 1; j < placements.Count; j++)
         {
-            if (drawn[j] is not { } other)
-            {
-                continue;
-            }
-
+            var other = placements[j];
             var otherWidth = other.Bitmap.Width;
             var x0 = Math.Max(target.Left, other.Left);
             var x1 = Math.Min(target.Left + width, other.Left + otherWidth);
@@ -600,18 +630,10 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             {
                 for (var x = x0; x < x1; x++)
                 {
-                    var mine = (y - target.Top) * width + (x - target.Left);
-                    if (alpha[indices[mine]] == 0 ||
-                        alpha[other.Bitmap.Indices[(y - other.Top) * otherWidth + (x - other.Left)]] == 0)
+                    if (alpha[indices[(y - target.Top) * width + (x - target.Left)]] != 0 &&
+                        alpha[other.Bitmap.Indices[(y - other.Top) * otherWidth + (x - other.Left)]] != 0)
                     {
-                        continue;
-                    }
-
-                    pixels++;
-                    if (!covered[mine])
-                    {
-                        covered[mine] = true;
-                        coveredCount++;
+                        pixels++;
                     }
                 }
             }
@@ -623,7 +645,7 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             }
         }
 
-        return new Cover(opaque, coveredCount, topIndex, topPixels);
+        return new TopCover(topIndex, topPixels, topIndex >= 0 ? placements[topIndex].Item : null);
     }
 
     /// <summary>One row: an object without a frame (see <see cref="RowHeader" />).</summary>
@@ -651,8 +673,9 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
 
     /// <summary>One critter line (see <see cref="CritterHeader" />).</summary>
     private static string CritterLine(string map, FalloutMapElevation elevation, int ordinal, FalloutMapObject item,
-        FalloutWorldPrototypes prototypes, bool hidden, (string Path, bool CodedFound)? file, DrawnSprite? drawnAs,
-        Cover? cover, DrawnSprite? topCover, int? topCoverOrdinal)
+        FalloutWorldPrototypes prototypes, bool hidden, (string Path, bool CodedFound)? file,
+        FalloutMapSpritePlacement? drawnAs, FalloutMapSpriteCover? cover, TopCover topCover, int? topCoverOrdinal,
+        bool dotKept)
     {
         var floorTile = "-";
         object? floorId = null;
@@ -665,8 +688,11 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             floorDrawn = YesNo(tile.HasFloor && !tile.FloorHidden);
         }
 
-        var coverItem = topCover?.Item;
-        int? topCoverPixels = cover is { Top: >= 0 } measured ? measured.TopPixels : null;
+        var coverItem = topCover.Item;
+        int? topCoverPixels = topCover.Index >= 0 ? topCover.Pixels : null;
+        var share = cover is { Opaque: > 0 } measured
+            ? (measured.Visible / (double)measured.Opaque).ToString("F4", CultureInfo.InvariantCulture)
+            : null;
         return Line(map, elevation.Index, ordinal, item.Hex, Hex(item.ProtoId),
             prototypes.Resolve(item.ProtoId).Name ?? "-", Hex(item.FrameId),
             Hex2(FalloutArtId.AnimationCode(item.FrameId)), FalloutArtId.WeaponCode(item.FrameId),
@@ -676,7 +702,7 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             drawnAs?.Top, drawnAs?.Bitmap.Width, drawnAs?.Bitmap.Height, cover?.Opaque, cover?.Covered, cover?.Visible,
             topCoverOrdinal, coverItem?.Type.ToString(), coverItem is null ? null : Hex(coverItem.ProtoId),
             coverItem is null ? null : prototypes.Resolve(coverItem.ProtoId).Name ?? "-", coverItem?.Hex,
-            coverItem is null ? null : YesNo(coverItem.IsFlat), topCoverPixels);
+            coverItem is null ? null : YesNo(coverItem.IsFlat), topCoverPixels, share, YesNo(dotKept));
     }
 
     private static void AppendElevation(StringBuilder summary, ElevationReport report)
@@ -692,6 +718,22 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             .Append(Text($"drawn and covered (< {CoveredShare:P0} of their pixels visible) {report.CrittersCovered}, "))
             .Append(Text($"coded name missing (drawn with another file) {report.CrittersFellBack}, "))
             .Append(Text($"animation code above 0x12 drawn standing {report.CrittersAnimatedStanding}\n"));
+        AppendCover(summary, report.BelowShare, report.WithoutOpaque, report.CoveredDotsKept);
+    }
+
+    /// <summary>The cover by family (see the type remarks).</summary>
+    private static void AppendCover(StringBuilder summary, IReadOnlyList<SortedDictionary<string, int>> below,
+        SortedDictionary<string, int> withoutOpaque, int coveredDotsKept)
+    {
+        for (var share = 0; share < Shares.Length; share++)
+        {
+            summary.Append(Text($"  drawn objects showing less than {Shares[share]:P0} of their pixels, by type: "))
+                .Append(Counts(below[share])).Append('\n');
+        }
+
+        summary.Append("  drawn objects without an opaque pixel, by type: ").Append(Counts(withoutOpaque)).Append('\n');
+        summary.Append("  drawn critters and items whose dot the map keeps (below ")
+            .Append(Text($"{FalloutWorldMarkers.LeastVisibleShare:P0} of their pixels, or none): {coveredDotsKept}\n"));
     }
 
     private static void AppendReasons(StringBuilder summary, SortedDictionary<string, int> reasons)
@@ -777,14 +819,8 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
     /// <summary>The map parsed (null when it does not parse), the object walk's note, and the parse error.</summary>
     private sealed record ParsedMap(FalloutMapFile? Map, string? ObjectsNote, string? Error);
 
-    /// <summary>A drawn object: its frame's bitmap and its box's top-left in the shared frame.</summary>
-    private readonly record struct DrawnSprite(FalloutMapObject Item, IndexedBitmap Bitmap, int Left, int Top);
-
-    /// <summary>A drawn object's opaque pixels, those later objects cover, and the later object covering most.</summary>
-    private readonly record struct Cover(int Opaque, int Covered, int Top, int TopPixels)
-    {
-        public int Visible => Opaque - Covered;
-    }
+    /// <summary>The later object overlapping most of a drawn object (index -1 for none), its overlap, and the object.</summary>
+    private readonly record struct TopCover(int Index, int Pixels, FalloutMapObject? Item = null);
 
     /// <summary>One elevation's counts.</summary>
     private sealed class ElevationReport(int elevation)
@@ -808,6 +844,13 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
         public int CrittersFellBack { get; set; }
 
         public int CrittersAnimatedStanding { get; set; }
+
+        public int CoveredDotsKept { get; set; }
+
+        public IReadOnlyList<SortedDictionary<string, int>> BelowShare { get; } =
+            [.. Shares.Select(static _ => new SortedDictionary<string, int>(StringComparer.Ordinal))];
+
+        public SortedDictionary<string, int> WithoutOpaque { get; } = new(StringComparer.Ordinal);
 
         public SortedDictionary<string, int> Reasons { get; } = new(StringComparer.Ordinal);
 

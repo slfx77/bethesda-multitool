@@ -65,7 +65,7 @@ internal sealed record FalloutWorldMapResult(
 ///     <para>
 ///         <b>Layers above.</b> The tile lattice (off by default; <see cref="FalloutWorldFrame.GridLines" />), the exit
 ///         grids, the dots of the placed objects the pictures with objects draw (<see cref="DrawnObjectsLayerId" />), the
-///         dots of the placed objects no picture draws (<see cref="ObjectsLayerId" />) and the header's start, which draws
+///         dots of the placed objects no picture shows (<see cref="ObjectsLayerId" />) and the header's start, which draws
 ///         last and wins a click (<see cref="FalloutWorldMarkers" />, <see cref="FalloutWorldLegend" />).
 ///     </para>
 ///     <para>
@@ -73,14 +73,24 @@ internal sealed record FalloutWorldMapResult(
 ///         sprites rendered instead of having dots"). "Floor and objects" and "Everything" draw every placed object's own
 ///         frame (<see cref="FalloutMapLevel2DSource" />: its art id through its type's <c>.LST</c>, the direction its
 ///         rotation names and its stored frame, its bottom center at the hex point plus (16, 8) plus the direction's shift
-///         and its own offset, <c>obj_bound</c>); an object whose frame that source draws
-///         (<see cref="FalloutMapLevel2DSource.Draws" />) has its dot in the drawn layer, which those two pictures
+///         and its own offset, <c>obj_bound</c>); an object those pictures show
+///         (<see cref="FalloutWorldMarkers.PictureShows" />) has its dot in the drawn layer, which those two pictures
 ///         supersede (<see cref="MapLayer.SupersedesLayerIds" />: while either shows, Shared neither draws nor hit-tests
 ///         the drawn layer), so "Floor tiles" and "Roof tiles", which draw no object, bring those dots back. A dot shows
-///         over the objects' pictures only where no frame resolves (the art's list line or file is missing) or the object
-///         is hidden. The legend's categories still filter both layers. The exit grids keep their dots: a dot carries the
-///         destination, which no sprite shows. While a picture with objects shows, a click on a drawn object selects the
-///         tile under it, not the object (the superseded layer is not hit-tested).
+///         over the objects' pictures where no frame resolves (the art's list line or file is missing), where the object
+///         is hidden, and where a critter or an item is drawn but covered or empty: less than
+///         <see cref="FalloutWorldMarkers.LeastVisibleShare" /> of its own opaque pixels are still on top once the whole
+///         elevation is drawn (a critter behind a wall, <see cref="FalloutMapCover" />). The legend's categories still
+///         filter both layers. The exit grids keep their dots: a dot carries the destination, which no sprite shows. While
+///         a picture with objects shows, a click on a drawn object selects the tile under it, not the object (the
+///         superseded layer is not hit-tested).
+///     </para>
+///     <para>
+///         <b>Cover.</b> Measured once per build, after the four pictures, over the very placements "Floor and objects"
+///         blits (<see cref="FalloutMapLevel2DSource.MeasureCover" />); nothing more is rendered. Its owner buffer is
+///         under 5 MiB and is released before this returns (<see cref="FalloutMapCover" />). The measure is the
+///         one for "Floor and objects". "Everything" also draws the roofs over the objects and supersedes the same layer,
+///         so there a critter under a roof shows neither sprite nor dot (as before this rule).
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The rasters, the tiles and every marker. <b>Inspection domain.</b> Source: the world source;
@@ -111,17 +121,21 @@ internal static class FalloutWorldMapBuilder
     /// <summary>The exit grid markers.</summary>
     public const string ExitsLayerId = "fallout.exits";
 
-    /// <summary>The markers of the other placed objects the pictures do not draw (no frame resolves, or hidden).</summary>
+    /// <summary>
+    ///     The markers of the other placed objects the pictures do not show: no frame resolves, hidden, or a critter or
+    ///     item drawn but covered or empty (see the type remarks).
+    /// </summary>
     public const string ObjectsLayerId = "fallout.objects";
 
     /// <summary>
-    ///     The markers of the other placed objects whose sprites the pictures draw: visible, superseded by "Floor and
-    ///     objects" and "Everything" (see the type remarks).
+    ///     The markers of the other placed objects the pictures draw and stand in for
+    ///     (<see cref="FalloutWorldMarkers.PictureShows" />: walls, scenery and misc whatever their pixels): visible, superseded by
+    ///     "Floor and objects" and "Everything" (see the type remarks).
     /// </summary>
     public const string DrawnObjectsLayerId = "fallout.objects.drawn";
 
-    /// <summary>The label of the objects no picture draws.</summary>
-    public const string ObjectsLabel = "Placed objects not drawn in the picture";
+    /// <summary>The label of the objects no picture shows.</summary>
+    public const string ObjectsLabel = "Placed objects the picture does not show (no art, hidden or covered)";
 
     /// <summary>The label of the drawn objects' dots.</summary>
     public const string DrawnObjectsLabel = "Placed objects drawn in the picture (dots)";
@@ -195,7 +209,10 @@ internal static class FalloutWorldMapBuilder
     /// <param name="cancellationToken">Cancels between layers.</param>
     /// <returns>The map.</returns>
     /// <exception cref="FileNotFoundException">The install no longer resolves the map.</exception>
-    /// <exception cref="InvalidDataException">The map no longer reads, or no longer stores the elevation, or the install has no <c>COLOR.PAL</c>.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The map no longer reads, or no longer stores the elevation, or the install has no <c>COLOR.PAL</c>, or an
+    ///     object's frame lies more than <see cref="FalloutMapCover.LatticeMargin" /> pixels past the floor lattice.
+    /// </exception>
     public static FalloutWorldMapResult Build(FalloutWorldMapSummary map, int elevation, FalloutWorldInstall install,
         FalloutWorldPrototypes prototypes, FalloutWorldMapTable table, object sourceIdentity, long generation,
         CancellationToken cancellationToken = default)
@@ -252,9 +269,11 @@ internal static class FalloutWorldMapBuilder
             }
         }
 
-        var markers = FalloutWorldMarkers.Build(parsed, shown, resolved, table, picture.Draws, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var cover = picture.MeasureCover(cancellationToken);
+        var markers = FalloutWorldMarkers.Build(parsed, shown, resolved, table, cover, cancellationToken);
         layers.Add(new MapLayer(ExitsLayerId, "Exit grids", [], []) { Markers = markers.Exits, MarkerStyle = ExitStyle });
-        // The dots of the objects the pictures draw as sprites, superseded by those pictures (see the type remarks).
+        // The dots of the objects the pictures draw and stand in for, superseded by those pictures (see the type remarks).
         layers.Add(new MapLayer(DrawnObjectsLayerId, DrawnObjectsLabel, [], [])
         {
             Markers = markers.Drawn,
