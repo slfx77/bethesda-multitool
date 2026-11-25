@@ -921,7 +921,7 @@ internal static class PropertyPanelBuilder
 
         if (sub.Swatch is { } swatch)
         {
-            AddSwatchedSubItemValue(grid, sub.Value, swatch, row);
+            AddSwatchedSubItemValue(grid, sub.Value, swatch, sub.WidestValue, row);
         }
         else
         {
@@ -942,15 +942,27 @@ internal static class PropertyPanelBuilder
     /// <summary>
     ///     A color value in the value column (WEATHER-PRES-1): its text, then the swatch of its stored red, green and
     ///     blue (EsmPropertyEntry.Swatch) to its right, named for UI Automation by the three numbers
-    ///     (RgbSwatch.AccessibleNameKey). Two columns (*, Auto) in a left-aligned grid: the text takes its own width
-    ///     and still wraps when the panel is narrow, the swatch stays beside it, on the first line.
+    ///     (RgbSwatch.AccessibleNameKey). Two columns (*, Auto) in a left-aligned grid: the text column is as wide as
+    ///     the widest value of the row's kind (<paramref name="widestValue" />, EsmPropertyEntry.WidestValue, held by a
+    ///     PropertyWidthStrut beside the text), so every line's swatch sits at one place down the list
+    ///     (WEATHER-ALIGN-1); the text still wraps when the panel is narrow (the strut then asks only for the room
+    ///     there is), the swatch stays beside it, on the first line. With no widest value the column is the text's own
+    ///     width, as before.
     /// </summary>
-    private static void AddSwatchedSubItemValue(Grid grid, string value, RgbSwatch swatch, int row)
+    private static void AddSwatchedSubItemValue(Grid grid, string value, RgbSwatch swatch, string? widestValue,
+        int row)
     {
         var line = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.Children.Add(SubItemValueText(value));
+        if (!string.IsNullOrEmpty(widestValue))
+        {
+            // In the text's column (0), measured in the text's own style and padding: the column is as wide as the
+            // wider of the two, so a value wider than the measured widest moves only its own swatch.
+            line.Children.Add(new PropertyWidthStrut(SubItemValueText(widestValue)));
+        }
+
         var swatchView = new PropertyColorSwatch(swatch,
             Strings.GetFormat(RgbSwatch.AccessibleNameKey, swatch.R, swatch.G, swatch.B))
         {

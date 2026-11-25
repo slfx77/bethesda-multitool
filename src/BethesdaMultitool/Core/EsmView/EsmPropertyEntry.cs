@@ -47,6 +47,7 @@ public sealed class EsmPropertyEntry
         IsCode = source.IsCode;
         CodeKind = source.CodeKind;
         Swatch = source.Swatch;
+        WidestValue = source.WidestValue;
         IsLineGroup = source.IsLineGroup;
     }
 
@@ -150,6 +151,16 @@ public sealed class EsmPropertyEntry
     ///     Null for every other value, a computed color included (a weather's Directional Ambient mean).
     /// </summary>
     public RgbSwatch? Swatch { get; init; }
+
+    /// <summary>
+    ///     With a <see cref="Swatch" />: the widest text a value of this row's kind can have, written by the producer
+    ///     that wrote <see cref="Value" />, with every number at its widest (a weather color band's
+    ///     "R 255, G 255, B 255, A 255", a weather's lightning color's "R 255, G 255, B 255"; WeatherStructRows). The
+    ///     record panel holds the value's column at this text's width, measured in the value's own style, so the swatch
+    ///     to its right sits at one place on every line of a list whatever the line's numbers (WEATHER-ALIGN-1). Null
+    ///     for a row with no swatch; a swatched row without one draws its swatch right after its own text.
+    /// </summary>
+    public string? WidestValue { get; init; }
 
     /// <summary>
     ///     A list item of several lines (a weather color's times of day; WeatherStructRows.ItemRow): not expandable, it
