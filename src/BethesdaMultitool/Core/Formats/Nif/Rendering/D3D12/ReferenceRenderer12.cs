@@ -756,6 +756,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly Dictionary<uint, (Vector3 Min, Vector3 Max)> _meshLocalBounds = new(512);
     private long _meshBoundsVersion;
 
+    // Grows when a recorded mesh bound changes; a first record does not count, because no draw of any batch set
+    // was built from a bound that did not exist. A publication refreshes every transparent draw of its set only
+    // when this moved while the set was staged (records are never removed, so nothing else can make a draw stale).
+    private long _meshBoundsChangeGeneration;
+
     /// <summary>The resolved local bounding-sphere radius for a mesh (around its NIF origin), or false
     /// when that mesh hasn't streamed yet. Lets object picking use the real geometry extent for refs that
     /// have no OBND, instead of the oversized fallback sphere (the "massive click zone" symptom).</summary>
@@ -2054,6 +2059,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public int ShadowIndex { get; set; }
         public int SortIndex { get; set; } = -1;
         public CascadeBatchSortState? CascadeSort { get; set; }
+        // The renderer's mesh bounds change generation when the state was created: its publication refreshes
+        // every transparent draw only when a recorded bound changed since.
+        public long MeshBoundsChangeGeneration { get; init; }
         public int MainMissing { get; set; }
         public int ShadowMissing { get; set; }
         public int TexturePending { get; set; }
@@ -3232,7 +3240,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (reuseBatches)
         {
             var refreshStarted = StartTiming();
-            RefreshBlendedDraws(_publishedBatchSet, frameCameraPosition, frameCameraForward, renderOrigin, publishing: false);
+            RefreshBlendedDraws(
+                _publishedBatchSet,
+                frameCameraPosition,
+                frameCameraForward,
+                renderOrigin,
+                refreshAll: BlendedDrawsStale(_publishedBatchSet, renderOrigin));
             blendedRefreshMs += ElapsedMilliseconds(refreshStarted);
         }
 
@@ -3412,7 +3425,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             OpaqueFrontToBackPolicy.CreateBuildView(
                 OpaqueFrontToBackRequested,
                 cameraPosition,
-                cameraForward));
+                cameraForward))
+        {
+            MeshBoundsChangeGeneration = _meshBoundsChangeGeneration
+        };
     }
 
     private bool BatchBuildMatchesCurrent(
@@ -3706,6 +3722,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             ref var bounds = ref CollectionsMarshal.GetValueRefOrAddDefault(_meshLocalBounds, reference.MeshId, out var hadBounds);
             if (!hadBounds || bounds.Min != mesh.LocalBoundsMin || bounds.Max != mesh.LocalBoundsMax)
             {
+                if (hadBounds)
+                {
+                    // A draw of a staged or published set may have been built from the bound being replaced.
+                    _meshBoundsChangeGeneration++;
+                }
+
                 bounds = (mesh.LocalBoundsMin, mesh.LocalBoundsMax);
                 _meshBoundsVersion++;
             }
@@ -3845,33 +3867,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     continue;
                 }
 
-                var sampledSourceWorld = ApplyRigidNodeAnimation(
-                    sub, ApplyPhysicsLiteSway(sub, r.FormId, r.WorldMatrix));
-                var worldCenter = Vector3.Transform(sub.LocalBoundsCenter, sampledSourceWorld);
-                var worldRadius = ResolveWorldBoundsRadius(sub, sampledSourceWorld);
-                var sampledRelativeWorld = sampledSourceWorld;
-                sampledRelativeWorld.Translation -= state.RenderOrigin;
-                var world = sub.IsBillboard
-                    ? BuildBillboardWorld(
-                        sub.LocalBoundsCenter,
-                        sub.BillboardMode,
-                        sub.BillboardFrontNormal,
-                        sub.BillboardNodeFrame,
-                        sampledSourceWorld,
-                        worldCenter,
-                        cameraPosition,
-                        cameraForward,
-                        state.RenderOrigin)
-                    : sampledRelativeWorld;
-                if (UsesNodeFrameBillboard(sub))
-                {
-                    // A node-frame card turns about its node origin (FIRE-1 part C), so its bounds center follows
-                    // the faced matrix: the sort distance, center Z, max/min Z and center XY below all take it.
-                    worldCenter = Vector3.Transform(sub.LocalBoundsCenter, world) + state.RenderOrigin;
-                }
-
+                // The placement a publication refresh would compute from the same draw fields: one helper, so the
+                // non-moving draws of a published set need no refresh of their own.
+                var placement = ResolveBlendedPlacement(
+                    sub, r.MeshId, r.FormId, r.WorldMatrix, cameraPosition, cameraForward, state.RenderOrigin);
                 var blendedDraw = new BlendedReferenceDraw(
-                    world,
+                    placement.World,
                     sub,
                     sub.AlphaState,
                     sub.RenderState,
@@ -3881,14 +3882,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     r.FormId,
                     r.IsGrass,
                     r.GrassWaveMultiplier,
-                    worldCenter.Z,
-                    worldRadius,
-                    ResolveWorldBoundsMaxZ(
-                        r.MeshId, sub, sampledSourceWorld, worldCenter.Z, worldRadius),
-                    ResolveWorldBoundsMinZ(
-                        r.MeshId, sub, sampledSourceWorld, worldCenter.Z, worldRadius),
+                    placement.CenterZ,
+                    placement.Radius,
+                    placement.MaxZ,
+                    placement.MinZ,
                     r.MeshId,
-                    new Vector2(worldCenter.X, worldCenter.Y),
+                    placement.CenterXY,
                     externalEmittanceFormId);
                 state.Target.AddBlendedDraw(in blendedDraw, sub.DepthWritingBlend && !sub.IsBillboard && !state.StreamActive);
 
@@ -4358,13 +4357,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 throw new InvalidOperationException("Attempted to publish an invalidated reference batch build.");
             }
 
+            // The build placed every draw for this render origin (checked above) through the helper a refresh
+            // uses, so only the camera- and clock-dependent draws need this frame's placement, unless a recorded
+            // mesh bound changed while the set was staged.
             var refreshStarted = StartTiming();
             RefreshBlendedDraws(
                 state.Target,
                 cameraPosition,
                 cameraForward,
                 renderOrigin,
-                publishing: true);
+                refreshAll: state.MeshBoundsChangeGeneration != _meshBoundsChangeGeneration);
             blendedRefreshMs += ElapsedMilliseconds(refreshStarted);
 
             foreach (var (mesh, distanceSquared) in state.PendingSkinnerRegistrations)
@@ -8421,8 +8423,71 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     }
 
     /// <summary>
-    ///     Publishing, rebasing or receiving new mesh bounds refreshes every placement. Otherwise
-    ///     only billboards and animated placements need new transforms. Both passes sort the
+    ///     The placement of one transparent draw: its uploaded world matrix and its world bounds. The build
+    ///     calls it when it adds a draw and the refresh when it places a draw again, with the same inputs (the
+    ///     submesh, the mesh id, the physics-lite seed and the source world of the draw, the camera and the
+    ///     render origin), so a draw the build placed holds bit for bit what a refresh would write. Only the
+    ///     camera (billboards) and the animation clock (rigid-node and physics-lite draws, the moving draws of
+    ///     <see cref="ReferenceBatchSet.AddBlendedDraw" />) and the recorded mesh bounds can change the result
+    ///     for the same draw.
+    /// </summary>
+    private (Matrix4x4 World, float CenterZ, float Radius, float MaxZ, float MinZ, Vector2 CenterXY)
+        ResolveBlendedPlacement(
+            CachedSubmesh12 submesh,
+            uint meshId,
+            uint physicsLiteSeed,
+            in Matrix4x4 sourceWorld,
+            Vector3 cameraPosition,
+            Vector3 cameraForward,
+            Vector3 renderOrigin)
+    {
+        var sampledSourceWorld = ApplyRigidNodeAnimation(
+            submesh, ApplyPhysicsLiteSway(submesh, physicsLiteSeed, sourceWorld));
+        var worldCenter = Vector3.Transform(submesh.LocalBoundsCenter, sampledSourceWorld);
+        var worldRadius = ResolveWorldBoundsRadius(submesh, sampledSourceWorld);
+        var sampledRelativeWorld = sampledSourceWorld;
+        sampledRelativeWorld.Translation -= renderOrigin;
+        var world = submesh.IsBillboard
+            ? BuildBillboardWorld(
+                submesh.LocalBoundsCenter,
+                submesh.BillboardMode,
+                submesh.BillboardFrontNormal,
+                submesh.BillboardNodeFrame,
+                sampledSourceWorld,
+                worldCenter,
+                cameraPosition,
+                cameraForward,
+                renderOrigin)
+            : sampledRelativeWorld;
+        if (UsesNodeFrameBillboard(submesh))
+        {
+            // A node-frame card turns about its node origin (FIRE-1 part C), so its bounds center follows the
+            // faced matrix: the sort distance, center Z, max/min Z and center XY below all take it.
+            worldCenter = Vector3.Transform(submesh.LocalBoundsCenter, world) + renderOrigin;
+        }
+
+        // Max and min Z are recomputed rather than carried over: physics-lite sway rotates the placement, which
+        // moves the box top independently of its centre.
+        return (
+            world,
+            worldCenter.Z,
+            worldRadius,
+            ResolveWorldBoundsMaxZ(meshId, submesh, sampledSourceWorld, worldCenter.Z, worldRadius),
+            ResolveWorldBoundsMinZ(meshId, submesh, sampledSourceWorld, worldCenter.Z, worldRadius),
+            new Vector2(worldCenter.X, worldCenter.Y));
+    }
+
+    /// <summary>
+    ///     True when the set's placements predate the render origin or the mesh bounds version of now, so a
+    ///     reuse frame refreshes every draw instead of only the moving ones.
+    /// </summary>
+    private bool BlendedDrawsStale(ReferenceBatchSet batch, Vector3 renderOrigin) =>
+        batch.BlendedRenderOrigin != renderOrigin || batch.BlendedBoundsVersion != _meshBoundsVersion;
+
+    /// <summary>
+    ///     Refreshes every placement when <paramref name="refreshAll" /> is set: on a reuse frame after a rebase
+    ///     or new mesh bounds, on a publication only when a recorded mesh bound changed while the set was staged.
+    ///     Otherwise only billboards and animated placements need new transforms. Both passes sort the
     ///     resulting world-space centers against the current camera on every draw.
     /// </summary>
     private void RefreshBlendedDraws(
@@ -8430,9 +8495,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         Vector3 cameraPosition,
         Vector3 cameraForward,
         Vector3 renderOrigin,
-        bool publishing)
+        bool refreshAll)
     {
-        var refreshAll = publishing || batch.BlendedRenderOrigin != renderOrigin || batch.BlendedBoundsVersion != _meshBoundsVersion;
         RefreshBlendedDrawList(batch.BlendedDraws, batch.MovingBlendedDraws, refreshAll, cameraPosition, cameraForward, renderOrigin);
         RefreshBlendedDrawList(batch.DepthWritingBlendDraws, batch.MovingDepthWritingDraws, refreshAll, cameraPosition, cameraForward, renderOrigin);
         batch.BlendedBoundsVersion = _meshBoundsVersion;
@@ -8449,38 +8513,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         for (var i = 0; i < count; i++)
         {
             ref var draw = ref span[refreshAll ? i : moving[i]];
-            var sampledSourceWorld = ApplyRigidNodeAnimation(
-                draw.Submesh,
-                ApplyPhysicsLiteSway(draw.Submesh, draw.PhysicsLiteSeed, draw.SourceWorld));
-            var worldCenter = Vector3.Transform(draw.Submesh.LocalBoundsCenter, sampledSourceWorld);
-            var sampledRelativeWorld = sampledSourceWorld;
-            sampledRelativeWorld.Translation -= renderOrigin;
-            var world = draw.Submesh.IsBillboard
-                ? BuildBillboardWorld(
-                    draw.Submesh.LocalBoundsCenter, draw.Submesh.BillboardMode,
-                    draw.Submesh.BillboardFrontNormal, draw.Submesh.BillboardNodeFrame, sampledSourceWorld,
-                    worldCenter, cameraPosition, cameraForward,
-                    renderOrigin)
-                : sampledRelativeWorld;
-            if (UsesNodeFrameBillboard(draw.Submesh))
-            {
-                // The node-frame card orbits its node origin (FIRE-1 part C): every bound field below follows.
-                worldCenter = Vector3.Transform(draw.Submesh.LocalBoundsCenter, world) + renderOrigin;
-            }
-
-            var worldRadius = ResolveWorldBoundsRadius(draw.Submesh, sampledSourceWorld);
+            var placement = ResolveBlendedPlacement(
+                draw.Submesh, draw.MeshId, draw.PhysicsLiteSeed, draw.SourceWorld, cameraPosition, cameraForward,
+                renderOrigin);
             draw = draw with
             {
-                World = world,
-                WorldBoundsCenterZ = worldCenter.Z,
-                WorldBoundsRadius = worldRadius,
-                // Recomputed rather than carried over: physics-lite sway rotates the placement, which
-                // moves the box top independently of its centre.
-                WorldBoundsMaxZ = ResolveWorldBoundsMaxZ(
-                    draw.MeshId, draw.Submesh, sampledSourceWorld, worldCenter.Z, worldRadius),
-                WorldBoundsMinZ = ResolveWorldBoundsMinZ(
-                    draw.MeshId, draw.Submesh, sampledSourceWorld, worldCenter.Z, worldRadius),
-                WorldBoundsCenterXY = new Vector2(worldCenter.X, worldCenter.Y),
+                World = placement.World,
+                WorldBoundsCenterZ = placement.CenterZ,
+                WorldBoundsRadius = placement.Radius,
+                WorldBoundsMaxZ = placement.MaxZ,
+                WorldBoundsMinZ = placement.MinZ,
+                WorldBoundsCenterXY = placement.CenterXY,
             };
         }
     }
