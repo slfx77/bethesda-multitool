@@ -13,7 +13,7 @@ public sealed class FalloutCritterActorsTests : IDisposable
 
     [Theory]
     [InlineData(BethesdaGame.Fallout1, "rat", ".frm")]
-    [InlineData(BethesdaGame.Fallout2, "rat,21,1", ".fr0")]
+    [InlineData(BethesdaGame.Fallout2, "rat,21,1", ".frm")]
     public void ActorTabJoinsPrototypeToIndexedPortrait(BethesdaGame game, string artRow, string extension)
     {
         var data = _root.CreateSubdirectory(GameProfiles.For(game).ClassicLooseRoot);
@@ -52,13 +52,15 @@ public sealed class FalloutCritterActorsTests : IDisposable
     }
 
     /// <summary>
-    ///     A prototype's art id has no rotation, and rotation 0 shows a critter's back. The portrait takes the south-east
-    ///     view: that direction of a whole .frm, and the split .fr2 file where the directions are stored apart.
+    ///     A prototype's art id has no rotation field, and direction 0 shows a critter's back. The portrait takes the
+    ///     south-east view: that direction of the standing critter's whole .frm, which is the only file the game names for
+    ///     standing art (every retail prototype, 312 and 483, stands unarmed), even with split .fr0 and .fr2 files of its
+    ///     name beside it. ⚠ Near miss: asking the split .fr2 first, which drew those strays (index 4, not red).
     /// </summary>
     [Theory]
-    [InlineData(false, "rataa.frm")]
-    [InlineData(true, "rataa.fr2")]
-    public void PortraitShowsTheSouthEastView(bool split, string expectedMember)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PortraitShowsTheSouthEastView(bool split)
     {
         const BethesdaGame game = BethesdaGame.Fallout2;
         var data = _root.CreateSubdirectory(GameProfiles.For(game).ClassicLooseRoot);
@@ -78,14 +80,11 @@ public sealed class FalloutCritterActorsTests : IDisposable
         var palette = new byte[768];
         palette[3 * 3] = 63;
         File.WriteAllBytes(Path.Combine(data.FullName, "COLOR.PAL"), palette);
+        File.WriteAllBytes(Path.Combine(art.FullName, "rataa.frm"), SixDirections());
         if (split)
         {
             File.WriteAllBytes(Path.Combine(art.FullName, "rataa.fr0"), OneDirection(1));
-            File.WriteAllBytes(Path.Combine(art.FullName, "rataa.fr2"), OneDirection(3));
-        }
-        else
-        {
-            File.WriteAllBytes(Path.Combine(art.FullName, "rataa.frm"), SixDirections());
+            File.WriteAllBytes(Path.Combine(art.FullName, "rataa.fr2"), OneDirection(4));
         }
 
         var records = new RecordCollection { Game = game };
@@ -93,7 +92,7 @@ public sealed class FalloutCritterActorsTests : IDisposable
         var actor = Assert.Single(ClassicActorLists.For(game, records.GenericRecords)!.Actors);
         var picture = Assert.IsType<ClassicActorPicture>(actor.Picture);
         var set = ClassicActorPictureSource.Draw(_root.FullName, picture, CancellationToken.None);
-        Assert.Equal(expectedMember, set.Caption, ignoreCase: true);
+        Assert.Equal("rataa.frm", set.Caption, ignoreCase: true);
         var frame = Assert.Single(set.Frames);
         Assert.Equal((1, 1), (frame.Width, frame.Height));
         Assert.Equal(new byte[] { 255, 0, 0, 255 }, frame.Rgba);

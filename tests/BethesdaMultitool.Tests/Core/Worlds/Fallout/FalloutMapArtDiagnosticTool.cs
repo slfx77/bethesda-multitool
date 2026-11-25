@@ -32,7 +32,7 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Fallout;
 ///     </para>
 ///     <para>
 ///         <b>Critters</b> (HALLDED only). One line per placed critter, drawn or not: the file its frame came from, whether
-///         its art id's own coded name was found (or the standing <c>&lt;stem&gt;aa</c> name stood in), the floor tile
+///         that file is a name the game builds for an art id asked, the floor tile
 ///         under its anchor, its sprite box, and how many of its opaque pixels the objects drawn AFTER it in
 ///         <see cref="FalloutMapLevel2DSource.DrawOrder" /> cover. That count is <see cref="FalloutMapCover" />'s, the
 ///         measure the map's dots follow (<see cref="FalloutMapLevel2DSource.MeasureCover" />), so the diagnostic and the
@@ -41,8 +41,12 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Fallout;
 ///         overlaps most of the critter's opaque pixels (each later object counted on its own; attribution only), the
 ///         share that shows, and whether the map keeps its dot (<see cref="FalloutWorldMarkers.PictureShows" />: a
 ///         critter or item showing less than <see cref="FalloutWorldMarkers.LeastVisibleShare" /> keeps it).
-///         "Coded name found" is no when <see cref="FalloutArtId.FileNamesFor" /> names no coded file for the art id
-///         (animation code above 0x12 or weapon code above 10) or the frame came from another file.
+///         "Coded name found" is no when the frame came from a file that <see cref="FalloutArtId.FileNamesFor" /> builds
+///         for none of the ids <see cref="FalloutMapLevel2DSource.ArtIdsAsked" /> asks (for the b series those are
+///         <c>art_id</c>'s own chain, <see cref="FalloutArtId.ArtIdsFacing" />, so its <c>.fr0</c> and <c>.frm</c>
+///         fallbacks count as found). "Animation above 0x12 drawn standing" counts drawn critters whose animation code is
+///         above 0x12 and whose file is the standing <c>&lt;stem&gt;aa</c>, which every one of them was under the naming
+///         rule of <c>1baa99ac9</c> (39 and 75 on the two CDs); the rule read from the games' executables names none so.
 ///     </para>
 ///     <para>
 ///         <b>Cover by family</b> (every elevation, both reports). For every drawn object, by prototype type: how many
@@ -78,11 +82,11 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
     /// <summary>A drawn critter showing less than this share of its opaque pixels counts as covered.</summary>
     private const double CoveredShare = 0.1;
 
-    /// <summary>The largest art animation code whose file name carries it (<c>FalloutArtId.LastPlainAnimation</c>).</summary>
-    private const int LastPlainAnimation = 0x12;
-
-    /// <summary>The largest weapon code whose file name carries it (<c>FalloutArtId.FileNamesFor</c>'s gate).</summary>
-    private const int LastPlainWeapon = 10;
+    /// <summary>
+    ///     Above this animation code the naming rule of <c>1baa99ac9</c> drew every critter standing
+    ///     (<c>&lt;stem&gt;aa</c>); the count of those still drawn so is kept to show none is.
+    /// </summary>
+    private const int LastStandingFallbackAnimation = 0x12;
 
     /// <summary>At most this many object rows are written by the sweep (all are counted).</summary>
     private const int RowBound = 50_000;
@@ -489,13 +493,11 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
             // The file the frame came from: the last file of the first trace whose sprite resolved.
             var file = traces.Find(static trace => trace.Sprite is not null)?.Files[^1].Path;
 
-            // Its own coded name was found only when FalloutArtId.FileNamesFor names one at all (animation code up to
-            // 0x12 and weapon code up to 10; otherwise it yields only <stem>aa) and the file has that name's stem: the
-            // first file the first asked id tries (<coded>.fr<rotation> or <coded>.frm).
-            var codedNamed = FalloutArtId.AnimationCode(item.FrameId) <= LastPlainAnimation &&
-                             FalloutArtId.WeaponCode(item.FrameId) <= LastPlainWeapon;
-            var codedFound = file is not null && codedNamed && traces[0].Files.Count > 0 &&
-                             SameStem(file, traces[0].Files[0].Path);
+            // Its game name was found when the file is the one FalloutArtId.FileNamesFor builds for an id
+            // FalloutMapLevel2DSource.ArtIdsAsked asks: the stored id, or for the b series one of art_id's own chain
+            // (FalloutArtId.ArtIdsFacing: the direction's split file, then .fr0, then .frm). Each traced id names one file.
+            var codedFound = file is not null && traces.Exists(trace =>
+                trace.Files.Count > 0 && string.Equals(file, trace.Files[0].Path, StringComparison.OrdinalIgnoreCase));
             FalloutMapSpriteCover? measured = at >= 0 ? cover[at] : null;
             if (sprite is null)
             {
@@ -508,7 +510,8 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
                     report.CrittersFellBack++;
                 }
 
-                if (FalloutArtId.AnimationCode(item.FrameId) > LastPlainAnimation)
+                if (file is not null && FalloutArtId.AnimationCode(item.FrameId) > LastStandingFallbackAnimation &&
+                    Path.GetFileNameWithoutExtension(file).EndsWith("aa", StringComparison.OrdinalIgnoreCase))
                 {
                     report.CrittersAnimatedStanding++;
                 }
@@ -716,7 +719,7 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
         summary.Append(Text($"  critters (placed, not hidden) {report.Critters}: "))
             .Append(Text($"without a frame {report.CrittersNotDrawn}, "))
             .Append(Text($"drawn and covered (< {CoveredShare:P0} of their pixels visible) {report.CrittersCovered}, "))
-            .Append(Text($"coded name missing (drawn with another file) {report.CrittersFellBack}, "))
+            .Append(Text($"coded name missing (drawn with a file other than the game's name) {report.CrittersFellBack}, "))
             .Append(Text($"animation code above 0x12 drawn standing {report.CrittersAnimatedStanding}\n"));
         AppendCover(summary, report.BelowShare, report.WithoutOpaque, report.CoveredDotsKept);
     }
@@ -760,12 +763,6 @@ public sealed class FalloutMapArtDiagnosticTool(ITestOutputHelper output)
     private static string YesNo(bool value)
     {
         return value ? "yes" : "no";
-    }
-
-    private static bool SameStem(string first, string second)
-    {
-        return string.Equals(Path.GetFileNameWithoutExtension(first), Path.GetFileNameWithoutExtension(second),
-            StringComparison.OrdinalIgnoreCase);
     }
 
     private static void Increment(SortedDictionary<string, int> counts, string key)

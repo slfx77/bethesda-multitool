@@ -6,10 +6,11 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Fallout;
 
 /// <summary>
 ///     A placed critter faces its stored rotation in the map's pictures (<see cref="FalloutMapLevel2DSource.SpriteFor" />):
-///     a synthetic map (version 19, elevation 0 only) places two critters at rotation 3 over a loose art tree. The rat's
-///     art is split by direction, <c>rataa.fr0</c> (palette index 10, red) and <c>rataa.fr3</c> (index 30, blue), as
-///     CRITTER.DAT stores some critters; the dog's is one whole <c>dogaa.frm</c> (index 20, green). Written from literal
-///     big-endian layouts (<see cref="FalloutWorldTestData" />); no production writer produces any byte.
+///     a synthetic map (version 19, elevation 0 only) places two critters at rotation 3 over a loose art tree. The rat
+///     plays its b-series animation 0x14, which CRITTER.DAT stores split by direction, <c>ratba.fr0</c> (palette index
+///     10, red) and <c>ratba.fr3</c> (index 30, blue); the dog stands, and standing art is one whole <c>dogaa.frm</c>
+///     (index 20, green), beside which a stray <c>dogaa.fr3</c> (blue) lies that the game never names. Written from
+///     literal big-endian layouts (<see cref="FalloutWorldTestData" />); no production writer produces any byte.
 /// </summary>
 public sealed class FalloutMapCritterFacingTests
 {
@@ -24,9 +25,10 @@ public sealed class FalloutMapCritterFacingTests
     private const byte RotatedIndex = 30;
 
     /// <summary>
-    ///     The split critter at rotation 3 draws its <c>.fr3</c> frame (blue), in the picture at its anchor too; the
-    ///     whole-file critter still draws its <c>.frm</c> (green). ⚠ Near miss: the map before this fix asked the art id
-    ///     without the rotation, whose last file name is <c>rataa.fr0</c>, and drew the rat red at every rotation.
+    ///     The split animation at rotation 3 draws its <c>.fr3</c> frame (blue), in the picture at its anchor too; the
+    ///     standing critter draws its whole <c>.frm</c> (green), not the stray <c>.fr3</c>. ⚠ Near misses: asking the art
+    ///     id without the rotation, whose file is <c>.frm</c> or (before that) <c>.fr0</c>, draws the rat red or not at
+    ///     all at every rotation; asking every critter's <c>.fr&lt;rotation&gt;</c> first drew the standing dog blue.
     /// </summary>
     [Fact]
     public void SplitCritter_DrawsTheFileOfItsRotation()
@@ -71,21 +73,25 @@ public sealed class FalloutMapCritterFacingTests
         {
             [FalloutPalette.FileName] = Palette(),
             ["ART/CRITTERS/CRITTERS.LST"] = "rat\r\ndog\r\n"u8.ToArray(),
-            ["ART/CRITTERS/rataa.fr0"] = FalloutWorldTestData.Sprite(4, 4, FrontIndex),
-            ["ART/CRITTERS/rataa.fr3"] = FalloutWorldTestData.Sprite(4, 4, RotatedIndex),
-            ["ART/CRITTERS/dogaa.frm"] = FalloutWorldTestData.Sprite(4, 4, DogIndex)
+            ["ART/CRITTERS/ratba.fr0"] = FalloutWorldTestData.Sprite(4, 4, FrontIndex),
+            ["ART/CRITTERS/ratba.fr3"] = FalloutWorldTestData.Sprite(4, 4, RotatedIndex),
+            ["ART/CRITTERS/dogaa.frm"] = FalloutWorldTestData.Sprite(4, 4, DogIndex),
+            ["ART/CRITTERS/dogaa.fr3"] = FalloutWorldTestData.Sprite(4, 4, RotatedIndex)
         };
         var art = new FalloutMapArt(path => files.GetValueOrDefault(path));
         return (new FalloutMapLevel2DSource(map, art, 0), map);
     }
 
-    /// <summary>Two critters at rotation 3, art ids 0x01000000 (rat, line 0) and 0x01000001 (dog, line 1).</summary>
+    /// <summary>
+    ///     Two critters at rotation 3, art ids 0x01140000 (rat, line 0, animation 0x14) and 0x01000001 (dog, line 1,
+    ///     standing).
+    /// </summary>
     private static byte[] MapBytes()
     {
         var builder = new FalloutWorldTestData.MapBuilder(19, "SPLIT.MAP", 0xC, RatHex, 0, 0);
         builder.Tile(0, 10, 20, 1, 1);
         builder.Objects(0,
-            FalloutWorldTestData.Placed(RatHex, 0x01000000, 0x01000001, 0, rotation: 3, extra: new byte[44]),
+            FalloutWorldTestData.Placed(RatHex, 0x01140000, 0x01000001, 0, rotation: 3, extra: new byte[44]),
             FalloutWorldTestData.Placed(DogHex, 0x01000001, 0x01000002, 0, rotation: 3, extra: new byte[44]));
         return builder.Build(true);
     }

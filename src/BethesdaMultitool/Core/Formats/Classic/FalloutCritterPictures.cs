@@ -41,15 +41,22 @@ internal sealed class FalloutCritterPictures(BethesdaGame game, string root) : I
                 _art ??= new FalloutMapArt(path => files.TryReadAllBytesBounded(path, 64L * 1024 * 1024)?.Data,
                     retainSprites: false);
                 token.ThrowIfCancellationRequested();
-                // A prototype's art id carries no rotation, and rotation 0 is the north-east view: the critter's back.
-                // The portrait asks for the south-east view, in which it faces the viewer: the split .fr2 file when
-                // CRITTER.DAT stores one, else that direction of the whole .frm.
-                var view = FalloutArtId.Rotation(fid) == 0 ? FalloutArtId.WithRotation(fid, FalloutArtId.SouthEast) : fid;
-                var sprite = _art.Sprite(view);
+                // A prototype's art id carries no rotation field, and direction 0 is the north-east view: the critter's
+                // back. The portrait shows the south-east view, in which it faces the viewer, from the ids the game
+                // composes for that direction (FalloutArtId.ArtIdsFacing): a standing critter's whole .frm, of which that
+                // direction is drawn; only the b series, which CRITTER.DAT splits, asks for a .fr2 first.
+                var direction = FalloutArtId.Direction(fid) ?? FalloutArtId.SouthEast;
+                uint[] views = FalloutArtId.Rotation(fid) == 0 ? FalloutArtId.ArtIdsFacing(fid, direction) : [fid];
+                FalloutFrmFile? sprite = null;
+                foreach (var view in views)
+                {
+                    sprite = _art.Sprite(view);
+                    if (sprite is not null) break;
+                }
+
                 if (sprite is null) return Missing($"No readable sprite for {key}.");
 
                 token.ThrowIfCancellationRequested();
-                var direction = FalloutArtId.Rotation(view);
                 if (direction >= sprite.Directions.Count) return Missing($"Invalid sprite direction {direction}.");
                 var bitmap = sprite.Directions[direction].Frames[0].Bitmap;
                 if (bitmap.Width == 0 || bitmap.Height == 0) return Missing($"{sprite.Name} has an empty first frame.");

@@ -228,11 +228,11 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
     /// <summary>
     ///     The frame a placed object draws with, or null when its art is missing: the direction its rotation names and its
     ///     stored frame, from the first art id of <see cref="ArtIdsAsked" /> whose sprite resolves. A critter whose art id
-    ///     carries no rotation asks first for that id with the object's rotation (<see cref="FalloutArtId.WithRotation" />),
-    ///     so <see cref="FalloutArtId.FileNamesFor" /> tries the split <c>.fr&lt;rotation&gt;</c> file CRITTER.DAT stores
-    ///     for some critters before the whole <c>.frm</c>; then the stored id, as <c>FalloutCritterPictures</c> resolves a
-    ///     portrait. Asked unrotated only, a split critter got <c>aa.fr0</c>, direction 0, at every rotation. Every other
-    ///     type uses the stored id (its file names ignore the rotation bits).
+    ///     carries no rotation field asks the ids <c>art_id</c> composes for its animation facing the object's rotation
+    ///     (<see cref="FalloutArtId.ArtIdsFacing" />): the stored id alone for every animation CRITTER.DAT stores whole
+    ///     (animation 0 and the r series, all the retail maps place), the split <c>.fr&lt;rotation&gt;</c>, then
+    ///     <c>.fr0</c>, then <c>.frm</c> for the b series, as <c>FalloutCritterPictures</c> resolves a portrait.
+    ///     Every other object uses the stored id.
     /// </summary>
     public (FalloutFrmDirection Direction, FalloutFrmFrame Frame)? SpriteFor(FalloutMapObject item)
     {
@@ -252,20 +252,23 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
 
     /// <summary>
     ///     The art ids <see cref="SpriteFor" /> asks for an object, in order: for a critter whose stored art id carries no
-    ///     rotation and whose own rotation is not 0, that id with the object's rotation, then the stored id; for any other
+    ///     rotation field, the ids <see cref="FalloutArtId.ArtIdsFacing" /> composes for its animation at the object's
+    ///     rotation (the stored id alone unless the animation is one CRITTER.DAT splits by direction); for any other
     ///     object the stored id alone. Exposed so a diagnostic replays the resolution (<see cref="FalloutMapArt.Trace" />)
-    ///     without restating the rule.
+    ///     without restating the rule. ⚠ Not read: what the game's map loader does with a stored split-series id; none of
+    ///     the 1,095 and 2,451 critters the retail maps place carries one (all store animation 0 or 0x30-0x3F, rotation
+    ///     field 0).
     /// </summary>
     /// <param name="item">A placed object.</param>
-    /// <returns>One or two art ids, in the order they are asked.</returns>
+    /// <returns>One to three art ids, in the order they are asked.</returns>
     internal static uint[] ArtIdsAsked(FalloutMapObject item)
     {
         ArgumentNullException.ThrowIfNull(item);
 
         var rotation = Math.Clamp(item.Rotation, 0, FalloutFrmFile.DirectionCount - 1);
         var stored = item.FrameId;
-        return FalloutArtId.Type(stored) == FalloutArtId.CritterType && FalloutArtId.Rotation(stored) == 0 && rotation != 0
-            ? [FalloutArtId.WithRotation(stored, rotation), stored]
+        return FalloutArtId.Type(stored) == FalloutArtId.CritterType && FalloutArtId.Rotation(stored) == 0
+            ? FalloutArtId.ArtIdsFacing(stored, rotation)
             : [stored];
     }
 
