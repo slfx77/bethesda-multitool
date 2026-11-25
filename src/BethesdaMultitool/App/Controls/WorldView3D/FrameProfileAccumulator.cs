@@ -182,6 +182,8 @@ internal sealed class FrameProfileAccumulator
     private double _refBlendedStaticLiveSlots;
     private double _refBlendedStaticOriginPatches;
     private double _refBlendedStaticAssignmentMs;
+    private double _refBlendedStaticHintedDraws;
+    private double _refBlendedStaticLookedUpDraws;
     private double _refOpaqueOrdinaryDraws;
     private double _refOpaquePsoTransitions;
     private double _refOpaqueSubmission;
@@ -421,6 +423,8 @@ internal sealed class FrameProfileAccumulator
             _refBlendedStaticLiveSlots += references.ReferenceBlendedStaticLiveSlots;
             _refBlendedStaticOriginPatches += references.ReferenceBlendedStaticOriginPatches;
             _refBlendedStaticAssignmentMs += references.ReferenceBlendedStaticAssignmentMilliseconds;
+            _refBlendedStaticHintedDraws += references.ReferenceBlendedStaticHintedDraws;
+            _refBlendedStaticLookedUpDraws += references.ReferenceBlendedStaticLookedUpDraws;
             _refOpaqueIndirectArgumentBytes += references.ReferenceOpaqueIndirectArgumentBytes;
             if (references.ReferenceOpaqueIndirectFallbackReason != 0)
             {
@@ -722,6 +726,8 @@ internal sealed class FrameProfileAccumulator
             ["refsBlendedStaticLiveSlotsAvg"] = Avg(_refBlendedStaticLiveSlots),
             ["refsBlendedStaticOriginPatchesAvg"] = Avg(_refBlendedStaticOriginPatches),
             ["refsBlendedStaticAssignMsAvg"] = Avg(_refBlendedStaticAssignmentMs),
+            ["refsBlendedStaticHintedDrawsAvg"] = Avg(_refBlendedStaticHintedDraws),
+            ["refsBlendedStaticLookedUpDrawsAvg"] = Avg(_refBlendedStaticLookedUpDraws),
             ["refsOpaqueIndirectArgumentBytesAvg"] = Avg(_refOpaqueIndirectArgumentBytes),
             ["refsOpaqueIndirectFallbackHistogram"] = SnapshotHistogram(_refOpaqueIndirectFallbacks),
             ["refsOpaqueFrontToBackActiveRate"] =
@@ -979,6 +985,8 @@ internal sealed class FrameProfileAccumulator
         _refBlendedStaticLiveSlots = 0;
         _refBlendedStaticOriginPatches = 0;
         _refBlendedStaticAssignmentMs = 0;
+        _refBlendedStaticHintedDraws = 0;
+        _refBlendedStaticLookedUpDraws = 0;
         _refOpaqueIndirectArgumentBytes = 0;
         _refOpaqueIndirectFallbacks.Clear();
         _refOpaqueFrontToBackActiveFrames = 0;

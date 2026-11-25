@@ -325,6 +325,190 @@ public sealed class BlendedStaticConstantSlotsTests
         Assert.Throws<InvalidOperationException>(() => slots.SetStamp(0, 0, 1));
     }
 
+    /// <summary>
+    ///     A renew marks a live slot as an acquire of its identity does: a table that renews and a table that
+    ///     acquires free the same slots at the same assignment and keep the same stamps until then.
+    /// </summary>
+    [Fact]
+    public void TryRenewMarksALiveSlotExactlyAsAnAcquireHit()
+    {
+        var acquired = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var renewed = new BlendedStaticConstantSlots(2, assignmentsKept: 2);
+        var kept = new object();
+        var dropped = new object();
+        foreach (var table in new[] { acquired, renewed })
+        {
+            table.BeginAssignment();
+            Assert.Equal(0, table.Acquire(Identity(kept)));
+            Assert.Equal(1, table.Acquire(Identity(dropped)));
+            table.EndAssignment();
+            table.SetStamp(0, 0, 5);
+            table.SetStamp(1, 1, 6);
+        }
+
+        acquired.BeginAssignment();
+        Assert.Equal(0, acquired.Acquire(Identity(kept)));
+        acquired.EndAssignment();
+        renewed.BeginAssignment();
+        Assert.True(renewed.TryRenew(0));
+        renewed.EndAssignment();
+        AssertSameTable(acquired, renewed);
+        Assert.Equal(2, renewed.LiveCount);
+
+        // Assignment 3 frees the slot last seen at 1 in both tables, assignment 4 the one renewed at 2.
+        foreach (var table in new[] { acquired, renewed })
+        {
+            table.BeginAssignment();
+            table.EndAssignment();
+        }
+
+        AssertSameTable(acquired, renewed);
+        Assert.True(renewed.IsLive(0));
+        Assert.False(renewed.IsLive(1));
+        Assert.Equal(5ul, renewed.Stamp(0, 0));
+        Assert.Equal(0ul, renewed.Stamp(1, 1));
+        foreach (var table in new[] { acquired, renewed })
+        {
+            table.BeginAssignment();
+            table.EndAssignment();
+        }
+
+        AssertSameTable(acquired, renewed);
+        Assert.Equal(0, renewed.LiveCount);
+        Assert.Equal(2, renewed.HighWater);
+    }
+
+    [Fact]
+    public void TryRenewRefusesAFreedSlotAndNoSlot()
+    {
+        var slots = new BlendedStaticConstantSlots(2);
+        var kept = new object();
+        slots.BeginAssignment();
+        var freed = slots.Acquire(Identity(new object()));
+        var live = slots.Acquire(Identity(kept));
+        slots.EndAssignment();
+        slots.BeginAssignment();
+        slots.Acquire(Identity(kept));
+        slots.EndAssignment();
+        Assert.False(slots.IsLive(freed));
+
+        slots.BeginAssignment();
+        Assert.False(slots.TryRenew(freed));
+        Assert.False(slots.TryRenew(BlendedStaticConstantSlots.NoSlot));
+        Assert.False(slots.TryRenew(slots.HighWater));
+        Assert.False(slots.TryRenew(int.MaxValue));
+        Assert.True(slots.TryRenew(live));
+        slots.EndAssignment();
+
+        Assert.False(slots.IsLive(freed));
+        Assert.True(slots.IsLive(live));
+        Assert.Equal(1, slots.LiveCount);
+        Assert.Equal(2, slots.HighWater);
+
+        // The refused slot is still on the free list: the next new identity takes it.
+        slots.BeginAssignment();
+        Assert.True(slots.TryRenew(live));
+        Assert.Equal(freed, slots.Acquire(Identity(new object())));
+        slots.EndAssignment();
+        Assert.Equal(2, slots.LiveCount);
+        Assert.Equal(2, slots.HighWater);
+    }
+
+    [Fact]
+    public void AssignmentCountsBegunAssignmentsAndClearKeepsIt()
+    {
+        var slots = new BlendedStaticConstantSlots(2);
+        Assert.Equal(0ul, slots.Assignment);
+        slots.BeginAssignment();
+        Assert.Equal(1ul, slots.Assignment);
+        slots.Acquire(Identity(new object()));
+        slots.EndAssignment();
+        Assert.Equal(1ul, slots.Assignment);
+        slots.BeginAssignment();
+        slots.EndAssignment();
+        Assert.Equal(2ul, slots.Assignment);
+
+        slots.Clear();
+
+        Assert.Equal(2ul, slots.Assignment);
+        slots.BeginAssignment();
+        Assert.Equal(3ul, slots.Assignment);
+        slots.EndAssignment();
+    }
+
+    /// <summary>
+    ///     The lemma the hinted assignment rests on: a slot acquired at assignment b is still live, with its stamps,
+    ///     during the acquire loop of assignment b + kept, and freed by that assignment's end.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ASlotAcquiredAtBIsLiveThroughTheAcquireLoopOfBPlusKept(int kept)
+    {
+        var slots = new BlendedStaticConstantSlots(2, assignmentsKept: kept);
+        slots.BeginAssignment();
+        var slot = slots.Acquire(Identity(new object()));
+        slots.SetStamp(0, slot, 7);
+        slots.SetStamp(1, slot, 8);
+        slots.EndAssignment();
+        for (var other = 1; other < kept; other++)
+        {
+            slots.BeginAssignment();
+            slots.Acquire(Identity(new object()));
+            slots.EndAssignment();
+        }
+
+        slots.BeginAssignment();
+        Assert.Equal(1ul + (ulong)kept, slots.Assignment);
+        Assert.True(slots.IsLive(slot));
+        Assert.Equal(7ul, slots.Stamp(0, slot));
+        Assert.Equal(8ul, slots.Stamp(1, slot));
+        slots.EndAssignment();
+
+        Assert.False(slots.IsLive(slot));
+        Assert.Equal(0ul, slots.Stamp(0, slot));
+        Assert.Equal(0ul, slots.Stamp(1, slot));
+    }
+
+    /// <summary>The hash takes the translation bits, so a translation of -0 and one of +0 stay apart.</summary>
+    [Fact]
+    public void IdentitiesThatDifferOnlyInTheSignOfATranslationZeroAreDifferent()
+    {
+        var submesh = new object();
+        var world = BaseWorld;
+        world.M42 = 0f;
+        var positive = Identity(submesh, world: world);
+        world.M42 = -0f;
+        var negative = Identity(submesh, world: world);
+        world.M42 = float.NaN;
+        var firstNaN = Identity(submesh, world: world);
+        var secondNaN = Identity(submesh, world: world);
+
+        Assert.NotEqual(positive, negative);
+        Assert.Equal(firstNaN, secondNaN);
+        Assert.Equal(firstNaN.GetHashCode(), secondNaN.GetHashCode());
+        var slots = new BlendedStaticConstantSlots(2);
+        slots.BeginAssignment();
+        Assert.NotEqual(slots.Acquire(positive), slots.Acquire(negative));
+        Assert.Equal(slots.Acquire(firstNaN), slots.Acquire(secondNaN));
+        slots.EndAssignment();
+        Assert.Equal(3, slots.LiveCount);
+    }
+
+    private static void AssertSameTable(BlendedStaticConstantSlots expected, BlendedStaticConstantSlots actual)
+    {
+        Assert.Equal(expected.Assignment, actual.Assignment);
+        Assert.Equal(expected.LiveCount, actual.LiveCount);
+        Assert.Equal(expected.HighWater, actual.HighWater);
+        for (var slot = 0; slot < expected.HighWater; slot++)
+        {
+            Assert.Equal(expected.IsLive(slot), actual.IsLive(slot));
+            Assert.Equal(expected.Stamp(0, slot), actual.Stamp(0, slot));
+            Assert.Equal(expected.Stamp(1, slot), actual.Stamp(1, slot));
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference AcquireUnreferencedSubmesh(BlendedStaticConstantSlots slots)
     {

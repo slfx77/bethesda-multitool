@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
@@ -46,22 +47,44 @@ internal readonly struct BlendedStaticDrawIdentity : IEquatable<BlendedStaticDra
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is BlendedStaticDrawIdentity other && Equals(other);
 
-    /// <summary>Hashes the submesh by reference and every number by its bits, consistent with Equals.</summary>
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        hash.Add(RuntimeHelpers.GetHashCode(_submesh));
-        hash.Add(_placedReference);
-        hash.Add(_externalEmittance);
-        hash.AddBytes(MemoryMarshal.AsBytes(new ReadOnlySpan<Matrix4x4>(in _sourceWorld)));
-        hash.AddBytes(MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in _alphaState)));
-        hash.AddBytes(MemoryMarshal.AsBytes(new ReadOnlySpan<Vector4>(in _renderState)));
-        return hash.ToHashCode();
-    }
+    /// <summary>
+    /// Hashes the submesh, the reference, the emittance and the translation bits; Equals compares every number.
+    /// Equal identities have equal translation bits, so the hash stays consistent with Equals. Two identities
+    /// share a hash only with the same submesh, reference and translation, that is a reference turned in place.
+    /// </summary>
+    public override int GetHashCode() =>
+        HashCode.Combine(
+            RuntimeHelpers.GetHashCode(_submesh),
+            _placedReference,
+            _externalEmittance,
+            BitConverter.SingleToInt32Bits(_sourceWorld.M41),
+            BitConverter.SingleToInt32Bits(_sourceWorld.M42),
+            BitConverter.SingleToInt32Bits(_sourceWorld.M43));
 
-    private static bool SameBits<T>(in T left, in T right) where T : unmanaged =>
-        MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in left))
-            .SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in right)));
+    // Byte equality, 16 bytes at a time when the size is a multiple of 16 (Matrix4x4 is 64 bytes, Vector4 16),
+    // else over the whole span. The same bytes either way, so -0 and +0 differ and equal NaNs match.
+    private static bool SameBits<T>(in T left, in T right) where T : unmanaged
+    {
+        var size = Unsafe.SizeOf<T>();
+        if (size % Vector128<byte>.Count != 0)
+        {
+            return MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in left))
+                .SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in right)));
+        }
+
+        ref var leftBytes = ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in left));
+        ref var rightBytes = ref Unsafe.As<T, byte>(ref Unsafe.AsRef(in right));
+        for (var offset = 0; offset < size; offset += Vector128<byte>.Count)
+        {
+            var leftLane = Vector128.LoadUnsafe(ref leftBytes, (nuint)offset);
+            if (leftLane != Vector128.LoadUnsafe(ref rightBytes, (nuint)offset))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }
 
 /// <summary>
@@ -116,6 +139,12 @@ internal sealed class BlendedStaticConstantSlots
     internal int LiveCount { get; private set; }
 
     /// <summary>
+    /// The number of the assignment in progress, or of the last one ended; 0 before the first. Clear keeps it,
+    /// so a number is never used twice.
+    /// </summary>
+    internal ulong Assignment => _assignment;
+
+    /// <summary>
     /// Starts an assignment. EndAssignment frees every live slot that the last assignments (as many as the
     /// constructor was given) did not acquire.
     /// </summary>
@@ -156,6 +185,22 @@ internal sealed class BlendedStaticConstantSlots
         _slotByIdentity.Add(identity, slot);
         LiveCount++;
         return slot;
+    }
+
+    /// <summary>
+    /// Marks a live slot as seen in this assignment, exactly as an Acquire of its identity would, without the
+    /// lookup. The caller must know the slot still belongs to the identity it stands for. False, and nothing
+    /// changes, for a slot that is not live: NoSlot, a freed slot or one out of range.
+    /// </summary>
+    internal bool TryRenew(int slot)
+    {
+        if (!IsLive(slot))
+        {
+            return false;
+        }
+
+        _seenAssignment[slot] = _assignment;
+        return true;
     }
 
     /// <summary>

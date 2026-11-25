@@ -254,13 +254,16 @@ internal sealed class WorldRenderStats
     internal int ReferenceBlendedIndirectDraws { get; set; }
     internal int ReferenceBlendedIndirectExecuteCalls { get; set; }
     // Static transparent draws: draws served from a current persistent block, blocks rewritten because they
-    // were stale, live constant slots, blocks whose translation was patched for a new render origin, and the
-    // time spent assigning slots after a publication.
+    // were stale, live constant slots, blocks whose translation was patched for a new render origin, the
+    // time spent assigning slots after a publication, and of that assignment's static draws those that renewed
+    // the slot of the previously published set's draw at the walking cursor (hinted) and those looked up.
     internal int ReferenceBlendedStaticServedDraws { get; set; }
     internal int ReferenceBlendedStaticRewrittenBlocks { get; set; }
     internal int ReferenceBlendedStaticLiveSlots { get; set; }
     internal int ReferenceBlendedStaticOriginPatches { get; set; }
     internal double ReferenceBlendedStaticAssignmentMilliseconds { get; set; }
+    internal int ReferenceBlendedStaticHintedDraws { get; set; }
+    internal int ReferenceBlendedStaticLookedUpDraws { get; set; }
     internal int ReferenceOpaqueIndirectArgumentBytes { get; set; }
     internal int ReferenceOpaqueIndirectFallbackReason { get; set; }
     internal bool ReferenceOpaqueFrontToBackActive { get; set; }
@@ -658,6 +661,8 @@ internal sealed class WorldRenderStats
         ReferenceBlendedStaticLiveSlots = 0;
         ReferenceBlendedStaticOriginPatches = 0;
         ReferenceBlendedStaticAssignmentMilliseconds = 0;
+        ReferenceBlendedStaticHintedDraws = 0;
+        ReferenceBlendedStaticLookedUpDraws = 0;
         ReferenceOpaqueIndirectArgumentBytes = 0;
         ReferenceOpaqueIndirectFallbackReason = 0;
         ReferenceOpaqueFrontToBackActive = false;
@@ -960,6 +965,8 @@ internal sealed class WorldRenderStats
             ReferenceBlendedStaticLiveSlots = ReferenceBlendedStaticLiveSlots,
             ReferenceBlendedStaticOriginPatches = ReferenceBlendedStaticOriginPatches,
             ReferenceBlendedStaticAssignmentMilliseconds = ReferenceBlendedStaticAssignmentMilliseconds,
+            ReferenceBlendedStaticHintedDraws = ReferenceBlendedStaticHintedDraws,
+            ReferenceBlendedStaticLookedUpDraws = ReferenceBlendedStaticLookedUpDraws,
             ReferenceOpaqueIndirectArgumentBytes = ReferenceOpaqueIndirectArgumentBytes,
             ReferenceOpaqueIndirectFallbackReason = ReferenceOpaqueIndirectFallbackReason,
             ReferenceOpaqueFrontToBackActive = ReferenceOpaqueFrontToBackActive,

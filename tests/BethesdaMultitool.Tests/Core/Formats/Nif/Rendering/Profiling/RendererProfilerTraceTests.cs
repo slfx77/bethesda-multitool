@@ -466,6 +466,8 @@ public sealed class RendererProfilerTraceTests
     [InlineData("refBatchFinalizeMs")]
     [InlineData("refGpuUploadMs")]
     [InlineData("refBlendedRefreshMs")]
+    [InlineData("refBlendedStaticHintedDraws")]
+    [InlineData("refBlendedStaticLookedUpDraws")]
     [InlineData("cellsEvictedForBudget")]
     [InlineData("refMemoryCensusMs")]
     [InlineData("refMemoryCensusCollectMs")]

@@ -315,6 +315,8 @@ internal static class RendererProfilerTrace
         Add("refBlendedStaticLiveSlots", stats.ReferenceBlendedStaticLiveSlots);
         Add("refBlendedStaticOriginPatches", stats.ReferenceBlendedStaticOriginPatches);
         Add("refBlendedStaticAssignMs", stats.ReferenceBlendedStaticAssignmentMilliseconds);
+        Add("refBlendedStaticHintedDraws", stats.ReferenceBlendedStaticHintedDraws);
+        Add("refBlendedStaticLookedUpDraws", stats.ReferenceBlendedStaticLookedUpDraws);
         Add("refOpaqueIndirectArgumentBytes", stats.ReferenceOpaqueIndirectArgumentBytes);
         Add("refOpaqueIndirectFallbackReason", stats.ReferenceOpaqueIndirectFallbackReason);
         Add("refOpaqueFrontToBackActive", stats.ReferenceOpaqueFrontToBackActive);

@@ -7305,7 +7305,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </summary>
     private bool BeginBlendedStaticPass(int frameIndex) =>
         _blendedStatic is not null && !_frameHeatmapActive && BlendTraceFormId == 0 &&
-        _blendedStatic.BeginPass(frameIndex, _publishedBatchSet);
+        _blendedStatic.BeginPass(frameIndex, _publishedBatchSet, _stagingBatchSet);
 
     /// <summary>
     ///     Decides, in the key loop and in list order, whether a selected draw is served from its persistent

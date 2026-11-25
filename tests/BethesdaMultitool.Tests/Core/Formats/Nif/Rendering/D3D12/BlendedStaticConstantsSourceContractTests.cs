@@ -33,7 +33,7 @@ public sealed class BlendedStaticConstantsSourceContractTests
             "private void ClassifyBlendedStaticDraw(");
         SourceContract.AssertOrderIgnoringWhitespace(begin,
             "_blendedStatic is not null && !_frameHeatmapActive && BlendTraceFormId == 0 &&",
-            "_blendedStatic.BeginPass(frameIndex, _publishedBatchSet);");
+            "_blendedStatic.BeginPass(frameIndex, _publishedBatchSet, _stagingBatchSet);");
 
         var statics = D3D12Source("BlendedStaticConstants12.cs");
         var pass = SourceContract.Extract(statics, "internal bool BeginPass(", "internal bool HasSlot(");
@@ -115,7 +115,9 @@ public sealed class BlendedStaticConstantsSourceContractTests
     {
         var statics = D3D12Source("BlendedStaticConstants12.cs");
         var clear = SourceContract.Extract(statics, "internal void Clear()", "\n    }\n");
-        SourceContract.AssertOrder(clear, "_slots.Clear();", "_materials.Clear();", "AdvancePublication();");
+        // A clear grows the table generation, so no set assigned before it is a hint source afterwards.
+        SourceContract.AssertOrder(clear,
+            "_slots.Clear();", "_materials.Clear();", "_tableGeneration++;", "AdvancePublication();");
 
         var renderer = D3D12Source("ReferenceRenderer12.cs");
         Assert.Contains("private void ClearBlendedStaticConstants() => _blendedStatic?.Clear();", renderer,
@@ -139,6 +141,115 @@ public sealed class BlendedStaticConstantsSourceContractTests
         var batchSet = D3D12Source("ReferenceBatchSet.cs");
         var clearDraws = SourceContract.Extract(batchSet, "public void ClearBlendedDraws()", "\n    }\n");
         Assert.Contains("BlendedStaticPublication = 0;", clearDraws, StringComparison.Ordinal);
+        Assert.Contains("BlendedStaticAssignedAt = default;", clearDraws, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The first pass after a publication copies a slot and a material entry from the set the publication
+    ///     replaced only for a draw with the same identity, and only while that set is unchanged since its own
+    ///     assignment at most two assignments back. Pins every premise of the lemma that makes the copy exact: the
+    ///     stamp is checked and written around the assignment, both tables count assignments together, a clear
+    ///     voids every stamp, the static class reads only immutable facts, nothing writes an identity field of a
+    ///     listed draw, and the compare and the lookup build the identity in one place.
+    /// </summary>
+    [Fact]
+    public void AHintedAssignmentCopiesOnlyFromAnUnchangedDrawnSet()
+    {
+        var statics = D3D12Source("BlendedStaticConstants12.cs");
+        var assign = SourceContract.Extract(statics, "private void AssignSlots(",
+            "internal static bool IsStaticClass(");
+        SourceContract.AssertOrderIgnoringWhitespace(assign,
+            "_slots.BeginAssignment();",
+            "_materials.BeginAssignment();",
+            "BlendedStaticConstantsPolicy.CanHintFrom(",
+            "AssignmentsKept",
+            "BlendedStaticAssignment.Run(",
+            "_slots.EndAssignment();",
+            "_materials.EndAssignment();",
+            "batch.BlendedStaticPublication = _publication;",
+            "batch.BlendedStaticAssignedAt = new BlendedStaticAssignmentStamp(" +
+            "_slots.Assignment, _tableGeneration, count);");
+        SourceContract.AssertContainsIgnoringWhitespace("!ReferenceEquals(previous, batch)", assign);
+        Assert.Equal(2, SourceContract.CountOccurrences(statics, "BeginAssignment();"));
+        Assert.Equal(2, SourceContract.CountOccurrences(statics, "EndAssignment();"));
+        Assert.Equal(1, SourceContract.CountOccurrences(statics, "_tableGeneration++;"));
+        var clear = SourceContract.Extract(statics, "internal void Clear()", "\n    }\n");
+        Assert.Contains("_tableGeneration++;", clear, StringComparison.Ordinal);
+
+        // The static class is a function of the submesh object and the grass flag, and the submesh's facts are
+        // init-only on a sealed class.
+        var staticClass = SourceContract.Extract(statics, "internal static bool IsStaticClass(", "\n    }\n");
+        Assert.Contains("IsGrass: draw.IsGrass,", staticClass, StringComparison.Ordinal);
+        Assert.Equal(
+            SourceContract.CountOccurrences(staticClass, "draw.Submesh")
+            + SourceContract.CountOccurrences(staticClass, "draw.IsGrass"),
+            SourceContract.CountOccurrences(staticClass, "draw."));
+        var submesh = D3D12Source("CachedSubmesh12.cs");
+        Assert.Contains("internal sealed class CachedSubmesh12", submesh, StringComparison.Ordinal);
+        foreach (var fact in new[]
+                 {
+                     "public required bool IsBillboard { get; init; }",
+                     "public NifRigidNodeAnimation? RigidNodeAnimation { get; init; }",
+                     "public PhysicsLiteSwayDescriptor? PhysicsLiteSway { get; init; }",
+                     "public NifMaterialAlphaController? MaterialAlphaController { get; init; }",
+                     "public bool IsTallGrass { get; init; }",
+                     "public LiveParticleOwner12? LiveParticles { get; init; }",
+                     "public Vector3[]? ParticleCenters { get; init; }",
+                     "public NifFlipbook? Flipbook { get; init; }",
+                     "public GpuTextureCache12.Entry[]? FlipFrames { get; init; }",
+                     "public bool IsLeafBillboard { get; init; }",
+                     "public NifSoftParticleSettings SoftParticle { get; init; }",
+                     "public BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning.NifSubmeshSkin? Skin " +
+                     "{ get; init; }",
+                 })
+        {
+            Assert.Contains(fact, submesh, StringComparison.Ordinal);
+        }
+
+        // EffectiveParticleCenters differs from ParticleCenters only with live particles, a fact of its own.
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "public Vector3[]? EffectiveParticleCenters => LiveParticles is { HasLiveFrame: true } live " +
+            "? live.ParticleCenters : ParticleCenters;",
+            submesh);
+
+        // A listed draw's identity fields are written only when the draw is added; the refresh rewrites placement.
+        var renderer = D3D12Source("ReferenceRenderer12.cs");
+        var refresh = SourceContract.Extract(renderer, "private void RefreshBlendedDrawList(",
+            "private Matrix4x4 ApplyRigidNodeAnimation(");
+        // The draw is written once, by the with expression, whose initializer sets placement fields only (a local
+        // such as sampledSourceWorld would match "SourceWorld =" too, so the initializer is read alone).
+        Assert.Contains("draw = draw with", refresh, StringComparison.Ordinal);
+        Assert.Equal(2, SourceContract.CountOccurrences(refresh, "draw = "));
+        Assert.DoesNotContain("new BlendedReferenceDraw(", refresh, StringComparison.Ordinal);
+        var initializer = SourceContract.Extract(refresh, "draw = draw with", "};");
+        foreach (var field in new[]
+                 {
+                     "SourceWorld =", "Submesh =", "PhysicsLiteSeed =", "ExternalEmittanceFormId =", "AlphaState =",
+                     "RenderState =", "IsGrass =",
+                 })
+        {
+            Assert.DoesNotContain(field, initializer, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1, SourceContract.CountOccurrences(renderer, "ref var draw = ref span["));
+        Assert.Equal(1, SourceContract.CountOccurrences(renderer, "AddBlendedDraw("));
+        var main = SourceContract.Extract(renderer, "private void ProcessMainBatchReference(",
+            "private void TraceReferenceTextureOverrides(");
+        Assert.Contains("AddBlendedDraw(", main, StringComparison.Ordinal);
+
+        // One place builds the identity, so the hinted compare and the lookup cannot disagree on it.
+        var root = SourceContract.RepoRoot;
+        var identities = SourceContract.ProductionSourcePaths
+            .Where(static path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(static path => !path.Contains("/bin/", StringComparison.Ordinal) &&
+                                  !path.Contains("/obj/", StringComparison.Ordinal))
+            .Sum(path => SourceContract.CountOccurrences(
+                SourceContract.ReadSourceFile(Path.Combine(root, path)), "new BlendedStaticDrawIdentity("));
+        Assert.Equal(1, identities);
+        var draws = D3D12Source("ReferenceBlendedStaticDraws.cs");
+        Assert.Contains("new BlendedStaticDrawIdentity(", draws, StringComparison.Ordinal);
+        Assert.DoesNotContain("new BlendedStaticDrawIdentity(", statics, StringComparison.Ordinal);
     }
 
     /// <summary>Recorded commands may still read a replaced buffer, so it retires after the frame.</summary>

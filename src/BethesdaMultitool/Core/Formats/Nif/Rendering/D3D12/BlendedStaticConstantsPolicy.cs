@@ -39,4 +39,25 @@ internal static class BlendedStaticConstantsPolicy
     /// </summary>
     internal static bool AreLanesEligible(in BlendedMaterialPass12.Material lanes, bool specularLodFadeEnabled) =>
         lanes.TextureState.Y <= 0.5f && !(specularLodFadeEnabled && !(lanes.Specular.W <= 0f));
+
+    /// <summary>
+    /// Whether the assignment in progress may copy slots and material entries from a set assigned earlier. The
+    /// set's stamp must be set, name the tables' current generation (no clear since) and the set's current draw
+    /// count (its list was not cleared or refilled), and lie 1 to <paramref name="assignmentsKept" /> assignments
+    /// back: none of the sweeps that ended since can have freed a slot or entry the set names, and a live slot
+    /// never changes its identity, so each one still belongs to the identity of the set's draw.
+    /// </summary>
+    /// <param name="stamp">The set's stamp, written when its own assignment ended.</param>
+    /// <param name="assignment">The number of the assignment in progress.</param>
+    /// <param name="assignmentsKept">The number of assignments in a row without a slot that free it.</param>
+    /// <param name="tableGeneration">The tables' clear generation now.</param>
+    /// <param name="drawCount">The number of transparent draws the set holds now.</param>
+    internal static bool CanHintFrom(in BlendedStaticAssignmentStamp stamp, ulong assignment, int assignmentsKept,
+        ulong tableGeneration, int drawCount) =>
+        stamp.Assignment != 0
+        && stamp.TableGeneration == tableGeneration
+        && stamp.DrawCount == drawCount
+        && assignmentsKept > 0
+        && assignment > stamp.Assignment
+        && assignment - stamp.Assignment <= (ulong)assignmentsKept;
 }
