@@ -187,17 +187,8 @@ internal static class ClassicWorldNativeCapture
         var phase = Stopwatch.StartNew();
         var install = ClassicWorldNativeCaptureSelection.ResolveInstall(options);
         await using var source = install.Source;
-        if (options.GameLens != 0)
-        {
-            // The game's depth scale (TravelsGameLens): set before any scene loads; it rides on the fog's faded copy.
-            if (!(options.GameLens > 0 && options.GameLens <= 1))
-                throw new ArgumentException("--game-lens is a strength above 0 and at most 1.", nameof(options));
-            if (options.NoFog)
-                throw new ArgumentException("--game-lens draws through the fog's copy: drop --no-fog.",
-                    nameof(options));
-            if (!source.TrySetTravelsGameLens(options.GameLens))
-                throw new NotSupportedException("--game-lens applies to Stormhold and Dawnstar only.");
-        }
+        // The game's depth scale (TravelsGameLens): set before any scene loads; it rides on the fog's faded copy.
+        ClassicWorldNativeCaptureSelection.ApplyGameLens(options, source);
 
         var markers = await HashMarkersAsync(source, token).ConfigureAwait(false);
         var installMs = phase.ElapsedMilliseconds;
