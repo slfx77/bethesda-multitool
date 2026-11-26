@@ -38,6 +38,8 @@ public sealed partial class WorldMapControl
         // The canvas status fields are stale while the cell list is shown (the list reports its own count).
         ZoomLevelText.Text = "";
         CoordsText.Text = "";
+        // Nothing to zoom while the list replaces the canvas; the next draw enables the buttons again.
+        UpdateZoomButtons();
     }
 
     // ── Worldspace browser (searchable counterpart of the toolbar ComboBox; the same

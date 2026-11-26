@@ -446,7 +446,7 @@ public sealed partial class WorldMapControl
         var screenCenter = new Vector2(
             (float)MapCanvas.ActualWidth * 0.5f,
             (float)MapCanvas.ActualHeight * 0.5f);
-        _zoom = Math.Clamp(zoom, 0.001f, 50f);
+        _zoom = Math.Clamp(zoom, WorldMapViewportMath.MinZoom, WorldMapViewportMath.MaxZoom);
         _panOffset = screenCenter - center * _zoom;
         _panVelocity = Vector2.Zero;
         MapCanvas.Invalidate();
@@ -517,13 +517,14 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Set zoom + pan together (atomic, single invalidate). Mirrors the math used by
-    ///     <see cref="MapCanvas_PointerWheelChanged" /> so a profiler-driven zoom hits the
-    ///     same code paths as the user's wheel input.
+    ///     Set zoom + pan together (atomic, single invalidate), the zoom clamped to the map's limits. A scripted
+    ///     zoom step computes both with <see cref="WorldMapViewportMath.StepZoom" /> and
+    ///     <see cref="WorldMapViewportMath.PanForZoomAbout" />, the math of the wheel and the toolbar's zoom
+    ///     buttons (<see cref="StepZoomAbout" />); unlike that path, this does not arm the zoom-settle window.
     /// </summary>
     internal void Profiler_SetView(float zoom, Vector2 panOffset)
     {
-        _zoom = Math.Clamp(zoom, 0.001f, 50f);
+        _zoom = Math.Clamp(zoom, WorldMapViewportMath.MinZoom, WorldMapViewportMath.MaxZoom);
         _panOffset = panOffset;
         MapCanvas.Invalidate();
     }
@@ -581,8 +582,8 @@ public sealed partial class WorldMapControl
         var centroid = new Vector2((float)(sx / n), (float)(sy / n));
         var screenCenter = new Vector2(
             (float)MapCanvas.ActualWidth * 0.5f, (float)MapCanvas.ActualHeight * 0.5f);
-        _zoom = Math.Clamp(zoom, 0.001f, 50f);
-        // screen = canvasWorld * zoom + pan  (see Profiler_SetView / MapCanvas_PointerWheelChanged).
+        _zoom = Math.Clamp(zoom, WorldMapViewportMath.MinZoom, WorldMapViewportMath.MaxZoom);
+        // screen = canvasWorld * zoom + pan  (see Profiler_SetView / WorldMapViewportMath.PanForZoomAbout).
         _panOffset = screenCenter - centroid * _zoom;
         MapCanvas.Invalidate();
     }

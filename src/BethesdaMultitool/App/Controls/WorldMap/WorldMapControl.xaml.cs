@@ -428,12 +428,12 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     /// <summary>
     ///     Countdown that suppresses the viewport rebuild while a zoom gesture is in progress. Each
-    ///     wheel notch re-arms it; the rebuild timer decrements it per tick and only re-streams once it
-    ///     hits zero. During the gesture the draw callback composites the existing bitmaps at the live
-    ///     transform (Win2D upscales), so the zoom stays smooth and just sharpens on settle — instead
-    ///     of re-streaming the whole viewport at every intermediate zoom level / pixels-per-cell tier.
-    ///     Pan does not arm this (only <see cref="MapCanvas_PointerWheelChanged" />), so pan keeps its
-    ///     progressive pop-in.
+    ///     zoom step that changes the zoom (a wheel notch or a press of the toolbar's Zoom in / Zoom out)
+    ///     re-arms it; the rebuild timer decrements it per tick and only re-streams once it hits zero.
+    ///     During the gesture the draw callback composites the existing bitmaps at the live transform
+    ///     (Win2D upscales), so the zoom stays smooth and just sharpens on settle — instead of
+    ///     re-streaming the whole viewport at every intermediate zoom level / pixels-per-cell tier. Pan
+    ///     does not arm this (only <see cref="StepZoomAbout" />), so pan keeps its progressive pop-in.
     /// </summary>
     private int _zoomSettleTicks;
 
@@ -819,6 +819,8 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         HideWorldspaceBrowser();
         WorldspacesButton.Content = "Worldspaces";
         WorldspacesButton.IsEnabled = false;
+        // No world, nothing to zoom; the draw that would refresh them early-outs while _data is null.
+        UpdateZoomButtons();
         // A cleared viewer has no worldspace to export; re-seed the export tab (including its
         // worldspace-derived default file name) from the next load.
         _exportSeeded = false;

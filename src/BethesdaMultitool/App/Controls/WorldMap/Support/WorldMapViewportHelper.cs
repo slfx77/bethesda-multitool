@@ -12,8 +12,8 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class WorldMapViewportHelper
 {
-    private const float MinZoom = 0.001f;
-    private const float MaxZoom = 50f;
+    private const float MinZoom = WorldMapViewportMath.MinZoom;
+    private const float MaxZoom = WorldMapViewportMath.MaxZoom;
 
     /// <summary>Legacy floor for the culling margin, in Fallout/TES units (4096 per cell).</summary>
     private const float DefaultObjectViewMargin = 500f;

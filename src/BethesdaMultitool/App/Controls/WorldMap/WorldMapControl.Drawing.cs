@@ -205,5 +205,6 @@ public sealed partial class WorldMapControl
         // HUD (screen-space)
         ds.Transform = System.Numerics.Matrix3x2.Identity;
         ZoomLevelText.Text = $"{_zoom:P0}";
+        UpdateZoomButtons();
     }
 }
