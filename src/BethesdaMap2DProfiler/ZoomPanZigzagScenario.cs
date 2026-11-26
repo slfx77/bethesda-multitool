@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.WorldData;
 using Microsoft.UI.Dispatching;
 
 namespace BethesdaMap2DProfiler;
@@ -22,9 +23,10 @@ internal sealed class ZoomPanZigzagScenario : Map2DScenario
         log.Info("Scenario: switched to TerrainTextures.");
         await Task.Delay(2000);
 
-        // 2. Zoom in. Each wheel tick is 1.15× per real-app convention. Walk it up so the
-        //    viewport request key crosses each resolution threshold (132 → 264 → 528 ppc),
-        //    matching how a user reaches "high zoom" interactively.
+        // 2. Zoom in. Each step is one wheel notch, or one press of the map's Zoom in, about the canvas
+        //    center as the button takes it (WorldMapViewportMath.StepZoom and PanForZoomAbout, the app's
+        //    own step). Walk it up so the viewport request key crosses each resolution threshold
+        //    (132 → 264 → 528 ppc), matching how a user reaches "high zoom" interactively.
         for (var i = 0; i < 30; i++)
         {
             await UiAsync(queue, () =>
@@ -32,9 +34,10 @@ internal sealed class ZoomPanZigzagScenario : Map2DScenario
                 var w = control.Profiler_CanvasWidth;
                 var h = control.Profiler_CanvasHeight;
                 var screenCenter = new Vector2(w * 0.5f, h * 0.5f);
-                var worldBefore = (screenCenter - control.Profiler_PanOffset) / control.Profiler_Zoom;
-                var newZoom = Math.Clamp(control.Profiler_Zoom * 1.15f, 0.001f, 50f);
-                var newPan = screenCenter - worldBefore * newZoom;
+                var zoom = control.Profiler_Zoom;
+                var newZoom = WorldMapViewportMath.StepZoom(zoom, true);
+                var newPan = WorldMapViewportMath.PanForZoomAbout(
+                    screenCenter, control.Profiler_PanOffset, zoom, newZoom);
                 control.Profiler_SetView(newZoom, newPan);
             });
             await Task.Delay(80);

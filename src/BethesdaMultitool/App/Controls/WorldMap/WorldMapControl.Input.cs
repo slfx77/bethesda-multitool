@@ -1,11 +1,15 @@
 using System.Numerics;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.WorldData;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 
 namespace BethesdaMultitool;
 
-/// <summary>Pointer (pan/zoom/click/hover) and WASD keyboard-pan input handling for the world map.</summary>
+/// <summary>
+///     Pointer (pan/zoom/click/hover) and WASD keyboard-pan input handling for the world map, and the toolbar's
+///     Zoom in / Zoom out buttons, which share the wheel's zoom step.
+/// </summary>
 public sealed partial class WorldMapControl
 {
     private void MapCanvas_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -241,13 +245,32 @@ public sealed partial class WorldMapControl
         var screenPos = new Vector2((float)point.Position.X, (float)point.Position.Y);
         var delta = point.Properties.MouseWheelDelta;
 
-        var worldBeforeZoom = WorldMapViewportHelper.ScreenToWorld(screenPos, _zoom, _panOffset);
-        var zoomFactor = delta > 0 ? 1.15f : 1f / 1.15f;
-        _zoom = Math.Clamp(_zoom * zoomFactor, 0.001f, 50f);
+        // One notch is one zoom step about the pointer, the same step the toolbar's buttons take.
+        StepZoomAbout(screenPos, delta > 0);
+        e.Handled = true;
+    }
 
-        var newTransform = System.Numerics.Matrix3x2.CreateScale(_zoom);
-        var worldAfterZoom = Vector2.Transform(worldBeforeZoom, newTransform);
-        _panOffset = screenPos - worldAfterZoom;
+    // The toolbar's Zoom in / Zoom out: one wheel notch about the canvas center (the buttons have no pointer), so a
+    // keyboard, screen-reader or UI Automation user zooms exactly as the wheel does.
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) =>
+        StepZoomAbout(GetNavigationCanvasSize() * 0.5f, true);
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) =>
+        StepZoomAbout(GetNavigationCanvasSize() * 0.5f, false);
+
+    /// <summary>
+    ///     One zoom step (<see cref="WorldMapViewportMath.StepZoom" />: × or ÷ the wheel's factor, within the map's
+    ///     limits) that keeps the world point under <paramref name="anchorScreen" /> in place. The single zoom-step
+    ///     path of the mouse wheel and the toolbar's Zoom in and Zoom out buttons. A step that would not change the
+    ///     zoom (it is at that limit) does nothing: no pan, no zoom-settle re-arm, no redraw.
+    /// </summary>
+    private void StepZoomAbout(Vector2 anchorScreen, bool zoomIn)
+    {
+        if (zoomIn ? !WorldMapViewportMath.CanZoomIn(_zoom) : !WorldMapViewportMath.CanZoomOut(_zoom)) return;
+
+        var newZoom = WorldMapViewportMath.StepZoom(_zoom, zoomIn);
+        _panOffset = WorldMapViewportMath.PanForZoomAbout(anchorScreen, _panOffset, _zoom, newZoom);
+        _zoom = newZoom;
 
         // Arm the zoom-settle window for the streaming layer only: defer the (expensive, higher-res)
         // re-stream until the zoom stops. The draw composites the existing bitmaps scaled meanwhile.
@@ -259,6 +282,19 @@ public sealed partial class WorldMapControl
         }
 
         MapCanvas.Invalidate();
-        e.Handled = true;
+    }
+
+    /// <summary>
+    ///     Zoom in and Zoom out are enabled whenever a loaded world is on the canvas, at a zoom limit too: a press
+    ///     there changes nothing (<see cref="StepZoomAbout" />), and a button that disabled itself at the limit would
+    ///     drop the keyboard focus a keyboard or screen-reader user had put on it (Shared's map keeps its zoom
+    ///     buttons enabled the same way). Disabled with no world loaded and while the cell list replaces the canvas.
+    ///     Called with every draw (beside the zoom text), when the cell list replaces the canvas, and by Reset.
+    /// </summary>
+    private void UpdateZoomButtons()
+    {
+        var onCanvas = _data is not null && _state.Mode != ViewMode.CellBrowser;
+        ZoomInButton.IsEnabled = onCanvas;
+        ZoomOutButton.IsEnabled = onCanvas;
     }
 }

@@ -5,12 +5,21 @@ using BethesdaMultitool.Core.Formats.Esm.Terrain;
 namespace BethesdaMultitool.Core.WorldData;
 
 /// <summary>
-///     Pure viewport math for the 2D world map: centre-preserving resize and the canvas-world bounds
-///     of the cells that actually carry data. Lives in the shared (non-GUI) compile set so it can be
-///     unit tested on the net10.0 TFM, like <see cref="WorldMapBoundsMath" />.
+///     Pure viewport math for the 2D world map: centre-preserving resize, the zoom step and its limits, and the
+///     canvas-world bounds of the cells that actually carry data. Lives in the shared (non-GUI) compile set so it can
+///     be unit tested on the net10.0 TFM, like <see cref="WorldMapBoundsMath" />.
 /// </summary>
 internal static class WorldMapViewportMath
 {
+    /// <summary>The smallest zoom (screen pixels per world unit) a zoom step reaches.</summary>
+    internal const float MinZoom = 0.001f;
+
+    /// <summary>The largest zoom (screen pixels per world unit) a zoom step reaches.</summary>
+    internal const float MaxZoom = 50f;
+
+    /// <summary>One mouse-wheel notch, or one press of the toolbar's Zoom in, multiplies the zoom by this.</summary>
+    internal const float ZoomStepFactor = 1.15f;
+
     /// <summary>
     ///     Uses the measured canvas, including canvases smaller than the initial-layout fallback.
     ///     Focus is applied before a collapsed map becomes visible, so retain its last complete size.
@@ -30,6 +39,33 @@ internal static class WorldMapViewportMath
 
     internal static Vector2 CenterOnWorld(Vector2 canvasSize, float zoom, Vector2 worldPoint) =>
         canvasSize * 0.5f - worldPoint * zoom;
+
+    /// <summary>
+    ///     The zoom after one step: multiplied by <see cref="ZoomStepFactor" /> (in) or by its reciprocal (out), then
+    ///     clamped to <see cref="MinZoom" /> and <see cref="MaxZoom" />. The mouse wheel and the toolbar's Zoom in and
+    ///     Zoom out buttons all step through here, so they cannot drift apart.
+    /// </summary>
+    internal static float StepZoom(float zoom, bool zoomIn) =>
+        Math.Clamp(zoom * (zoomIn ? ZoomStepFactor : 1f / ZoomStepFactor), MinZoom, MaxZoom);
+
+    /// <summary>Whether a step in still changes the zoom (it is below <see cref="MaxZoom" />).</summary>
+    internal static bool CanZoomIn(float zoom) => zoom < MaxZoom;
+
+    /// <summary>Whether a step out still changes the zoom (it is above <see cref="MinZoom" />).</summary>
+    internal static bool CanZoomOut(float zoom) => zoom > MinZoom;
+
+    /// <summary>
+    ///     The pan offset that keeps the world point under <paramref name="anchorScreen" /> where it is when the zoom
+    ///     changes from <paramref name="oldZoom" /> to <paramref name="newZoom" /> (screen = world × zoom + pan). The
+    ///     wheel anchors at the pointer; the toolbar's buttons, which have no pointer, at the canvas center. A
+    ///     degenerate zoom (an old zoom not above zero, or either not finite) returns the offset unchanged.
+    /// </summary>
+    internal static Vector2 PanForZoomAbout(Vector2 anchorScreen, Vector2 panOffset, float oldZoom, float newZoom)
+    {
+        if (!float.IsFinite(oldZoom) || oldZoom <= 0f || !float.IsFinite(newZoom)) return panOffset;
+        var anchorWorld = (anchorScreen - panOffset) / oldZoom;
+        return anchorScreen - anchorWorld * newZoom;
+    }
 
     /// <summary>
     ///     Structural terrain test — cheap (no LAND decode), unlike
