@@ -1323,11 +1323,14 @@ internal static class SpriteRenderPipeline
         // Daggerfall's TEXTURE.nnn sets are named by convention, not extension, and are
         // unambiguous whichever game was resolved. Index 0 of a frame follows the game's draw of its record
         // (TextureDrawsOf): see-through where FALL.EXE draws it as a flat or a 2D picture, a color on a model face.
+        // Palette: ART_PAL.COL, else PAL.RAW, the palette the 1995 demos (which ship no ART_PAL.COL) load into the VGA
+        // DAC (DaggerfallTexturePalette, DF1995-TEXTURES), read by name through DaggerfallPalRaw.Parse
+        // (LoadPaletteBytes). Never PAL.PAL. A source holding ART_PAL.COL resolves exactly as before.
         if (DaggerfallTextureFile.IsTextureFileName(logicalName))
         {
             var texture = DaggerfallTextureFile.Parse(bytes, logicalName);
             var (images, labels, keys) = Flatten(texture.Records.Select(r => (r.Index, r.Frames)));
-            return new Decoded(images, labels, null, ["ART_PAL.COL"], false,
+            return new Decoded(images, labels, null, DaggerfallTexturePalette.FileNames, false,
                 Sequences: TextureRecordSequences(texture, keys), Rate: SpriteAnimation.OursUnread,
                 TextureDraws: TextureDrawsOf(logicalName, keys));
         }
@@ -1893,20 +1896,37 @@ internal static class SpriteRenderPipeline
 
     private static Palette LoadPaletteFile(string path)
     {
-        return TryLoadPaletteBytes(path, File.ReadAllBytes(path)) ??
+        var bytes = File.ReadAllBytes(path);
+
+        // An explicit PAL.RAW reads or says why (DaggerfallPalRaw's own message); only a candidate walk takes a PAL.RAW
+        // of another length as a miss (TryLoadPaletteBytes).
+        if (IsDaggerfallPalRaw(path))
+        {
+            return LoadPaletteBytes(path, bytes);
+        }
+
+        return TryLoadPaletteBytes(path, bytes) ??
                throw new InvalidDataException(
                     $"Palette source '{Path.GetFileName(path)}' is an Arena IMG/MNU without an embedded palette.");
     }
 
     /// <summary>
     ///     Decodes a palette candidate, or returns null when the candidate turns out to carry no
-    ///     palette. Only one kind of candidate can: an Arena <c>.IMG</c> named as a palette SOURCE
-    ///     (<see cref="ArenaPaletteRouting" />) whose copy here lacks the embedded palette. The
-    ///     archive copy of SCROLL03.IMG is one; the loose, patched copy beside GLOBAL.BSA is not.
-    ///     The resolver then moves on to the next candidate instead of failing.
+    ///     palette. Two kinds of candidate can: an Arena <c>.IMG</c> named as a palette SOURCE
+    ///     (<see cref="ArenaPaletteRouting" />) whose copy here lacks the embedded palette (the
+    ///     archive copy of SCROLL03.IMG is one; the loose, patched copy beside GLOBAL.BSA is not), and
+    ///     a <c>PAL.RAW</c> that is not 768 bytes, so not Daggerfall's DAC palette (DF1995-TEXTURES).
+    ///     The resolver then moves on to the next candidate instead of failing. A 768-byte PAL.RAW
+    ///     holding a component above 63 is refused, its <see cref="InvalidDataException" /> ending the
+    ///     walk with the reason, as the mesh route refuses it.
     /// </summary>
     private static Palette? TryLoadPaletteBytes(string name, byte[] bytes)
     {
+        if (IsDaggerfallPalRaw(name) && bytes.Length != DaggerfallPalRaw.Length)
+        {
+            return null;
+        }
+
         if (Path.GetExtension(name).Equals(".img", StringComparison.OrdinalIgnoreCase) ||
             Path.GetExtension(name).Equals(".mnu", StringComparison.OrdinalIgnoreCase))
         {
@@ -1925,10 +1945,18 @@ internal static class SpriteRenderPipeline
     ///     head as 8-bit and render the whole game four times too dark. Daggerfall's FMAP_PAL.COL is
     ///     routed by name too: FALL.EXE's travel map shifts its components right by 2 into the DAC,
     ///     so its FMAP*.IMG region pictures show <see cref="DaggerfallTravelMapPalette" />, the one
-    ///     decode the world map's location dots share, not the stored bytes.
+    ///     decode the world map's location dots share, not the stored bytes. Daggerfall's PAL.RAW is
+    ///     routed by name as well (DF1995-TEXTURES), to <see cref="DaggerfallPalRaw.Parse" />, the reader the
+    ///     mesh route takes: 768 bytes of 6-bit components, a component above 63 refused rather than
+    ///     read as 8-bit by the range sniff below.
     /// </summary>
     private static Palette LoadPaletteBytes(string name, byte[] bytes)
     {
+        if (IsDaggerfallPalRaw(name))
+        {
+            return DaggerfallPalRaw.Parse(bytes, Path.GetFileName(name));
+        }
+
         // Fallout's palettes are identified by their own shape, not just the global name: every
         // one is 768 palette bytes plus a 32x32x32 lookup cube, which no other palette here is.
         // The per-image slide palettes (DEATH.PAL, SEQ*.PAL) arrive through this route too.
@@ -1951,6 +1979,12 @@ internal static class SpriteRenderPipeline
                 $"Palette file '{Path.GetFileName(name)}' is {bytes.Length} bytes; expected " +
                 $"{Palette.ColFileLength} (COL) or {Palette.RgbByteCount} (raw RGB).")
         };
+    }
+
+    /// <summary>Whether a palette candidate or file is Daggerfall's PAL.RAW, by its file name.</summary>
+    private static bool IsDaggerfallPalRaw(string name)
+    {
+        return Path.GetFileName(name).Equals(DaggerfallPalRaw.FileName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

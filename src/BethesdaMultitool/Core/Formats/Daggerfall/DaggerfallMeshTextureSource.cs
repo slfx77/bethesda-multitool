@@ -8,16 +8,26 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 
 /// <summary>
 ///     Resolves a mesh's (archive, record) texture references from an ARENA2 directory:
-///     <c>TEXTURE.nnn</c> record <c>r</c>, first frame, through <c>ART_PAL.COL</c>. One decode serves
+///     <c>TEXTURE.nnn</c> record <c>r</c>, first frame, through <c>ART_PAL.COL</c>, or through <c>PAL.RAW</c> when the
+///     directory holds no ART_PAL.COL (<see cref="DaggerfallTexturePalette" />: the 1995 demos). One decode serves
 ///     two consumers: <see cref="Resolve" /> encodes it to PNG for <c>classic block export</c>'s GLB,
 ///     and <see cref="ResolveDecoded" /> hands the RGBA to the GUI level pane as a generated texture.
 ///     Archives are parsed once and cached; a missing archive, record or palette yields null so the
 ///     material stays untextured.
 /// </summary>
 /// <remarks>
-///     Given a context (<see cref="Variants" />, B5), a reference draws the TEXTURE set FALL.EXE's sub_145CD picks for it
-///     in that context, the rule the scene readers apply too (<see cref="DaggerfallTextureVariants" />); without one (a mesh
-///     read alone) every reference draws its stored set.
+///     <para>
+///         Given a context (<see cref="Variants" />, B5), a reference draws the TEXTURE set FALL.EXE's sub_145CD picks for
+///         it in that context, the rule the scene readers apply too (<see cref="DaggerfallTextureVariants" />); without one
+///         (a mesh read alone) every reference draws its stored set.
+///     </para>
+///     <para>
+///         Palette (DF1995-TEXTURES): ART_PAL.COL when the directory holds one, read as before (a malformed one throws
+///         <see cref="InvalidDataException" /> as it always did); otherwise PAL.RAW through
+///         <see cref="DaggerfallPalRaw.Parse" /> (6-bit, promoted by bit replication), and a PAL.RAW that does not read
+///         leaves the source without a palette, its reason in <see cref="PaletteRefusal" />. <see cref="PaletteFile" />
+///         names the file used, so a consumer can say which. PAL.PAL is never read.
+///     </para>
 /// </remarks>
 internal sealed class DaggerfallMeshTextureSource
 {
@@ -26,10 +36,12 @@ internal sealed class DaggerfallMeshTextureSource
     private readonly Dictionary<(int Archive, int Record), DecodedTexture?> _decoded = new();
     private readonly string _dataRoot;
     private Palette? _palette;
+    private string? _paletteFile;
+    private string? _paletteRefusal;
     private bool _paletteResolved;
 
     /// <summary>Creates the source over a data directory.</summary>
-    /// <param name="dataRoot">The directory TEXTURE.nnn and ART_PAL.COL are read from.</param>
+    /// <param name="dataRoot">The directory TEXTURE.nnn and ART_PAL.COL (else PAL.RAW) are read from.</param>
     /// <param name="variants">The context the references are drawn in, or null to keep every stored set.</param>
     public DaggerfallMeshTextureSource(string dataRoot, DaggerfallTextureVariants? variants = null)
     {
@@ -45,11 +57,37 @@ internal sealed class DaggerfallMeshTextureSource
     public DaggerfallTextureVariants? Variants { get; }
 
     /// <summary>
-    ///     True when <c>ART_PAL.COL</c> sits in <see cref="DataRoot" />, so a material CAN resolve. Without
-    ///     it every lookup is null, and a consumer that would otherwise show a bare mesh in silence can say
-    ///     why instead.
+    ///     True when <c>ART_PAL.COL</c>, or else a readable <c>PAL.RAW</c>, sits in <see cref="DataRoot" />, so a
+    ///     material CAN resolve. Without either every lookup is null, and a consumer that would otherwise show a bare mesh
+    ///     in silence can say why instead.
     /// </summary>
     public bool HasPalette => ResolvePalette() is not null;
+
+    /// <summary>
+    ///     The file the palette was read from (<see cref="DaggerfallTexturePalette.ColFileName" /> or, in a directory
+    ///     holding no ART_PAL.COL, <see cref="DaggerfallTexturePalette.RawFileName" />), or null when there is none.
+    /// </summary>
+    public string? PaletteFile
+    {
+        get
+        {
+            _ = ResolvePalette();
+            return _paletteFile;
+        }
+    }
+
+    /// <summary>
+    ///     Why the directory's PAL.RAW, asked for because no ART_PAL.COL is there, does not read (not 768 bytes, or a
+    ///     component above 63), or null when it was not asked for or read.
+    /// </summary>
+    public string? PaletteRefusal
+    {
+        get
+        {
+            _ = ResolvePalette();
+            return _paletteRefusal;
+        }
+    }
 
     /// <summary>
     ///     The canonical lookup path a viewer scene registers the material's pixels under:
@@ -134,10 +172,27 @@ internal sealed class DaggerfallMeshTextureSource
         }
 
         _paletteResolved = true;
-        var path = Path.Combine(_dataRoot, "ART_PAL.COL");
+        var path = Path.Combine(_dataRoot, DaggerfallTexturePalette.ColFileName);
         if (File.Exists(path))
         {
             _palette = Palette.LoadDaggerfallCol(File.ReadAllBytes(path));
+            _paletteFile = DaggerfallTexturePalette.ColFileName;
+            return _palette;
+        }
+
+        // DF1995-TEXTURES: no ART_PAL.COL (the 1995 demos), so the palette FALL.EXE loads into the VGA DAC.
+        var raw = Path.Combine(_dataRoot, DaggerfallTexturePalette.RawFileName);
+        if (File.Exists(raw))
+        {
+            try
+            {
+                _palette = DaggerfallPalRaw.Parse(File.ReadAllBytes(raw));
+                _paletteFile = DaggerfallTexturePalette.RawFileName;
+            }
+            catch (InvalidDataException refusal)
+            {
+                _paletteRefusal = refusal.Message;
+            }
         }
 
         return _palette;

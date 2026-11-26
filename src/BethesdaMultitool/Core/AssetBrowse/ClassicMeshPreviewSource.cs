@@ -26,8 +26,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         ⚑ Every game whose textures are decoded is TEXTURED here, through the decode path its
 ///         <c>classic mesh export</c> takes (2026-10-09; Battlespire since 2026-09-08). Daggerfall: the
-///         record's own object id, then <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> beside the archive
-///         (<see cref="DaggerfallMeshTextureSource" />). Redguard: a <c>.ROB</c> segment parsed through its
+///         record's own object id, then <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> beside the archive, or <c>PAL.RAW</c>
+///         where no ART_PAL.COL is (<see cref="DaggerfallMeshTextureSource" />, <see cref="DaggerfallTexturePalette" />;
+///         the 1995 demos, whose Arena-form ARCH3D.BSA records take Daggerfall's route by their container facts since
+///         DF1995-TEXTURES, the scene saying which palette drew them). Redguard: a <c>.ROB</c> segment parsed through its
 ///         archive at its index, a loose <c>.3D</c> as id 0, both through <c>3dart\TEXTURE.nnn</c> in the
 ///         palette <see cref="RedguardLevelLoader" />'s named rules choose (<see cref="RedguardTextureResolver" />).
 ///         A <c>.3DC</c> is admitted at frame 0 (a file names no actor, so no rest frame applies, owner call 7.3) and
@@ -212,16 +214,47 @@ internal static class ClassicMeshPreviewSource
             BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes, null),
             BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
             BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
-            _ => IsNumberedXnGineBsaRecord(session, node)
-                ? LoadDaggerfall(session, node, bytes, archiveDirectory)
+            _ when IsNumberedXnGineBsaRecord(session, node) => LoadDaggerfall(session, node, bytes, archiveDirectory),
+            _ => ArenaFormArch3DRecord(session, node) is { EntryId: { } objectId } facts
+                ? LoadDaggerfall(session, node, bytes, archiveDirectory ?? Path.GetDirectoryName(facts.ContainerPath),
+                    objectId)
                 : LoadOutsideInstall(session, node, bytes)
         };
     }
 
     /// <summary>
-    ///     A mesh whose session names no install and is no numbered archive: a session opened ABOVE an install (a
-    ///     folder that holds the game's folder), a folder holding a lone file, or a mesh archive copied out of the
-    ///     game. The XnGine game identity the <c>mesh</c> commands take decides the game
+    ///     The container facts of <paramref name="node" /> when it is a record of the 1995 Daggerfall demos' Arena-form
+    ///     ARCH3D.BSA (<see cref="ClassicContainerKind.ArenaFormArch3D" />: a record of an Arena-container archive named
+    ///     ARCH3D.BSA whose stored name is five decimal digits, three characters and <c>.3D</c>, the digits its object id),
+    ///     else null. The facts the model reader's identity already answers Daggerfall for (<c>XnGineGameIdentity</c>,
+    ///     container step), asked here only for a session that names no install, a node that is no numbered XnGine
+    ///     record and a node NAME in the 1995 shape (<see cref="DaggerfallArch3DFile.ObjectIdOf" />), so no other mesh
+    ///     pays a container read; a retail archive, a loose mesh file (no container: a loose copy has no facts) and every
+    ///     other Arena-form archive keep their routes (DF1995-TEXTURES F1).
+    /// </summary>
+    /// <param name="session">The browse session.</param>
+    /// <param name="node">The mesh node.</param>
+    /// <returns>The facts, carrying the record's object id and its container's path, or null.</returns>
+    internal static ClassicContainerFacts? ArenaFormArch3DRecord(AssetBrowseSession session, AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        if (DaggerfallArch3DFile.ObjectIdOf(node.Name) is null)
+        {
+            return null;
+        }
+
+        return ClassicContainerFacts.TryDescribe(session.FileSystem, node.VirtualPath) is
+            { Kind: ClassicContainerKind.ArenaFormArch3D, EntryId: not null } facts
+            ? facts
+            : null;
+    }
+
+    /// <summary>
+    ///     A mesh whose session names no install and is neither a numbered archive's record nor an Arena-form ARCH3D
+    ///     record: a session opened ABOVE an install (a folder that holds the game's folder), a folder holding a lone
+    ///     file, or a mesh archive copied out of the game. The XnGine game identity the <c>mesh</c> commands take decides
+    ///     the game
     ///     (<see cref="IdentifyOutsideInstall" />): the container the entry sits in, the install around the node's own
     ///     file, then the record's own bytes.
     ///     Battlespire is drawn by <see cref="LoadBattlespire" /> with <c>BSI.BSA</c> read from the GAMEDATA of the
@@ -475,14 +508,24 @@ internal static class ClassicMeshPreviewSource
     ///     unfold), exactly as <c>DaggerfallArch3DFile.Parse</c> parses it for <c>classic mesh export</c>, then
     ///     textured through <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> in the directory the archive came from
     ///     (<see cref="ClassicCompanionDirectory.ArchiveDirectory" />: the opened archive's directory, or <c>ARENA2</c>
-    ///     under an opened install root), by the call the level pane and the GLB export share. Bare, with the note that
-    ///     says why, when the companions are absent.
+    ///     under an opened install root), by the call the level pane and the GLB export share. Where that directory holds
+    ///     no ART_PAL.COL the textures are drawn through its <c>PAL.RAW</c> (<see cref="DaggerfallTexturePalette" />, the
+    ///     1995 demos) and the scene says so (<see cref="DaggerfallPalRawNote" />); ART_PAL.COL draws as before, with no
+    ///     note. Bare, with the note that says why, when the companions are absent.
     /// </summary>
+    /// <param name="session">The browse session.</param>
+    /// <param name="node">The mesh node.</param>
+    /// <param name="bytes">The whole record.</param>
+    /// <param name="archiveDirectory">Where TEXTURE.nnn and the palette are read from, or null to resolve it.</param>
+    /// <param name="knownObjectId">
+    ///     The object id the record's container facts give (an Arena-form ARCH3D record, whose stored name is no numbered
+    ///     name), or null to read it from the node's name (<see cref="DaggerfallObjectIdOf" />).
+    /// </param>
     private static BethesdaViewerScene LoadDaggerfall(
-        AssetBrowseSession session, AssetNode node, byte[] bytes, string? archiveDirectory)
+        AssetBrowseSession session, AssetNode node, byte[] bytes, string? archiveDirectory, uint? knownObjectId = null)
     {
         var notes = new List<string>();
-        var objectId = DaggerfallObjectIdOf(node.Name, notes);
+        var objectId = knownObjectId ?? DaggerfallObjectIdOf(node.Name, notes);
         var decomposed = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(bytes, objectId, XnGineMeshLayout.Daggerfall,
             uvHandling: XnGineUvHandling.DaggerfallProgram));
         var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
@@ -491,17 +534,22 @@ internal static class ClassicMeshPreviewSource
         var directory = archiveDirectory ?? ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
         if (directory is null)
         {
-            notes.Add("untextured: the source names no directory to read TEXTURE.nnn and ART_PAL.COL from");
+            notes.Add("untextured: the source names no directory to read TEXTURE.nnn and ART_PAL.COL (or PAL.RAW) from");
         }
         else
         {
             var textures = new DaggerfallMeshTextureSource(directory);
             if (!textures.HasPalette)
             {
-                notes.Add(DaggerfallCompanionsAbsentNote(directory));
+                notes.Add(DaggerfallCompanionsAbsentNote(directory, textures.PaletteRefusal));
             }
             else
             {
+                if (textures.PaletteFile == DaggerfallTexturePalette.RawFileName)
+                {
+                    notes.Add(DaggerfallPalRawNote(directory));
+                }
+
                 textureFor = ClassicLevelPreviewSource.ResolveDaggerfallTextures([decomposed], textures, generated);
                 AddUnresolvedMaterialsNote(decomposed, generated.Count, "TEXTURE.nnn in " + directory, notes);
             }
@@ -532,11 +580,35 @@ internal static class ClassicMeshPreviewSource
         return 0;
     }
 
-    /// <summary>The note a Daggerfall record carries when <paramref name="directory" /> holds no <c>ART_PAL.COL</c>.</summary>
-    internal static string DaggerfallCompanionsAbsentNote(string directory)
+    /// <summary>
+    ///     The note a Daggerfall record carries when <paramref name="directory" /> gives it no palette: it holds neither
+    ///     <c>ART_PAL.COL</c> nor <c>PAL.RAW</c>, or (<paramref name="palRawRefusal" /> given) no ART_PAL.COL and a PAL.RAW
+    ///     that does not read.
+    /// </summary>
+    /// <param name="directory">The directory the companions were looked for in.</param>
+    /// <param name="palRawRefusal">Why the directory's PAL.RAW does not read, or null when it holds none.</param>
+    internal static string DaggerfallCompanionsAbsentNote(string directory, string? palRawRefusal = null)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        return "untextured: no ART_PAL.COL (with its TEXTURE.nnn) beside the mesh archive in " + directory;
+        return palRawRefusal is null
+            ? "untextured: neither ART_PAL.COL nor PAL.RAW (with its TEXTURE.nnn) beside the mesh archive in " + directory
+            : "untextured: no ART_PAL.COL beside the mesh archive in " + directory + ", and its PAL.RAW does not read: " +
+              palRawRefusal;
+    }
+
+    /// <summary>
+    ///     The note a Daggerfall record carries when it is drawn through <c>PAL.RAW</c> because <paramref name="directory" />
+    ///     holds no <c>ART_PAL.COL</c> (<see cref="DaggerfallTexturePalette" />: the 1995 demos). A record drawn through
+    ///     ART_PAL.COL carries no palette note, as before.
+    /// </summary>
+    /// <param name="directory">The directory the palette was read from.</param>
+    internal static string DaggerfallPalRawNote(string directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        return "palette PAL.RAW: no ART_PAL.COL beside the mesh archive in " + directory +
+               ", so the textures are drawn through PAL.RAW, the palette FALL.EXE loads into the VGA DAC, each entry " +
+               "widened from 6 to 8 bits (the demos' run-time changes to entries 1 to 31 and 255 were not read, only " +
+               "1.07's are known, and none is applied)";
     }
 
     /// <summary>

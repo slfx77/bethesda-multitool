@@ -29,7 +29,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         swatch sets TEXTURE.000 and .001 are not sprites, and Daggerfall's three malformed sets are refused by name.
 ///     </para>
 ///     <para>
-///         Palette and transparency: ART_PAL.COL (the Daggerfall texture palette, <see cref="XnGineModelPalettes.ColRuleId" />)
+///         Palette and transparency: ART_PAL.COL (the Daggerfall texture palette, <see cref="XnGineModelPalettes.ColRuleId" />;
+///         PAL.RAW, <see cref="XnGineModelPalettes.PalRawRuleId" />, where the source answers no ART_PAL.COL, the rule the
+///         meshes take, <see cref="DaggerfallTexturePalette" />: the 1995 demos)
 ///         with palette index 0 TRANSPARENT (<see cref="TransparencyRuleId" />, read from FALL.EXE: all four flat span
 ///         rasterizers skip texel 0 (0x157877, 0x15768E, 0x157BA6, 0x157EA5) and the blending one is unreachable for retail
 ///         flats (directory word +0xA is 0 on all 6,720 retail entries; table[0] at 0x136921 is never written); measured:
@@ -396,7 +398,13 @@ internal sealed class DaggerfallSceneFlats
             header.Width, header.Height, header.ScaleX, header.ScaleY, frame0 is not null && images.Count > 0, null);
     }
 
-    /// <summary>The flats' palette, ART_PAL.COL with index 0 transparent, loaded once per scene.</summary>
+    /// <summary>
+    ///     The flats' palette, ART_PAL.COL with index 0 transparent, loaded once per scene (an ambiguous, oversize,
+    ///     unreadable or malformed copy keeps its reason); where the source answers no ART_PAL.COL at all (no occurrence, or
+    ///     a resolver refusal, which answers nothing), PAL.RAW with index 0 transparent
+    ///     (<see cref="DaggerfallTexturePalette" />, DF1995-TEXTURES: the 1995 demos), the rule the meshes' textures take
+    ///     (<c>XnGineModelTextures</c>), so a scene's flats and models draw through one palette.
+    /// </summary>
     private ScenePalette? LoadPalette()
     {
         if (_paletteLoaded)
@@ -406,6 +414,11 @@ internal sealed class DaggerfallSceneFlats
 
         _paletteLoaded = true;
         var file = _companions.TryRead(XnGineModelTextures.DaggerfallPaletteName, out var reason);
+        if (file is null && !_companions.Answers(XnGineModelTextures.DaggerfallPaletteName))
+        {
+            return LoadPalRaw(reason);
+        }
+
         if (file is null)
         {
             _paletteReason = "the Daggerfall texture palette is unavailable: " + reason;
@@ -429,6 +442,30 @@ internal sealed class DaggerfallSceneFlats
                 XnGineModelPalettes.ColEvidence),
             new SceneSourceLocation(file.Identity, "palette", 0, bytes.Length, file.Item.Reference),
             transparentIndices: [0], transparencyRule: TransparencyRule);
+        return _palette;
+    }
+
+    /// <summary>
+    ///     PAL.RAW with index 0 transparent, for a source that answers no ART_PAL.COL (<see cref="LoadPalette" />), or null
+    ///     with a reason naming both files.
+    /// </summary>
+    /// <param name="colReason">Why ART_PAL.COL was not read.</param>
+    private ScenePalette? LoadPalRaw(string? colReason)
+    {
+        var file = _companions.TryRead(DaggerfallTexturePalette.RawFileName, out var reason);
+        if (file is null)
+        {
+            _paletteReason = "the Daggerfall texture palette is unavailable: " + colReason + "; " + reason;
+            return null;
+        }
+
+        _palette = XnGineModelPalettes.CreatePalRaw(file, [0], TransparencyRule, out var refusal);
+        if (_palette is null)
+        {
+            _paletteReason = "the Daggerfall texture palette is unavailable: " + colReason + "; " + file.FileName +
+                             " does not read: " + refusal;
+        }
+
         return _palette;
     }
 

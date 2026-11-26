@@ -207,7 +207,10 @@ internal static class XnGineModelFormatMetadata
                 "Every document with a resolved image or solid color",
                 string.Create(culture,
                     $"One typed palette per distinct palette (deduplicated by the SHA-256 of its original bytes and " +
-                    $"tables within a container kind), each image bound by its ordinal. Daggerfall: ART_PAL.COL. Redguard: " +
+                    $"tables within a container kind), each image bound by its ordinal. Daggerfall: ART_PAL.COL, else " +
+                    $"PAL.RAW where the source answers no ART_PAL.COL (the 1995 demos: Vga6, the whole 768-byte file kept " +
+                    $"as the original, {XnGineModelPalettes.PalRawRuleId}, Assumed, {XnGineModelDiagnostics.PaletteAssumed}). " +
+                    $"Redguard: " +
                     $"a ROB segment takes the world palette WORLD.INI names for the ROB's map, then <stem>.COL, then " +
                     $"art_pal.col; a loose mesh redguard.col (RG.EXE's startup palette, a stated choice), else " +
                     $"art_pal.col (Assumed, {XnGineModelDiagnostics.PaletteAssumed}). A .COL " +

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Xngine;
 using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Models;
@@ -31,7 +32,12 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         <see cref="BsiLightRamp" />) retained as tables, never applied. An image without an HICL (retail: WHITE.BSI)
 ///         takes its 768-byte <c>CMAP</c> instead: encoding <see cref="ScenePaletteEncoding.Vga6" />, each component
 ///         expanded by bit replication <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c> (<see cref="Vga6RuleId" />, Assumed per
-///         RE-10), its HTBL, if any, retained as a table.
+///         RE-10), its HTBL, if any, retained as a table. Since DF1995-TEXTURES a third: Daggerfall's <c>PAL.RAW</c>,
+///         drawn only where the source holds no ART_PAL.COL (<see cref="DaggerfallTexturePalette" />: the 1995 demos):
+///         768 bytes of 6-bit VGA components with no header, read by <see cref="DaggerfallPalRaw.Parse" /> (a file of
+///         another length or with a component above 63 is refused), encoding <see cref="ScenePaletteEncoding.Vga6" />,
+///         container <see cref="PalRawContainer" />, the whole file as the original, each component expanded by bit
+///         replication (<see cref="PalRawRuleId" />, Assumed as every BMT 6-bit palette is).
 ///     </para>
 ///     <para>
 ///         ⛔ Until 2026-10-08 every BSI palette was the CMAP, with the HICL as a table. The CMAP holds the HICL's colors
@@ -60,6 +66,19 @@ internal sealed class XnGineModelPalettes
 
     /// <summary>The container kind of a Battlespire BSI image's palette chunk.</summary>
     public const string BsiContainer = "BSI";
+
+    /// <summary>The container kind of Daggerfall's headerless 6-bit <c>PAL.RAW</c>.</summary>
+    public const string PalRawContainer = "RAW";
+
+    /// <summary>The expansion rule of a Daggerfall <c>PAL.RAW</c>.</summary>
+    public const string PalRawRuleId = "bmt.xngine.palette.pal-raw-vga6/1";
+
+    /// <summary>The evidence of <see cref="PalRawRuleId" />.</summary>
+    public const string PalRawEvidence =
+        "768-byte PAL.RAW of 6-bit VGA components with no header (DaggerfallPalRaw: every component at most 63, as on " +
+        "the PAL.RAW of the four Daggerfall demos and the Steam build, measured 2026-11-25), each expanded by bit " +
+        "replication (v << 2) | (v >> 4) so 0 maps to 0 and 63 to 255, as every BMT 6-bit palette is (Assumed: the DAC " +
+        "holds 6 bits and the 8-bit widening is BMT's); alpha 255 for every entry";
 
     /// <summary>The expansion rule of a <c>.COL</c> file.</summary>
     public const string ColRuleId = "bmt.xngine.palette.col-rgb8/1";
@@ -223,6 +242,62 @@ internal sealed class XnGineModelPalettes
             new SceneSourceLocation(file.Identity, "palette", 0, bytes.Length, file.Item.Reference),
             transparentIndices: [], transparencyRule: TransparencyRule);
         return Add(identity, palette);
+    }
+
+    /// <summary>
+    ///     The palette of a Daggerfall <c>PAL.RAW</c> (see the type remarks), added once per distinct file: the palette
+    ///     <c>XnGineModelTextures</c> draws a Daggerfall read's textures and solid colors through when the source holds no
+    ///     ART_PAL.COL.
+    /// </summary>
+    /// <param name="file">The loaded file.</param>
+    /// <param name="reason">Why the file is not a 6-bit 768-byte palette, or null.</param>
+    /// <returns>The palette ordinal, or null with <paramref name="reason" />.</returns>
+    public int? AddPalRaw(XnGineCompanionFile file, out string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var identity = PalRawContainer + ":" + file.Sha256;
+        if (_byIdentity.TryGetValue(identity, out var known))
+        {
+            reason = null;
+            return known;
+        }
+
+        var palette = CreatePalRaw(file, [], TransparencyRule, out reason);
+        return palette is null ? null : Add(identity, palette);
+    }
+
+    /// <summary>
+    ///     A typed palette of a Daggerfall <c>PAL.RAW</c> (see the type remarks) with the caller's transparency, outside
+    ///     any document's palette list: the scene flats build theirs with index 0 transparent, as they build ART_PAL.COL's.
+    /// </summary>
+    /// <param name="file">The loaded file.</param>
+    /// <param name="transparentIndices">The indices the palette declares transparent.</param>
+    /// <param name="transparencyRule">The rule those indices follow.</param>
+    /// <param name="reason">Why the file is not a 6-bit 768-byte palette, or null.</param>
+    /// <returns>The palette, or null with <paramref name="reason" />.</returns>
+    public static ScenePalette? CreatePalRaw(XnGineCompanionFile file, IReadOnlyList<int> transparentIndices,
+        ScenePaletteRule transparencyRule, out string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(transparentIndices);
+        ArgumentNullException.ThrowIfNull(transparencyRule);
+        Palette parsed;
+        try
+        {
+            parsed = DaggerfallPalRaw.Parse(file.Bytes, file.FileName);
+        }
+        catch (InvalidDataException refusal)
+        {
+            reason = refusal.Message;
+            return null;
+        }
+
+        reason = null;
+        return new ScenePalette(file.FileName, ScenePaletteEncoding.Vga6, PalRawContainer,
+            new ReadOnlyMemory<byte>(file.Bytes), Entries(parsed),
+            new ScenePaletteRule(PalRawRuleId, SceneValueProvenance.Assumed, PalRawEvidence),
+            new SceneSourceLocation(file.Identity, "palette", 0, file.Bytes.Length, file.Item.Reference),
+            transparentIndices: transparentIndices, transparencyRule: transparencyRule);
     }
 
     /// <summary>
