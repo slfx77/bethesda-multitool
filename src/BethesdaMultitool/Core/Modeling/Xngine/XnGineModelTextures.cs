@@ -42,8 +42,10 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         (<see cref="XnGineModelDiagnostics.TextureVariant" />). A read with no context keeps every stored set.
 ///     </para>
 ///     <para>
-///         Palettes (<see cref="XnGineModelPalettes" />): Daggerfall ART_PAL.COL; Redguard, for a ROB segment, the world
-///         palette WORLD.INI names for the map the ROB's stem names, then <c>&lt;stem&gt;.COL</c>, then <c>art_pal.col</c>
+///         Palettes (<see cref="XnGineModelPalettes" />): Daggerfall ART_PAL.COL, or PAL.RAW when the source answers no
+///         ART_PAL.COL at all (<see cref="DaggerfallTexturePalette" />, DF1995-TEXTURES: the 1995 demos ship none; the
+///         choice raises <see cref="XnGineModelDiagnostics.PaletteAssumed" />, and its rows name the file); Redguard,
+///         for a ROB segment, the world palette WORLD.INI names for the map the ROB's stem names, then <c>&lt;stem&gt;.COL</c>, then <c>art_pal.col</c>
 ///         (the rule of BMT's Redguard level loader), and for a loose mesh <c>redguard.col</c>, the palette RG.EXE holds
 ///         before any world (SysStart loads <c>3dart\REDGUARD.COL</c>, 0xAF4B3 then 0x18B60, Read; drawing a loose mesh
 ///         through it is a stated choice, Assumed, design review D6), else <c>art_pal.col</c> (Assumed); Battlespire, each BSI image's own HICL, the table GAME.EXE draws it through, or its CMAP when it carries
@@ -111,8 +113,10 @@ internal sealed class XnGineModelTextures
     /// <summary>The swatch edge the legacy export draws a Battlespire solid color with.</summary>
     public const int BattlespireSwatchSize = BattlespireTextureResolver.SolidColorTextureSize;
 
-    /// <summary>The Daggerfall texture palette.</summary>
-    public const string DaggerfallPaletteName = "ART_PAL.COL";
+    /// <summary>
+    ///     The Daggerfall texture palette (<see cref="DaggerfallTexturePalette.RawFileName" /> where a source answers none).
+    /// </summary>
+    public const string DaggerfallPaletteName = DaggerfallTexturePalette.ColFileName;
 
     /// <summary>The Redguard default palette, as the retail 3dart folder spells it.</summary>
     public const string RedguardDefaultPaletteName = "art_pal.col";
@@ -648,11 +652,32 @@ internal sealed class XnGineModelTextures
         return _selection ??= _request.Game == BethesdaGame.Daggerfall ? SelectDaggerfallPalette() : SelectRedguardPalette();
     }
 
+    /// <summary>
+    ///     ART_PAL.COL, as before, whenever the source answers the name at all: an ambiguous, oversize, unreadable or
+    ///     malformed copy keeps its reason (<see cref="XnGineCompanionFiles.Answers" /> is true for each). Only when it
+    ///     answers none (no occurrence, or a resolver refusal, which answers nothing) PAL.RAW
+    ///     (<see cref="DaggerfallTexturePalette" />, DF1995-TEXTURES: the 1995 demos), which raises
+    ///     <see cref="XnGineModelDiagnostics.PaletteAssumed" />. With neither the reason names both.
+    /// </summary>
     private XnGinePaletteSelection SelectDaggerfallPalette()
     {
-        return ColSelection(DaggerfallPaletteName, "Daggerfall texture palette", SceneValueProvenance.ReverseEngineered,
+        var col = ColSelection(DaggerfallPaletteName, "Daggerfall texture palette", SceneValueProvenance.ReverseEngineered,
             "Daggerfall draws TEXTURE.nnn records through ARENA2's ART_PAL.COL (DaggerfallConnect; BMT's Daggerfall mesh " +
             "texture source)");
+        if (col.Palette is not null || _companions.Answers(DaggerfallPaletteName))
+        {
+            return col;
+        }
+
+        var raw = PaletteSelection(DaggerfallTexturePalette.RawFileName, "Daggerfall DAC start palette",
+            SceneValueProvenance.Assumed, DaggerfallTexturePalette.RawChoiceEvidence, _palettes.AddPalRaw);
+        if (raw.Palette is null)
+        {
+            return raw with { Reason = col.Reason + "; " + raw.Reason };
+        }
+
+        AddPaletteDiagnostic(raw);
+        return raw;
     }
 
     private XnGinePaletteSelection SelectRedguardPalette()
@@ -727,8 +752,24 @@ internal sealed class XnGineModelTextures
         return fallback;
     }
 
+    /// <summary>
+    ///     Adds a loaded palette file to the document's palettes (<see cref="XnGineModelPalettes.AddCol" />,
+    ///     <see cref="XnGineModelPalettes.AddPalRaw" />).
+    /// </summary>
+    private delegate int? PaletteAdder(XnGineCompanionFile file, out string? reason);
+
     private XnGinePaletteSelection ColSelection(string fileName, string what, SceneValueProvenance provenance,
         string evidence)
+    {
+        return PaletteSelection(fileName, what, provenance, evidence, _palettes.AddCol);
+    }
+
+    /// <summary>
+    ///     The palette in <paramref name="fileName" />, read once and added by <paramref name="add" /> (a COL file, or
+    ///     Daggerfall's PAL.RAW), or the selection's reason when the file is unavailable or does not read.
+    /// </summary>
+    private XnGinePaletteSelection PaletteSelection(string fileName, string what, SceneValueProvenance provenance,
+        string evidence, PaletteAdder add)
     {
         var file = _companions.TryRead(fileName, out var reason);
         if (file is null)
@@ -737,9 +778,9 @@ internal sealed class XnGineModelTextures
                 string.Create(CultureInfo.InvariantCulture, $"the {what} {fileName} is unavailable: {reason}"));
         }
 
-        var index = _palettes.AddCol(file, out var colReason);
+        var index = add(file, out var addReason);
         return index is null
-            ? new XnGinePaletteSelection(null, what, provenance, evidence, colReason)
+            ? new XnGinePaletteSelection(null, what, provenance, evidence, addReason)
             : new XnGinePaletteSelection(index, what, provenance, evidence + " (" + file.FileName + ")", null);
     }
 

@@ -67,14 +67,48 @@ another reference file (the table in CLAUDE.md lists them).
 #     pick the same record for every slot of both demos), and ClassicContainerFacts answers such an entry as
 #     ClassicContainerKind.ArenaFormArch3D with its id, name, index and census (XnGineGameIdentity: Daggerfall; the
 #     census tag arch3d-arena), so `mesh info` on a demo ARCH3D.BSA entry names Daggerfall per container and the id. The
-#     placed meshes draw untextured: neither demo ships ART_PAL.COL. The retail ARCH3D.BSA, the 1.0 CD and the 1996
-#     demos (numbered XnGine records, none in the 1995 shape) resolve exactly as before; Explore > Assets asks no
-#     container facts, and nothing detects the demos, so Explore > Maps offers no demo world. Measured 2026-11-20 by
+#     placed meshes drew untextured until DF1995-TEXTURES (the next paragraph): neither demo ships ART_PAL.COL. The retail
+#     ARCH3D.BSA, the 1.0 CD and the 1996 demos (numbered XnGine records, none in the 1995 shape) resolve exactly as
+#     before; nothing detects the demos, so Explore > Maps offers no demo world. Measured 2026-11-20 by
 #     TestOutput/matrix-plan-20261116/DF95-RDB-MODELS/tools/measure_rdb_ids.py (measure/rdb_ids.json). Tests:
 #     DaggerfallDemoArch3DSceneTests (default suite: `scene info` on a demo-shaped ARENA2, near misses the exact lookup,
 #     a name-order or last-wins pick, a leading-digit-run reading and the identity arm missing) and the opt-in
 #     DaggerfallDemoArch3DSceneRetailTests (scene info on each demo's N0000001.RDB, 61 and 91 ids resolved, and the
 #     retail ARCH3D.BSA's 10,251 numbered entries).
+#   ⚑ THE 1995 DEMOS' TEXTURES (DF1995-TEXTURES, 2026-11-25): both demos ship their TEXTURE files (2,947 of 2,947 and
+#     4,076 of 4,124 model planes resolve to a decodable record; the November demo's other 48 are 99700XXX.3D's, which
+#     names TEXTURE.112 and TEXTURE.169, absent there) and a PAL.RAW their FALL.EXE loads into the VGA DAC (October
+#     0x35FFF -> 0xC5619 -> 0x80551, November 0x35DF2 -> 0x135D2D -> 0x82551; the same search finds 1.07's documented load
+#     at 0x4FEC7), but no ART_PAL.COL, and neither exe names a .col file, pal.pal or art_pal.col. A TEXTURE record is
+#     drawn through ART_PAL.COL, else PAL.RAW (DaggerfallTexturePalette; DaggerfallPalRaw.Parse, each entry widened from 6
+#     to 8 bits by bit replication), ⛔
+#     never PAL.PAL (the demos' PAL.RAW is PAL.PAL >> 2 on only 765 of 768 components, entry 255 differing, and PAL.PAL
+#     differs from retail's ART_PAL.COL in 44 entries: 1 to 31, 48 to 59, 255). Retail PAL.RAW is ART_PAL.COL >> 2 on 768
+#     of 768, so the two name one palette there, and ART_PAL.COL stays first. Who takes it: the mesh pane, its gallery tile
+#     and `render classic-model` (the scene's first note "palette PAL.RAW: no ART_PAL.COL beside the mesh archive in
+#     <dir>, ..."; with neither file "untextured: neither ART_PAL.COL nor PAL.RAW ..."), the model reader (`mesh info`,
+#     `mesh convert`, every scene's meshes: palette Vga6, container RAW, rule bmt.xngine.palette.pal-raw-vga6/1, and
+#     bmt.xngine.palette-assumed; only when the companions answer no ART_PAL.COL at all), the scene flats (index 0
+#     transparent), the level pane and `classic block|mesh export` (through DaggerfallMeshTextureSource, which prints no
+#     palette line), and the TEXTURE sprite route (Explore and `sprite render|info`; TEXTURE.176 previews, its source
+#     PAL.RAW; PAL.RAW is read by name through DaggerfallPalRaw.Parse, so a component above 63 is refused and a PAL.RAW
+#     of another length is a miss in the candidate walk). The demos' TEXTURE previews keep index 0 opaque: the sprite
+#     route applies FALL.EXE's index-0 table only with Daggerfall evidence (a Daggerfall profile, `-g daggerfall` or an
+#     ARENA2 that ClassicGameLocator's markers recognize), and no demo gives it, unlike the scene flats, which always draw
+#     index 0 see-through. The mesh pane takes an Arena-form ARCH3D.BSA record (ClassicContainerFacts, ArenaFormArch3D) to
+#     Daggerfall's load at the facts' object id when no install is recognized, so FALL.EXE's plane rule applies (it
+#     drew such a record by the no-install route, the reference rule at id 0, untextured); a loose `.3D` and an Arena-form
+#     archive under any other name keep the no-install route. Every other Daggerfall build in the corpus ships ART_PAL.COL
+#     beside its mesh archive, so retail draws as before. ⚠ Assumed: the demos draw model and flat texels through the DAC
+#     state the load leaves (their draws are unread). The demos' run-time changes to entries 1 to 31 and 255 were not read
+#     (only 1.07's are known) and none is applied; their model texels use entry 255 in 47 (October) and 42 (November)
+#     texels and never entries 1 to 31. Not done: the preview's "No palette"
+#     reason for a picture with neither file (it still shows no preview with no reason); IMG, CIF and RCI pictures keep
+#     ART_PAL.COL; PAL.RAW resolves only at a companion data root itself (the "any other basename" rule), not R/ARENA2.
+#     Measured by TestOutput/matrix-plan-20261116/DF1995-TEXTURES (FINDINGS.md, tools, measure). Tests:
+#     ClassicMeshPreviewSourceArenaFormArch3DTests, DaggerfallTexturePaletteTests, XnGineDaggerfallPalRawTests,
+#     DaggerfallTexturePalRawSpriteTests (default suite), DaggerfallDemoTexturesRetailTests (opt-in: every record of both
+#     demos through PAL.RAW, 99700XXX.3D alone partly untextured, TEXTURE.176's 49 frames, and the corpus census).
 ```
 
 ## Notes that followed `sprite info` in the command list
