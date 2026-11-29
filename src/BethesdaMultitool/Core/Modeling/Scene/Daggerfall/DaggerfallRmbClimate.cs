@@ -181,16 +181,21 @@ internal sealed record DaggerfallRmbClimate
     }
 
     /// <summary>
-    ///     The CLIMATE.PAK cell FALL.EXE reads for an engine position (<see cref="PakLookupEvidence" />): the 0-based column
-    ///     (X &gt;&gt; 15) + 1 and the row 499 - (Z &gt;&gt; 15), clamped to the map (the row to 1..499).
+    ///     The CLIMATE.PAK cell FALL.EXE reads for an engine position (<see cref="PakLookupEvidence" />): the 0-based
+    ///     column (X &gt;&gt; 15) + 1 and the row H - 1 - (Z &gt;&gt; 15) of the overlay's own H rows, clamped to the
+    ///     overlay (the row to 1..H - 1): on retail's 1,001 x 500 the row 499 - (Z &gt;&gt; 15) clamped to 1..499, as
+    ///     before; on the 1996 demos' 29 x 25 the row 24 - (Z &gt;&gt; 15), which puts each of their 27 and 1 locations
+    ///     on its own map pixel (measured, DF-DEMO-DETECT; ⚠ Assumed: the demo FALL.EXE's lookup was not read).
     /// </summary>
+    /// <param name="pak">The decoded overlay, whose size bounds the cell.</param>
     /// <param name="x">The engine X (a location's header X).</param>
     /// <param name="z">The engine Z (a location's header Z).</param>
     /// <returns>The column and the row of the decoded overlay.</returns>
-    public static (int Column, int Row) PakCell(int x, int z)
+    public static (int Column, int Row) PakCell(DaggerfallPakFile pak, int x, int z)
     {
-        var column = Math.Clamp((x >> 15) + 1, 0, DaggerfallPakFile.Width - 1);
-        var row = Math.Clamp(DaggerfallPakFile.Height - 1 - (z >> 15), 1, DaggerfallPakFile.Height - 1);
+        ArgumentNullException.ThrowIfNull(pak);
+        var column = Math.Clamp((x >> 15) + 1, 0, pak.Width - 1);
+        var row = Math.Clamp(pak.Height - 1 - (z >> 15), Math.Min(1, pak.Height - 1), pak.Height - 1);
         return (column, row);
     }
 
@@ -206,7 +211,7 @@ internal sealed record DaggerfallRmbClimate
         [NotNullWhen(true)] out DaggerfallRmbClimate? climate, out byte value)
     {
         ArgumentNullException.ThrowIfNull(pak);
-        var (column, row) = PakCell(x, z);
+        var (column, row) = PakCell(pak, x, z);
         value = pak[column, row];
         climate = value is >= FirstClimate and <= LastClimate ? new DaggerfallRmbClimate(value, variant) : null;
         return climate is not null;

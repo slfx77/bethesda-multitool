@@ -168,7 +168,7 @@ Since `7abd1b072` `stats`, `list` and `show` also take a game's program (Fallout
 Morrowind.xbe, EBOOT.BIN, FALL.EXE, A.EXE ...) or its install folder. The program is recognized by its first bytes (MZ,
 XBEH, XEX2, SCE\0, \x7FELF, the Symbian UID 79 00 00 10), never by its name; the game is then confirmed by its master
 (the plugin header) or its classic install markers. The table of program and data paths is `GameLayouts`
-(Core/Games/Sources): 55 rows (25 plugin games, 30 classic), each naming the build or install it was read from; Fallout
+(Core/Games/Sources): 56 rows (25 plugin games, 31 classic), each naming the build or install it was read from; Fallout
 76's and Starfield's rows are inferred (neither game is installed). A folder is looked at only at itself, its Data and
 the table's declared paths (`Data Files`, `DF\DAGGER`, `PS3_GAME\USRDIR\DATA`,
 `OblivionRemastered\Content\Dev\ObvData\Data`, the classic wrappers); nothing below is searched. For a game's program,

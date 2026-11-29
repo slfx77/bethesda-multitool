@@ -2849,8 +2849,8 @@ public static class ClassicCommand
             AnsiConsole.MarkupLine(
                 "[bold cyan]{0}[/] — Daggerfall world heightmap {1}x{2}, elevation 0..{3}, {4:P0} at sea level, 5x5 sub-grid per pixel",
                 Markup.Escape(name),
-                DaggerfallWoodsFile.Width,
-                DaggerfallWoodsFile.Height,
+                woods.Width,
+                woods.Height,
                 max,
                 (double)sea / heights.Length);
             return;
@@ -2863,8 +2863,8 @@ public static class ClassicCommand
             AnsiConsole.MarkupLine(
                 "[bold cyan]{0}[/] — Daggerfall world overlay {1}x{2}, {3} distinct value(s): {4}",
                 Markup.Escape(name),
-                DaggerfallPakFile.Width,
-                DaggerfallPakFile.Height,
+                pak.Width,
+                pak.Height,
                 values.Count,
                 string.Join(", ", values));
             return;

@@ -151,18 +151,48 @@ public sealed class ClassicGameLocatorTests : IDisposable
     }
 
     /// <summary>
-    ///     MAPS.BSA stays required: PACKED.DAT without it, and the 1995 demos' shape (ARCH3D.BSA, DAGGER.SND, TEXT.RSC
-    ///     and no MAPS.BSA), are nobody's install. The demos stay undetected until their own package. Near miss: a rule
-    ///     that made MAPS.BSA optional would claim both.
+    ///     Without MAPS.BSA a folder needs both TEXT.RSC in ARENA2 and FALL.EXE beside it, with ARCH3D.BSA or
+    ///     PACKED.DAT, to be Daggerfall's (the 1995 demos' shape,
+    ///     <see cref="DetectFromDirectory_Daggerfall1995Demo_IsDaggerfall" />): PACKED.DAT beside FALL.EXE alone, the
+    ///     demo shape less FALL.EXE, less TEXT.RSC, TEXT.RSC beside the root instead of in ARENA2, and TEXT.RSC with
+    ///     FALL.EXE but neither archive are nobody's install. Near misses: a rule that made MAPS.BSA optional would
+    ///     claim every row; one that took TEXT.RSC or FALL.EXE alone would claim the second or the third.
     /// </summary>
     [Theory]
     [InlineData(@"ARENA2\PACKED.DAT", "FALL.EXE")]
-    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", @"ARENA2\TEXT.RSC", "FALL.EXE")]
-    public void DetectFromDirectory_DaggerfallWithoutMaps_IsNobodys(params string[] files)
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", @"ARENA2\TEXT.RSC")]
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", "FALL.EXE", "TEXT.RSC")]
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", "FALL.EXE")]
+    [InlineData(@"ARENA2\TEXT.RSC", @"ARENA2\DAGGER.SND", "FALL.EXE")]
+    public void DetectFromDirectory_DaggerfallWithoutMapsOrTheDemoPair_IsNobodys(params string[] files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        var tree = MakeInstall("df-no-maps-" + files.Length, files);
+        var tree = MakeInstall("df-no-maps-" + string.Join("-", files.Select(static file => Path.GetFileName(file))),
+            files);
         Assert.Null(ClassicGameLocator.DetectFromDirectory(tree));
+    }
+
+    /// <summary>
+    ///     The 1995 demos (1995-10 at its build folder's root, 1995-11-9 at its Game folder) ship ARCH3D.BSA in ARENA's
+    ///     container, DAGGER.SND and TEXT.RSC, no MAPS.BSA, and FALL.EXE beside ARENA2: Daggerfall's install, its loose
+    ///     root ARENA2 (the markers' second and third entries take TEXT.RSC and FALL.EXE in place of MAPS.BSA);
+    ///     PACKED.DAT in place of ARCH3D.BSA is accepted as the first entry always was. A retail root keeps detecting
+    ///     without FALL.EXE or TEXT.RSC, MAPS.BSA satisfying both new entries. Near miss: the markers before this rule
+    ///     found nobody's install in the first two rows.
+    /// </summary>
+    [Theory]
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\DAGGER.SND", @"ARENA2\TEXT.RSC", "FALL.EXE")]
+    [InlineData(@"ARENA2\PACKED.DAT", @"ARENA2\TEXT.RSC", "FALL.EXE")]
+    [InlineData(@"ARENA2\ARCH3D.BSA", @"ARENA2\MAPS.BSA")]
+    public void DetectFromDirectory_Daggerfall1995Demo_IsDaggerfall(params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var tree = MakeInstall("df-demo-" + string.Join("-", files.Select(static file => Path.GetFileName(file))),
+            files);
+        var profile = ClassicGameLocator.DetectFromDirectory(tree);
+
+        Assert.Equal(BethesdaGame.Daggerfall, profile?.Game);
+        Assert.Equal("ARENA2", profile!.ClassicLooseRoot);
     }
 
     /// <summary>

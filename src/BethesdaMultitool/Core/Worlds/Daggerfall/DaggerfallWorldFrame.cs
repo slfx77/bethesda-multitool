@@ -33,7 +33,10 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         (TestOutput/daggerfall-map-colors-20261021/receipts/review_pak_edges.py). A location is placed at the center of
 ///         its pixel: the game keys a location by its pixel (WorldPixelId = y x 1000 + x; no two retail locations share
 ///         one), and where MAPTABLE's seven finer longitude and latitude bits put it inside the pixel is not established.
-///         The world map carries no mapping into a 3D frame: no world scene exists.
+///         The world map carries no mapping into a 3D frame: no world scene exists. An install whose WOODS.WLD declares
+///         and tiles to another size (<see cref="DaggerfallWorldDimensions" />: the 1996 demos' 28 x 25) is drawn in
+///         that frame: its heightmap at (0, 0, W, H), its overlays at <see cref="OverlayBoundsOf" /> and a location's
+///         row H - 1 minus its latitude / 128.
 ///     </para>
 ///     <para>
 ///         <b>Dungeon scene.</b> The scene document is the dungeon scene reader's frame (<see cref="DaggerfallSceneUnits" />):
@@ -87,13 +90,35 @@ internal static class DaggerfallWorldFrame
     ///     column c - 1 (see the type remarks), so its stored column 0, the one FALL.EXE never reads for a location, lies one
     ///     map pixel west of the world.
     /// </summary>
-    public static MapRectangle OverlayBounds { get; } = new(-1, 0, DaggerfallPakFile.Width, DaggerfallPakFile.Height);
+    public static MapRectangle OverlayBounds { get; } = OverlayBoundsOf(DaggerfallWorldDimensions.Retail);
 
     /// <summary>
     ///     The world map's bounds: the overlays' rectangle (<see cref="OverlayBounds" />), which holds the heightmap's
     ///     1,000 x 500 map pixels at (0, 0) and every location.
     /// </summary>
     public static MapRectangle WorldBounds => OverlayBounds;
+
+    /// <summary>
+    ///     Where a PAK overlay of a world lies on its map: (-1, 0, W + 1, H), as <see cref="OverlayBounds" /> places
+    ///     retail's (the 1996 demos' 28 x 25 world: (-1, 0, 29, 25)).
+    /// </summary>
+    /// <param name="dimensions">The world's size.</param>
+    /// <returns>The rectangle.</returns>
+    public static MapRectangle OverlayBoundsOf(DaggerfallWorldDimensions dimensions)
+    {
+        return new MapRectangle(-1, 0, dimensions.PakWidth, dimensions.Height);
+    }
+
+    /// <summary>
+    ///     A world map's bounds: its overlays' rectangle (<see cref="OverlayBoundsOf" />), which holds the heightmap's
+    ///     W x H map pixels at (0, 0) and every location.
+    /// </summary>
+    /// <param name="dimensions">The world's size.</param>
+    /// <returns>The rectangle.</returns>
+    public static MapRectangle WorldBoundsOf(DaggerfallWorldDimensions dimensions)
+    {
+        return OverlayBoundsOf(dimensions);
+    }
 
     /// <summary>The map-pixel grid of the world map, numbered as MAPS.BSA numbers its pixels.</summary>
     /// <returns>The grid.</returns>

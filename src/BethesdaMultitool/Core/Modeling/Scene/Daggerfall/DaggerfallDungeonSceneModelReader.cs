@@ -194,7 +194,7 @@ public sealed class DaggerfallDungeonSceneModelReader : IModelSourceReader, IMod
         }
         else
         {
-            var (column, row) = DaggerfallRmbClimate.PakCell(originX, originZ);
+            var (column, row) = DaggerfallRmbClimate.PakCell(climatePak, originX, originZ);
             var value = climatePak[column, row];
             if (value is >= DaggerfallRmbClimate.FirstClimate and <= DaggerfallRmbClimate.LastClimate)
             {

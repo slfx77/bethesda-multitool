@@ -145,6 +145,11 @@ internal sealed class DaggerfallWildernessLevel
     /// <param name="regFlat">REGFLAT.BIN.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The level.</returns>
+    /// <exception cref="ArgumentException">
+    ///     WOODS.WLD declares a size other than retail's 1,000 x 500 (the 1996 demos' 28 x 25): the terrain build is
+    ///     FALL.EXE 1.07's over the retail map and is not modeled at another size (the world source lists such an
+    ///     install's wildernesses with that reason and never asks).
+    /// </exception>
     public static DaggerfallWildernessLevel Load(DaggerfallWorldDocument document, DaggerfallRegion region,
         DaggerfallLocation location, DaggerfallExteriorLevel? exterior, DaggerfallWildernessScenario scenario,
         DaggerfallRmbClimate climate, string climateSource, DaggerfallWoodsFile woods, DaggerfallRegFlatFile regFlat,
@@ -158,6 +163,13 @@ internal sealed class DaggerfallWildernessLevel
         ArgumentNullException.ThrowIfNull(climateSource);
         ArgumentNullException.ThrowIfNull(woods);
         ArgumentNullException.ThrowIfNull(regFlat);
+        if (!woods.Dimensions.IsRetail)
+        {
+            throw new ArgumentException(
+                "The wilderness is FALL.EXE 1.07's terrain build over the 1,000 x 500 WOODS.WLD; '" + woods.Name +
+                "' declares " + woods.Dimensions.ToString() + ", which is not modeled.", nameof(woods));
+        }
+
         var natureRecord = DaggerfallTextureVariants.ClimateIndex(scenario.DepartureClimate ?? climate.Climate);
         var stamps = new List<DaggerfallTerrainStamp>();
         if (exterior is not null)
@@ -250,7 +262,7 @@ internal sealed class DaggerfallWildernessLevel
         else
         {
             x = Scenario.ArrivalColumn * DaggerfallTerrainTables.PixelUnits + DaggerfallTerrainTables.PixelUnits / 2;
-            z = (DaggerfallWoodsFile.Height - Scenario.ArrivalRow) * DaggerfallTerrainTables.PixelUnits -
+            z = (DaggerfallWoodsFile.RetailHeight - Scenario.ArrivalRow) * DaggerfallTerrainTables.PixelUnits -
                 DaggerfallTerrainTables.PixelUnits / 2;
             rule = "the arrival pixel's center (the location has no exterior block)";
         }
@@ -273,7 +285,7 @@ internal sealed class DaggerfallWildernessLevel
     public (int Column, int Row) PixelOf(int slot)
     {
         var pixel = Maps.Resident[slot];
-        return (pixel % DaggerfallWoodsFile.Width, pixel / DaggerfallWoodsFile.Width);
+        return (pixel % DaggerfallWoodsFile.RetailWidth, pixel / DaggerfallWoodsFile.RetailWidth);
     }
 
     /// <summary>The name the level's documents carry: the location's name and "(wilderness)".</summary>

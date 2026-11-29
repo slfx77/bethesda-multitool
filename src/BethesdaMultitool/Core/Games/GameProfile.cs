@@ -111,11 +111,20 @@ public sealed record GameProfile
     ///     (consumed by <see cref="ClassicGameLocator" />). Every entry must be satisfied; within one
     ///     entry, <c>|</c> separates alternatives of which any one suffices (e.g. Fallout 1's
     ///     <c>"FALLOUTW.EXE|FALLOUT.EXE|fallout.cfg"</c> beside the DAT pair that Fallout 2 also has).
-    ///     Daggerfall's first entry accepts the 1.0 CD's <c>ARENA2\PACKED.DAT</c> in place of a loose ARCH3D.BSA, and
-    ///     Fallout's the executables the CDs store under <c>PROGRAM</c>.
+    ///     Daggerfall's first entry accepts the 1.0 CD's <c>ARENA2\PACKED.DAT</c> in place of a loose ARCH3D.BSA, its
+    ///     second and third accept <c>ARENA2\TEXT.RSC</c> beside <c>FALL.EXE</c> in place of MAPS.BSA (the 1995 demos),
+    ///     and Fallout's the executables the CDs store under <c>PROGRAM</c>.
     ///     Empty for plugin-era games, which are detected from plugin bytes instead.
     /// </summary>
     public IReadOnlyList<string> InstallMarkers { get; init; } = [];
+
+    /// <summary>
+    ///     Marker alternatives that only identify the install (root-relative, as <see cref="InstallMarkers" /> spells
+    ///     them): a file named here is no declared artifact, so opened by itself it keeps the route it had before it
+    ///     became a marker (Daggerfall's <c>ARENA2\TEXT.RSC</c> and <c>FALL.EXE</c>, which identify the 1995 demos).
+    ///     Empty for every other game.
+    /// </summary>
+    public IReadOnlyList<string> ClassicMarkerOnlyFiles { get; init; } = [];
 
     /// <summary>
     ///     Substrings matched (case-insensitively) against a plugin's master list + filename to

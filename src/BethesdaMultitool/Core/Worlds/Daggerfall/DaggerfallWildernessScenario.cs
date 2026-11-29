@@ -35,9 +35,9 @@ internal sealed record DaggerfallWildernessScenario(
     public static DaggerfallWildernessScenario Recommended(int column, int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(column);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, DaggerfallWoodsFile.Width);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(column, DaggerfallWoodsFile.RetailWidth);
         ArgumentOutOfRangeException.ThrowIfNegative(row);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, DaggerfallWoodsFile.Height);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, DaggerfallWoodsFile.RetailHeight);
         return new DaggerfallWildernessScenario(column, row, DaggerfallSkyRules.RecommendedClock, 0, null);
     }
 

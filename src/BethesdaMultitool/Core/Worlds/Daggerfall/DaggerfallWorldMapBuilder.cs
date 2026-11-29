@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
@@ -35,6 +36,20 @@ internal sealed record DaggerfallWorldMapInputs(
 
     /// <summary>Why FMAP_PAL.COL is not used, or null.</summary>
     public string? TravelPaletteReason { get; init; }
+
+    /// <summary>
+    ///     The world's size (<see cref="DaggerfallWorldDimensions.ForDataRoot" />): retail's 1,000 x 500 unless the
+    ///     install's WOODS.WLD declares and tiles to another (the 1996 demos' 28 x 25). The overlays must be
+    ///     <see cref="DaggerfallWorldDimensions.PakWidth" /> x <see cref="DaggerfallWorldDimensions.Height" /> to be
+    ///     drawn.
+    /// </summary>
+    public DaggerfallWorldDimensions Dimensions { get; init; } = DaggerfallWorldDimensions.Retail;
+
+    /// <summary>
+    ///     Why the map holds no place (the install ships no MAPS.BSA, the 1995 demos), stated in the locations layer's
+    ///     label, or null.
+    /// </summary>
+    public string? LocationsReason { get; init; }
 }
 
 /// <summary>The world map, the MAPS.BSA its inspection reads the locations from, and its marker index.</summary>
@@ -67,6 +82,14 @@ internal sealed record DaggerfallWorldMapResult(MapDocument Document, Daggerfall
 ///         (-1, 0, 1,001, 500) (<see cref="DaggerfallWorldFrame.OverlayBounds" />), its stored column c over map pixel column
 ///         c - 1, as FALL.EXE reads it. One pixel per map pixel. The elevation shows first; a missing or unreadable file keeps
 ///         an empty layer whose label says why.
+///     </para>
+///     <para>
+///         <b>Declared world size</b> (DF-DEMO-DETECT). Every rectangle above is the world's own
+///         (<see cref="DaggerfallWorldMapInputs.Dimensions" />, the 1996 demos' 28 x 25): the heightmap over
+///         (0, 0, W, H), the overlays over <see cref="DaggerfallWorldFrame.OverlayBoundsOf" /> (-1, 0, W + 1, H), the
+///         document over <see cref="DaggerfallWorldFrame.WorldBoundsOf" />. An overlay of another size is not drawn,
+///         its label naming both sizes. An install without MAPS.BSA (the 1995 demos) has no marker, and the locations
+///         layer's label says why (<see cref="DaggerfallWorldMapInputs.LocationsReason" />).
 ///     </para>
 ///     <para>
 ///         <b>Markers.</b> One per location at the center of its map pixel, in its type's category, labeled with its name;
@@ -122,19 +145,25 @@ internal static class DaggerfallWorldMapBuilder
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
+        var dimensions = inputs.Dimensions;
         Level2DRender? elevation = inputs.Woods is { } woods
             ? new DaggerfallMapLevel2DSource(woods, null).Render(Level2DLayer.Floor)
             : null;
+        var elevationBounds = inputs.Woods is { } drawn
+            ? new MapRectangle(0, 0, drawn.Width, drawn.Height)
+            : new MapRectangle(0, 0, dimensions.Width, dimensions.Height);
+        var overlayBounds = DaggerfallWorldFrame.OverlayBoundsOf(dimensions);
+        var (climate, climateReason) = FittedOverlay(inputs.Climate, inputs.ClimateReason, dimensions);
+        var (politic, politicReason) = FittedOverlay(inputs.Politic, inputs.PoliticReason, dimensions);
         var rasters = new (string Id, string Label, string FileName, Level2DRender? Render, MapRectangle Bounds,
             string? Reason)[]
             {
                 (ElevationLayerId, "Elevation (WOODS.WLD, grey)", DaggerfallWorldInstall.WoodsFileName, elevation,
-                    new MapRectangle(0, 0, DaggerfallWoodsFile.Width, DaggerfallWoodsFile.Height), inputs.WoodsReason),
+                    elevationBounds, inputs.WoodsReason),
                 (ClimateLayerId, "Climate (CLIMATE.PAK, diagnostic hues)", DaggerfallWorldInstall.ClimateFileName,
-                    Overlay(inputs.Climate), DaggerfallWorldFrame.OverlayBounds, inputs.ClimateReason),
+                    Overlay(climate), overlayBounds, climateReason),
                 (PoliticLayerId, "Political regions (POLITIC.PAK, diagnostic hues)",
-                    DaggerfallWorldInstall.PoliticFileName, Overlay(inputs.Politic), DaggerfallWorldFrame.OverlayBounds,
-                    inputs.PoliticReason)
+                    DaggerfallWorldInstall.PoliticFileName, Overlay(politic), overlayBounds, politicReason)
             };
         var layers = new List<MapLayer>(rasters.Length + 1);
         var shown = false;
@@ -159,15 +188,17 @@ internal static class DaggerfallWorldMapBuilder
             }
         }
 
-        layers.Add(new MapLayer(LocationsLayerId, "Locations", [], [])
+        var locationsLabel = inputs.LocationsReason is { } none ? "Locations: none, " + none : "Locations";
+        layers.Add(new MapLayer(LocationsLayerId, locationsLabel, [], [])
         {
             Markers = markers,
             MarkerStyle = LocationStyle
         });
         var domain = new InspectionDomain(sourceIdentity, generation, DaggerfallWorldIds.World,
             typeof(DaggerfallWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
-        var document = new MapDocument(domain, DaggerfallWorldFrame.WorldCoordinates, DaggerfallWorldFrame.WorldBounds,
-            layers, DaggerfallWorldLegend.Create(inputs.TravelPalette), DaggerfallWorldFrame.WorldGrid());
+        var document = new MapDocument(domain, DaggerfallWorldFrame.WorldCoordinates,
+            DaggerfallWorldFrame.WorldBoundsOf(dimensions), layers, DaggerfallWorldLegend.Create(inputs.TravelPalette),
+            DaggerfallWorldFrame.WorldGrid());
         return new DaggerfallWorldMapResult(document, inputs.Maps)
         {
             TravelColorsReason = inputs.TravelPalette is null
@@ -179,6 +210,23 @@ internal static class DaggerfallWorldMapBuilder
     private static Level2DRender? Overlay(DaggerfallPakFile? pak)
     {
         return pak is null ? null : new DaggerfallMapLevel2DSource(null, pak).Render(Level2DLayer.Overlay);
+    }
+
+    /// <summary>
+    ///     An overlay that fits the world ((W + 1) x H values), or none with the reason naming both sizes (an overlay
+    ///     never stretches over a world of another size).
+    /// </summary>
+    private static (DaggerfallPakFile? Pak, string? Reason) FittedOverlay(DaggerfallPakFile? pak, string? reason,
+        DaggerfallWorldDimensions dimensions)
+    {
+        if (pak is null || (pak.Width == dimensions.PakWidth && pak.Height == dimensions.Height))
+        {
+            return (pak, reason);
+        }
+
+        return (null, string.Create(CultureInfo.InvariantCulture,
+            $"its {pak.Width} x {pak.Height} values do not fit the {dimensions} world, which needs " +
+            $"{dimensions.PakWidth} x {dimensions.Height}"));
     }
 
     /// <summary>

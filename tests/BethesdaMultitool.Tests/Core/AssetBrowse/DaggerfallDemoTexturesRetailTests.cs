@@ -33,10 +33,11 @@ public sealed class DaggerfallDemoTexturesRetailTests
     ];
 
     /// <summary>
-    ///     Every record of a demo's ARCH3D.BSA, opened as an archive (no install is recognized: the demos ship no
-    ///     MAPS.BSA), is an Arena-form record whose preview is drawn through the demo's PAL.RAW: the PAL.RAW note first,
-    ///     never the no-install note, at least one texture; and only the records the measurement found partly unresolved
-    ///     say that some material is untextured.
+    ///     Every record of a demo's ARCH3D.BSA, opened as an archive (since DF-DEMO-DETECT inside a detected install,
+    ///     whose Daggerfall route passes the record's object id from its container facts), is an Arena-form record
+    ///     whose preview is drawn through the demo's PAL.RAW: the PAL.RAW note first (never "object id unknown"), never
+    ///     the no-install note, at least one texture; and only the records the measurement found partly unresolved say
+    ///     that some material is untextured.
     /// </summary>
     /// <param name="arena2">The demo's ARENA2 folder under Sample.</param>
     /// <param name="records">The archive's record count.</param>

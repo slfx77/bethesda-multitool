@@ -170,13 +170,13 @@ public sealed class DaggerfallWildernessRetailTests
         var install = Install();
         var bytes = File.ReadAllBytes(Path.Combine(install.Arena2, "WOODS.WLD"));
         Assert.Equal("e0e8e88f469e23e5097bceae42cdf285b665b1f89276e8df7c610f778bc3e99f",
-            DaggerfallTerrainFixture.Sha256(bytes.AsSpan(DaggerfallWoodsFile.ThresholdTableOffset, 0x400)));
+            DaggerfallTerrainFixture.Sha256(bytes.AsSpan(DaggerfallWoodsFile.RetailThresholdTableOffset, 0x400)));
         Assert.Equal(new DaggerfallTerrainThresholds(3, 15, 75, 110), install.Woods.ThresholdSet(0));
         Assert.Equal(new DaggerfallTerrainThresholds(3, 20, 90, 110), install.Woods.ThresholdSet(1));
         Assert.Equal(new DaggerfallTerrainThresholds(3, 10, 20, 60), install.Woods.ThresholdSet(2));
         var differing = new List<int>();
         var heightMap = install.Woods.HeightMap.Span;
-        for (var pixel = 0; pixel < DaggerfallWoodsFile.PixelCount; pixel++)
+        for (var pixel = 0; pixel < DaggerfallWoodsFile.RetailPixelCount; pixel++)
         {
             if (heightMap[pixel] != install.Woods.ReadRecord(pixel).Grid.Span[0])
             {

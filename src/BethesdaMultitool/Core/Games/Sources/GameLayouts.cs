@@ -108,13 +108,16 @@ internal static class GameLayouts
 
         // Daggerfall. Read: every Daggerfall build (FALL.EXE at the data root), the CD builds and Steam (DAGGER.EXE),
         // the 1996-9-6 and 1997-6-26 CDs (DAGGER\FALL.EXE), the Steam build (DF\DAGGER\FALL.EXE; the matrix's
-        // "open DF\DAGGER"), the 1996-11-27 demo (DAGLITE\FALL.EXE) and the 1996-10-21 demo (Dag\DAGDEMO\FALL.EXE).
+        // "open DF\DAGGER"), the 1996-11-27 demo (DAGLITE\FALL.EXE), the 1996-10-21 demo (Dag\DAGDEMO\FALL.EXE) and the
+        // 1995-11-9 demo (Game\FALL.EXE, beside its installer's DAGGER folder, which holds no FALL.EXE; the 1995-10
+        // demo's FALL.EXE sits at its build folder's root, the first row).
         Classic(BethesdaGame.Daggerfall, "FALL.EXE", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.Daggerfall, "DAGGER.EXE", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.Daggerfall, @"DAGGER\FALL.EXE", ExecutableFormat.Mz, "DAGGER"),
         Classic(BethesdaGame.Daggerfall, @"DF\DAGGER\FALL.EXE", ExecutableFormat.Mz, @"DF\DAGGER"),
         Classic(BethesdaGame.Daggerfall, @"DAGLITE\FALL.EXE", ExecutableFormat.Mz, "DAGLITE"),
         Classic(BethesdaGame.Daggerfall, @"Dag\DAGDEMO\FALL.EXE", ExecutableFormat.Mz, @"Dag\DAGDEMO"),
+        Classic(BethesdaGame.Daggerfall, @"Game\FALL.EXE", ExecutableFormat.Mz, "Game"),
 
         // Battlespire. Read: the 2026-8-31 Steam build (GAME.EXE) and the 1997-11-13 CD (batspire\GAME.EXE; the
         // matrix's "open batspire").

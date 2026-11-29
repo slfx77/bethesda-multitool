@@ -57,7 +57,7 @@ internal static class DaggerfallWildernessUnits
     public static (long X0, long Ztop0) BlockOrigin(int arrivalColumn, int arrivalRow)
     {
         return ((long)DaggerfallTerrainTables.PixelUnits * (arrivalColumn & ~1),
-            (long)DaggerfallTerrainTables.PixelUnits * (DaggerfallWoodsFile.Height - (arrivalRow & ~1)));
+            (long)DaggerfallTerrainTables.PixelUnits * (DaggerfallWoodsFile.RetailHeight - (arrivalRow & ~1)));
     }
 
     /// <summary>The document point of a map vertex at a height index: 256 (256 column, T[h], 256 row).</summary>

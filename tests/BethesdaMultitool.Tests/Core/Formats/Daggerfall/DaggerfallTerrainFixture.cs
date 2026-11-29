@@ -50,7 +50,7 @@ internal static class DaggerfallTerrainFixture
     /// <summary>The nature record the scenarios use (climate 231).</summary>
     public const int NatureRecord = 7;
 
-    private const int RecordsStart = 2_001_168 + DaggerfallWoodsFile.PixelCount;
+    private const int RecordsStart = 2_001_168 + DaggerfallWoodsFile.RetailPixelCount;
 
     private static readonly (int Pixel, uint Seed, byte Set, byte Noise, byte[] Grid)[] Pixels =
     [
@@ -214,7 +214,7 @@ internal static class DaggerfallTerrainFixture
             position += DaggerfallWoodsFile.RecordLength;
         }
 
-        for (var i = 0; i < DaggerfallWoodsFile.PixelCount; i++)
+        for (var i = 0; i < DaggerfallWoodsFile.RetailPixelCount; i++)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(DaggerfallWoodsFile.HeaderLength + 4 * i),
                 offsets.GetValueOrDefault(i, defaultOffset));

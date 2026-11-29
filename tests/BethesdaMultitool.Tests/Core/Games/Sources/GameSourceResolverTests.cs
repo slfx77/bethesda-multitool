@@ -19,7 +19,9 @@ public sealed class GameSourceResolverTests : IDisposable
     [
         @"ARENA2\ARCH3D.BSA",
         @"ARENA2\PACKED.DAT",
-        @"ARENA2\MAPS.BSA"
+        @"ARENA2\MAPS.BSA",
+        @"ARENA2\TEXT.RSC",
+        "FALL.EXE"
     ];
 
     private readonly string _root = Directory.CreateTempSubdirectory("bmt-game-source-").FullName;
@@ -191,6 +193,44 @@ public sealed class GameSourceResolverTests : IDisposable
             Assert.Equal(root, resolution.InstallRoot);
             Assert.Equal(root, resolution.PrimaryPath);
             Assert.Null(resolution.DataDirectory);
+        }
+
+        Assert.Equal(GameSourceInput.Folder, byFolder.Input);
+        Assert.Equal(GameSourceInput.Executable, byProgram.Input);
+    }
+
+    /// <summary>
+    ///     The 1995-11-9 Daggerfall demo's build folder: its install is the Game folder (FALL.EXE beside an ARENA2
+    ///     holding ARCH3D.BSA and TEXT.RSC, no MAPS.BSA), beside the installer's DAGGER folder, which holds no FALL.EXE
+    ///     and adds no second install; the folder and its program both resolve to Game. Near misses: without the
+    ///     Game\FALL.EXE row the folder is Unknown; the DAGGER row would place a second install if the installer folder
+    ///     were detected.
+    /// </summary>
+    [Fact]
+    public void DaggerfallNovemberDemo_TheGameFolderIsTheInstall()
+    {
+        var root = FakeInstall.PathOf(_game, "Game");
+        foreach (var file in new[] { @"Game\ARENA2\ARCH3D.BSA", @"Game\ARENA2\TEXT.RSC", @"DAGGER\DAGGER.SHR" })
+        {
+            var path = FakeInstall.PathOf(_game, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [0x01]);
+        }
+
+        var program = FakeInstall.Program(_game, @"Game\FALL.EXE", ExecutableFormat.Mz);
+        FakeInstall.Program(_game, @"DAGGER\INSTALL.EXE", ExecutableFormat.Mz);
+
+        var byFolder = GameSourceResolver.ResolveFolder(_game, Token);
+        var byProgram = GameSourceResolver.ResolveExecutable(program, ExecutableFormat.Mz, Token);
+
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectFromDirectory(root)?.Game);
+        Assert.Null(ClassicGameLocator.DetectFromDirectory(FakeInstall.PathOf(_game, "DAGGER")));
+        foreach (var resolution in new[] { byFolder, byProgram })
+        {
+            Assert.Equal(GameSourceKind.Install, resolution.Kind);
+            Assert.Equal(BethesdaGame.Daggerfall, resolution.Game);
+            Assert.Equal(GameSourcePlatform.Pc, resolution.Platform);
+            Assert.Equal(root, resolution.InstallRoot);
         }
 
         Assert.Equal(GameSourceInput.Folder, byFolder.Input);

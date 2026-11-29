@@ -152,7 +152,8 @@ internal static class DaggerfallTerrainBuilder
         var pixel = DaggerfallWoodsFile.PixelIndex(arrivalColumn, arrivalRow);
         var slot = DaggerfallTerrainMaps.SlotOf(arrivalColumn, arrivalRow);
         var rowSlot = slot ^ 2;
-        var rowPixel = pixel + ((rowSlot & 2) == 0 ? -DaggerfallWoodsFile.Width : DaggerfallWoodsFile.Width);
+        var rowPixel = pixel +
+                       ((rowSlot & 2) == 0 ? -DaggerfallWoodsFile.RetailWidth : DaggerfallWoodsFile.RetailWidth);
         return [(slot, pixel), (slot ^ 1, pixel ^ 1), (rowSlot, rowPixel), (slot ^ 3, rowPixel ^ 1)];
     }
 

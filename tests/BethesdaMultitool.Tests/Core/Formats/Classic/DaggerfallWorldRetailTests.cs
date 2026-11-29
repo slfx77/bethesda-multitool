@@ -95,7 +95,7 @@ public sealed class DaggerfallWorldRetailTests
         // Header + offset table + heightmap + 500,000 x 47-byte cells is exactly the file.
         Assert.Equal(2_001_168, woods.HeightMapOffset);
         Assert.Equal(bytes.Length,
-            woods.HeightMapOffset + DaggerfallWoodsFile.PixelCount + DaggerfallWoodsFile.PixelCount * 47);
+            woods.HeightMapOffset + DaggerfallWoodsFile.RetailPixelCount + DaggerfallWoodsFile.RetailPixelCount * 47);
 
         // The map is mostly ocean (elevation below the 3-byte sea threshold), and every cell grid
         // must be reachable — sample the corners and centre of the map.
