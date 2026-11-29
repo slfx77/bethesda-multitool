@@ -156,12 +156,48 @@ public sealed class ClassicCaptureComparerTests
         Assert.Equal("request.distanceFade", refusal.Field);
         Assert.Equal("on", refusal.Expected);
         Assert.Equal("off", refusal.Actual);
-        Assert.Equal("The capture requests differ (size, framing, fog, alpha, clip policy or explicit pose).",
+        Assert.Equal("The capture requests differ (size, framing, fog, alpha, display blends, clip policy or explicit pose).",
             refusal.Reason);
         Assert.Equal(0, comparison.ContextDifferenceCount);
         Assert.Equal(ClassicCaptureVerdict.Pass, control.Verdict);
         Assert.True(control.Exact);
         Assert.Empty(control.Refusals);
+    }
+
+    /// <summary>
+    ///     Two captures that differ only in request.displayBlendsDigest (a Shadowkey zone's effects drawn before and after
+    ///     the display-encoded mix) refuse in category request though their pixels agree; the digest is never a context
+    ///     leaf. Controls that must fail: a digest read as context or not read (the comparison passes); none against none
+    ///     and one digest against itself pass.
+    /// </summary>
+    [Fact]
+    public void DifferingDisplayBlendsRefusesEvenIdenticalPixels()
+    {
+        const string digest = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height);
+        var undeclared = ClassicCaptureTestData.Image(image, Width, Height);
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height,
+            static builder => builder.DisplayBlendsDigest = digest);
+        var same = ClassicCaptureTestData.Image(image, Width, Height,
+            static builder => builder.DisplayBlendsDigest = digest);
+
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+        var none = ClassicCaptureComparer.Compare(accepted, undeclared, ClassicCaptureTolerance.Gate);
+        var declared = ClassicCaptureComparer.Compare(candidate, same, ClassicCaptureTolerance.Gate);
+
+        Assert.Equal(ClassicCaptureVerdict.Refused, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        var refusal = Assert.Single(comparison.Refusals);
+        Assert.Equal("request", refusal.Category);
+        Assert.Equal(ClassicCaptureReceipt.DisplayBlendsDigestPath, refusal.Field);
+        Assert.Equal(ClassicCaptureReceipt.None, refusal.Expected);
+        Assert.Equal(digest, refusal.Actual);
+        Assert.Equal(0, comparison.ContextDifferenceCount);
+        Assert.Equal(ClassicCaptureVerdict.Pass, none.Verdict);
+        Assert.Empty(none.Refusals);
+        Assert.Equal(ClassicCaptureVerdict.Pass, declared.Verdict);
+        Assert.Empty(declared.Refusals);
     }
 
     /// <summary>The actual camera aspect and the preferred source aspect are independent strict comparison facts.</summary>

@@ -148,7 +148,7 @@ public sealed class ShadowkeyWorldEffectsTests
         Assert.Contains(Property("Facing", ShadowkeyWorldInspection.EffectFacing), first.Properties);
         Assert.Contains(Property("Blend", "50% in the game (mode 1, level 128: (128 + 31) >> 6 = 2: half the " +
                                           "sprite's color code plus half the code behind it); drawn here as a 50% " +
-                                          "alpha blend in linear light, which is brighter here than in the game"),
+                                          "mix of the display-encoded colors, without the game's 4-bit floor"),
             first.Properties);
         Assert.Contains(Property("Light", "none: the sprite's own colors, unlit and unfogged"), first.Properties);
         Assert.Contains(Property("Animation", "3 frames, looping, one frame every 34.133 dt units (a tick adds " +

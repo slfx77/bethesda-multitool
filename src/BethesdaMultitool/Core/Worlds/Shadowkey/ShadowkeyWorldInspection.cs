@@ -36,8 +36,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         described by its grid file, how its tiles are drawn (textured as 6r51.app draws them; the light per triangle, or,
 ///         while the source draws palette light programs, the vertex light of <see cref="PaletteLitLight" />), its
 ///         light and faces, its placements, the effects its level script's Init creates (<see cref="EffectsText" />), the
-///         placement mirror, the walk, the screen background its document declares (the
-///         black frame clear, <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; one
+///         placement mirror, the walk, the black frame clear (<see cref="ShadowkeyWorldSceneBuilder.BackgroundText" />:
+///         the screen background <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />, or in a zone with effects the
+///         view's ordinary clear color), where the scene opened and, when a drawn effect is opaque, the row
+///         <see cref="ShadowkeyDisplayBlends.NotDeclaredRow" />; one
 ///         instance per created placement, carrying the placement's marker identity, described as its marker is (category
 ///         "Placement"); and one instance per drawn effect, carrying the effect's marker identity, described as its marker
 ///         is (category "Effect"), with its model key and what the view does not reproduce
@@ -267,10 +269,15 @@ internal static class ShadowkeyWorldInspection
             Property("Effects", EffectsText(state, drawnIn3D: true)),
             Property("Placement mirror", PlacementMirror),
             Property("Walk", Walk),
-            Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
-            Property("Opens at", scene.Start.Describe()),
-            Property("Element ID", ElementId(elementId))
+            Property("Background", ShadowkeyWorldSceneBuilder.BackgroundText(scene.Document)),
+            Property("Opens at", scene.Start.Describe())
         };
+        if (ShadowkeyDisplayBlends.NotDeclaredText(state.Billboards) is { } notMixed)
+        {
+            properties.Add(Property(ShadowkeyDisplayBlends.NotDeclaredRow, notMixed));
+        }
+
+        properties.Add(Property("Element ID", ElementId(elementId)));
         return new MapInspectionDetails(entry.Label, properties);
     }
 

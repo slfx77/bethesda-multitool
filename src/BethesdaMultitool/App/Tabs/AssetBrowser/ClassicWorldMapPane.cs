@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Modeling.Scene.Travels;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Worlds.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -509,7 +510,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     whose engines sample every surface point-wise with no mip chain (6r51.app: one texel fetched with no blend,
     ///     0x1005116C and 0x10056288, read 2026-10-27), and of Stormhold and Dawnstar, whose view copies its pictures
     ///     pixel for pixel, never scaled or blended (the view rules as <c>TravelsViewCompositor</c> draws them), and
-    ///     draws palette light programs through the pane's registry (see the type remarks), and frames a scene that
+    ///     draws palette light programs through the pane's registry (see the type remarks), declares a Shadowkey zone's
+    ///     effect materials for Shared's display-encoded blend (<see cref="ClassicWorldDisplayBlends" />) and clears every
+    ///     Shadowkey zone to its black (<see cref="ShadowkeyDisplayBlends.FrameClear" />), and frames a scene that
     ///     states its game's view shape (Stormhold, Dawnstar) in that shape while the Game's frame switch is on
     ///     (<paramref name="framed" />; <see cref="FramesByDefault" /> at the app's start; a scene that states none
     ///     fills the view whatever the option).
@@ -526,7 +529,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             HiddenLayerSets = source.HiddenLayerSets,
             FilterDistantTextures = FiltersDistantTextures(source),
             UsePreferredAspectRatio = framed,
-            DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve)
+            DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve),
+            DisplayBlendsFactory = ClassicWorldDisplayBlends.Create,
+            BackgroundFactory = ShadowkeyDisplayBlends.FrameClear
         };
     }
 

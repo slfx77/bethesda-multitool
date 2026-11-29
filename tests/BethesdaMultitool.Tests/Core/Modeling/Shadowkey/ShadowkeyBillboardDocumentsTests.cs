@@ -238,19 +238,24 @@ public sealed class ShadowkeyBillboardDocumentsTests
     }
 
     /// <summary>
-    ///     The texts say "brighter here than in the game" with the arithmetic (188 against 119); MixDrawn(Half) holds
-    ///     "50%" and those words, MixDrawn(Quarter) "25%", MixDrawn(Opaque) nothing; EffectApproximations quotes
-    ///     MixApproximation. Catches a text that calls the blend the game's.
+    ///     The texts say the mix is on display-encoded colors without the game's 4-bit floor, with our arithmetic (127 or
+    ///     128 against 119); MixDrawn(Half) holds those words, MixDrawn(Quarter) 25%, MixDrawn(Opaque) nothing;
+    ///     EffectApproximations quotes MixApproximation. Catches a text that calls the blend the game's, or that still says
+    ///     linear light.
     /// </summary>
     [Fact]
-    public void TheMixTexts_SayBrighter()
+    public void TheMixTexts_StateTheEncodedMixWithoutTheFloor()
     {
-        const string brighter = "brighter here than in the game";
-        Assert.Contains(brighter, ShadowkeyBillboardDocuments.MixApproximation, StringComparison.Ordinal);
-        Assert.Contains("188", ShadowkeyBillboardDocuments.MixApproximation, StringComparison.Ordinal);
-        Assert.Contains("7 x 17 = 119", ShadowkeyBillboardDocuments.MixApproximation, StringComparison.Ordinal);
-        Assert.Contains("linear light", ShadowkeyBillboardDocuments.MixApproximation, StringComparison.Ordinal);
-        Assert.Equal("drawn here as a 50% alpha blend in linear light, which is brighter here than in the game",
+        const string mix = ShadowkeyBillboardDocuments.MixApproximation;
+        Assert.Contains("display-encoded", mix, StringComparison.Ordinal);
+        Assert.Contains("without the game's 4-bit floor", mix, StringComparison.Ordinal);
+        Assert.Contains("each channel floored", mix, StringComparison.Ordinal);
+        Assert.Contains("127 or 128", mix, StringComparison.Ordinal);
+        Assert.Contains("7 x 17 = 119", mix, StringComparison.Ordinal);
+        Assert.Contains("never darker", mix, StringComparison.Ordinal);
+        Assert.DoesNotContain("linear light", mix, StringComparison.Ordinal);
+        Assert.DoesNotContain("188", mix, StringComparison.Ordinal);
+        Assert.Equal("drawn here as a 50% mix of the display-encoded colors, without the game's 4-bit floor",
             ShadowkeyBillboardDocuments.MixDrawn(ShadowkeyBillboardBlend.Half));
         Assert.Contains("25%", ShadowkeyBillboardDocuments.MixDrawn(ShadowkeyBillboardBlend.Quarter),
             StringComparison.Ordinal);
