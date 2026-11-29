@@ -34,12 +34,25 @@ public sealed class OblivionPspRecordSourceTests
     // From the same packs, one OPST string record per key of the read string database: 1,059 in the June 2006
     // String.db (TestOutput/mobile-20261111/PSP-SDB/measure/j1-j3.txt, J1|2006-6-9|String.db), 1,167 and 1,894 in the
     // English__United_States_.sdb of 2006-11-21 and 2007-4-27 (the same folder, NOTES.md lines 21 and 25).
+    // Then one OPTM record per template member and one OPAC record per placed spawner: 3 and 7, 43 and 246, 29 and 36
+    // (TestOutput/mobile-20261111/PSP-ACTORS/measure/out-<build>/spawner-commands.txt, the IDENT lines 337, 7243 and
+    // 2060; r3-<build>.txt line 6, INDEXSET). Then one OPIT, OPRU and OPIC record per item, rule and icon: none in
+    // June 2006, 298 items, 179 rules and no icons in 2006-11-21, 300, 179 and 139 in 2007-4-27
+    // (TestOutput/mobile-20261111/PSP-ITEMS/checks/checks2-<build>.txt, the R lines: 2006-11-21 lines 4 and 5,
+    // 2007-4-27 lines 4 to 6; June 2006 has no item, rule or icon resource).
+    // Then one OPCV record per distinct conversation and one OPQU record per distinct quest: none in June 2006, 60 and
+    // 6 in 2006-11-21, 87 and 22 in 2007-4-27 (TestOutput/mobile-20261111/PSP-CONV/measure/p4-entries.txt lines 5 and
+    // 49, the entries controls; index.txt lines 3, 4, 15 and 16, the identities; June 2006 holds no conversation or
+    // quest resource, OblivionPspBlockResourceScan's remarks).
+    // Then one OPJE record per entry of journaldata.xml: 95 in 2007-4-27, none in June 2006 and 2006-11-21, whose packs
+    // hold no member of that name (TestOutput/mobile-20261111/PSP-ITEMS/measure/out-i4/i4-all.txt lines 14, 23 and 25).
     [Theory]
-    [InlineData("2006-6-9", 64, 14, 0, 1059)]
-    [InlineData("2006-11-21", 126, 115, 6, 1167)]
-    [InlineData("2007-4-27", 87, 74, 6, 1894)]
+    [InlineData("2006-6-9", 64, 14, 0, 1059, 3, 7, 0, 0, 0, 0, 0, 0)]
+    [InlineData("2006-11-21", 126, 115, 6, 1167, 43, 246, 298, 179, 0, 60, 6, 0)]
+    [InlineData("2007-4-27", 87, 74, 6, 1894, 29, 36, 300, 179, 139, 87, 22, 95)]
     public async Task AStagedBuildSynthesizesOneRecordPerPackEntryWithUniqueIds(
-        string build, int expected, int renderWareEntries, int stringDatabases, int strings)
+        string build, int expected, int renderWareEntries, int stringDatabases, int strings, int templates,
+        int actors, int items, int rules, int icons, int conversations, int quests, int journalEntries)
     {
         var root = BuildRoot(build);
 
@@ -51,15 +64,42 @@ public sealed class OblivionPspRecordSourceTests
         var texts = all.Where(r => r.RecordType == OblivionPspRecordSource.StringRecordType).ToList();
         Assert.Equal(expected, records.Count);
         Assert.Equal(strings, texts.Count);
+        var templateRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.TemplateRecordType).ToList();
+        var actorRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.ActorRecordType).ToList();
+        Assert.Equal(templates, templateRecords.Count);
+        Assert.Equal(actors, actorRecords.Count);
 
-        // No third record type: every record is a pack entry or a string.
-        Assert.Equal(all.Count, records.Count + texts.Count);
+        var itemRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.ItemRecordType).ToList();
+        var ruleRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.RuleRecordType).ToList();
+        var iconRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.IconRecordType).ToList();
+        Assert.Equal((items, rules, icons), (itemRecords.Count, ruleRecords.Count, iconRecords.Count));
+
+        var conversationRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.ConversationRecordType).ToList();
+        var questRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.QuestRecordType).ToList();
+        Assert.Equal((conversations, quests), (conversationRecords.Count, questRecords.Count));
+
+        var journalRecords = all.Where(r => r.RecordType == OblivionPspRecordSource.JournalRecordType).ToList();
+        Assert.Equal(journalEntries, journalRecords.Count);
+        Assert.All(journalRecords, r => Assert.Equal(OblivionPspRecordSource.JournalDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+
+        // No eleventh record type: every record is a pack entry, a string, a template member, a placed spawner, an
+        // item, a rule, an icon, a journal entry, a conversation or a quest.
+        Assert.Equal(all.Count, records.Count + texts.Count + templateRecords.Count + actorRecords.Count +
+            itemRecords.Count + ruleRecords.Count + iconRecords.Count + journalRecords.Count +
+            conversationRecords.Count + questRecords.Count);
+        Assert.All(conversationRecords, r => Assert.Equal(OblivionPspRecordSource.ConversationDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(questRecords, r => Assert.Equal(OblivionPspRecordSource.QuestDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(itemRecords, r => Assert.Equal(OblivionPspRecordSource.ItemDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(ruleRecords, r => Assert.Equal(OblivionPspRecordSource.RuleDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(iconRecords, r => Assert.Equal(OblivionPspRecordSource.IconDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
 
         // A hash keyed on the name can collide; the source is required to fail loudly rather than
         // renumber, so uniqueness over everything it produced is the guard that proves it did not.
         Assert.Equal(all.Count, all.Select(r => r.FormId).Distinct().Count());
         Assert.All(records, r => Assert.Equal(OblivionPspRecordSource.Domain, ClassicFormIdScheme.DomainOf(r.FormId)));
         Assert.All(texts, r => Assert.Equal(OblivionPspRecordSource.StringDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(templateRecords, r => Assert.Equal(OblivionPspRecordSource.TemplateDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
+        Assert.All(actorRecords, r => Assert.Equal(OblivionPspRecordSource.ActorDomain, ClassicFormIdScheme.DomainOf(r.FormId)));
 
         // The payload-kind census, measured per build. The June 2006 demo is deliberately in this
         // set: it is 43 JPEG against 14 RenderWare, the reverse of every later build, so a test

@@ -3,7 +3,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <summary>
 ///     The sections and command indices of an Oblivion PSP spawner and template entity that BMT names outside the
 ///     <c>CGenericSpawner</c> layouts (<see cref="OblivionPspSpawnerLayouts" />). Every name is BMT's label on a stored
-///     position; what the program does with the value is not read. Little-endian, as every entity command.
+///     position. A reading of the 2007-1-31 program gives most of them a meaning, noted on each; other
+///     builds' programs were read for fewer or none (docs/formats/reference/oblivion-psp.md). Little-endian, as every
+///     entity command.
 /// </summary>
 /// <remarks>
 ///     Measured over the six retail builds (the kinds from the stored bytes, as <see cref="OblivionPspCommandValue" />
@@ -19,13 +21,22 @@ internal static class OblivionPspSpawnerSections
     /// <summary>The spawner section with the message texts (13 commands).</summary>
     public const string BaseSpawner = "CBaseSpawner";
 
-    /// <summary>BMT's label: the trigger message, <c>CBaseSpawner</c> 2 (a text).</summary>
+    /// <summary>
+    ///     BMT's label: the trigger message, <c>CBaseSpawner</c> 2 (a text): the message the spawner creates its
+    ///     character on (2007-1-31, read by both readers, rule Q4).
+    /// </summary>
     public const int TriggerMessageIndex = 2;
 
-    /// <summary>BMT's label: the other message, <c>CBaseSpawner</c> 11 (a text).</summary>
+    /// <summary>
+    ///     BMT's label: the other message, <c>CBaseSpawner</c> 11 (a text): the message the created character sends
+    ///     when it begins dying (2007-1-31, rule Q4s: the sending read by both readers, the moment by one reader).
+    /// </summary>
     public const int OtherMessageIndex = 11;
 
-    /// <summary>BMT's label: the death message, <c>CBaseSpawner</c> 12 (a text).</summary>
+    /// <summary>
+    ///     BMT's label: the death message, <c>CBaseSpawner</c> 12 (a text): the message the created character sends
+    ///     when it has died (2007-1-31, rule Q4s: the sending read by both readers, the moment by one reader).
+    /// </summary>
     public const int DeathMessageIndex = 12;
 
     /// <summary>The spawner section with the tag, the shown-name key and the pairs (141 commands).</summary>
@@ -34,7 +45,10 @@ internal static class OblivionPspSpawnerSections
     /// <summary>BMT's label: the loot tag, <c>CLootableSpawner</c> 0 (a text).</summary>
     public const int LootTagIndex = 0;
 
-    /// <summary>BMT's label: the shown-name key, <c>CLootableSpawner</c> 1 (a text).</summary>
+    /// <summary>
+    ///     BMT's label: the shown-name key, <c>CLootableSpawner</c> 1 (a text): when not empty, it replaces the template's
+    ///     as the created character's name key (2007-1-31, read by both readers, rule Q8).
+    /// </summary>
     public const int ShownNameKeyIndex = 1;
 
     /// <summary>The text of the first pair of a spawner, <c>CLootableSpawner</c> 13.</summary>

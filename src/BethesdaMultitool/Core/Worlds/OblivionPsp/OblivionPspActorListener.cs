@@ -2,8 +2,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
 ///     One non-empty listener slot of a placed Oblivion PSP spawner (BMT's label for the <c>CGenericSpawner</c> slots
-///     17 to 24 of SPAWN_G36 and 9 to 16 of SPAWN_G40), with BMT's split of its stored text at the first space. How the
-///     program registers a slot's text is not read.
+///     17 to 24 of SPAWN_G36 and 9 to 16 of SPAWN_G40), with its stored text split at the first space. The 2007-1-31
+///     program (read by both readers, rule Q7) splits it the same way and listens for the name; the number it then uses is the
+///     sender's, not the slot's.
 /// </summary>
 /// <param name="CommandIndex">The <c>CGenericSpawner</c> command index.</param>
 /// <param name="Text">The stored text.</param>

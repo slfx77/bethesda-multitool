@@ -47,8 +47,8 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 ///     <para>
 ///         The payload handed over must be exactly the wrapper's <see cref="OblivionPspResourceWrapper.PayloadLength" />
 ///         bytes, the slack after it stripped (the strict wrapper accepts only 0 to 3 bytes of 'X' there). Measured: the
-///         wrapper's length word equals L on 229 of 229 conversation and quest resources; whether it does on the item,
-///         rule and icon resources is not measured. A payload whose L is not its length is refused with both numbers.
+///         wrapper's length word equals L on every conversation, quest, item, rule and icon resource of the five builds
+///         that have them (229 and 14 resources). A payload whose L is not its length is refused with both numbers.
 ///     </para>
 /// </remarks>
 internal sealed class OblivionPspBlockResource

@@ -108,9 +108,11 @@ public sealed class OblivionPspBlockResourceScanRetailTests
     /// <summary>
     ///     The item, rule and icon resources of the five later builds by exact name, with their places: IK lines 1 (PACK)
     ///     and 4 to 6 of each build, 4 and 5 in 2006-11-21 (2006-11-21: items GlobalStream R3, rules R2, no icons; 2007-1-11, 2007-1-31,
-    ///     2007-2-1: items R2, rules R3, icons R4; 2007-4-27: items R4, icons R7, rules R8). Whether their wrapper word
-    ///     equals L is not measured (the item study printed L and the padded payload only), so the container's outcome on
-    ///     them is written to the test output and not asserted. June 2006: <see cref="June2006_HoldsNoItemsRulesOrIcons" />.
+    ///     2007-2-1: items R2, rules R3, icons R4; 2007-4-27: items R4, icons R7, rules R8). Their wrapper word equals L
+    ///     (Measured since this test's first run: <c>TestOutput/mobile-20261111/BUILDS/test-041-retail-stxt-block.log</c>
+    ///     lines 5 to 20); the container's outcome is written to the test output, and
+    ///     <see cref="OblivionPspItemTablesRetailTests" /> pins payload, B, N and type word per resource. June 2006:
+    ///     <see cref="June2006_HoldsNoItemsRulesOrIcons" />.
     /// </summary>
     /// <param name="build">The build's date.</param>
     /// <param name="items">The rwID_ITEMS ordinal in GlobalStream.</param>
