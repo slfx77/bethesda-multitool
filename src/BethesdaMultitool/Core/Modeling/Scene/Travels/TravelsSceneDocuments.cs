@@ -1140,7 +1140,8 @@ internal static class TravelsSceneDocuments
     /// <summary>
     ///     The edge-flattened tile a flattened brick face draws, as a payload object (<see cref="TravelsSceneEdgeWall" />):
     ///     the sheet, the side wall's columns, the free columns the picture does not clip, the joint the tile starts at,
-    ///     its period and rows, the clamped channel values, the gain levels and the recipe; null when the face draws the
+    ///     its period and rows, the rows of its dark border at the top and at the bottom (<c>border</c>), the clamped
+    ///     channel values, the gain levels and the recipe; null when the face draws the
     ///     brick-lines tile, whose numbers are the wall face's own (the game lens's art map reads that tile).
     /// </summary>
     /// <param name="edges">The tile, or null.</param>
@@ -1160,6 +1161,7 @@ internal static class TravelsSceneDocuments
             ["start"] = edges.Start,
             ["period"] = edges.Period,
             ["rows"] = edges.Rows,
+            ["border"] = new JsonArray(edges.BorderTop, edges.BorderBottom),
             ["clamped"] = edges.Clamped,
             ["gainLevels"] = edges.GainLevels,
             ["recipe"] = TravelsSceneEdgeWall.Recipe
@@ -1239,8 +1241,9 @@ internal static class TravelsSceneDocuments
                 $"Derived from the install's own art: the wall tile, the game's side wall ({edges.Picture} columns " +
                 $"{edges.FreeFirst} to {edges.FreeLast}, the part of the pieces the game draws beside the corridor " +
                 $"that the picture does not clip) flattened by this app between its own top and bottom edges, its " +
-                $"three mortar lines leveled; one brick period ({edges.Period} columns from a joint); evened per " +
-                $"column and color channel toward the nearest wall's color; drawn {RepeatText(face.Repeat)} a cell, " +
+                $"three mortar lines leveled; one brick period ({edges.Period} columns from a joint); its darkening " +
+                $"along the wall taken out by one fitted line per color channel, toward the nearest wall's color" +
+                $"{BorderText(edges)}; drawn {RepeatText(face.Repeat)} a cell, " +
                 $"near end at the left ({TravelsSceneArt.WallFaceRule}, {TravelsSceneEdgeWall.Recipe}). Every texel " +
                 $"is a pixel of the sheet scaled per channel ({edges.Clamped} channel values clamped at 255); the " +
                 $"columns nearest the viewer, which the picture clips, are not used, so the tile is coarser than the " +
@@ -1257,6 +1260,22 @@ internal static class TravelsSceneDocuments
             $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneSideWall.Recipe}). Every texel is a pixel of the sheet " +
             $"scaled in brightness; with the fog off, and in a model export, the wall shows this evened tile, not the " +
             $"sheet's own pixels. The game draws no flat wall.");
+    }
+
+    /// <summary>
+    ///     What was done to the dark outline the art draws along the wall's top and bottom, as a clause that starts with
+    ///     "; "; empty when the tile shows none at either edge.
+    /// </summary>
+    private static string BorderText(TravelsSceneEdgeWallTile edges)
+    {
+        if (edges.BorderTop == 0 && edges.BorderBottom == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"; the dark outline along its top and bottom, which the art draws thicker where the wall is smaller, " +
+            $"made {edges.BorderTop} and {edges.BorderBottom} rows thick in every column");
     }
 
     /// <summary>"once" for a repeat of 1, else "n times".</summary>

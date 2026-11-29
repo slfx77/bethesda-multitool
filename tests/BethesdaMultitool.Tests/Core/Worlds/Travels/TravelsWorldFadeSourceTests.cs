@@ -393,27 +393,29 @@ public sealed class TravelsWorldFadeRetailTests
             AssertLevels(dungeon.Shade, 0.8122, 0.6299, 1.224617);
             // Town brick: B1 110.1, 0.97, 0.69 (Measured). The wall face is the side wall flattened and evened toward
             // B1; a brick face is not its own reference, so its divisor is P. Since November 20, 2026 the face draws the side
-            // wall flattened by its own edges (TravelsSceneEdgeWall, one period): P 1.17104 is this code's own output for it, pinned so
+            // wall flattened by its own edges (TravelsSceneEdgeWall, one period): P 1.04891 is this code's own output for it
+            // since recipe /2 of November 29, 2026 (1.17104 under recipe /1, which raised every column's mean to the target), pinned so
             // that a change shows (the one-period tile's P 1.0045, worked outside this code by the wall tile design's
             // script, TRAVELS-3D/walltex/sr-003/sr2.txt line 98, stays checked in TravelsSceneSideWallRetailTests).
             AssertShade(hub.Shade, "wallsr.png", 110.1, 0.97, 0.69);
             Assert.Equal(hub.Shade.WallFacePicture, hub.Shade.WallFaceDivisor);
             // Worked outside this code: 110.072, 106.790 and 75.451.
-            AssertLevels(hub.Shade, 0.9702, 0.6855, 1.17104);
+            AssertLevels(hub.Shade, 0.9702, 0.6855, 1.04891);
         }
         else
         {
             // Stormhold: B1 135.8, 0.82, 0.56 (Measured). Since November 18, 2026 the wall face is the side wall
             // flattened and evened toward B1; a brick face is not its own reference, so its divisor is P. Since
-            // November 20, 2026 the face draws the side wall flattened by its own edges: P 0.990588 is this code's own output for it, pinned so
+            // November 20, 2026 the face draws the side wall flattened by its own edges: P 0.866794 is this code's own output
+            // for it since recipe /2 of November 29, 2026 (0.990588 under recipe /1, which raised every column's mean to the target), pinned so
             // that a change shows (the one-period tile's P 1.0036, worked outside this code by the wall tile design's
             // script, TRAVELS-3D/walltex/sr-003/sr2.txt line 48, stays checked in TravelsSceneSideWallRetailTests).
             AssertShade(dungeon.Shade, "newwallsnok.png", 135.8, 0.82, 0.56);
-            Assert.Equal(0.990588, dungeon.Shade.WallFacePicture, 1e-5);
+            Assert.Equal(0.866794, dungeon.Shade.WallFacePicture, 1e-5);
             Assert.Equal(dungeon.Shade.WallFacePicture, dungeon.Shade.WallFaceDivisor);
             Assert.Same(dungeon.Shade, hub.Shade);
             // Worked outside this code: columns 18-35, 36-53 and 54-71 give 135.789, 109.596 and 76.249.
-            AssertLevels(dungeon.Shade, 0.8071, 0.5615, 0.990588);
+            AssertLevels(dungeon.Shade, 0.8071, 0.5615, 0.866794);
         }
 
         var model = await source.LoadModelAsync(MapTwo, token);

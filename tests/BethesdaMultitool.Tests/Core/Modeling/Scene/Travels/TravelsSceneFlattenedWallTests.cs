@@ -329,7 +329,9 @@ public sealed class TravelsSceneFlattenedWallTests
         Assert.DoesNotContain("two brick periods", geometry, StringComparison.Ordinal);
         var wallFace = RowPayload(document)["wallFace"]!;
         Assert.Equal("edges", wallFace["draws"]!.GetValue<string>());
-        Assert.Equal("bmt.travels.edge-flattened-side-wall/1", wallFace["edges"]!["recipe"]!.GetValue<string>());
+        Assert.Equal("bmt.travels.edge-flattened-side-wall/2", wallFace["edges"]!["recipe"]!.GetValue<string>());
+        Assert.Equal(edges.BorderTop, wallFace["edges"]!["border"]![0]!.GetValue<int>());
+        Assert.Equal(edges.BorderBottom, wallFace["edges"]!["border"]![1]!.GetValue<int>());
         Assert.Equal(edges.FreeFirst, wallFace["edges"]!["free"]![0]!.GetValue<int>());
         Assert.Equal(edges.FreeLast, wallFace["edges"]!["free"]![1]!.GetValue<int>());
         Assert.Equal(edges.Period, wallFace["edges"]!["period"]!.GetValue<int>());
