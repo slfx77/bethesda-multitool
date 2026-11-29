@@ -6,8 +6,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     A classic world's frame clear as Shared's screen-space background (<see cref="IScreenBackgroundSource" />): one
 ///     opaque texel of the color the game clears its 3D view to before the world draws, which is what the view shows
 ///     wherever no geometry covers it (docs/formats/classic-frame-clears-20261022.md). A Battlespire level whose
-///     LEVELS.TXT line turns on neither a sky sheet nor a water plane, a Daggerfall dungeon, a Shadowkey zone and an
-///     Oblivion PSP zone each declare one, with the color and the summary their game's rule gives (a Battlespire line with
+///     LEVELS.TXT line turns on neither a sky sheet nor a water plane, a Daggerfall dungeon, a Shadowkey zone without
+///     effects (one with effects clears to the same black as the view's ordinary clear color) and an Oblivion PSP zone
+///     each declare one, with the color and the summary their game's rule gives (a Battlespire line with
 ///     a sky or water declares <c>BattlespireEnvironmentBackground</c>); the Brotherhood of Steel clear keeps its own source
 ///     (<c>BosLevelClearBackground</c>), and a Daggerfall exterior and an Arena city or wilderness window declare their
 ///     game's sky instead (<c>DaggerfallSkyBackground</c>, <c>ArenaSkyBackground</c>).

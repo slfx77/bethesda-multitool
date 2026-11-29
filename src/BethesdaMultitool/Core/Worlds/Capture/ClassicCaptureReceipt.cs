@@ -76,6 +76,13 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         records none and reads as none: no scene drew a fade before v4. A v4 receipt without it, or with another
 ///         value, is malformed, and so is an older one that records it.
 ///     </para>
+///     <para>
+///         <see cref="DisplayBlendsDigestPath" /> is a request fact too: the stock display-blend declaration decides
+///         pixels (a Shadowkey zone's effects mixed on display-encoded values), so two captures under different
+///         declarations are not taken under equal conditions. A receipt without the member reads as <see cref="None" />
+///         (every receipt before it, and every capture without a declaration); a v4 receipt may record it, 64 uppercase
+///         hexadecimal digits; an older receipt that records it is malformed.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
@@ -117,6 +124,9 @@ internal sealed class ClassicCaptureReceipt
 
     /// <summary>The fact recording whether the scene drew its distance fade (D9): on, off or none.</summary>
     internal const string DistanceFadePath = "request.distanceFade";
+
+    /// <summary>The fact recording the stock display-blend declaration's digest, or <see cref="None" /> without one.</summary>
+    internal const string DisplayBlendsDigestPath = "request.displayBlendsDigest";
 
     /// <summary>A Stormhold or Dawnstar scene drawn with its fog.</summary>
     internal const string FadeOn = "on";
@@ -168,7 +178,8 @@ internal sealed class ClassicCaptureReceipt
         "request.backgroundAlpha", "request.loopClip", "request.frameFromRestPose", BudgetsPath, MaximumPlacementsPath,
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
         "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
-        EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath, DistanceFadePath
+        EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath, DistanceFadePath,
+        DisplayBlendsDigestPath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
@@ -195,6 +206,7 @@ internal sealed class ClassicCaptureReceipt
         var facts = ReadFacts(root, request, new ReceiptIdentity(Profile, EntryId, InstallRoot, Adapter));
         ReadFraming(request, schema, facts);
         ReadDistanceFade(request, schema, facts);
+        ReadDisplayBlends(request, schema, facts);
         ReadPaletteLight(root, schema, facts);
         Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
@@ -397,6 +409,40 @@ internal sealed class ClassicCaptureReceipt
         }
 
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, DistanceFadePath, fade));
+    }
+
+    /// <summary>
+    ///     Adds the display-blend fact, a request fact as the fade is: the digest a v4 receipt records, else
+    ///     <see cref="None" /> (every receipt written before display blends, and every capture without a declaration).
+    /// </summary>
+    /// <param name="request">The request recorded by the native capture.</param>
+    /// <param name="schema">The already admitted receipt schema.</param>
+    /// <param name="facts">The request facts to append.</param>
+    /// <exception cref="InvalidDataException">
+    ///     The member is not 64 uppercase hexadecimal digits, or a receipt older than v4 records it.
+    /// </exception>
+    private static void ReadDisplayBlends(JsonElement request, string schema, List<ClassicCaptureFact> facts)
+    {
+        var digest = None;
+        if (request.TryGetProperty("displayBlendsDigest", out var recorded))
+        {
+            if (!string.Equals(schema, Schema, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Capture receipt member '" + DisplayBlendsDigestPath +
+                                               "' is recorded only by " + Schema + " receipts.");
+            }
+
+            var value = recorded.ValueKind == JsonValueKind.String ? recorded.GetString() : null;
+            if (value is not { Length: 64 } ||
+                !value.All(static digit => digit is >= '0' and <= '9' or >= 'A' and <= 'F'))
+            {
+                throw Malformed(DisplayBlendsDigestPath, "64 uppercase hexadecimal digits");
+            }
+
+            digest = value;
+        }
+
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, DisplayBlendsDigestPath, digest));
     }
 
     /// <summary>Reads a finite positive source aspect without accepting strings or overflowing JSON numbers.</summary>

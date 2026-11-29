@@ -157,9 +157,9 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         call's first frame, sized by the game's rule; its transform the translation to the call's (x, y, z), the
 ///         picture's bottom center, with no 64-unit drop (that is the mesh drawer's); its local bounds
 ///         <see cref="ShadowkeyBillboardDocuments.LocalBounds" />. What the view does not reproduce (the first frame only,
-///         the creation slot taken as the first frame, the mix in linear light, no depth write, the blend order, the mix
-///         with the fogged picture behind, no cell list, no screen limits, sampling at pixel centers) is the stated
-///         approximations A1 to A9, <see cref="ShadowkeyBillboardDocuments.EffectApproximations" />.
+///         the creation slot taken as the first frame, the mix without the game's 4-bit floor, no depth write, the blend
+///         order, the mix with the fogged picture behind, no cell list, no screen limits, sampling at pixel centers) is the
+///         stated approximations A1 to A9, <see cref="ShadowkeyBillboardDocuments.EffectApproximations" />.
 ///     </para>
 ///     <para>
 ///         <b>Start</b> (owner call O1). With no arrival pending, InitLevel's id-1 branch (0x10025C68) creates no entity and
@@ -193,8 +193,9 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         has not landed) and the zone's light and fog tables (the reader keeps them as native state).
 ///     </para>
 ///     <para>
-///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 3). The document's screen
-///         background is black (<see cref="FrameClear" />), behind the zone reader's sky node. 6r51.app draws the zone's
+///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 3). The screen background
+///         of a zone without a drawn effect is black (<see cref="FrameClear" />), behind the zone reader's sky node; a zone
+///         with one declares none (see the end of this paragraph). 6r51.app draws the zone's
 ///         <c>.zsk</c> sky instead of clearing when the zone has one (0x10016CB8..0x10016D4C: the sky drawer 0x10057890,
 ///         else 36,608 words of the frame set to this[0x630] | 0x7FFF0000); this[0x630] is 0 (its one store, the
 ///         constructor at 0x10010150), and the present pass 0x1005DFE0 shows it through the zone's <c>.zlu</c>, whose
@@ -202,7 +203,10 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         nothing of the clear shows there; the 9 interior skies are caps around the eye that leave part of the directions
 ///         uncovered (their share under the sky placement read 2026-10-27, scale 2 and lifted 270, is not re-measured:
 ///         Open; it was 3.5 to 4.7% under the former placement), and where they do not reach the game keeps the previous
-///         frame, which has no faithful stand-in: BMT draws it black (a stated approximation).
+///         frame, which has no faithful stand-in: BMT draws it black (a stated approximation). The view's ordinary clear
+///         is the same black in every zone (<see cref="ShadowkeyDisplayBlends.FrameClear" />). A zone with a drawn effect
+///         declares no screen background (<see cref="ScreenBackgroundFor" />), because Shared mixes the effects on
+///         display-encoded values only over an ordinary clear; the black it shows is that clear.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldSceneBuilder
@@ -221,8 +225,45 @@ internal static class ShadowkeyWorldSceneBuilder
     /// </summary>
     public const float PlacedReach = 8_192f;
 
-    /// <summary>The frame clear every zone's scene declares: black (see the type remarks).</summary>
+    /// <summary>
+    ///     The Inspection panel's description of the frame clear of a zone with a drawn effect: the view's ordinary clear
+    ///     color, with no screen background.
+    /// </summary>
+    public const string FrameClearAsClearSummary =
+        FrameClearSummary + "; in this zone, which holds effects, the black is the view's ordinary clear color, not " +
+        "a screen-background pass (the same black), because the shared viewer mixes the effects on display-encoded " +
+        "values only over an ordinary clear";
+
+    /// <summary>The frame clear the scene of every zone without a drawn effect declares: black (see the type remarks).</summary>
     public static ClassicSolidScreenBackground FrameClear { get; } = new(0, 0, 0, FrameClearSummary);
+
+    /// <summary>
+    ///     The screen background a zone's scene declares: <see cref="FrameClear" /> when no effect is drawn, else none (the
+    ///     view's clear, black in every zone, <see cref="ShadowkeyDisplayBlends.FrameClear" />, shows instead).
+    /// </summary>
+    /// <param name="billboards">The zone's effects.</param>
+    /// <returns>The screen background, or null.</returns>
+    /// <exception cref="ArgumentNullException">The list is null.</exception>
+    public static ClassicSolidScreenBackground? ScreenBackgroundFor(IReadOnlyList<ShadowkeyBillboardPlacement> billboards)
+    {
+        ArgumentNullException.ThrowIfNull(billboards);
+        return billboards.Any(static billboard => billboard.IsDrawn) ? null : FrameClear;
+    }
+
+    /// <summary>
+    ///     The Inspection panel's Background line of a zone's scene: <see cref="FrameClearAsClearSummary" /> when the
+    ///     document declares no screen background (a zone with effects), else the background's own line.
+    /// </summary>
+    /// <param name="document">The zone's scene document.</param>
+    /// <returns>The line.</returns>
+    /// <exception cref="ArgumentNullException">The document is null.</exception>
+    public static string BackgroundText(WorldSceneDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.ScreenBackground is null
+            ? FrameClearAsClearSummary
+            : ClassicSolidScreenBackground.InspectionText(document.ScreenBackground);
+    }
 
     /// <summary>Builds the scene of a zone.</summary>
     /// <param name="zone">The zone, which shows a scene.</param>
@@ -288,7 +329,7 @@ internal static class ShadowkeyWorldSceneBuilder
             StartPose = StartPose(state.Start),
             MotionOptions = motion,
             Content = content,
-            ScreenBackground = FrameClear
+            ScreenBackground = ScreenBackgroundFor(state.Billboards)
         };
         return new ShadowkeyWorldSceneResult(document, zone, state);
     }

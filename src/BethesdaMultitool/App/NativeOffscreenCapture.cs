@@ -8,7 +8,7 @@ namespace BethesdaMultitool;
 /// <summary>The one acquire-and-capture route every window-free native capture in this application takes.</summary>
 /// <remarks>
 ///     <para>
-///         Inputs are acquired through <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable, NativeSceneDepthFormat)" />, as the Shared world
+///         Inputs are acquired through <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable, NativeSceneDepthFormat, NativeSceneDisplayBlends)" />, as the Shared world
 ///         presenter acquires a composed world scene (foundation 04edf8e0): the document's units and basis are retained,
 ///         never normalized, and cameras and queries are supplied in the document's own coordinates. The legacy
 ///         constructor differs only in its units/basis admission guard (it refuses a document whose units are not one
@@ -45,22 +45,28 @@ internal static class NativeOffscreenCapture
 
     /// <summary>
     ///     Adopts an already acquired source owner into a source-coordinate input drawn with an application draw route (the
-    ///     classic world capture's palette light route, as Explore &gt; Maps' presenter draws it), releasing the owner when
-    ///     adoption fails.
+    ///     classic world capture's palette light route, as Explore &gt; Maps' presenter draws it) and the presenter's
+    ///     display-blend declaration, releasing the owner when adoption fails.
     /// </summary>
     /// <param name="scene">The immutable admitted document, used directly; its default scene is prepared.</param>
     /// <param name="sourceOwner">An optional source lease the input retains until native retirement.</param>
     /// <param name="drawRouteFactory">Creates the route for exactly <paramref name="scene" />; Shared owns each route.</param>
+    /// <param name="displayBlends">The declaration for exactly <paramref name="scene" />'s default scene, or null.</param>
     /// <returns>One native-owned input, including ownership of the lease.</returns>
     /// <exception cref="ArgumentNullException">The document or factory is null; a lease is released first.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The default scene index is invalid; a lease is released first.</exception>
+    /// <exception cref="ArgumentException">The declaration belongs to another document or scene; a lease is released first.</exception>
     internal static async Task<NativeSceneInput> AdoptInSourceCoordinatesAsync(ModelDocument scene,
-        IAsyncDisposable? sourceOwner, Func<INativeSceneDrawRoute> drawRouteFactory)
+        IAsyncDisposable? sourceOwner, Func<INativeSceneDrawRoute> drawRouteFactory,
+        NativeSceneDisplayBlends? displayBlends)
     {
         try
         {
+            // The presenter options' routed input (linear light, no schedule, the default depth, no application
+            // textures); with no declaration it holds the values the four-argument overload gave.
             return NativeSceneInput.CreateInSourceCoordinates(scene, drawRouteFactory, scene.DefaultSceneIndex,
-                sourceOwner);
+                NativeSceneColorDomain.LinearLightSrgb, sourceOwner, null, NativeSceneDepthFormat.D32Float, null,
+                displayBlends);
         }
         catch
         {
@@ -73,7 +79,7 @@ internal static class NativeOffscreenCapture
     /// <param name="acquire">
     ///     The input factory, invoked by native preparation; it should go through
     ///     <see cref="AdoptInSourceCoordinatesAsync(ModelDocument, IAsyncDisposable)" /> or
-    ///     <see cref="AdoptInSourceCoordinatesAsync(ModelDocument, IAsyncDisposable, Func{INativeSceneDrawRoute})" />.
+    ///     <see cref="AdoptInSourceCoordinatesAsync(ModelDocument, IAsyncDisposable, Func{INativeSceneDrawRoute}, NativeSceneDisplayBlends)" />.
     /// </param>
     /// <param name="request">Fixed bounded output, camera, appearance, and allocation policy.</param>
     /// <param name="token">Cooperative cancellation; disposal itself is not canceled.</param>

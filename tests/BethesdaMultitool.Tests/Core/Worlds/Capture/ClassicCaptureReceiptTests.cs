@@ -135,7 +135,7 @@ public sealed class ClassicCaptureReceiptTests
             "elapsedMilliseconds", "output", "inputs", "request.budgets", "adapter.name", "entry.id", "schema",
             "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath, ClassicCaptureReceipt.FramingPolicyPath,
             ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath,
-            ClassicCaptureReceipt.DistanceFadePath
+            ClassicCaptureReceipt.DistanceFadePath, ClassicCaptureReceipt.DisplayBlendsDigestPath
         ];
         Assert.DoesNotContain(context.Keys, key => Array.Exists(excluded, prefix =>
             key == prefix || key.StartsWith(prefix + ".", StringComparison.Ordinal) ||
@@ -429,6 +429,58 @@ public sealed class ClassicCaptureReceiptTests
 
         Assert.Equal("off",
             Facts(new ClassicCaptureReceiptBuilder { DistanceFade = ClassicCaptureReceipt.FadeOff })["request.distanceFade"]);
+    }
+
+    /// <summary>
+    ///     The display-blend declaration's digest is one request fact, never context: a receipt without the member reads
+    ///     as (none), as every receipt before it does; a v4 receipt that records 64 uppercase hexadecimal digits reads that
+    ///     value. Controls that must fail: the digest read as context (the comparer would report it and never refuse), and
+    ///     an absent member read as anything but (none) (every accepted capture would refuse).
+    /// </summary>
+    [Fact]
+    public void DisplayBlendsDigest_IsARequestFact()
+    {
+        const string digest = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+        var without = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder().Build());
+        var with = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = digest }.Build());
+
+        var absent = Assert.Single(without.Facts,
+            static fact => fact.Path == ClassicCaptureReceipt.DisplayBlendsDigestPath);
+        Assert.Equal(ClassicCaptureFactKind.Request, absent.Kind);
+        Assert.Equal(ClassicCaptureReceipt.None, absent.Value);
+        var present = Assert.Single(with.Facts,
+            static fact => fact.Path == ClassicCaptureReceipt.DisplayBlendsDigestPath);
+        Assert.Equal(ClassicCaptureFactKind.Request, present.Kind);
+        Assert.Equal(digest, present.Value);
+        Assert.DoesNotContain(with.Context, static leaf => leaf.Key == ClassicCaptureReceipt.DisplayBlendsDigestPath);
+    }
+
+    /// <summary>
+    ///     A digest in lowercase, of 63 digits or written as a number is malformed, and so is a v3 receipt that records
+    ///     one; each refusal names the member. Control that must fail: a v4 receipt recording 64 uppercase digits is read.
+    /// </summary>
+    [Fact]
+    public void MalformedDisplayBlendsDigest_IsRefused()
+    {
+        const string digest = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+        const string lowercase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        var lower = new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = lowercase }.Build();
+        var shortDigest = new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = digest[..63] }.Build();
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = digest }.Build());
+        var member = "\"displayBlendsDigest\": \"" + digest + "\"";
+        Assert.Contains(member, text, StringComparison.Ordinal);
+        var number = Encoding.UTF8.GetBytes(text.Replace(member, "\"displayBlendsDigest\": 7", StringComparison.Ordinal));
+        var older = new ClassicCaptureReceiptBuilder { Schema = ClassicCaptureReceipt.SchemaV3, DisplayBlendsDigest = digest }
+            .Build();
+
+        foreach (var bytes in new[] { lower, shortDigest, number, older })
+        {
+            var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(bytes));
+            Assert.Contains("'request.displayBlendsDigest'", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(digest,
+            Facts(new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = digest })[ClassicCaptureReceipt.DisplayBlendsDigestPath]);
     }
 
     private static Dictionary<string, string> Facts(ClassicCaptureReceiptBuilder builder)

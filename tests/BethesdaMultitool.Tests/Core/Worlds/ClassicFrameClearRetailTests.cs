@@ -43,6 +43,12 @@ public sealed class ClassicFrameClearRetailTests
     /// <summary>The LEVELS.TXT lines whose haze is 444 (the receipt's census).</summary>
     private static readonly int[] GrayLines = [5, 7, 11, 12];
 
+    /// <summary>
+    ///     The zones whose level scripts draw effects at load, which declare no screen background (the lane's census:
+    ///     TestOutput/mobile-20261111/SK-BILLBOARDS/measure/m1.txt, the calls are in crypt1 and twilite only).
+    /// </summary>
+    private static readonly string[] ZonesWithEffects = ["shadowkey/zone/crypt1", "shadowkey/zone/twilite"];
+
     /// <summary>Every 2007-1-31 zone's command 6 red, green and blue, by zone key (the receipt's table).</summary>
     private static readonly Dictionary<string, (byte, byte, byte)> January31 = new(StringComparer.Ordinal)
     {
@@ -138,9 +144,10 @@ public sealed class ClassicFrameClearRetailTests
     }
 
     /// <summary>
-    ///     ⚑ Shadowkey: all 21 zones' scenes declare the black clear, and every zone's .zlu (read and inflated here) shows a
-    ///     cleared word 0 as 0, so black is what the game's no-sky clear displays. ⛔ Near miss: an identity table, which
-    ///     would also map 0 to 0; entry 0x0F0F differs from 0x0F0F in every zone, so the tables are not the identity.
+    ///     ⚑ Shadowkey: the 19 zones without effects declare the black clear as their screen background, crypt1 and twilite
+    ///     (which draw effects) declare none, and every zone's .zlu (read and inflated here) shows a cleared word 0 as 0, so
+    ///     black is what the game's no-sky clear displays. ⛔ Near miss: an identity table, which would also map 0 to 0;
+    ///     entry 0x0F0F differs from 0x0F0F in every zone, so the tables are not the identity.
     /// </summary>
     [Fact]
     public async Task Shadowkey_EveryZone_ClearsToBlack()
@@ -153,11 +160,21 @@ public sealed class ClassicFrameClearRetailTests
         var catalog = await source.LoadCatalogAsync(token);
 
         Assert.Equal(21, catalog.Entries.Count);
+        var withEffects = new List<string>();
         foreach (var entry in catalog.Entries)
         {
             var scene = await source.LoadSceneAsync(entry, token);
             Assert.NotNull(scene);
-            Assert.Same(ShadowkeyWorldSceneBuilder.FrameClear, scene.Document.ScreenBackground);
+            if (scene.State.Billboards.Any(static billboard => billboard.IsDrawn))
+            {
+                Assert.Null(scene.Document.ScreenBackground);
+                withEffects.Add(entry.Id);
+            }
+            else
+            {
+                Assert.Same(ShadowkeyWorldSceneBuilder.FrameClear, scene.Document.ScreenBackground);
+            }
+
             var name = entry.Id["shadowkey/zone/".Length..] + ".zlu";
             var table = ShadowkeyCompressedFile.Inflate(await File.ReadAllBytesAsync(Path.Combine(root, name), token),
                 name);
@@ -166,6 +183,7 @@ public sealed class ClassicFrameClearRetailTests
             Assert.NotEqual(0x0F0F, BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(2 * 0x0F0F)));
         }
 
+        Assert.Equal(ZonesWithEffects, withEffects.Order(StringComparer.Ordinal));
         Assert.Equal(0xFF000000u, ShadowkeyWorldSceneBuilder.FrameClear.Pixel);
     }
 

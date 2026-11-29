@@ -18,8 +18,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds;
 /// <summary>
 ///     The frame clear each classic adapter declares as its scene document's screen background
 ///     (docs/formats/classic-frame-clears-20261022.md), over the adapters' synthetic installs: Battlespire by the haze of
-///     the LEVELS.TXT line a key draws, a Daggerfall dungeon by PAL.RAW's entry 0xDF, every Shadowkey zone black, an
-///     Oblivion PSP zone by its CZone command 6; each with its Inspection line. ⛔ The near miss common to all: no
+///     the LEVELS.TXT line a key draws, a Daggerfall dungeon by PAL.RAW's entry 0xDF, every Shadowkey zone black (a zone
+///     without effects as its screen background, one with effects as the view's ordinary clear), an Oblivion PSP zone by
+///     its CZone command 6; each with its Inspection line. ⛔ The near miss common to all: no
 ///     background at all, which shows the presenter's linear 0.04 gray, sRGB (56, 56, 56), where nothing is drawn.
 /// </summary>
 /// <remarks>
@@ -166,8 +167,9 @@ public sealed class ClassicFrameClearTests
     }
 
     /// <summary>
-    ///     ⚑ Every Shadowkey zone clears to black, 6r51.app's no-sky clear: the scene declares the one shared clear, opaque
-    ///     black 0xFF000000, and the Inspection line is its summary.
+    ///     ⚑ A Shadowkey zone without effects clears to black, 6r51.app's no-sky clear: the scene declares the one shared
+    ///     clear, opaque black 0xFF000000, and the Inspection line is its summary (a zone with effects declares none:
+    ///     ShadowkeyDisplayBlendsTests).
     /// </summary>
     [Fact]
     public async Task Shadowkey_ZoneClearsToBlack()

@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Worlds.Battlespire;
 using BethesdaMultitool.Core.Worlds.Capture;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Redguard;
+using BethesdaMultitool.Core.Worlds.Shadowkey;
 using SharpGen.Runtime;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Models;
@@ -42,8 +43,10 @@ namespace BethesdaMultitool;
 ///         document's units, with no basis and the entry id as source identity; then
 ///         <see cref="WorldSceneCompositionMap.Create" />. <c>WorldSceneModelComposer</c> itself is internal to Shared, so
 ///         its loop is restated here line for line. The composed document is acquired through
-///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, Func{INativeSceneDrawRoute}, int, IAsyncDisposable)" />
-///         with Shared's palette light route over the source's registry
+///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, Func{INativeSceneDrawRoute}, int, NativeSceneColorDomain, IAsyncDisposable, NativeSceneDrawSchedule, NativeSceneDepthFormat, NativeSceneTextureDeclarations, NativeSceneDisplayBlends)" />
+///         as the presenter options acquire it (linear light, no schedule, the default depth, no application textures, the
+///         declaration of <see cref="ClassicWorldDisplayBlends.Create" />) with Shared's palette light route over the
+///         source's registry
 ///         (<see cref="ScenePaletteLightRouteFactory.ForDocument" />, <see cref="ClassicWorldSource.PaletteLights" />), as
 ///         Explore &gt; Maps' presenter draws every source through its route factory (a document without programs gets an
 ///         empty route); the camera comes from
@@ -51,12 +54,12 @@ namespace BethesdaMultitool;
 ///         by default (the output's, or the centered rectangle a scene's stated view shape takes in it unless
 ///         <c>--fill-view</c>: <see cref="ClassicWorldNativeCaptureSelection.CameraAspect" />), with the world up the
 ///         presenter's
-///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
-///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
+///         camera input normalizes, and the appearance is the presenter's (0.04 gray, black for a Shadowkey zone (see
+///         below), the plan's light at 0.75, ambient 0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
 ///         RG.EXE paints it, a Daggerfall exterior's sky as FALL.EXE paints it, an Arena city's or wilderness window's sky
 ///         and water as ACD.EXE paints them, a Battlespire line's sky sheet and water plane as GAME.EXE paints
 ///         them, a Brotherhood of Steel level's black clear, the solid frame clear of a Battlespire level with
-///         neither, a Daggerfall dungeon, a Shadowkey zone or an Oblivion PSP zone)
+///         neither, a Daggerfall dungeon, a Shadowkey zone without effects or an Oblivion PSP zone)
 ///         drawn at the source's first frame: the frame
 ///         the FIRST sky world a presenter shows opens on, before its 12 Hz counter advances, unless the pane showed a
 ///         Brotherhood of Steel level before any Redguard world (the presenter seeds its counter from the first scene
@@ -66,7 +69,12 @@ namespace BethesdaMultitool;
 ///         second, the Redguard sky's at 12; the receipt states the frame drawn). Every retail Redguard sky drifts
 ///         (SYSTEM.INI sky_move=1), and the presenter's counter is never reset (RG.EXE's sky_frame is not either), so a
 ///         later world in the same Explore &gt; Maps pane, or a recomposed one, presents at the presenter's running count
-///         instead; the receipt states the frame drawn. The preparation and GPU budgets are the presenter's numbers.
+///         instead; the receipt states the frame drawn. The preparation and GPU budgets are the presenter's numbers. As
+///         the presenter's two factories do, a Shadowkey zone clears to black (<see cref="ShadowkeyDisplayBlends.FrameClear" />;
+///         so a zone without effects records the clear 0 instead of 0.04 under the same black screen background; its pixels
+///         are expected unchanged (Inferred; the azra before/after capture pair is the check)), and a zone with effects, which declares no screen background, declares its effect materials for
+///         Shared's display-encoded blend (<see cref="ClassicWorldDisplayBlends.Create" />), whose digest the request
+///         carries and the receipt records.
 ///     </para>
 ///     <para>
 ///         <b>What differs.</b> There is no camera input, collision, selection domain or walk mode (nothing to interact
@@ -83,7 +91,9 @@ namespace BethesdaMultitool;
 ///         distant-filtering settings. Schema v3 additionally records the effective fill/source-aspect policy and both
 ///         request aspects as strict comparison facts, so replay never substitutes a later viewer default. Schema v4 (D9)
 ///         records request.distanceFade, a request fact: on or off for a Stormhold or Dawnstar scene drawn with or
-///         without its fog (<c>--no-fog</c>), none for every other game.
+///         without its fog (<c>--no-fog</c>), none for every other game. A capture that declares display blends writes
+///         <c>request.displayBlendsDigest</c>, a request fact (<see cref="ClassicCaptureReceipt.DisplayBlendsDigestPath" />):
+///         two captures under different declarations are not taken under equal conditions.
 ///     </para>
 /// </remarks>
 internal static class ClassicWorldNativeCapture
@@ -213,15 +223,20 @@ internal static class ClassicWorldNativeCapture
         var preferredAspect =
             ClassicWorldNativeCaptureSelection.PreferredAspect(presentation.Document, options.FillsView);
         var camera = CreateCamera(presentation.Document, options.Width, options.Height, preferredAspect, options.Pose);
-        var request = CreateRequest(options.Width, options.Height, CreateAppearance(presentation.Document, camera));
         var composed = composition.Map.Document;
+        // The presenter's two factories over the same composed document (ClassicWorldMapPane): the display-blend
+        // declaration of a Shadowkey zone's effects, whose digest the request carries, and a Shadowkey zone's black clear.
+        var blends = ClassicWorldDisplayBlends.Create(composed);
+        var request = CreateRequest(options.Width, options.Height,
+            CreateAppearance(presentation.Document, camera, ShadowkeyDisplayBlends.FrameClear(composed)),
+            blends?.Digest);
         phase.Restart();
         // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease, drawn
         // through the palette light route over the registry the source's models registered their environments in, as the
-        // presenter draws every source through its route factory.
+        // presenter draws every source through its route factory, with the same display-blend declaration.
         var routes = ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve);
         var image = await NativeOffscreenCapture.CaptureAsync(
-            _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes), request, token)
+            _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends), request, token)
             .ConfigureAwait(false);
         var captureMs = phase.ElapsedMilliseconds;
         var adapter = DescribeAdapter();
@@ -410,11 +425,16 @@ internal static class ClassicWorldNativeCapture
     /// <summary>Uses the same first-frame background and lighting for CLI captures and catalog map previews.</summary>
     /// <param name="document">The exact loaded scene.</param>
     /// <param name="camera">The source-start camera at the requested aspect.</param>
+    /// <param name="background">
+    ///     The presenter's BackgroundFactory result for the composed document
+    ///     (<see cref="ShadowkeyDisplayBlends.FrameClear" />), or null for the presenter's 0.04 gray.
+    /// </param>
     /// <returns>The existing native world appearance.</returns>
-    private static NativeSceneAppearance CreateAppearance(WorldSceneDocument document, ClassicWorldCamera camera)
+    private static NativeSceneAppearance CreateAppearance(WorldSceneDocument document, ClassicWorldCamera camera,
+        Vector3? background = null)
     {
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
-        return new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
+        return new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, background ?? Background, light,
             LightIntensity, Ambient).WithScreenBackground(document.ScreenBackground)
             .WithPreferredAspectRatio(camera.PreferredAspectRatio);
     }
@@ -423,9 +443,10 @@ internal static class ClassicWorldNativeCapture
     /// <param name="width">The output width.</param>
     /// <param name="height">The output height.</param>
     /// <param name="appearance">The presenter's appearance with the chosen camera.</param>
+    /// <param name="displayBlendsDigest">The display-blend declaration's digest, or null when none is declared.</param>
     /// <returns>The request.</returns>
     private static NativeSceneCaptureRequest CreateRequest(int width, int height,
-        NativeSceneAppearance appearance)
+        NativeSceneAppearance appearance, string? displayBlendsDigest = null)
     {
         return new NativeSceneCaptureRequest(width, height, appearance)
         {
@@ -434,7 +455,8 @@ internal static class ClassicWorldNativeCapture
             MaximumTargetBytes = ClassicWorldNativeCaptureOptions.MaximumTargetBytes,
             MaximumReadbackBytes = ClassicWorldNativeCaptureOptions.MaximumReadbackBytes,
             IgnoreOutputAlpha = true,
-            LoopClip = false
+            LoopClip = false,
+            DisplayBlendsDigest = displayBlendsDigest
         };
     }
 
@@ -977,6 +999,13 @@ internal static class ClassicWorldNativeCapture
         writer.WriteString("distanceFade", distanceFade);
         writer.WriteBoolean("ignoreOutputAlpha", request.IgnoreOutputAlpha);
         writer.WriteNumber("backgroundAlpha", request.BackgroundAlpha);
+        if (request.DisplayBlendsDigest is { } displayBlends)
+        {
+            // Which stock display-blend declaration drew the picture (Shared checked it against the acquired input): a
+            // request fact the comparer refuses on when it differs. A capture without one writes no member.
+            writer.WriteString("displayBlendsDigest", displayBlends);
+        }
+
         writer.WriteBoolean("loopClip", request.LoopClip);
         writer.WriteBoolean("frameFromRestPose", request.FrameFromRestPose);
         writer.WriteStartObject("budgets");

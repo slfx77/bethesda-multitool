@@ -31,9 +31,11 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     <para>
 ///         <b>Blend.</b> <see cref="Material" /> is the one place that states how an effect's blend reaches a viewer: each
 ///         document holds one material of its own, named by <see cref="MaterialName" /> and recognized by
-///         <see cref="IsEffectMaterial" />, whose ordinary alpha is the game's share (0.25, 0.5 or 0.75). The game mixes
-///         the stored 4-bit color codes; Shared's world view blends in linear light, so a blended picture is brighter there
-///         than in the game (<see cref="MixApproximation" />, quoted by every other text).
+///         <see cref="IsEffectMaterial" />, whose ordinary alpha is the game's share (0.25, 0.5 or 0.75). The world view
+///         and <c>render classic-world</c> declare each such Blend material for Shared's display-encoded blend
+///         (<c>ShadowkeyDisplayBlends</c>), which mixes the display-encoded colors by that share. The game's mixes are sums
+///         of shifted and masked 4-bit color codes, each channel floored (<see cref="ShadowkeyBillboardRules" />); that
+///         4-bit floor is not reproduced (<see cref="MixApproximation" />, quoted by every other text).
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyBillboardDocuments
@@ -95,14 +97,15 @@ internal static class ShadowkeyBillboardDocuments
     public const string EffectMaterialPrefix = "shadowkey.effect/";
 
     /// <summary>
-    ///     What Shared's world view does with the game's mix today: quoted, never repeated, by every other text. Changes
-    ///     together with <see cref="Material" /> and <see cref="MixDrawn" /> when Shared carries a mix on display-encoded
-    ///     values.
+    ///     What the world view does with the game's mix: quoted, never repeated, by every other text. Changes together
+    ///     with <see cref="Material" /> and <see cref="MixDrawn" />. The game's floor: <see cref="ShadowkeyBillboardRules" />.
     /// </summary>
     public const string MixApproximation =
-        "the 50% mix is an alpha blend in linear light, where the game averages the stored 4-bit color codes, so a " +
-        "blended picture is brighter here than in the game (arithmetic, not measured: a full channel over black " +
-        "shows about 188 of 255 here and 7 x 17 = 119 in the game)";
+        "the mix is made on the display-encoded colors by the picture's share, without the game's 4-bit floor: the " +
+        "game sums shifted and masked 4-bit color codes, each channel floored, so a blended picture can be slightly " +
+        "brighter here than in the game and never darker (arithmetic of ours, taking a 4-bit code c to show as 17 c, " +
+        "as the reference notes assume, not measured and not read from the shared viewer: a full channel over black " +
+        "at 50% shows 127 or 128 of 255 here and 7 x 17 = 119 in the game)";
 
     /// <summary>What the world view does not reproduce of an effect (the stated approximations A1 to A9).</summary>
     public const string EffectApproximations =
@@ -206,8 +209,9 @@ internal static class ShadowkeyBillboardDocuments
     ///     THE one place that states how a billboard's blend reaches a viewer (see the type remarks): a material of the
     ///     effect's own, named by <see cref="MaterialName" />, texture <paramref name="imageIndex" /> through sampler
     ///     <see cref="SamplerIndex" />, unlit and double-sided. A blended effect (25%, 50%, 75%) has base color
-    ///     (1, 1, 1, share) and <see cref="SceneAlphaMode.Blend" />, which Shared's world view mixes in linear light
-    ///     (<see cref="MixApproximation" />); an opaque effect has base color white and is masked at 0.5 when its picture
+    ///     (1, 1, 1, share) and <see cref="SceneAlphaMode.Blend" />, which the world view declares for Shared's
+    ///     display-encoded blend (<see cref="MixApproximation" />); an opaque effect has base color white and is masked at
+    ///     0.5 when its picture
     ///     has a transparent pixel, else opaque.
     /// </summary>
     /// <param name="slot">The creation slot.</param>
@@ -241,7 +245,7 @@ internal static class ShadowkeyBillboardDocuments
 
     /// <summary>
     ///     The Inspection's words for how a blended effect is drawn here: for a 25%, 50% or 75% blend "drawn here as a
-    ///     N% alpha blend in linear light, which is brighter here than in the game"; empty for an opaque effect and for one
+    ///     N% mix of the display-encoded colors, without the game's 4-bit floor"; empty for an opaque effect and for one
     ///     that draws nothing.
     /// </summary>
     /// <param name="blend">The blend.</param>
@@ -251,11 +255,11 @@ internal static class ShadowkeyBillboardDocuments
         return blend switch
         {
             ShadowkeyBillboardBlend.Quarter =>
-                "drawn here as a 25% alpha blend in linear light, which is brighter here than in the game",
+                "drawn here as a 25% mix of the display-encoded colors, without the game's 4-bit floor",
             ShadowkeyBillboardBlend.Half =>
-                "drawn here as a 50% alpha blend in linear light, which is brighter here than in the game",
+                "drawn here as a 50% mix of the display-encoded colors, without the game's 4-bit floor",
             ShadowkeyBillboardBlend.ThreeQuarters =>
-                "drawn here as a 75% alpha blend in linear light, which is brighter here than in the game",
+                "drawn here as a 75% mix of the display-encoded colors, without the game's 4-bit floor",
             _ => string.Empty
         };
     }

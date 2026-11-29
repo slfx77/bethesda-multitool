@@ -88,6 +88,13 @@ internal sealed class ClassicCaptureReceiptBuilder
     /// </summary>
     internal string? DistanceFade { get; set; } = ClassicCaptureReceipt.FadeNone;
 
+    /// <summary>
+    ///     The display-blend declaration's digest written as request.displayBlendsDigest after the distance fade; null (the
+    ///     default) leaves the member out, as a capture without a declaration does. Written for any schema, so the refusal
+    ///     of an older receipt that records it can be tested.
+    /// </summary>
+    internal string? DisplayBlendsDigest { get; set; }
+
     /// <summary>The published width.</summary>
     internal int OutputWidth { get; set; } = 32;
 
@@ -301,6 +308,10 @@ internal sealed class ClassicCaptureReceiptBuilder
         if (Schema == ClassicCaptureReceipt.Schema && DistanceFade is { } fade)
         {
             writer.WriteString("distanceFade", fade);
+        }
+        if (DisplayBlendsDigest is { } digest)
+        {
+            writer.WriteString("displayBlendsDigest", digest);
         }
         writer.WriteBoolean("ignoreOutputAlpha", true);
         writer.WriteNumber("backgroundAlpha", 1);

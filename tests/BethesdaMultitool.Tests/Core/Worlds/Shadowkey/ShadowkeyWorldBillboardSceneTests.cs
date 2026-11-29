@@ -164,8 +164,8 @@ public sealed class ShadowkeyWorldBillboardSceneTests
         Assert.Equal("Effect 1 (sprites 3 to 5)", details.DisplayName);
         Assert.Contains(Property("Category", ShadowkeyWorldInspection.EffectCategory), details.Properties);
         Assert.Contains(Property("Drawn", "yes"), details.Properties);
-        Assert.Contains(Property("Blend", GameHalfBlend + "; drawn here as a 50% alpha blend in linear light, which is " +
-                                          "brighter here than in the game"), details.Properties);
+        Assert.Contains(Property("Blend", GameHalfBlend + "; drawn here as a 50% mix of the display-encoded colors, " +
+                                          "without the game's 4-bit floor"), details.Properties);
         Assert.Contains(Property("3D model", DrawnKey), details.Properties);
         Assert.Contains(Property("Not reproduced", ShadowkeyBillboardDocuments.EffectApproximations), details.Properties);
         Assert.Contains(Property("Element ID", "0x0500000000000000"), details.Properties);

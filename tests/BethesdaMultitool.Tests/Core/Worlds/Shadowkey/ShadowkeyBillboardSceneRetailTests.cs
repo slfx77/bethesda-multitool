@@ -57,6 +57,15 @@ public sealed class ShadowkeyBillboardSceneRetailTests
     private static readonly int[] NoFreeIndex = [1, 154];
 
     /// <summary>
+    ///     The effect materials each zone declares for the display-encoded mix, one per distinct billboard key: crypt1's
+    ///     five keys (Measured, the 037t level capture's receipt,
+    ///     TestOutput/mobile-20261111/SK-BB-3D/captures-037t/crypt1-effect2-level.png.capture.json lines 1541, 1577, 1613,
+    ///     1649 and 1685, all blend 2) and twilite's four (Inferred from m1.txt <c>M1C|twilite|1</c> to <c>5</c>, mode 1 at
+    ///     level 128, and the four distinct sizes of m4.txt, <see cref="TwiliteSizes" />).
+    /// </summary>
+    private static readonly (string Stem, int Declared)[] DeclaredEffectMaterials = [("crypt1", 5), ("twilite", 4)];
+
+    /// <summary>
     ///     crypt1 and twilite place one instance per effect: crypt1 8 (ids family 5 ordinals 0 to 7, each the translation
     ///     of its call's (x, y, z), m1.txt) and five distinct billboard keys at slot 181 and blend 2; twilite 5 and four
     ///     keys at slot 193 (the distinct (hw, hh) of m4.txt). Catches a flipped row, the mesh drop and an ordinal off by one.
@@ -246,6 +255,47 @@ public sealed class ShadowkeyBillboardSceneRetailTests
         foreach (var line in lines)
         {
             TestContext.Current.TestOutputHelper?.WriteLine(line);
+        }
+    }
+
+    /// <summary>
+    ///     crypt1 and twilite composed as render classic-world composes them, with a palette light publisher attached as
+    ///     Explore &gt; Maps attaches one: each declares one effect material per distinct billboard key (the key is slot,
+    ///     size and blend; each key is one document with one material, installed once per document), crypt1 5 and twilite
+    ///     4 (<see cref="DeclaredEffectMaterials" />), none left out, none of them carrying a palette light program while
+    ///     crypt1's composition holds 16 programmed materials (Measured: the same receipt's programmedMaterials, line
+    ///     1745); each selection equals the effect materials over Shared's pose instances; with "Effects at load" hidden
+    ///     neither declares a material and the clear stays black. Catches an effect material a palette light route would
+    ///     cover (Shared refuses the scene), a declaration of a material no selected node reaches, and a count of effects
+    ///     instead of documents (crypt1 has 8 effects).
+    /// </summary>
+    [Fact]
+    public async Task Crypt1AndTwilite_DeclareTheirEffectMaterials_NoneProgrammed()
+    {
+        await using var source = OpenRetail();
+        source.AttachPaletteLights(static _ => { });
+        var token = TestContext.Current.CancellationToken;
+
+        foreach (var (stem, declared) in DeclaredEffectMaterials)
+        {
+            var entryId = "shadowkey/zone/" + stem;
+            var composed = await ShadowkeyDisplayBlendsTests.ComposeAsync(source, entryId,
+                ShadowkeyDisplayBlendsTests.NoHiddenSets, false, token);
+            var selection = ShadowkeyDisplayBlends.Select(composed, composed.DefaultSceneIndex);
+            Assert.Equal((stem, declared), (stem, selection.Materials.Count));
+            Assert.Empty(selection.NotDeclared);
+            Assert.All(selection.Materials, ordinal => Assert.Null(composed.Materials[ordinal].Source?.PaletteLight));
+            Assert.Equal(ShadowkeyDisplayBlendsTests.PoseMaterials(composed, composed.DefaultSceneIndex, token),
+                selection.Materials);
+            if (stem == "crypt1")
+            {
+                Assert.Equal(16, composed.Materials.Count(static material => material.Source?.PaletteLight is not null));
+            }
+
+            var hidden = await ShadowkeyDisplayBlendsTests.ComposeAsync(source, entryId,
+                ShadowkeyDisplayBlendsTests.EffectsHidden, false, token);
+            Assert.Empty(ShadowkeyDisplayBlends.Select(hidden, hidden.DefaultSceneIndex).Materials);
+            Assert.Equal((Vector3?)Vector3.Zero, ShadowkeyDisplayBlends.FrameClear(hidden));
         }
     }
 

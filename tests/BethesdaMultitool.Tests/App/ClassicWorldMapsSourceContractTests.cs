@@ -178,6 +178,29 @@ public sealed class ClassicWorldMapsSourceContractTests
         Assert.DoesNotContain("SetFilterDistantTexturesAsync", select, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Explore &gt; Maps' presenter declares a Shadowkey zone's effect materials for Shared's display-encoded blend and
+    ///     clears every Shadowkey zone to its black, through the two factories it calls over each composed document; the App
+    ///     glue selects in Core and constructs Shared's declaration for the composed document's default scene. A source
+    ///     contract because the presenter needs a window; the selection and the clear are tested for real in
+    ///     ShadowkeyDisplayBlendsTests. Controls that must fail: a factory left unset (the live view then mixes the effects
+    ///     in linear light, or clears a zone with effects to 0.04 gray), and a declaration for another scene than the one
+    ///     the presenter prepares.
+    /// </summary>
+    [Fact]
+    public void ShadowkeyZones_DeclareTheirDisplayBlendsAndClear()
+    {
+        var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
+        var options = SourceContract.Extract(pane,
+            "private static NativeWorldScenePresenterOptions PresenterOptions(", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace("DisplayBlendsFactory = ClassicWorldDisplayBlends.Create,", options);
+        SourceContract.AssertContainsIgnoringWhitespace("BackgroundFactory = ShadowkeyDisplayBlends.FrameClear", options);
+        var glue = SourceContract.ReadAppSource("ClassicWorldDisplayBlends.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(glue,
+            "ShadowkeyDisplayBlends.Select(composed, composed.DefaultSceneIndex)",
+            "new NativeSceneDisplayBlends(composed, composed.DefaultSceneIndex, selection.Materials)");
+    }
+
     private static string? Name(XElement element)
     {
         return (string?)element.Attribute(Xaml + "Name");

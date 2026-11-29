@@ -24,11 +24,16 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         var helper = SourceContract.ReadAppSource("NativeOffscreenCapture.cs");
         SourceContract.AssertContainsIgnoringWhitespace(
             "NativeSceneInput.CreateInSourceCoordinates(scene, scene.DefaultSceneIndex, sourceOwner)", helper);
-        // The routed overload (palette light Stage A): the same factory with the application's draw route, so the
-        // classic capture draws through the route Explore > Maps' presenter draws through, and nothing else changes.
+        // The routed overload (palette light Stage A, then the display blends): the presenter options' long factory with
+        // the application's draw route and the presenter's display-blend declaration, so the classic capture draws as
+        // Explore > Maps' presenter draws; with no declaration it holds the values the four-argument overload gave.
         SourceContract.AssertContainsIgnoringWhitespace(
-            "NativeSceneInput.CreateInSourceCoordinates(scene, drawRouteFactory, scene.DefaultSceneIndex, sourceOwner)",
-            helper);
+            "NativeSceneInput.CreateInSourceCoordinates(scene, drawRouteFactory, scene.DefaultSceneIndex, " +
+            "NativeSceneColorDomain.LinearLightSrgb, sourceOwner, null, NativeSceneDepthFormat.D32Float, null, " +
+            "displayBlends)", helper);
+        // The type remark's cref, read whole (a doc line): it names the overload with the Shared pin's fifth parameter.
+        Assert.Contains("NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable, " +
+                        "NativeSceneDepthFormat, NativeSceneDisplayBlends)", helper, StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(helper, "new NativeSceneCapture()"));
         Assert.DoesNotContain("new NativeSceneInput(", helper, StringComparison.Ordinal);
         SourceContract.AssertOrder(helper, "image = await capture.CaptureAsync(acquire, request, token)",
@@ -84,16 +89,44 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "WorldElementStates.Disabled | WorldElementStates.Helper | WorldElementStates.LodStandIn", source);
         Assert.DoesNotContain("models[model] = source.Document", source, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(source,
+            "var blends = ClassicWorldDisplayBlends.Create(composed);",
             "ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve)",
-            "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes)");
+            "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends)");
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
         // The appearance carries the document's screen background (a Redguard world's sky), as the presenter's does:
         // without it a capture of a world with a sky is not the frame Explore > Maps shows (found 2026-10-20, when the
         // cycle 25 capture gate matched a sky-less Redguard START exactly). Since c837ea76e CreateAppearance builds it for
         // the capture and the catalog thumbnails, and the capture hands it the presentation's document.
-        SourceContract.AssertContainsIgnoringWhitespace("CreateAppearance(presentation.Document, camera)", source);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "CreateAppearance(presentation.Document, camera, ShadowkeyDisplayBlends.FrameClear(composed))", source);
         SourceContract.AssertContainsIgnoringWhitespace(".WithScreenBackground(document.ScreenBackground)", source);
         SourceContract.AssertContainsIgnoringWhitespace("writer.WriteStartObject(\"screenBackground\")", source);
+    }
+
+    /// <summary>
+    ///     The capture declares what Explore &gt; Maps' presenter declares over the same composed document: the display-blend
+    ///     declaration of ClassicWorldDisplayBlends.Create, handed to the routed adoption and its digest to the request, and
+    ///     a Shadowkey zone's black clear from ShadowkeyDisplayBlends.FrameClear as the appearance's clear (the presenter's
+    ///     0.04 gray otherwise); the request carries the digest, and the receipt writes it after the background alpha.
+    ///     Controls that must fail: a capture that declares nothing (Shared then mixes the effects in linear light and the
+    ///     receipt names no declaration), a declaration made before the composed document exists, and a clear that stays the
+    ///     presenter's 0.04 gray. The behavior of both factories is tested in Core (ShadowkeyDisplayBlendsTests).
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_DeclaresThePresentersDisplayBlendsAndClear()
+    {
+        var capture = CodeLines(SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "var composed = composition.Map.Document;",
+            "var blends = ClassicWorldDisplayBlends.Create(composed);",
+            "ShadowkeyDisplayBlends.FrameClear(composed)",
+            "blends?.Digest",
+            "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends)");
+        SourceContract.AssertContainsIgnoringWhitespace("DisplayBlendsDigest = displayBlendsDigest", capture);
+        SourceContract.AssertContainsIgnoringWhitespace("background ?? Background", capture);
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "writer.WriteNumber(\"backgroundAlpha\", request.BackgroundAlpha);",
+            "writer.WriteString(\"displayBlendsDigest\", displayBlends);");
     }
 
     /// <summary>
@@ -215,7 +248,7 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(capture,
             "ClassicWorldNativeCaptureSelection.PreferredAspect(presentation.Document, options.FillsView)",
             "CreateCamera(presentation.Document, options.Width, options.Height, preferredAspect, options.Pose)",
-            "CreateAppearance(presentation.Document, camera)");
+            "CreateAppearance(presentation.Document, camera, ShadowkeyDisplayBlends.FrameClear(composed))");
         SourceContract.AssertOrderIgnoringWhitespace(capture,
             "ClassicWorldNativeCaptureSelection.PreferredAspect(document, false)",
             "CreateCamera(document, pixels, pixels, preferredAspect)");
