@@ -63,6 +63,38 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
     }
 
     /// <summary>
+    ///     <see cref="EntryForAsset" /> with the leaf's layer read, decided without a read: a region table (MAPNAMES,
+    ///     MAPTABLE, MAPPITEM or MAPDITEM and three digits) opens its region only as a MAPS.BSA entry, that is when its
+    ///     layer is the MAPS.BSA archive (a retail install lists the archive's members by bare name, the archive's path
+    ///     their source) or its path has a MAPS.BSA segment before the name; served by any other layer (the loose MAP*.058
+    ///     tables of the 1995 demos, a pre-release layout BMT does not read and their catalog lists no region for) it
+    ///     opens nothing (DF-DEMO-DETECT, 2026-11-29: mapping them named an entry the catalog lacks, which
+    ///     ClassicWorldAssetEntryRetailTests refuses). An unknown layer, and every other file, map as
+    ///     <see cref="EntryForAsset" /> maps them.
+    /// </summary>
+    /// <param name="assetPath">The asset's virtual path, with either separator.</param>
+    /// <param name="layerSource">The layer that supplies the asset (an Assets tree leaf's Source), or null.</param>
+    /// <returns>The entry identity, or null.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    public static string? EntryForLayeredAsset(string assetPath, string? layerSource)
+    {
+        var entry = EntryForAsset(assetPath);
+        if (entry is null || entry == DaggerfallWorldIds.World || layerSource is null)
+        {
+            return entry;
+        }
+
+        var segments = assetPath.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries);
+        var layerName = layerSource.TrimEnd(PathSeparators);
+        layerName = layerName[(layerName.LastIndexOfAny(PathSeparators) + 1)..];
+        var inMapsArchive =
+            (segments.Length >= 2 &&
+             segments[^2].Equals(DaggerfallWorldInstall.MapsArchiveName, StringComparison.OrdinalIgnoreCase)) ||
+            layerName.Equals(DaggerfallWorldInstall.MapsArchiveName, StringComparison.OrdinalIgnoreCase);
+        return inMapsArchive ? entry : null;
+    }
+
+    /// <summary>
     ///     The catalog entry a browsed Daggerfall file opens: MAPS.BSA, WOODS.WLD, CLIMATE.PAK or POLITIC.PAK the world map
     ///     (<c>daggerfall/world</c>); one of MAPS.BSA's region entries (<c>MAPNAMES.017</c>, <c>MAPTABLE.017</c>,
     ///     <c>MAPPITEM.017</c>, <c>MAPDITEM.017</c>) its region (<c>daggerfall/region/17</c>); null for any other file. An RDB

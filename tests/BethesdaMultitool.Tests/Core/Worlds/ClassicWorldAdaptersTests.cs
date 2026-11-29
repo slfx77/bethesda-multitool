@@ -310,7 +310,8 @@ public sealed class ClassicWorldAdaptersTests
 
     /// <summary>
     ///     Every adapter's asset mapping names only entries its catalog lists, except Oblivion PSP's, which names every pack
-    ///     member, zone or not. ⛔ Control: the twelve others are exact, and a layer source changes nothing for them.
+    ///     member, zone or not. ⛔ Control: the twelve others are exact, and a layer source changes nothing for them but
+    ///     Daggerfall's region tables, which open their region only as MAPS.BSA entries (DF-MAPTABLE-LOOSE).
     /// </summary>
     [Fact]
     public void AssetEntriesAreExact_ForEveryAdapterButOblivionPsp()

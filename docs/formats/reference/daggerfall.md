@@ -155,11 +155,13 @@ another reference file (the table in CLAUDE.md lists them).
 #     (2,197); DAGDEMO DREG 62, DLOC 27, DTXT 1,404, DBOK 91, DQST 29, DSND 459, DBLK 213, DMSH 10,251, DCRT 42, DMUS
 #     131, DVID 4 (12,713); DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). Not done: the pre-release
 #     MAPTABLE.058 layout (so no 1995 DREG or DLOC), decoding the 1995 QBNs, the demo wilderness, XMI songs as DMUS, FLC
-#     movies as DVID. Known gap: Assets maps a loose MAPTABLE.058, MAPPITEM.058 or MAPDITEM.058 to the region entry
-#     daggerfall/region/58 (DaggerfallWorldDocumentSource.EntryForAsset), which the 1995 catalog does not list, so the
-#     provisional "Open in Map Viewer" on such a file does nothing and disappears once the catalog loads. Capture
+#     movies as DVID. A region table opens its region only as a MAPS.BSA entry (its layer the archive, or a MAPS.BSA
+#     segment in its path; decided without a read): a loose MAPTABLE.058, MAPPITEM.058 or MAPDITEM.058 opens nothing
+#     (DaggerfallWorldDocumentSource.EntryForLayeredAsset, DF-MAPTABLE-LOOSE; before it Assets offered
+#     daggerfall/region/58, which the 1995 catalog does not list). Capture
 #     receipts hash each marker file once: on retail MAPS.BSA|TEXT.RSC and MAPS.BSA|FALL.EXE both resolve to MAPS.BSA,
-#     still two records (ClassicCaptureMarkers). Tests: ClassicGameLocatorTests, ClassicSourceProbeTests, GameSourceResolverTests,
+#     still two records (ClassicCaptureMarkers). Tests: DaggerfallRegionTableAssetTests, ClassicGameLocatorTests,
+#     ClassicSourceProbeTests, GameSourceResolverTests,
 #     GameLayoutsTests, DaggerfallWoodsFileTests, DaggerfallPakFileTests, DaggerfallWorldDimensionsTests,
 #     DaggerfallMapsFileTests, DaggerfallRmbClimatePakCellTests, DaggerfallDeclaredWorldTests,
 #     DaggerfallDemoRecordSourceTests, ClassicMeshPreviewSourceArenaFormArch3DTests (default suite) and
