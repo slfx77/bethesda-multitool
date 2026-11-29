@@ -138,6 +138,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private bool _regFlatRead;
     private string? _regFlatReason;
     private ModelSourceItem? _wildernessOwner;
+    private DaggerfallWorldDimensions _dimensions = DaggerfallWorldDimensions.Retail;
+    private string? _mapsReason;
     private DaggerfallWoodsFile? _woods;
     private bool _woodsRead;
     private string? _woodsReason;
@@ -196,11 +198,15 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
     /// <summary>
     ///     Builds the catalog once (see the type remarks) and returns it with every entry's target. A missing or unreadable
-    ///     BLOCKS.BSA does not fail the catalog: every exterior is listed with no view and the reason.
+    ///     BLOCKS.BSA does not fail the catalog: every exterior is listed with no view and the reason. MAPS.BSA is read
+    ///     in the install's own world (<see cref="DaggerfallWorldDimensions.ForDataRoot" />: WOODS.WLD's header and
+    ///     length, the size every raster of the world map then shares). A detected install that ships no MAPS.BSA
+    ///     (the 1995 demos, <see cref="DaggerfallWorldInstall.TryLocateData" />) gets the world map entry alone
+    ///     (<see cref="DaggerfallWorldCatalogBuilder.BuildWithoutMaps" />).
     /// </summary>
     /// <param name="cancellationToken">Cancels the build; a canceled build can be repeated.</param>
     /// <returns>The catalog result.</returns>
-    /// <exception cref="FileNotFoundException">The install holds no MAPS.BSA.</exception>
+    /// <exception cref="FileNotFoundException">The install holds no MAPS.BSA and is no detected install.</exception>
     internal async ValueTask<DaggerfallWorldCatalogResult> LoadCatalogResultAsync(
         CancellationToken cancellationToken = default)
     {
@@ -215,8 +221,17 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
             var built = await Task.Run(() =>
             {
-                var install = _install ??= DaggerfallWorldInstall.Locate(InstallRoot);
-                var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Require(install, DaggerfallWorldInstall.MapsArchiveName));
+                var install = _install ??= DaggerfallWorldInstall.TryLocateData(InstallRoot) ??
+                                           DaggerfallWorldInstall.Locate(InstallRoot);
+                if (!install.HasMaps)
+                {
+                    _mapsReason = MissingMapsReason(install);
+                    return DaggerfallWorldCatalogBuilder.BuildWithoutMaps(CurrentGeneration, _mapsReason);
+                }
+
+                _dimensions = DaggerfallWorldDimensions.ForDataRoot(install.DataRoot);
+                var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener,
+                    Require(install, DaggerfallWorldInstall.MapsArchiveName), _dimensions);
                 var (blocks, blocksReason) = ReadBlockDirectory(install);
                 return DaggerfallWorldCatalogBuilder.Build(maps, CurrentGeneration, blocks, blocksReason,
                     WildernessReason(install), cancellationToken);
@@ -718,6 +733,30 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
     }
 
+    /// <summary>
+    ///     Why a detected install's world map holds no place: it ships no MAPS.BSA, and the loose MAPTABLE, MAPINDEX,
+    ///     MAPPITEM and MAPDITEM files the 1995 demos hold instead (MAPTABLE.058 and siblings) are a pre-release layout
+    ///     BMT does not read.
+    /// </summary>
+    private static string MissingMapsReason(DaggerfallWorldInstall install)
+    {
+        var reason = "the install holds no " + DaggerfallWorldInstall.MapsArchiveName;
+        if (!Directory.Exists(install.DataRoot))
+        {
+            return reason;
+        }
+
+        string[] prefixes = ["MAPTABLE.", "MAPINDEX.", "MAPPITEM.", "MAPDITEM."];
+        var loose = Directory.EnumerateFiles(install.DataRoot)
+            .Select(static path => Path.GetFileName(path))
+            .Where(name => prefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return loose.Count == 0
+            ? reason
+            : reason + "; " + string.Join(", ", loose) + " are a pre-release layout BMT does not read";
+    }
+
     private static string Require(DaggerfallWorldInstall install, string fileName)
     {
         return install.FindFile(fileName) ??
@@ -794,7 +833,9 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             politicReason)
         {
             TravelPalette = travelPalette,
-            TravelPaletteReason = travelPaletteReason
+            TravelPaletteReason = travelPaletteReason,
+            Dimensions = _dimensions,
+            LocationsReason = _mapsReason
         };
         var built = DaggerfallWorldMapBuilder.Build(inputs, this, CurrentGeneration, cancellationToken);
         _worldMap = built;
@@ -1136,7 +1177,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
 
         var culture = CultureInfo.InvariantCulture;
-        var (column, row) = DaggerfallRmbClimate.PakCell(x, z);
+        var (column, row) = DaggerfallRmbClimate.PakCell(pak, x, z);
         if (DaggerfallRmbClimate.TryFromPak(pak, x, z, DaggerfallRmbGroundVariant.Dry, out var climate, out var value))
         {
             return (new DaggerfallRmbClimate(climate.Climate, moment(climate.Climate).GroundVariant), string.Create(culture,
@@ -1187,12 +1228,25 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
     }
 
-    /// <summary>Why the install cannot build a wilderness (no WOODS.WLD or no REGFLAT.BIN, checked by name), or null.</summary>
+    /// <summary>
+    ///     Why the install cannot build a wilderness, or null: no WOODS.WLD or no REGFLAT.BIN (checked by name), or a
+    ///     WOODS.WLD whose header declares a size other than retail's (the 1996 demos' 28 x 25; only the 144-byte
+    ///     header is read). The wilderness is FALL.EXE 1.07's terrain build over the 1,000 x 500 WOODS.WLD and is not
+    ///     modeled at another size (owner decision D5 of DF-DEMO-DETECT).
+    /// </summary>
     private static string? WildernessReason(DaggerfallWorldInstall install)
     {
-        if (install.FindFile(DaggerfallWorldInstall.WoodsFileName) is null)
+        if (install.FindFile(DaggerfallWorldInstall.WoodsFileName) is not { } woods)
         {
             return "the install holds no " + DaggerfallWorldInstall.WoodsFileName;
+        }
+
+        if (DaggerfallWorldDimensions.ReadHeaderSize(woods, out _) is { } declared &&
+            (declared.Width != DaggerfallWoodsFile.RetailWidth || declared.Height != DaggerfallWoodsFile.RetailHeight))
+        {
+            return "the wilderness is FALL.EXE 1.07's terrain build over the 1,000 x 500 WOODS.WLD; this install's " +
+                   string.Create(CultureInfo.InvariantCulture,
+                       $"WOODS.WLD declares {declared.Width} x {declared.Height}, which is not modeled");
         }
 
         return install.FindFile(DaggerfallWorldInstall.RegFlatFileName) is null
@@ -1235,7 +1289,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
         var scenario = DaggerfallWildernessScenario.Recommended(location.MapPixelX, location.MapPixelY);
         var arrivalX = scenario.ArrivalColumn * DaggerfallTerrainTables.PixelUnits + DaggerfallTerrainTables.PixelUnits / 2;
-        var arrivalZ = (DaggerfallWoodsFile.Height - scenario.ArrivalRow) * DaggerfallTerrainTables.PixelUnits -
+        var arrivalZ = (DaggerfallWoodsFile.RetailHeight - scenario.ArrivalRow) * DaggerfallTerrainTables.PixelUnits -
                        DaggerfallTerrainTables.PixelUnits / 2;
         var (climate, climateSource) = ClimateAt(arrivalX, arrivalZ, "the arrival pixel's center", scenario.SkyState);
         cancellationToken.ThrowIfCancellationRequested();

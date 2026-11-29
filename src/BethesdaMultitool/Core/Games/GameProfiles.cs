@@ -420,8 +420,16 @@ public static class GameProfiles
                 // DAGGER.SND only imploded inside PACKED.DAT (Steam's DF\DFCD\DAGGER is that disc and is an install
                 // too). DAGGER.SND is a number-record XnGine BSA despite its extension; TEXTURE.nnn / SKYnn.DAT are
                 // files with internal structure, not archives. A loose ARCH3D.BSA or DAGGER.SND always wins over
-                // PACKED.DAT (the 1997 re-press ships both).
-                InstallMarkers = [@"ARENA2\ARCH3D.BSA|ARENA2\PACKED.DAT", @"ARENA2\MAPS.BSA"],
+                // PACKED.DAT (the 1997 re-press ships both). The last two entries are the CNF of "MAPS.BSA, or
+                // TEXT.RSC beside FALL.EXE": every root with MAPS.BSA detects as before, and the 1995 demos, which ship
+                // no MAPS.BSA, detect by their TEXT.RSC and FALL.EXE. Those two only identify the install
+                // (ClassicMarkerOnlyFiles): opened by themselves they keep the route they had.
+                InstallMarkers =
+                [
+                    @"ARENA2\ARCH3D.BSA|ARENA2\PACKED.DAT", @"ARENA2\MAPS.BSA|ARENA2\TEXT.RSC",
+                    @"ARENA2\MAPS.BSA|FALL.EXE"
+                ],
+                ClassicMarkerOnlyFiles = [@"ARENA2\TEXT.RSC", "FALL.EXE"],
                 ClassicLooseRoot = "ARENA2",
                 ClassicArchiveGlobs = [@"ARENA2\*.BSA", @"ARENA2\DAGGER.SND"],
                 ClassicPackedFiles =

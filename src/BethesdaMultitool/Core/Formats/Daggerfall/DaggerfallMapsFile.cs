@@ -35,10 +35,10 @@ internal sealed class DaggerfallMapsFile
     /// <summary>Regions in the archive (four entries each).</summary>
     public const int RegionCount = 62;
 
-    /// <summary>Width of the world map in map pixels.</summary>
+    /// <summary>Width of the retail world map in map pixels.</summary>
     public const int MapWidth = 1000;
 
-    /// <summary>Height of the world map in map pixels.</summary>
+    /// <summary>Height of the retail world map in map pixels (a row is 499 minus a latitude / 128).</summary>
     public const int MapHeight = 500;
 
     /// <summary>World units per map pixel along each axis.</summary>
@@ -88,7 +88,13 @@ internal sealed class DaggerfallMapsFile
         Regions = regions;
     }
 
-    /// <summary>All 62 regions in index order, empty ones included.</summary>
+    /// <summary>
+    ///     The index of an install that ships no MAPS.BSA (the 1995 demos, whose loose MAPTABLE.058 and siblings are a
+    ///     pre-release layout BMT does not read): no region and no location.
+    /// </summary>
+    public static DaggerfallMapsFile None { get; } = new([]);
+
+    /// <summary>All 62 regions in index order, empty ones included (none in <see cref="None" />).</summary>
     public IReadOnlyList<DaggerfallRegion> Regions { get; }
 
     /// <summary>Locations across every region.</summary>
@@ -98,7 +104,15 @@ internal sealed class DaggerfallMapsFile
     public IEnumerable<DaggerfallLocation> Locations => Regions.SelectMany(r => r.Locations);
 
     /// <summary>Opens a <c>MAPS.BSA</c> on disk through the archive layer.</summary>
-    public static DaggerfallMapsFile Open(IArchiveOpener archiveOpener, string archivePath)
+    /// <param name="archiveOpener">Opens the archive.</param>
+    /// <param name="archivePath">The archive.</param>
+    /// <param name="dimensions">
+    ///     The world the locations' map pixels are read in (<see cref="DaggerfallWorldDimensions.ForDataRoot" />), or
+    ///     null for retail's 1,000 x 500.
+    /// </param>
+    /// <returns>The index.</returns>
+    public static DaggerfallMapsFile Open(IArchiveOpener archiveOpener, string archivePath,
+        DaggerfallWorldDimensions? dimensions = null)
     {
         ArgumentNullException.ThrowIfNull(archivePath);
         ArgumentNullException.ThrowIfNull(archiveOpener);
@@ -110,14 +124,18 @@ internal sealed class DaggerfallMapsFile
         // A present-but-empty entry (the 17 empty regions) must read as empty, not as missing.
         return FromEntries(name => byName.TryGetValue(name, out var fullPath)
             ? archive.ReadFile(fullPath) ?? []
-            : null);
+            : null, dimensions);
     }
 
     /// <summary>
     ///     Builds the index from an entry reader that returns the bytes of a named archive entry, or
     ///     null when the archive has no such entry.
     /// </summary>
-    public static DaggerfallMapsFile FromEntries(Func<string, byte[]?> readEntry)
+    /// <param name="readEntry">Reads a named entry.</param>
+    /// <param name="dimensions">The world the locations' map pixels are read in, or null for retail's.</param>
+    /// <returns>The index.</returns>
+    public static DaggerfallMapsFile FromEntries(Func<string, byte[]?> readEntry,
+        DaggerfallWorldDimensions? dimensions = null)
     {
         ArgumentNullException.ThrowIfNull(readEntry);
 
@@ -130,20 +148,33 @@ internal sealed class DaggerfallMapsFile
                 Require(readEntry, "MAPNAMES." + suffix),
                 Require(readEntry, "MAPTABLE." + suffix),
                 Require(readEntry, "MAPPITEM." + suffix),
-                Require(readEntry, "MAPDITEM." + suffix));
+                Require(readEntry, "MAPDITEM." + suffix),
+                dimensions);
         }
 
         return new DaggerfallMapsFile(regions);
     }
 
     /// <summary>Parses one region from its four entries.</summary>
+    /// <param name="regionIndex">The region, 0 to 61.</param>
+    /// <param name="names">MAPNAMES.nnn.</param>
+    /// <param name="table">MAPTABLE.nnn.</param>
+    /// <param name="exteriors">MAPPITEM.nnn.</param>
+    /// <param name="dungeons">MAPDITEM.nnn.</param>
+    /// <param name="dimensions">
+    ///     The world every location's map pixel is read in (<see cref="DaggerfallLocation.World" />), or null for
+    ///     retail's 1,000 x 500.
+    /// </param>
+    /// <returns>The region.</returns>
     public static DaggerfallRegion ParseRegion(
         int regionIndex,
         ReadOnlySpan<byte> names,
         ReadOnlySpan<byte> table,
         ReadOnlySpan<byte> exteriors,
-        ReadOnlySpan<byte> dungeons)
+        ReadOnlySpan<byte> dungeons,
+        DaggerfallWorldDimensions? dimensions = null)
     {
+        var world = dimensions ?? DaggerfallWorldDimensions.Retail;
         if (regionIndex < 0 || regionIndex >= RegionCount)
         {
             throw new ArgumentOutOfRangeException(nameof(regionIndex), regionIndex,
@@ -232,7 +263,8 @@ internal sealed class DaggerfallMapsFile
                 BlockNumbers = exterior.BlockNumbers,
                 BlockCharacters = exterior.BlockCharacters,
                 Dungeon = dungeon,
-                MapTableEntry = entry.ToArray()
+                MapTableEntry = entry.ToArray(),
+                World = world
             };
         }
 
@@ -470,8 +502,17 @@ internal sealed class DaggerfallLocation
     /// <summary>Raw map id; its low 20 bits are <see cref="WorldPixelId" />.</summary>
     public required int MapId { get; init; }
 
-    /// <summary>World-pixel id, <c>MapPixelY * 1000 + MapPixelX</c>, as the game keys locations.</summary>
+    /// <summary>
+    ///     World-pixel id, <c>MapPixelY * 1000 + MapPixelX</c> (the 1996 demos': <c>MapPixelY * 28 + MapPixelX</c>),
+    ///     as the game keys locations.
+    /// </summary>
     public int WorldPixelId => MapId & DaggerfallMapsFile.WorldPixelMask;
+
+    /// <summary>
+    ///     The world the location's map pixel is read in: retail's 1,000 x 500 unless the archive was opened with the
+    ///     install's own size (<see cref="DaggerfallWorldDimensions.ForDataRoot" />, the 1996 demos' 28 x 25).
+    /// </summary>
+    public DaggerfallWorldDimensions World { get; init; } = DaggerfallWorldDimensions.Retail;
 
     /// <summary>Longitude in world units (128 per map pixel).</summary>
     public required int Longitude { get; init; }
@@ -482,8 +523,11 @@ internal sealed class DaggerfallLocation
     /// <summary>Map pixel column.</summary>
     public int MapPixelX => Longitude / DaggerfallMapsFile.UnitsPerMapPixel;
 
-    /// <summary>Map pixel row, top-down.</summary>
-    public int MapPixelY => DaggerfallMapsFile.MapHeight - 1 - Latitude / DaggerfallMapsFile.UnitsPerMapPixel;
+    /// <summary>
+    ///     Map pixel row, top-down: the <see cref="World" />'s height - 1 minus the latitude / 128 (on retail 499 minus
+    ///     the latitude / 128).
+    /// </summary>
+    public int MapPixelY => World.Height - 1 - Latitude / DaggerfallMapsFile.UnitsPerMapPixel;
 
     /// <summary>Location category.</summary>
     public required DaggerfallLocationType LocationType { get; init; }

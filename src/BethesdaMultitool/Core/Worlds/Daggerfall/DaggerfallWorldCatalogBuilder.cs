@@ -125,6 +125,36 @@ internal static class DaggerfallWorldCatalogBuilder
             builder.Targets, builder.Documents, maps, blocks, builder.BlocksReason);
     }
 
+    /// <summary>
+    ///     The catalog of an install that ships no MAPS.BSA (the 1995 demos, owner decision D2 of DF-DEMO-DETECT): the
+    ///     world map entry alone, its detail saying why it holds no region and no place; no region, location, exterior,
+    ///     dungeon or wilderness entry (the demo FALL.EXE's region table and the pre-release MAPTABLE.058 layout are
+    ///     unread).
+    /// </summary>
+    /// <param name="generation">The source generation the entry carries.</param>
+    /// <param name="mapsReason">Why there is no place (no MAPS.BSA, and what the install holds instead).</param>
+    /// <returns>The catalog and its target, over <see cref="DaggerfallMapsFile.None" />.</returns>
+    public static DaggerfallWorldCatalogResult BuildWithoutMaps(long generation, string mapsReason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mapsReason);
+        var groups = new List<WorldCatalogGroup> { new(DaggerfallWorldIds.WorldGroup, WorldGroupLabel) };
+        var world = DaggerfallWorldDocument.World;
+        var entry = new WorldEntry(DaggerfallWorldIds.World, WorldLabel, WorldEntryKind.Wilderness,
+            DaggerfallWorldIds.WorldGroup, WorldCapabilities.Map2D, generation)
+        {
+            Detail = "CLIMATE.PAK, POLITIC.PAK: no regions or places, " + mapsReason,
+            ContentCount = 0,
+            Coordinates = DaggerfallWorldFrame.WorldCoordinates
+        };
+        var targets = new Dictionary<string, DaggerfallWorldTarget>(StringComparer.Ordinal)
+        {
+            [entry.Id] = new DaggerfallWorldTarget(entry.Id, world, null)
+        };
+        var documents = new Dictionary<string, DaggerfallWorldDocument>(StringComparer.Ordinal) { [world.Id] = world };
+        return new DaggerfallWorldCatalogResult(new WorldCatalog(generation, groups, [entry]), targets, documents,
+            DaggerfallMapsFile.None, null, NoBlocksReason);
+    }
+
     /// <summary>Why a location's exterior opens nothing, or null when it offers both views (see the type remarks).</summary>
     /// <param name="layout">The location's layout, resolved against BLOCKS.BSA's directory.</param>
     /// <returns>The reason, or null.</returns>

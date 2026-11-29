@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Xngine;
@@ -129,6 +130,44 @@ public sealed class ClassicMeshPreviewSourceArenaFormArch3DTests : IDisposable
                 "1 of 1 material(s) untextured: no record for them in TEXTURE.nnn in " + arena2
             },
             scene.SourceNotes);
+    }
+
+    /// <summary>
+    ///     DF-DEMO-DETECT S3: the same archive inside a folder the classic locator now detects as Daggerfall (FALL.EXE
+    ///     beside an ARENA2 holding TEXT.RSC and no MAPS.BSA, the 1995 demos' shape) takes the Daggerfall arm, which
+    ///     passes the container facts' object id: <c>41001XXX.3D</c> is drawn through PAL.RAW with exactly the PAL.RAW
+    ///     note and <c>21818GDN.3D</c> keeps FALL.EXE's plane rule at id 21818 with the PAL.RAW note and its untextured
+    ///     note. Near miss: the Daggerfall arm without the facts' id reads both records as id 0 and adds an "object id
+    ///     unknown" note first, so the exact note lists fail.
+    /// </summary>
+    [Fact]
+    public void InsideADetected1995Install_TheRecordKeepsItsObjectId()
+    {
+        var arena2 = WriteArena2("detected", "ARCH3D.BSA", ("PAL.RAW", PalRaw));
+        File.WriteAllBytes(Path.Combine(arena2, "TEXT.RSC"), [0, 0, 0, 0]);
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(arena2)!, "FALL.EXE"), "MZ"u8.ToArray());
+        var archive = Path.Combine(arena2, "ARCH3D.BSA");
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectRootForFile(archive)?.Profile.Game);
+        using var session = AssetBrowseSession.OpenArchive(archive,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var textured = ClassicMeshPreviewSource.TryLoad(session, RequireLeaf(session, "41001XXX.3D"),
+            TestContext.Current.CancellationToken);
+        var plane = ClassicMeshPreviewSource.TryLoad(session, RequireLeaf(session, "21818GDN.3D"),
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(textured);
+        Assert.Equal(new[] { ClassicMeshPreviewSource.DaggerfallPalRawNote(arena2) }, textured.SourceNotes);
+        Assert.Equal(ExpectedRgba(PalRaw, sixBit: true), Assert.Single(textured.GeneratedTextures).Value.Pixels);
+        Assert.NotNull(plane);
+        Assert.Equal(ProgramUvs, UvPairs(plane));
+        Assert.Equal(
+            new[]
+            {
+                ClassicMeshPreviewSource.DaggerfallPalRawNote(arena2),
+                "1 of 1 material(s) untextured: no record for them in TEXTURE.nnn in " + arena2
+            },
+            plane.SourceNotes);
     }
 
     /// <summary>

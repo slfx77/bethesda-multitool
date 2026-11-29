@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
@@ -11,9 +12,12 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     to case, as the DOS game reads them.
 /// </summary>
 /// <remarks>
-///     The install root the classic locator detects is the directory holding <c>ARENA2</c> (<c>DF\DAGGER</c> on Steam, whose
-///     markers are <c>ARENA2\ARCH3D.BSA</c> and <c>ARENA2\MAPS.BSA</c>); a caller may also pass <c>ARENA2</c> itself. The
-///     data directory is the root's <c>ARENA2</c> when that holds MAPS.BSA, else the root.
+///     The install root the classic locator detects is the directory holding <c>ARENA2</c> (<c>DF\DAGGER</c> on Steam:
+///     <c>ARENA2\ARCH3D.BSA</c> or PACKED.DAT, and <c>ARENA2\MAPS.BSA</c>, or for the 1995 demos <c>ARENA2\TEXT.RSC</c>
+///     with <c>FALL.EXE</c>); a caller may also pass <c>ARENA2</c> itself. The
+///     data directory is the root's <c>ARENA2</c> when that holds MAPS.BSA, else the root. The 1995 demos, detected by
+///     TEXT.RSC beside FALL.EXE, ship no MAPS.BSA: <see cref="TryLocateData" /> takes their ARENA2, and the world map
+///     shows what they ship (the overlays, no places).
 /// </remarks>
 internal sealed class DaggerfallWorldInstall
 {
@@ -43,7 +47,9 @@ internal sealed class DaggerfallWorldInstall
         DataRoot = dataRoot;
     }
 
-    /// <summary>The data directory (the one holding MAPS.BSA).</summary>
+    /// <summary>
+    ///     The data directory (the one holding MAPS.BSA, or the 1995 demos' ARENA2, <see cref="TryLocateData" />).
+    /// </summary>
     public string DataRoot { get; }
 
     /// <summary>Locates the data directory under an existing install root (see the type remarks); reads no file.</summary>
@@ -67,6 +73,36 @@ internal sealed class DaggerfallWorldInstall
                                         " under " + root + ".", Path.Combine(root, DataDirectoryName,
             MapsArchiveName));
     }
+
+    /// <summary>
+    ///     The data directory as <see cref="Locate" /> finds it; or, for a root the classic locator detects as
+    ///     Daggerfall whose data directory holds no MAPS.BSA (the 1995 demos: ARENA2 beside FALL.EXE, with TEXT.RSC and
+    ///     no MAPS.BSA), its <c>ARENA2</c>; else null. Reads no file. <see cref="Locate" /> keeps refusing such a root
+    ///     for its callers (the CLI's top views and the actor pictures), which need MAPS.BSA.
+    /// </summary>
+    /// <param name="root">The install root's full path.</param>
+    /// <returns>The install, or null.</returns>
+    public static DaggerfallWorldInstall? TryLocateData(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        var data = FindDirectory(root, DataDirectoryName);
+        if (data is not null && FindFile(data, MapsArchiveName) is not null)
+        {
+            return new DaggerfallWorldInstall(data);
+        }
+
+        if (FindFile(root, MapsArchiveName) is not null)
+        {
+            return new DaggerfallWorldInstall(root);
+        }
+
+        return data is not null && ClassicGameLocator.DetectFromDirectory(root)?.Game == BethesdaGame.Daggerfall
+            ? new DaggerfallWorldInstall(data)
+            : null;
+    }
+
+    /// <summary>Whether the data directory holds MAPS.BSA (every retail install; not the 1995 demos).</summary>
+    public bool HasMaps => FindFile(MapsArchiveName) is not null;
 
     /// <summary>A file of the data directory, matched without regard to case.</summary>
     /// <param name="fileName">The file's basename.</param>

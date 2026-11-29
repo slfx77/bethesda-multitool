@@ -235,4 +235,31 @@ public class DaggerfallMapsFileTests
 
         Assert.Contains("MAPDITEM.005", error.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     DF-DEMO-DETECT S5: a location's row is its world's height - 1 minus its latitude / 128. The 1996 demos'
+    ///     Warborne (longitude 808, latitude 2,720) is row 3 of their 28 x 25 world (24 - 21; measured, its pixel id
+    ///     90 = 3 x 28 + 6) and keeps column 6; without a stated world it is row 478 as before (499 - 21). The index
+    ///     of an install without MAPS.BSA (<see cref="DaggerfallMapsFile.None" />) holds no region. Near miss: the
+    ///     retail row on the demo.
+    /// </summary>
+    [Fact]
+    public void ParseRegion_ReadsTheRowInTheStatedWorld()
+    {
+        var warborne = DaggerfallMapsFixture.Make("Warborne", 808, 2720, 2);
+        var locations = new[] { warborne };
+        var demo = DaggerfallMapsFile.ParseRegion(19, DaggerfallMapsFixture.Names(locations),
+            DaggerfallMapsFixture.Table(locations), DaggerfallMapsFixture.Exteriors(locations),
+            DaggerfallMapsFixture.Dungeons(locations), new DaggerfallWorldDimensions(28, 25));
+        var retail = Parse(19, warborne);
+
+        var demoLocation = Assert.Single(demo.Locations);
+        Assert.Equal((6, 3), (demoLocation.MapPixelX, demoLocation.MapPixelY));
+        Assert.Equal(new DaggerfallWorldDimensions(28, 25), demoLocation.World);
+        var retailLocation = Assert.Single(retail.Locations);
+        Assert.Equal((6, 478), (retailLocation.MapPixelX, retailLocation.MapPixelY));
+        Assert.True(retailLocation.World.IsRetail);
+        Assert.Empty(DaggerfallMapsFile.None.Regions);
+        Assert.Equal(0, DaggerfallMapsFile.None.LocationCount);
+    }
 }

@@ -143,6 +143,10 @@ internal static class ClassicCaptureMarkers
         string root, long maximumBytes, CancellationToken cancellationToken)
     {
         var hashed = new List<ClassicCaptureMarker>(markers.Count);
+        // One record a file: two entries can resolve to the same file (Daggerfall's MAPS.BSA|TEXT.RSC and
+        // MAPS.BSA|FALL.EXE on a retail install, DF-DEMO-DETECT), and a receipt lists each file once, as it did
+        // before those entries existed.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var marker in markers)
         {
             string? path = null;
@@ -161,6 +165,11 @@ internal static class ClassicCaptureMarkers
             if (path is null)
             {
                 hashed.Add(new ClassicCaptureMarker(marker, 0, null, AbsentNote));
+                continue;
+            }
+
+            if (!seen.Add(path))
+            {
                 continue;
             }
 
@@ -185,16 +194,25 @@ internal static class ClassicCaptureMarkers
     {
         var hashed = new List<ClassicCaptureMarker>(markers.Count);
         using var handle = opener.Open(image);
+        // One record a member, as HashDirectoryAsync keeps one a file.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var marker in markers)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ClassicCaptureMarker? found = null;
+            var duplicate = false;
             foreach (var alternative in marker.Split('|'))
             {
                 var member = alternative.Replace('\\', '/');
                 if (handle.FindEntry(member) is not { } entry)
                 {
                     continue;
+                }
+
+                if (!seen.Add(member))
+                {
+                    duplicate = true;
+                    break;
                 }
 
                 var path = image + System.IO.Path.DirectorySeparatorChar +
@@ -211,7 +229,10 @@ internal static class ClassicCaptureMarkers
                 break;
             }
 
-            hashed.Add(found ?? new ClassicCaptureMarker(marker, 0, null, AbsentNote));
+            if (!duplicate)
+            {
+                hashed.Add(found ?? new ClassicCaptureMarker(marker, 0, null, AbsentNote));
+            }
         }
 
         return hashed;

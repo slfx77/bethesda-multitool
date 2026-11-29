@@ -181,10 +181,12 @@ internal static class ClassicSourceProbe
 
     /// <summary>
     ///     Whether a root-relative path is one of the game's declared artifacts: a match of an archive glob, or a
-    ///     marker alternative that is no packed container. A container the profile declares in
-    ///     <see cref="GameProfile.ClassicPackedFiles" /> (the Daggerfall 1.0 CD's ARENA2\PACKED.DAT, a marker
-    ///     alternative since the 1.0 CD became an install) is not one: opened by itself it stays the archive it is,
-    ///     as before.
+    ///     marker alternative that is no packed container and no identifying-only file. A container the profile
+    ///     declares in <see cref="GameProfile.ClassicPackedFiles" /> (the Daggerfall 1.0 CD's ARENA2\PACKED.DAT, a
+    ///     marker alternative since the 1.0 CD became an install) is not one: opened by itself it stays the archive it
+    ///     is, as before. Nor is a file of <see cref="GameProfile.ClassicMarkerOnlyFiles" /> (Daggerfall's
+    ///     ARENA2\TEXT.RSC and FALL.EXE, marker alternatives since the 1995 demos became installs): opened by itself it
+    ///     keeps the route it had before, in a retail install too.
     /// </summary>
     private static bool IsDeclaredArtifact(GameProfile profile, string relativePath)
     {
@@ -203,10 +205,24 @@ internal static class ClassicSourceProbe
             foreach (var alternative in marker.Split('|'))
             {
                 if (string.Equals(alternative, normalized, StringComparison.OrdinalIgnoreCase)
-                    && !IsPackedContainer(profile, alternative))
+                    && !IsPackedContainer(profile, alternative) && !IsMarkerOnly(profile, alternative))
                 {
                     return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a root-relative path names one of the profile's identifying-only marker files.</summary>
+    private static bool IsMarkerOnly(GameProfile profile, string relativePath)
+    {
+        foreach (var file in profile.ClassicMarkerOnlyFiles)
+        {
+            if (string.Equals(file, relativePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
             }
         }
 

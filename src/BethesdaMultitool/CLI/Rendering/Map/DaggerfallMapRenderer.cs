@@ -20,7 +20,7 @@ internal static class DaggerfallMapRenderer
         Directory.CreateDirectory(outputDir);
         var distinct = new HashSet<byte>();
         var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(
-            DaggerfallWoodsFile.Width, DaggerfallWoodsFile.Height, scale,
+            woods.Width, woods.Height, scale,
             (x, y) =>
             {
                 var h = woods.GetHeight(x, y);
@@ -41,7 +41,7 @@ internal static class DaggerfallMapRenderer
         Directory.CreateDirectory(outputDir);
         var distinct = new HashSet<byte>();
         var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(
-            DaggerfallPakFile.Width, DaggerfallPakFile.Height, scale,
+            pak.Width, pak.Height, scale,
             (x, y) =>
             {
                 var value = pak[x, y];

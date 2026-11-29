@@ -55,6 +55,58 @@ public sealed class ClassicCaptureMarkersTests
     }
 
     /// <summary>
+    ///     Daggerfall's markers (DF-DEMO-DETECT): a retail-shaped tree resolves two entries to ARENA2\MAPS.BSA and is
+    ///     hashed once a file, two records as before the demo markers existed; a tree shaped like a 1995 demo (no
+    ///     MAPS.BSA) resolves its three entries to three files. Near miss: one record a marker entry gives three
+    ///     records on retail, which refuses every Daggerfall receipt accepted before.
+    /// </summary>
+    [Fact]
+    public async Task DaggerfallMarkers_HashEachFileOnce()
+    {
+        var markers = GameProfiles.For(BethesdaGame.Daggerfall).InstallMarkers;
+        var root = Directory.CreateTempSubdirectory("bmt-capture-df-markers-").FullName;
+        try
+        {
+            var retail = Path.Combine(root, "retail");
+            var demo = Path.Combine(root, "demo");
+            string[] retailFiles = [@"ARENA2\ARCH3D.BSA", @"ARENA2\MAPS.BSA", @"ARENA2\TEXT.RSC", "FALL.EXE"];
+            string[] demoFiles = [@"ARENA2\ARCH3D.BSA", @"ARENA2\TEXT.RSC", "FALL.EXE"];
+            foreach (var file in retailFiles)
+            {
+                await WriteMarkerAsync(retail, file);
+            }
+
+            foreach (var file in demoFiles)
+            {
+                await WriteMarkerAsync(demo, file);
+            }
+
+            var retailHashed =
+                await ClassicCaptureMarkers.HashAsync(markers, retail, ArchiveReader.Opener, Bound, Token);
+            var demoHashed = await ClassicCaptureMarkers.HashAsync(markers, demo, ArchiveReader.Opener, Bound, Token);
+
+            Assert.Equal(new[] { Native(@"ARENA2\ARCH3D.BSA"), Native(@"ARENA2\MAPS.BSA") },
+                retailHashed.Select(marker => Path.GetRelativePath(retail, marker.Path)));
+            Assert.Equal(new[] { Native(@"ARENA2\ARCH3D.BSA"), Native(@"ARENA2\TEXT.RSC"), "FALL.EXE" },
+                demoHashed.Select(marker => Path.GetRelativePath(demo, marker.Path)));
+            Assert.All(retailHashed.Concat(demoHashed), static marker => Assert.NotNull(marker.Sha256));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string Native(string path) => path.Replace('\\', Path.DirectorySeparatorChar);
+
+        static async Task WriteMarkerAsync(string root, string relative)
+        {
+            var path = Path.Combine(root, Native(relative));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, new byte[] { 1, 2, 3 }, Token);
+        }
+    }
+
+    /// <summary>
     ///     A Stormhold JAR's members hash as the folder it was unpacked into (travels-3d): the same lengths, digests and
     ///     relative paths, each marker naming its JAR entry. Controls: a zip no profile names stays absent; a JAR rewritten
     ///     with one charin.dat byte changed (same length) fails the final check.

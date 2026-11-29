@@ -130,6 +130,35 @@ public sealed class ClassicSourceProbeTests : IDisposable
         Assert.Equal(AnalysisFileType.ClassicGameData, FileTypeDetector.Detect(Path.Combine(cd, "ARENA2", "MAPS.BSA")));
     }
 
+    /// <summary>
+    ///     TEXT.RSC and FALL.EXE identify the 1995 demos as Daggerfall (marker alternatives), yet opened by themselves
+    ///     they stay Unknown, in a retail-shaped install as in a demo-shaped one, as before they were markers;
+    ///     ARCH3D.BSA and MAPS.BSA, declared artifacts, are the controls. Near miss: counting every marker alternative
+    ///     as a declared artifact would classify both as ClassicGameData and open the whole install.
+    /// </summary>
+    [Fact]
+    public void Detect_IdentifyingOnlyMarkers_StayUnknown()
+    {
+        var retail = MakeInstall("df-retail-text", @"ARENA2\ARCH3D.BSA", @"ARENA2\MAPS.BSA", @"ARENA2\TEXT.RSC",
+            "FALL.EXE");
+        var demo = MakeInstall("df-demo-text", @"ARENA2\ARCH3D.BSA", @"ARENA2\TEXT.RSC", "FALL.EXE");
+
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectFromDirectory(retail)?.Game);
+        Assert.Equal(BethesdaGame.Daggerfall, ClassicGameLocator.DetectFromDirectory(demo)?.Game);
+        foreach (var install in new[] { retail, demo })
+        {
+            Assert.Null(ClassicSourceProbe.TryDetect(Path.Combine(install, "ARENA2", "TEXT.RSC")));
+            Assert.Equal(AnalysisFileType.Unknown,
+                FileTypeDetector.Detect(Path.Combine(install, "ARENA2", "TEXT.RSC")));
+            Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(Path.Combine(install, "FALL.EXE")));
+            Assert.Equal(AnalysisFileType.ClassicGameData,
+                FileTypeDetector.Detect(Path.Combine(install, "ARENA2", "ARCH3D.BSA")));
+        }
+
+        Assert.Equal(AnalysisFileType.ClassicGameData,
+            FileTypeDetector.Detect(Path.Combine(retail, "ARENA2", "MAPS.BSA")));
+    }
+
     [Fact]
     public void Detect_MagicBearingFileInsideInstall_KeepsItsMagicType()
     {

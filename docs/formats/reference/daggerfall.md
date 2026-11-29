@@ -69,7 +69,7 @@ another reference file (the table in CLAUDE.md lists them).
 #     census tag arch3d-arena), so `mesh info` on a demo ARCH3D.BSA entry names Daggerfall per container and the id. The
 #     placed meshes drew untextured until DF1995-TEXTURES (the next paragraph): neither demo ships ART_PAL.COL. The retail
 #     ARCH3D.BSA, the 1.0 CD and the 1996 demos (numbered XnGine records, none in the 1995 shape) resolve exactly as
-#     before; nothing detects the demos, so Explore > Maps offers no demo world. Measured 2026-11-20 by
+#     before; until DF-DEMO-DETECT nothing detected the demos (THE DEMOS DETECTED below). Measured 2026-11-20 by
 #     TestOutput/matrix-plan-20261116/DF95-RDB-MODELS/tools/measure_rdb_ids.py (measure/rdb_ids.json). Tests:
 #     DaggerfallDemoArch3DSceneTests (default suite: `scene info` on a demo-shaped ARENA2, near misses the exact lookup,
 #     a name-order or last-wins pick, a leading-digit-run reading and the identity arm missing) and the opt-in
@@ -92,11 +92,14 @@ another reference file (the table in CLAUDE.md lists them).
 #     transparent), the level pane and `classic block|mesh export` (through DaggerfallMeshTextureSource, which prints no
 #     palette line), and the TEXTURE sprite route (Explore and `sprite render|info`; TEXTURE.176 previews, its source
 #     PAL.RAW; PAL.RAW is read by name through DaggerfallPalRaw.Parse, so a component above 63 is refused and a PAL.RAW
-#     of another length is a miss in the candidate walk). The demos' TEXTURE previews keep index 0 opaque: the sprite
-#     route applies FALL.EXE's index-0 table only with Daggerfall evidence (a Daggerfall profile, `-g daggerfall` or an
-#     ARENA2 that ClassicGameLocator's markers recognize), and no demo gives it, unlike the scene flats, which always draw
-#     index 0 see-through. The mesh pane takes an Arena-form ARCH3D.BSA record (ClassicContainerFacts, ArenaFormArch3D) to
-#     Daggerfall's load at the facts' object id when no install is recognized, so FALL.EXE's plane rule applies (it
+#     of another length is a miss in the candidate walk). The sprite route applies FALL.EXE's index-0 table only with
+#     Daggerfall evidence (a Daggerfall profile, `-g daggerfall` or an ARENA2 that ClassicGameLocator's markers
+#     recognize): until DF-DEMO-DETECT no demo gave it and their TEXTURE previews kept index 0 opaque; since the 1995
+#     demos are detected their ARENA2 gives it, so those previews draw index 0 see-through as retail's do, as the scene
+#     flats always did (owner decision D4: retail's index-0 rule accepted for the 1995 demos; ⚠ Assumed, their draw
+#     is unread). The mesh pane takes an Arena-form ARCH3D.BSA record (ClassicContainerFacts, ArenaFormArch3D) to
+#     Daggerfall's load at the facts' object id when no install is recognized, and inside a detected install (the 1995
+#     demos since DF-DEMO-DETECT) through the Daggerfall route with the same id, so FALL.EXE's plane rule applies (it
 #     drew such a record by the no-install route, the reference rule at id 0, untextured); a loose `.3D` and an Arena-form
 #     archive under any other name keep the no-install route. Every other Daggerfall build in the corpus ships ART_PAL.COL
 #     beside its mesh archive, so retail draws as before. ⚠ Assumed: the demos draw model and flat texels through the DAC
@@ -109,6 +112,58 @@ another reference file (the table in CLAUDE.md lists them).
 #     ClassicMeshPreviewSourceArenaFormArch3DTests, DaggerfallTexturePaletteTests, XnGineDaggerfallPalRawTests,
 #     DaggerfallTexturePalRawSpriteTests (default suite), DaggerfallDemoTexturesRetailTests (opt-in: every record of both
 #     demos through PAL.RAW, 99700XXX.3D alone partly untextured, TEXTURE.176's 49 frames, and the corpus census).
+#   ⚑ THE DEMOS DETECTED (DF-DEMO-DETECT, 2026-11-29; TestOutput/matrix-plan-20261116/DF-DEMO-DETECT: DESIGN.md, tools,
+#     measure). Markers [ARENA2\ARCH3D.BSA|ARENA2\PACKED.DAT, ARENA2\MAPS.BSA|ARENA2\TEXT.RSC,
+#     ARENA2\MAPS.BSA|FALL.EXE]: the CNF of "ARCH3D.BSA or PACKED.DAT, and MAPS.BSA or TEXT.RSC beside FALL.EXE". Every
+#     root with MAPS.BSA detects as before (it satisfies both new entries; a retail root needs neither TEXT.RSC nor
+#     FALL.EXE), and the 1995 demos are installs: 1995-10 at its build folder's root, 1995-11-9 at Game\ beside its
+#     installer's DAGGER\ (which holds no FALL.EXE), a new GameLayouts row Game\FALL.EXE. TEXT.RSC and FALL.EXE only
+#     identify (GameProfile.ClassicMarkerOnlyFiles): opened by themselves they keep the route they had, in a retail
+#     install too. ⚠ A capture receipt of a retail install now lists MAPS.BSA twice (one hashed record per marker
+#     entry). The 1996 demos' world is its own 28 x 25 world (owner decision D1: the size their own WOODS.WLD and PAKs
+#     declare; ⚠ Assumed: the demo FALL.EXE's WOODS.WLD and PAK loaders were NOT read), by five agreements: WOODS.WLD
+#     tiles exactly at its declared 28 x 25 under the retail layout (u32 2,800, 28, 25, 0, 2,944, 1, 22, 3,968; 37,568 =
+#     144 + 4wh + 0x400 + 48wh bytes; every offset the first record + 47 i; grid byte 0 the height map on 700 of 700);
+#     both PAKs are 25 rows of 29 values (a 100-byte row table, the rows tiling); every MAPS.BSA pixel id is y x 28 + x
+#     with y = 24 - latitude / 128 (27 of 27 and 1 of 1; 0 of 27 at 1,000 x 500); every exterior header's X >> 15 is x
+#     and 24 - (Z >> 15) is y; POLITIC.PAK holds region 19 + 128 at stored column x + 1 on 27 of 27 (column x: 21),
+#     retail's column shift. Not a crop of retail: 18 names recur in retail at 18 different offsets.
+#     DaggerfallWorldDimensions.ForDataRoot reads WOODS.WLD's 144-byte header and its length only: a file that tiles
+#     exactly at its declared size gives that size; no WOODS.WLD, a non-tiling one or retail's gives 1,000 x 500.
+#     DaggerfallWoodsFile checks a 1,000 x 500 declaration exactly as before and admits another size only when it tiles
+#     exactly, else refuses naming the size and the failed equation; DaggerfallPakFile walks a file whose first row
+#     offset is 2,000 exactly as before (500 rows of 1,001 from each offset) and sizes any other by its own table (first
+#     offset / 4 rows, one width for every row, the rows tiling to the end). MAPS.BSA is read in the install's world
+#     (DaggerfallLocation.World, MapPixelY = H - 1 - latitude / 128): DLOC MapX and MapY and the world map's places in
+#     28 x 25 (MapX 1 to 25, MapY 3 to 22), DLOC WorldSize "28 x 25, WOODS.WLD's declared size" (retail DLOC unchanged).
+#     The world map draws the heightmap over (0, 0, 28, 25) and the overlays over (-1, 0, 29, 25); an overlay of another
+#     size is not drawn, its label naming both sizes. CLIMATE.PAK is read at column (X >> 15) + 1 and row H - 1 - (Z >>
+#     15) of its own H rows, the row clamped to 1..H - 1 (DaggerfallRmbClimate.PakCell; retail identical; the demo
+#     exteriors read 231 there, 27 of 27). The wilderness is refused (owner decision D5): each is listed with no view
+#     and "the wilderness is FALL.EXE 1.07's terrain build over the 1,000 x 500 WOODS.WLD; this install's WOODS.WLD
+#     declares 28 x 25, which is not modeled" (the header read only), and DaggerfallWildernessLevel.Load refuses a
+#     WOODS.WLD of another size. The 1995 demos (owner decision D2): the world map alone, their retail-shaped 1,001 x
+#     500 CLIMATE.PAK and POLITIC.PAK over (-1, 0, 1,001, 500), no WOODS.WLD, no place: the locations layer reads
+#     "Locations: none, the install holds no MAPS.BSA; MAPDITEM.058, MAPINDEX.058, MAPPITEM.058, MAPTABLE.058 are a
+#     pre-release layout BMT does not read" (DaggerfallWorldInstall.TryLocateData takes a detected root's ARENA2 without
+#     MAPS.BSA; Locate keeps refusing it for the CLI top views and the actor pictures, so a 1995 creature tile still
+#     gives the misleading reason "holds no ARENA2\MAPS.BSA", left for the actors cell). Loose blocks (owner decision
+#     D3): without BLOCKS.BSA every loose *.RDB and *.RMB of ARENA2 is a DBLK, in name order, Source "loose", one that
+#     does not parse keeping its size and DecodeError. Records (measure/demo_records.json and readers.json, read-only
+#     Python; DMSH is the archive's record count, every 1995 record of which DF1995-TEXTURES parsed): 1995-10 DTXT
+#     1,756, DBOK 18, DQST 5, DSND 103, DBLK 5, DMSH 192, DCRT 35 (2,114); 1995-11-9 1,798, 23, 2, 103, 5, 252, 14
+#     (2,197); DAGDEMO DREG 62, DLOC 27, DTXT 1,404, DBOK 91, DQST 29, DSND 459, DBLK 213, DMSH 10,251, DCRT 42, DMUS
+#     131, DVID 4 (12,713); DAGLITE 62, 1, 1,411, 91, 0, 459, 21, 231, 6, 2, 1 (2,285). Not done: the pre-release
+#     MAPTABLE.058 layout (so no 1995 DREG or DLOC), decoding the 1995 QBNs, the demo wilderness, XMI songs as DMUS, FLC
+#     movies as DVID. Known gap: Assets maps a loose MAPTABLE.058, MAPPITEM.058 or MAPDITEM.058 to the region entry
+#     daggerfall/region/58 (DaggerfallWorldDocumentSource.EntryForAsset), which the 1995 catalog does not list, so the
+#     provisional "Open in Map Viewer" on such a file does nothing and disappears once the catalog loads. Capture
+#     receipts hash each marker file once: on retail MAPS.BSA|TEXT.RSC and MAPS.BSA|FALL.EXE both resolve to MAPS.BSA,
+#     still two records (ClassicCaptureMarkers). Tests: ClassicGameLocatorTests, ClassicSourceProbeTests, GameSourceResolverTests,
+#     GameLayoutsTests, DaggerfallWoodsFileTests, DaggerfallPakFileTests, DaggerfallWorldDimensionsTests,
+#     DaggerfallMapsFileTests, DaggerfallRmbClimatePakCellTests, DaggerfallDeclaredWorldTests,
+#     DaggerfallDemoRecordSourceTests, ClassicMeshPreviewSourceArenaFormArch3DTests (default suite) and
+#     DaggerfallDemoInstallRetailTests (opt-in). Not opened in the app.
 ```
 
 ## Notes that followed `sprite info` in the command list
@@ -598,7 +653,8 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view (TEXTURED TOP VIEWS above)
 
 #   Daggerfall WOODS.WLD (1000x500 heightmap -> greyscale PNG; 5x5 sub-grid per pixel read on
-#   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG).
+#   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG). Each is drawn at the file's own size:
+#   the 1996 demos' 28 x 25 heightmap and 29 x 25 overlays too (THE DEMOS DETECTED above).
 #   ⚠⚠ A PAK's stored column c is map pixel column c - 1: FALL.EXE's climate and region lookups (sub_2010f 0x20125,
 #   sub_20089 0x2009F) both pass the 1-based column (X >> 15) + 2 to the run walk sub_201b8, so map column x reads the
 #   0-based stored column x + 1 and stored column 0 is never read for a location; POLITIC.PAK holds a location's own region

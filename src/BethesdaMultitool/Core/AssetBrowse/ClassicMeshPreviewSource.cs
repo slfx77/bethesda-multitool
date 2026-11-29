@@ -209,10 +209,14 @@ internal static class ClassicMeshPreviewSource
             return LoadAnimatedKeyframe(session, node, bytes, cancellationToken);
         }
 
+        // A detected Daggerfall install (since DF-DEMO-DETECT the 1995 demos are one) still passes an Arena-form ARCH3D
+        // record's object id from its container facts: its stored name is no numbered name, so without it the record
+        // would be read as id 0 (FALL.EXE's plane rule at the wrong id) with an "object id unknown" note.
         return ResolveGame(session) switch
         {
             BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes, null),
-            BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
+            BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory,
+                ArenaFormArch3DRecord(session, node)?.EntryId),
             BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
             _ when IsNumberedXnGineBsaRecord(session, node) => LoadDaggerfall(session, node, bytes, archiveDirectory),
             _ => ArenaFormArch3DRecord(session, node) is { EntryId: { } objectId } facts
@@ -227,10 +231,12 @@ internal static class ClassicMeshPreviewSource
     ///     ARCH3D.BSA (<see cref="ClassicContainerKind.ArenaFormArch3D" />: a record of an Arena-container archive named
     ///     ARCH3D.BSA whose stored name is five decimal digits, three characters and <c>.3D</c>, the digits its object id),
     ///     else null. The facts the model reader's identity already answers Daggerfall for (<c>XnGineGameIdentity</c>,
-    ///     container step), asked here only for a session that names no install, a node that is no numbered XnGine
-    ///     record and a node NAME in the 1995 shape (<see cref="DaggerfallArch3DFile.ObjectIdOf" />), so no other mesh
-    ///     pays a container read; a retail archive, a loose mesh file (no container: a loose copy has no facts) and every
-    ///     other Arena-form archive keep their routes (DF1995-TEXTURES F1).
+    ///     container step), asked here for a session that names no install and a node that is no numbered XnGine
+    ///     record, and for one inside a detected Daggerfall install (the 1995 demos since DF-DEMO-DETECT, whose record
+    ///     keeps its object id), always for a node NAME in the 1995 shape
+    ///     (<see cref="DaggerfallArch3DFile.ObjectIdOf" />), so no other mesh pays a container read; a retail archive
+    ///     (numbered names: no read), a loose mesh file (no container: a loose copy has no facts) and every other
+    ///     Arena-form archive keep their routes (DF1995-TEXTURES F1).
     /// </summary>
     /// <param name="session">The browse session.</param>
     /// <param name="node">The mesh node.</param>

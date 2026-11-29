@@ -12,9 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 /// </summary>
 public class DaggerfallWoodsFileTests
 {
-    private const int TableLength = DaggerfallWoodsFile.PixelCount * 4;
+    private const int TableLength = DaggerfallWoodsFile.RetailPixelCount * 4;
     private const int HeightMapOffset = DaggerfallWoodsFile.HeaderLength + TableLength;
-    private const int CellsOffset = HeightMapOffset + DaggerfallWoodsFile.PixelCount;
+    private const int CellsOffset = HeightMapOffset + DaggerfallWoodsFile.RetailPixelCount;
     private const int CellRecordLength = 47;
 
     /// <summary>Builds a file with two cell records; pixel (x=1, y=0) points at the second.</summary>
@@ -24,15 +24,15 @@ public class DaggerfallWoodsFileTests
         var span = file.AsSpan();
 
         BinaryPrimitives.WriteUInt32LittleEndian(span, TableLength);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], DaggerfallWoodsFile.Width);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[8..], DaggerfallWoodsFile.Height);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], DaggerfallWoodsFile.RetailWidth);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[8..], DaggerfallWoodsFile.RetailHeight);
         BinaryPrimitives.WriteUInt32LittleEndian(span[16..], HeightMapOffset); // data section 1
         BinaryPrimitives.WriteUInt32LittleEndian(span[20..], 1);
         BinaryPrimitives.WriteUInt32LittleEndian(span[24..], DaggerfallWoodsFile.CellDataSkip);
         BinaryPrimitives.WriteUInt32LittleEndian(span[28..], HeightMapOffset);
 
         // Every pixel's offset points at cell 0, except pixel (1, 0) which points at cell 1.
-        for (var i = 0; i < DaggerfallWoodsFile.PixelCount; i++)
+        for (var i = 0; i < DaggerfallWoodsFile.RetailPixelCount; i++)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(
                 span[(DaggerfallWoodsFile.HeaderLength + i * 4)..],
@@ -40,11 +40,11 @@ public class DaggerfallWoodsFileTests
         }
 
         // Heightmap: pixel (x, y) = (x + y) & 0xFF, so positions are observable.
-        for (var y = 0; y < DaggerfallWoodsFile.Height; y++)
+        for (var y = 0; y < DaggerfallWoodsFile.RetailHeight; y++)
         {
-            for (var x = 0; x < DaggerfallWoodsFile.Width; x++)
+            for (var x = 0; x < DaggerfallWoodsFile.RetailWidth; x++)
             {
-                file[HeightMapOffset + y * DaggerfallWoodsFile.Width + x] = (byte)((x + y) & 0xFF);
+                file[HeightMapOffset + y * DaggerfallWoodsFile.RetailWidth + x] = (byte)((x + y) & 0xFF);
             }
         }
 
@@ -62,7 +62,7 @@ public class DaggerfallWoodsFileTests
     public void Constants_MatchTheRetailLayout()
     {
         Assert.Equal(144, DaggerfallWoodsFile.HeaderLength);
-        Assert.Equal(500_000, DaggerfallWoodsFile.PixelCount);
+        Assert.Equal(500_000, DaggerfallWoodsFile.RetailPixelCount);
         Assert.Equal(22, DaggerfallWoodsFile.CellDataSkip);
 
         // Header + table lands exactly where the retail file's heightmap sits... minus the
@@ -76,7 +76,7 @@ public class DaggerfallWoodsFileTests
         var woods = DaggerfallWoodsFile.Parse(BuildWoods(), "WOODS.WLD");
 
         Assert.Equal(HeightMapOffset, woods.HeightMapOffset);
-        Assert.Equal(DaggerfallWoodsFile.PixelCount, woods.HeightMap.Length);
+        Assert.Equal(DaggerfallWoodsFile.RetailPixelCount, woods.HeightMap.Length);
         Assert.Equal(0, woods.GetHeight(0, 0));
         Assert.Equal(3, woods.GetHeight(1, 2));
         Assert.Equal((999 + 499) & 0xFF, woods.GetHeight(999, 499));
@@ -158,7 +158,7 @@ public class DaggerfallWoodsFileTests
 
         var woods = DaggerfallWoodsFile.Parse(file, "WOODS.WLD");
 
-        Assert.Equal(2_000_144, DaggerfallWoodsFile.ThresholdTableOffset);
+        Assert.Equal(2_000_144, DaggerfallWoodsFile.RetailThresholdTableOffset);
         Assert.Equal(2_000_148u, woods.DeclaredThresholdOffset);
         Assert.Equal(new DaggerfallTerrainThresholds(3, 15, 75, 110), woods.ThresholdSet(0));
         Assert.Equal(new DaggerfallTerrainThresholds(3, 20, 90, 110), woods.ThresholdSet(1));
@@ -198,5 +198,73 @@ public class DaggerfallWoodsFileTests
             (uint)(file.Length - 20));
         var broken = DaggerfallWoodsFile.Parse(file, "WOODS.WLD");
         Assert.Throws<InvalidDataException>(() => broken.ReadRecord(7));
+    }
+
+    /// <summary>
+    ///     DF-DEMO-DETECT: a file declaring 3 x 2 that tiles exactly under the retail layout (the 1996 demos' 28 x 25
+    ///     shape, <see cref="DaggerfallDeclaredWorldFixture.Woods" />) parses at its own size: heights 10 y + x + 1, so
+    ///     pixel (0, 1) is 11 and (1, 0) is 2 (near misses: a transposed index reads 2 and 3 there, a retail-width
+    ///     index leaves the 6-byte map); GetHeight clamps to (2, 1); record 4's seed is 104 and its grid the pixel's
+    ///     height 12; the threshold block is read where the 24-byte offset table ends (168), set 1 (3, 20, 90, 110);
+    ///     index 6 is outside the map.
+    /// </summary>
+    [Fact]
+    public void Parse_ADeclaredWorldThatTiles_ReadsItsOwnPixels()
+    {
+        var woods = DaggerfallWoodsFile.Parse(
+            DaggerfallDeclaredWorldFixture.Woods(3, 2, static (x, y) => (byte)(10 * y + x + 1)), "WOODS.WLD");
+
+        Assert.Equal(new DaggerfallWorldDimensions(3, 2), woods.Dimensions);
+        Assert.Equal((3, 2, 6), (woods.Width, woods.Height, woods.PixelCount));
+        Assert.False(woods.Dimensions.IsRetail);
+        Assert.Equal(6, woods.HeightMap.Length);
+        Assert.Equal(11, woods.GetHeight(0, 1));
+        Assert.Equal(2, woods.GetHeight(1, 0));
+        Assert.Equal(13, woods.GetHeight(5, 5));
+        Assert.Equal(104u, woods.ReadRecord(4).Seed);
+        Assert.All(woods.ReadRecord(4).Grid.ToArray(), static value => Assert.Equal(12, value));
+        Assert.All(woods.GetCellGrid(1, 1), static value => Assert.Equal(12, value));
+        Assert.Equal(168, woods.ThresholdTableOffset);
+        Assert.Equal(168u, woods.DeclaredThresholdOffset);
+        Assert.Equal(new DaggerfallTerrainThresholds(3, 20, 90, 110), woods.ThresholdSet(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => woods.ReadRecord(6));
+    }
+
+    /// <summary>
+    ///     A declared size is accepted only when the file tiles exactly; each refusal names the size and the equation
+    ///     it fails: one byte short or long (the length), u32[0] off by 4 (the offset table), u32[7] not u32[4] + 0x400
+    ///     (the heightmap). The control is the untouched file, which parses
+    ///     (<see cref="Parse_ADeclaredWorldThatTiles_ReadsItsOwnPixels" />).
+    /// </summary>
+    /// <param name="variant">The defect.</param>
+    /// <param name="equation">Text of the equation the refusal names.</param>
+    [Theory]
+    [InlineData("short", "144 + 4wh + 0x400 + 48wh")]
+    [InlineData("long", "144 + 4wh + 0x400 + 48wh")]
+    [InlineData("table", "not 4wh = 24")]
+    [InlineData("heightmap", "not u32[4] + 0x400 = 1192")]
+    public void Parse_ADeclaredWorldThatDoesNotTile_IsRefusedNamingTheEquation(string variant, string equation)
+    {
+        var file = DaggerfallDeclaredWorldFixture.Woods(3, 2, static (x, y) => (byte)(10 * y + x + 1));
+        switch (variant)
+        {
+            case "short":
+                Array.Resize(ref file, file.Length - 1);
+                break;
+            case "long":
+                Array.Resize(ref file, file.Length + 1);
+                break;
+            case "table":
+                BinaryPrimitives.WriteUInt32LittleEndian(file, 28);
+                break;
+            default:
+                BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(28), 1196);
+                break;
+        }
+
+        var error = Assert.Throws<InvalidDataException>(() => DaggerfallWoodsFile.Parse(file, "WOODS.WLD"));
+
+        Assert.Contains("3 x 2", error.Message, StringComparison.Ordinal);
+        Assert.Contains(equation, error.Message, StringComparison.Ordinal);
     }
 }

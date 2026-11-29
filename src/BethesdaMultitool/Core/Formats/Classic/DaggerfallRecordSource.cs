@@ -463,6 +463,7 @@ internal static class DaggerfallRecordSource
         var blocksPath = Path.Combine(dataRoot, DaggerfallBlocksFile.FileName);
         if (!File.Exists(blocksPath))
         {
+            PopulateLooseBlocks(dataRoot, records, cancellationToken);
             return;
         }
 
@@ -472,6 +473,84 @@ internal static class DaggerfallRecordSource
             cancellationToken.ThrowIfCancellationRequested();
             records.GenericRecords.Add(BuildBlockRecord(blocks, i));
         }
+    }
+
+    /// <summary>
+    ///     An install without BLOCKS.BSA (the 1995 demos, which ship five loose RDB blocks each): one <c>DBLK</c> per
+    ///     loose <c>*.RDB</c> and <c>*.RMB</c> of the data directory, in name order, its identity the position in that
+    ///     order. Marked <c>Source</c> "loose"; a block that does not parse keeps its size and says why
+    ///     (<c>DecodeError</c>) rather than failing the install.
+    /// </summary>
+    private static void PopulateLooseBlocks(string dataRoot, RecordCollection records,
+        CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(dataRoot))
+        {
+            return;
+        }
+
+        var paths = Directory.EnumerateFiles(dataRoot)
+            .Where(static path => DaggerfallBlocksFile.TypeOf(Path.GetFileName(path)) is DaggerfallBlockType.Rdb
+                or DaggerfallBlockType.Rmb)
+            .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        for (var i = 0; i < paths.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            records.GenericRecords.Add(BuildLooseBlockRecord(i, Path.GetFileName(paths[i]),
+                File.ReadAllBytes(paths[i])));
+        }
+    }
+
+    /// <summary>
+    ///     Builds the record form of one loose RDB or RMB file (an install without BLOCKS.BSA): the census
+    ///     <see cref="BuildBlockRecord" /> gives an archived block, <c>Source</c> "loose", and a parse that fails kept
+    ///     as <c>DecodeError</c>. Identity is the file's position in name order.
+    /// </summary>
+    /// <param name="index">The file's position among the loose blocks in name order.</param>
+    /// <param name="name">The file's name.</param>
+    /// <param name="bytes">The file.</param>
+    /// <returns>The record.</returns>
+    public static GenericEsmRecord BuildLooseBlockRecord(int index, string name, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        var type = DaggerfallBlocksFile.TypeOf(name);
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Kind"] = type.ToString().ToUpperInvariant(),
+            ["Bytes"] = bytes.Length,
+            ["Source"] = "loose"
+        };
+
+        string? fullName = null;
+        try
+        {
+            switch (type)
+            {
+                case DaggerfallBlockType.Rmb:
+                    fullName = DescribeRmb(DaggerfallRmbBlock.Parse(bytes, name), fields);
+                    break;
+                case DaggerfallBlockType.Rdb:
+                    DescribeRdb(DaggerfallRdbBlock.Parse(bytes, name), fields);
+                    break;
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or ArgumentOutOfRangeException
+                                          or IndexOutOfRangeException)
+        {
+            fields["DecodeError"] = error.Message;
+        }
+
+        return new GenericEsmRecord
+        {
+            FormId = ClassicFormIdScheme.Compose(BlockDomain, (uint)index),
+            RecordType = BlockRecordType,
+            EditorId = ClassicRecordNaming.ToEditorId(name),
+            FullName = fullName,
+            Fields = fields
+        };
     }
 
     /// <summary>Builds the record form of one BLOCKS.BSA entry. Identity is the archive index.</summary>
@@ -557,7 +636,9 @@ internal static class DaggerfallRecordSource
     }
 
     /// <summary>
-    ///     The region and location records; returns the parsed archive (for the quests' references), or null.
+    ///     The region and location records, each location's map pixel in the install's own world (the size its
+    ///     WOODS.WLD declares and tiles to, <see cref="DaggerfallWorldDimensions.ForDataRoot" />: the 1996 demos'
+    ///     28 x 25, else retail's 1,000 x 500); returns the parsed archive (for the quests' references), or null.
     /// </summary>
     private static DaggerfallMapsFile? PopulateMaps(string dataRoot, RecordCollection records,
         CancellationToken cancellationToken)
@@ -568,7 +649,8 @@ internal static class DaggerfallRecordSource
             return null;
         }
 
-        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, archivePath);
+        var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, archivePath,
+            DaggerfallWorldDimensions.ForDataRoot(dataRoot));
         foreach (var region in maps.Regions)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -765,7 +847,11 @@ internal static class DaggerfallRecordSource
         };
     }
 
-    /// <summary>Builds the record form of one location.</summary>
+    /// <summary>
+    ///     Builds the record form of one location: its <c>MapX</c> and <c>MapY</c> in its world
+    ///     (<see cref="DaggerfallLocation.World" />), which a location of a world other than retail's states as
+    ///     <c>WorldSize</c> ("28 x 25, WOODS.WLD's declared size").
+    /// </summary>
     public static GenericEsmRecord BuildLocationRecord(DaggerfallRegion region, DaggerfallLocation location)
     {
         ArgumentNullException.ThrowIfNull(region);
@@ -812,6 +898,11 @@ internal static class DaggerfallRecordSource
         {
             fields["DungeonBlocks"] = dungeon.Blocks.Count;
             fields["DungeonDoors"] = dungeon.DoorCount;
+        }
+
+        if (!location.World.IsRetail)
+        {
+            fields["WorldSize"] = location.World.ToString() + ", WOODS.WLD's declared size";
         }
 
         return new GenericEsmRecord
