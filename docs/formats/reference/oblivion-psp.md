@@ -320,7 +320,8 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   `StringText` (0, 21, 23, 23, 12 entries in the later builds, none in June 2006: zones `Rhalta_2` "Rhalta Zone 2",
   test rooms `CharTestFive` "Test Room Five", armours `ARM_LIGHTELVEN` "Elven Armour"); that the game shows that text
   for the entry is Inferred. Each `stats`, `list`, `show` and `diff` on a build reads the whole pack and the boot
-  file once (13 to 216 MB; out of a `.chd` it is decompressed). `diff` takes two files (each build's GR.ARC or its
+  file once (13 to 216 MB; out of a `.chd` it is decompressed), and every entry-shaped member once more for the item,
+  rule, icon, conversation and quest records. `diff` takes two files (each build's GR.ARC or its
   image; a build folder is refused, as for every game); it pairs strings by key and reports a pair
   changed when its EditorID or its FULL name (the text on one line, cut at 60 characters) differs: every measured
   text change shows (29, 6, 0, 20 between consecutive builds), but a string whose EditorID is its name in only one
@@ -416,8 +417,10 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   sent when met, fail trigger and sent when failed; the Objective types (rule 16, Read by both on 2006-11-21, 2007-1-31
   and 2007-4-27; 1 and 2 are met when the payload DIFFERS, Read by one); Stages advance in stored order (rule 17,
   Read by both, 2007-1-31); only Stage list 0 runs, its index at Quest +0xBC only ever set to 0 (rule 18, Read by
-  both, 2007-4-27). Which of +0xC0 and +0xC4 is the done and which the failed
-  name is Inferred from the stored texts (`_Done`, `FAILED`). Stage, Stage list and Objective are the study's names;
+  both, 2007-4-27). In 2007-1-31 the string at +0xC0 is the done name and the one at +0xC4 the failed name (read by
+  both readers: the quest code registers both as senders, sends the first when the last task completes and the second
+  when a task fails); in the other builds which is which is Inferred from the stored texts (`_Done`, `FAILED`). Stage,
+  Stage list and Objective are the study's names;
   the data's own words are task and goal.
 - **Conversations** (`7e15806d0`, `OblivionPspConversationReader`; little-endian). Three layout families, told apart by
   the target of the fixup pair at block offset 0, the type header's length, never by a date (Measured, the layout
@@ -454,4 +457,319 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   236 / 275, Lines 381 / 400 / 400 /
   400 / 448, Choices 170 / 177 / 177 / 177 / 215, Actions 12 / 37 / 37 / 37 inline and 79 records, for 2006-11-21 to
   2007-4-27.
-- Nothing is visible in the app yet: the conversation and quest readers and their records build on this.
+- **Conversation and quest sets** (`b80d9f304`, `OblivionPspTalkResources.Load`, one call per pack after the block
+  resource scan and the string database load; little-endian data). Every conversation and quest payload is read; a
+  refused one is listed with its reason and adds no place. Two places are ONE entry when their names are equal
+  ordinally and their content keys (`OblivionPspContentKey`) are equal byte for byte, never by a hash. The key is the
+  layout study's census rule: the family name and 0x00; the top record and every record after it in walking order
+  (each State, its Block and Lines or its Lines, its Choice group and Choices, an H24 Line's or Choice's Action
+  records right after it; a quest's Stage list before its Stages, each Stage before its Objectives), each as its
+  stored bytes with the four bytes at every pair-listed offset set to 0, followed by one mark per pointer field (0x00
+  null, 0x01 set, 0x02 with the pool string's bytes and 0x00); then the status bytes. So the 0xCD fill, the zero runs,
+  element numbers, the State word and the status bytes count; stored addresses, block offsets, array order and
+  indexes into the resource do not. A name with several contents gives variants numbered by position in the pack (the
+  first met is 1), so another build may number them differently. Measured (the census of 2026-11-17, which the
+  retail test pins): conversation places / names / entries 100 / 60 / 60 (2006-11-21), 95 / 77 / 80 (2007-1-11,
+  2007-1-31, 2007-2-1), 91 / 84 / 87 (2007-4-27); quests 7 / 6 / 6, 19 / 18 / 18, 22 / 22 / 22; Opening_Scene,
+  Q2_TALK1 and Q3_TALK1 have two contents in each of the four later builds. Texts are looked up by key in the ONE
+  database the pack reads (the United States `.sdb` in every retail build), never in another language: present,
+  absent, no database, or not stored (a title or description of hash 0). Measured, key occurrences over places
+  checked / present / absent: 579 / 578 / 1 (2006-11-21), 660 / 613 / 47 (each 2007-1 and 2007-2 build), 760 / 715 /
+  45 (2007-4-27). Equal texts are ordinal on the whole
+  stored text: an Action text and a quest string at +0xC0, +0xC4, +0xC8, a Stage's +0x0C or an Objective's +0x04 to
+  +0x14, both ways; and each `CONV` Action with the Choice tags filed under its tag (rule 11, Read by both,
+  2007-4-27). An equal text is a fact of the data; what the game does with it is a rule of the program reading for
+  the builds it names, never this list's.
+- **Conversation and quest records** (`b80d9f304`, `OblivionPspTalkRecords`): one `OPCV` per distinct conversation
+  (domain 0x71) and one `OPQU` per distinct quest (0x72), after the OPAK, OPST, OPTM, OPAC, OPIT, OPRU and OPIC records;
+  index `ClassicNameHash.Of` of the stored name, or `name#k` for a name's k-th content, 24 bits; two identities of one
+  index throw (the hash ignores case, so two names that differ only in case would throw: none does in retail, Measured,
+  0 collisions and 0 case-only groups per build and over the five builds). EditorID the name, `name__k` for the k-th
+  content, else `Conv_` or `Quest_` and the index with `EditorIdNote`. Every record of a name with several contents
+  says so first (`Variants`). Up front a conversation shows the State a talk opens in (`Opens`) and every State's lines
+  and choices in stored order (`Lines`); a quest its title, description, start name and its tasks and goals (`Tasks`);
+  then at most three sentences of `HowToRead`, `Rules` (each rule a sentence uses, quoted once with its mark and the
+  builds it was read for), `Basis`, and the details. Measured counts: OPCV 60 / 80 / 80 / 80 / 87 and OPQU 6 / 18 / 18
+  / 18 / 22 from 2006-11-21 to 2007-4-27, none in 2006-6-9. The member's OPAK gains `Conversations`, `Quests` (its
+  resources and records, refusals, findings outside any record) and `BlockResources` (the block resource scan's notes).
+  The records use the one block resource scan of each load.
+- **The rules a record states** (the program reading of 2026-11-17: two readers on 2006-11-21, 2007-1-31 and
+  2007-4-27, each rule marked; nothing of 2007-1-11 or 2007-2-1 is read). A rule is printed only for the build it was
+  read for AND that build's layout family (conversations H28 / H1C / H24, quests H10Quest236 / H10Quest248 / H14);
+  any other build says "not read for this build", a read build with another family "not read for this layout". The
+  marks (both = read by both readers, one = read by one reader, - = not read for that build):
+
+  | Rule | Sentence (where the builds differ, each build's own clause) | 2006-11-21 | 2007-1-31 | 2007-4-27 |
+  | --- | --- | --- | --- | --- |
+  | 1 | A character's conversation is found by the hash of its conversation name: the first registered conversation, in registration order and then stored order, whose stored hash equals it is used; the stored name is not compared. | - | both | both |
+  | 2 | The stored number is the conversation's current State, shared by every character that uses it; a talk opens in the first State in stored order with that number, and with 255 or a number no State has, no talk opens. | both | both | both |
+  | 3 | A talk shows the current State's lines one per confirm, then its choice group; confirming a line sends its actions and then, when its target is not 255, moves the talk to the first State of that number at once; picking a choice sends its actions, marks it taken and, when its target is not 255, moves at once. | - | both | both |
+  | 4 | When the current State has no line and no choice group left, or a choice of target 255 is picked, the State's next, 255 included, becomes the current State and the talk closes; 255 silences the conversation. 2006-11-21: the end of lines and groups applies next, but a choice of target 255 closes the talk without it. | both | both | both |
+  | 5 | A choice's target is the index of a State in the conversation's stored order, not a State number. | both | - | - |
+  | 6 | Leaving a talk (cancel, or the leave row) changes no byte of the conversation. | - | both | - |
+  | 7 | A target that names no State: 2007-1-31 stores nothing, 2007-4-27 stores the number; either way the program then works on no State. | - | both | one |
+  | 8 | 2007-4-27: every move and every talk start rewrites the State status bits (2 on the States of the old number, 1 on those of the new); 2007-1-31: only applying next, and a set-state from outside, rewrite them. A talk opens by the stored number, not by these bits. | - | one | one |
+  | 9 | 2007-1-31: a taken line gets status 2 and the record after it 1 (also past the last line, read by one reader), a picked choice 2, and every choice of a group is shown. 2007-4-27: a choice is offered while its status is not 0. | - | both | both |
+  | 10 | An action's text up to its first space is a message name, the rest its parameter; the second text travels as an extra word; the message is sent when the line is confirmed or the choice picked, before the target (several in stored order, 2007-4-27), and every listener of that name runs at once. | - | both | both |
+  | 11 | A choice whose tag has a space is filed under the text after it; CONV with that text and the word ON offers the choices (exact, case-sensitive), any other word withdraws them; only resources registered before the message are touched. | - | - | both |
+  | 12 | 2007-1-31 and 2007-4-27: a character listens to up to 8 names, and the number a message carries becomes the current State, unchecked. 2006-11-21: nothing outside a talk sets it. | one | both | one |
+  | 13 | The conversation and quest status bytes are saved with the game; the current State number is not. | - | both | - |
+  | 14 | A quest of status 0 with a start name listens for it; on hearing it the quest takes status 1, prepares its done and failed names for sending, shows a popup and makes its first task current. | - | both | one |
+  | 15 | A task made current makes each goal listen for its strings at +0x08 (trigger) and +0x10 (fail trigger) and prepare those at +0x0C and +0x14; the task's name at +0x0C is sent. | - | both | - |
+  | 16 | Goal types: 0 on its trigger; 1 and 2 when the number or float it carries DIFFERS from the parameter (read by one reader); 3 when the text equals it; 4 an item and a count; 5 the moment it becomes active (2006-11-21: 5 and above never); 6 and above never. | both | both | both |
+  | 17 | A task's result is 3 if any goal failed, else 1 if any is active, else 2; a finished task makes the next current, the last completes the quest and sends its done name; a failed task fails the quest and sends its failed name. | - | both | - |
+  | 18 | Only the first task list of a quest ever runs, and when it finishes, the quest completes. | - | - | both |
+  | 19 | A line's or choice's text is looked up by its key; key 0 or a missing key shows NO STRING. | - | both | - |
+
+  Not stated by any record (Inferred, not reached, or depending on play in the reading): which copy of a hash wins,
+  the path of a talk, when a task's text is shown, who sends MSG_AcquiredItem, whether the current State is reset on a
+  zone change, the 2007-4-27 close path, a voice, the speaker's name.
+- **States no stored edge reaches** (`b80d9f304`, `OblivionPspConversationGraph`): the details of an OPCV record of
+  2006-11-21 (H28), 2007-1-31 (H1C) or 2007-4-27 (H24) list, in `NotReached` right after `StatesDetail`, the States
+  that no line target, choice target or next reaches from the State a talk opens in (rules 2 to 5): a target or next
+  names the first State of its number; a 2006-11-21 choice target names the State at that index and, as the number it
+  leaves current, the first State of that number, and both are followed; 255, or a number no State holds, ends
+  nothing; a start of 255 or of a missing number reaches nothing. Every stored edge of a reached State is followed
+  whatever the talk's path, so a listed State is entered by no path through stored edges. States are listed by number
+  (at most 8, then a count); a State that repeats a number has a sentence of its own ("never taken by number"). In
+  2007-1-31 and 2007-4-27 a message from outside can still make a State current by its number (rule 12; who listens is
+  zone data no reader reads); 2006-11-21 has no such writer. Not printed for 2007-1-11, 2007-2-1, another layout, or a
+  record whose every State is reached. Measured (the graph script over the five builds, every control matching; the
+  census's own closure agrees on all 100 / 95 / 95 / 95 / 91 places): of 60 / 80 / 80 / 80 / 87 OPCV records from
+  2006-11-21 to 2007-4-27, 0 / 8 / 8 / 8 / 11 have a State not reached and 0 / 0 / 8 / 0 / 11 print the field; those
+  list 0 / - / 15 / - / 18 States, one of them a repeated number's second State (HU1_SQ2_Viska) and three the States
+  of Zurul_Intro, whose start is 255; no edge names a missing State in any build. 2006-11-21 has no choice whose index
+  and number name different States (170 choices with a target), so its two readings of a choice target cannot be told
+  apart in retail. The study's check C17 counted the NUMBERS no edge reaches per place (a repeated number's second
+  State is invisible to it): 0 / 11 / 11 / 11 / 13 places in 0 / 9 / 9 / 9 / 10 resources.
+- **What diff sees**: `diff` pairs OPCV and OPQU records by FormID and compares EditorID, FULL name and type, so a
+  content change that keeps the first line or the title misses (Measured: 5 of 6, 2 of 2 and 1 of 1 changed records
+  between consecutive builds kept their first line or title); a variant number is a position, so `name__2` of two
+  builds may be different contents. Nobody has looked at the records in the app.
+
+## Oblivion PSP: spawners and templates (OPAC, OPTM)
+
+- **What the data holds** (Measured, the spawner study of 2026-11-17 over the six builds; little-endian, as every
+  entity command). A placed spawner is an entity of class `CLootableSpawner` (June 2006: `CGenericSpawner`) in a member
+  whose class registry declares a `CZone`: 7 / 246 / 492 / 492 / 492 / 36 from 2006-6-9 to 2007-4-27 (`CPlayerSpawner`
+  is never one). Its `CGenericSpawner` command 0 names a template member of the pack (`CEnemyBehaviourLoot.*`, June
+  `CEnemyBehaviour.*`; members of the four prefixes `CEnemyBehaviourLoot.`, `CContainerBehaviour.`, `CPlayerBehaviour.`
+  and `CEnemyBehaviour.`: 3 / 43 / 38 / 38 / 38 / 29). What the program does with them is the rule table below; for
+  the builds it does not cover, nothing is read. Two spawners of each 2007-1 and 2007-2 build name no template (in 2007-1-31 RhaltaOb_3 entity 50 and
+  RhaltaOb_4 entity 29: the text is empty).
+- **Layouts** (`OblivionPspSpawnerLayouts`, `d6a54f4f1`): the `CGenericSpawner` commands
+  of every section of that name, counted together; the family key is the count AND the exact index set 0 to n - 1
+  AND every anchor; a spawner failing any of them has no layout and keeps its commands by section and index.
+  SPAWN_G1 (n 1, June): template 0. SPAWN_G23 (n 23, 2006-11-21): template 0, conversation name 1, start message 2,
+  fixed messages 3 to 10 (3 holds `MSG_DISABLE_MOVEMENT`), behavior name 13, the word 0x80 at 22. SPAWN_G36 (n 36,
+  2007-1-11, 2007-1-31, 2007-2-1): template 0, fixed messages 1 to 8 (1 holds `MSG_DISABLE_MOVEMENT`), the float 5 at
+  13, conversation name 15, start message 16, listener slots 17 to 24, behavior name 25, effect name 30, the word 0x80
+  at 35. SPAWN_G40 (n 40, 2007-4-27): template 0, despawn message 1, the float 5 at 5, conversation name 7, start
+  message 8, listener slots 9 to 16, effect name 21, behavior name 22, the word 0x80 at 33. `CBaseSpawner` (13
+  commands): trigger message 2, other message 11, death message 12. `CLootableSpawner` (141 commands): tag 0, shown-name
+  key 1, then 64 pairs of a text and the word after it from 13. A template's `CEnemyBehaviourLoot` section: shown-name
+  key 1, pairs from 12. The labels are BMT's names for stored positions; what the program does with a value is only
+  what the rule table below says, for the builds it names. A text slot stores its empty value as `00 BF BF BF` and a word slot its zero as `00 00 00 00`; a command at an
+  index no layout names is shown as a word and, when its four bytes also read as a padded text, as that text too.
+- **Records** (`b80d9f304`, `OblivionPspActorRecords`): one `OPTM` per template member (domain 0x6F, the index of its
+  member's OPAK record, so `CEnemyBehaviourLoot.PrisonGuard` is OPTM 0x6F694528 beside OPAK 0x4F694528; EditorID
+  `Template_` and the OPAK EditorID), then one `OPAC` per placed spawner (domain 0x6E, index
+  `ClassicNameHash.Of("<zone member>/<GUID D text>", 24)`, so Hub_1's spawner c1f4db5b-3893-42f6-9d97-30f10b5b18cc is
+  OPAC 0x6E563F4C; EditorID the zone's OPAK EditorID, an underscore and the first 8 hex digits of the GUID,
+  `Hub_1_c1f4db5b`, or the whole GUID with `EditorIdNote` when another spawner or record of the load has that
+  EditorID, ignoring case), after the OPAK and OPST records. Measured: no two identities of a build, and no two of the
+  585 over all six builds, share an index; no two short EditorIDs of a build are equal. Two identities of one index
+  throw, never renumbered. The entity ordinal is a field (`Entity`), never part of an identity, so `diff` pairs a
+  spawner by zone and GUID: between 2007-1-11 and 2007-1-31 all 492 pair, though only 382 keep their ordinal.
+- **OPAC fields**: up front, the thing itself in one short sentence or value (no rule id, no command index):
+  `Spawner` (2007-1-31: `Creates a character from its template when it hears "ZoneActivate", at most 1 time.`;
+  2007-4-27 and 2006-11-21: that it creates a character, when and how often not read; in those three builds a text no
+  member holds under that exact name: `Names a template that no member of this pack has under that exact name.`;
+  other builds: `A spawner; this build's program was not read.`), `ShownName` (the name text; for builds other than 2007-1-31 with "by BMT's order of
+  keys"), `Zone` (with the position), `Template`, `Conversation` (each only when stored), `HowToRead`. Then `Rules`
+  (every rule the record's sentences use, quoted in full with its id, mark and builds) and `Basis` (the stored command
+  behind each up-front line, with its rule ids), then, each only when it holds something, `StartMessage`,
+  `ListenerSlots`, `TriggerMessage`, `DeathMessage`, `OtherMessage`, `FixedMessages`, `DespawnMessage`,
+  `BehaviourName`, `EffectName`, `LootTag`, `Pairs` (each with its command index and the rule that gives it a
+  meaning, or "not read for this build"); then `Layout`, `Entity`, `Matrix`, `Commands`, `Notes` and `EditorIdNote`
+  (the last two only when any). A rule is used only when the pack's directory names a build whose program was read for
+  it AND the spawner's layout is the one the rule's indices belong to (SPAWN_G36 for 2007-1-31, SPAWN_G40 for
+  2007-4-27, SPAWN_G23 for 2006-11-21); the field names never change with the build. FULL name (BMT's choice in every
+  build; rule Q8's order, read for 2007-1-31 only): the read database's text of `CLootableSpawner` 1 when that text is
+  not empty, else of the template's `CEnemyBehaviourLoot` 1 when not empty, else of `psp_name_character`; a key with no
+  string gives the key text; with no key text and no string for `psp_name_character`, the template text, else the
+  zone's name (Hub_1_c1f4db5b is "Razoga", key 0x4A3EA6C1, by the database's own key rule; which hash the game uses
+  for its lookup is not read).
+- **OPTM fields**: up front `TemplateMember` (how many entities the member holds and which one is read as the
+  template: the only one, else the first whose class is the text before the first dot of the member's name, as
+  `CPlayerBehaviour.Oblivion`'s `CPlayerBehaviour`; else none), `ShownName` (rule Q8 only for a template entity of
+  class `CEnemyBehaviourLoot`; else "not read for this class"), `SpawnedBy` (how many placed spawners name it;
+  for 0 in 2007-1-31 who else loads it, rule Q15), `Model` (the entity's first CLUMP attachment, else its first RWS, as
+  `member/NNNN.clump`), `Member` (the OPAK EditorID), `HowToRead`; then `Rules`, `Basis`, `Pairs`, `Resources`,
+  `Entities`, `Commands`, `Notes` (each when any). Templates were read in the 2007-1-31 program only. FULL name: the
+  text of the template's key, else the key text, else the text of `psp_name_character`, else the member's name.
+- **OPAK fields**: a template member's record gains `Template` (its OPTM EditorID); a member with spawners, or one the
+  spawner reader notes (a member it refuses, a spawner outside a zone, a bound reached), gains `Actors` (its OPAC
+  EditorIDs and the notes). Every multi-line field holds at most 65,536 characters; past that it holds one sentence
+  with its length, its entry count and the budget, and the member's `Actors` names the record (Inferred: no retail
+  record reaches it).
+- **The rules a record cites.** The actors rules come from a reading of the boot programs on spawners, templates and
+  the characters they make (November 17, 2026), checked by a second reader the same day. A rule or part both read is
+  marked "read by both readers"; one the second reader did not check, or read alone, "read by one reader". The second
+  reader did not check June, the 2007-4-27 despawn state, which zone 2006-11-21 looks a conversation up in, what
+  CCharacterBehaviour 12 names, the outcome of an empty template name, or, in the template loading, that while a
+  template stream loads an entity whose class equals the template's base class takes the template's record (no record
+  uses that sentence). The conversation rule 12 is from the
+  conversation reading, marked as its readers read it. The model rule is from an earlier reading of the 2007-1-31
+  program, confirmed by a second reader. A record prints every row of a rule's marks in its parenthesis, for example
+  `rule Q4s (read by both readers in the 2007-1-31 program; the moments it is sent: read by one reader)`.
+
+  | Id | Rule | Mark | Builds read | What stays unread |
+  | --- | --- | --- | --- | --- |
+  | rule Q1a | A spawner's character is made from its template: the template's own readers run as the character is made, then the spawner's whole block and the template's are read into it by the same readers, each finding its section by class name, so the spawner's commands become the character's. Where one reader writes a field from both blocks, the spawner's value is written last; that is not true across readers. Before the character is made, a test on the template's data can stop the creation; what it tests is not read. A template loaded ahead of its use is parsed without making a character. | read by both readers in 2007-1-31 (the last sentence: read by one reader; the test on the template's data and "not across readers": read by one reader); the same order of reads with the spawner's kept block in 2007-4-27 and 2006-11-21: read by both readers | 2007-1-31; the same order in 2007-4-27 and 2006-11-21 | what the test on the template's data checks; June's creation |
+  | rule Q1b | The character's conversation name is `CGenericSpawner` 15 (2007-4-27: 7; 2006-11-21: 1) and the names it listens for are 17 to 24 (2007-4-27: 9 to 16); in 2006-11-21, `CGenericSpawner` 2 is a name it listens for. | 2007-1-31: read by both readers; 2007-4-27: 9 to 16 and 7 read by one reader; 2006-11-21: read by one reader | 2007-1-31, 2007-4-27, 2006-11-21 | - |
+  | rule Q3 | `CGenericSpawner` 0 names the template, compared exactly (case-sensitive); each template is loaded once and shared by every spawner naming it while a zone that needs it is cached. | read by both readers (in 2007-4-27, that command 0 is kept as the name: read by one reader) | 2007-1-31; in 2007-4-27 only that command 0 is kept as the name | how the pack member is opened by that name |
+  | rule Q3e | An empty `CGenericSpawner` 0 keeps no name, and such a spawner loads no template. | read by both readers | 2007-1-31 | what happens if it is triggered anyway |
+  | rule Q4 | A spawner listens for the messages named by its `CBaseSpawner` 0 to 3: 0 pauses it (when not paused), 1 resumes it (when paused), 2 triggers it, 3 resets its count and also cancels a running wait. On its trigger it waits `CBaseSpawner` 6 seconds (0 or less: no wait) and then creates; a trigger during that wait is ignored. A trigger while paused is kept as pending (a second one is ignored) and is acted on at resume only when `CBaseSpawner` 9 is not zero; otherwise it stays pending. `CBaseSpawner` 8 is a group number whose group, if one exists, may refuse. A zone sends `ZoneActivate` as it goes live, and every resident spawner hears it, whatever its zone. | read by both readers (the conditions of 0 and 1, the second pending trigger ignored, a pending trigger kept when 9 is zero, 3 cancelling a running wait: read by one reader) | 2007-1-31 | the other builds' spawner readers |
+  | rule Q4s | `CBaseSpawner` 11 is the message the created character sends when it begins dying, and 12 the one it sends when it has died, together with the game's enemy-died statistics message. | the sending: read by both readers; the moments it is sent: read by one reader | 2007-1-31 | - |
+  | rule Q5 | Each time it acts, a spawner whose count since its last reset is below `CBaseSpawner` 4 makes one character for each entity of its template, unless its group refuses (when paused it only marks the trigger pending). Every template a placed spawner names holds one entity. | read by both readers | 2007-1-31 | how many are made depends on play |
+  | rule Q5d | `CGenericSpawner` 1 is a name the created character listens for; on it the character asks for its state 5. | read by one reader | 2007-4-27 | what state 5 does (that it removes the character is inferred) |
+  | rule Q6 | The pairs are an item name and a count; the template's `CEnemyBehaviourLoot` pairs, then the spawner's `CLootableSpawner` pairs, go into the created character's own item list by name; a count of 0 counts as 1; `<None>` is skipped; if `CLootableSpawner` 12 is not zero, the spawner's pair k replaces the template's pair k. Last, the list is cut to a maximum set by the character's loot kind; the character holds the items. | pairs, counts, `<None>`, replace: read by both readers; the cut and that the character holds the items: read by one reader | 2007-1-31 | how the player gets the items; the maximum of each loot kind |
+  | rule Q7 | A listener slot's text is split at its first space and the character listens for the part before it; when that message arrives, the state number used is the sender's, and the slot's own number is not used. | read by both readers | 2007-1-31 | 2007-4-27's split |
+  | rule Q8 | The created character's name key is the template's `CEnemyBehaviourLoot` 1, replaced by the spawner's `CLootableSpawner` 1 when that text is not empty; with neither, `psp_name_character`. The game fetches that key in the player's HUD code and for the "unconscious" message and shows its string there. | the order of keys: read by both readers; where the game fetches and shows it: read by one reader | 2007-1-31 | the talk menu; the HUD draw itself; which character the HUD shows; the name key of a template entity of another class |
+  | rule Q10 | Every `CGenericSpawner` command is the created character's data; 1 turns its movement off and 2 on; 16 is a message on which it opens its conversation when its conversation's state allows; 25 is a text it keeps and 30 a sound effect name. | 2007-1-31: read by both readers; 2007-4-27: 8 read by both readers, 9 to 16, 34, 1 and 7 read by one reader | 2007-1-31; in 2007-4-27 only that 1, 8, 9 to 16 and 34 are names the character listens for and 7 its conversation name | the effect of 3 to 9; 2006-11-21 |
+  | rule Q15 | Outside the placed spawners the template loader is called for `CPlayerBehaviour.Oblivion`, `CHellBike`, `CContainerBehaviour.ClothSack` (five places), `CContainerBehaviour.Goodies`, `Goodies2` and `Goodies3` (one place, in turn) and `CEnemyBehaviourLoot.PaperDoll` (the paper doll menu). | read by both readers | 2007-1-31 | which spawner classes the first two callers are |
+  | conversation rule 12 | A character listens to up to 8 names; on one, the number a sender's message carries becomes its conversation's current State. | read by both readers (2007-1-31), read by one reader (2007-4-27) | 2007-1-31, 2007-4-27; 2006-11-21's program has no such writer | - |
+  | the model rule | A body is the base attach's clone of the entity's first CLUMP attachment. | read by both readers | 2007-1-31 | - |
+
+  Two measured facts beside the rules: 2007-4-27 `CGenericSpawner` 34 holds an empty text on all 36 spawners; the
+  second reading reads it as a listened name, so nothing is registered. `CPlayerBehaviour.Oblivion` holds 9 to 12
+  entities and is not loaded by a placed spawner; every template a placed spawner names holds one. Builds 2007-1-11,
+  2007-2-1 and 2006-6-9 were not read; their records state stored values only, and those of 2007-1-11 and 2007-2-1
+  say that they hold the 2007-1-31 layout SPAWN_G36 (Measured: every named field equal on 492 of 492 spawners).
+- **Cost**: each `stats`, `list`, `show` and `diff` on a build also reads every template member and every member that
+  opens with a class registry whole once, after the string databases and their name scan.
+  Nobody has looked at the records in the app.
+
+## Oblivion PSP: items, rules and icons (rwID_ITEMS, rwID_RULES, rwID_ICONS)
+
+- **Container** (Measured on five builds; little-endian): the block container of the conversation and quest
+  resources, one resource of each type per build in GlobalStream (June 2006 has none; 2006-11-21 has no icons); the
+  wrapper's length word equals L on all 14. Type words 0x1101 items, 0x1104 rules, 0x1400 icons. Type header 8 bytes:
+  a u16 count, two unwritten bytes (0xCD), the array pointer (its pair targets block offset 8); then one record array
+  and the pool of C strings to the block's end, tiled exactly. Every pointer field has a pair, null ones included.
+- **Items**: 212-byte records in the 2007 builds, 176-byte in 2006-11-21, told apart by the pairs (one at block
+  offset 0xCC, record 0's first rule string, or one at 0xA8), never by the build. Fields: name, class, category
+  (each a u32 hash and 32 bytes of text), asset string, icon name, element name (212 only), five u16, two 0xCD, three
+  rule strings, a u32 that is 0 or 1. 298 / 277 / 277 / 277 / 300 items from 2006-11-21 to 2007-4-27. Every hashed
+  name stores the add fold of its name's bytes (h x 33 + byte, top bit cleared), 0 for an empty name, and every name
+  buffer is zero filled after the name.
+- **Rules and icons**: 40-byte records, a hashed name and one string (a rule's text; an icon's picture name); the two
+  layouts are equal and only the type word tells them apart. 179 rules in every build, 165 named
+  RM_UR_<rank>_<action>; 94 icons in the 2007-1 and 2007-2 builds (ICON_SCROLL twice), 139 in 2007-4-27 (ICON_SCROLL,
+  ICON_POTION and ICON_LOCKPICK twice); both records of a repeated name are kept.
+- **What the program does with them** (the boot programs read by two readers, VERIFY marks; each clause names the
+  builds it was read for; 2007-1-11 and 2007-2-1 were not read): class and category are compared by their stored hash
+  only (2007-1-31; the use order also 2007-4-27); an item is found by its name hash from index 1 and addressed by its
+  array index (2007-1-31); the five numbers are read as unsigned 16-bit numbers, weight, price, damage, armour rating
+  and level needed (2007-1-31; the level test also 2007-4-27 and 2006-11-21); with a shield held, the shield's armour
+  value when its wearer takes damage is the worn armour's (2007-1-31); the shown name is the string under the fold of
+  the asset string as stored (2007-1-31, 2007-4-27, 2006-11-21); an icon name resolves to the first icon record from
+  index 1 with its hash (2007-1-31, 2007-4-27). No reader of the element name or of the last word was found in the item code
+  searched (both readers).
+- Readers `OblivionPspItemReader`, `OblivionPspRuleReader`, `OblivionPspIconReader` (`b80d9f304`; the rule and icon
+  readers share one walker, `OblivionPspNamedTextTable`, and the item reader uses its header, name and string parts):
+  they refuse what does not tile or does not name exactly the layout's pointer fields; stored values outside the
+  measured ones are findings, never refusals or repairs. Synthetic controls: 17 wrong item tables and 9 wrong rule or
+  icon tables are refused, 19 and 8 tables whose neighboring fields or edge values differ are read with the written
+  values.
+- **Records** (`b80d9f304`, `OblivionPspItemRecords`): one `OPIT` per item (domain 0x73), then one `OPRU` per rule
+  (0x74), then one `OPIC` per icon record (0x75), after the OPAK, OPST, OPTM and OPAC records. Index
+  `ClassicNameHash.Of(name, 24)`, of `NAME#k` for the k-th record of an icon name the table holds again (so
+  ICON_SCROLL's second record is OPIC 0x7572DC17 beside 0x754288D6); two names of one index throw, never renumbered
+  (none in five builds). EditorIDs `Item_`, `Rule_`, `Icon_` and the name (`__k` for a repeated icon name); one held
+  by another record of the load, ignoring case, becomes the prefix and the six hex digits of the index, with
+  `EditorIdNote`: in 2006-11-21 the item ELVEN_LONGSWORD is `Item_A54204`, as the string record `item_elven_longsword`
+  holds that EditorID, ignoring case. `diff` pairs items by name: 277 of 277 between 2007-1-31 and 2007-2-1, 275
+  between 2007-2-1 and 2007-4-27 (2 removed, 25 added). The first table of each type that reads makes the records; a
+  later one is named in the OPAK field and makes none (retail packs hold one of each).
+- **OPIT fields**: up front `ShownName` (where read, the text the game shows: the string under the signed add fold of
+  the asset string as stored, case kept; 281 of 299 items in 2007-4-27, 275 of 276 in 2007-1-31, 296 of 297 in
+  2006-11-21 (2007-1-11 and 2007-2-1: the same texts by BMT's key rule, their programs not read); the game's NO STRING,
+  NULL STRING and ZERO STRING where read), `Kind` (class and category), `Numbers` (weight, price, damage, armor rating,
+  level needed: BMT's labels, the meanings read for 2007-1-31), `HowToRead`; then `Rules`, `Basis`, `InGame` (the
+  inventory group, what using it does, the level test, the strike or shot, the cast, the armor and shield rules, each
+  where read), `Icon` (the first icon record from index 1 with the item's stored icon hash: 296 of 299 items in
+  2007-4-27, 276 of 276 in 2007-1-11, 2007-1-31 and 2007-2-1), `RuleTexts`, `Name`, `Index`, `Asset` (with its string
+  record), `Element`, `Tail`, `Fill`, `Resource`, `ValueFindings`, `ContentNotes`, `EditorIdNote` (each when any).
+  FULL: the shown text, else `[NAME]`.
+- **OPRU fields**: `Text`, `HowToRead`, `Rules`, `Basis`, `ChosenWhen` (the rank and action of a ranked name, with the
+  skill range where read), `Name`, `Index`, `Resource`. **OPIC fields**: `Picture`, `UsedBy` (how many items take it,
+  or name it where the lookup was not read), `HowToRead`, `Rules`, `Basis`, `Items`, `Lookup`, `PictureRule`, `Name`,
+  `Index`, `Resource`, `ContentNotes`. **OPAK**: the member holding the tables gains `ItemTable`, `RuleTable` and
+  `IconTable`, one line per resource (read, refused, or read without records). Every multi-line field holds at most
+  65,536 characters, past that one sentence, and the OPAK field names the record.
+- **The rules a record cites.** Two readings of the boot programs, each checked by a second reader: one of 2007-1-31
+  (with parts of 2007-4-27 and 2006-11-21), and one of 2007-4-27 and 2006-11-21 made on November 17, 2026. A rule or
+  part both readers read is marked "read by both readers"; a part only one of them read is marked "read by one reader".
+  The second reader of the later reading found that the picture name is cut at its LAST '.', not the first as both
+  readers of the first reading had said; on the data no picture name holds a '.'. A rule is used only where its build
+  was read and the item table is the layout its offsets belong to (212-byte for 2007-1-31 and 2007-4-27, 176-byte for
+  2006-11-21); every other build's records state stored values and "not read for this build". 2007-1-11 and 2007-2-1
+  hold the same items, rules and icons, with the same stored values, as 2007-1-31 (Measured); their programs were not
+  read.
+
+  | Id | Rule | 2006-11-21 | 2007-1-31 | 2007-4-27 |
+  | --- | --- | --- | --- | --- |
+  | item rule 1 | The shown name is the text under the key of the asset string as stored: each byte as a signed number added to the value times 33, the low 31 bits kept; case kept. | both | both | both |
+  | item rule 2 | No text under the key: NO STRING; a missing asset string: NULL STRING, an empty one: ZERO STRING (2007-1-31, 2007-4-27; 2006-11-21 has no such test). | both | both | both |
+  | item rule 3 | 2007-4-27: the program reads journaldata.xml into entries of the hashed ITEMNAME, the hashed ITEMDESC and the ICONTEX (0x6C bytes, at +0, +0x24 and +0x48; STYLE and TYPE are not among the three; what the program does with them is not read); its description handler takes an entry whose name hash equals the hash it is given and shows the text under the entry's description key, or NO STRING; that it is given an item's name hash is inferred from the 2007-1-31 handler of the same shape. | - | - | one |
+  | item rule 4 | 2007-1-31: the five numbers are unsigned 16-bit: weight, price (scaled in shops), damage, armor rating, level needed, and an armor of weight 126 or more runs RM_UR_HEAVY_ARMOUR_TAKE_DMG when its wearer takes damage, a lighter one RM_UR_LIGHT_ARMOUR_TAKE_DMG; all three: an item is used from the inventory only at a player level of at least the fifth number, read as unsigned. | both (level test) | both | both (level test) |
+  | item rule 5 | With a shield held, the shield's armor rating when its wearer takes damage is the worn armor's. | - | both | - |
+  | item rule 6 | Class and category are compared by their stored hash only; using an item takes the first that holds: POTIONS or INGREDIENTS (consume one, run rule text 3), AMMO (ammo slot), WEAPONS (weapon slot), MISC named TORCH (weapon slot), APPAREL with SHIELD or ARMOUR (their slots); 2007-1-31 also: the magic classes (the spell slot's setter, which tests SELFMAGIC or TARGETMAGIC), else nothing; a shield only beside a one-handed weapon; a two-handed or bow weapon empties the shield slot; a cast runs the school's CAST rule. 2007-4-27: the order of the tests and rule text 3 on use, not what each other test does. | - | both | both (the order of the tests to ARMOUR) |
+  | the tab rule | The inventory lists an item in the group of its category: WEAPONS; APPAREL; INGREDIENTS and POTIONS; BOOKS, KEYS, STONES and MISC; the six schools (spells); any other category never. 2007-1-31: every spell list compares the category only, and GOLDCOIN is listed only when two menu settings allow it. 2007-4-27: a spell-school item only with class TARGETMAGIC, TOUCHMAGIC or SELFMAGIC, and GOLDCOIN only when a flag the menu's own data sets is on. | - | both (every spell list, the coins: one) | both (the flag's writer: one) |
+  | the strike rule | A strike runs the weapon's rule text 3, then by class a BLADE_HIT, BLUNT_HIT or UNARMED_HIT rule (blade, blunt, hand2hand skill), or its STLTH_ twin when a test of the striker says so; a bow's projectile runs its own rule text 3, then MARKSMAN_HIT on the marksman skill. | both (no bow; the stealth test: one) | both (strike; the bow's rule text 3); one (the bow's MARKSMAN_HIT) | both |
+  | item rule 7 | Rule text 1 runs on entering a slot, 2 on leaving it, 3 on use, strike, bow hit and cast; missing or shorter than 3 characters: nothing; RM_ names a rule. | both (slots) | both | both (slots, use, the RM_ test); one (the missing or short text test) |
+  | item rule 8 | A ranked rule is RM_UR_<rank>_<action> from 33 actions by 5 ranks: skill 1 to 4 NOVICE, 5 to 9 APPRNT, 10 to 14 JRNYMN, 15 to 19 EXPERT, 20 MASTER, else RM_UR_NULL. | - | both | both (strike, bow); one (block) |
+  | the 2006-11-21 rank rule | The skill divided by 25, truncated, picks the rank, no bound: 0 to 24 NOVICE ... 100 to 124 MASTER; a skill of 125 or more is past the five ranks of its action (the ranges are arithmetic on the division). | both (strike) | - | - |
+  | item rule 9 | An item is addressed by its array index and found by name hash from index 1. | - | both | - |
+  | item rule 11 | An item's icon is the first icon record from index 1 with the stored hash of its icon name (a hash of 0 finds nothing, 2007-4-27); with no record the game reads a picture name from address 0; the picture name, cut at its last '.', is matched with case kept against the loaded textures. | - | both (the address 0 read and the last '.': one) | both (the address 0 read and the last '.': one) |
+  | the 2006-11-21 icon rule | No icon table: the program looks icon names up in a table of 51 of its own. | one | - | - |
+  | item rule 12 | No reader of the element name or of the last word was found in the item code searched. | both | both | both |
+
+  Not read anywhere: what the parser does with a rule text it cannot parse (`<enter rule>`); what the 2006-11-21 rule
+  runner does with a missing, short or RM_ text (so a 2006-11-21 record states such a text and no outcome); what the
+  game does after reading a picture name from address 0, and what it draws when no texture is found; how the inventory
+  groups appear on screen; which menus set the GOLDCOIN flag (2007-4-27) and what the two 2007-1-31 settings are; what
+  the striker's test tests; what each 2007-4-27 use test past rule text 3 does, the use order past ARMOUR and the cast
+  in 2007-4-27; what the 2007-1-31 spell slot does with a TOUCHMAGIC item; whether a projectile can be held; what
+  opens the 2007-4-27 description handler and whether it is given an item (inferred), which of two journal entries of
+  one name it takes, and what the program does with ICONTEX, STYLE, TYPE and an empty description name. Where a
+  reading and a measurement of the data differ, a record states the measurement and no rule (no such case was found
+  for these rules).
+- **The journal member (2007-4-27)** (`b80d9f304`, `OblivionPspJournalReader`, `OblivionPspJournalSource`,
+  `OblivionPspJournalRecords`): the plain ASCII member `journaldata.xml` (record 72, 22,403 bytes, 666 line ends, all
+  CR LF, tab indented; no other build holds it, Measured on all six by the directory and by a byte search of each
+  pack), a root `JOURNALDATA` of 95 `JOURNALITEM` entries, neither with an attribute. Each entry holds five empty child
+  elements, always in the order `ITEMNAME`, `ITEMDESC`, `ICONTEX`, `TYPE`, `STYLE`, each with one attribute: `name`,
+  `string`, `texture`, `type` and `type`. Every value is letters, digits and `_`, at most 30 characters; ICONTEX is empty
+  in 14 entries; TYPE holds 2 values (eDescriptorTypeItem 20, eDescriptorTypeSkill 75), STYLE 3. The block resource
+  scan skips the member (its first word is no chunk). The reader takes exactly that shape and refuses anything else
+  with one sentence: a byte of 0x80 or more, a control byte, any `&`, a comment or other node, another root, element,
+  attribute count, attribute name or field order, a field twice or missing, a value over 31 characters or holding
+  anything but letters, digits and `_`, an empty ITEMNAME, more than 4,096 entries, more than 1 MiB (checked on the
+  archive record's size before the read). Two members of the name are both left unread. Records: one `OPJE` per entry
+  (domain 0x6D, index `ClassicNameHash.Of` of the ITEMNAME, `#k` after a repeat; EditorID `Journal_` and the name), up
+  front `Text` (the read database's text under the fold of ITEMDESC: 50 texts, 39 empty, 6 without a key) and `Item`
+  (the items whose stored name hash is the fold of ITEMNAME, BMT's join: 19 entries name one, each a different item, 76
+  none), then `HowToRead`, `Rules`, `Basis`, `Name`, `DescriptionKey`, `IconName` (BMT's join to the icon records by
+  stored name: 47 name one, 34 none), `Type`, `Style`, `Index`, `Resource`, `ContentNotes` (two entries of one name),
+  `EditorIdNote`. 89 of the 95 description folds are keys of the read database, so the fold is the data's key rule;
+  how the program hashes these names is not read. An item an entry names gains `Description` up front, after
+  `Numbers` (in 2007-4-27: 13 texts and 6 items whose entry's key no text has); an item no entry names has none, and
+  so has every item of the other builds. The member's OPAK record gains `Journal`. Nobody has looked at these records
+  in the app.
+- **Cost**: each `stats`, `list`, `show` and `diff` on a build also reads every member that opens with a class
+  registry or a named resource whole once more, for the block resources (the largest kept payload is 81,837 bytes),
+  and in 2007-4-27 the 22,403-byte journal member once.
+  Nobody has looked at the records in the app.
