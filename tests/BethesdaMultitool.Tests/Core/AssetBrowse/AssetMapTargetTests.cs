@@ -63,7 +63,9 @@ public sealed class AssetMapTargetTests
     {
         Assert.Null(await ResolveAsync(BethesdaGame.Daggerfall, @"ARENA2\BLOCKS.BSA\B0000002.RDB", AssetNodeKind.Map));
         Assert.Equal("daggerfall/world", await ResolveAsync(BethesdaGame.Daggerfall, @"ARENA2\MAPS.BSA", AssetNodeKind.Archive));
-        Assert.Equal("daggerfall/region/17", await ResolveAsync(BethesdaGame.Daggerfall, "MAPNAMES.017", AssetNodeKind.Raw));
+        // A MAPS.BSA member as the tree lists it: its bare name, the archive's path its source (DF-MAPTABLE-LOOSE).
+        Assert.Equal("daggerfall/region/17", await ResolveAsync(BethesdaGame.Daggerfall, "MAPNAMES.017", AssetNodeKind.Raw,
+            @"C:\install\ARENA2\MAPS.BSA"));
         Assert.Equal("arena/mif/IMPERIAL.MIF", await ResolveAsync(BethesdaGame.Arena, "IMPERIAL.MIF", AssetNodeKind.Map));
         Assert.Equal("arena/rmd/WILD010.RMD", await ResolveAsync(BethesdaGame.Arena, "wild010.rmd", AssetNodeKind.Map));
         Assert.Equal("battlespire/level/L1", await ResolveAsync(BethesdaGame.Battlespire, @"GAMEDATA\L1.BS6", AssetNodeKind.Map));
@@ -246,10 +248,11 @@ public sealed class AssetMapTargetTests
     /// <param name="path">The leaf's virtual path.</param>
     /// <param name="kind">The leaf's kind.</param>
     /// <returns>The entry the provisional target names, or null.</returns>
-    private static async Task<string?> ResolveAsync(BethesdaGame game, string path, AssetNodeKind kind)
+    private static async Task<string?> ResolveAsync(BethesdaGame game, string path, AssetNodeKind kind,
+        string source = @"C:\install")
     {
         await using var world = Open(game, 1);
-        return AssetMapTarget.Resolve(Leaf(path, kind), true, world, null, NoClassic2D)?.EntryId;
+        return AssetMapTarget.Resolve(Leaf(path, kind, source), true, world, null, NoClassic2D)?.EntryId;
     }
 
     /// <summary>A game's registered world over a missing install; nothing is read until a load.</summary>

@@ -49,7 +49,8 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         Each adapter maps a browsed file to its catalog entry by name (<see cref="ClassicWorldAdapter.EntryForAsset" />),
 ///         which the Assets pane's Open in Map Viewer command uses. Oblivion PSP's mapping also reads the leaf's layer source
 ///         (GR.ARC mounts at the tree root) and names every pack member, zone or not, so it is the one mapping that is not
-///         exact (<see cref="ClassicWorldAdapter.AssetEntriesAreExact" />).
+///         exact (<see cref="ClassicWorldAdapter.AssetEntriesAreExact" />). Daggerfall's reads it too: a region table opens
+///         its region only as a MAPS.BSA entry, never as a loose file (the 1995 demos' pre-release MAP*.058 tables).
 ///     </para>
 /// </remarks>
 internal static class ClassicWorldAdapters
@@ -59,7 +60,8 @@ internal static class ClassicWorldAdapters
         {
             new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Daggerfall, DaggerfallWorldDocumentSource.Open,
-                DaggerfallWorldDocumentSource.EntryForAsset, DaggerfallWorldDocumentSource.HiddenLayerSets),
+                DaggerfallWorldDocumentSource.EntryForAsset, DaggerfallWorldDocumentSource.HiddenLayerSets,
+                entryForLayeredAsset: DaggerfallWorldDocumentSource.EntryForLayeredAsset),
             new(BethesdaGame.Battlespire, BattlespireWorldDocumentSource.Open,
                 BattlespireWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset),
