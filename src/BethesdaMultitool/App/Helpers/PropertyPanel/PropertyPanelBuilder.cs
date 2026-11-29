@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.UI.Text;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 
@@ -609,6 +610,18 @@ internal static class PropertyPanelBuilder
             {
                 AddValueOnlySubItem(subItemsGrid, sub, subRow, prop);
             }
+            else if (sub.ScriptLink is { } scriptLink && callbacks.CreateScriptLink is { } createScriptLink)
+            {
+                // A Papyrus script or fragment row (VMAD): its text is a link that opens the script, and a fragment's
+                // function, in the Papyrus view; laid out as a FormID link without a value.
+                var link = createScriptLink(sub.Name, scriptLink, 14, false);
+                UseBodyText(link, null);
+                link.Margin = new Thickness(0, 0, 4, 0);
+                Grid.SetRow(link, subRow);
+                Grid.SetColumn(link, 1);
+                Grid.SetColumnSpan(link, 4);
+                subItemsGrid.Children.Add(link);
+            }
             else if (sub.LinkedFormId is > 0 && callbacks.IsFormIdNavigable(sub.LinkedFormId.Value))
             {
                 var link = callbacks.CreateFormIdLink(sub.Name ?? "", sub.LinkedFormId.Value, 14, false);
@@ -1100,6 +1113,13 @@ internal static class PropertyPanelBuilder
 
         /// <summary>Creates a HyperlinkButton styled as an underlined FormID link.</summary>
         public required Func<string, uint, int, bool, HyperlinkButton> CreateFormIdLink { get; init; }
+
+        /// <summary>
+        ///     Creates the link of a Papyrus script or fragment row (EsmPropertyEntry.ScriptLink), styled as a FormID
+        ///     link, which opens the script in the Papyrus view; null where the panel opens none (the row then shows
+        ///     its text, as before VMAD-PAPYRUS-LINK).
+        /// </summary>
+        public Func<string, PapyrusScriptLink, int, bool, HyperlinkButton>? CreateScriptLink { get; init; }
 
         /// <summary>Navigates to a cell in the world map (populates map, navigates, switches tab).</summary>
         public required Func<uint, Task> NavigateToCellInWorldMap { get; init; }

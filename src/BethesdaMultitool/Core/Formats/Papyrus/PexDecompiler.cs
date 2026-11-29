@@ -30,6 +30,28 @@ public static class PexDecompiler
         return writer.ToString().TrimEnd();
     }
 
+    /// <summary>
+    ///     Decompiles only the function named <paramref name="functionName" /> (Papyrus names ignore case), as
+    ///     <see cref="Decompile" /> writes it: in the first object that holds it, its default (unnamed) state searched
+    ///     first, then its named states in stored order; a named state's function is preceded by a "; State Name"
+    ///     line. Null when no object holds a function of that name. The records view's fragment links open on it.
+    /// </summary>
+    public static string? DecompileFunction(PexFile file, string functionName)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentException.ThrowIfNullOrEmpty(functionName);
+        foreach (var obj in file.Objects)
+        {
+            var writer = new SourceWriter(file);
+            if (writer.WriteNamedFunction(obj, functionName))
+            {
+                return writer.ToString().Trim();
+            }
+        }
+
+        return null;
+    }
+
     internal static string FormatType(string type)
     {
         var mapped = type.Replace('#', ':');
@@ -444,6 +466,36 @@ public static class PexDecompiler
                 _indent--;
                 Line("EndState");
             }
+        }
+
+        /// <summary>
+        ///     Writes the function of <paramref name="obj" /> named <paramref name="functionName" /> (case ignored):
+        ///     the default state's, else the first named state's in stored order, under a "; State Name" line. False,
+        ///     with nothing written, when the object holds none.
+        /// </summary>
+        public bool WriteNamedFunction(PexObject obj, string functionName)
+        {
+            foreach (var state in obj.States.OrderBy(candidate => string.IsNullOrEmpty(candidate.Name.Value) ? 0 : 1))
+            {
+                foreach (var function in state.Functions)
+                {
+                    if (function.Name?.Value is not { } name ||
+                        !name.Equals(functionName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrEmpty(state.Name.Value))
+                    {
+                        Line($"; State {state.Name.Value}");
+                    }
+
+                    WriteFunction(obj, function, name);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void WriteFunction(

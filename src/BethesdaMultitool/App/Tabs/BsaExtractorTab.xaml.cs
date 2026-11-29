@@ -1,15 +1,16 @@
 #if WINDOWS_GUI
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using Slfx77.Multitool.WinUI.Workflows;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Papyrus;
+using BethesdaMultitool.Core.Localization;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Presentation;
@@ -27,6 +28,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     private readonly SortedTableView _filesView;
 
     private ArchiveHandle? _reader;
+
+    /// <summary>The open archive's file name: the Papyrus view names where a script was read from.</summary>
+    private string _archiveName = "";
     private CancellationTokenSource? _cts;
     private IWindowWorkflowServices? _window;
     private Func<bool>? _isClosing;
@@ -200,9 +204,10 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             // failed pick keeps the current archive usable.
             _reader?.Dispose();
             _reader = reader;
+            _archiveName = Path.GetFileName(path);
 
             // Update UI with archive info (format-aware: BSA or BA2)
-            ArchiveNameText.Text = Path.GetFileName(path);
+            ArchiveNameText.Text = _archiveName;
             ArchivePlatformText.Text = _reader.PlatformLabel;
             ArchivePlatformText.Foreground = _reader.PlatformLabel == "Xbox 360"
                 ? new SolidColorBrush(Colors.Yellow)
@@ -393,72 +398,28 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         ViewPapyrusButton.IsEnabled = false;
         try
         {
-            var pex = PexParser.Parse(_reader.Extract(entry.Record));
-            var source = PexDecompiler.Decompile(pex);
-            var assembly = PexDisassembler.Disassemble(pex);
+            // The shared Papyrus view (PapyrusScriptDialog), as the records panel's script links open it.
+            var strings = MainWindow.Instance?.DisplayLanguage.Catalog
+                          ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+            PapyrusScriptView view;
+            try
+            {
+                view = PapyrusScriptViewer.FromBytes(_reader.Extract(entry.Record), entry.FullPath, _archiveName,
+                    null, strings);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException)
+            {
+                // An entry that fails to extract is stated in the same dialog.
+                view = PapyrusScriptViewer.Unreadable(entry.FullPath, ex.Message, null, strings);
+            }
 
-            var tabs = new TabView
-            {
-                IsAddTabButtonVisible = false,
-                MinWidth = 760,
-                MinHeight = 520,
-                TabWidthMode = TabViewWidthMode.SizeToContent
-            };
-            tabs.TabItems.Add(new TabViewItem
-            {
-                Header = "Source",
-                IsClosable = false,
-                Content = CreatePapyrusCodeView(source, "Decompiled Papyrus source")
-            });
-            tabs.TabItems.Add(new TabViewItem
-            {
-                Header = "VM listing",
-                IsClosable = false,
-                Content = CreatePapyrusCodeView(assembly, "Papyrus virtual machine listing")
-            });
-
-            var dialog = new ContentDialog
-            {
-                Title = $"Papyrus — {entry.FileName}",
-                Content = tabs,
-                CloseButtonText = "Close",
-                XamlRoot = XamlRoot
-            };
-            await dialog.ShowAsync();
-        }
-        catch (Exception ex) when (ex is PexParseException or IOException or InvalidDataException)
-        {
-            var dialog = new ContentDialog
-            {
-                Title = "Unable to open Papyrus script",
-                Content = ex.Message,
-                CloseButtonText = "OK",
-                XamlRoot = XamlRoot
-            };
-            await dialog.ShowAsync();
+            await PapyrusScriptDialog.ShowAsync(XamlRoot, ActualTheme, view, strings);
         }
         finally
         {
             ViewPapyrusButton.IsEnabled = FilesListView.SelectedItem is BsaFileEntry selected &&
                                           selected.Extension.Equals(".pex", StringComparison.OrdinalIgnoreCase);
         }
-    }
-
-    private static TextBox CreatePapyrusCodeView(string text, string automationName)
-    {
-        var view = new TextBox
-        {
-            Text = text,
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = TextWrapping.NoWrap,
-            FontFamily = new FontFamily("Consolas"),
-            FontSize = 13
-        };
-        AutomationProperties.SetName(view, automationName);
-        ScrollViewer.SetHorizontalScrollBarVisibility(view, ScrollBarVisibility.Auto);
-        ScrollViewer.SetVerticalScrollBarVisibility(view, ScrollBarVisibility.Auto);
-        return view;
     }
 
     private void SortByPath_Click(object sender, RoutedEventArgs e)
