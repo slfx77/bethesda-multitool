@@ -3,16 +3,36 @@ using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 
-internal sealed class DialogueProvenanceInspector : RecordHandlerBase
+/// <summary>
+///     Where a memory dump's INFO and DIAL came from: the runtime structs, the TESConversationData pointer, the topic's
+///     runtime name string and the INFO's result scripts recovered from the plugin file bytes mapped in the dump. It
+///     reads only a <see cref="DumpMemoryView" />, so the CLI (a parse's context) and the Dialogue tab (the session it
+///     keeps) inspect the same way.
+/// </summary>
+internal sealed class DialogueProvenanceInspector
 {
+    private readonly DumpMemoryView _view;
+
     internal DialogueProvenanceInspector(
         RecordParserContext context,
         IEnumerable<DialogueRecord> dialogues)
-        : base(context)
+        : this(DumpMemoryView.From(context), dialogues)
     {
+    }
+
+    /// <summary>
+    ///     An inspector over <paramref name="view" />, its TES-file segments calibrated from
+    ///     <paramref name="dialogues" /> (every INFO with both a raw-record and a TES-file offset).
+    /// </summary>
+    internal DialogueProvenanceInspector(
+        DumpMemoryView view,
+        IEnumerable<DialogueRecord> dialogues)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        _view = view;
         TesFileSegments = DialogueTesFileScriptRecovery.CalibrateSegments(
             dialogues,
-            context.MinidumpInfo);
+            view.MinidumpInfo);
     }
 
     internal IReadOnlyList<DialogueTesFileMappingSegment> TesFileSegments { get; }
@@ -34,7 +54,7 @@ internal sealed class DialogueProvenanceInspector : RecordHandlerBase
             if (pointer != 0)
             {
                 conversationDataPointer = pointer;
-                conversationDataOffset = Context.MinidumpInfo?.VirtualAddressToFileOffset(pointer);
+                conversationDataOffset = _view.MinidumpInfo?.VirtualAddressToFileOffset(pointer);
                 conversationDataBytes = includeHex ? ReadBytes(conversationDataOffset, 24) : null;
             }
         }
@@ -44,7 +64,7 @@ internal sealed class DialogueProvenanceInspector : RecordHandlerBase
             Dialogue = dialogue,
             TesFileSegments = TesFileSegments,
             ResultScriptRecovery = DialogueTesFileScriptRecovery.TryRecover(
-                Context,
+                _view,
                 TesFileSegments,
                 dialogue.TesFileOffset,
                 dialogue.FormId,
@@ -75,7 +95,7 @@ internal sealed class DialogueProvenanceInspector : RecordHandlerBase
 
             if (stringPointer is > 0 && stringLength is > 0)
             {
-                stringOffset = Context.MinidumpInfo?.VirtualAddressToFileOffset(stringPointer.Value);
+                stringOffset = _view.MinidumpInfo?.VirtualAddressToFileOffset(stringPointer.Value);
                 stringBytes = ReadBytes(stringOffset, stringLength.Value);
                 if (stringBytes is { Length: > 0 })
                 {
@@ -98,7 +118,8 @@ internal sealed class DialogueProvenanceInspector : RecordHandlerBase
 
     private byte[]? ReadBytes(long? fileOffset, int count)
     {
-        if (fileOffset is not >= 0 || Context.Accessor == null || fileOffset.Value + count > Context.FileSize)
+        var accessor = _view.Accessor;
+        if (fileOffset is not >= 0 || accessor == null || fileOffset.Value + count > _view.FileSize)
         {
             return null;
         }
@@ -106,7 +127,7 @@ internal sealed class DialogueProvenanceInspector : RecordHandlerBase
         var bytes = new byte[count];
         try
         {
-            Context.Accessor.ReadArray(fileOffset.Value, bytes, 0, count);
+            accessor.ReadArray(fileOffset.Value, bytes, 0, count);
             return bytes;
         }
         catch

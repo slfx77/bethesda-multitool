@@ -1,21 +1,17 @@
-using System.Buffers.Binary;
-using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
-using BethesdaMultitool.Core.Minidump;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 using static BethesdaMultitool.Tests.Helpers.EsmTestRecordBuilder;
+using static BethesdaMultitool.Tests.Helpers.SyntheticDialogueDump;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm;
 
 public sealed class DialogueTesFileRecoveryTests
 {
-    private const uint HeapBaseVa = 0x40000000;
-
     [Fact]
     public void MergeRuntimeDialogueData_IgnoresRuntimeOnlyOffsetsAndBackfillsScripts()
     {
@@ -398,68 +394,5 @@ public sealed class DialogueTesFileRecoveryTests
             accessor,
             fileSize,
             CreateMinidumpInfo(fileSize));
-    }
-
-    private static MinidumpInfo CreateMinidumpInfo(long fileSize)
-    {
-        return new MinidumpInfo
-        {
-            IsValid = true,
-            ProcessorArchitecture = 0x03,
-            NumberOfStreams = 1,
-            MemoryRegions =
-            [
-                new MinidumpMemoryRegion
-                {
-                    VirtualAddress = HeapBaseVa,
-                    Size = fileSize,
-                    FileOffset = 0
-                }
-            ]
-        };
-    }
-
-    private static byte[] BuildRuntimeInfoStruct(uint formId, uint tesFileOffset)
-    {
-        var buffer = new byte[RuntimeDialogueLayouts.InfoLayout.StructSize];
-        buffer[4] = 0x45;
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(12), formId);
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(RuntimeDialogueLayouts.InfoFileOffsetOffset),
-            tesFileOffset);
-        return buffer;
-    }
-
-    private static byte[] BuildHeader(string signature, uint formId, uint flags = 0, uint dataSize = 0)
-    {
-        var buffer = new byte[24];
-        Encoding.ASCII.GetBytes(signature, buffer.AsSpan(0, 4));
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(4), dataSize);
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(8), flags);
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(12), formId);
-        return buffer;
-    }
-
-    private static byte[] BuildMappedInfoRecordBytes(uint formId, params (string sig, byte[] data)[] subrecords)
-    {
-        var dataSize = subrecords.Sum(subrecord => 6 + subrecord.data.Length);
-        var buffer = new byte[24 + dataSize];
-        Encoding.ASCII.GetBytes("INFO", buffer.AsSpan(0, 4));
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(4), (uint)dataSize);
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(12), formId);
-
-        var offset = 24;
-        foreach (var (sig, data) in subrecords)
-        {
-            var sigBytes = Encoding.ASCII.GetBytes(sig);
-            buffer[offset] = sigBytes[3];
-            buffer[offset + 1] = sigBytes[2];
-            buffer[offset + 2] = sigBytes[1];
-            buffer[offset + 3] = sigBytes[0];
-            BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(offset + 4), (ushort)data.Length);
-            Array.Copy(data, 0, buffer, offset + 6, data.Length);
-            offset += 6 + data.Length;
-        }
-
-        return buffer;
     }
 }

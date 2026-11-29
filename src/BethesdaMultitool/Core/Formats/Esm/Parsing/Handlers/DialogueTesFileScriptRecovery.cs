@@ -51,6 +51,10 @@ internal static class DialogueTesFileScriptRecovery
         return groups;
     }
 
+    /// <summary>
+    ///     Recovers an INFO's result scripts from the plugin file bytes mapped in a parse's dump: the view of
+    ///     <paramref name="context" /> (<see cref="DumpMemoryView.From" />), read as the overload below reads it.
+    /// </summary>
     internal static DialogueTesFileScriptRecoveryResult TryRecover(
         RecordParserContext context,
         IReadOnlyList<DialogueTesFileMappingSegment> segments,
@@ -59,6 +63,24 @@ internal static class DialogueTesFileScriptRecovery
         string? editorId,
         bool captureRecordBytes = false)
     {
+        return TryRecover(DumpMemoryView.From(context), segments, tesFileOffset, expectedFormId, editorId,
+            captureRecordBytes);
+    }
+
+    /// <summary>
+    ///     Recovers an INFO's result scripts from the plugin file bytes mapped in a dump: the INFO's TES-file offset
+    ///     through each calibrated segment holding it, the record header there checked (signature, FormID, not
+    ///     compressed), its payload (at most 64 KB) parsed. The status says where it stopped.
+    /// </summary>
+    internal static DialogueTesFileScriptRecoveryResult TryRecover(
+        DumpMemoryView view,
+        IReadOnlyList<DialogueTesFileMappingSegment> segments,
+        uint tesFileOffset,
+        uint expectedFormId,
+        string? editorId,
+        bool captureRecordBytes = false)
+    {
+        ArgumentNullException.ThrowIfNull(view);
         if (tesFileOffset == 0)
         {
             return new DialogueTesFileScriptRecoveryResult
@@ -68,7 +90,7 @@ internal static class DialogueTesFileScriptRecovery
             };
         }
 
-        if (context.Accessor == null || context.MinidumpInfo == null)
+        if (view.Accessor == null || view.MinidumpInfo == null)
         {
             return new DialogueTesFileScriptRecoveryResult
             {
@@ -106,7 +128,7 @@ internal static class DialogueTesFileScriptRecovery
         foreach (var segment in candidateSegments)
         {
             var targetVa = segment.BaseVirtualAddress + tesFileOffset;
-            var mappedDumpOffset = context.MinidumpInfo.VirtualAddressToFileOffset(targetVa);
+            var mappedDumpOffset = view.MinidumpInfo.VirtualAddressToFileOffset(targetVa);
             if (!mappedDumpOffset.HasValue)
             {
                 continue;
@@ -114,7 +136,7 @@ internal static class DialogueTesFileScriptRecovery
 
             sawMappedCandidate = true;
             var candidate = TryRecoverFromMappedLocation(
-                context,
+                view,
                 mappedDumpOffset.Value,
                 targetVa,
                 segment.BaseVirtualAddress,
@@ -155,7 +177,7 @@ internal static class DialogueTesFileScriptRecovery
     }
 
     private static DialogueTesFileScriptRecoveryResult TryRecoverFromMappedLocation(
-        RecordParserContext context,
+        DumpMemoryView view,
         long mappedDumpOffset,
         long targetVa,
         long segmentBaseVirtualAddress,
@@ -164,7 +186,7 @@ internal static class DialogueTesFileScriptRecovery
         string? editorId,
         bool captureRecordBytes)
     {
-        var memory = new RuntimeMemoryContext(context.Accessor!, context.FileSize, context.MinidumpInfo!);
+        var memory = new RuntimeMemoryContext(view.Accessor!, view.FileSize, view.MinidumpInfo!);
         var header = memory.ReadBytesAtVa(targetVa, HeaderSize);
         if (header == null)
         {
@@ -254,7 +276,7 @@ internal static class DialogueTesFileScriptRecovery
             true,
             editorId,
             expectedFormId,
-            context.ResolveFormName,
+            view.ResolveFormName,
             true);
 
         return new DialogueTesFileScriptRecoveryResult

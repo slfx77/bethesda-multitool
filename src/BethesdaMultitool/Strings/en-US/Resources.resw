@@ -1156,6 +1156,46 @@
   <data name="Dialogue_Details_Step" xml:space="preserve"><value>This step</value></data>
   <data name="Dialogue_Details_Reply" xml:space="preserve"><value>Reply: {0}</value></data>
   <data name="Dialogue_Details_FollowUp" xml:space="preserve"><value>Follow-up by {0}</value></data>
+  <data name="Dialogue_Provenance" xml:space="preserve"><value>Where this came from in the dump</value></data>
+  <data name="Dialogue_Provenance_Reading" xml:space="preserve"><value>Reading the dump...</value></data>
+  <data name="Dialogue_Provenance_Failed" xml:space="preserve"><value>This could not be read from the dump: {0}</value></data>
+  <data name="Dialogue_Provenance_Response" xml:space="preserve"><value>This response (INFO {0})</value></data>
+  <data name="Dialogue_Provenance_Topic" xml:space="preserve"><value>Its topic (DIAL {0})</value></data>
+  <data name="Dialogue_Provenance_NotRead" xml:space="preserve"><value>Not among the records read from this dump</value></data>
+  <data name="Dialogue_Provenance_From_Both" xml:space="preserve"><value>Read from its record bytes left in the dump and from the game's runtime struct</value></data>
+  <data name="Dialogue_Provenance_From_Record" xml:space="preserve"><value>Read from its record bytes left in the dump; no runtime struct was found</value></data>
+  <data name="Dialogue_Provenance_From_Runtime" xml:space="preserve"><value>Read from the game's runtime struct; its record bytes are not in the dump</value></data>
+  <data name="Dialogue_Provenance_From_Neither" xml:space="preserve"><value>Neither its record bytes nor a runtime struct was found in the dump</value></data>
+  <data name="Dialogue_Provenance_RecordBytes" xml:space="preserve"><value>Record bytes in the dump</value></data>
+  <data name="Dialogue_Provenance_RuntimeStruct" xml:space="preserve"><value>Runtime struct in the dump</value></data>
+  <data name="Dialogue_Provenance_ConversationData" xml:space="preserve"><value>Conversation data</value></data>
+  <data name="Dialogue_Provenance_ConversationDataValue" xml:space="preserve"><value>pointer {0}, in the dump at {1}</value></data>
+  <data name="Dialogue_Provenance_ConversationDataMissing" xml:space="preserve"><value>pointer {0}, not captured</value></data>
+  <data name="Dialogue_Provenance_PluginOffset" xml:space="preserve"><value>Offset in the plugin file</value></data>
+  <data name="Dialogue_Provenance_ScriptSource" xml:space="preserve"><value>Result script from the plugin's bytes</value></data>
+  <data name="Dialogue_Provenance_ScriptSame" xml:space="preserve"><value>{0}; the same text as its stored result script</value></data>
+  <data name="Dialogue_Provenance_MappedAddress" xml:space="preserve"><value>Plugin bytes mapped at</value></data>
+  <data name="Dialogue_Provenance_MappedOffset" xml:space="preserve"><value>Mapped bytes in the dump</value></data>
+  <data name="Dialogue_Provenance_MappedHeader" xml:space="preserve"><value>Mapped record header</value></data>
+  <data name="Dialogue_Provenance_MappedHeaderValue" xml:space="preserve"><value>{0}, FormID {1}</value></data>
+  <data name="Dialogue_Provenance_RecoveredScript" xml:space="preserve"><value>Recovered result script {0}</value></data>
+  <data name="Dialogue_Provenance_CompiledOnly" xml:space="preserve"><value>Compiled only</value></data>
+  <data name="Dialogue_Provenance_Segments" xml:space="preserve"><value>Plugin file segments</value></data>
+  <data name="Dialogue_Provenance_RuntimeName" xml:space="preserve"><value>Name from the runtime string</value></data>
+  <data name="Dialogue_Provenance_NamePointer" xml:space="preserve"><value>Name string pointer</value></data>
+  <data name="Dialogue_Provenance_NameLength" xml:space="preserve"><value>Name string length</value></data>
+  <data name="Dialogue_Provenance_NameOffset" xml:space="preserve"><value>Name string in the dump</value></data>
+  <data name="Dialogue_Provenance_Status_NoTesFileOffset" xml:space="preserve"><value>No offset in the plugin file is known for this response</value></data>
+  <data name="Dialogue_Provenance_Status_UncalibratedBase" xml:space="preserve"><value>Where the plugin file was loaded in memory could not be worked out</value></data>
+  <data name="Dialogue_Provenance_Status_MappedPageMissing" xml:space="preserve"><value>That part of the plugin file is not in the dump</value></data>
+  <data name="Dialogue_Provenance_Status_HeaderReadFailed" xml:space="preserve"><value>The record header at that place could not be read</value></data>
+  <data name="Dialogue_Provenance_Status_PayloadReadFailed" xml:space="preserve"><value>The record's bytes at that place are missing or incomplete</value></data>
+  <data name="Dialogue_Provenance_Status_RecordTooLarge" xml:space="preserve"><value>The mapped record is larger than the 64 KB this reads</value></data>
+  <data name="Dialogue_Provenance_Status_SignatureMismatch" xml:space="preserve"><value>The bytes at that place are not an INFO record</value></data>
+  <data name="Dialogue_Provenance_Status_FormIdMismatch" xml:space="preserve"><value>The INFO record at that place has another FormID</value></data>
+  <data name="Dialogue_Provenance_Status_CompressedRecord" xml:space="preserve"><value>The INFO record at that place is compressed</value></data>
+  <data name="Dialogue_Provenance_Status_NoScriptSubrecords" xml:space="preserve"><value>The INFO record at that place has no result script</value></data>
+  <data name="Dialogue_Provenance_Status_Recovered" xml:space="preserve"><value>Recovered from the plugin's bytes in the dump</value></data>
   <data name="Dialogue_Play" xml:space="preserve"><value>Play this response</value></data>
   <data name="Dialogue_OrderInfo.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>About this list</value></data>
   <data name="PapyrusScripts_ScriptsSection" xml:space="preserve"><value>Papyrus Scripts</value></data>

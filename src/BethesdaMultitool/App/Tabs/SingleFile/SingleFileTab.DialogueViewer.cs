@@ -38,6 +38,7 @@ public sealed partial class SingleFileTab
         DialogueCopyAccelerator.ScopeOwner = DialogueConversationList;
         DialogueErrorBar.IsOpen = false;
         _dialogueRowMenu = null;
+        _dialogueProvenance?.Reset();
         ClearDialoguePane();
         DialogueBrowseMode.SelectedIndex = 0;
         DialogueSearchBox.Text = "";
@@ -241,6 +242,16 @@ public sealed partial class SingleFileTab
 
     /// <summary>The answer sentence last announced (a live region speaks only a changed sentence), or null.</summary>
     private string? _dialogueAnnouncedAnswer;
+
+    /// <summary>
+    ///     A memory dump's "Where this came from in the dump" reads (DUMP-PROVENANCE-GUI), one at a time; made on first
+    ///     use.
+    /// </summary>
+    private DialogueProvenanceReader? _dialogueProvenance;
+
+    private DialogueProvenanceReader DialogueProvenance =>
+        _dialogueProvenance ??= new DialogueProvenanceReader(_tasks, () => _session);
+
     private BethesdaGame DialogueGame => _session.EffectiveRecords?.Game ?? _session.SemanticResult?.Game ?? GameProfiles.DefaultGame;
 
     /// <summary>The flags a response stores, read for the shown records' game (StoredInfoFlags).</summary>
@@ -809,6 +820,7 @@ public sealed partial class SingleFileTab
     private void ShowDialoguePlan(DialogueStoredChain stored, int? anchorRow, bool focusList, bool entering = false)
     {
         var generation = ++_dialoguePlanGeneration;
+        _dialogueProvenance?.Cancel();
         _dialogueAnswer = null;
 
         // The selection to restore is the step's, captured before the list lets go of its rows (M1).
@@ -1128,6 +1140,8 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        // The opened row closes: a dump read for its Details stops.
+        _dialogueProvenance?.Cancel();
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var index = DialogueConversationList.SelectedIndex;
         _selectedResponseNode = index >= 0 && index < _dialogueChain.Count ? _dialogueChain[index] : null;
@@ -1543,6 +1557,13 @@ public sealed partial class SingleFileTab
             panel.Children.Add(DialogueTreeRenderer.BuildDetailSection(section, link, s));
         }
 
+        // A memory dump: where this response and its topic came from in the dump, read only when it is opened.
+        var topicFormId = node.Info.TopicFormId is > 0 ? node.Info.TopicFormId : _currentDialogueTopic?.TopicFormId;
+        if (DialogueProvenance.Expander(row.InfoFormId, topicFormId, s, link) is { } provenance)
+        {
+            panel.Children.Add(provenance);
+        }
+
         return panel;
     }
 
@@ -1798,10 +1819,20 @@ public sealed partial class SingleFileTab
             AddReturnToPickerLink(DialogueFooterPanel);
             if (StepSection() is { } step)
             {
-                DialogueFooterPanel.Children.Add(DialogueTreeRenderer.BuildDetails(
-                    () => DialogueTreeRenderer.BuildDetailSection(step,
-                        (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace), s),
-                    s));
+                Func<string, uint, int, bool, FrameworkElement> link =
+                    (text, formId, fontSize, monospace) => CreateFormIdLink(text, formId, fontSize, monospace);
+                DialogueFooterPanel.Children.Add(DialogueTreeRenderer.BuildDetails(() =>
+                {
+                    // "This step", then, for a memory dump, where the topic came from in the dump.
+                    var content = new StackPanel { Spacing = 8 };
+                    content.Children.Add(DialogueTreeRenderer.BuildDetailSection(step, link, s));
+                    if (DialogueProvenance.Expander(null, topic.TopicFormId, s, link) is { } provenance)
+                    {
+                        content.Children.Add(provenance);
+                    }
+
+                    return content;
+                }, s));
             }
 
             AnnounceLiveChange(empty);
