@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
@@ -15,10 +16,18 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     <see cref="FormIdResolver" /> so references render as clickable links. A Morrowind (TES3) tree has no FormID
 ///     nodes: with a <see cref="Tes3IdIndex" />, its string leaves that <see cref="Tes3ReferenceFields" /> names as
 ///     references resolve as editor ids in their field's record types instead. A leaf that is a script's text is
-///     code (<see cref="CodeKindOf" />, R2-1): a SCPT's source shown whole, a Morrowind INFO's result capped.
+///     code (<see cref="CodeKindOf" />, R2-1): a SCPT's source shown whole, a Morrowind INFO's result capped. A console
+///     split INFO the parser read as one record names its two stored records in Identity
+///     (<see cref="StoredAsLabel" />).
 /// </summary>
 internal static class DecodedTreePropertyAdapter
 {
+    /// <summary>
+    ///     The Identity row of a console split INFO read as one record (the Skyrim and Oblivion Xbox 360 masters;
+    ///     ConsoleSplitInfo): its value is <see cref="StoredAsText" />. No other record has the row.
+    /// </summary>
+    internal const string StoredAsLabel = "Stored As";
+
     public static List<EsmPropertyEntry> Convert(
         GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver,
         Tes3IdIndex? tes3Ids = null)
@@ -43,6 +52,18 @@ internal static class DecodedTreePropertyAdapter
         if (!string.IsNullOrEmpty(record.FullName))
         {
             entries.Add(new EsmPropertyEntry { Name = "Name", Value = record.FullName, Category = "Identity" });
+        }
+
+        // A clone the FormID rebaser made (the Skyrim records view reads every record through the load-order selection
+        // view) keeps the response half on its origin; its Offset is the base half's, as the original's is.
+        if ((record.SplitResponseDescriptor ?? record.RebasedOrigin?.SplitResponseDescriptor) is { } responseHalf)
+        {
+            entries.Add(new EsmPropertyEntry
+            {
+                Name = StoredAsLabel,
+                Value = StoredAsText(record.Offset, responseHalf.Offset),
+                Category = "Identity"
+            });
         }
 
         foreach (var node in tree)
@@ -109,6 +130,17 @@ internal static class DecodedTreePropertyAdapter
             IsCode = code is not null && value.Length > 0,
             CodeKind = code ?? CodeBlockKind.Inline
         };
+    }
+
+    /// <summary>
+    ///     The two stored records of a console split INFO: the base half's file offset (the lower one: the INFO without
+    ///     its responses) and the response half's, which holds the responses.
+    /// </summary>
+    internal static string StoredAsText(long baseOffset, long responseOffset)
+    {
+        var first = baseOffset.ToString("X8", CultureInfo.InvariantCulture);
+        var second = responseOffset.ToString("X8", CultureInfo.InvariantCulture);
+        return $"Two records, at file offsets 0x{first} and 0x{second} (the second holds the responses)";
     }
 
     /// <summary>

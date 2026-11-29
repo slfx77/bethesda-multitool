@@ -180,11 +180,13 @@ internal static class OblivionTopicQuestPackageFields
 
     /// <summary>
     ///     The topic's INFO records, one a FormID, in the order of each FormID's first record. The Xbox 360 master
-    ///     stores 14,397 INFO records outside every group (8,392 at the top level after the last group, 6,005 inside
-    ///     its TOFT block), each with the FormID of an INFO in a topic group and the NAM1 text that in-group copy
-    ///     lacks; the parser keeps both and links both to the topic by FormID. Of two records with one FormID the one
-    ///     that holds response text is kept, in the first one's place (the first when neither or both do). Steam's
-    ///     master has no such copies (review/toft-x360.txt of OB-TOPIC-QUEST-SHOW measured them).
+    ///     stores 14,397 INFO as two records with one FormID: the base half in the topic's group, and outside every
+    ///     group (8,392 at the top level after the last group, 6,005 inside its TOFT block) the complementary response
+    ///     half, which holds the responses (TRDT, NAM1, NAM2) and, on 3,545, the compiled script. The schema parser
+    ///     reads each pair as one record (ConsoleSplitInfo), so the list already holds each FormID once; the rule stays
+    ///     as a guard, a no-op on both masters: of two records with one FormID the one that holds response text is
+    ///     kept, in the first one's place (the first when neither or both do). Steam's master stores no INFO twice
+    ///     (review/toft-x360.txt of OB-TOPIC-QUEST-SHOW measured the console's).
     /// </summary>
     internal static List<DialogueRecord> TopicInfos(RecordCollection records, uint formId)
     {

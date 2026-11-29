@@ -1745,16 +1745,18 @@ QSTI a topic; no QSTR), 390 QUST (all DATA 2 bytes; 208 Start game enabled; 265 
 2,600 times 0 and 378 times 1), 7,209 PACK (561 PKDT of 4 bytes, 6,648 of 8; 1,924 Travel, 1,820 Wander; one package,
 0x000292A7, with the unnamed bits 11, 14 and 15; month always 255, time 255 in 3,295). Xbox 360 (2006-2-13,
 little-endian): 2,871 DIAL, 328 QUST, 5,877 PACK. ⚠ It also holds 14,397 INFO records outside every group (8,392 at the
-top level after the last group, 6,005 inside its TOFT block's data), each a copy, by FormID, of an INFO in a topic
-group, carrying the NAM1 text the in-group copy lacks (measured by the package review's rev_toft.py). BMT reads them as
-records and SchemaDrivenRecordParser links each to its topic by FormID, so every dialogue surface holds two records an
-INFO there; the Oblivion topic view counts and lists a FormID once, keeping the copy with text (Attack: Responses 220,
-not 439). Examples: Attack (DIAL 0x000000DC) stores 2, Combat, with 38 associated quests (Xbox 360: 27);
-SEBhishaWorship19x2 (PACK 0x00097641) stores PKDT 00 00 00 00 06 CD CD CD (Travel) and read "Find" before.
+top level after the last group, 6,005 inside its TOFT block's data), each the complementary half, by FormID, of an INFO
+in a topic group, not a copy: the in-group record is the INFO without its responses, the outside one its TRDT, NAM1 and
+NAM2 and the compiled script (measured by the package review's rev_toft.py; the halves by SPLIT-INFO-SCHEMA, "Xbox 360
+split INFO records" below). Until that merge BMT read them as two records, both linked to the topic by FormID; the
+Oblivion topic view counts and lists a FormID once, keeping the record with text (Attack: Responses 220, not 439), a
+rule that is now a guard, since the parse holds each FormID once. Examples: Attack (DIAL 0x000000DC) stores 2, Combat,
+with 38 associated quests (Xbox 360: 27); SEBhishaWorship19x2 (PACK 0x00097641) stores PKDT 00 00 00 00 06 CD CD CD
+(Travel) and read "Find" before.
 
 Not changed: `dialogue topic` and the CSV keep New Vegas's topic rows (Flags, Priority, Response Count 0) for an
-Oblivion topic, so `dialogue topic` disagrees with `show` and the panel there; the two Xbox 360 copies of an INFO stay
-separate records for every other surface (follow-ups); the Dialogue tab and the GECK report name the type right
+Oblivion topic, so `dialogue topic` disagrees with `show` and the panel there; the two Xbox 360 records of an INFO were
+separate records elsewhere until the split INFO merge (below); the Dialogue tab and the GECK report name the type right
 (DATA[0]). Tests: OblivionTopicQuestPackageProfileTests (default suite; each with the New Vegas reading as its near
 miss, without pinning its wording), OblivionTopicQuestPackageProfileRetailTests (opt-in, both masters, gated on their
 SHA-256; digests from the bytes outside BMT with the package's formatting rules). Fallout4ProfileSyntheticTests and
@@ -1763,6 +1765,75 @@ QuestStageEntrySectionTests no longer pin New Vegas's reading for an Oblivion qu
 Type "Combat", Responses 302 and 38 associated quests; Newheim's Flagon's Priority 60, its icon, its stages' Complete
 Quest "No, No, Yes" and 2 targets; a package's type "Travel", its "Near Reference" location, Radius 0, Time 19 and
 Duration 2.
+
+## Xbox 360 split INFO records: Skyrim and Oblivion
+
+The Xbox 360 masters of Skyrim (2011-9-27, big-endian, 24-byte headers) and Oblivion (2006-2-13, little-endian, 20-byte
+headers) store most INFO records as TWO records with one FormID. The first, in its topic's group, is the INFO without
+its responses: Skyrim ENAM and CNAM (on every one), CTDA, VMAD, TCLT, CIS2, EDID, ONAM, RNAM, TWAT, ANAM; Oblivion DATA
+and QSTI (on every one), CTDA, TCLT, SCTX, TCLF, NAME, SCHD, CTDT. The second, outside every group (at the top level,
+or inside a TOFT block's data), is the COMPLEMENTARY half, never a copy: Skyrim TRDT and NAM1 (on every one), SNAM on
+340 and LNAM on 1, nothing else; Oblivion TRDT, NAM1 and NAM2 (on every one) and the compiled script (SCHR and SCDA on
+3,545, SCRO on 3,527), whose source, SCTX, stays with the first. No signature occurs in both halves of a pair.
+Measured 2026-11-29 by read-only scripts over the retail masters (TestOutput/matrix-plan-20261116/SPLIT-INFO-SCHEMA/
+measure; SHA-256 726e4e76..., bc84992a..., ecaa3ad3... and a26e21ea...):
+
+| Count | Skyrim X360 | Skyrim Steam | Oblivion X360 | Oblivion Steam |
+| --- | --- | --- | --- | --- |
+| INFO records | 59,507 | 31,465 | 28,811 | 19,278 |
+| INFO FormIDs | 31,465 | 31,465 | 14,414 | 19,278 |
+| pairs / single records | 28,042 / 3,423 | 0 / 31,465 | 14,397 / 17 | 0 / 19,278 |
+| response halves in TOFT data / at the top level | 18,805 / 9,237 | none | 6,005 / 8,392 | none |
+| INFO with a speaker and a line, each stored record one INFO | 0 | 13,854 | 0 | 14,554 |
+| the same, each pair one INFO / NAM1 lines | 13,854 / 18,912 | 13,854 / 18,912 | 10,426 / 13,823 | 14,554 / 19,024 |
+
+⚠ An earlier count of 9,237 split FormIDs (VMAD-PAPYRUS) saw only the top-level halves: its walk did not descend into
+TOFT data. VMAD sits on 4,414 base halves and on no response half (that count's 3,602 were the top-level pairs only).
+
+The rule (ConsoleSplitInfo, read by SchemaDrivenRecordParser): Skyrim's response group is xEdit's TES5 Response struct,
+TRDT, NAM1, NAM2, NAM3, SNAM and LNAM; Oblivion's is TRDT, NAM1, NAM2, SCHR, SCDA, SCRO and SCRV; no other game has one.
+A record is a response half when it holds a NAM1 and every subrecord is in the group, a base half when it holds none,
+else whole. A pair is a FormID with exactly two INFO records in one plugin, a base half and then, at a higher file
+offset, a response half; anything else stays as stored. Every console pair qualifies; no PC master stores an INFO twice
+and no other record type repeats a FormID on either console master. The parser reads a pair as ONE record, per plugin
+and before any load-order merge: its typed INFO is the base half's with the response half's lines (both extractors read
+only TRDT and NAM1 from a response half); its generic record keeps the base half's header and offset and carries the
+response half's header (GenericEsmRecord.SplitResponseDescriptor), through which its decoded tree and its stored
+subrecords read both records, spliced in the PC record's order. Skyrim: the base half up to its first CTDA, CIS1, CIS2,
+RNAM, ANAM, TWAT or ONAM, then the response half, then the rest. Oblivion: the base half up to its first CTDA, CTDT,
+TCLT, TCLF or script subrecord, then TRDT, NAM1 and NAM2, then the base half's other subrecords outside the script, then
+SCHR and SCDA (response half), SCHD and SCTX (base half), SCRO and SCRV (response half). That is PC's order on 28,042 of
+28,042 Skyrim pairs (less NAM2 and NAM3, the editor's notes the console does not store) and on the 14,387 Oblivion
+pairs whose content matches Steam's (3,583 exactly and 10,804 less only the empty SCHR the console omits; 10 more
+differ in content); plain concatenation gives it on 6,102 and 215. Both Skyrim halves carry form version 40 and the
+same record flags (0 on 27,999 pairs, 0x2000 on 43), and the decode takes the base half's; Skyrim's INFO fields are
+big-endian like the rest of the console record (esm-xbox360.md).
+
+What the views show: the Dialogue tab, the `dialogue` commands, `list -t INFO` and the topic views hold one INFO a
+FormID with its speaker, conditions, flags, quest and lines. The Records view's Other Records > INFO holds one row a
+FormID (Skyrim 31,465, Oblivion 14,414), its tree in PC's order, and its Identity section names the two stored records
+(Stored As "Two records, at file offsets 0x013AE813 and 0x02713B2F (the second holds the responses)"): the decision
+SPLIT-INFO-SCHEMA puts on the owner's card is one row, the two stored records named in Identity. ⚠ The Skyrim views read
+every plugin through the load-order selection view, whose index is built from the scanned headers: FromParsedSources
+leaves out a merged response half's header, which would make the FormID an ambiguous winner and drop the record. Before
+the merge all 28,042 split FormIDs were dropped that way (read from the code, not looked at in the window), so only the
+3,423 single INFO records, none with a line, reached the Skyrim Records and Dialogue tabs. A clone the FormID rebaser
+made carries the response half on its RebasedOrigin. `stats` counts INFO by the parse's dialogue list (31,465 and 14,414
+now); its "Total processed" stays the stored count. The New Vegas merges (DialogueConditionParser.MergeSplitInfoRecords,
+EsmInfoMerger) are unchanged and not reused: their winner would be the response half, whose ENAM or DATA flags are 0,
+and the converter's roles classify 6,674 Skyrim base halves Unknown.
+
+Not changed: LoadOrderSelectionView.LoadAsync (`show --load-order`, `esm cell`, the speech runner) indexes both headers
+(LoadOrderRecordIndex.Build), so a console split INFO is still an ambiguous winner there; no Skyrim or Oblivion Xbox 360
+to PC converter; console voice playback (a console Skyrim line now has a speaker, so a voice lookup may offer it).
+Examples: Skyrim 0x0001362F (topic 0x0001360E, GetIsID 0x0001334D; base half at 0x13AE813: VMAD, ENAM, CNAM, seven CTDA
+and four CIS2; response half at 0x2713B2F, top level: three TRDT and NAM1; emotions (1, 75), (1, 50), (4, 50); ILSTRINGS
+ids 58581, 51216, 47081, PC's ids, the first "I can't believe you did that. You people are monsters!" in PC's table);
+0x00015465 (ANAM 0x0003BB85, its response half in TOFT data); Oblivion 0x0008587C (topic 0x000000C8, QSTI 0x00003961,
+GetIsID 0x000038B5; base half at 0xB9F0C5, response half at 0x1086EB3 with three responses, the first "What have we
+here? A visitor?", and the compiled script). Tests: ConsoleSplitInfoTests (default suite, synthetic, each fact with its
+near miss) and ConsoleSplitInfoRetailTests (opt-in, the four masters, each fact gated on its master's SHA-256). Not yet
+seen in the app window.
 
 ## Oblivion activators, doors, furniture, lights, statics and trees in the record views
 

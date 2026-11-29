@@ -19,7 +19,12 @@ Flags. Skyrim's other little-endian CANDIDATES (the RE census lists ARMA DNAM, B
 for the Skyrim converter. VMAD is big-endian throughout on the Skyrim Xbox 360 master (16,133 of 16,133; little-endian
 0), read in the record's byte order by its own reader (`de98f8e60`), never through the overlay; its
 quest-stage, perk-index and scene-phase headers are ONE 32-bit word (5,108, 9 and 686 of as many agree with PC by name;
-read field by field, 543 of 5,108 stages).
+read field by field, 543 of 5,108 stages). Skyrim's INFO fields are big-endian too: no console TRDT, NAM1, CTDA,
+ANAM or ENAM field equals PC only read little-endian, and every one that equals PC does so read big-endian (2,279 CTDA
+Parameter #2 values differ in content either way; measured 2026-11-29,
+SPLIT-INFO-SCHEMA/measure/skyrim-field-order.txt), so no INFO field takes the overlay (`SkyrimFixedLeFields` has no
+INFO entry). The console stores most INFO records as two records with one FormID: records-actors-dialogue.md, "Xbox
+360 split INFO records".
 
 Alternate textures (MODS, MO2S..MO5S, DMDS) on all three Xbox 360 masters: the COUNT follows the record (big-endian)
 and every entry field (name length, TXST FormID, 3D index) stays LITTLE-endian. Only that reading tiles: Skyrim

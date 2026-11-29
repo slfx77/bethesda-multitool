@@ -103,9 +103,11 @@ internal static class RecordScriptData
     }
 
     /// <summary>
-    ///     The first record of <paramref name="formId" /> whose VMAD reads, in list order (on the Xbox 360 Skyrim
-    ///     master a split INFO pair keeps its VMAD on the first record, measured 3,602 of 3,602); else the first that
-    ///     is <see cref="RecordScriptStatus.NotReadable" />; else null. One pass over the list collects the candidates.
+    ///     The first record of <paramref name="formId" /> whose VMAD reads, in list order; else the first that is
+    ///     <see cref="RecordScriptStatus.NotReadable" />; else null. One pass over the list collects the candidates. On
+    ///     the Xbox 360 Skyrim master a split INFO keeps its VMAD on the first stored record, its base half (4,414 base
+    ///     halves hold one, no response half does; SPLIT-INFO-SCHEMA measured both halves, TOFT data included), and
+    ///     the schema parser reads the pair as one record whose stored subrecords hold both halves.
     /// </summary>
     internal static (GenericEsmRecord Record, RecordScriptRead Read)? FindByFormId(
         IReadOnlyList<GenericEsmRecord> records, uint formId, BethesdaGame game)

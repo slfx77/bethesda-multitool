@@ -18,14 +18,20 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 ///         catches the ObjectDisposedException a closed memory-mapped view throws (and IO, InvalidData and
 ///         NotSupported), and the view states that the data was not read.
 ///     </para>
+///     <para>
+///         A clone of a console split INFO read as one record keeps the original's response half too
+///         (<see cref="SplitResponseDescriptor" />), so its stored subrecords are both records, spliced, as the
+///         original's are.
+///     </para>
 /// </summary>
 internal sealed class StoredSubrecordOrigin
 {
-    private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor, Func<uint, uint> mapFormId,
-        Func<uint, uint?> mapScriptReference)
+    private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor,
+        DetectedMainRecord? splitResponseDescriptor, Func<uint, uint> mapFormId, Func<uint, uint?> mapScriptReference)
     {
         Source = source;
         Descriptor = descriptor;
+        SplitResponseDescriptor = splitResponseDescriptor;
         MapFormId = mapFormId;
         MapScriptReference = mapScriptReference;
     }
@@ -35,6 +41,12 @@ internal sealed class StoredSubrecordOrigin
 
     /// <summary>The original record's header descriptor, in its file's own FormID namespace.</summary>
     internal DetectedMainRecord Descriptor { get; }
+
+    /// <summary>
+    ///     The original's <c>GenericEsmRecord.SplitResponseDescriptor</c>: the response half of a console split INFO
+    ///     the parser read as one record (its base half is <see cref="Descriptor" />); null for every other record.
+    /// </summary>
+    internal DetectedMainRecord? SplitResponseDescriptor { get; }
 
     /// <summary>The FormID mapping from the stored (file-local) values to the clone's namespace.</summary>
     internal Func<uint, uint> MapFormId { get; }
@@ -55,15 +67,21 @@ internal sealed class StoredSubrecordOrigin
         if (original.RebasedOrigin is { } earlier)
         {
             var first = earlier.MapFormId;
-            return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, id => mapFormId(first(id)),
+            return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, earlier.SplitResponseDescriptor,
+                id => mapFormId(first(id)),
                 local => earlier.MapScriptReference(local) is { } id ? mapScriptReference(id) : null);
         }
 
         return original.TreeSource is { } source && original.Descriptor is { } descriptor
-            ? new StoredSubrecordOrigin(source, descriptor, mapFormId, mapScriptReference)
+            ? new StoredSubrecordOrigin(source, descriptor, original.SplitResponseDescriptor, mapFormId,
+                mapScriptReference)
             : null;
     }
 
-    /// <summary>The stored subrecords, or null when the file behind them is closed or cannot be read.</summary>
-    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() => Source.ReadSubrecords(Descriptor);
+    /// <summary>
+    ///     The stored subrecords (both records of a console split INFO, spliced), or null when the file behind them is
+    ///     closed or cannot be read.
+    /// </summary>
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() =>
+        Source.ReadSubrecords(Descriptor, SplitResponseDescriptor);
 }

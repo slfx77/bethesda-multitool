@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Collections.Frozen;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -19,6 +21,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 ///     game whose layouts diverge from the hand-written FNV handlers (Oblivion, Skyrim, FO4, and
 ///     FO76) is read correctly without a bespoke typed handler per type. Mirrors the role of
 ///     <see cref="Tes3.Tes3RecordParser" /> for the post-TES3 (6-byte subrecord) family.
+///     <para>
+///         A console split INFO (the Skyrim and Oblivion Xbox 360 masters store most INFO records as two records with
+///         one FormID; <see cref="ConsoleSplitInfo" />) is read as ONE record, its typed INFO and its generic record,
+///         after every record is read and before the dialogue tree is built (<see cref="MergeConsoleSplitInfos" />).
+///     </para>
 /// </summary>
 internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IReadOnlyList<RecordDef> schema)
 {
@@ -42,6 +49,14 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
     // Fallout 4 only: its SCEN records as scenes and its quests' alias names (F4-SCENE-READ).
     private readonly Dictionary<uint, Dictionary<int, string>> _questAliases = [];
     private readonly List<SceneRecord> _scenes = [];
+
+    // Every INFO record of a Skyrim or Oblivion load read from a file, for the console split INFO rule; empty for
+    // every other load.
+    private readonly List<ConsoleSplitInfoCandidate> _splitCandidates = [];
+
+    // The game's response group (ConsoleSplitInfo.ResponseSignatures): Skyrim's or Oblivion's, null for every other
+    // game, which never pairs.
+    private readonly FrozenSet<string>? _splitResponseSignatures = ConsoleSplitInfo.ResponseSignatures(context.Game);
 
     // Typed dialogue, built game-aware from DIAL/INFO so the Dialogue tab works (the shared
     // DialogueTreeBuilder consumes these). Populated as a side effect while decoding records.
@@ -89,6 +104,11 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
 
         progress?.Report((100, "Complete"));
 
+        // The stored records, counted before a console split INFO's two records become one: `stats` keeps reporting
+        // what the file holds.
+        var storedRecords = generic.Count;
+        MergeConsoleSplitInfos(generic);
+
         var dialogueTree = new DialogueTreeBuilder(_context).BuildDialogueTrees(_infos, _topics, []);
 
         return new RecordCollection
@@ -100,7 +120,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             Scenes = Fallout4SceneReader.WithAliasNames(_scenes, _questAliases),
             FormIdToEditorId = _context.FormIdToEditorId,
             FormIdToDisplayName = _context.FormIdToFullName,
-            TotalRecordsProcessed = generic.Count
+            TotalRecordsProcessed = storedRecords
             // UnparsedTypeCounts left empty: browsable records are decoded; placement children are skipped.
         };
     }
@@ -126,6 +146,12 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         var recordData = _context.ReadRecordData(record, buffer);
         if (recordData == null)
         {
+            if (record.RecordType == "INFO")
+            {
+                // Unread, it is whole, and still counts toward its FormID's records (ConsoleSplitInfo.FindPairs).
+                NoteSplitCandidate(record, null);
+            }
+
             return new GenericEsmRecord
             {
                 FormId = record.FormId,
@@ -240,6 +266,7 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             case "INFO":
                 var link = _infoLink.TryGetValue(record.FormId, out var l) ? l : default;
                 var topic = link.Topic == 0 ? (uint?)null : link.Topic;
+                NoteSplitCandidate(record, subrecords);
                 _infos.Add(BuildInfo(
                     record.FormId, editorId, topic, link.Index, subrecords, record.IsBigEndian, record.Flags));
                 break;
@@ -250,6 +277,94 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                 _questAliases[record.FormId] = Fallout4SceneReader.ReadQuestAliases(subrecords, record.IsBigEndian);
                 break;
         }
+    }
+
+    /// <summary>
+    ///     Notes one INFO record for the console split INFO rule (<see cref="ConsoleSplitInfo" />), before its typed
+    ///     INFO is added (its index in the dialogue list is the list's count). Only a Skyrim or Oblivion load read from
+    ///     a file notes any: every other game has no response group, and a context without an accessor reads no
+    ///     record's bytes (RecordParserContext.ReadRecordData), so the eager path has nothing to pair.
+    ///     <paramref name="subrecords" /> is null for a record that could not be read.
+    /// </summary>
+    private void NoteSplitCandidate(DetectedMainRecord record, IReadOnlyList<RawSubrecord>? subrecords)
+    {
+        if (_splitResponseSignatures is not { } responseSignatures || _treeSource is null)
+        {
+            return;
+        }
+
+        var half = subrecords is null
+            ? ConsoleSplitInfoHalf.Whole
+            : ConsoleSplitInfo.Classify(responseSignatures, subrecords);
+        _splitCandidates.Add(new ConsoleSplitInfoCandidate(
+            record.FormId, record.Offset, half, subrecords is null ? -1 : _infos.Count, record));
+    }
+
+    /// <summary>
+    ///     Reads each console split INFO pair (<see cref="ConsoleSplitInfo.FindPairs" />) as one record: the base
+    ///     half's typed INFO takes the response half's lines (<see cref="ConsoleSplitInfo.Merge" />), the base half's
+    ///     generic record takes the response half's header (<see cref="GenericEsmRecord.SplitResponseDescriptor" />,
+    ///     through which its tree and stored subrecords read both records), and the response half's typed INFO and
+    ///     generic record go. Every other record keeps its place. Per plugin and before any load-order merge, so an
+    ///     override in another plugin never pairs with a master's record; a load with no pair (every PC plugin, every
+    ///     game but Skyrim and Oblivion) is left exactly as read.
+    /// </summary>
+    private void MergeConsoleSplitInfos(List<GenericEsmRecord> generic)
+    {
+        var pairs = ConsoleSplitInfo.FindPairs(_splitCandidates);
+        _splitCandidates.Clear();
+        if (pairs.Count == 0)
+        {
+            return;
+        }
+
+        var responseByBase = new Dictionary<(uint FormId, long Offset), DetectedMainRecord>(pairs.Count);
+        var responseHalves = new HashSet<(uint FormId, long Offset)>();
+        var droppedInfos = new HashSet<int>();
+        foreach (var pair in pairs)
+        {
+            _infos[pair.Base.InfoIndex] =
+                ConsoleSplitInfo.Merge(_infos[pair.Base.InfoIndex], _infos[pair.Response.InfoIndex]);
+            droppedInfos.Add(pair.Response.InfoIndex);
+            responseByBase[(pair.Base.FormId, pair.Base.Offset)] = pair.Response.Descriptor;
+            responseHalves.Add((pair.Response.FormId, pair.Response.Offset));
+        }
+
+        var keptInfos = 0;
+        for (var i = 0; i < _infos.Count; i++)
+        {
+            if (!droppedInfos.Contains(i))
+            {
+                _infos[keptInfos++] = _infos[i];
+            }
+        }
+
+        _infos.RemoveRange(keptInfos, _infos.Count - keptInfos);
+
+        var kept = 0;
+        for (var i = 0; i < generic.Count; i++)
+        {
+            var record = generic[i];
+            if (record.RecordType == "INFO")
+            {
+                if (responseHalves.Contains((record.FormId, record.Offset)))
+                {
+                    continue;
+                }
+
+                if (responseByBase.TryGetValue((record.FormId, record.Offset), out var responseHalf))
+                {
+                    record = record with { SplitResponseDescriptor = responseHalf };
+                }
+            }
+
+            generic[kept++] = record;
+        }
+
+        generic.RemoveRange(kept, generic.Count - kept);
+        Logger.Instance.Info(
+            "[Semantic Parse] {0}: {1} Xbox 360 split INFO pairs read as one record each (ConsoleSplitInfo)",
+            _context.Game, pairs.Count);
     }
 
     private DialogTopicRecord BuildTopic(

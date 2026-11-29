@@ -64,10 +64,14 @@ public record GenericEsmRecord : IReflectedEsmModel
     ///         Decoded on demand when <see cref="TreeSource" /> is attached — see that member. Reading
     ///         this in a loop over every record will decode every record.
     ///     </para>
+    ///     <para>
+    ///         On a console split INFO read as one record (<see cref="SplitResponseDescriptor" />) the tree is decoded
+    ///         from both stored records, in the PC record's order.
+    ///     </para>
     /// </summary>
     public IReadOnlyList<DecodedNode>? DecodedTree
     {
-        get => _decodedTree ?? TreeSource?.GetTree(Descriptor);
+        get => _decodedTree ?? TreeSource?.GetTree(Descriptor, SplitResponseDescriptor);
         init => _decodedTree = value;
     }
 
@@ -92,8 +96,23 @@ public record GenericEsmRecord : IReflectedEsmModel
     /// </summary>
     internal DetectedMainRecord? Descriptor { get; init; }
 
-    /// <summary>The record's stored subrecords, re-read through <see cref="TreeSource" />; null without one.</summary>
-    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() => TreeSource?.ReadSubrecords(Descriptor);
+    /// <summary>
+    ///     On the one record a console split INFO is read as (the Skyrim and Oblivion Xbox 360 masters store most INFO
+    ///     records as two records with one FormID; <see cref="Parsing.Dialogue.ConsoleSplitInfo" />), the header of its
+    ///     response half, the second stored record; <see cref="Descriptor" /> and <see cref="Offset" /> stay the base
+    ///     half's. Null on every other record. <see cref="DecodedTree" /> and <see cref="ReadSubrecords" /> read both
+    ///     records through it, in the PC record's order, with the base half's form version and byte order (measured
+    ///     equal on both halves). Set only by the schema-driven parser; a clone the FormID rebaser made keeps it on its
+    ///     <see cref="RebasedOrigin" />.
+    /// </summary>
+    internal DetectedMainRecord? SplitResponseDescriptor { get; init; }
+
+    /// <summary>
+    ///     The record's stored subrecords, re-read through <see cref="TreeSource" /> (both stored records of a console
+    ///     split INFO, <see cref="SplitResponseDescriptor" />); null without one.
+    /// </summary>
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords() =>
+        TreeSource?.ReadSubrecords(Descriptor, SplitResponseDescriptor);
 
     /// <summary>
     ///     On a clone the FormID rebaser made (selection and load-order views), the original record's stored-byte

@@ -1,5 +1,6 @@
 using System.Buffers;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Utils;
@@ -61,8 +62,16 @@ internal sealed class DecodedTreeSource
     ///     The record's schema-decoded field tree, decoded on first request. Null when the record has
     ///     no descriptor, no registered <see cref="RecordDef" />, or could not be re-read — the same
     ///     null the eager path produces for an unschema'd type, so consumers need no new branch.
+    ///     <para>
+    ///         With <paramref name="splitResponse" /> (the response half of a console split INFO read as one record,
+    ///         <c>GenericEsmRecord.SplitResponseDescriptor</c>) both stored records are read and spliced in the PC
+    ///         record's order (<see cref="ConsoleSplitInfo.Splice" />) before the decode, which takes the first
+    ///         record's form version and byte order. The cache stays keyed by FormID: the parser leaves such a FormID
+    ///         one record.
+    ///     </para>
     /// </summary>
-    internal IReadOnlyList<DecodedNode>? GetTree(DetectedMainRecord? descriptor)
+    internal IReadOnlyList<DecodedNode>? GetTree(DetectedMainRecord? descriptor,
+        DetectedMainRecord? splitResponse = null)
     {
         if (descriptor is null || !_byType.TryGetValue(descriptor.RecordType, out var def))
         {
@@ -78,7 +87,7 @@ internal sealed class DecodedTreeSource
                 return node.Value.Tree;
             }
 
-            var tree = Decode(descriptor, def);
+            var tree = Decode(descriptor, splitResponse, def);
 
             // Cached even when null: an unreadable record must not be re-attempted on every repaint
             // of the browser row that failed.
@@ -104,8 +113,11 @@ internal sealed class DecodedTreeSource
     /// <summary>
     ///     The record's stored subrecords, re-read from its descriptor under the same gate as a decode and not
     ///     cached. Null when the record has no descriptor or cannot be re-read, the null a missing tree gives.
+    ///     With <paramref name="splitResponse" /> both stored records of a console split INFO, spliced as
+    ///     <see cref="GetTree" /> decodes them; null when either cannot be re-read.
     /// </summary>
-    internal IReadOnlyList<RawSubrecord>? ReadSubrecords(DetectedMainRecord? descriptor)
+    internal IReadOnlyList<RawSubrecord>? ReadSubrecords(DetectedMainRecord? descriptor,
+        DetectedMainRecord? splitResponse = null)
     {
         if (descriptor is null)
         {
@@ -116,7 +128,7 @@ internal sealed class DecodedTreeSource
         {
             try
             {
-                return ReadRawUnchecked(descriptor);
+                return ReadStoredUnchecked(descriptor, splitResponse);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
                                            or ObjectDisposedException)
@@ -126,11 +138,12 @@ internal sealed class DecodedTreeSource
         }
     }
 
-    private IReadOnlyList<DecodedNode>? Decode(DetectedMainRecord descriptor, RecordDef def)
+    private IReadOnlyList<DecodedNode>? Decode(DetectedMainRecord descriptor, DetectedMainRecord? splitResponse,
+        RecordDef def)
     {
         try
         {
-            var subrecords = ReadRawUnchecked(descriptor);
+            var subrecords = ReadStoredUnchecked(descriptor, splitResponse);
             if (subrecords is null)
             {
                 return null;
@@ -151,9 +164,26 @@ internal sealed class DecodedTreeSource
     }
 
     /// <summary>
-    ///     Re-reads the record's subrecords from its descriptor (the read <see cref="Decode" /> and
-    ///     <see cref="ReadSubrecords" /> share). Null when the record data cannot be read. Callers hold the gate
-    ///     and catch the I/O exceptions.
+    ///     The stored subrecords <see cref="Decode" /> and <see cref="ReadSubrecords" /> share: the record's own, or,
+    ///     with <paramref name="splitResponse" />, both stored records of a console split INFO spliced in the PC
+    ///     record's order (<see cref="ConsoleSplitInfo.Splice" />, for the context's game). Null when either record's
+    ///     data cannot be read. Callers hold the gate and catch the I/O exceptions.
+    /// </summary>
+    private List<RawSubrecord>? ReadStoredUnchecked(DetectedMainRecord descriptor, DetectedMainRecord? splitResponse)
+    {
+        var stored = ReadRawUnchecked(descriptor);
+        if (stored is null || splitResponse is null)
+        {
+            return stored;
+        }
+
+        var responseHalf = ReadRawUnchecked(splitResponse);
+        return responseHalf is null ? null : ConsoleSplitInfo.Splice(_context.Game, stored, responseHalf);
+    }
+
+    /// <summary>
+    ///     Re-reads one record's subrecords from its descriptor. Null when the record data cannot be read. Callers
+    ///     hold the gate and catch the I/O exceptions.
     /// </summary>
     private List<RawSubrecord>? ReadRawUnchecked(DetectedMainRecord descriptor)
     {
