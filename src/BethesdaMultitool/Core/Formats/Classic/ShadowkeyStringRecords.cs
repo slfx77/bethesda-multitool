@@ -83,6 +83,33 @@ internal static class ShadowkeyStringRecords
     }
 
     /// <summary>
+    ///     The English texts of string records built by <see cref="Build(IGameFileSystem, string, CancellationToken)" />,
+    ///     by id (record n has id n), so the table is parsed once for the menu records.
+    /// </summary>
+    /// <param name="records">The string records, in id order.</param>
+    /// <returns>The texts by id.</returns>
+    /// <exception cref="InvalidDataException">A record's Id is not its position, or it holds no text (never from Build).</exception>
+    internal static string[] TextsOf(List<GenericEsmRecord> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var texts = new string[records.Count];
+        for (var i = 0; i < records.Count; i++)
+        {
+            var fields = records[i].Fields;
+            if (fields.GetValueOrDefault(IdField) is not int id || id != i ||
+                fields.GetValueOrDefault(TextField) is not string text)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"string record {i} does not hold the id {i} and its text"));
+            }
+
+            texts[i] = text;
+        }
+
+        return texts;
+    }
+
+    /// <summary>
     ///     The string records of the install's tables under <paramref name="root" />, in id order; none when the
     ///     install holds no <c>stringtable.eng</c>.
     /// </summary>

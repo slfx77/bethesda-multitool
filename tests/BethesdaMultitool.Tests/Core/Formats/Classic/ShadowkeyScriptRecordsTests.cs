@@ -30,16 +30,21 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         ["SMSH"] = 0x4B,
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
-        ["SSIM"] = 0x76
+        ["SSIM"] = 0x76,
+        ["SMNU"] = 0x77
     };
 
-    /// <summary>Every field a script record may hold; none comes from the Simkin reader.</summary>
-    private static readonly HashSet<string> ReaderFreeFields = new(StringComparer.Ordinal)
+    /// <summary>Every field a script record may hold.</summary>
+    private static readonly HashSet<string> ScriptFields = new(StringComparer.Ordinal)
     {
         "File",
         "Folder",
         "Bytes",
         "LineEndings",
+        "Reader",
+        "Members",
+        "Skipped",
+        "ReaderNotes",
         "PlacementsLoading",
         "ZonesLoading",
         "OtherSpellings",
@@ -47,13 +52,60 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         "SourceOmitted"
     };
 
-    /// <summary>The fields of a script that a placement loads, in order.</summary>
+    /// <summary>The fields of a script that a placement loads and whose walk kept a method, in order.</summary>
     private static readonly string[] LoadedScriptFields =
-        ["File", "Folder", "Bytes", "LineEndings", "PlacementsLoading", "ZonesLoading", "Source"];
+        ["File", "Folder", "Bytes", "LineEndings", "Reader", "Members", "PlacementsLoading", "ZonesLoading", "Source"];
 
-    /// <summary>The fields of a script no placement loads, in order.</summary>
+    /// <summary>The fields of a script no placement loads and whose walk met no member, in order.</summary>
     private static readonly string[] UnloadedScriptFields =
-        ["File", "Folder", "Bytes", "LineEndings", "PlacementsLoading", "Source"];
+        ["File", "Folder", "Bytes", "LineEndings", "Reader", "PlacementsLoading", "Source"];
+
+    /// <summary>The seven lines of the CR-only script of <see cref="SkippedRunsShowTrueLinesInACrFile" />.</summary>
+    private static readonly string[] CrScriptLines =
+        ["{", " Init[ (s) { } ]", " Hit[ (s) {", "  a();", " }", " Use[ (s) { b(); } ]", "}"];
+
+    /// <summary>The member heads of that script, at their true lines (the reader puts both on its line 1).</summary>
+    private static readonly string[] CrScriptMemberHeads = ["Init(s), line 2", "Hit(s), line 3"];
+
+    /// <summary>The script of <see cref="MembersCountStatementsAndBlocks" />: an invented one of two methods (28 lines, LF).</summary>
+    private static readonly string[] TalkLines =
+    [
+        "{",
+        " Talk[ (p)",
+        " {",
+        "  if(Level.saved_Gate = 2)",
+        "  {",
+        "   AddStaticItem(40);",
+        "   AddMenuItem(41, \"Leave\");",
+        "  }",
+        "  else",
+        "  {",
+        "   if(GetPlayer().QuestSolved(9))",
+        "   {",
+        "    ClearMenu();",
+        "    AddStaticItem(42);",
+        "    AddMenuItem(45, \"Quit\");",
+        "   }",
+        "   else",
+        "   {",
+        "    ClearMenu();",
+        "    AddStaticItem(43);",
+        "    AddMenuItem(44, \"Leave\");",
+        "    GetPlayer().SetQuestSolved(9);",
+        "    n = 1;",
+        "   }",
+        "  }",
+        " } ]",
+        " Leave[ () { Quit(); } ]",
+        "}"
+    ];
+
+    /// <summary>Its Members lines: the statements, then the blocks besides the body.</summary>
+    private static readonly string[] TalkMembers =
+        ["Talk(p), line 2: 10 statements, 4 blocks", "Leave(), line 27: 1 statement"];
+
+    /// <summary>The keys of the two files <see cref="TheBuildListsOneParsedScriptPerFileRead" /> reads.</summary>
+    private static readonly string[] TwoReadKeys = ["a.s", "b.s"];
 
     /// <summary>The later spellings handed to the build in <see cref="OtherSpellingsAreNamedOnTheKeptRecord" />.</summary>
     private static readonly string[] TwoOtherSpellings = [@"MONSTERS\goblin.s", @"monsters\goblin.s"];
@@ -379,24 +431,174 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
 
     /// <summary>
     ///     A zone row loads <c>talker.s</c>; <c>quiet.s</c> is loaded by none. Every field of every script record is one
-    ///     of the nine the records state, and the two records hold them in the stated order. Catches: a parse state or a
-    ///     member list from the Simkin reader (review M4 point 5; a later package changes this test on purpose); another
-    ///     field order.
+    ///     of the thirteen the records state, and the two records hold them in the stated order; talker.s's Reader names
+    ///     the method kept beside the tokens skipped and its one member stands on line 1; quiet.s's walk kept no method
+    ///     and says so, never "not read". Catches: a Reader with no skipped count; "not read" for a file the walk read;
+    ///     another field order.
     /// </summary>
     [Fact]
-    public void ScriptRecordsHoldNoReaderField()
+    public void ScriptRecordsStateWhatTheReaderKept()
     {
-        Write("talker.s", "{ Init [ ] { } }"u8.ToArray());
+        Write("talker.s", "{ Init[ () { } ] }"u8.ToArray());
         Write("quiet.s", "{ }"u8.ToArray());
         WriteZone("alpha", Ent(Row(10, "talker.s")));
 
         var scripts = Scripts(Populate());
 
         Assert.Equal(2, scripts.Count);
-        Assert.All(scripts, r => Assert.All(r.Fields.Keys, key => Assert.Contains(key, ReaderFreeFields)));
-        Assert.Equal(LoadedScriptFields, ByFile(scripts, "talker.s").Fields.Keys);
-        Assert.Equal(UnloadedScriptFields, ByFile(scripts, "quiet.s").Fields.Keys);
-        Assert.Equal("alpha 1", ByFile(scripts, "talker.s").Fields["ZonesLoading"]);
+        Assert.All(scripts, r => Assert.All(r.Fields.Keys, key => Assert.Contains(key, ScriptFields)));
+        var talker = ByFile(scripts, "talker.s");
+        var quiet = ByFile(scripts, "quiet.s");
+        Assert.Equal(LoadedScriptFields, talker.Fields.Keys);
+        Assert.Equal(UnloadedScriptFields, quiet.Fields.Keys);
+        Assert.Equal("BMT's reader: 1 method kept; 0 tokens skipped", talker.Fields["Reader"]);
+        Assert.Equal("Init(), line 1", MemberHead(Assert.Single(MemberLines(talker))));
+        Assert.Equal("BMT's reader: no method kept (the member list holds no method); 0 tokens skipped",
+            quiet.Fields["Reader"]);
+        Assert.Equal("alpha 1", talker.Fields["ZonesLoading"]);
+    }
+
+    /// <summary>
+    ///     A script whose seven lines end in a lone CR: its members stand on lines 2 and 3 and its skipped run on line 6,
+    ///     where the reader's own line is 1 for every token; the run is the 11 tokens of Use between Hit's body and its
+    ///     <c>]</c>. Catches: LF-only lines (every number 1); the run missing.
+    /// </summary>
+    [Fact]
+    public void SkippedRunsShowTrueLinesInACrFile()
+    {
+        WriteRootMarker();
+        Write("cr.s", Encoding.Latin1.GetBytes(string.Join("\r", CrScriptLines)));
+
+        var record = Assert.Single(Scripts(Populate()));
+
+        Assert.Equal("CR only", record.Fields["LineEndings"]);
+        Assert.Equal("BMT's reader: 2 methods kept; 11 tokens skipped in 1 run", record.Fields["Reader"]);
+        Assert.Equal(CrScriptMemberHeads, MemberLines(record).Select(MemberHead));
+        Assert.Equal("line 6, between a body and its ]: 11 tokens: Use [ ( s ) { b ( ...", record.Fields["Skipped"]);
+        Assert.False(record.Fields.ContainsKey("ReaderNotes"));
+    }
+
+    /// <summary>
+    ///     A clean file, a tolerated one and one with no member list: the two the walk read state their skipped tokens,
+    ///     0 included; the tolerated one names its run, its note (LF-only line) and that ReaderNotes count LF only; only
+    ///     the file the walk did not read says "not read". Catches: "kept" without the skipped count; "not read" for a
+    ///     walked file; the tolerated note dropped.
+    /// </summary>
+    [Fact]
+    public void ParsedNeverStandsWithoutTheSkippedCount()
+    {
+        WriteRootMarker();
+        Write("clean.s", "{ A[ () { } ] }"u8.ToArray());
+        Write("tolerated.s", "{ A[ () { } }"u8.ToArray());
+        Write("refused.s", "x"u8.ToArray());
+
+        var scripts = Scripts(Populate());
+
+        Assert.Equal("BMT's reader: 1 method kept; 0 tokens skipped", ByFile(scripts, "clean.s").Fields["Reader"]);
+        var tolerated = ByFile(scripts, "tolerated.s");
+        Assert.Equal(
+            "BMT's reader: 1 method kept; 1 token skipped in 1 run; 1 tolerated; see ReaderNotes (their line numbers count LF only)",
+            tolerated.Fields["Reader"]);
+        Assert.Equal("Tolerated: 'A' (line 1) has no closing ']'; it is closed at the end of the file",
+            tolerated.Fields["ReaderNotes"]);
+        Assert.Equal("line 1, between a body and its ]: 1 token: }", tolerated.Fields["Skipped"]);
+        var refused = ByFile(scripts, "refused.s");
+        Assert.Equal("not read by BMT's reader: no '{' opens the member list", refused.Fields["Reader"]);
+        Assert.False(refused.Fields.ContainsKey("Members"));
+    }
+
+    /// <summary>
+    ///     A 70,000-byte script (a <c>{</c> and spaces) is within the records' 1 MiB but past the reader's 64 KiB: its
+    ///     source is kept byte for byte and its Reader says why it was not read, with no Members. Catches: the source
+    ///     dropped with the parse; a parse past the reader's budget.
+    /// </summary>
+    [Fact]
+    public void AScriptPastTheReadersBudgetKeepsItsSourceAndSaysWhy()
+    {
+        WriteRootMarker();
+        var bytes = new byte[70000];
+        bytes.AsSpan().Fill((byte)' ');
+        bytes[0] = (byte)'{';
+        Write("big.s", bytes);
+
+        var record = Assert.Single(Scripts(Populate()));
+
+        Assert.Equal(bytes, Encoding.Latin1.GetBytes((string)record.Fields["Source"]!));
+        Assert.Equal("not read by BMT's reader: the script is 70000 bytes, more than the reader's 65536-byte budget",
+            record.Fields["Reader"]);
+        Assert.False(record.Fields.ContainsKey("Members"));
+    }
+
+    /// <summary>
+    ///     The internal build with a list, over <c>a.s</c>, <c>b.s</c> and a listed <c>gone.s</c> that does not read: the
+    ///     list holds two parsed scripts, a.s and b.s, each whose Text is the very string its record's Source holds;
+    ///     gone.s has no Reader. Catches: a second decode per file; a parse of a file that did not read.
+    /// </summary>
+    [Fact]
+    public void TheBuildListsOneParsedScriptPerFileRead()
+    {
+        using var install = new MemoryGameFileSystem("test", ("a.s", "{ }"u8.ToArray()), ("b.s", "{ }"u8.ToArray()));
+        ShadowkeyScriptFile[] scripts =
+        [
+            new("a.s", "a.s", "a.s", 3, NoSpellings),
+            new("b.s", "b.s", "b.s", 3, NoSpellings),
+            new("gone.s", "gone.s", "gone.s", 3, NoSpellings)
+        ];
+        var parsed = new List<ShadowkeyParsedScript>();
+
+        var records = ShadowkeyScriptRecords.Build(install, scripts, NoRows, ShadowkeyScriptInventory.MaximumScriptBytes,
+            ShadowkeyScriptRecords.MaximumSourceBytes, parsed, TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, records.Count);
+        Assert.Equal(TwoReadKeys, parsed.Select(static script => script.Key));
+        foreach (var script in parsed)
+        {
+            Assert.Same(script.Text, ByFile(records, script.Key).Fields["Source"]);
+        }
+
+        Assert.False(ByFile(records, "gone.s").Fields.ContainsKey("Reader"));
+    }
+
+    /// <summary>
+    ///     The Talk script (two methods), a method whose if is not followed by a brace, and one that holds only an empty if
+    ///     block: each kept method's Members line ends with its statements and its blocks besides the body, or with the
+    ///     unstructured reason and its line, and a method with no statement says so. Catches: counts that include head calls
+    ///     (Talk would have 12) or the body (5 blocks); the Talk heads read as plain blocks; a zero count printed as
+    ///     <c>0 statements</c>; the unstructured method printed with counts.
+    /// </summary>
+    [Fact]
+    public void MembersCountStatementsAndBlocks()
+    {
+        WriteRootMarker();
+        Write("talk.s", Encoding.Latin1.GetBytes(string.Join("\n", TalkLines) + "\n"));
+        Write("odd.s", "{ M[ () { if(a) x(); } ] }"u8.ToArray());
+        Write("hollow.s", "{ E[ () { if(a) { } } ] }"u8.ToArray());
+
+        var scripts = Scripts(Populate());
+
+        Assert.Equal(TalkMembers, MemberLines(ByFile(scripts, "talk.s")));
+        Assert.Equal("M(), line 1: unstructured: a head whose ) is not followed by { at line 1",
+            ByFile(scripts, "odd.s").Fields["Members"]);
+        Assert.Equal("E(), line 1: no statement, 1 block", ByFile(scripts, "hollow.s").Fields["Members"]);
+    }
+
+    /// <summary>
+    ///     A parse with one kept method handed to the reader fields without its body is refused with an
+    ///     <see cref="ArgumentException" /> naming the parameter. Catches: a Members line silently printed without its
+    ///     statements; a method matched to another method's body.
+    /// </summary>
+    [Fact]
+    public void TheReaderFieldsRefuseAParseWithoutItsBodies()
+    {
+        const string Text = "{ A[ () { } ] }";
+        var parsed = new ShadowkeyParsedScript("a.s", "a.s", Text, ShadowkeySimkinScript.ParseText(Text, "a.s", true),
+            ShadowkeySimkinLines.Starts(Text));
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        var refused = Assert.Throws<ArgumentException>(
+            () => ShadowkeyScriptReaderFields.Add(fields, parsed, TestContext.Current.CancellationToken));
+        Assert.Equal("parsed", refused.ParamName);
+        Assert.Empty(fields);
     }
 
     /// <summary>
@@ -431,9 +633,67 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         return records.Where(r => r.RecordType == ShadowkeyRecordSource.ScriptRecordType).ToList();
     }
 
+    /// <summary>
+    ///     Each list stops at its bound with a count of the rest: 1,025 fields show 1,024 Members lines and
+    ///     <c>... and 1 more</c>; 257 member-level runs show 256 Skipped lines and the count; 65 members without a body show
+    ///     64 ReaderNotes and the count. One below each bound (1,024 fields, 256 runs, 64 notes) shows every line and no
+    ///     count. Catches: a bound compared with >=; the count line lost; a bound not applied.
+    /// </summary>
+    [Fact]
+    public void ListsPastTheirBoundEndWithACount()
+    {
+        var members = ReaderFieldLines("f[ 1 ] ", 1025, "Members");
+        Assert.Equal(1025, members.Length);
+        Assert.Equal("f, line 1: field", members[1023]);
+        Assert.Equal("... and 1 more", members[1024]);
+        var membersBelow = ReaderFieldLines("f[ 1 ] ", 1024, "Members");
+        Assert.Equal(1024, membersBelow.Length);
+        Assert.Equal("f, line 1: field", membersBelow[^1]);
+
+        var skipped = ReaderFieldLines("x f[ 1 ] ", 257, "Skipped");
+        Assert.Equal(257, skipped.Length);
+        Assert.Equal("line 1, at member level, all names: 1 token: x", skipped[255]);
+        Assert.Equal("... and 1 more", skipped[256]);
+        var skippedBelow = ReaderFieldLines("x f[ 1 ] ", 256, "Skipped");
+        Assert.Equal(256, skippedBelow.Length);
+        Assert.Equal("line 1, at member level, all names: 1 token: x", skippedBelow[^1]);
+
+        var notes = ReaderFieldLines("B[ (s) ; ] ", 65, "ReaderNotes");
+        Assert.Equal(65, notes.Length);
+        Assert.Equal("'B' (line 1) has no body and is skipped", notes[63]);
+        Assert.Equal("... and 1 more", notes[64]);
+        var notesBelow = ReaderFieldLines("B[ (s) ; ] ", 64, "ReaderNotes");
+        Assert.Equal(64, notesBelow.Length);
+        Assert.Equal("'B' (line 1) has no body and is skipped", notesBelow[^1]);
+    }
+
+    /// <summary>The lines of one reader field for a script of <paramref name="count" /> copies of <paramref name="unit" /> in one member list.</summary>
+    private static string[] ReaderFieldLines(string unit, int count, string field)
+    {
+        var text = "{ " + string.Concat(Enumerable.Repeat(unit, count)) + "}";
+        var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var parsed = new ShadowkeyParsedScript("bound.s", "bound.s", text,
+            ShadowkeySimkinScript.ParseText(text, "bound.s", false), ShadowkeySimkinLines.Starts(text));
+        ShadowkeyScriptReaderFields.Add(fields, parsed, TestContext.Current.CancellationToken);
+        return ((string)fields[field]!).Split('\n');
+    }
+
     private static GenericEsmRecord ByFile(List<GenericEsmRecord> records, string file)
     {
         return records.Single(r => (string?)r.Fields["File"] == file);
+    }
+
+    /// <summary>The lines of a record's Members field; none when it has none.</summary>
+    private static string[] MemberLines(GenericEsmRecord record)
+    {
+        return record.Fields.GetValueOrDefault("Members") is string members ? members.Split('\n') : [];
+    }
+
+    /// <summary>The text before the first <c>": "</c> of a Members line, or the whole line (later packages append to method lines).</summary>
+    private static string MemberHead(string line)
+    {
+        var colon = line.IndexOf(": ", StringComparison.Ordinal);
+        return colon < 0 ? line : line[..colon];
     }
 
     /// <summary>A 0-byte <c>models.idx</c>: the file the source finds its root by when no zone is present.</summary>

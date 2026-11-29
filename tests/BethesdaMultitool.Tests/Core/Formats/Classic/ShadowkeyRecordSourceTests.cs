@@ -33,7 +33,8 @@ public sealed class ShadowkeyRecordSourceTests : IDisposable
         ["SMSH"] = 0x4B,
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
-        ["SSIM"] = 0x76
+        ["SSIM"] = 0x76,
+        ["SMNU"] = 0x77
     };
 
     private readonly string _root = Path.Combine(

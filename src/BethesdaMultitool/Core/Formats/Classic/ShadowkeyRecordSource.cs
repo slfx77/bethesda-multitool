@@ -25,7 +25,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         <c>stringtable.eng</c> in <see cref="StringDomain" /> (<c>0x78</c>), the index the entry's 0-based id: 4,082
 ///         on retail (measured 2026-11-17). The script files add one <c>SSIM</c> each in
 ///         <see cref="ScriptDomain" /> (<c>0x76</c>), the index the 24-bit name hash of the normalized path: 1,535 on
-///         retail, 14,982 records in all (<see cref="ShadowkeyStringRecords" />, <see cref="ShadowkeyScriptRecords" />).
+///         retail (<see cref="ShadowkeyStringRecords" />, <see cref="ShadowkeyScriptRecords" />). The menu scripts add one
+///         <c>SMNU</c> each in <see cref="MenuDomain" /> (<c>0x77</c>), the index the script's hash: 517 on retail
+///         (measured 2026-11-17; <see cref="ShadowkeyMenuRecords" />). An EditorID of these three families that equals
+///         another record's of the same load, ignoring case, stops the load (<see cref="CheckLaneEditorIds" />).
 ///         <see cref="FirstDomain" /> and <see cref="LastDomain" /> keep naming the zone and pack domains only.
 ///     </para>
 ///     <para>
@@ -109,6 +112,12 @@ internal static class ShadowkeyRecordSource
     public const byte ScriptDomain = 0x76;
 
     /// <summary>
+    ///     Domain byte for <c>SMNU</c> (one menu script); the index is its script's 24-bit name hash, so a menu and its
+    ///     script share an index. It lies outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
+    /// </summary>
+    public const byte MenuDomain = 0x77;
+
+    /// <summary>
     ///     Domain byte for <c>STXT</c> (one entry of <c>stringtable.eng</c>); the index is the entry's 0-based id. It lies
     ///     outside <see cref="FirstDomain" /> to <see cref="LastDomain" />.
     /// </summary>
@@ -137,6 +146,9 @@ internal static class ShadowkeyRecordSource
 
     /// <summary>One Simkin script file with its source text unchanged and the placements that load it.</summary>
     public const string ScriptRecordType = "SSIM";
+
+    /// <summary>One menu script: its members as its text builds them, with their items and effects.</summary>
+    public const string MenuRecordType = "SMNU";
 
     /// <summary>Bits of the 24-bit index a zone-scoped record spends on its zone's stem hash.</summary>
     public const int StemHashBits = 12;
@@ -217,6 +229,7 @@ internal static class ShadowkeyRecordSource
         ArgumentNullException.ThrowIfNull(records);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var start = records.GenericRecords.Count;
         var zones = new List<string>();
         var root = (string?)null;
 
@@ -261,17 +274,75 @@ internal static class ShadowkeyRecordSource
 
         PopulatePacks(install, root, tables, records, seen, cancellationToken);
 
-        foreach (var record in ShadowkeyStringRecords.Build(install, root, cancellationToken))
+        var strings = ShadowkeyStringRecords.Build(install, root, cancellationToken);
+        foreach (var record in strings)
         {
             Add(records, seen, record);
         }
 
         var scripts = ShadowkeyScriptInventory.FromEntries(
             entries, root, ShadowkeyScriptInventory.MaximumScriptFiles, cancellationToken);
-        foreach (var record in ShadowkeyScriptRecords.Build(install, scripts, tables.ScriptRows, cancellationToken))
+        var parsed = new List<ShadowkeyParsedScript>(scripts.Count);
+        foreach (var record in ShadowkeyScriptRecords.Build(
+                     install, scripts, tables.ScriptRows, ShadowkeyScriptInventory.MaximumScriptBytes,
+                     ShadowkeyScriptRecords.MaximumSourceBytes, parsed, cancellationToken))
         {
             Add(records, seen, record);
         }
+
+        var keys = scripts.Select(static script => script.Key).ToHashSet(StringComparer.Ordinal);
+        var context = new ShadowkeyMenuContext(
+            parsed, keys, strings.Count == 0 ? null : ShadowkeyStringRecords.TextsOf(strings), zones, tables.ScriptRows);
+        foreach (var record in ShadowkeyMenuRecords.Build(context, cancellationToken))
+        {
+            Add(records, seen, record);
+        }
+
+        CheckLaneEditorIds(records.GenericRecords, start);
+    }
+
+    /// <summary>
+    ///     Throws when the EditorID of a string, script or menu record equals, ignoring case, another EditorID among the
+    ///     records this load added (from index <paramref name="start" /> on), naming both records; these identities are
+    ///     never renumbered. A record whose EditorID is null or empty is skipped. The zone and pack records share 8
+    ///     EditorIDs among themselves on retail (measured 2026-11-17): a pair in which neither record is <c>STXT</c>,
+    ///     <c>SSIM</c> or <c>SMNU</c> is left alone.
+    /// </summary>
+    /// <param name="records">The collection's records.</param>
+    /// <param name="start">The index of the first record this load added.</param>
+    /// <exception cref="InvalidDataException">Two such EditorIDs are equal ignoring case.</exception>
+    internal static void CheckLaneEditorIds(List<GenericEsmRecord> records, int start)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        ArgumentOutOfRangeException.ThrowIfNegative(start);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(start, records.Count);
+        var first = new Dictionary<string, GenericEsmRecord>(StringComparer.OrdinalIgnoreCase);
+        for (var i = start; i < records.Count; i++)
+        {
+            var record = records[i];
+            if (string.IsNullOrEmpty(record.EditorId))
+            {
+                continue;
+            }
+
+            if (!first.TryGetValue(record.EditorId, out var earlier))
+            {
+                first.Add(record.EditorId, record);
+                continue;
+            }
+
+            if (IsLaneRecordType(earlier.RecordType) || IsLaneRecordType(record.RecordType))
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"Shadowkey records: '{earlier.EditorId}' ({earlier.RecordType} 0x{earlier.FormId:X8}) and '{record.EditorId}' ({record.RecordType} 0x{record.FormId:X8}) share an EditorID ignoring case; a string, script or menu identity is never renumbered."));
+            }
+        }
+    }
+
+    /// <summary>Whether a record type is one of the string, script and menu records.</summary>
+    private static bool IsLaneRecordType(string recordType)
+    {
+        return recordType is StringRecordType or ScriptRecordType or MenuRecordType;
     }
 
     /// <summary>

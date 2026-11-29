@@ -28,7 +28,8 @@ public sealed class ShadowkeyStringRecordsTests : IDisposable
         ["SMSH"] = 0x4B,
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
-        ["SSIM"] = 0x76
+        ["SSIM"] = 0x76,
+        ["SMNU"] = 0x77
     };
 
     /// <summary>The fields of a record whose four other languages read and differ from the English, in order.</summary>
