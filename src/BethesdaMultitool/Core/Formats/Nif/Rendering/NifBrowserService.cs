@@ -17,6 +17,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Utils;
 
@@ -36,6 +37,10 @@ internal sealed class NifBrowserService : IDisposable
     private readonly string[] _eagerTexturePaths;
     private readonly IGameFileSystem _modelFamilyFiles;
     private readonly string? _modelFamilyLooseRoot;
+
+    // The console order of packed vertex colors, from the install that holds the opened archive or folder
+    // (NifPackedPlatformSources): read once, when the service is built off the UI thread.
+    private readonly NifPackedPlatform _packedPlatform;
     private readonly string? _rootDirectory;
     private readonly SynchronizedLazyDisposable<MeshArchiveSet>? _siblingMeshArchives;
     private readonly SynchronizedLazyDisposable<NifTextureResolver> _textureResolver;
@@ -53,6 +58,7 @@ internal sealed class NifBrowserService : IDisposable
         _archiveLease = archiveLease;
         _archive = archiveLease?.Reader;
         _archivePath = archivePath;
+        _packedPlatform = NifPackedPlatformSources.ForSource(archivePath ?? rootDirectory);
         _archiveSourceSet = archiveSourceSet;
         _eagerTexturePaths = [.. texturePaths];
         _textureResolver = new SynchronizedLazyDisposable<NifTextureResolver>(() =>
@@ -696,7 +702,7 @@ internal sealed class NifBrowserService : IDisposable
             externalGeometryDecodeFailures.Add(NormalizeExternalGeometryPath(meshPath) ?? meshPath);
         }
 
-        var (data, nif) = ParseAndConvert(nifData, out sourceIdentity);
+        var (data, nif) = ParseAndConvert(nifData, _packedPlatform, out sourceIdentity);
         if (nif == null) return Finish(null);
         detectedGame = DetectViewerGame(nif);
 
@@ -921,7 +927,9 @@ internal sealed class NifBrowserService : IDisposable
             }
 
             preparationInputs.AddPayload("rigid-sibling", current.Entry.Path, current.Entry.Source, current.Data);
-            var (siblingData, siblingNif) = ParseAndConvert(current.Data);
+            // The sibling reads in the order of its own source, which may be another archive than the opened one.
+            var (siblingData, siblingNif) = ParseAndConvert(
+                current.Data, NifPackedPlatformSources.ForSource(current.Entry.Source));
             if (siblingNif is null)
             {
                 diagnostic = $"Exact sibling '{siblingPath}' is not a readable NIF.";
@@ -1096,7 +1104,7 @@ internal sealed class NifBrowserService : IDisposable
     internal byte[]? RenderPng(byte[] nifData, string sourceLabel, int spriteSize,
         float azimuth, float elevation)
     {
-        var (data, nif) = ParseAndConvert(nifData);
+        var (data, nif) = ParseAndConvert(nifData, _packedPlatform);
         if (nif == null) return null;
 
         return _textureResolver.Use(textureResolver =>
@@ -1708,18 +1716,21 @@ internal sealed class NifBrowserService : IDisposable
 
     /// <summary>Parses and converts a source whose caller does not need export admission identity.</summary>
     /// <param name="nifData">The original source bytes.</param>
+    /// <param name="packedPlatform">The console whose packed vertex-color order a big-endian source is read in.</param>
     /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
-    private static (byte[] Data, NifInfo? Nif) ParseAndConvert(byte[] nifData)
+    private static (byte[] Data, NifInfo? Nif) ParseAndConvert(byte[] nifData, NifPackedPlatform packedPlatform)
     {
-        return ParseAndConvert(nifData, out _);
+        return ParseAndConvert(nifData, packedPlatform, out _);
     }
 
     /// <summary>Parses once and captures original admission identity before any big-endian conversion.</summary>
     /// <param name="nifData">The original source bytes.</param>
+    /// <param name="packedPlatform">The console whose packed vertex-color order a big-endian source is read in.</param>
     /// <param name="sourceIdentity">Original stream family and whether conversion was required.</param>
     /// <returns>The unchanged or converted bytes and their parsed block information.</returns>
     private static (byte[] Data, NifInfo? Nif) ParseAndConvert(
         byte[] nifData,
+        NifPackedPlatform packedPlatform,
         out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity)
     {
         var nif = NifParser.Parse(nifData);
@@ -1730,7 +1741,7 @@ internal sealed class NifBrowserService : IDisposable
 
         if (nif.IsBigEndian)
         {
-            var converted = NifConverter.Convert(nifData);
+            var converted = NifConverter.Convert(nifData, packedPlatform);
             if (!converted.Success || converted.OutputData == null)
                 return (nifData, null);
 

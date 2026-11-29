@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -1183,13 +1184,14 @@ public sealed partial class WorldView3DControl
             meshPath = @"meshes\" + meshPath;
         }
 
-        if (!_meshArchives.TryExtractFile(meshPath, out var bytes, out _)) return null;
+        if (!_meshArchives.TryExtractFile(meshPath, out var bytes, out var sourceArchive)) return null;
 
         var nif = NifParser.Parse(bytes);
         if (nif is null) return null;
         if (nif.IsBigEndian)
         {
-            var converted = NifConverter.Convert(bytes);
+            // Packed vertex colors read in the order of the install that holds the serving archive.
+            var converted = NifConverter.Convert(bytes, NifPackedPlatformSources.ForSource(sourceArchive));
             if (!converted.Success || converted.OutputData is null) return null;
             bytes = converted.OutputData;
             nif = NifParser.Parse(bytes);

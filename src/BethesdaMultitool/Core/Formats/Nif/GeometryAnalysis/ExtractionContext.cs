@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Modeling.Nif;
+
 namespace BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 
 /// <summary>
@@ -8,12 +10,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 /// <param name="NumVertices">Number of vertices to extract.</param>
 /// <param name="Stride">Bytes per vertex (36, 40, or 48).</param>
 /// <param name="IsBigEndian">Whether source data is big-endian.</param>
+/// <param name="Platform">The console whose packed vertex-color byte order a big-endian block is read in.</param>
 internal readonly record struct ExtractionContext(
     byte[] Data,
     int RawDataOffset,
     int NumVertices,
     int Stride,
-    bool IsBigEndian)
+    bool IsBigEndian,
+    NifPackedPlatform Platform)
 {
     /// <summary>Whether this is a skinned mesh (stride 48).</summary>
     public bool IsSkinned => Stride == 48;

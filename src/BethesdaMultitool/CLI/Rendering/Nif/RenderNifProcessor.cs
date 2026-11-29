@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Orchestration;
 using Spectre.Console;
 
@@ -118,7 +119,8 @@ internal static class RenderNifProcessor
         {
             var baseName = Path.GetFileNameWithoutExtension(s.Path);
             var results = ProcessNifData(nifData, baseName, s.OutputDir, s.Render,
-                textureResolver, crossRef, s.Path, s, gpuRenderer);
+                textureResolver, crossRef, s.Path, s, NifPackedPlatformSources.ForSource(Path.GetFullPath(s.Path)),
+                gpuRenderer);
             if (results != null)
             {
                 AnsiConsole.MarkupLine("Rendered [green]{0}[/] PNG(s) for [cyan]{1}[/]", results.Count,
@@ -156,14 +158,21 @@ internal static class RenderNifProcessor
         var stats = new ProcessingStats();
         var taskLabel = s.Camera.IsMultiView ? "Rendering sprites (4 views)" : "Rendering sprites";
 
+        // Packed vertex colors read in the order of the install that holds the source: the archive for every entry
+        // of an archive batch, the file's own folder for a local file (X360 outside a PlayStation 3 install).
+        NifPackedPlatform? archivePlatform = string.IsNullOrWhiteSpace(s.BsaPath)
+            ? null
+            : NifPackedPlatformSources.ForSource(Path.GetFullPath(s.BsaPath));
+
         // Renders loaded bytes and records per-item output statistics. The item supplies
         // output identity and reference lookup; data stays live through rendering.
         // A non-null renderer must belong to the calling thread; null selects the CPU.
         void RenderLoadedItem(T item, byte[] data, GpuSpriteRenderer12? renderer)
         {
             var (path, baseName) = describe(item);
+            var packedPlatform = archivePlatform ?? NifPackedPlatformSources.ForSource(Path.GetFullPath(path));
             var results = ProcessNifData(data, baseName, s.OutputDir, s.Render,
-                textureResolver, crossRef, path, s, renderer);
+                textureResolver, crossRef, path, s, packedPlatform, renderer);
             if (results is null)
             {
                 Interlocked.Increment(ref stats.Skipped);
@@ -253,7 +262,7 @@ internal static class RenderNifProcessor
     private static List<SpriteIndexEntry>? ProcessNifData(byte[] nifData, string baseName,
         string outputDir, RenderParams renderParams, NifTextureResolver? textureResolver,
         EsmModelCrossReference? crossRef, string modelPath, NifRenderSettings s,
-        GpuSpriteRenderer12? gpuRenderer = null)
+        NifPackedPlatform packedPlatform, GpuSpriteRenderer12? gpuRenderer = null)
     {
         if (nifData.Length == 0)
         {
@@ -266,10 +275,10 @@ internal static class RenderNifProcessor
             return null;
         }
 
-        // Convert Xbox 360 big-endian NIFs to PC format before extracting geometry
+        // Convert console big-endian NIFs to PC format before extracting geometry
         if (nif.IsBigEndian)
         {
-            var converted = NifConverter.Convert(nifData);
+            var converted = NifConverter.Convert(nifData, packedPlatform);
             if (!converted.Success || converted.OutputData == null)
             {
                 return null;

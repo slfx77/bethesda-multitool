@@ -16,8 +16,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bsa;
 ///     stored in a <see cref="BsaWriter" /> archive. <see cref="BsaExtractorRetailNifConversionTests" /> repeats both
 ///     cases on a retail July 2010 mesh behind <c>RUN_BUCKET_B</c>.
 ///     <para>
-///         The oracle is <see cref="NifConverter.Convert" /> run directly on the stored bytes, and the conversion is
-///         checked to change them, so an identity pass, a skipped conversion or a write of the stored bytes all fail.
+///         The oracle is <see cref="NifConverter.Convert(byte[])" /> run directly on the stored bytes, and the
+///         conversion is checked to change them, so an identity pass, a skipped conversion or a write of the stored
+///         bytes all fail.
 ///         Each case first pins the registry module's own reading of its input (big-endian, then little-endian), and
 ///         each requires the extract result's <c>Error</c> to be null: the extractor's conversion-failure fallback also
 ///         reports success, leaves the file unconverted and writes the stored bytes, so without that check a failed

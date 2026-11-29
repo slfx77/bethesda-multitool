@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Skinning;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Conversion;
@@ -115,9 +116,13 @@ internal sealed class NifDiscovery(NifConversionState state)
     }
 
     /// <summary>
-    ///     Find BSPackedAdditionalGeometryData blocks and extract their geometry data.
+    ///     Find BSPackedAdditionalGeometryData blocks and extract their geometry data, reading packed vertex colors in
+    ///     the memory order of <paramref name="platform" />.
     /// </summary>
-    internal void FindAndExtractPackedGeometry(byte[] data, NifInfo info)
+    /// <param name="data">The NIF bytes.</param>
+    /// <param name="info">The parsed header and block table of <paramref name="data" />.</param>
+    /// <param name="platform">The console the file was shipped for.</param>
+    internal void FindAndExtractPackedGeometry(byte[] data, NifInfo info, NifPackedPlatform platform)
     {
         foreach (var block in info.Blocks)
         {
@@ -126,7 +131,7 @@ internal sealed class NifDiscovery(NifConversionState state)
                 _state.BlocksToStrip.Add(block.Index);
 
                 var packedData = NifPackedDataExtractor.Extract(
-                    data, block.DataOffset, block.Size, info.IsBigEndian);
+                    data, block.DataOffset, block.Size, info.IsBigEndian, platform);
 
                 if (packedData != null)
                 {

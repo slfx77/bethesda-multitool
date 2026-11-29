@@ -8,7 +8,7 @@ namespace NifAnalyzer.Commands;
 
 /// <summary>
 ///     Sweep every <c>.nif</c> in an Xbox 360 source tree, convert it via
-///     <see cref="NifConverter.Convert" />, byte-diff the result against the matching PC
+///     <see cref="NifConverter.Convert(byte[])" />, byte-diff the result against the matching PC
 ///     vanilla NIF (same relative path under <c>--pc-dir</c>), and report divergence stats:
 ///     identical, equal-size-with-diffs, size-mismatch (likely BSPackedAdditionalGeometryData
 ///     expansion or other structural differences expected from BE→LE conversion).

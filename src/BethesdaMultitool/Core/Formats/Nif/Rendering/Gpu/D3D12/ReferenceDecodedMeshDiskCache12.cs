@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Resources;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -282,7 +283,15 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         return GetCachePath(BuildKeyText(metadata, variantKey, starfieldMaterialDatabaseIdentity));
     }
 
-    private static string BuildKeyText(
+    /// <summary>
+    ///     The persistent key text of one decoded mesh: the format and decoder versions, the mesh path, the optional
+    ///     variant, Starfield material database and PlayStation 3 color-order lines, then the archive metadata.
+    /// </summary>
+    /// <param name="metadata">The mesh's lookup metadata (its serving archive and entry).</param>
+    /// <param name="variantKey">The re-skin variant, or null for the default variant.</param>
+    /// <param name="starfieldMaterialDatabaseIdentity">The Starfield material database identity, or null.</param>
+    /// <returns>The key text, one <c>name=value</c> line per field.</returns>
+    internal static string BuildKeyText(
         MeshArchiveLookupMetadata metadata,
         string? variantKey,
         string? starfieldMaterialDatabaseIdentity)
@@ -306,6 +315,15 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         if (!string.IsNullOrEmpty(starfieldMaterialDatabaseIdentity))
         {
             Append("starfieldMaterialDatabase", starfieldMaterialDatabaseIdentity);
+        }
+
+        // A mesh served from the New Vegas PlayStation 3 install decodes its packed vertex colors in the PS3 order
+        // (NifPackedPlatformSources, the rule ReferenceMeshDecoder12 applies to the same serving archive). Appended
+        // only for such an archive, so every other key stays byte-identical and warm, and a PS3 entry stored under
+        // the earlier X360 reading is never served.
+        if (NifPackedPlatformSources.ForSource(metadata.ArchivePath) == NifPackedPlatform.Ps3)
+        {
+            Append("packedColorOrder", NifPackedPlatformOption.Ps3ColorByteOrder);
         }
 
         Append("found", metadata.Found ? "1" : "0");

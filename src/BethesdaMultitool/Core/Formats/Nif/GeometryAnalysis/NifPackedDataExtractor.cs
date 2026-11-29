@@ -1,15 +1,17 @@
-// BSPackedAdditionalGeometryData extraction for Xbox 360 NIF files
+// BSPackedAdditionalGeometryData extraction for console (Xbox 360 and PlayStation 3) NIF files
 // Extracts half-float geometry data and converts to full floats
 
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 
 /// <summary>
 ///     Extracts geometry data from BSPackedAdditionalGeometryData blocks.
-///     Xbox 360 NIFs store vertex data in packed format (half-floats) that must
-///     be expanded for PC compatibility.
+///     Console (big-endian Xbox 360 and PlayStation 3) NIFs store vertex data in packed format (half-floats) that must
+///     be expanded for PC compatibility. The two consoles share every packed layout and differ only in the memory order
+///     of a packed vertex color (<see cref="NifPackedPlatform" />).
 /// </summary>
 internal static class NifPackedDataExtractor
 {
@@ -18,9 +20,27 @@ internal static class NifPackedDataExtractor
     private static readonly Logger Log = Logger.Instance;
 
     /// <summary>
-    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry.
+    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading a big-endian block's packed
+    ///     vertex colors in the Xbox 360 order.
     /// </summary>
     public static PackedGeometryData? Extract(byte[] data, int blockOffset, int blockSize, bool isBigEndian)
+    {
+        return Extract(data, blockOffset, blockSize, isBigEndian, NifPackedPlatform.X360);
+    }
+
+    /// <summary>
+    ///     Parse a BSPackedAdditionalGeometryData block and extract geometry, reading a big-endian block's packed
+    ///     vertex colors in the memory order of <paramref name="platform" />. Bone indices, weights and every other
+    ///     stream read the same on both consoles; a little-endian block never reads the platform.
+    /// </summary>
+    /// <param name="data">The NIF bytes.</param>
+    /// <param name="blockOffset">The block's offset in <paramref name="data" />.</param>
+    /// <param name="blockSize">The block's size.</param>
+    /// <param name="isBigEndian">Whether the block is big-endian.</param>
+    /// <param name="platform">The console the file was shipped for.</param>
+    /// <returns>The extracted geometry, or null when the block cannot be read.</returns>
+    public static PackedGeometryData? Extract(byte[] data, int blockOffset, int blockSize, bool isBigEndian,
+        NifPackedPlatform platform)
     {
         try
         {
@@ -47,7 +67,7 @@ internal static class NifPackedDataExtractor
 
             var categorizedStreams = CategorizeStreams(streams);
             var result = new PackedGeometryData { NumVertices = numVertices };
-            var ctx = new ExtractionContext(data, rawDataOffset, numVertices, stride, isBigEndian);
+            var ctx = new ExtractionContext(data, rawDataOffset, numVertices, stride, isBigEndian, platform);
 
             ExtractUVs(ctx, categorizedStreams.Half2Streams, result);
             var isSkinnedLayout = ExtractSkinnedOrVertexColorData(ctx, categorizedStreams, result);
@@ -250,7 +270,8 @@ internal static class NifPackedDataExtractor
                     ctx.NumVertices,
                     ctx.Stride,
                     vertexColorStream,
-                    ctx.IsBigEndian);
+                    ctx.IsBigEndian,
+                    ctx.Platform);
                 Log.Debug($"      Skinned mesh: extracted vertex colors from offset {vertexColorStream.BlockOffset}");
             }
 
@@ -266,7 +287,8 @@ internal static class NifPackedDataExtractor
                 ctx.NumVertices,
                 ctx.Stride,
                 streams.Ubyte4Streams[0],
-                ctx.IsBigEndian);
+                ctx.IsBigEndian,
+                ctx.Platform);
             Log.Debug("      Non-skinned mesh: extracted vertex colors");
         }
 
@@ -690,11 +712,13 @@ internal static class NifPackedDataExtractor
 
     /// <summary>
     ///     Extract a D3DCOLOR stream. On Xbox 360 the vertex color is a big-endian uint32
-    ///     <c>0xAARRGGBB</c>, which lands in memory as bytes <c>[A, R, G, B]</c>. We output
-    ///     <c>[R, G, B, A]</c> so downstream consumers can treat it as RGBA without swizzling.
+    ///     <c>0xAARRGGBB</c>, which lands in memory as bytes <c>[A, R, G, B]</c>; on PlayStation 3 the same
+    ///     vertex color lands as <c>[A, G, B, R]</c> (measured 2026-09-24 on L1 and L4). We output
+    ///     <c>[R, G, B, A]</c> so downstream consumers can treat it as RGBA without swizzling. A
+    ///     little-endian stream is already in component order and never reads <paramref name="platform" />.
     /// </summary>
     private static byte[] ExtractColorStream(byte[] data, int rawDataOffset, int numVertices, int stride,
-        DataStreamInfo stream, bool isBigEndian)
+        DataStreamInfo stream, bool isBigEndian, NifPackedPlatform platform)
     {
         var result = new byte[numVertices * 4];
         var offset = (int)stream.BlockOffset;
@@ -707,7 +731,15 @@ internal static class NifPackedDataExtractor
                 break;
             }
 
-            if (isBigEndian)
+            if (isBigEndian && platform == NifPackedPlatform.Ps3)
+            {
+                // PS3 D3DCOLOR in memory: [A, G, B, R] -> output as [R, G, B, A]
+                result[v * 4 + 0] = data[vertexOffset + 3];
+                result[v * 4 + 1] = data[vertexOffset + 1];
+                result[v * 4 + 2] = data[vertexOffset + 2];
+                result[v * 4 + 3] = data[vertexOffset + 0];
+            }
+            else if (isBigEndian)
             {
                 // Xbox D3DCOLOR in memory: [A, R, G, B] → output as [R, G, B, A]
                 result[v * 4 + 0] = data[vertexOffset + 1];
