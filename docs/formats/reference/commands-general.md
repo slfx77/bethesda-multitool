@@ -159,7 +159,8 @@ prints one line before the summary,
 (Cli_DiffCommand_PositionalIds, the union of both sides' types), unless both sides are the same loaded source (the same
 FilePath); the exit code is unchanged and the records are not re-paired. Every other classic type (Arena, Redguard,
 Fallout 1 and 2, Tactics, the Travels titles, Shadowkey, Oblivion mobile, Oblivion PSP) is keyed by a number, name or
-key the game keeps. Measured before this change by the Mobile session on the two GR.ARC files of the Oblivion PSP
+key the game keeps, except an OPCV or OPQU record of a name stored with several contents, which pairs by its position
+in the pack (oblivion-psp.md). Measured before this change by the Mobile session on the two GR.ARC files of the Oblivion PSP
 prototypes 2007-2-1 and 2007-4-27 with `-t OPST` (`290982c06`'s message): 1,250 identical, 10 only in the first, 408
 only in the second, 236 changed. Tests: DiffCommandFolderTests (default suite) and DiffCommandOblivionPspRetailTests
 (RUN_BUCKET_B). No run of the folder pair is recorded here.

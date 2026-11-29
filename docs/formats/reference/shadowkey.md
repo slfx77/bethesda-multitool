@@ -223,12 +223,22 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   IsEffectMaterial tells it apart), whose ordinary alpha is the game's share.
 - Stated: the creation slot is taken as the call's first frame (which slot the effect holds right after
   Level.CreateEffect is not read; in retail it decides only which of twelve 16 x 64 pictures stands). The 3D view
-  shows the first frame only (one frame lasts 65,536 / (15 x rate) dt units and the unit of dt is NOT READ); the 50%
-  mix is drawn as an alpha blend in linear light, where the game averages the stored 4-bit color codes, so BMT's
-  blended picture is brighter (arithmetic, not measured: a full channel over black about 188 of 255 against
-  7 x 17 = 119); the pinned Shared revision has no blend on display-encoded values; a later package switches
-  ShadowkeyBillboardDocuments.Material over when the pin carries one (the floor of the game's 4-bit halves then stays
-  a stated difference). Blended pixels write no depth and mix with the lit, fogged picture behind (the game writes
+  shows the first frame only (one frame lasts 65,536 / (15 x rate) dt units and the unit of dt is NOT READ). Since
+  `63e0d98d0` a blended effect is mixed on the display-encoded colors by the picture's share (Shared's stock display
+  blends: the world view and render classic-world declare the reached Blend effect materials through
+  ShadowkeyDisplayBlends.Select and the App's ClassicWorldDisplayBlends.Create), where the game sums shifted and
+  masked 4-bit color codes, each channel floored (ShadowkeyBillboardRules); that 4-bit floor is NOT reproduced (our
+  arithmetic, taking a 4-bit code c to show as 17 c, as these notes assume, not measured: a full channel over black at
+  50% gives 127 or 128 of 255 here against 7 x 17 = 119; the former linear-light mix gave about 188). A zone with a
+  drawn effect (crypt1, twilite) declares no screen background, and every zone's ordinary clear is black
+  (ShadowkeyDisplayBlends.FrameClear), also with "Effects at load" hidden; a zone without effects keeps its black
+  screen background and its pictures (Measured 2026-11-29 at 1920 x 1080, the build before against the build after:
+  no pixel of azra's start view differs, nor of Redguard's START or Daggerfall's Privateer's Hold; in crypt1 and
+  twilite only pixels inside an effect differ, each darker or equal), and its receipt's appearance.background reads
+  0 instead of 0.04. The receipt records request.displayBlendsDigest, a request fact: render classic-world-compare
+  refuses a pair under different declarations. An opaque effect (mode 0, none in retail) is not declared and the
+  zone's Inspection says so ("Effects not mixed"). Nobody has looked at the mix in the app window yet. Blended
+  pixels write no depth and mix with the lit, fogged picture behind (the game writes
   depth; that it mixes with the ground before its fog is Inferred from the blend path, which reads the destination
   with its fog nibble cleared); blended pictures are drawn last, far to near (the
   game draws billboards after the ground in entity order, unsorted); the game's 176 x 208 limits and its cell list are
@@ -292,8 +302,8 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   ZonesLoading, `<stem> <rows>` per zone with such rows, joined by ", ", in the order the zones are visited, when there
   is one; OtherSpellings, the later spellings of the key (they get no record), when there is one; then Source, the
   bytes as Latin-1, every byte one character (U+0000 to U+00FF), no line end converted, nothing trimmed or replaced, or
-  SourceOmitted, why there is none. Nothing comes from the Simkin reader yet: a script record holds no member, call or
-  parse state, so it can say nothing about what the reader keeps or skips.
+  SourceOmitted, why there is none. Since `1e8fafea3` BMT's Simkin reader adds fields after LineEndings: Reader when the
+  bytes were read, then Members, Skipped and ReaderNotes when each has a line (see "The reader's fields" below).
 - **Line endings** are counted on the bytes in one pass: a CR followed by an LF is one CR LF (both bytes taken), any
   other CR a lone CR, any other LF a lone LF. The kinds present, in the order CR LF, CR, LF, give `none`, `CR LF only`,
   `CR only`, `LF only`, or `mixed: ` with each kind and its count (`mixed: CR LF 120, CR 3`).
@@ -320,3 +330,125 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   without `--full`). A source that holds lone CRs overprints its lines in a terminal: the field is exact, the terminal
   is not. `diff` between two installs pairs scripts by the hash of their path. The Records tab lists them under its
   generic group with the four letters as their kind (Inferred, not looked at). Not yet looked at in the app.
+- **The reader's fields** (since `1e8fafea3`, ShadowkeyScriptReaderFields). Each file that was read is parsed once by
+  BMT's Simkin reader (ShadowkeySimkinScript.ParseText, the member walk unchanged), and its record states what that
+  reader made of it (and, since the point "Statements and blocks" below, each kept method's statements). Reader, one
+  line: `BMT's reader: N methods kept; T tokens skipped`, then ` in R runs`, `; K
+  tolerated` and `; see ReaderNotes (their line numbers count LF only)` where they apply; "kept" never stands without
+  the tokens skipped, 0 included. A file whose walk found a member list but no method reads `BMT's reader: no method
+  kept (the member list holds no method); ...`; only a file the walk did not read says `not read by BMT's reader:`
+  and the reason (no `{`, past the reader's 65,536-byte budget, more than 100,000 tokens). Members, one line per
+  member the walk met, in file order: `Name(p1, p2), line L` for a kept method, and for the others `: a later member of
+  this name; BMT's reader keeps the first`, `Name, line L: no body; skipped`, `: its parameters run to the end of the
+  file` or `: field`. Skipped, one line per run of tokens the walk passed over: `line(s) A[ to B], where: n tokens:
+  preview`, where is `before the list`, `at member level` (`, all names` when every token is an identifier: a fact,
+  not a reading as fields), `between a body and its ]`, `in a member with no body` or `after the list`; the preview
+  is the first eight tokens (a string in quotes, a control character as `\x` and two hex digits), then ` ...`, cut to
+  120 characters. ReaderNotes: the reader's own notes verbatim. Lines in Reader, Members and Skipped count CR LF, LF
+  and a lone CR each as one line end (ShadowkeySimkinLines); the reader's own lines, and so ReaderNotes, count LF only:
+  they differ in 163 files (Measured); the files that hold a lone CR are 6 CR only and 157 mixed. Bounds: 1,024 member lines, 256 skipped
+  lines and 64 notes per record, then `... and N more`. A file past the reader's budget keeps its Source.
+- **Retail** (Measured 2026-11-17 by a census whose member walk copies the reader's, sharing no code with it; pinned
+  by ShadowkeyScriptReaderRetailTests): 5 files are not read (no member list: delfhide\chest_verminbomb.s,
+  chest_warpaint.s, lockeddoor_10.s, lockeddoor_5.s, erthcave\skyrim.s); 3 are tolerated, each "a method has no
+  closing ]" (crypt2\exit.s, crypt2\pedestal_entity.s, dstar_e\thief_convoasdf.s); 48 skipped runs in 39 files (35 at
+  member level with 154 tokens, 9 after the list with 12, 3 between a body and its `]` with 20, 1 in a member with no
+  body with 7); 4,243 kept methods, 5 later methods of a kept name (actionqueue.s OnRightSoftKey, configkeys2.s
+  ConfigKeys2Back, MenuQuit in dstar_e\chest_loota.s, chest_lootb.s and chest_lootc.s), 1 method with no body
+  (raiders\shadowloot.s MenuQuit, line 60), 620 fields. delfhide\blanden_grizzle.s keeps Init, OnHit and OnKilled
+  while its OnUse (16 tokens between a body and its `]`) and OnDecay (24 tokens at member level) are skipped. In the
+  six CR-only files every member stands on the reader's line 1 and on its true line in Members (crypt1\azra_zombie_q65.s
+  Init at 2 and OnKilled at 33). What the game does with skipped, refused or tolerated text is not read.
+- `show <application folder> delfhide_blanden_grizzle_s` prints the four fields up front with the others; `list
+  <application folder> -t SSIM` is unchanged. Not yet looked at in the app.
+- **Statements and blocks** (since `1e8fafea3`, ShadowkeySimkinStatements). The records cut each kept method once per
+  file at load, from the tokens the reader kept (no second lexer; the world view does not cut). Blocks: a `{` after
+  `if (...)`, `while (...)`, `for (...)`, `foreach (...)` or `switch (...)` opens a block of that keyword (the `)` right
+  before the `{`, its matching `(` right after the keyword, no brace between), even when other tokens stand before the
+  keyword in its statement: those tokens are a statement of their own; a `{` right after `else` opens an Else, paired
+  with the If whose `}` stands right before the `else` in the same block (otherwise the cut keeps the note `else at
+  line N follows no if block`, which no script field prints); a `{` that ends a `case` label opens a Case; any other
+  `{` a plain block.
+  Statements: runs of tokens that are neither head tokens nor braces, cut after each `;` at parenthesis depth 0; the
+  depth starts at 0 with each statement and never goes below 0, and a brace or a head ends a statement at any depth.
+  A statement that starts with `return` is a Return; one still inside an open parenthesis at its end is Unclosed; one
+  call chain (`a.b(1).c()`: the LAST call is the statement's call) is a Call; one free `=` (not part of `==`, `!=`,
+  `<=`, `>=` or `+=`) at depth 0 is an Assignment, or a Call assigned to its target when the value is one call chain;
+  anything else is Other. A method is unstructured (no block or statement) at the first of: a head keyword outside
+  parentheses not followed by `(`, a head whose `)` is not followed by `{`, an else or a case label not followed by
+  `{`, nesting deeper than 64, more than 4,096 blocks, more than 8,192 statements. The SSIM Members line of a kept
+  method then ends with `: N statements` (`: no statement` for none) and `, B blocks` when it holds blocks besides the
+  body, or with `: unstructured: <reason> at line N` (lines count CR LF, LF and a lone CR each as one line end).
+- **Retail** (Measured 2026-11-17 and 2026-11-18 by a census whose statement cut is its own, sharing no code with
+  BMT; pinned by ShadowkeySimkinStatementsRetailTests): one method is unstructured, crypt1\brazier.s OnUse (`a head
+  whose ) is not followed by { at line 20`; its four if heads on lines 20, 26, 32 and 38 are the only heads without a
+  brace in the 4,243 kept methods, and it places none of its calls); one statement is unclosed, the AddStaticItem call
+  of dstar_e\thief_convoasdf.s Init at line 4; 2,384 blocks are opened by a head (the census's 2,385 less the switch of
+  the unstructured method, which the cut leaves without blocks); seven head keywords follow, with no `;` between, a
+  statement that is a call assigned to a name, which ends before the keyword (all in crypt2\pedestal_entity.s OnUse);
+  the deepest blocks stand at depth 10 with the body at 0 (two, in erthcave\skelosteeth.s Init); in the 499 scripts that hold an AddStaticItem or AddMenuItem call statement: 858 if, 448 else, 19 switch, 74
+  case and 7 while blocks, 114 returns and 1,163 assignments (assigned calls included); 1,271 calls on a chain that
+  starts with GetPlayer(), Level or GetOpener() are assigned to a bare name. What the game does with these statements
+  is not read: nothing here evaluates a script. Not yet looked at in the app.
+
+## Menus as records (since `1e8fafea3`)
+
+- **Records.** One `SMNU` per menu script (ShadowkeyMenuRecords, through ShadowkeyRecordSource.Populate, after the
+  script records): a script that adds an item (a receiver-less AddStaticItem or AddMenuItem call statement, closed and
+  in no head, in a kept method), that a script names in OpenMenu, CreateMenu or SetPrevMenu (any receiver, in a head or
+  not), or that calls MenuBackground, CreatePopupMenu, CreateMenu or SetPrevMenu or has a member named OnDisplay: BMT's
+  rule, and the record's Basis says which hold. FormID domain 0x77, outside 0x48 to 0x4B, index the script's 24-bit
+  name hash, so a menu and its script share an index; EditorID the script's plus `_Menu` (`almatheaconvo_s_Menu`). An
+  EditorID of a string, script or menu record that equals another record's of the same load, ignoring case, stops the
+  load (ShadowkeyRecordSource.CheckLaneEditorIds); the zone and pack records' 8 shared EditorIDs are left alone.
+- **Names.** A menu name resolves by BMT's rule (ShadowkeyMenuNames): runs of `\` and `/` become one `\`, ASCII letters
+  fold to lower case, `.s` is appended unless present, and the key is looked up in the script index; the game's rule
+  is not read. Measured: 941 of 942 retail OpenMenu literals name a file; lothcav.s line 88's `lothna\\Entrance` does
+  not.
+- **Reading** (ShadowkeyMenuReader, over the blocks and statements the script records cut once per file; no second cut,
+  nothing evaluated). A page is a kept method that adds an item; a variant is a block that directly holds an item and
+  has no enclosing block that does (a body that holds one is the page's only variant). A variant's entries are its
+  items and its effects in statement order: an effect is a return, a call statement whose chain starts with
+  `GetPlayer()`, `Level` or `GetOpener()`, a call of Quit, QuitAndDestroyOpener, QueryDestroy, OpenMenu, CreateMenu,
+  SetPrevMenu, ClearMenu or a member of the script (also through `self.`), or an assignment to a field of the player,
+  the level or the opener; an assignment to a bare name, or a call assigned to one that calls none of those, is
+  counted among the other statements. A ClearMenu before a variant's first item, in its block or an enclosing one, is
+  the fact `no ClearMenu before` is about; any other ClearMenu, one in a block nested inside the variant included, is
+  an effect. An item's text: its integer read as a 0-based stringtable.eng id (BMT's reading; the program is not
+  read), its string literal, a bare name whose last assignment before the item (a call assigned to it included) is
+  on the item's path and assigns one literal (inside a loop only when the loop assigns it nowhere else), or the
+  expression as written. An item or effect is "after the return at line R" when a block inside its variant that
+  closed before it holds that return, unless an if on the return's path has an else that holds the item. A choice's
+  target: the member of that name, else of that name ignoring case, else a member BMT's reader keeps no method of (no
+  body, a field), else `(no member of this name)` (289 retail targets are "Quit", 6 other names); what the game runs
+  then is not read. Init is printed first (found without case), else OnDisplay, then every other kept method in file order;
+  an unstructured method is named with its reason only.
+- **Fields,** in this order: Script; Summary (`BMT's reading: N pages, V variants, I items, E effects; O other
+  members`); Basis; Lines (per member its header, per variant `k, line L:` with its stored heads and `no ClearMenu
+  before`, then its items in quotes or angle brackets, `> text -> target` for a choice, `! statement` for an effect,
+  each with `(in if (...); ...; after the return at line R)` where it applies, and `(N other statements)`);
+  Conditions (each variant's stored heads with their keyword lines); Items (`Member.k.n, line L: static|choice,
+  string 179, then false -> Member (member, line L); no ClearMenu before`); CallsByName (every receiver-less call
+  name with its count, `return` left out); Notes (later members, ids past the table, an else that follows no if,
+  the bounds); Reading (the sentence that names every reading of BMT's). FULL: the first item text, else the path.
+  Every line counts CR LF, LF and a lone CR each as one line end. No record is called a conversation: the scripts
+  hold no such distinction (BMT's reading; the program is not read).
+- **Bounds.** 1,024 members, 256 variants per member and 1,024 entries per variant read, then a note; Lines,
+  Conditions and Items at most 65,536 characters each, cut at a line end with `... N more lines not shown`; a head
+  longer than 2,048 characters is named by its length; the menu records of one install keep at most 8,388,608
+  characters of those three fields, in key order, and from the first record that would pass it each of the three says
+  so; CallsByName at most 256 names, Notes at most 64 lines.
+- **Retail** (Measured 2026-11-17 and 2026-11-18 by census scripts that copy the reader's member walk and cut
+  statements their own way, sharing no code with BMT; pinned by ShadowkeyMenuRecordsRetailTests): 517 `SMNU` (499 add
+  items, 418 are named by a script, 38 call a marker or have an OnDisplay member; 18 add no item); 15,499 Shadowkey
+  records in all, the sum 9,365 + 4,082 + 1,535 + 517 (Inferred: the census counts no total); 1,293 pages; 2,304
+  choices, 2,009 of them to a member of the script; 3,824 static items, 57 with a string literal; 227 (record, member)
+  pairs hold an item with no ClearMenu before it; the census places 26 items in the else of an if on a return's path,
+  6 of them with that else inside their variant (the others' return lies outside their variant), and the test pins
+  that none of the 26 reads as "after the return"; no retail record's text depends on the case of an outer if around
+  the return; the EditorIDs and FormIDs are distinct from every other record's; no script is named only by a call in
+  tokens BMT's reader skipped; the five files the reader refuses have no menu record.
+- `list <application folder> -t SMNU` lists the menus with their first item text; `show <application folder>
+  almatheaconvo_s_Menu --full` prints one whole (`show` cuts a value at 2,000 characters without `--full`). `diff`
+  between two installs pairs menus by the hash of their script's path. The Records tab lists them under its generic
+  group with the four letters as their kind (Inferred, not looked at). Not yet looked at in the app.

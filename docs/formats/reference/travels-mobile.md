@@ -61,8 +61,9 @@ another reference file (the table in CLAUDE.md lists them).
 #   definition block records since `893bb1412`; 1,261 with the OMCV conversation records since `041ab6557`),
 #   Shadowkey 9,365 (SZON zones, SENT placements, STRG
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites; 13,447 with the STXT strings since `5b06bd9f3`;
-#   14,982 with the SSIM scripts since `f11958839`) and Oblivion PSP 87 (OPAK pack entries,
-#   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
+#   14,982 with the SSIM scripts since `f11958839`; 15,499 with the SMNU menus since `1e8fafea3`) and Oblivion PSP 87
+#   (OPAK pack entries, keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with
+#   like; with 300 OPIT, 179 OPRU, 139 OPIC, 95 OPJE, 87 OPCV and 22 OPQU records for 2007-4-27 since `b80d9f304`).
 ```
 
 ## Shadowkey, Stormhold and Dawnstar: map PNG export
