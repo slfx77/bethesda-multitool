@@ -19,11 +19,15 @@ another reference file (the table in CLAUDE.md lists them).
   keeps BMT's draw: 0x417880 attaches 'worldRoot vertexColorProperty' (2, 1) and 'worldObjectRoot zBufferProperty'
   (Flags 3) above placed references (the designer's read, not verified: Inferred). Textures: ResolveFile 0x47a960 swaps
   ONLY .tga/.bmp to .dds, tried first, then as stored (ModelDocument; the legacy resolvers keep their any-extension
-  rule, owner call 7.4): 4,367 of 4,420 retail names resolve; archives Morrowind.bsa then [Archives] 0, 1 ... searched
-  from the LAST HIT (0x4936a0), so 53 byte-different duplicate names depend on lookup history (BMT keeps its file-name
-  order, owner call 7.3). Every collision root is SetAppCulled at attach (0x4f16cc) and no code culls an AvoidNode
-  (K8-5c): NifSceneGraphWalker walks an AvoidNode as a node, but every shape beneath a RootCollisionNode stays out, so
-  in_lava_1024's AvoidNode26 (under RootCollisionNode25) draws nothing. Text keys: 150 groups (0x78a970), kinds
+  rule, owner call 7.4, except that NifGpuTextureResolver, in every game, also takes a .tga/.bmp name's .dds spelling
+  first and, only when none exists, decodes the stored TGA or BMP in one read, as the Construction Set discs' 2,158
+  .tga and 1,752 .bmp in Data Files\Textures need: CS-TGA-TEXTURES, 2026-11-29; their smaller mip levels are BMT's
+  box filter, the engine's unread): 4,367 of 4,420 retail names resolve; archives Morrowind.bsa then [Archives] 0,
+  1 ... searched from the LAST HIT (0x4936a0), so 53 byte-different duplicate names depend on lookup history (BMT
+  keeps its file-name order, owner call 7.3). Every collision root is SetAppCulled at attach (0x4f16cc) and no code
+  culls an AvoidNode (K8-5c): NifSceneGraphWalker walks an AvoidNode as a node, but every shape beneath a
+  RootCollisionNode stays out, so in_lava_1024's AvoidNode26 (under RootCollisionNode25) draws nothing. Text keys: 150
+  groups (0x78a970), kinds
   (0x78b0a8), names table[kind + 8 key] (0x78abc8) and each group's OWN key list (0x78b300; the design review's and the
   stager's read, not in the verifier's verdict); frames ROUND(float32(time x 15)) (the product stored to a float before
   its fistp, 0x4c34a6), half to even (x87 control word Assumed); typed as bmt.nif.tes3-text-keys rows with every note
