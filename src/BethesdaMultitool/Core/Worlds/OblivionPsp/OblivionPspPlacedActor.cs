@@ -5,8 +5,11 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <summary>
 ///     One placed spawner of an Oblivion PSP zone member: an entity of class <c>CLootableSpawner</c> (2006-6-9:
 ///     <c>CGenericSpawner</c>) in a member whose class registry declares a <c>CZone</c>, with the stored values BMT
-///     names. A spawner names a template member of the pack; whether, when and how many characters it creates is not
-///     read, and the hand-over from the spawner to a character is Inferred, not read.
+///     names. A spawner names a template member of the pack. As read in the 2007-1-31 program, it creates a character
+///     from that template when it hears its trigger, at most a stored number of times, and its whole block becomes the
+///     character's data; the 2007-4-27 and 2006-11-21 programs read the block into the character the same way. The
+///     other builds' programs were not read for this (June: only that its spawn passes its block)
+///     (docs/formats/reference/oblivion-psp.md, the rules Q1a, Q4 and Q5).
 /// </summary>
 /// <remarks>
 ///     Every named value is the stored value at its index, read in that index's kind (<see cref="OblivionPspCommandValue" />);

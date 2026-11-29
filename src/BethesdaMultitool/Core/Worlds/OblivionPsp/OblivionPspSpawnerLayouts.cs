@@ -21,7 +21,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     <para>
 ///         Named indices (BMT's labels; the kinds are Measured from the stored bytes: a text slot stores its empty value
 ///         as <c>00 BF BF BF</c>, a word slot its zero as <c>00 00 00 00</c>; the 0x80 anchor, stored <c>80 00 00 00</c>, is
-///         a word by the session's ruling):
+///         a word by the session's ruling; the 2007-1-31 program, read by both readers, reads the 0x80 anchor as one byte and the
+///         fixed messages as names the character listens for, rule Q10):
 ///     </para>
 ///     <code>
 ///     family      n   anchors                                   template conv start listeners fixed  despawn behavior effect words

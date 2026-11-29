@@ -3,7 +3,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <summary>
 ///     One template member of an Oblivion PSP pack: a member whose name starts with one of
 ///     <see cref="OblivionPspSpawnerSections.TemplatePrefixes" />, the kind of member a placed spawner's
-///     <c>CGenericSpawner</c> 0 names. What else loads a template is not read.
+///     <c>CGenericSpawner</c> 0 names. The 2007-1-31 program (read by both readers, rule Q15) also loads some templates by name
+///     outside the placed spawners (the player's, cloth sacks and goodies, the paper doll); other builds were not read.
 /// </summary>
 /// <remarks>
 ///     <para>

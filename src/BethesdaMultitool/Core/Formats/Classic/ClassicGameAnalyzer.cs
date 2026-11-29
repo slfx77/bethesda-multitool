@@ -194,9 +194,12 @@ internal static class ClassicGameAnalyzer
                 break;
             case BethesdaGame.OblivionPsp:
                 // The odd one out: a GR.ARC pack reaches 216 MB, so this source reads it where it
-                // is stored (its tables, 12 bytes of each entry, its string databases and, for the
-                // strings' id names, one pass over the whole pack and the boot file) rather than
-                // pulling the whole pack through the mounted filesystem.
+                // is stored (its tables, 12 bytes of each entry, its string databases, for the
+                // strings' id names one pass over the whole pack and the boot file, and for the
+                // template and spawner records every template member and every entry that opens
+                // with a class registry, each read whole once, and for the item, rule and icon
+                // records every entry that opens with a class registry or a named resource, read
+                // whole once more) rather than pulling the whole pack through the mounted filesystem.
                 OblivionPspRecordSource.Populate(root, records, cancellationToken);
                 break;
         }

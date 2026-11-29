@@ -6,8 +6,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// </summary>
 /// <remarks>
 ///     The names are BMT's labels on stored positions (the template, the conversation name, the start message, the
-///     listener slots, the fixed messages, the despawn message, the behavior name, the effect name); what the program
-///     does with each value is not read. A family is recognized from the data only (<see cref="OblivionPspSpawnerLayouts.Match" />),
+///     listener slots, the fixed messages, the despawn message, the behavior name, the effect name). Every one of SPAWN_G36's is
+///     character data in the 2007-1-31 program (read by both readers, rule Q10); the 2007-4-27 program reads the conversation and the slots
+///     the same way (rule Q1b). A family is recognized from the data only (<see cref="OblivionPspSpawnerLayouts.Match" />),
 ///     never from a build label.
 /// </remarks>
 /// <param name="Family">The layout's name (<c>SPAWN_G36</c>).</param>

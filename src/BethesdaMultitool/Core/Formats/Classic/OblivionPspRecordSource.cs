@@ -4,13 +4,17 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 namespace BethesdaMultitool.Core.Formats.Classic;
 
 /// <summary>
 ///     Synthesizes browsable records from one Oblivion PSP (cancelled) UMD, an extracted tree or
 ///     the image itself (<c>.iso</c>, or the <c>.chd</c> the corpus stores): one record per entry
-///     of the <c>GR.ARC</c> data pack, then one record per key of the pack's string database.
+///     of the <c>GR.ARC</c> data pack, then one record per key of the pack's string database, then
+///     one record per template member (<c>OPTM</c>) and one per placed spawner (<c>OPAC</c>), then one record per item
+///     (<c>OPIT</c>), rule (<c>OPRU</c>) and icon (<c>OPIC</c>) of the pack's item, rule and icon tables, then one record
+///     per entry of the pack's <c>journaldata.xml</c> (<c>OPJE</c>).
 ///     <para>
 ///         Identity is a hash of the ENTRY NAME, never its table position, because the point of
 ///         this title is the cross-build diff: seven dated betas survive, and the same resource
@@ -27,9 +31,22 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         (the boot file's bytes are searched as data: no instruction is decoded). So the first load
 ///         of a pack in a process reads the whole pack once when its read database has keys (a retail
 ///         pack reaches 216 MB); a later load of the same pack and boot file takes the names from the
-///         process's cache, and a pack without a read database is not scanned.
+///         process's cache, and a pack without a read database is not scanned. The template and spawner
+///         records need every member whose name starts with a template prefix or that opens with a class
+///         registry chunk, each read whole once per load by the strict entry reader
+///         (<see cref="OblivionPspActorSet" />) and released when the records are made. The item, rule and icon records
+///         need every entry-shaped member read whole once more, by the block resource scan
+///         (<see cref="OblivionPspBlockResourceScan" />), which keeps only the block resources' payloads.
+///         The journal entry records need the one member <c>journaldata.xml</c>, read whole once, at most 1 MiB
+///         (<see cref="OblivionPspJournalSource" />).
 ///         In an image those bytes are read through the image's window over the pack's sectors, so an
 ///         image and the tree extracted from it give the same records.
+///     </para>
+///     <para>
+///         Last come one record per distinct conversation (<c>OPCV</c>) and one per distinct quest (<c>OPQU</c>)
+///         (<see cref="OblivionPspTalkRecords" />), read from the same block resource scan's conversation and quest
+///         payloads; the scan's payload copies, the read resources and their content keys are released when the records
+///         are made.
 ///     </para>
 /// </summary>
 internal static class OblivionPspRecordSource
@@ -54,6 +71,73 @@ internal static class OblivionPspRecordSource
     ///     as eight upper-case hex digits.
     /// </summary>
     public const string KeyEditorIdPrefix = "Sdb_";
+
+    /// <summary>
+    ///     The domain byte of a placed spawner record: its index is <see cref="ClassicNameHash.Of" /> of
+    ///     <c>&lt;zone member name&gt;/&lt;entity GUID&gt;</c>, 24 bits. No other record source uses it.
+    /// </summary>
+    public const byte ActorDomain = 0x6E;
+
+    /// <summary>The record signature used for a placed spawner.</summary>
+    public const string ActorRecordType = "OPAC";
+
+    /// <summary>
+    ///     The domain byte of a template member record: its index is the index of its member's entry record. No
+    ///     other record source uses it.
+    /// </summary>
+    public const byte TemplateDomain = 0x6F;
+
+    /// <summary>The record signature used for a template member.</summary>
+    public const string TemplateRecordType = "OPTM";
+
+    /// <summary>
+    ///     The domain byte of an item record: its index is <see cref="ClassicNameHash.Of" /> of the stored item name, 24
+    ///     bits. No other record source uses it.
+    /// </summary>
+    public const byte ItemDomain = 0x73;
+
+    /// <summary>The record signature used for an item.</summary>
+    public const string ItemRecordType = "OPIT";
+
+    /// <summary>The domain byte of a rule record: its index is the hash of the stored rule name.</summary>
+    public const byte RuleDomain = 0x74;
+
+    /// <summary>The record signature used for a rule.</summary>
+    public const string RuleRecordType = "OPRU";
+
+    /// <summary>
+    ///     The domain byte of an icon record: its index is the hash of the stored icon name, with <c>#k</c> after the
+    ///     k-th record of a name the table holds again.
+    /// </summary>
+    public const byte IconDomain = 0x75;
+
+    /// <summary>The record signature used for an icon.</summary>
+    public const string IconRecordType = "OPIC";
+
+    /// <summary>
+    ///     The domain byte of a journal entry record: its index is <see cref="ClassicNameHash.Of" /> of the entry's stored
+    ///     ITEMNAME in <c>journaldata.xml</c>, with <c>#k</c> after the k-th entry of a name, 24 bits. No other record source
+    ///     uses it.
+    /// </summary>
+    public const byte JournalDomain = 0x6D;
+
+    /// <summary>The record signature used for a journal entry.</summary>
+    public const string JournalRecordType = "OPJE";
+
+    /// <summary>
+    ///     The domain byte of a conversation record: its index is <see cref="ClassicNameHash.Of" /> of the stored name,
+    ///     or <c>name#k</c> for the k-th content of a name, 24 bits. No other record source uses it.
+    /// </summary>
+    public const byte ConversationDomain = 0x71;
+
+    /// <summary>The record signature used for a conversation.</summary>
+    public const string ConversationRecordType = "OPCV";
+
+    /// <summary>The domain byte of a quest record, indexed as a conversation record is. No other record source uses it.</summary>
+    public const byte QuestDomain = 0x72;
+
+    /// <summary>The record signature used for a quest.</summary>
+    public const string QuestRecordType = "OPQU";
 
     /// <summary>The pack's name inside the UMD tree's <c>USRDIR</c>.</summary>
     public const string PackFileName = "GR.ARC";
@@ -88,14 +172,25 @@ internal static class OblivionPspRecordSource
     /// <summary>
     ///     Reads the pack of the install at <paramref name="installRoot" /> and appends one record
     ///     per entry, then one <see cref="StringRecordType" /> record per key of the pack's read
-    ///     string database, in the database's table order. The root is the extracted tree's
+    ///     string database, in the database's table order, then one <see cref="TemplateRecordType" /> record
+    ///     per template member and one <see cref="ActorRecordType" /> record per placed spawner
+    ///     (<see cref="OblivionPspActorRecords" />), then the <see cref="ItemRecordType" />,
+    ///     <see cref="RuleRecordType" /> and <see cref="IconRecordType" /> records, and one
+    ///     <see cref="JournalRecordType" /> record per entry of <c>journaldata.xml</c>
+    ///     (<see cref="OblivionPspItemRecords" />). The root is the extracted tree's
     ///     directory, the UMD image that IS the install (a file, which
     ///     <c>ClassicSourceProbe.TryDetectDiscInstall</c> admitted), whose pack is read inside it at
     ///     the same path, or the pack's own file (no boot file is then read for names). An install
     ///     with no pack leaves the collection empty rather than throwing: the analyzer runs on
     ///     whatever a staged build actually ships. A refused string database, or two keys whose low
     ///     24 bits are equal, make no string record and leave the entry records: the string member's
-    ///     <c>Strings</c> field says why.
+    ///     <c>Strings</c> field says why. Two placed spawners whose identities share a record index throw, as two
+    ///     entry names do, and so do two item, rule or icon names of one table and two journal entry identities.
+    ///     <para>
+    ///         Then one <see cref="ConversationRecordType" /> record per distinct conversation and one
+    ///         <see cref="QuestRecordType" /> record per distinct quest (<see cref="OblivionPspTalkRecords" />); two
+    ///         conversation or quest identities of one record index throw the same way.
+    ///     </para>
     /// </summary>
     public static void Populate(
         string installRoot, RecordCollection records, CancellationToken cancellationToken = default)
@@ -115,6 +210,21 @@ internal static class OblivionPspRecordSource
         var texts = BuildStringRecords(strings, entryNames, out var indexClash);
         var statuses = MemberStatuses(strings, indexClash);
         var textsByIdName = StringsByIdName(texts);
+        var memberFields = new OblivionPspMemberFields();
+        var actors = OblivionPspActorSet.Load(pack, cancellationToken);
+        var actorRecords = OblivionPspActorRecords.Build(actors, strings.Read,
+            OblivionPspPersistentStreamTable.Retail.Match(pack.Archive)?.Build, TakenEditorIds(entryNames, texts),
+            memberFields);
+        var scan = OblivionPspBlockResourceScan.Scan(pack, cancellationToken);
+        var journal = OblivionPspJournalSource.Load(pack, cancellationToken);
+        var itemRecords = OblivionPspItemRecords.Build(scan, strings.Read, StringEditorIdsByKey(strings, texts),
+            OblivionPspPersistentStreamTable.Retail.Match(pack.Archive)?.Build,
+            EditorIdOwners(entryNames, texts, actorRecords), memberFields, journal);
+
+        var talk = OblivionPspTalkResources.Load(scan, strings, cancellationToken);
+        var talkRecords = OblivionPspTalkRecords.Build(talk,
+            OblivionPspPersistentStreamTable.Retail.Match(pack.Archive)?.Build,
+            TalkTakenEditorIds(entryNames, texts, actorRecords, itemRecords), memberFields);
 
         var seen = new Dictionary<uint, string>();
         Span<byte> sniff = stackalloc byte[SniffLength];
@@ -133,10 +243,33 @@ internal static class OblivionPspRecordSource
 
             seen[formId] = entry.Name;
             records.GenericRecords.Add(
-                BuildEntryRecord(entry, Classify(pack, entry, sniff), formId, statuses, textsByIdName));
+                BuildEntryRecord(entry, Classify(pack, entry, sniff), formId, statuses, textsByIdName, memberFields));
         }
 
         records.GenericRecords.AddRange(texts);
+        records.GenericRecords.AddRange(actorRecords);
+        records.GenericRecords.AddRange(itemRecords);
+        records.GenericRecords.AddRange(talkRecords);
+    }
+
+    /// <summary>
+    ///     The EditorIDs of the entry, string, template, spawner, item, rule, icon and journal entry records, ignoring
+    ///     case: a conversation or quest record whose EditorID is one of them takes its record index instead.
+    /// </summary>
+    private static HashSet<string> TalkTakenEditorIds(Dictionary<string, string> entryNames,
+        List<GenericEsmRecord> texts, IReadOnlyList<GenericEsmRecord> actorRecords,
+        IReadOnlyList<GenericEsmRecord> itemRecords)
+    {
+        var taken = TakenEditorIds(entryNames, texts);
+        foreach (var record in actorRecords.Concat(itemRecords))
+        {
+            if (record.EditorId is { } editorId)
+            {
+                taken.Add(editorId);
+            }
+        }
+
+        return taken;
     }
 
     /// <summary>The name of every pack entry by its record's EditorID, ignoring case; the first entry wins.</summary>
@@ -149,6 +282,73 @@ internal static class OblivionPspRecordSource
         }
 
         return names;
+    }
+
+    /// <summary>
+    ///     The EditorIDs of the entry and string records, ignoring case: a placed spawner record whose short EditorID is
+    ///     one of them takes the whole GUID instead.
+    /// </summary>
+    private static HashSet<string> TakenEditorIds(Dictionary<string, string> entryNames, List<GenericEsmRecord> texts)
+    {
+        var taken = new HashSet<string>(entryNames.Keys, StringComparer.OrdinalIgnoreCase);
+        foreach (var text in texts)
+        {
+            if (text.EditorId is { } editorId)
+            {
+                taken.Add(editorId);
+            }
+        }
+
+        return taken;
+    }
+
+    /// <summary>
+    ///     Every EditorID of the entry, string, template and spawner records, ignoring case, with the words that name its
+    ///     record (<c>the OPST record item_elven_longsword</c>); the first record wins. The item, rule and icon records
+    ///     check theirs against these.
+    /// </summary>
+    private static Dictionary<string, string> EditorIdOwners(Dictionary<string, string> entryNames,
+        List<GenericEsmRecord> texts, IReadOnlyList<GenericEsmRecord> actorRecords)
+    {
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var editorId in entryNames.Keys)
+        {
+            owners.TryAdd(editorId, "the " + PackEntryRecordType + " record " + editorId);
+        }
+
+        foreach (var record in texts.Concat(actorRecords))
+        {
+            if (record.EditorId is { } editorId)
+            {
+                owners.TryAdd(editorId, "the " + record.RecordType + " record " + editorId);
+            }
+        }
+
+        return owners;
+    }
+
+    /// <summary>
+    ///     The EditorID of the string record of each key of the read database: the string records are made one per entry,
+    ///     in the database's entry order, so the two lists pair by position. Empty when no string record was made.
+    /// </summary>
+    private static Dictionary<uint, string> StringEditorIdsByKey(OblivionPspStringDatabases strings,
+        List<GenericEsmRecord> texts)
+    {
+        var byKey = new Dictionary<uint, string>();
+        if (strings.Read is not { } database || texts.Count != database.Entries.Count)
+        {
+            return byKey;
+        }
+
+        for (var position = 0; position < texts.Count; position++)
+        {
+            if (texts[position].EditorId is { } editorId)
+            {
+                byKey.TryAdd(database.Entries[position].Key, editorId);
+            }
+        }
+
+        return byKey;
     }
 
     /// <summary>
@@ -393,9 +593,13 @@ internal static class OblivionPspRecordSource
     ///     <c>TextEscaped</c>. Measured on the retail builds: such names are the entries'
     ///     own (zones such as Rhalta_2, test rooms, armours) and the texts read as the entries' display names
     ///     ("Rhalta Zone 2", "Elven Armour"); that the game shows that text for the entry is Inferred, not read.
+    ///     Last come the fields other readers add to the entry (<paramref name="memberFields" />), in the order
+    ///     they were added: <c>Template</c> on a template member, <c>Actors</c> on a member that holds placed
+    ///     spawners or that the spawner reader notes.
     /// </summary>
     private static GenericEsmRecord BuildEntryRecord(OblivionPspArchiveEntry entry, string kind, uint formId,
-        Dictionary<int, string> statuses, Dictionary<string, GenericEsmRecord> stringsByIdName)
+        Dictionary<int, string> statuses, Dictionary<string, GenericEsmRecord> stringsByIdName,
+        OblivionPspMemberFields memberFields)
     {
         var editorId = ClassicRecordNaming.ToEditorId(entry.Name);
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -426,6 +630,11 @@ internal static class OblivionPspRecordSource
             {
                 fields["StringTextEscaped"] = escaped;
             }
+        }
+
+        foreach (var (name, value) in memberFields.For(entry.Index))
+        {
+            fields[name] = value;
         }
 
         return new GenericEsmRecord
