@@ -165,6 +165,9 @@ internal static class TravelsSceneImages
                 ["start"] = edges.Start,
                 ["period"] = edges.Period,
                 ["target"] = new JsonArray(edges.Target.R, edges.Target.G, edges.Target.B),
+                ["darkening"] = new JsonArray(edges.Darkening
+                    .Select(static line => (JsonNode)new JsonArray(line.A, line.B)).ToArray()),
+                ["border"] = new JsonArray(edges.BorderTop, edges.BorderBottom),
                 ["gains"] = new JsonArray(edges.GainMin, edges.GainMax),
                 ["clamped"] = edges.Clamped,
                 ["gainLevels"] = edges.GainLevels

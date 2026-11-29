@@ -362,11 +362,20 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   review of November 20: walls cropped and sheared, a seam at the left edge): a wall face draws the game's SIDE wall,
   the pieces it draws beside the corridor one to four cells away, flattened by this app. On a brick sheet (Stormhold's
   `newwallsnok.png`, Dawnstar's town `wallsr.png`) the tile is flattened by its own edges (`TravelsSceneEdgeWall`,
-  recipe bmt.travels.edge-flattened-side-wall/1): the top and bottom edges are fitted on the columns the picture does
-  not clip, a strip is resampled evenly in 1 / height, the three mortar lines are leveled, the tile is one brick
-  period from a vertical joint (Measured on retail: Stormhold 70 columns, Dawnstar's town 73), and each column and
-  channel is evened toward the nearest wall's color with gains grouped so the tile keeps at most 256 colors (the fog's
-  palette needs that); drawn 2 times a cell (bmt.travels.wall-repeat/2). Every texel is a pixel of the sheet scaled per
+  recipe bmt.travels.edge-flattened-side-wall/2 since November 29, 2026): the top and bottom edges are fitted on the
+  columns the picture does not clip, a strip is resampled evenly in 1 / height, the three mortar lines are leveled, and
+  the tile is one brick period from a vertical joint (Measured on retail: Stormhold 70 columns, Dawnstar's town 73).
+  Its darkening along the wall is taken out by ONE fitted line per color channel (each measured column's mean against
+  its fitted height, least squares, fitted four times without the columns a joint darkens), toward the nearest wall's
+  color, the gains grouped so the tile keeps at most 256 colors (the fog's palette needs that). The dark outline the
+  art draws along the wall's top and bottom has one thickness on the SHEET, so on the strip it is thicker where the
+  wall was drawn smaller: the tile gives every column the thickness of its nearest quarter (Measured on retail:
+  Stormhold 3 rows at the top and 5 at the bottom of 174, Dawnstar's town 2 and 5 of 173), reading the outer course
+  again between a column's own outline and its mortar line; a column where a joint meets the edge is left as drawn.
+  Recipe /1 scaled each column by its OWN mean, which brightened every column that holds a joint until its bricks
+  washed out, and kept the outline as stretched; the owner, November 29: "The seam in Stormhold still noticably loses
+  saturation, and the top and bottom seems to be skewed slightly as the dark brown border doesn't run the whole
+  length." Drawn 2 times a cell (bmt.travels.wall-repeat/2). Every texel is a pixel of the sheet scaled per
   channel; the columns nearest the viewer, which the picture clips, are not used. Dawnstar's ice (`wallsi.png`) draws
   no brick courses and is flattened between its own edges (`TravelsSceneIceWall`, recipe
   bmt.travels.flattened-ice-wall/1); it is its own brightness reference, so with the fog it draws about 1.22 times

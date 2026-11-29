@@ -116,7 +116,7 @@ public sealed class TravelsSceneRetailTests
                 // 54, 78, 82, 83); the ice its side wall flattened by its own edges, the tile followed by its mirror
                 // image (walltex/ice-003/ice.txt lines 1, 18, 20, 23, 24).
                 AssertFlattened(town.WallFace, "wallsr.png", (90, 161), (80, 41), (108, 161), (87, 172), root);
-                AssertEdges(town.WallFace, (90, 157), 173, 17, 73, root);
+                AssertEdges(town.WallFace, (90, 157), 173, 17, 73, (2, 5), root);
                 AssertFlattenedIce(dungeon.WallFace, root);
 
                 // The wall faces' and the far walls' digests (the constants' comments), printed before they are
@@ -177,7 +177,7 @@ public sealed class TravelsSceneRetailTests
             // x 71 rows 32..56 only (the side kite's column, 40 of the cut's 65 rows transparent), so the far block is
             // x 53-70, y 24-88, not the cut x 54-71.
             AssertFlattened(art.WallFace, "newwallsnok.png", (72, 143), (58, 41), (87, 143), (91, 175), root);
-            AssertEdges(art.WallFace, (72, 136), 174, 16, 70, root);
+            AssertEdges(art.WallFace, (72, 136), 174, 16, 70, (3, 5), root);
             var tileDigest = Digest(art.WallFace.Flat?.Rgba ?? Array.Empty<byte>());
             TestContext.Current.TestOutputHelper?.WriteLine(root + ": Stormhold wall face digest: " + tileDigest);
             Assert.True(string.Equals(StormholdBrickTileSha256, tileDigest, StringComparison.Ordinal),
@@ -342,9 +342,13 @@ public sealed class TravelsSceneRetailTests
     ///     The edge-flattened tile's numbers: this code's own output (2026-11-20), pinned so that a change shows; the
     ///     prototype outside this code (TRAVELS-3D/d13 edge_flatten.py, mortar_flatten.py) found the same free columns
     ///     and edges, and joints 16 to 17 and 83 to 89 apart on Stormhold, 18 to 19 and 88 on Dawnstar's town wall.
+    ///     Since recipe /2 (2026-11-29) also the rows of the dark border at the top and at the bottom, the same in
+    ///     every column (this code's own output, pinned so that a change shows; the prototype outside this code,
+    ///     TRAVELS-3D/d15 proto_even_border.py with stand-in mortar rows, found 3 and 4 on Stormhold), and that the
+    ///     darkening line of every channel rises with the wall's height.
     /// </summary>
     private static void AssertEdges(TravelsSceneWallFace face, (int First, int Last) free, int rows, int start,
-        int period, string root)
+        int period, (int Top, int Bottom) border, string root)
     {
         var edges = face.Edges;
         Assert.NotNull(edges);
@@ -354,6 +358,14 @@ public sealed class TravelsSceneRetailTests
             $"{where}: {edges.Rows} rows, start {edges.Start}, period {edges.Period}.");
         Assert.True(edges.Mortar.First < edges.Mortar.Second && edges.Mortar.Second < edges.Mortar.Third,
             $"{where}: mortar rows out of order.");
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{where}: border {edges.BorderTop} {edges.BorderBottom}, darkening " +
+            string.Join(" ", edges.Darkening.Select(static line => $"({line.A:0.00}, {line.B:0.00})")) +
+            $", gain levels {edges.GainLevels}");
+        Assert.True(border == (edges.BorderTop, edges.BorderBottom),
+            $"{where}: border {edges.BorderTop} rows at the top, {edges.BorderBottom} at the bottom.");
+        Assert.Equal(3, edges.Darkening.Length);
+        Assert.All(edges.Darkening, line => Assert.True(line.B > 0, $"{where}: a darkening line falls with the height."));
     }
 
     /// <summary>

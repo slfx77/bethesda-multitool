@@ -26,8 +26,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 /// <param name="Start">The strip column the tile starts at: a vertical joint.</param>
 /// <param name="Period">The tile's columns: one brick period, joint to joint.</param>
 /// <param name="Target">The color the evening aims at: the mean r, g and b of the strip's nearest columns.</param>
-/// <param name="GainMin">The least channel gain.</param>
-/// <param name="GainMax">The largest channel gain.</param>
+/// <param name="GainMin">The least channel gain of a tile column.</param>
+/// <param name="GainMax">The largest channel gain of a tile column.</param>
 /// <param name="Clamped">The channel values the evening raised past 255 and clamped.</param>
 /// <param name="GainLevels">The gain levels the evening used, so that the tile keeps at most 256 colors.</param>
 /// <param name="Rgba">The tile: r, g, b, a per texel, row-major, top row first, near end at column 0; every texel opaque.</param>
@@ -58,6 +58,18 @@ internal sealed record TravelsSceneEdgeWallTile(
 {
     /// <summary>The tile's columns: one brick period.</summary>
     public int Width => Period;
+
+    /// <summary>
+    ///     The darkening along the wall, one line per channel (r, g, b): a column's mean is fitted as
+    ///     <c>A + B x</c>, x the column's fitted height over the near height (1 at the near end).
+    /// </summary>
+    public (double A, double B)[] Darkening { get; init; } = [];
+
+    /// <summary>The rows of the dark border along the tile's top, the same in every column; 0 when the sheet draws none.</summary>
+    public int BorderTop { get; init; }
+
+    /// <summary>The rows of the dark border along the tile's bottom, the same in every column; 0 when the sheet draws none.</summary>
+    public int BorderBottom { get; init; }
 
     /// <summary>The tile's rows.</summary>
     public int Height => Rows;
@@ -90,10 +102,28 @@ internal sealed record TravelsSceneEdgeWallTile(
 ///         <see cref="JointDarkness" />; the start is the least first joint, and the period the shift of
 ///         <see cref="MinimumPeriod" /> or more columns at which the courses whose first joint lies within six
 ///         columns of the start (the others' joints are half a period on) are darkest on average, each at its own
-///         first joint plus the shift, within three columns. (5) The tile is the leveled strip's columns [start, start + period), evened
-///         per column and per channel toward the mean color of the strip's <see cref="ReferenceColumns" /> nearest
-///         columns, the gains grouped into as many levels as keep the tile within <see cref="MaximumColors" /> colors,
-///         clamped to 255.
+///         first joint plus the shift, within three columns. (5) The darkening along the wall: per channel, each measured
+///         column's mean against its fitted height over the near height, one least-squares line, fitted four times,
+///         each later time without the columns that lay more than one residual deviation UNDER the line before (the
+///         columns a joint darkens). (6) The border: the art outlines the wall's top and bottom with a dark line of
+///         constant thickness on the SHEET, so on the flattened strip it is thicker where the wall was drawn smaller.
+///         In each tile column the dark run from each edge is counted (a texel under <see cref="BorderDarkness" /> of
+///         the line's brightness there, at most rows / <see cref="BorderCapDivisor" /> rows; a run that reaches the cap
+///         is a joint meeting the edge and its column is left as drawn). The tile's thickness is the lower median of
+///         the runs of its nearest quarter; every other column gets that thickness: its outer course is read again
+///         between its own run and its mortar line, and rows a shorter run lacks take the nearest column's outline
+///         texel. (7) The tile is the leveled strip's columns [start, start + period) with that border, each column
+///         scaled per channel by the target (the mean color of the strip's <see cref="ReferenceColumns" /> nearest
+///         columns) over the line's value at the column, the gains grouped into as many levels as keep the tile
+///         within <see cref="MaximumColors" /> colors, clamped to 255.
+///     </para>
+///     <para>
+///         <b>Why one line and not each column's own mean</b> (recipe /1, until November 29, 2026): a column that holds
+///         a joint is dark on average, so its own gain brightened its bricks until they washed out; the tile starts at
+///         a joint, so the wash stood at every seam (measured on Stormhold's retail tile: 38% of the texels of its
+///         first two columns near white). The owner saw both: "The seam in Stormhold still noticably loses
+///         saturation, and the top and bottom seems to be skewed slightly as the dark brown border doesn't run the
+///         whole length."
 ///     </para>
 ///     <para>
 ///         <b>What it gives up.</b> The near columns the picture clips are not used, and the tile's far half comes from
@@ -111,7 +141,7 @@ internal sealed record TravelsSceneEdgeWallTile(
 internal static class TravelsSceneEdgeWall
 {
     /// <summary>The recipe of an edge-flattened side wall.</summary>
-    public const string Recipe = "bmt.travels.edge-flattened-side-wall/1";
+    public const string Recipe = "bmt.travels.edge-flattened-side-wall/2";
 
     /// <summary>The brick courses a side wall of either game draws: four (measured on both brick sheets).</summary>
     public const int CourseCount = 4;
@@ -145,6 +175,15 @@ internal static class TravelsSceneEdgeWall
 
     /// <summary>The bound on the strip's columns.</summary>
     private const int MaximumStrip = 4096;
+
+    /// <summary>A border texel's brightness over the darkening line's at its column must be under this.</summary>
+    public const double BorderDarkness = 0.5;
+
+    /// <summary>A border is at most the rows over this number thick; a longer dark run is a joint meeting the edge.</summary>
+    public const int BorderCapDivisor = 16;
+
+    /// <summary>How many times the darkening line is fitted: once over every column, then without the dark ones.</summary>
+    private const int DarkeningFits = 4;
 
     /// <summary>Flattens a brick sheet's side wall by its own edges and cuts one evened brick period.</summary>
     /// <param name="sheet">The wall sheet.</param>
@@ -210,10 +249,24 @@ internal static class TravelsSceneEdgeWall
 
         var leveled = Level(strip, stripWidth, rows, measure, mortar, means);
         var (start, period) = Joints(sheet, leveled, measure, rows, means);
-        var (rgba, target, gainMin, gainMax, clamped, levels) = Even(sheet, leveled, measure, rows, start, period);
+
+        // A measured column's fitted height over the near height: 1 at the near end, falling along the wall.
+        var heights = new double[measure];
+        for (var u = 0; u < measure; u++)
+        {
+            heights[u] = 1 / ((zNear + (u + 0.5) / stripWidth * (zFar - zNear)) * hNear);
+        }
+
+        var even = Even(sheet, leveled, measure, rows, start, period, heights, means);
         return new TravelsSceneEdgeWallTile(sheet.Name, first, last, freeFirst, freeLast, edges.TopA, edges.TopB,
             edges.BottomA, edges.BottomB, stripWidth, rows, measure, (means[0], means[1], means[2]), start, period,
-            target, gainMin, gainMax, clamped, levels, rgba, Convert.ToHexStringLower(SHA256.HashData(sheet.Rgba)));
+            even.Target, even.GainMin, even.GainMax, even.Clamped, even.Levels, even.Rgba,
+            Convert.ToHexStringLower(SHA256.HashData(sheet.Rgba)))
+        {
+            Darkening = even.Darkening,
+            BorderTop = even.BorderTop,
+            BorderBottom = even.BorderBottom
+        };
     }
 
     /// <summary>The farthest and nearest of the contiguous unclipped columns that end at the nearest unclipped one.</summary>
@@ -489,15 +542,21 @@ internal static class TravelsSceneEdgeWall
         return (start, period);
     }
 
+    /// <summary>What <see cref="Even" /> made: the tile and every number of its darkening line, border and gains.</summary>
+    private sealed record Evened(byte[] Rgba, (double R, double G, double B) Target, double GainMin, double GainMax,
+        int Clamped, int Levels, (double A, double B)[] Darkening, int BorderTop, int BorderBottom);
+
     /// <summary>
-    ///     The tile, evened per column and channel toward the strip's nearest columns' mean color, with at most
-    ///     <see cref="MaximumColors" /> colors (a palette light table's bound, so the fog can draw it): each column's
-    ///     gain triple (target over the column's mean r, g and b) is grouped by the log of its brightness gain into K
-    ///     evenly spaced levels, K = max(1, floor(256 / C)) with C the tile's colors before evening, and every column of
-    ///     a level takes the level's mean triple; K is lowered while the evened tile holds more than 256 colors.
+    ///     The tile: the leveled strip's columns [start, start + period) with a border of one thickness
+    ///     (<see cref="Bordered" />), each column scaled per channel by the target (the mean color of the strip's nearest
+    ///     columns) over the darkening line's value at the column (<see cref="DarkeningLines" />), with at most
+    ///     <see cref="MaximumColors" /> colors (a palette light table's bound, so the fog can draw it): the columns' gain
+    ///     triples are grouped by the log of their brightness gain into K evenly spaced levels, K = max(1, floor(256 /
+    ///     C)) with C the tile's colors before the gains, and every column of a level takes the level's mean triple; K
+    ///     is lowered while the tile holds more than 256 colors.
     /// </summary>
-    private static (byte[] Rgba, (double R, double G, double B) Target, double GainMin, double GainMax, int Clamped,
-        int Levels) Even(TravelsPicture sheet, byte[] leveled, int measure, int rows, int start, int period)
+    private static Evened Even(TravelsPicture sheet, byte[] leveled, int measure, int rows, int start, int period,
+        double[] heights, double[] mortar)
     {
         var reference = Math.Min(ReferenceColumns, measure);
         var target = new double[3];
@@ -515,16 +574,69 @@ internal static class TravelsSceneEdgeWall
             target[channel] = sum / (reference * rows);
         }
 
-        // Each tile column's own gain triple, and its brightness gain.
+        var lines = DarkeningLines(leveled, measure, rows, heights);
         var gains = new double[period][];
         var brightness = new double[period];
-        var colors = new HashSet<int>();
+        var fitted = new double[period];
         for (var c = 0; c < period; c++)
         {
-            var u = start + c;
+            var x = heights[start + c];
             gains[c] = new double[3];
-            var means = new double[3];
+            var total = 0.0;
             for (var channel = 0; channel < 3; channel++)
+            {
+                var value = lines[channel].A + lines[channel].B * x;
+                if (!(value > 0))
+                {
+                    throw Refusal(sheet, string.Create(CultureInfo.InvariantCulture,
+                        $"its darkening line gives strip column {start + c} no light in channel {channel}, so it " +
+                        $"cannot be evened"));
+                }
+
+                gains[c][channel] = target[channel] / value;
+                total += value;
+            }
+
+            fitted[c] = total / 3;
+            brightness[c] = (target[0] + target[1] + target[2]) / total;
+        }
+
+        var (tile, borderTop, borderBottom) = Bordered(leveled, measure, rows, start, period, fitted, mortar);
+        var colors = new HashSet<int>();
+        for (var at = 0; at < tile.Length; at += 3)
+        {
+            colors.Add((tile[at] << 16) | (tile[at + 1] << 8) | tile[at + 2]);
+        }
+
+        var gainMin = gains.Min(static triple => triple.Min());
+        var gainMax = gains.Max(static triple => triple.Max());
+        for (var levels = Math.Max(1, MaximumColors / colors.Count); levels >= 1; levels--)
+        {
+            var (rgba, clamped) = Apply(tile, rows, period, Grouped(gains, brightness, levels));
+            if (levels == 1 || CountColors(rgba) <= MaximumColors)
+            {
+                return new Evened(rgba, (target[0], target[1], target[2]), gainMin, gainMax, clamped, levels, lines,
+                    borderTop, borderBottom);
+            }
+        }
+
+        throw new InvalidOperationException("Unreachable: one level always returns.");
+    }
+
+    /// <summary>
+    ///     The darkening along the wall: per channel the least-squares line of the measured columns' means against
+    ///     their heights (<paramref name="heights" />, 1 at the near end), fitted <see cref="DarkeningFits" /> times,
+    ///     each later time without the columns that lay more than one residual deviation under the line before (a
+    ///     joint only ever darkens a column). The dropping stops while fewer than eight columns, or columns of one
+    ///     height only, would be left.
+    /// </summary>
+    private static (double A, double B)[] DarkeningLines(byte[] leveled, int measure, int rows, double[] heights)
+    {
+        var lines = new (double A, double B)[3];
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var means = new double[measure];
+            for (var u = 0; u < measure; u++)
             {
                 var sum = 0.0;
                 for (var v = 0; v < rows; v++)
@@ -532,36 +644,169 @@ internal static class TravelsSceneEdgeWall
                     sum += leveled[3 * (v * measure + u) + channel];
                 }
 
-                means[channel] = sum / rows;
-                if (!(means[channel] > 0))
+                means[u] = sum / rows;
+            }
+
+            var keep = Enumerable.Range(0, measure).ToList();
+            var a = 0.0;
+            var b = 0.0;
+            for (var fit = 0; fit < DarkeningFits; fit++)
+            {
+                var meanX = keep.Average(u => heights[u]);
+                var meanY = keep.Average(u => means[u]);
+                var sxx = keep.Sum(u => (heights[u] - meanX) * (heights[u] - meanX));
+                if (!(sxx > 0))
                 {
-                    throw Refusal(sheet, string.Create(CultureInfo.InvariantCulture,
-                        $"strip column {u} has no light in channel {channel}, so it cannot be evened"));
+                    a = meanY;
+                    b = 0;
+                    break;
                 }
 
-                gains[c][channel] = target[channel] / means[channel];
+                b = keep.Sum(u => (heights[u] - meanX) * (means[u] - meanY)) / sxx;
+                a = meanY - b * meanX;
+                var slope = b;
+                var intercept = a;
+                var deviation = Math.Sqrt(keep.Sum(u =>
+                {
+                    var residual = means[u] - (intercept + slope * heights[u]);
+                    return residual * residual;
+                }) / keep.Count);
+                var next = keep.Where(u => means[u] - (intercept + slope * heights[u]) >= -deviation).ToList();
+                if (next.Count < 8 || next.Count == keep.Count)
+                {
+                    break;
+                }
+
+                keep = next;
             }
 
-            brightness[c] = (target[0] + target[1] + target[2]) / (means[0] + means[1] + means[2]);
+            lines[channel] = (a, b);
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    ///     The tile's columns as r, g, b (row-major, <paramref name="period" /> columns) with a dark border of one
+    ///     thickness along the top and the bottom (see the type remarks, step 6). A dark run is counted on the
+    ///     strip's own texels against <paramref name="fitted" />, the darkening line's brightness at each tile column.
+    /// </summary>
+    /// <returns>The texels and the two thicknesses; 0 for an edge whose nearest quarter shows no border.</returns>
+    private static (byte[] Tile, int Top, int Bottom) Bordered(byte[] leveled, int measure, int rows, int start,
+        int period, double[] fitted, double[] mortar)
+    {
+        var tile = new byte[period * rows * 3];
+        for (var c = 0; c < period; c++)
+        {
             for (var v = 0; v < rows; v++)
             {
-                var at = 3 * (v * measure + u);
-                colors.Add((leveled[at] << 16) | (leveled[at + 1] << 8) | leveled[at + 2]);
+                Array.Copy(leveled, 3 * (v * measure + start + c), tile, 3 * (v * period + c), 3);
             }
         }
 
-        var gainMin = gains.Min(static triple => triple.Min());
-        var gainMax = gains.Max(static triple => triple.Max());
-        for (var levels = Math.Max(1, MaximumColors / colors.Count); levels >= 1; levels--)
+        var cap = Math.Max(2, rows / BorderCapDivisor);
+        var tops = new int[period];
+        var bottoms = new int[period];
+        for (var c = 0; c < period; c++)
         {
-            var (rgba, clamped) = Apply(leveled, measure, rows, start, period, Grouped(gains, brightness, levels));
-            if (levels == 1 || CountColors(rgba) <= MaximumColors)
+            tops[c] = DarkRun(tile, rows, period, c, fitted[c], cap, fromTop: true);
+            bottoms[c] = DarkRun(tile, rows, period, c, fitted[c], cap, fromTop: false);
+        }
+
+        var top = Thickness(tops, period, cap);
+        var bottom = Thickness(bottoms, period, cap);
+        var firstMortar = (int)Math.Floor(mortar[0]);
+        var lastMortar = (int)Math.Ceiling(mortar[^1]);
+        var source = (byte[])tile.Clone();
+        for (var c = 0; c < period; c++)
+        {
+            if (top > 0 && tops[c] < cap && tops[c] != top && firstMortar > Math.Max(top, tops[c]))
             {
-                return (rgba, (target[0], target[1], target[2]), gainMin, gainMax, clamped, levels);
+                var outline = OutlineColumn(tops, c, period, cap);
+                for (var v = tops[c]; v < top; v++)
+                {
+                    Array.Copy(source, 3 * outline, tile, 3 * (v * period + c), 3);
+                }
+
+                // Rows [top, firstMortar) read the column's own rows [run, firstMortar): its first course again.
+                for (var v = top; v < firstMortar; v++)
+                {
+                    var from = Math.Min(firstMortar - 1,
+                        tops[c] + (int)Math.Floor((v - top + 0.5) * (firstMortar - tops[c]) / (firstMortar - top)));
+                    Array.Copy(source, 3 * (from * period + c), tile, 3 * (v * period + c), 3);
+                }
+            }
+
+            if (bottom > 0 && bottoms[c] < cap && bottoms[c] != bottom &&
+                rows - Math.Max(bottom, bottoms[c]) > lastMortar)
+            {
+                var outline = OutlineColumn(bottoms, c, period, cap);
+                for (var k = bottoms[c]; k < bottom; k++)
+                {
+                    Array.Copy(source, 3 * ((rows - 1) * period + outline), tile, 3 * ((rows - 1 - k) * period + c), 3);
+                }
+
+                // Rows [lastMortar, rows - bottom) read the column's own rows [lastMortar, rows - run): its last course.
+                for (var v = lastMortar; v < rows - bottom; v++)
+                {
+                    var from = Math.Min(rows - bottoms[c] - 1, lastMortar + (int)Math.Floor(
+                        (v - lastMortar + 0.5) * (rows - bottoms[c] - lastMortar) / (rows - bottom - lastMortar)));
+                    Array.Copy(source, 3 * (from * period + c), tile, 3 * (v * period + c), 3);
+                }
             }
         }
 
-        throw new InvalidOperationException("Unreachable: one level always returns.");
+        return (tile, top, bottom);
+    }
+
+    /// <summary>The dark texels a tile column begins with at one edge, at most <paramref name="cap" />.</summary>
+    private static int DarkRun(byte[] tile, int rows, int period, int column, double fitted, int cap, bool fromTop)
+    {
+        var limit = BorderDarkness * fitted;
+        var run = 0;
+        while (run < cap)
+        {
+            var v = fromTop ? run : rows - 1 - run;
+            var at = 3 * (v * period + column);
+            if (!((tile[at] + tile[at + 1] + tile[at + 2]) / 3.0 < limit))
+            {
+                break;
+            }
+
+            run++;
+        }
+
+        return run;
+    }
+
+    /// <summary>
+    ///     The border's thickness: the lower median of the runs of the tile's nearest quarter that show a border (above 0
+    ///     and under the cap), where the outline is least stretched; 0 when none does.
+    /// </summary>
+    private static int Thickness(int[] runs, int period, int cap)
+    {
+        var known = runs.Take(Math.Max(1, period / 4)).Where(run => run > 0 && run < cap).Order().ToArray();
+        return known.Length == 0 ? 0 : known[(known.Length - 1) / 2];
+    }
+
+    /// <summary>
+    ///     The column whose outline texel a column without enough border takes: the nearest column that shows a border
+    ///     (the lower one first at equal distance), itself when it shows one.
+    /// </summary>
+    private static int OutlineColumn(int[] runs, int column, int period, int cap)
+    {
+        for (var distance = 0; distance < period; distance++)
+        {
+            foreach (var candidate in (int[])[column - distance, column + distance])
+            {
+                if (candidate >= 0 && candidate < period && runs[candidate] > 0 && runs[candidate] < cap)
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return column;
     }
 
     /// <summary>The columns' gain triples grouped into levels by log brightness gain, each the mean of its group's.</summary>
@@ -603,20 +848,18 @@ internal static class TravelsSceneEdgeWall
         return grouped;
     }
 
-    /// <summary>The tile columns scaled by their gain triples, clamped to 255; every texel opaque.</summary>
-    private static (byte[] Rgba, int Clamped) Apply(byte[] leveled, int measure, int rows, int start, int period,
-        double[][] gains)
+    /// <summary>The tile's columns (r, g, b) scaled by their gain triples, clamped to 255; every texel opaque.</summary>
+    private static (byte[] Rgba, int Clamped) Apply(byte[] tile, int rows, int period, double[][] gains)
     {
         var rgba = new byte[period * rows * 4];
         var clamped = 0;
         for (var c = 0; c < period; c++)
         {
-            var u = start + c;
             for (var v = 0; v < rows; v++)
             {
                 for (var channel = 0; channel < 3; channel++)
                 {
-                    var value = (int)Math.Round(leveled[3 * (v * measure + u) + channel] * gains[c][channel],
+                    var value = (int)Math.Round(tile[3 * (v * period + c) + channel] * gains[c][channel],
                         MidpointRounding.ToEven);
                     if (value > 255)
                     {
