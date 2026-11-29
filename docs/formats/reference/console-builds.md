@@ -172,6 +172,24 @@ another reference file (the table in CLAUDE.md lists them).
 #     converters and the batch, the twin rule for PS3 and Xbox 360, the GPU key changing only for a .ddx spelling, the
 #     decoder's 4096 limit), DdxConverterTabPs3SourceContractTests (the converter tab), Ps3TextureRetailTests (opt-in:
 #     the census, one texture per format byte-equal to PC, the two pictures, runnerbox; 13 of 13 passed when `fd7b08698`
-#     was built). NOT KNOWN: what bytes 4 to 6 mean. NOT CHECKED here: the PS3 NIF vertex color order (A,G,B,R), which
-#     neither reader read. Not yet looked at in the app window: the PS3 build has not been opened in the app.
+#     was built). NOT KNOWN: what bytes 4 to 6 mean. Not yet looked at in the app window: the PS3 build has not been
+#     opened in the app.
+#   ⚑ NIF vertex colors (PS3-COLOR-ORDER): a packed D3DCOLOR is stored A,G,B,R on the PS3 and A,R,G,B on the Xbox 360
+#     (measured 2026-09-24 on L1 and L4; bone indices and weights read the same), and no byte of a NIF says which
+#     console wrote it. The legacy conversion (NifConverter) behind Explore > Assets (preview and tiles),
+#     `render model`, Model Tools, the World viewer (objects and sky), every actor route and `render` takes the order
+#     from the install that holds the serving archive (NifPackedPlatformSources): PS3 when that folder resolves to the
+#     New Vegas PlayStation 3 install (its EBOOT.BIN a PS3 SELF), else X360, a PS3 archive outside its install
+#     included. A loose file goes by the source its route names: Explore and Model Tools name the loose root (a loose
+#     NIF under the PS3 DATA folder reads PS3), the World viewer, actors and `render` name the file (X360 unless it
+#     sits in DATA itself); no retail file is loose there. Out of scope: `mesh info` and `mesh convert` keep
+#     --platform (X360 assumed without it), the GUI has no override, and `export nif`, `convert-nif`, the converter
+#     tab, archive extraction with conversion (`archive extract --convert`, the GUI's extraction: NifFormat's
+#     converter), dump carving and the repacker read X360, so a converted PS3 extraction writes its vertex colors in
+#     the wrong order. The decoded-mesh store adds "packedColorOrder=A,G,B,R" to the key of a PS3 archive's meshes
+#     only.
+#   Tests: NifPackedColorOrderTests (default suite: hand-laid L1 and L4 blocks under both orders, the bone indices, a
+#     little-endian block), NifPackedPlatformSourcesTests (fake installs and their near misses),
+#     ReferenceDecodedMeshDiskCache12Tests (the key line), NifConverterPs3ColorRetailTests (opt-in: potdockbg3way01 and
+#     streettrog against PC, the real locator, the browser service). Not yet looked at in the app window.
 ```

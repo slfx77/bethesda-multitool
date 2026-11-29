@@ -9,6 +9,9 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
+using BethesdaMultitool.Tests.Core.Games.Sources;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
@@ -1239,6 +1242,40 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
 
         // The optional dependency must not churn the established keys of games with no Starfield CDB.
         Assert.Equal(cache.GetCachePath(metadata), cache.GetCachePath(metadata, null, null));
+    }
+
+    /// <summary>
+    ///     A mesh served from an archive of the New Vegas PlayStation 3 install (a fake one: EBOOT.BIN as a PS3 SELF,
+    ///     the master at PS3_GAME\USRDIR\DATA) keys its packed-color order, so a PS3 entry stored under the earlier
+    ///     X360 reading is never served. Control: the same record under a fake Xbox 360 install, and with no archive,
+    ///     has no such line, and the PS3 key differs from the Xbox 360 key by that line and the archive path alone, so
+    ///     every other key stays byte-identical.
+    /// </summary>
+    [Fact]
+    public void KeyText_NamesThePs3ColorOrder_OnlyForAnArchiveOfThePs3Install()
+    {
+        using var tempDir = new TempDirectory();
+        var ps3Root = Path.Combine(tempDir.Path, "ps3");
+        FakeInstall.Program(ps3Root, @"PS3_GAME\USRDIR\EBOOT.BIN", ExecutableFormat.Ps3Self);
+        FakeInstall.Master(ps3Root, @"PS3_GAME\USRDIR\DATA\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        var x360Root = Path.Combine(tempDir.Path, "x360");
+        FakeInstall.Program(x360Root, "default.xex", ExecutableFormat.Xex);
+        FakeInstall.Master(x360Root, @"Data\FalloutNV.esm", BethesdaGame.FalloutNewVegas);
+        var ps3Archive = FakeInstall.PathOf(ps3Root, @"PS3_GAME\USRDIR\DATA\FALLOUT - MESHES.BSA");
+        var x360Archive = FakeInstall.PathOf(x360Root, @"Data\Fallout - Meshes.bsa");
+
+        var ps3Key = ReferenceDecodedMeshDiskCache12.BuildKeyText(
+            CreateMetadata(64, 1000) with { ArchivePath = ps3Archive }, null, null);
+        var x360Key = ReferenceDecodedMeshDiskCache12.BuildKeyText(
+            CreateMetadata(64, 1000) with { ArchivePath = x360Archive }, null, null);
+        var noArchiveKey = ReferenceDecodedMeshDiskCache12.BuildKeyText(CreateMetadata(64, 1000, false), null, null);
+
+        Assert.Contains("\npackedColorOrder=A,G,B,R\n", ps3Key, StringComparison.Ordinal);
+        Assert.DoesNotContain("packedColorOrder", x360Key, StringComparison.Ordinal);
+        Assert.DoesNotContain("packedColorOrder", noArchiveKey, StringComparison.Ordinal);
+        Assert.Equal(x360Key,
+            ps3Key.Replace("packedColorOrder=A,G,B,R\n", "", StringComparison.Ordinal)
+                .Replace(ps3Archive, x360Archive, StringComparison.Ordinal));
     }
 
     [Fact]

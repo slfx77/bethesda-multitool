@@ -22,6 +22,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.SpeedTree;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
@@ -197,7 +198,8 @@ internal sealed class ReferenceMeshDecoder12
             // BsaExtractor.ExtractFile is memory-mapped/lock-free, so concurrent decode tasks extract
             // in parallel. This is what actually parallelizes mesh streaming (removing the old coarse
             // archive lock that serialized every decode despite the wider task pool).
-            if (!_meshArchives.TryExtractFile(lookupPath, out var nifData, out _) || nifData.Length == 0)
+            if (!_meshArchives.TryExtractFile(lookupPath, out var nifData, out var sourceArchive) ||
+                nifData.Length == 0)
             {
                 Interlocked.Increment(ref _totalMissingModelPaths);
                 return null;
@@ -308,7 +310,9 @@ internal sealed class ReferenceMeshDecoder12
 
                 if (isBigEndian)
                 {
-                    var converted = NifConverter.Convert(nifData);
+                    // Packed vertex colors read in the order of the install that holds the serving archive; the
+                    // persistent store keys a PS3 mesh apart (ReferenceDecodedMeshDiskCache12.BuildKeyText).
+                    var converted = NifConverter.Convert(nifData, NifPackedPlatformSources.ForSource(sourceArchive));
                     if (!converted.Success || converted.OutputData is null)
                     {
                         result = "convert-failed";

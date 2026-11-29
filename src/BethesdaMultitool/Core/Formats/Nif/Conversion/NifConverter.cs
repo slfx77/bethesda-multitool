@@ -1,10 +1,11 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Conversion;
 
 /// <summary>
-///     Converts Xbox 360 (big-endian) NIF files to PC (little-endian) format.
+///     Converts console (big-endian Xbox 360 and PlayStation 3) NIF files to PC (little-endian) format.
 ///     Uses schema-driven conversion based on nif.xml definitions.
 ///     Handles BSPackedAdditionalGeometryData expansion for geometry blocks.
 /// </summary>
@@ -13,9 +14,27 @@ internal static class NifConverter
     private static readonly Logger Log = Logger.Instance;
 
     /// <summary>
-    ///     Converts a big-endian NIF file to little-endian.
+    ///     Converts a big-endian NIF file to little-endian, reading packed vertex colors in the Xbox 360 order: the
+    ///     order for callers with no install context (dump carving, prototype packing, the Xbox 360 repacker, loose
+    ///     files).
     /// </summary>
+    /// <param name="data">The NIF bytes.</param>
+    /// <returns>The conversion result.</returns>
     public static NifConversionResult Convert(byte[] data)
+    {
+        return Convert(data, NifPackedPlatform.X360);
+    }
+
+    /// <summary>
+    ///     Converts a big-endian NIF file to little-endian, reading packed vertex colors in the memory order of
+    ///     <paramref name="packedPlatform" />, the console the file was shipped for (no byte of the file says which;
+    ///     the GUI routes take it from the install that holds the file, <see cref="NifPackedPlatformSources" />). A
+    ///     little-endian file is returned unchanged and never reads the platform.
+    /// </summary>
+    /// <param name="data">The NIF bytes.</param>
+    /// <param name="packedPlatform">The console whose packed vertex-color byte order applies.</param>
+    /// <returns>The conversion result.</returns>
+    public static NifConversionResult Convert(byte[] data, NifPackedPlatform packedPlatform)
     {
         try
         {
@@ -58,7 +77,7 @@ internal static class NifConverter
             // Discovery phase: analyze blocks, extract packed geometry, find expansions
             var discovery = new NifDiscovery(state);
             discovery.ParseNodeNamesFromPalette(data, info);
-            discovery.FindAndExtractPackedGeometry(data, info);
+            discovery.FindAndExtractPackedGeometry(data, info, packedPlatform);
             discovery.ExtractVertexMaps(data, info);
             discovery.FindGeometryExpansions(data, info);
             discovery.ExtractNiTriStripsDataTriangles(data, info);

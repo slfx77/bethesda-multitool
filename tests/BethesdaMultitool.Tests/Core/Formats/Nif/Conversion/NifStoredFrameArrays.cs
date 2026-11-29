@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Conversion;
 ///     The stored tangent frame of every geometry shape of a NIF, read through the schema decoder (never through the
 ///     converter or the cut-1a reader): per shape in block order, its data block, whether that block references a
 ///     BSPackedAdditionalGeometryData, its Num Vertices and the two nif.xml arrays in stored order, "Tangents" (first) and
-///     "Bitangents" (second), null when the block stores none. Shape types follow the converter measurement's mirror
+///     "Bitangents" (second), null when the block stores none, plus its "Vertex Colors" (Color4), null when the block
+///     stores none. Shape types follow the converter measurement's mirror
 ///     (TestOutput/nif-tangent-frame-20260928/converter): NiTriShape, NiTriStrips, BSSegmentedTriShape, BSLODTriShape.
 /// </summary>
 internal static class NifStoredFrameArrays
@@ -34,7 +35,7 @@ internal static class NifStoredFrameArrays
             if (!shape.TryGet("Data", out var link) || link is not NifRefValue { IsNone: false } dataLink ||
                 (uint)dataLink.Index >= (uint)nif.Blocks.Count)
             {
-                shapes.Add(new NifStoredFrame(i, -1, false, 0, null, null));
+                shapes.Add(new NifStoredFrame(i, -1, false, 0, null, null, null));
                 continue;
             }
 
@@ -47,7 +48,7 @@ internal static class NifStoredFrameArrays
                 ? (int)integer.Value
                 : 0;
             shapes.Add(new NifStoredFrame(i, dataLink.Index, packed, vertexCount, Floats(data, "Tangents"),
-                Floats(data, "Bitangents")));
+                Floats(data, "Bitangents"), Colors(data)));
         }
 
         return shapes;
@@ -84,6 +85,14 @@ internal static class NifStoredFrameArrays
     private static NifFloatArrayValue? Floats(NifStructValue block, string field)
     {
         return block.TryGet(field, out var value) && value is NifFloatArrayValue { ComponentsPerElement: 3 } array
+            ? array
+            : null;
+    }
+
+    private static NifFloatArrayValue? Colors(NifStructValue block)
+    {
+        return block.TryGet("Vertex Colors", out var value) &&
+               value is NifFloatArrayValue { ComponentsPerElement: 4 } array
             ? array
             : null;
     }

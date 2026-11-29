@@ -15,8 +15,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 ///         </item>
 ///         <item>
 ///             <description>
-///                 <c>.nif</c> / <c>.kf</c> / <c>.psa</c> → little-endian via <see cref="NifConverter.Convert" />
-///                 (no-op for already-LE files).
+///                 <c>.nif</c> / <c>.kf</c> / <c>.psa</c> → little-endian via
+///                 <see cref="NifConverter.Convert(byte[])" /> (no-op for already-LE files).
 ///             </description>
 ///         </item>
 ///         <item>

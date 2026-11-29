@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
 
@@ -49,7 +50,7 @@ internal static class NpcMeshHelpers
         MeshArchiveSet meshArchives,
         bool skipConversion = false)
     {
-        if (!meshArchives.TryExtractFile(bsaPath, out var nifData, out _))
+        if (!meshArchives.TryExtractFile(bsaPath, out var nifData, out var archivePath))
         {
             Log.Warn("NIF not found in BSA: {0}", bsaPath);
             return null;
@@ -73,7 +74,8 @@ internal static class NpcMeshHelpers
         // NiBSplineData int16 arrays and NiControllerSequence mixed-size fields)
         if (nif.IsBigEndian && !skipConversion)
         {
-            var converted = NifConverter.Convert(nifData);
+            // Packed vertex colors read in the order of the install that holds the serving archive.
+            var converted = NifConverter.Convert(nifData, NifPackedPlatformSources.ForSource(archivePath));
             if (!converted.Success || converted.OutputData == null)
             {
                 Log.Warn("NIF BE->LE conversion failed: {0}", bsaPath);

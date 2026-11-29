@@ -10,7 +10,7 @@ namespace NifAnalyzer.Commands;
 
 /// <summary>
 ///     Throughput benchmarks for the CPU mesh-decode pipeline. <c>bench decode</c> times
-///     <see cref="NifConverter.Convert" /> (parse → packed half-float extraction → schema endian
+///     <see cref="NifConverter.Convert(byte[])" /> (parse → packed half-float extraction → schema endian
 ///     swap → geometry write) over a directory of Xbox 360 NIFs, with the file bytes pre-loaded so
 ///     only CPU decode is measured (no disk I/O, no render loop). <c>bench half-micro</c> A/B's the
 ///     hardware <see cref="BinaryUtils.HalfToFloat" /> against the legacy <c>Math.Pow</c> form to
