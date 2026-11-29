@@ -180,13 +180,15 @@ public static class EsmFileAnalyzer
                 FilesFound = mainRecords.Count
             });
 
+            var consoleWorldRegions = descriptorScan.ScanResult.ConsoleWorldRegions;
             var (cellToWorldspace, landToWorldspace, cellToRefrMap, topicToInfoMap, landToCellMap,
                     pathgridToCellMap) =
-                BuildAllMaps(mainRecords, grupHeaders, cancellationToken);
+                BuildAllMaps(mainRecords, grupHeaders, consoleWorldRegions, cancellationToken);
             if (verbose)
             {
                 logger.Info($"[ESM Analysis] Cell\u2192Worldspace map: {cellToWorldspace.Count} cells mapped " +
-                            $"(from {grupHeaders.Count(g => g.GroupType == 1)} World Children GRUPs)");
+                            $"(from {grupHeaders.Count(g => g.GroupType == 1)} World Children GRUPs and " +
+                            $"{consoleWorldRegions.Count} console world regions)");
                 logger.Info($"[ESM Analysis] LAND\u2192Worldspace map: {landToWorldspace.Count} LAND records mapped");
                 logger.Info($"[ESM Analysis] Cell\u2192REFR map: {cellToRefrMap.Count} cells with " +
                             $"{cellToRefrMap.Values.Sum(v => v.Count)} placed references");
@@ -317,6 +319,9 @@ public static class EsmFileAnalyzer
     /// <summary>
     ///     Builds the record-to-GRUP mapping dictionaries in a single pass over the records list.
     ///     Uses <see cref="SortedIntervalMap" /> for O(log n) GRUP lookups per record instead of O(n) linear scans.
+    ///     A CELL or LAND takes its world from a World Children GRUP or from one of <paramref name="worldRegions" />
+    ///     (the Oblivion Xbox 360 master's moved exterior blocks, <see cref="OblivionConsoleWorldRegions" />; empty
+    ///     for every other plugin).
     /// </summary>
     internal static (
         Dictionary<uint, uint> CellToWorldspace,
@@ -326,7 +331,7 @@ public static class EsmFileAnalyzer
         Dictionary<uint, uint> LandToCell,
         Dictionary<uint, uint> PathgridToCell)
         BuildAllMaps(List<DetectedMainRecord> records, List<GrupHeaderInfo> grupHeaders,
-            CancellationToken cancellationToken = default)
+            IReadOnlyList<GrupHeaderInfo> worldRegions, CancellationToken cancellationToken = default)
     {
         var cellToWorldspace = new Dictionary<uint, uint>();
         var landToWorldspace = new Dictionary<uint, uint>();
@@ -335,8 +340,7 @@ public static class EsmFileAnalyzer
         var landToCell = new Dictionary<uint, uint>();
         var pathgridToCell = new Dictionary<uint, uint>();
 
-        var worldChildren = new SortedIntervalMap(
-            grupHeaders.Where(g => g.GroupType == 1).ToList());
+        var worldChildren = OblivionConsoleWorldRegions.WorldChildren(grupHeaders, worldRegions);
         var cellChildren = new SortedIntervalMap(
             grupHeaders.Where(g => g.GroupType is 8 or 9 or 10).ToList());
         var topicChildren = new SortedIntervalMap(

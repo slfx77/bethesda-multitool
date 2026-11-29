@@ -60,6 +60,13 @@ public record EsmRecordScanResult
     // after the semantic loader releases RefrRecords. FormID-keyed maps cannot represent copies.
     internal IReadOnlyList<Parsing.GrupHeaderInfo> PlacementGroups { get; set; } = [];
 
+    /// <summary>
+    ///     World Children intervals no group header stores: the Oblivion Xbox 360 master's top-level exterior blocks,
+    ///     each region labelled with its world (<see cref="Parsing.OblivionConsoleWorldRegions" />). Kept apart from
+    ///     <see cref="PlacementGroups" />, the physical groups; empty for every other plugin and for a memory dump.
+    /// </summary>
+    internal IReadOnlyList<Parsing.GrupHeaderInfo> ConsoleWorldRegions { get; set; } = [];
+
     // Extended subrecord detections (new)
     public List<NameSubrecord> NameReferences { get; init; } = [];
     public List<PositionSubrecord> Positions { get; init; } = [];

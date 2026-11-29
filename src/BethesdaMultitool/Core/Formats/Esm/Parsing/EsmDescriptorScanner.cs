@@ -60,9 +60,12 @@ internal static class EsmDescriptorScanner
         }
 
         var walker = new EsmTes4RecordWalker(data, format, bigEndian);
+        var toftMarkers = new List<ToftMarker>();
         walker.Walk((bytes, offset, header) => ProcessRecord(bytes, offset, header, bigEndian, format, scanResult,
-            formIdMap, refrStates), grupHeaders, onBytesScanned, cancellationToken);
+            formIdMap, refrStates), grupHeaders, toftMarkers, onBytesScanned, cancellationToken);
         FinalizeRefrRecords(scanResult, refrStates);
+        // The Oblivion Xbox 360 master's moved exterior blocks, tied to their worlds by its empty TOFT records.
+        scanResult.ConsoleWorldRegions = OblivionConsoleWorldRegions.Build(toftMarkers, grupHeaders, format.Game);
         return new EsmDescriptorScanResult(scanResult, grupHeaders, formIdMap);
     }
 
@@ -78,7 +81,7 @@ internal static class EsmDescriptorScanner
             {
                 result.MainRecords.Add(Describe(header, offset, bigEndian, format));
             }
-        }, null, null, token);
+        }, null, null, null, token);
         return result;
     }
 

@@ -83,8 +83,9 @@ internal static class PlacementQuery
     internal static List<CellRecord> ReadCells(RecordCollection records, EsmRecordScanResult? scan)
     {
         var cells = CollectCells(records);
-        if (scan?.PlacementGroups is not { Count: > 0 } groups) { return cells; }
-        var worlds = new SortedIntervalMap(groups.Where(g => g.GroupType == 1).ToList());
+        if (scan is not { PlacementGroups: { Count: > 0 } groups }) { return cells; }
+        // The Oblivion Xbox 360 master's moved exterior blocks are World Children too (OblivionConsoleWorldRegions).
+        var worlds = OblivionConsoleWorldRegions.WorldChildren(groups, scan.ConsoleWorldRegions);
         return cells.Select(cell =>
         {
             var index = worlds.FindContainingInterval(cell.Offset);
@@ -137,7 +138,7 @@ internal static class PlacementQuery
             source.RawResult.FileSize, source.RawResult.MinidumpInfo);
         var cells = ReadCells(source.Records, scan);
         var childGroups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType is 8 or 9 or 10).ToList());
-        var worldGroups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType == 1).ToList());
+        var worldGroups = OblivionConsoleWorldRegions.WorldChildren(scan.PlacementGroups, scan.ConsoleWorldRegions);
         var cellsById = cells.GroupBy(c => c.FormId).ToDictionary(g => g.Key, g => g.OrderBy(c => c.Offset).ToArray());
         var (_, categories) = ObjectBoundsIndex.BuildCombined(source.Records);
         var result = new List<PlacementOccurrence>();
