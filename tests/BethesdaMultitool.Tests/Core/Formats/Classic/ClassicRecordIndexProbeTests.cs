@@ -38,8 +38,9 @@ public sealed class ClassicRecordIndexProbeTests
         var records = LoadShadowkey();
 
         // 9,365 zone and pack records, 4,082 string records (TestOutput/mobile-20261111/SK-DIALOGUE/measure/
-        // strings-picked.txt line 1) and 1,535 script records (script-files.txt line 2 there).
-        Assert.Equal(14982, records.GenericRecords.Count);
+        // strings-picked.txt line 1), 1,535 script records (script-files.txt line 2 there) and 517 menu records
+        // (menu-totals.txt line 19 there).
+        Assert.Equal(15499, records.GenericRecords.Count);
     }
 
     /// <summary>

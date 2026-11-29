@@ -80,7 +80,146 @@ internal sealed record ShadowkeySimkinMethod(
     string Name,
     IReadOnlyList<string> Parameters,
     int Line,
-    IReadOnlyList<ShadowkeySimkinCall> Calls);
+    IReadOnlyList<ShadowkeySimkinCall> Calls)
+{
+    /// <summary>The first character of the member's name in the text (a byte offset: the text is Latin-1).</summary>
+    public int SourceStart { get; init; }
+
+    /// <summary>From the name to the end of the closing <c>]</c>; to the end of the text when there is none.</summary>
+    public int SourceLength { get; init; }
+
+    /// <summary>Whether the parse kept the body's tokens (<see cref="ShadowkeySimkinScript.ParseText" /> with keepTokens).</summary>
+    public bool TokensKept { get; init; }
+
+    /// <summary>The body's tokens between its outer braces, when kept; empty otherwise.</summary>
+    public IReadOnlyList<ShadowkeySimkinToken> BodyTokens { get; init; } = [];
+
+    /// <summary>
+    ///     For each entry of <see cref="Calls" />, in order, the index in <see cref="BodyTokens" /> of the call's name
+    ///     token, when kept; empty otherwise.
+    /// </summary>
+    public IReadOnlyList<int> CallNameTokens { get; init; } = [];
+}
+
+/// <summary>The form of one Simkin token.</summary>
+internal enum ShadowkeySimkinTokenKind
+{
+    /// <summary>A letter or <c>_</c>, then letters, digits and <c>_</c>.</summary>
+    Identifier,
+
+    /// <summary>An ASCII digit, then letters, digits and <c>.</c>.</summary>
+    Number,
+
+    /// <summary>A string in double quotes.</summary>
+    String,
+
+    /// <summary>Any other single character.</summary>
+    Punctuation
+}
+
+/// <summary>
+///     One token as the reader cut it: its kind; its text (a string's text without its quotes, each backslash escape
+///     taken); the reader's line (LF only, the line every existing consumer reads); and its span in the Latin-1 text,
+///     which is the file's byte span too, one byte one character (a string's span includes both quotes; an unterminated
+///     string runs to the end of the text). The install's binary files are LITTLE-endian (the N-Gage's ARM); nothing
+///     here reads them.
+/// </summary>
+/// <param name="Kind">The token's form.</param>
+/// <param name="Text">The token's text.</param>
+/// <param name="Line">The reader's 1-based line (LF only).</param>
+/// <param name="Offset">The first character of the token in the text.</param>
+/// <param name="Length">The token's characters in the text.</param>
+internal readonly record struct ShadowkeySimkinToken(
+    ShadowkeySimkinTokenKind Kind, string Text, int Line, int Offset, int Length)
+{
+    /// <summary>Whether this is the punctuation <paramref name="punctuation" />.</summary>
+    /// <param name="punctuation">The one-character text.</param>
+    /// <returns>True for that punctuation.</returns>
+    public bool Is(string punctuation)
+    {
+        return Kind == ShadowkeySimkinTokenKind.Punctuation && string.Equals(Text, punctuation, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>What the member walk made of a member it met.</summary>
+internal enum ShadowkeySimkinMemberKind
+{
+    /// <summary>A method the reader keeps (it is in <see cref="ShadowkeySimkinScript.Methods" />).</summary>
+    Method,
+
+    /// <summary>A later method of a name already kept (ordinal): not read; the first is kept.</summary>
+    LaterMethod,
+
+    /// <summary><c>NAME[ (params)</c> with no <c>{</c> after the <c>)</c>: skipped to the next <c>]</c>.</summary>
+    MethodWithoutBody,
+
+    /// <summary><c>NAME[ (params</c> whose parameters run to the end of the file (a Tolerated note).</summary>
+    Unfinished,
+
+    /// <summary><c>NAME[ value ]</c> whose value does not start with <c>(</c>.</summary>
+    Field
+}
+
+/// <summary>
+///     One member the walk met, in file order: its name, what the walk made of it, its parameter names (none for a
+///     field), the reader's line of its name (LF only), and its source span in the Latin-1 text (a byte span: one byte
+///     one character) from the first character of its name to the end of its closing <c>]</c>, or to the end of the text
+///     when the walk found none. The install's binary files are LITTLE-endian (the N-Gage's ARM); nothing here reads
+///     them.
+/// </summary>
+/// <param name="Name">The member name.</param>
+/// <param name="Kind">What the walk made of it.</param>
+/// <param name="Parameters">The parameter names; none for a field.</param>
+/// <param name="Line">The reader's 1-based line of the name (LF only).</param>
+/// <param name="SourceStart">The first character of the name.</param>
+/// <param name="SourceLength">From the name to the end of the closing <c>]</c>, or to the end of the text.</param>
+internal sealed record ShadowkeySimkinMember(
+    string Name, ShadowkeySimkinMemberKind Kind, IReadOnlyList<string> Parameters, int Line, int SourceStart,
+    int SourceLength);
+
+/// <summary>Where the walk skipped a run of tokens.</summary>
+internal enum ShadowkeySimkinSkipKind
+{
+    /// <summary>Before the first <c>{</c> of the file.</summary>
+    BeforeList,
+
+    /// <summary>At member level: tokens that do not start <c>NAME [</c>; consecutive ones form one run.</summary>
+    MemberLevel,
+
+    /// <summary>After a method body's closing <c>}</c>, up to (not including) the next <c>]</c> or the end.</summary>
+    BetweenBodyAndBracket,
+
+    /// <summary>After the <c>)</c> of a method with no body, up to (not including) the next <c>]</c> or the end.</summary>
+    MethodWithoutBody,
+
+    /// <summary>After the <c>}</c> that ends the member list, to the end of the file.</summary>
+    AfterList
+}
+
+/// <summary>
+///     One run of tokens the walk skipped: where, how many, the reader's line of its first token (LF only), its source
+///     span in the Latin-1 text (first token's start to last token's end; a byte span), whether every token is an
+///     identifier (a fact; what Simkin makes of such names is not read), and a preview: the first eight tokens' texts
+///     joined by one space (a string token in double quotes around its text; every control character written as
+///     <c>\x</c> and two hex digits, so the preview is one line), then " ..." when there are more than eight; a
+///     preview longer than 120 characters is cut to its first 117 characters followed by "...". <see cref="Tokens" />
+///     holds the run's tokens only when the parse was asked to keep tokens. The install's binary files are
+///     LITTLE-endian (the N-Gage's ARM); nothing here reads them.
+/// </summary>
+/// <param name="Kind">Where the walk was.</param>
+/// <param name="TokenCount">The tokens of the run, 1 or more.</param>
+/// <param name="Line">The reader's 1-based line of the first token (LF only).</param>
+/// <param name="SourceStart">The first character of the first token.</param>
+/// <param name="SourceLength">To the end of the last token.</param>
+/// <param name="AllIdentifiers">Whether every token of the run is an identifier.</param>
+/// <param name="Preview">The run's first tokens on one line.</param>
+internal sealed record ShadowkeySimkinSkippedRun(
+    ShadowkeySimkinSkipKind Kind, int TokenCount, int Line, int SourceStart, int SourceLength, bool AllIdentifiers,
+    string Preview)
+{
+    /// <summary>The run's tokens when the parse kept tokens; empty otherwise.</summary>
+    public IReadOnlyList<ShadowkeySimkinToken> Tokens { get; init; } = [];
+}
 
 /// <summary>
 ///     A bounded, literal-only reader of one Shadowkey Simkin script (<c>.s</c>): its method members and, per method, every
@@ -96,14 +235,27 @@ internal sealed record ShadowkeySimkinMethod(
 ///     </para>
 ///     <para>
 ///         Members: a file is <c>{</c> members <c>}</c>; a member is <c>NAME[ value ]</c> (a field) or
-///         <c>NAME[ (params) { body } ]</c> (a method); the first member of a name is kept. The reader tolerates the four
-///         malformed retail files (a missing <c>]</c> or final <c>}</c>, or a body that runs to the end of the file) by
-///         closing at the end of the file and records a <c>Tolerated</c> note (<see cref="IsTolerated" />); a file with no
-///         member list or no method is not parsed (<see cref="IsParsed" /> false, with the reason).
+///         <c>NAME[ (params) { body } ]</c> (a method); the first method of a name is kept. A file with no member list
+///         or no method is not parsed (<see cref="IsParsed" /> false, with the reason): 5 retail files have no
+///         <c>{</c>. A missing <c>]</c> or final <c>}</c>, or a body that runs to the end of the file, is closed at the
+///         end of the file with a <c>Tolerated</c> note (<see cref="IsTolerated" />): 3 retail files, each "a method has
+///         no closing ]" (crypt2\exit.s, crypt2\pedestal_entity.s, dstar_e\thief_convoasdf.s). Every token the walk
+///         passes over is listed in <see cref="SkippedRuns" /> (also where a note names its member), never as a note
+///         of its own in <see cref="Notes" />: 48 runs in 39
+///         retail files (35 at member level, 9 after the list, 3 between a body and its <c>]</c>, 1 in a member with no
+///         body), so delfhide\blanden_grizzle.s keeps Init, OnHit and OnKilled while its OnUse and OnDecay are skipped
+///         (measured 2026-11-17 by a census that copies this walk; docs/formats/reference/shadowkey.md). What Simkin
+///         itself does with these files is not read. <see cref="Members" /> lists every member the walk met, kept or
+///         not. Note lines count LF only, as <see cref="ShadowkeySimkinToken.Line" /> does.
 ///     </para>
 ///     <para>
-///         Bounds: at most <see cref="MaximumBytes" /> (the largest retail script is under 40 KB; the 1,535 files hold 1.06
-///         MB) and <see cref="MaximumTokens" />; past either the script is not parsed, never read partly.
+///         Tokens (<see cref="ShadowkeySimkinToken" />) carry their offset and length in the Latin-1 text, which is the
+///         file's byte span too. A parse keeps a method's body tokens only when asked (<see cref="ParseText" /> with
+///         keepTokens); <see cref="Parse(ReadOnlySpan{byte}, string)" /> keeps none.
+///     </para>
+///     <para>
+///         Bounds: at most <see cref="MaximumBytes" /> (the largest retail script is 21,784 bytes; the 1,535 files hold
+///         1,057,138) and <see cref="MaximumTokens" />; past either the script is not parsed, never read partly.
 ///     </para>
 /// </remarks>
 internal sealed class ShadowkeySimkinScript
@@ -126,13 +278,16 @@ internal sealed class ShadowkeySimkinScript
         new(["if", "while", "for", "switch", "foreach"], StringComparer.Ordinal);
 
     private ShadowkeySimkinScript(string name, bool isParsed, string? refusal, IReadOnlyList<ShadowkeySimkinMethod> methods,
-        IReadOnlyList<string> notes)
+        IReadOnlyList<string> notes, IReadOnlyList<ShadowkeySimkinMember> members,
+        IReadOnlyList<ShadowkeySimkinSkippedRun> skipped)
     {
         Name = name;
         IsParsed = isParsed;
         Refusal = refusal;
         Methods = methods;
         Notes = notes;
+        Members = members;
+        SkippedRuns = skipped;
     }
 
     /// <summary>The script's name (its path as the caller names it).</summary>
@@ -153,6 +308,18 @@ internal sealed class ShadowkeySimkinScript
     /// <summary>Whether a malformation was tolerated (a note starts with <see cref="ToleratedPrefix" />).</summary>
     public bool IsTolerated => Notes.Any(static note => note.StartsWith(ToleratedPrefix, StringComparison.Ordinal));
 
+    /// <summary>Every member the walk met, in file order: methods kept and not, and fields.</summary>
+    public IReadOnlyList<ShadowkeySimkinMember> Members { get; }
+
+    /// <summary>
+    ///     Every run of tokens the walk skipped, in file order. Never in <see cref="Notes" />: the notes decide
+    ///     <see cref="IsTolerated" />.
+    /// </summary>
+    public IReadOnlyList<ShadowkeySimkinSkippedRun> SkippedRuns { get; }
+
+    /// <summary>The tokens in <see cref="SkippedRuns" />.</summary>
+    public int SkippedTokens => SkippedRuns.Sum(static run => run.TokenCount);
+
     /// <summary>The first method of a name, compared without case, or null.</summary>
     /// <param name="name">The member name.</param>
     /// <returns>The method, or null.</returns>
@@ -162,11 +329,21 @@ internal sealed class ShadowkeySimkinScript
         return Methods.FirstOrDefault(method => string.Equals(method.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Parses one script (see the type remarks); never throws for its content.</summary>
+    /// <summary>Parses one script (see the type remarks); never throws for its content. Keeps no token.</summary>
     /// <param name="bytes">The file's bytes.</param>
     /// <param name="name">The script's name, for the notes.</param>
     /// <returns>The script.</returns>
     public static ShadowkeySimkinScript Parse(ReadOnlySpan<byte> bytes, string name)
+    {
+        return Parse(bytes, name, false);
+    }
+
+    /// <summary>Parses one script; with <paramref name="keepTokens" /> each method keeps its body tokens.</summary>
+    /// <param name="bytes">The file's bytes.</param>
+    /// <param name="name">The script's name, for the notes.</param>
+    /// <param name="keepTokens">Whether each method keeps its body tokens and each skipped run its tokens.</param>
+    /// <returns>The script.</returns>
+    internal static ShadowkeySimkinScript Parse(ReadOnlySpan<byte> bytes, string name, bool keepTokens)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (bytes.Length > MaximumBytes)
@@ -175,8 +352,29 @@ internal sealed class ShadowkeySimkinScript
                 $"the script is {bytes.Length} bytes, more than the reader's {MaximumBytes}-byte budget"));
         }
 
-        var tokens = new List<Token>();
-        if (!Tokenize(Encoding.Latin1.GetString(bytes), tokens))
+        return ParseText(Encoding.Latin1.GetString(bytes), name, keepTokens);
+    }
+
+    /// <summary>
+    ///     Parses the Latin-1 text of one script (one character per byte, so the text's length is the file's byte count);
+    ///     the same rules and budgets as Parse, so a caller that holds the text decodes it once.
+    /// </summary>
+    /// <param name="text">The file's bytes as Latin-1.</param>
+    /// <param name="name">The script's name, for the notes.</param>
+    /// <param name="keepTokens">Whether each method keeps its body tokens and each skipped run its tokens.</param>
+    /// <returns>The script.</returns>
+    internal static ShadowkeySimkinScript ParseText(string text, string name, bool keepTokens)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(name);
+        if (text.Length > MaximumBytes)
+        {
+            return Unreadable(name, string.Create(CultureInfo.InvariantCulture,
+                $"the script is {text.Length} bytes, more than the reader's {MaximumBytes}-byte budget"));
+        }
+
+        var tokens = new List<ShadowkeySimkinToken>();
+        if (!Tokenize(text, tokens))
         {
             return Unreadable(name, string.Create(CultureInfo.InvariantCulture,
                 $"the script holds more than {MaximumTokens} tokens"));
@@ -184,42 +382,57 @@ internal sealed class ShadowkeySimkinScript
 
         var notes = new List<string>();
         var methods = new List<ShadowkeySimkinMethod>();
+        var log = new WalkLog(text.Length, keepTokens);
         var open = tokens.FindIndex(static token => token.Is("{"));
         if (open < 0)
         {
             return Unreadable(name, "no '{' opens the member list");
         }
 
+        log.Skip(tokens, ShadowkeySimkinSkipKind.BeforeList, 0, open);
         var closed = false;
+        var stray = -1;
         var k = open + 1;
         while (k < tokens.Count)
         {
             var token = tokens[k];
             if (token.Is("}"))
             {
+                log.Skip(tokens, ShadowkeySimkinSkipKind.MemberLevel, stray, k);
+                stray = -1;
+                log.Skip(tokens, ShadowkeySimkinSkipKind.AfterList, k + 1, tokens.Count);
                 closed = true;
                 break;
             }
 
-            if (token.Kind != TokenKind.Identifier || k + 1 >= tokens.Count || !tokens[k + 1].Is("["))
+            if (token.Kind != ShadowkeySimkinTokenKind.Identifier || k + 1 >= tokens.Count || !tokens[k + 1].Is("["))
             {
+                if (stray < 0)
+                {
+                    stray = k;
+                }
+
                 k++;
                 continue;
             }
 
+            log.Skip(tokens, ShadowkeySimkinSkipKind.MemberLevel, stray, k);
+            stray = -1;
             k += 2;
             if (k < tokens.Count && tokens[k].Is("("))
             {
-                if (!ReadMethod(tokens, token, ref k, methods, notes))
+                if (!ReadMethod(tokens, token, ref k, methods, notes, log))
                 {
                     break;
                 }
             }
             else
             {
-                k = SkipField(tokens, token, k, notes);
+                k = SkipField(tokens, token, k, notes, log);
             }
         }
+
+        log.Skip(tokens, ShadowkeySimkinSkipKind.MemberLevel, stray, tokens.Count);
 
         if (!closed && notes.All(static note => !note.StartsWith(ToleratedPrefix, StringComparison.Ordinal)))
         {
@@ -227,8 +440,10 @@ internal sealed class ShadowkeySimkinScript
         }
 
         return methods.Count == 0
-            ? new ShadowkeySimkinScript(name, false, "the member list holds no method", [], notes.AsReadOnly())
-            : new ShadowkeySimkinScript(name, true, null, methods.AsReadOnly(), notes.AsReadOnly());
+            ? new ShadowkeySimkinScript(name, false, "the member list holds no method", [], notes.AsReadOnly(),
+                log.Members.AsReadOnly(), log.Skipped.AsReadOnly())
+            : new ShadowkeySimkinScript(name, true, null, methods.AsReadOnly(), notes.AsReadOnly(),
+                log.Members.AsReadOnly(), log.Skipped.AsReadOnly());
     }
 
     /// <summary>A script that was not read (past a budget, or its file does not open), with the reason.</summary>
@@ -239,19 +454,19 @@ internal sealed class ShadowkeySimkinScript
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(reason);
-        return new ShadowkeySimkinScript(name, false, reason, [], []);
+        return new ShadowkeySimkinScript(name, false, reason, [], [], [], []);
     }
 
     /// <summary>Reads one method member from its <c>(</c>; false when the file ends inside it (the walk stops).</summary>
-    private static bool ReadMethod(List<Token> tokens, Token nameToken, ref int k, List<ShadowkeySimkinMethod> methods,
-        List<string> notes)
+    private static bool ReadMethod(List<ShadowkeySimkinToken> tokens, ShadowkeySimkinToken nameToken, ref int k,
+        List<ShadowkeySimkinMethod> methods, List<string> notes, WalkLog log)
     {
         var culture = CultureInfo.InvariantCulture;
         var parameters = new List<string>();
         var j = k + 1;
         while (j < tokens.Count && !tokens[j].Is(")"))
         {
-            if (tokens[j].Kind == TokenKind.Identifier)
+            if (tokens[j].Kind == ShadowkeySimkinTokenKind.Identifier)
             {
                 parameters.Add(tokens[j].Text);
             }
@@ -263,6 +478,7 @@ internal sealed class ShadowkeySimkinScript
         {
             notes.Add(ToleratedPrefix + string.Create(culture,
                 $"the parameters of '{nameToken.Text}' (line {nameToken.Line}) run to the end of the file"));
+            log.Member(nameToken, ShadowkeySimkinMemberKind.Unfinished, parameters, tokens, tokens.Count);
             k = j;
             return false;
         }
@@ -271,11 +487,14 @@ internal sealed class ShadowkeySimkinScript
         if (j >= tokens.Count || !tokens[j].Is("{"))
         {
             notes.Add(string.Create(culture, $"'{nameToken.Text}' (line {nameToken.Line}) has no body and is skipped"));
+            var afterParameters = j;
             while (j < tokens.Count && !tokens[j].Is("]"))
             {
                 j++;
             }
 
+            log.Skip(tokens, ShadowkeySimkinSkipKind.MethodWithoutBody, afterParameters, j);
+            log.Member(nameToken, ShadowkeySimkinMemberKind.MethodWithoutBody, parameters, tokens, j);
             k = j + 1;
             return true;
         }
@@ -302,43 +521,72 @@ internal sealed class ShadowkeySimkinScript
 
         var ended = j >= tokens.Count;
         var body = tokens.GetRange(bodyStart + 1, (ended ? tokens.Count : j) - bodyStart - 1);
-        if (methods.Exists(method => string.Equals(method.Name, nameToken.Text, StringComparison.Ordinal)))
+        var later = methods.Exists(method => string.Equals(method.Name, nameToken.Text, StringComparison.Ordinal));
+        if (later)
         {
             notes.Add(string.Create(culture,
                 $"a later member '{nameToken.Text}' (line {nameToken.Line}) is ignored; the first is kept"));
-        }
-        else
-        {
-            methods.Add(new ShadowkeySimkinMethod(nameToken.Text, parameters.AsReadOnly(), nameToken.Line,
-                Calls(body, parameters)));
         }
 
         if (ended)
         {
             notes.Add(ToleratedPrefix + string.Create(culture,
                 $"the body of '{nameToken.Text}' (line {nameToken.Line}) runs to the end of the file"));
+            Keep(tokens, nameToken, parameters, body, later, tokens.Count, methods, log);
             k = j;
             return false;
         }
 
         j++;
+        var afterBody = j;
         while (j < tokens.Count && !tokens[j].Is("]"))
         {
             j++;
         }
 
+        log.Skip(tokens, ShadowkeySimkinSkipKind.BetweenBodyAndBracket, afterBody, j);
         if (j >= tokens.Count)
         {
             notes.Add(ToleratedPrefix + string.Create(culture,
                 $"'{nameToken.Text}' (line {nameToken.Line}) has no closing ']'; it is closed at the end of the file"));
         }
 
+        Keep(tokens, nameToken, parameters, body, later, j, methods, log);
         k = j + 1;
         return j < tokens.Count;
     }
 
+    /// <summary>
+    ///     Records the method member whose closing <c>]</c> is tokens[closing] (tokens.Count when none) and, unless it is a
+    ///     later member of a kept name, adds the method with its span and, when the log keeps tokens, its body tokens and
+    ///     the index of each call's name token. A later member's calls are not computed, as before.
+    /// </summary>
+    private static void Keep(List<ShadowkeySimkinToken> tokens, ShadowkeySimkinToken nameToken, List<string> parameters,
+        List<ShadowkeySimkinToken> body, bool later, int closing, List<ShadowkeySimkinMethod> methods, WalkLog log)
+    {
+        log.Member(nameToken, later ? ShadowkeySimkinMemberKind.LaterMethod : ShadowkeySimkinMemberKind.Method,
+            parameters, tokens, closing);
+        if (later)
+        {
+            return;
+        }
+
+        var member = log.Members[^1];
+        var nameTokens = new List<int>();
+        var calls = Calls(body, parameters, nameTokens);
+        methods.Add(new ShadowkeySimkinMethod(nameToken.Text, parameters.AsReadOnly(), nameToken.Line, calls)
+        {
+            SourceStart = member.SourceStart,
+            SourceLength = member.SourceLength,
+            TokensKept = log.KeepTokens,
+            BodyTokens = log.KeepTokens ? body.AsReadOnly() : [],
+            CallNameTokens = log.KeepTokens ? nameTokens.AsReadOnly() : []
+        });
+    }
+
     /// <summary>Skips a field member's bracketed value; returns the index after it.</summary>
-    private static int SkipField(List<Token> tokens, Token nameToken, int k, List<string> notes)
+    private static int SkipField(List<ShadowkeySimkinToken> tokens, ShadowkeySimkinToken nameToken, int k,
+        List<string> notes, WalkLog log)
     {
         var depth = 1;
         var j = k;
@@ -366,11 +614,16 @@ internal sealed class ShadowkeySimkinScript
                 $"the field '{nameToken.Text}' (line {nameToken.Line}) has no closing ']'"));
         }
 
+        log.Member(nameToken, ShadowkeySimkinMemberKind.Field, [], tokens, j);
         return j + 1;
     }
 
-    /// <summary>Every call of a body (see <see cref="ShadowkeySimkinCall" />).</summary>
-    private static IReadOnlyList<ShadowkeySimkinCall> Calls(List<Token> body, List<string> parameters)
+    /// <summary>
+    ///     Every call of a body (see <see cref="ShadowkeySimkinCall" />); <paramref name="nameTokens" /> receives, per call
+    ///     in order, the index of its name token in the body.
+    /// </summary>
+    private static IReadOnlyList<ShadowkeySimkinCall> Calls(List<ShadowkeySimkinToken> body, List<string> parameters,
+        List<int> nameTokens)
     {
         var calls = new List<ShadowkeySimkinCall>();
         var stack = new List<(int Id, string Kind, int Open)>();
@@ -379,7 +632,7 @@ internal sealed class ShadowkeySimkinScript
         for (var k = 0; k < body.Count; k++)
         {
             var token = body[k];
-            if (token.Kind == TokenKind.Identifier && ConditionKeywords.Contains(token.Text))
+            if (token.Kind == ShadowkeySimkinTokenKind.Identifier && ConditionKeywords.Contains(token.Text))
             {
                 pending = token.Text;
             }
@@ -397,17 +650,19 @@ internal sealed class ShadowkeySimkinScript
                     stack.RemoveAt(stack.Count - 1);
                 }
             }
-            else if (token.Kind == TokenKind.Identifier && k + 1 < body.Count && body[k + 1].Is("(") &&
+            else if (token.Kind == ShadowkeySimkinTokenKind.Identifier && k + 1 < body.Count && body[k + 1].Is("(") &&
                      !ConditionHeads.Contains(token.Text))
             {
                 calls.Add(Call(body, k, stack, parameters, calls.Count));
+                nameTokens.Add(k);
             }
         }
 
         return calls.AsReadOnly();
     }
 
-    private static ShadowkeySimkinCall Call(List<Token> body, int k, List<(int Id, string Kind, int Open)> stack,
+    private static ShadowkeySimkinCall Call(List<ShadowkeySimkinToken> body, int k,
+        List<(int Id, string Kind, int Open)> stack,
         List<string> parameters, int ordinal)
     {
         var receiver = string.Empty;
@@ -433,7 +688,8 @@ internal sealed class ShadowkeySimkinScript
                     depth--;
                 }
 
-                if (depth == 0 && x.Kind == TokenKind.Punctuation && x.Text is ";" or "{" or "}" or "=" or "," or "!")
+                if (depth == 0 && x.Kind == ShadowkeySimkinTokenKind.Punctuation &&
+                    x.Text is ";" or "{" or "}" or "=" or "," or "!")
                 {
                     break;
                 }
@@ -446,7 +702,7 @@ internal sealed class ShadowkeySimkinScript
         }
 
         var arguments = new List<ShadowkeySimkinArgument>();
-        var current = new List<Token>();
+        var current = new List<ShadowkeySimkinToken>();
         var level = 1;
         for (var j = k + 2; j < body.Count; j++)
         {
@@ -508,7 +764,7 @@ internal sealed class ShadowkeySimkinScript
     }
 
     /// <summary>The condition tokens of the block opened at <paramref name="open" />: <c>( ... )</c> right before it, or null.</summary>
-    private static List<Token>? Condition(List<Token> body, int open)
+    private static List<ShadowkeySimkinToken>? Condition(List<ShadowkeySimkinToken> body, int open)
     {
         var end = open - 1;
         if (end < 0 || !body[end].Is(")"))
@@ -537,7 +793,8 @@ internal sealed class ShadowkeySimkinScript
     }
 
     /// <summary>A test <c>p = "label"</c> (or <c>==</c>, either side) of a method parameter p, or null.</summary>
-    private static (string Parameter, string Label)? LabelTest(List<Token> condition, List<string> parameters)
+    private static (string Parameter, string Label)? LabelTest(List<ShadowkeySimkinToken> condition,
+        List<string> parameters)
     {
         var compared = condition.Where(static token => !token.Is("=")).ToList();
         var equals = condition.Count - compared.Count;
@@ -547,10 +804,11 @@ internal sealed class ShadowkeySimkinScript
         }
 
         var (first, second) = (compared[0], compared[1]);
-        var (identifier, text) = first.Kind == TokenKind.Identifier && second.Kind == TokenKind.String
-            ? (first, second)
-            : (second, first);
-        if (identifier.Kind != TokenKind.Identifier || text.Kind != TokenKind.String ||
+        var (identifier, text) =
+            first.Kind == ShadowkeySimkinTokenKind.Identifier && second.Kind == ShadowkeySimkinTokenKind.String
+                ? (first, second)
+                : (second, first);
+        if (identifier.Kind != ShadowkeySimkinTokenKind.Identifier || text.Kind != ShadowkeySimkinTokenKind.String ||
             !parameters.Exists(name => string.Equals(name, identifier.Text, StringComparison.OrdinalIgnoreCase)))
         {
             return null;
@@ -560,14 +818,14 @@ internal sealed class ShadowkeySimkinScript
     }
 
     /// <summary>An argument from its tokens (see <see cref="ShadowkeySimkinArgumentKind" />).</summary>
-    private static ShadowkeySimkinArgument Argument(List<Token> tokens)
+    private static ShadowkeySimkinArgument Argument(List<ShadowkeySimkinToken> tokens)
     {
-        if (tokens.Count == 1 && tokens[0].Kind == TokenKind.String)
+        if (tokens.Count == 1 && tokens[0].Kind == ShadowkeySimkinTokenKind.String)
         {
             return new ShadowkeySimkinArgument(ShadowkeySimkinArgumentKind.String, 0, tokens[0].Text);
         }
 
-        if (tokens.Count == 1 && tokens[0].Kind == TokenKind.Identifier &&
+        if (tokens.Count == 1 && tokens[0].Kind == ShadowkeySimkinTokenKind.Identifier &&
             (string.Equals(tokens[0].Text, "true", StringComparison.OrdinalIgnoreCase) ||
              string.Equals(tokens[0].Text, "false", StringComparison.OrdinalIgnoreCase)))
         {
@@ -584,7 +842,7 @@ internal sealed class ShadowkeySimkinScript
     ///     The value of <c>[sign] n (op [sign] n)*</c> with op <c>+</c> or <c>-</c> over decimal integer literals, or null
     ///     for anything else (an overflow included).
     /// </summary>
-    private static long? Fold(List<Token> tokens)
+    private static long? Fold(List<ShadowkeySimkinToken> tokens)
     {
         var k = 0;
         long total = 0;
@@ -601,7 +859,7 @@ internal sealed class ShadowkeySimkinScript
                     k++;
                 }
 
-                if (k >= tokens.Count || tokens[k].Kind != TokenKind.Number ||
+                if (k >= tokens.Count || tokens[k].Kind != ShadowkeySimkinTokenKind.Number ||
                     !tokens[k].Text.All(char.IsAsciiDigit) ||
                     !long.TryParse(tokens[k].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
                 {
@@ -637,12 +895,12 @@ internal sealed class ShadowkeySimkinScript
     }
 
     /// <summary>Tokens as text: strings quoted, a space after each comma and around a comparison.</summary>
-    private static string Text(List<Token> tokens)
+    private static string Text(List<ShadowkeySimkinToken> tokens)
     {
         var builder = new StringBuilder();
         foreach (var token in tokens)
         {
-            if (token.Kind == TokenKind.String)
+            if (token.Kind == ShadowkeySimkinTokenKind.String)
             {
                 builder.Append('"').Append(token.Text).Append('"');
             }
@@ -664,7 +922,7 @@ internal sealed class ShadowkeySimkinScript
     }
 
     /// <summary>Splits the text into tokens; false past <see cref="MaximumTokens" />.</summary>
-    private static bool Tokenize(string text, List<Token> tokens)
+    private static bool Tokenize(string text, List<ShadowkeySimkinToken> tokens)
     {
         var i = 0;
         var line = 1;
@@ -738,7 +996,8 @@ internal sealed class ShadowkeySimkinScript
                     j++;
                 }
 
-                tokens.Add(new Token(TokenKind.String, value.ToString(), start));
+                tokens.Add(new ShadowkeySimkinToken(ShadowkeySimkinTokenKind.String, value.ToString(), start, i,
+                    Math.Min(j + 1, text.Length) - i));
                 i = j + 1;
                 continue;
             }
@@ -751,7 +1010,7 @@ internal sealed class ShadowkeySimkinScript
                     j++;
                 }
 
-                tokens.Add(new Token(TokenKind.Identifier, text[i..j], line));
+                tokens.Add(new ShadowkeySimkinToken(ShadowkeySimkinTokenKind.Identifier, text[i..j], line, i, j - i));
                 i = j;
                 continue;
             }
@@ -764,31 +1023,104 @@ internal sealed class ShadowkeySimkinScript
                     j++;
                 }
 
-                tokens.Add(new Token(TokenKind.Number, text[i..j], line));
+                tokens.Add(new ShadowkeySimkinToken(ShadowkeySimkinTokenKind.Number, text[i..j], line, i, j - i));
                 i = j;
                 continue;
             }
 
-            tokens.Add(new Token(TokenKind.Punctuation, c.ToString(), line));
+            tokens.Add(new ShadowkeySimkinToken(ShadowkeySimkinTokenKind.Punctuation, c.ToString(), line, i, 1));
             i++;
         }
 
         return tokens.Count <= MaximumTokens;
     }
 
-    private enum TokenKind
+    /// <summary>What the walk met, recorded beside it; it decides nothing.</summary>
+    /// <param name="textLength">The text's length: the end of a member whose closing <c>]</c> the walk did not find.</param>
+    /// <param name="keepTokens">Whether runs and methods keep their tokens.</param>
+    private sealed class WalkLog(int textLength, bool keepTokens)
     {
-        Identifier,
-        Number,
-        String,
-        Punctuation
-    }
+        private const int PreviewTokens = 8;
+        private const int MaximumPreviewCharacters = 120;
 
-    private readonly record struct Token(TokenKind Kind, string Text, int Line)
-    {
-        public bool Is(string punctuation)
+        public bool KeepTokens { get; } = keepTokens;
+
+        public List<ShadowkeySimkinMember> Members { get; } = [];
+
+        public List<ShadowkeySimkinSkippedRun> Skipped { get; } = [];
+
+        /// <summary>Records tokens[first..end) as one run; nothing when first is negative or end is not above first.</summary>
+        public void Skip(List<ShadowkeySimkinToken> tokens, ShadowkeySimkinSkipKind kind, int first, int end)
         {
-            return Kind == TokenKind.Punctuation && string.Equals(Text, punctuation, StringComparison.Ordinal);
+            if (first < 0 || end <= first)
+            {
+                return;
+            }
+
+            var allIdentifiers = true;
+            for (var i = first; i < end; i++)
+            {
+                if (tokens[i].Kind != ShadowkeySimkinTokenKind.Identifier)
+                {
+                    allIdentifiers = false;
+                    break;
+                }
+            }
+
+            var start = tokens[first].Offset;
+            var last = tokens[end - 1];
+            Skipped.Add(new ShadowkeySimkinSkippedRun(kind, end - first, tokens[first].Line, start,
+                last.Offset + last.Length - start, allIdentifiers, Preview(tokens, first, end))
+            {
+                Tokens = KeepTokens ? tokens.GetRange(first, end - first).AsReadOnly() : []
+            });
+        }
+
+        /// <summary>
+        ///     Records a member spanning from its name to the end of tokens[closing] (its <c>]</c>), or to the end of the
+        ///     text when closing is not below tokens.Count.
+        /// </summary>
+        public void Member(ShadowkeySimkinToken name, ShadowkeySimkinMemberKind kind, IReadOnlyList<string> parameters,
+            List<ShadowkeySimkinToken> tokens, int closing)
+        {
+            var end = closing < tokens.Count ? tokens[closing].Offset + tokens[closing].Length : textLength;
+            Members.Add(new ShadowkeySimkinMember(name.Text, kind, parameters.ToArray(), name.Line, name.Offset,
+                end - name.Offset));
+        }
+
+        /// <summary>The first eight tokens on one line (see <see cref="ShadowkeySimkinSkippedRun" />).</summary>
+        private static string Preview(List<ShadowkeySimkinToken> tokens, int first, int end)
+        {
+            var builder = new StringBuilder();
+            var shown = Math.Min(end - first, PreviewTokens);
+            for (var i = 0; i < shown; i++)
+            {
+                if (i > 0)
+                {
+                    builder.Append(' ');
+                }
+
+                var token = tokens[first + i];
+                var text = ShadowkeySimkinLines.Escape(token.Text);
+                if (token.Kind == ShadowkeySimkinTokenKind.String)
+                {
+                    builder.Append('"').Append(text).Append('"');
+                }
+                else
+                {
+                    builder.Append(text);
+                }
+            }
+
+            if (end - first > PreviewTokens)
+            {
+                builder.Append(" ...");
+            }
+
+            var preview = builder.ToString();
+            return preview.Length > MaximumPreviewCharacters
+                ? preview[..(MaximumPreviewCharacters - 3)] + "..."
+                : preview;
         }
     }
 }

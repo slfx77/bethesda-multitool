@@ -15,14 +15,18 @@ internal sealed record ShadowkeyScriptZoneRows(string Zone, int Rows);
 ///     The script records of a Shadowkey (2004, N-Gage) application directory: one <c>SSIM</c> per file of the script
 ///     index (<see cref="ShadowkeyScriptInventory" />), its FormID <see cref="ShadowkeyRecordSource.ScriptDomain" /> and
 ///     the 24-bit name hash of its key (<see cref="ClassicNameHash.Of" />), its EditorID the key with its extension
-///     (<see cref="ClassicRecordNaming.ToEditorId" />: <c>azra_s</c>, <c>monsters_goblin_s</c>). Nothing here parses a
-///     script: no field comes from the Simkin reader. The scripts are byte text, kept as Latin-1 (every byte one
-///     character, U+0000 to U+00FF); the install's binary files are LITTLE-endian (the N-Gage's ARM), which nothing here
-///     reads.
+///     (<see cref="ClassicRecordNaming.ToEditorId" />: <c>azra_s</c>, <c>monsters_goblin_s</c>). Each file read is parsed
+///     once by <see cref="ShadowkeySimkinScript.ParseText" />, and four fields say what that reader kept and skipped
+///     (<see cref="ShadowkeyScriptReaderFields" />); a kept method's Members line also counts its statements and
+///     blocks, cut once per file (<see cref="ShadowkeySimkinStatements" />). The scripts are byte text, kept as
+///     Latin-1 (every byte one character, U+0000 to U+00FF); the install's binary files are LITTLE-endian (the
+///     N-Gage's ARM), which nothing here reads.
 ///     <para>
 ///         Fields, in this order: <c>File</c> (the relative path as the install spells it), <c>Folder</c> (the part
 ///         before its last backslash, or <c>(root)</c>), <c>Bytes</c> (long: the bytes read, else the listed size),
-///         <c>LineEndings</c> (<see cref="DescribeLineEndings" />, when the bytes were read), <c>PlacementsLoading</c>
+///         <c>LineEndings</c> (<see cref="DescribeLineEndings" />, when the bytes were read), then <c>Reader</c>,
+///         <c>Members</c>, <c>Skipped</c> and <c>ReaderNotes</c> (<see cref="ShadowkeyScriptReaderFields" />, when the
+///         bytes were read), <c>PlacementsLoading</c>
 ///         (int: the created rows of every zone that load the file), <c>ZonesLoading</c> (per zone, its stem and its
 ///         rows, in the order the zones are visited, when there is a row), <c>OtherSpellings</c> (the later spellings of
 ///         the key, which get no record, when there is one), then <c>Source</c> (the bytes as Latin-1, unchanged: no line
@@ -166,6 +170,27 @@ internal static class ShadowkeyScriptRecords
         long maximumSourceBytes,
         CancellationToken cancellationToken)
     {
+        return Build(install, scripts, rows, maximumScriptBytes, maximumSourceBytes, null, cancellationToken);
+    }
+
+    /// <summary>The records, with the two byte bounds given, and each file that was read as the records parsed it.</summary>
+    /// <param name="install">The mounted install the files are read from.</param>
+    /// <param name="scripts">The script index.</param>
+    /// <param name="rows">Per key, the zones whose created rows load it and how many rows each.</param>
+    /// <param name="maximumScriptBytes">The most bytes of one file kept.</param>
+    /// <param name="maximumSourceBytes">The most source bytes kept together.</param>
+    /// <param name="parsed">When not null, receives one parsed script per file whose bytes were read, in record order.</param>
+    /// <param name="cancellationToken">Checked before each file.</param>
+    /// <returns>The records.</returns>
+    internal static List<GenericEsmRecord> Build(
+        IGameFileSystem install,
+        IReadOnlyList<ShadowkeyScriptFile> scripts,
+        Dictionary<string, List<ShadowkeyScriptZoneRows>> rows,
+        int maximumScriptBytes,
+        long maximumSourceBytes,
+        List<ShadowkeyParsedScript>? parsed,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(scripts);
         ArgumentNullException.ThrowIfNull(rows);
@@ -194,7 +219,11 @@ internal static class ShadowkeyScriptRecords
                 }
             }
 
-            records.Add(BuildRecord(script, rows, bytes, omitted));
+            records.Add(BuildRecord(script, rows, bytes, omitted, out var parsedScript, cancellationToken));
+            if (parsed is not null && parsedScript is not null)
+            {
+                parsed.Add(parsedScript);
+            }
         }
 
         return records;
@@ -229,7 +258,9 @@ internal static class ShadowkeyScriptRecords
         ShadowkeyScriptFile script,
         Dictionary<string, List<ShadowkeyScriptZoneRows>> rows,
         byte[]? bytes,
-        string? omitted)
+        string? omitted,
+        out ShadowkeyParsedScript? parsedScript,
+        CancellationToken cancellationToken)
     {
         var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -238,9 +269,25 @@ internal static class ShadowkeyScriptRecords
             [BytesField] = bytes?.LongLength ?? script.Size
         };
 
+        string? text = null;
+        parsedScript = null;
         if (bytes is not null)
         {
             fields[LineEndingsField] = DescribeLineEndings(bytes);
+            text = Encoding.Latin1.GetString(bytes);
+            var starts = ShadowkeySimkinLines.Starts(text);
+            var simkin = ShadowkeySimkinScript.ParseText(text, script.Key, true);
+            var bodies = new ShadowkeySimkinBody[simkin.Methods.Count];
+            for (var m = 0; m < bodies.Length; m++)
+            {
+                bodies[m] = ShadowkeySimkinStatements.Read(simkin.Methods[m], text, starts, cancellationToken);
+            }
+
+            parsedScript = new ShadowkeyParsedScript(script.Key, script.RelativePath, text, simkin, starts)
+            {
+                Bodies = bodies
+            };
+            ShadowkeyScriptReaderFields.Add(fields, parsedScript, cancellationToken);
         }
 
         var placements = 0;
@@ -265,7 +312,7 @@ internal static class ShadowkeyScriptRecords
 
         if (bytes is not null && omitted is null)
         {
-            fields[SourceField] = Encoding.Latin1.GetString(bytes);
+            fields[SourceField] = text;
         }
         else if (omitted is not null)
         {

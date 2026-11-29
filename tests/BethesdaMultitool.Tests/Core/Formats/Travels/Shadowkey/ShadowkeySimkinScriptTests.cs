@@ -116,8 +116,9 @@ public sealed class ShadowkeySimkinScriptTests
     }
 
     /// <summary>
-    ///     A file missing its final <c>]</c> and <c>}</c> (four retail files) parses with a Tolerated note; a stub with no
-    ///     method is not parsed and says why; a file past the 64 KiB budget is refused unread.
+    ///     A file missing its final <c>]</c> and <c>}</c> parses with a Tolerated note (three retail files carry one, each
+    ///     "a method has no closing ]": TestOutput/mobile-20261111/SK-DIALOGUE/measure/reader-walk.txt lines 102 to 105);
+    ///     a stub with no method is not parsed and says why; a file past the 64 KiB budget is refused unread.
     /// </summary>
     [Fact]
     public void MalformedFiles_AreToleratedOrRefused()

@@ -39,7 +39,8 @@ public sealed class ShadowkeyRecordSourceRetailTests
         ["SMSH"] = 0x4B,
         ["SSPR"] = 0x4B,
         ["STXT"] = 0x78,
-        ["SSIM"] = 0x76
+        ["SSIM"] = 0x76,
+        ["SMNU"] = 0x77
     };
 
     [Fact]
@@ -63,7 +64,12 @@ public sealed class ShadowkeyRecordSourceRetailTests
         // One script record per file of the script index (measured 2026-11-17: 1,535;
         // TestOutput/mobile-20261111/SK-DIALOGUE/measure/script-files.txt line 2).
         Assert.Equal(1535, Count(records, ShadowkeyRecordSource.ScriptRecordType));
-        Assert.Equal(14982, records.Count);
+
+        // One menu record per script that adds an item, is named by a script or calls the menu widgets (measured
+        // 2026-11-17: 517; TestOutput/mobile-20261111/SK-DIALOGUE/measure/menu-totals.txt line 19); 15,499 in all is
+        // 14,982 and 517 (Inferred).
+        Assert.Equal(517, Count(records, ShadowkeyRecordSource.MenuRecordType));
+        Assert.Equal(15499, records.Count);
 
         // The whole point of the "fail loudly rather than renumber" contract: no two records of any
         // family, in any domain, share an id.

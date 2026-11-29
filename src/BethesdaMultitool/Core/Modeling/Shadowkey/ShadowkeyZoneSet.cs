@@ -74,7 +74,8 @@ internal sealed record ShadowkeyZoneFileFacts(long Size, string Sha256);
 ///         Scripts (when the read asks for them): one enumeration of the item's source below the <c>.zmp</c>'s directory,
 ///         indexed by <see cref="ShadowkeyScriptFiles.Index{T}" /> (the one rule the world source uses too), then each
 ///         distinct script a created row's field names (<see cref="ShadowkeyScriptFiles.LoadsScript" />) read once under
-///         <see cref="ShadowkeySimkinScript.MaximumBytes" /> and parsed (<see cref="ShadowkeySimkinScript.Parse" />). The
+///         <see cref="ShadowkeySimkinScript.MaximumBytes" /> and parsed
+///         (<see cref="ShadowkeySimkinScript.Parse(ReadOnlySpan{byte}, string)" />). The
 ///         string table is the optional companion <c>stringtable.eng</c> (owner call O6: English). Neither the scripts nor
 ///         the table join <see cref="FileFacts" /> (the zone's header row lists the zone's own files), and an absent,
 ///         unreadable or malformed one never refuses the zone: its rows keep their <c>.ent</c> state with a diagnostic.
