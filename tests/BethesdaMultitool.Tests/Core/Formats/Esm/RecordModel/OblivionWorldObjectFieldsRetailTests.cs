@@ -27,9 +27,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///         The Steam master (SHA-256 a26e21ea...) holds 1,252 ACTI, 501 DOOR, 186 FURN, 1,625 LIGH, 6,014 STAT and
 ///         142 TREE; the Xbox 360 master of the 2006-2-13 build (SHA-256 ecaa3ad3..., little-endian: it starts
 ///         "TES4") 790, 415, 168, 1,451, 5,217 and 116. Every one sits in a group on both: of the records outside every
-///         group (the Xbox 360 master's 14,397 INFO and 16,027 TOFT; measure/x360-census.txt) none is of these six
-///         types, so no FormID is counted twice. Each fact runs only on the file whose SHA-256 the lane measured:
-///         another file is skipped, not failed.
+///         group (the Xbox 360 master's 14,397 INFO and 2 TOFT; its other 16,025 TOFT sit inside a group and are
+///         empty: OB-X360-TOFT/measure/x360-context.txt) none is of these six types, so no FormID is counted
+///         twice. Each fact runs only on the file whose SHA-256 the lane measured: another file is skipped, not failed.
 ///     </para>
 ///     <para>
 ///         The digests are expected values from ow_digest.py, written with the package's own formatting rules (xEdit's

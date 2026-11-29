@@ -1872,13 +1872,14 @@ falloff exponent as the bits 0x00000001 or 0x00000002 ("1E-45", "3E-45"), which 
 
 Measured 2026-11-17 and 18 by the lane's bounded reader (TestOutput/matrix-plan-20261116/OB-WORLDOBJ-SHOW/measure):
 Steam 1,252 ACTI, 501 DOOR, 186 FURN, 1,625 LIGH, 6,014 STAT, 142 TREE; Xbox 360 (2006-2-13, little-endian) 790, 415,
-168, 1,451, 5,217, 116, none of them outside a group (its 14,397 INFO and 16,027 TOFT records outside every group hold
-no record of these types). On both: 24 Oblivion gates; 18 doors with 98 destinations (up to 14 a door); 3 carried lights
-(bit 1), all with FULL and a 32-byte DATA; every 32-byte DATA stores Value 0 and Weight 0; Time -1 in all lights but two
-(1 and 1000); 57 trees with more than one seed (up to 7); 30 distinct MNAM values. Steam only: 7 trees store Shadow
-Radius 0xCDCDCDC0 (-842,150,464, xEdit's default). Examples: MS94OblivionGate (DOOR 0x0005A01A) stores FNAM 01 and four
-WRLD destinations; Torch02 (LIGH 0x0002CF9F) Time 1000, flags 0x3B; TreeDeodar (TREE 0x00022C53) seven seeds in one
-28-byte SNAM.
+168, 1,451, 5,217, 116, none of them outside a group (its 14,397 INFO and 2 TOFT records outside every group hold no
+record of these types; its other 16,025 TOFT records, inside a group, are all empty: the TOFT split corrected
+2026-11-29, OB-X360-TOFT/measure). On both: 24 Oblivion gates; 18
+doors with 98 destinations (up to 14 a door); 3 carried lights (bit 1), all with FULL and a 32-byte DATA; every 32-byte
+DATA stores Value 0 and Weight 0; Time -1 in all lights but two (1 and 1000); 57 trees with more than one seed (up to
+7); 30 distinct MNAM values. Steam only: 7 trees store Shadow Radius 0xCDCDCDC0 (-842,150,464, xEdit's default).
+Examples: MS94OblivionGate (DOOR 0x0005A01A) stores FNAM 01 and four WRLD destinations; Torch02 (LIGH 0x0002CF9F) Time
+1000, flags 0x3B; TreeDeodar (TREE 0x00022C53) seven seeds in one 28-byte SNAM.
 
 Not changed: the GECK-style report's door, light and furniture sections (GeckWorldObjectWriter.cs:356-358 and 409: typed
 records, New Vegas's rows: it still prints "Duration: -1s" and "Flags: 0x01" for the same records, a known disagreement

@@ -193,3 +193,31 @@ another reference file (the table in CLAUDE.md lists them).
 #     ReferenceDecodedMeshDiskCache12Tests (the key line), NifConverterPs3ColorRetailTests (opt-in: potdockbg3way01 and
 #     streettrog against PC, the real locator, the browser service). Not yet looked at in the app window.
 ```
+
+## The Elder Scrolls IV: Oblivion on Xbox 360: exterior cells and their worlds
+
+```text
+#   ⚑ EXTERIOR CELLS AND THEIR WORLDS (OB-X360-TOFT, measured 2026-11-29 by read-only scripts over the 2006-2-13
+#     master, data\Oblivion.esm, SHA-256 ecaa3ad3..., against the Steam master, a26e21ea...;
+#     TestOutput/matrix-plan-20261116/OB-X360-TOFT/measure and tools): the console moved every exterior block (type 4)
+#     out of its world's World Children group (type 1) to the TOP LEVEL, after the last type-0 group, and left an EMPTY
+#     TOFT record where the content was, whose FormID word is the FILE OFFSET of the first top-level group moved. Of
+#     16,027 TOFT records 2 are at the top level (6,005 INFO response halves in one, the other an empty end marker) and
+#     16,025 inside a group, all empty: 14,397 in topic groups (each points at an INFO, never a group), 1,571 in an
+#     interior cell's children, 52 in a world's persistent cell children and 5 in a world's children; those 1,628 each
+#     point at a top-level GRUP. No CELL, LAND or REFR subrecord names the world and a block's label is a grid (19,642
+#     of the cells share their grid with 2 to 55 Steam worlds), so only the pointer ties a block to its world.
+#   The rule (OblivionConsoleWorldRegions, Oblivion only: the New Vegas, Fallout 3 and Skyrim consoles move whole type-1
+#     groups, whose label names the world, for 14 of 14, 32 of 32 and 37 of 37 markers): a boundary is such a marker
+#     pointing at a top-level GRUP; sorted by target, its region runs to the next boundary's target (the last to the end
+#     of the last top-level group); a region whose marker sits in a type-1 group, its groups contiguous and of types 4,
+#     6, 8, 9 or 10, is that world's children (EsmRecordScanResult.ConsoleWorldRegions, read by
+#     EsmFileAnalyzer.BuildAllMaps and PlacementQuery's two world lookups; the source stays "CellGrup"). 57 regions, one
+#     per console world; all 28,570 exterior CELL and 27,316 LAND take Steam's world for the same FormID (0 disagree)
+#     and each world's CELL and LAND counts equal Steam's. Near misses: the previous or the next marker's world 0 of
+#     28,570, Tamriel for every block 14,686, the grid alone 8,898 (19,672 undecided). ⚠ LAND 0x00006E8B (Tamriel 21,
+#     -9) differs from Steam's in BTXT, ATXT and the three VHGT padding bytes only: its heights are Steam's. Tests:
+#     OblivionConsoleWorldRegionsTests (default suite) and OblivionXbox360ExteriorWorldsRetailTests (opt-in). The land
+#     textures are XDDO and XDDC, which nothing reads, and most console models hold packed geometry, so the World viewer
+#     can show at most the heights and few objects; not yet looked at in the app window.
+```
