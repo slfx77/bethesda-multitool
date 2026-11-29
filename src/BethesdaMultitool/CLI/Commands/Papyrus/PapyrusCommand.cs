@@ -19,6 +19,7 @@ public static class PapyrusCommand
         command.Subcommands.Add(CreateDisassembleCommand());
         command.Subcommands.Add(CreateExtractCommand());
         command.Subcommands.Add(CreateValidateCommand());
+        command.Subcommands.Add(PapyrusScriptCommand.Create());
         return command;
     }
 

@@ -1229,6 +1229,23 @@
   <data name="PapyrusScripts_InfoRow" xml:space="preserve"><value>Papyrus Fragment ({0})</value></data>
   <data name="PapyrusScripts_NotRead" xml:space="preserve"><value>not read here: this record's stored bytes are not available (its file is closed, or no file is behind it)</value></data>
   <data name="PapyrusScripts_NoBlockScript" xml:space="preserve"><value>(no script)</value></data>
+  <data name="PapyrusView_Title" xml:space="preserve"><value>Papyrus: {0}</value></data>
+  <data name="PapyrusView_ErrorTitle" xml:space="preserve"><value>Unable to open Papyrus script</value></data>
+  <data name="PapyrusView_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="PapyrusView_FunctionTab" xml:space="preserve"><value>Fragment</value></data>
+  <data name="PapyrusView_SourceTab" xml:space="preserve"><value>Source</value></data>
+  <data name="PapyrusView_ListingTab" xml:space="preserve"><value>VM listing</value></data>
+  <data name="PapyrusView_FunctionName" xml:space="preserve"><value>Decompiled Papyrus function</value></data>
+  <data name="PapyrusView_SourceName" xml:space="preserve"><value>Decompiled Papyrus source</value></data>
+  <data name="PapyrusView_ListingName" xml:space="preserve"><value>Papyrus virtual machine listing</value></data>
+  <data name="PapyrusView_Opened" xml:space="preserve"><value>{0} from {1}</value></data>
+  <data name="PapyrusView_NotFound" xml:space="preserve"><value>{0} is in no loose folder or archive of {1}</value></data>
+  <data name="PapyrusView_Unreadable" xml:space="preserve"><value>{0} could not be read: {1}</value></data>
+  <data name="PapyrusView_Refused" xml:space="preserve"><value>{0} could not be decompiled: {1}</value></data>
+  <data name="PapyrusView_FunctionMissing" xml:space="preserve"><value>{0} has no function {1}. The record names it, but the compiled script does not contain it</value></data>
+  <data name="PapyrusView_FunctionMissingClient" xml:space="preserve"><value>{0} has no function {1}. The record names it, but the compiled script does not contain it. Fallout 76 installs client copies of its scripts, which leave most fragment functions out.</value></data>
+  <data name="PapyrusView_NoLocation" xml:space="preserve"><value>No script folder is known for {0} in this game</value></data>
+  <data name="PapyrusView_NoDataFolder" xml:space="preserve"><value>The loaded file has no folder to read {0} from</value></data>
   <data name="AssetExport_Original.Content" xml:space="preserve"><value>Extract selected</value></data>
   <data name="AssetExport_Ddx.Content" xml:space="preserve"><value>Convert selected DDX</value></data>
   <data name="AssetExport_SelectAll.Content" xml:space="preserve"><value>Select all</value></data>
@@ -3260,6 +3277,11 @@ Creature type: {3}</value></data>
   <data name="Cli_PapyrusCommand_CreateValidateCommand_filterOption_Help" xml:space="preserve"><value>Optional case-insensitive virtual-path substring</value></data>
   <data name="Cli_PapyrusCommand_CreateValidateCommand_limitOption_Help" xml:space="preserve"><value>Maximum scripts to validate (0 = all)</value></data>
   <data name="Cli_PapyrusCommand_CreateValidateCommand_decompileOption_Help" xml:space="preserve"><value>Also reconstruct source for every parsed script</value></data>
+  <data name="Cli_PapyrusScriptCommand_Create_command_Help" xml:space="preserve"><value>Find a script a record names in the plugin's Data folder and decompile it, or one function of it</value></data>
+  <data name="Cli_PapyrusScriptCommand_Create_pluginArgument_Help" xml:space="preserve"><value>A plugin in the game's Data folder: the folder and the game are taken from it</value></data>
+  <data name="Cli_PapyrusScriptCommand_Create_scriptArgument_Help" xml:space="preserve"><value>The script name as the record stores it (Fallout 4 and later: with its namespace, as Fragments:Quests:QF_X)</value></data>
+  <data name="Cli_PapyrusScriptCommand_Create_functionOption_Help" xml:space="preserve"><value>Print only this function (a fragment's)</value></data>
+  <data name="Cli_PapyrusScriptCommand_Create_listingOption_Help" xml:space="preserve"><value>Print the VM listing instead of the source</value></data>
   <data name="Cli_ClassicWorldCaptureCompareCommand_Create_command_Help" xml:space="preserve"><value>Compare a classic world capture (PNG + .capture.json receipt from 'render classic-world') with an accepted one: exit 0 pass (exact or within the stated luma tolerance), 4 fail, 2 refused (different entry, inputs, budgets, display settings, request or adapter; a file that does not match its receipt; or a mirrored control that stays within the tolerance), 1 error, 3 canceled.</value></data>
   <data name="Cli_ClassicWorldCaptureCompareCommand_Create_accepted_Help" xml:space="preserve"><value>The accepted capture's PNG; its receipt is the PNG's path plus .capture.json</value></data>
   <data name="Cli_ClassicWorldCaptureCompareCommand_Create_candidate_Help" xml:space="preserve"><value>The capture to score, in the same form</value></data>

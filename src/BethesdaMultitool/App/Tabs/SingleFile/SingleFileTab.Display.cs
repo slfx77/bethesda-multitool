@@ -11,6 +11,9 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Papyrus;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 
 namespace BethesdaMultitool;
@@ -34,6 +37,17 @@ public sealed partial class SingleFileTab
     /// </summary>
     private HyperlinkButton CreateFormIdLink(string text, uint formId, int fontSize, bool monospace = false)
     {
+        var link = CreateInlineLink(text, fontSize, monospace);
+        link.Click += (_, _) => NavigateToFormId(formId);
+        return link;
+    }
+
+    /// <summary>
+    ///     The inline link both link factories build (CreateFormIdLink, CreatePapyrusScriptLink): an underlined,
+    ///     wrapping TextBlock in a chromeless HyperlinkButton (InlineLinkStyle), with no Click handler.
+    /// </summary>
+    private static HyperlinkButton CreateInlineLink(string text, int fontSize, bool monospace)
+    {
         // No Foreground on the TextBlock: it inherits the button's, which AppLinkButtonStyle sets and the template's
         // visual states change (App.xaml's app link colors in Dark and Light; the system's Hotlight in High Contrast).
         var textBlock = new TextBlock
@@ -48,7 +62,7 @@ public sealed partial class SingleFileTab
             textBlock.FontFamily = CodeBlockView.CodeFontFamily;
         }
 
-        var link = new HyperlinkButton
+        return new HyperlinkButton
         {
             Content = textBlock,
             Padding = new Thickness(0),
@@ -56,7 +70,17 @@ public sealed partial class SingleFileTab
             MinHeight = 0,
             Style = InlineLinkStyle
         };
-        link.Click += (_, _) => NavigateToFormId(formId);
+    }
+
+    /// <summary>
+    ///     The link of a Papyrus script or fragment row of the record panel (VMAD-PAPYRUS-LINK): the inline link, which
+    ///     opens the script, and a fragment's function, in the Papyrus view (OpenPapyrusScriptAsync).
+    /// </summary>
+    private HyperlinkButton CreatePapyrusScriptLink(string text, PapyrusScriptLink scriptLink, int fontSize,
+        bool monospace)
+    {
+        var link = CreateInlineLink(text, fontSize, monospace);
+        link.Click += async (_, _) => await OpenPapyrusScriptAsync(scriptLink);
         return link;
     }
 
@@ -185,6 +209,7 @@ public sealed partial class SingleFileTab
         {
             IsFormIdNavigable = IsFormIdNavigable,
             CreateFormIdLink = CreateFormIdLink,
+            CreateScriptLink = CreatePapyrusScriptLink,
             NavigateToCellInWorldMap = async cellFormId =>
             {
                 await _tasks.RunExclusiveAsync("populate-worldmap", PopulateWorldMapAsync);
@@ -196,6 +221,52 @@ public sealed partial class SingleFileTab
             OpenInDialogue = NavigateToFormId,
             GoToRecordOffset = GoToSelectedRecordOffset
         };
+    }
+
+    /// <summary>True while the Papyrus view is being prepared or open: one dialog at a time.</summary>
+    private bool _papyrusViewOpen;
+
+    /// <summary>
+    ///     Opens the Papyrus view for a script or fragment row (VMAD-PAPYRUS design D10): the script read through the
+    ///     loaded plugin's own Data folder (the folder that holds it; none for a memory dump or a save) off the UI
+    ///     thread (PapyrusScriptViewer), then shown in the Archive Browser's dialog (PapyrusScriptDialog), on the
+    ///     fragment's function when the row is a fragment. A second click while the view is open does nothing.
+    /// </summary>
+    private async Task OpenPapyrusScriptAsync(PapyrusScriptLink scriptLink)
+    {
+        if (_papyrusViewOpen || XamlRoot is not { } root)
+        {
+            return;
+        }
+
+        _papyrusViewOpen = true;
+        try
+        {
+            var strings = MainWindow.Instance?.DisplayLanguage.Catalog
+                          ?? ApplicationStrings.Create(CultureInfo.CurrentUICulture);
+            var plugin = _session.IsEsmFile ? _session.FilePath : null;
+            var game = _session.EffectiveRecords?.Game ?? BethesdaGame.Unknown;
+            var sourceGeneration = _navAuthority.SourceGeneration;
+            var view = await Task.Run(() => PapyrusScriptViewer.OpenForPlugin(plugin, game, scriptLink, strings));
+            if (sourceGeneration != _navAuthority.SourceGeneration)
+            {
+                // Another file was opened while the script was read: the view would show the old file's script.
+                return;
+            }
+
+            await PapyrusScriptDialog.ShowAsync(root, ActualTheme, view, strings);
+        }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or
+                                          InvalidOperationException)
+        {
+            // Another ContentDialog was already open on this window (WinUI shows one at a time), or the plugin's Data
+            // folder could not be released after the read: the view is not shown, and the next click tries again.
+            Core.Diagnostics.Logger.Instance.Warn("Papyrus view not shown: {0}", error.Message);
+        }
+        finally
+        {
+            _papyrusViewOpen = false;
+        }
     }
 
     private void BuildPropertyPanel(List<EsmPropertyEntry> properties, bool showGoToOffset)

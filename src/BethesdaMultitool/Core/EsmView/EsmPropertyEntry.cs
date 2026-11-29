@@ -93,8 +93,9 @@ public sealed class EsmPropertyEntry
     public uint? PlacedReferenceFormId { get; init; }
 
     /// <summary>
-    ///     The Papyrus script, and for a fragment the function, a script or fragment row names (VMAD-DECODE). Inert in
-    ///     this package: no panel follows it yet.
+    ///     The Papyrus script, and for a fragment the function, a script or fragment row names (VMAD-DECODE): the
+    ///     record panel draws the row as a link that opens it in the Papyrus view (PropertyPanelBuilder,
+    ///     VMAD-PAPYRUS-LINK).
     /// </summary>
     public PapyrusScriptLink? ScriptLink { get; init; }
 

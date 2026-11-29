@@ -189,6 +189,73 @@ public sealed class PexDecompilerTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     A fragment link opens on its function alone: the named function (case ignored), not its neighbor or the
+    ///     script's header. Near miss: the whole source, which holds both fragments and the ScriptName line.
+    /// </summary>
+    [Fact]
+    public void DecompileFunction_WritesOnlyTheNamedFunction()
+    {
+        var file = File(Object(states:
+        [
+            new PexState(Ref(""), [Fragment("Fragment_0", "None"), Fragment("Fragment_1", "None")])
+        ]));
+
+        var function = PexDecompiler.DecompileFunction(file, "fragment_1");
+
+        Assert.NotNull(function);
+        Assert.StartsWith("Function Fragment_1()", function, StringComparison.Ordinal);
+        Assert.Contains("EndFunction", function, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fragment_0", function, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScriptName", function, StringComparison.Ordinal);
+        var whole = PexDecompiler.Decompile(file);
+        Assert.Contains("Function Fragment_0()", whole, StringComparison.Ordinal);
+        Assert.Contains("Function Fragment_1()", whole, StringComparison.Ordinal);
+    }
+
+    /// <summary>A function no object holds is null. Near miss: the same file's existing function is found.</summary>
+    [Fact]
+    public void DecompileFunction_MissingFunction_IsNull()
+    {
+        var file = File(Object(states: [new PexState(Ref(""), [Fragment("Fragment_0", "None")])]));
+
+        Assert.Null(PexDecompiler.DecompileFunction(file, "Fragment_9"));
+        Assert.NotNull(PexDecompiler.DecompileFunction(file, "Fragment_0"));
+    }
+
+    /// <summary>
+    ///     The default state's function wins over a named state's of the same name, though the named state is stored
+    ///     first; a function only a named state holds comes under its "; State" line. Near miss: the stored order,
+    ///     which would return Busy's Int function.
+    /// </summary>
+    [Fact]
+    public void DecompileFunction_PrefersTheDefaultStateAndNamesAnyOther()
+    {
+        var file = File(Object(states:
+        [
+            new PexState(Ref("Busy"), [Fragment("Fragment_0", "Int"), Fragment("Fragment_2", "None")]),
+            new PexState(Ref(""), [Fragment("Fragment_0", "None")])
+        ]));
+
+        var preferred = PexDecompiler.DecompileFunction(file, "Fragment_0");
+        var named = PexDecompiler.DecompileFunction(file, "Fragment_2");
+
+        Assert.NotNull(preferred);
+        Assert.StartsWith("Function Fragment_0()", preferred, StringComparison.Ordinal);
+        Assert.DoesNotContain("; State", preferred, StringComparison.Ordinal);
+        Assert.NotNull(named);
+        Assert.StartsWith("; State Busy", named, StringComparison.Ordinal);
+        Assert.Contains("Function Fragment_2()", named, StringComparison.Ordinal);
+        Assert.Contains("Int Function Fragment_0()", PexDecompiler.Decompile(file), StringComparison.Ordinal);
+    }
+
+    /// <summary>A fragment-shaped function: no parameters or locals, one Return of the type's value.</summary>
+    private static PexFunction Fragment(string name, string returnType)
+    {
+        PexValue value = returnType == "Int" ? Int(1) : new PexNoneValue();
+        return Function(name, returnType, [], [Instruction(PexOpCode.Return, value)]);
+    }
+
     private static PexFile File(PexObject obj)
     {
         return new PexFile(
