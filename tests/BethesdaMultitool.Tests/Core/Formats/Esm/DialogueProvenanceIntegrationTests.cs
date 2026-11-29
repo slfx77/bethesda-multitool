@@ -1,11 +1,16 @@
+using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Script;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Minidump;
+using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -56,6 +61,40 @@ public sealed class DialogueProvenanceIntegrationTests(SampleFileFixture samples
 
         Assert.True(report.Dialogue.TesFileOffset > 0);
         Assert.Equal(DialogueTesFileScriptRecoveryStatus.MappedPageMissing, report.ResultScriptRecovery.Status);
+    }
+
+    /// <summary>
+    ///     DUMP-PROVENANCE-GUI, the Dialogue tab's way: the dump loaded as the GUI loads it (no parser context kept),
+    ///     its source made from the session's records, accessor, regions and own resolver, says the two facts the tests
+    ///     above read through the parse's context, in the rows' words: DIAL 0x00147493's runtime name "Goodbye." and
+    ///     INFO 0x000E88EF's missing plugin file page. Near miss: a source that needs the parser context the GUI drops,
+    ///     or reads a record of another collection.
+    /// </summary>
+    [Fact]
+    public async Task Provenance_OnXex44Dump_ReadsTheGuiSessionWithoutAParserContext()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        Assert.SkipWhen(_samples.ReleaseDumpXex44 is null, "Release xex44 dump not available");
+
+        var path = _samples.ReleaseDumpXex44!;
+        var token = TestContext.Current.CancellationToken;
+        using var session = await SemanticFileLoader.LoadAsync(path,
+            new SemanticFileLoadOptions { FileType = AnalysisFileType.Minidump }, token);
+        Assert.Null(session.ParserContext);
+        Assert.NotNull(session.Accessor);
+        var resolver = session.Resolver;
+        var source = DumpDialogueProvenanceSource.TryCreate(session.FileType, new MmfMemoryAccessor(session.Accessor),
+            new FileInfo(path).Length, session.RawResult.MinidumpInfo, session.Records,
+            id => id == 0 ? null : resolver.GetEditorId(id) ?? resolver.GetDisplayName(id), token);
+        Assert.NotNull(source);
+        var strings = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+
+        var topic = Assert.Single(source.Inspect(null, 0x00147493, strings, token).Sections);
+        Assert.Equal("Goodbye.", Assert.Single(topic.Rows, row => row.Label == "Name from the runtime string").Value);
+
+        var info = Assert.Single(source.Inspect(0x000E88EF, null, strings, token).Sections);
+        Assert.Equal("That part of the plugin file is not in the dump",
+            Assert.Single(info.Rows, row => row.Label == "Result script from the plugin's bytes").Value);
     }
 
     [Fact]
