@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Resources;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -42,6 +43,12 @@ internal sealed class NifGpuTextureResolver : IDisposable
     // `.ddx` entries (bytes and decode unchanged) are decoded once more too; every request with no `.ddx` spelling in
     // its source set keeps its key and its warm entry.
     internal const string DdxSpellingCacheRevision = "|ddx-3pzo-v1";
+
+    // Persistent-cache revision scoped to the requests named .tga or .bmp whose stored file exists in a source. Until
+    // CS-TGA-TEXTURES such a request whose .dds spelling was missing decoded to nothing (a TGA or BMP is not a DDS) and
+    // the negative was stored; it now decodes the stored image (DecodeAuthoredImage). Every request with no stored TGA
+    // or BMP in its source set (retail Morrowind's archives hold only the .dds spellings) keeps its key and its entry.
+    internal const string AuthoredImageCacheRevision = "|tga-bmp-v1";
 
     /// <summary>
     ///     RGBA fallback decodes that produce more than this many bytes (mip 0 + chain) are
@@ -351,7 +358,28 @@ internal sealed class NifGpuTextureResolver : IDisposable
         var key = CanDecodePairedXboxNormal(sourcePath, ExistsExactlyInAnySource)
             ? string.Concat(_sourceSetIdentity, "|", cachePath, XboxNormalSpecularCacheRevision)
             : string.Concat(_sourceSetIdentity, "|", cachePath);
-        return ScopeDdxSpellingRevision(key, sourcePath, ExistsExactlyInAnySource);
+        return ScopeAuthoredImageRevision(ScopeDdxSpellingRevision(key, sourcePath, ExistsExactlyInAnySource),
+            sourcePath, ExistsExactlyInAnySource);
+    }
+
+    /// <summary>
+    ///     Appends <see cref="AuthoredImageCacheRevision" /> to a persistent key when the request is named .tga or .bmp
+    ///     (<see cref="NifTexturePathUtility.TrySwapTes3TextureExtension" />) and that stored spelling exists exactly
+    ///     in a source (metadata only): every request whose result changed when the stored image began to decode has
+    ///     one. Any other key comes back unchanged.
+    /// </summary>
+    /// <param name="key">The key built so far.</param>
+    /// <param name="sourcePath">The request's archive path, its variant markers stripped.</param>
+    /// <param name="existsExactly">Whether a path exists exactly in a source (no extension fallback).</param>
+    /// <returns>The key, with the revision when a stored TGA or BMP exists.</returns>
+    internal static string ScopeAuthoredImageRevision(string key, string sourcePath, Func<string, bool> existsExactly)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(sourcePath);
+        ArgumentNullException.ThrowIfNull(existsExactly);
+        return NifTexturePathUtility.TrySwapTes3TextureExtension(sourcePath, out _) && existsExactly(sourcePath)
+            ? string.Concat(key, AuthoredImageCacheRevision)
+            : key;
     }
 
     /// <summary>
@@ -604,6 +632,40 @@ internal sealed class NifGpuTextureResolver : IDisposable
             return slot.ReplacementRgba is { } rgba ? SolidColorPayload(rgba) : null;
         }
 
+        // A name ending .tga or .bmp, in every game (this resolver has no game; these are Morrowind's authoring names):
+        // the .dds spelling first and, only when no .dds spelling exists, the stored file in ONE read, decoded as a DDS
+        // or, when it is none, as the TGA or BMP its name and content agree on (DecodeAuthoredImage). This is
+        // Morrowind's rule as BMT reads it (NifModelTextureSource.MorrowindDdsRule: Morrowind.exe's ResolveFile
+        // 0x47a960 swaps to .dds first and retries as stored; the order is the confirmed part of a partial verdict, a
+        // stated approximation), choosing by existence: a .dds spelling that exists but draws nothing (ambiguous,
+        // unreadable, undecodable) is not passed over. Before CS-TGA-TEXTURES the stored file was tried first but only
+        // a DDS decoded. Every request that drew then draws the same now unless DDS bytes are stored under its .tga or
+        // .bmp name: (a) a .dds of the same stem that decodes now wins, (b) one that exists but draws nothing now
+        // leaves the request undrawn, (c) a TGA or BMP of the name in an earlier source now wins over the DDS bytes in
+        // a later one. None of the 10,473 loose .tga and .bmp files under Sample\Builds starts with "DDS " (2026-11-29;
+        // archive entries not scanned). Requests that drew nothing may now draw: the stored TGA or BMP, or the .dds
+        // beside an ambiguous stored name. One read matters: a stored read that failed to decode and a second read of
+        // the same file would leave an unavailable receipt, and a model tile is stored only when every receipt can be
+        // stated. Every other extension keeps the stored-first, any-extension rule below (owner call 7.4).
+        if (NifTexturePathUtility.TrySwapTes3TextureExtension(path, out var compiledSpelling))
+        {
+            var compiled = TryLoadFromSources(compiledSpelling, leafAtlasMips);
+            if (compiled is not null)
+            {
+                return compiled;
+            }
+
+            var compiledExists = AssetSelection is not null
+                ? AssetSelection.Probe(compiledSpelling).Status != AssetSelectionStatus.Missing
+                : ExistsInAnySource(compiledSpelling);
+            if (compiledExists)
+            {
+                return null;
+            }
+
+            return TryLoadFromSources(path, leafAtlasMips, authoredImage: true);
+        }
+
         var texture = TryLoadFromSources(path, leafAtlasMips);
         if (texture != null)
         {
@@ -631,10 +693,11 @@ internal sealed class NifGpuTextureResolver : IDisposable
         return TryLoadFromSources(ddxPath, leafAtlasMips);
     }
 
-    private GpuTexturePayload? TryLoadFromSources(string path, bool leafAtlasMips = false)
+    private GpuTexturePayload? TryLoadFromSources(string path, bool leafAtlasMips = false, bool authoredImage = false)
     {
         if (AssetSelection is not null)
-            return AssetSelection.Read(path, bytes => DecodeRawTexture(bytes, path, leafAtlasMips)).Value;
+            return AssetSelection.Read(path, bytes => DecodeRawTexture(bytes, path, leafAtlasMips, authoredImage))
+                .Value;
         foreach (var source in _sources)
         {
             var rawData = source.TryLoadRaw(path);
@@ -643,7 +706,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
                 continue;
             }
 
-            var texture = DecodeRawTexture(rawData, path, leafAtlasMips);
+            var texture = DecodeRawTexture(rawData, path, leafAtlasMips, authoredImage);
             if (texture is not null)
             {
                 return texture;
@@ -666,7 +729,8 @@ internal sealed class NifGpuTextureResolver : IDisposable
         return null;
     }
 
-    private GpuTexturePayload? DecodeRawTexture(byte[] rawData, string path, bool leafAtlasMips = false)
+    private GpuTexturePayload? DecodeRawTexture(byte[] rawData, string path, bool leafAtlasMips = false,
+        bool authoredImage = false)
     {
         string? pairStatus = null;
         var ddsData = NifTextureLoader.ConvertDdxNormalPairIfNeeded(
@@ -704,7 +768,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
         var decoded = DdsTextureDecoder.Decode(ddsData);
         if (decoded is null)
         {
-            return null;
+            return authoredImage ? DecodeAuthoredImage(rawData, path, leafAtlasMips) : null;
         }
 
         var payload = GpuTexturePayload.FromRgba(decoded) with { Derivation = pairStatus, StoredSrgb = storedSrgb };
@@ -720,5 +784,52 @@ internal sealed class NifGpuTextureResolver : IDisposable
         }
 
         return payload;
+    }
+
+    /// <summary>
+    ///     The stored image of a .tga or .bmp request with no .dds spelling (CS-TGA-TEXTURES; each Elder Scrolls
+    ///     Construction Set disc ships 5,798 loose meshes with 2,158 .tga and 1,752 .bmp files in Data Files\Textures
+    ///     and no .dds anywhere): <see cref="StandardImageDecoder" />'s RGBA (rows top first, straight alpha, opaque
+    ///     without an alpha channel), level 0 exactly the file's pixels. The smaller levels are built here by a 2 x 2
+    ///     box filter (<see cref="DecodedTexture.BuildMipChain" />), alpha-weighted for a leaf atlas: an engine builds
+    ///     the chain of a texture it loads from a TGA or BMP itself, and how was not read, so those levels are an
+    ///     approximation.
+    /// </summary>
+    /// <param name="rawData">The stored file's bytes.</param>
+    /// <param name="path">Its request path; only the extension is read.</param>
+    /// <param name="leafAtlasMips">Whether the request asked for the alpha-weighted chain.</param>
+    /// <returns>
+    ///     An RGBA payload whose <see cref="GpuTexturePayload.Derivation" /> names the format, or null when the bytes
+    ///     are not the TGA or BMP the name says, or the image is over <see cref="StandardImageDecoder.MaximumEdge" />
+    ///     pixels on an edge.
+    /// </returns>
+    internal static GpuTexturePayload? DecodeAuthoredImage(byte[] rawData, string path, bool leafAtlasMips = false)
+    {
+        ArgumentNullException.ThrowIfNull(rawData);
+        ArgumentNullException.ThrowIfNull(path);
+        var format = StandardImageDecoder.FormatName(rawData, path);
+        if (format is not ("TGA" or "BMP"))
+        {
+            return null;
+        }
+
+        DecodedTexture image;
+        try
+        {
+            image = StandardImageDecoder.Decode(rawData, path);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        var level = image.GetMipLevel(0);
+        var levels = leafAtlasMips
+            ? AlphaWeightedMipChainBuilder.Build(level.Pixels, level.Width, level.Height)
+            : DecodedTexture.BuildMipChain(level.Pixels, level.Width, level.Height);
+        return GpuTexturePayload.FromRgba(new DecodedTexture { MipLevels = levels }) with
+        {
+            Derivation = "authored-image:" + format
+        };
     }
 }
