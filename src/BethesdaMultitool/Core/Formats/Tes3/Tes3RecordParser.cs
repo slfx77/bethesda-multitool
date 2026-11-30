@@ -1,5 +1,4 @@
 using System.Buffers;
-using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -182,7 +181,9 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         var cells = BuildCells(cellDrafts, idToFormId, idToModel, idToType, worldspaceFormId,
             ref nextFormId, modelPathIndex, landByGrid, ltexIndexToFormId);
         var worldspaces = BuildWorldspaces(cells, worldspaceFormId);
-        var mapMarkers = BuildMapMarkers(cells, ref nextFormId);
+        // Morrowind has no map-marker records: one synthesized marker per named exterior location
+        // (Tes3LocationMarkers, which a load-order merge derives again from the merged cells).
+        var mapMarkers = Tes3LocationMarkers.Build(cells, ref nextFormId);
 
         return new RecordCollection
         {
@@ -493,51 +494,6 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             VtexTextureFormIds = vtexFormIds,
             Source = VisualDataSource.Dmp
         };
-    }
-
-    // Morrowind has no map-marker records; the world map labels named exterior cells (towns/landmarks).
-    // Synthesize one marker per unique named exterior location at the centroid of the cells sharing
-    // that name, so the map shows Balmora/Vivec/… like later games' XMRK markers.
-    private static List<PlacedReference> BuildMapMarkers(List<CellRecord> cells, ref uint nextFormId)
-    {
-        var groups = new Dictionary<string, (double SumX, double SumY, int Count)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in cells)
-        {
-            if (c.IsInterior || c.GridX is not { } gx || c.GridY is not { } gy)
-            {
-                continue;
-            }
-
-            // Named exterior cells have a real NAME; unnamed ones get the synthetic "[x,y]" id.
-            var name = c.EditorId;
-            if (string.IsNullOrEmpty(name) || name.StartsWith('['))
-            {
-                continue;
-            }
-
-            var centerX = gx * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
-            var centerY = gy * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
-            var prev = groups.GetValueOrDefault(name);
-            groups[name] = (prev.SumX + centerX, prev.SumY + centerY, prev.Count + 1);
-        }
-
-        var markers = new List<PlacedReference>(groups.Count);
-        foreach (var (name, agg) in groups)
-        {
-            markers.Add(new PlacedReference
-            {
-                FormId = nextFormId++,
-                RecordType = "REFR",
-                IsMapMarker = true,
-                MarkerName = name,
-                MarkerType = MapMarkerType.Settlement,
-                X = (float)(agg.SumX / agg.Count),
-                Y = (float)(agg.SumY / agg.Count),
-                Z = 0f
-            });
-        }
-
-        return markers;
     }
 
     internal static List<WorldspaceRecord> BuildWorldspaces(List<CellRecord> cells, uint worldspaceFormId)

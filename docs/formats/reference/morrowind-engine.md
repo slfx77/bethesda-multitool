@@ -121,3 +121,29 @@ another reference file (the table in CLAUDE.md lists them).
   Tes3TextEncodingRetailTests. Seen in the app window on November 20, 2026 by a UI Automation look
   (TestOutput/evidence-20261116/looks/out/35-record-views-mw-encoding-b40r): the titles "Wulfharth’s Cups" (U+2019) and
   "Yatúr gro-Shak" (U+00FA), read by code point.
+- **Morrowind cells merge by grid and name** (2026-11-30, MW-MERGED-CELLS; measured on the stored bytes, not read in
+  Morrowind.exe): a load order folds a later plugin's CELL into the earlier one's when an exterior cell has the same
+  grid (DATA x, y) or an interior the same NAME (ignoring case, as BMT compares TES3 ids). The Steam Morrowind.esm,
+  Tribunal.esm and Bloodmoon.esm hold 1,404 + 18 + 173 exterior and 1,134 + 103 + 103 interior CELL records and fold
+  to 1,559 grids and 1,328 names, exactly the GOTY Xbox master's sets
+  (TestOutput/matrix-plan-20261116/MW-MERGED-CELLS/tools/measure_cells.out.txt). Before, each plugin's cells kept
+  their load-stamped FormIDs and the FormID-keyed merge listed 1,595 exterior cells and 1,340 interiors (look 109, D1);
+  the 3D view, one cell a grid, already counted 1,559. BMT: `Tes3CellMerge` in `RecordCollection.MergeWith`, for two
+  TES3 collections only. The later file is the higher load stamp (a synthetic FormID's high byte), so Explore > Maps
+  (the Load Order merged over the opened file) and the Records and Dialogue tabs (under it) fold alike; the folded
+  cell keeps the earliest file's FormID (a door that led to a later file's copy is pointed at it) and takes
+  `MergeCellPair`'s rule. Each header field the later file stores wins (Ours: the 33 cells more than one master holds
+  have the same NAME, flags, region and water in every master, so the masters cannot tell later-wins from
+  earlier-wins). Every CELL stores NAME and DATA, so the later file's name and flags win even where its NAME is empty:
+  an exterior then reads as its "[x,y]" id and leaves its town's marker and Cell links (OpenMW 0.51's
+  `Store<ESM::Cell>::load` replaces both too). Both files' references stay (no TES3 reference FormID is shared): in
+  those 33 cells no later reference names a master's reference by its FRMR high byte and none carries DELE, so the
+  union equals the FRMR rule; it differs from the GOTY master in one cell, "Dagoth Ur, Facility Cavern" (239 against
+  238: each expansion adds a teleport_enabler, GOTY holds one). The earlier LAND stays unless the later file has its
+  own (neither expansion has a LAND at a shared grid). The synthesized location markers are derived again from the
+  merged cells (`Tes3LocationMarkers`): 95 names, where the three plugins' own markers were 100. Open: FRMR master
+  indices, MVRF/CNDT moved references and DELE on a reference or a CELL are not read, and both files' references
+  stay, so a plugin that moves, changes or deletes a master's reference now shows it twice in the 3D view and in its
+  cell's object list (at its old and its new place, or not deleted), where the 3D view, one cell a grid, drew one
+  file's copy before (the 2D overview drew every copy before too). The three masters hold none of them. The
+  follow-up: keep FRMR on each reference and key references by (content file, index).
