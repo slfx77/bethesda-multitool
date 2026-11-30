@@ -34,6 +34,10 @@ internal sealed class NifBrowserService : IDisposable
     private readonly ArchiveLease? _archiveLease;
     private readonly string? _archivePath;
     private readonly DeferredArchiveSourceSet? _archiveSourceSet;
+
+    // A container mounted as a file system (CreateFromMountedContainer): its path, and (_texturePlan) the plan whose
+    // one mount names it. Both are null for the directory and archive routes, which keep their physical texture paths.
+    private readonly string? _containerPath;
     private readonly string[] _eagerTexturePaths;
     private readonly IGameFileSystem _modelFamilyFiles;
     private readonly string? _modelFamilyLooseRoot;
@@ -43,6 +47,7 @@ internal sealed class NifBrowserService : IDisposable
     private readonly NifPackedPlatform _packedPlatform;
     private readonly string? _rootDirectory;
     private readonly SynchronizedLazyDisposable<MeshArchiveSet>? _siblingMeshArchives;
+    private readonly AssetSourcePlan? _texturePlan;
     private readonly SynchronizedLazyDisposable<NifTextureResolver> _textureResolver;
 
     private NifBrowserService(
@@ -52,17 +57,26 @@ internal sealed class NifBrowserService : IDisposable
         IGameFileSystem modelFamilyFiles,
         string? modelFamilyLooseRoot,
         string? archivePath = null,
-        DeferredArchiveSourceSet? archiveSourceSet = null)
+        DeferredArchiveSourceSet? archiveSourceSet = null,
+        string? containerPath = null,
+        AssetSourcePlan? texturePlan = null)
     {
         _rootDirectory = rootDirectory;
         _archiveLease = archiveLease;
         _archive = archiveLease?.Reader;
         _archivePath = archivePath;
-        _packedPlatform = NifPackedPlatformSources.ForSource(archivePath ?? rootDirectory);
+        _containerPath = containerPath;
+        _texturePlan = texturePlan;
+        _packedPlatform = NifPackedPlatformSources.ForSource(archivePath ?? rootDirectory ?? containerPath);
         _archiveSourceSet = archiveSourceSet;
         _eagerTexturePaths = [.. texturePaths];
         _textureResolver = new SynchronizedLazyDisposable<NifTextureResolver>(() =>
         {
+            if (_texturePlan is { } plan)
+            {
+                return new NifTextureResolver(plan);
+            }
+
             var resolverPaths = TexturePaths;
             return resolverPaths.Length > 0
                 ? new NifTextureResolver(resolverPaths)
@@ -210,6 +224,43 @@ internal sealed class NifBrowserService : IDisposable
             // A failed source-set open must not strand the selected archive's shared registry lease.
             modelFamilyFiles?.Dispose();
             archiveLease.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Create over the assets a container file mounts (<see cref="GameFileSystem.OpenArchive" />), for a model
+    ///     whose winning layer is read in place inside it (<see cref="NestedArchiveLabel" />): a verified Morrowind
+    ///     installer set's models and textures sit in named BSAs inside its cabinets, so no physical archive or loose
+    ///     root exists to open for their companions. Textures resolve through one
+    ///     <see cref="AssetMountKind.MountedContainer" /> mount, and the model family, external geometry and KF reads
+    ///     through a deferred mount of the same container that this service owns, so every companion is found where
+    ///     and in the order the asset tree finds it (the installer's loose Data Files, then its BSAs alphabetically),
+    ///     a Tribunal.bsa model's textures in Morrowind.bsa included. Scenes receive the plan, a descriptor; no scene
+    ///     holds the mount. The service lists no models: the Assets route reads the model's bytes from its session.
+    /// </summary>
+    /// <param name="containerPath">The container file (an installer set's data1.hdr).</param>
+    internal static NifBrowserService CreateFromMountedContainer(string containerPath)
+    {
+        containerPath = Path.GetFullPath(containerPath);
+        var plan = AssetSourcePlan.ForMountedContainer(containerPath);
+        var files = new DeferredGameFileSystem(
+            $"container:{containerPath}",
+            () => GameFileSystem.OpenArchive(containerPath, ArchiveHandleRegistry.Shared));
+        try
+        {
+            return new NifBrowserService(
+                null,
+                null,
+                [],
+                files,
+                null,
+                containerPath: containerPath,
+                texturePlan: plan);
+        }
+        catch
+        {
+            files.Dispose();
             throw;
         }
     }
@@ -551,6 +602,12 @@ internal sealed class NifBrowserService : IDisposable
                     BethesdaViewerScenePurpose.RawNif,
                     game: detectedGame,
                     textureSourcePaths: TexturePaths);
+            if (viewerScene is not null && _texturePlan is not null)
+            {
+                // A mounted container names no texture path: the scene carries the plan whose one mount reopens it,
+                // and the viewer and the tile capture resolve through that plan.
+                viewerScene.TexturePlan = _texturePlan;
+            }
             if (viewerScene is not null && parsedData is not null && parsedNif is not null)
             {
                 if (modelFamilyAnimations is not null)
@@ -722,7 +779,7 @@ internal sealed class NifBrowserService : IDisposable
         {
             // A fresh selected-source resolver states every material payload/miss, including CDB
             // inputs. It cannot reuse an earlier preparation's same-size/same-date material cache.
-            using var textureResolver = new NifTextureResolver(AssetSourcePlan.FromPaths(TexturePaths));
+            using var textureResolver = new NifTextureResolver(_texturePlan ?? AssetSourcePlan.FromPaths(TexturePaths));
             using var materialReads = textureResolver.AssetSelection!.CaptureReads();
             var model = NifGeometryExtractor.Extract(data, nif, textureResolver,
                 externalMeshLoader: LoadExternalGeometry,
@@ -1017,12 +1074,33 @@ internal sealed class NifBrowserService : IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         byte[] data;
-        var isLooseSource = _modelFamilyLooseRoot is not null &&
+        var fromContainer = _containerPath is not null;
+        var isLooseSource = !fromContainer &&
+                            _modelFamilyLooseRoot is not null &&
                             string.Equals(
                                 current.Source,
                                 _modelFamilyLooseRoot,
                                 StringComparison.OrdinalIgnoreCase);
-        if (isLooseSource)
+        if (fromContainer)
+        {
+            // A layer read in place inside the container has no file of its own: the mount that catalogued the KF reads
+            // it, bounded, and must still name the catalogued layer.
+            var read = _modelFamilyFiles.TryReadAllBytesBounded(
+                           current.Path,
+                           BethesdaViewerKfAnimationBinder.MaximumPayloadBytes) ??
+                       throw new FileNotFoundException(
+                           "The selected KF is no longer readable from its mounted container.",
+                           current.Path);
+            if (!string.Equals(read.Entry.Source, current.Source, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(
+                    "The selected KF's winning source changed after its catalog was published; " +
+                    "reload the model before trying again.");
+            }
+
+            data = read.Data;
+        }
+        else if (isLooseSource)
         {
             data = ReadBoundedLooseModelFamilyFile(
                 current.Path,
@@ -1055,7 +1133,7 @@ internal sealed class NifBrowserService : IDisposable
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (data.LongLength != current.Size &&
+        if (!fromContainer && data.LongLength != current.Size &&
             // Classic BSA catalog sizes describe stored bytes (and may include an embedded name),
             // so exact extracted length is unavailable until the bounded read has completed.
             (isLooseSource ||
@@ -1199,6 +1277,14 @@ internal sealed class NifBrowserService : IDisposable
             }
 
             return null;
+        }
+
+        if (_containerPath is not null)
+        {
+            // The container's mount, in its own order, is the only place a geometry blob beside this model can be.
+            var read = _modelFamilyFiles.TryReadAllBytesBounded(normalizedPath, Array.MaxLength);
+            sourcePath = read?.Entry.Source;
+            return read?.Data;
         }
 
         if (_rootDirectory == null)

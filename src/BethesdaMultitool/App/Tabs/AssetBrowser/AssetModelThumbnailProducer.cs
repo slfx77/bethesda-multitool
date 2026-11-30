@@ -95,8 +95,10 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             AssetModelThumbnailPersistence? persistence = null;
             if (identity is not null)
             {
-                // Same declared texture-source order, now retaining same-read content receipts.
-                scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
+                // Same declared texture-source order, now retaining same-read content receipts. A model read in place
+                // inside a container already carries the plan naming the container's mount (NESTED-ARCHIVE-PREVIEW);
+                // a plan of its empty texture paths would draw it untextured and store that tile.
+                scene.TexturePlan ??= AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
                 try
                 {
                     if (ApplicationThumbnailStorage.ActorTileManifests is { } manifests)

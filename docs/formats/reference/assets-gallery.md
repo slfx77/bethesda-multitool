@@ -357,3 +357,31 @@ Include subfolders on, Fallout 4's Data root lists 505,630 files, and a click on
 column and a one-letter search held the window for 5, 4 and 10 ms and were laid out after 394, 99 and 168 ms, with no
 build process running; the same look seven minutes earlier (chain x4) read a search that held the window for 102 ms,
 over the gate's 100 ms, and ended inconclusive; the owner has not seen it.
+
+## Models read in place inside a container (NESTED-ARCHIVE-PREVIEW)
+
+A verified Morrowind installer set (data1.hdr, read as a file system since `ff26534e0`) serves its models and textures
+from named BSAs read in place inside its cabinets; the layer label is the set's path, `!`, then the member
+(`...\data1.hdr!Data Files\Morrowind.bsa`, NestedArchiveLabel), and no such file exists. Until this change the preview,
+the gallery tile and `render model` opened every winning layer that was not a directory as an archive file, so each of
+those models failed with "Could not find file '...data1.hdr!Data Files\Morrowind.bsa'" (look 111, build 69: guar.nif's
+tile and preview). The route now takes the winning layer's kind (AssetNifModelSource): a loose root and an archive file
+keep their routes; a member read in place prepares through NifBrowserService.CreateFromMountedContainer, whose scene
+names no texture path and carries a texture plan of one MountedContainer mount (AssetSourcePlan.ForMountedContainer):
+each reader reopens the container's own mount (GameFileSystem.OpenArchive) and resolves a texture where and in the order
+the asset tree does (the set's loose Data Files, then its BSAs alphabetically), under the GPU resolver's usual Morrowind
+rule (a .tga or .bmp name reads its .dds spelling first). The plan's stat is data1.hdr's (the cabinet volumes are not
+stated, the registry's limit for the set), and the tile identity writes the plan's mounts for such a scene only, so
+every other stored tile keeps its key. The tile producer keeps a plan the preparation carries (`??=`).
+
+Measured on the six sets (NESTED-ARCHIVE-PREVIEW/tools/nested_census.py and nested_textures.py, read-only, headers and
+compressed chunks only): no set holds a loose model or DDS in Data Files (the three base CDs hold 11 .tga splash
+screens), so every model and DDS they list is in a nested BSA. A texture-name scan of every model (ASCII names ending
+.tga, .dds or .bmp; an approximation, not a NIF parse), counted as distinct leaf names: on both Tribunal CDs 67 of the
+515 names Tribunal.bsa's 621 models carry are absent from Tribunal.bsa and read from Morrowind.bsa, and 28 more are in
+both, where the mount's order serves Morrowind.bsa's copy (20 of the 25 files they read differ from Tribunal.bsa's
+bytes); on the Bloodmoon CD 76 of the 492 names in Bloodmoon.bsa's 901 models are read from Morrowind.bsa, and 11 names
+in Morrowind.bsa's models are in both, where Bloodmoon.bsa's copy is served (all 11 byte-different). That order (BSAs by
+file name, as the Steam Data Files mount reads them) is BMT's, kept by owner call 7.3; Morrowind.exe searches
+Morrowind.bsa, then the [Archives] list, from the last hit (morrowind-engine.md). The 2002 CD's guar.nif is
+byte-identical to the Steam one (451,155 bytes). Not yet looked at in the app (November 30).

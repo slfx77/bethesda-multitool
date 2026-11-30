@@ -55,6 +55,13 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     /// <summary>Versions only Fallout 4 model pixels after the empty-diffuse binding correction.</summary>
     internal const string Fallout4DefaultDiffuseTileRule = "fallout4-default-diffuse/v1";
 
+    /// <summary>
+    ///     Marks the declared texture source of a model read in place inside a container (NESTED-ARCHIVE-PREVIEW): it
+    ///     names no texture path, so its plan's mounts (kind and path) are written instead. Only such a scene writes
+    ///     it, so every other model's identity keeps its bytes.
+    /// </summary>
+    internal const string TexturePlanMountsTileRule = "texture-plan-mounts/v1";
+
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
         string primarySha256, int extent, double scale, Guid code, bool statedBackdrop = false)
@@ -88,6 +95,16 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
             writer.Write(scene.TextureSourcePaths.Count);
             foreach (var textureSource in scene.TextureSourcePaths) writer.Write(textureSource);
+            if (scene.TextureSourcePaths.Count == 0 && scene.TexturePlan is { Mounts.Length: > 0 } plan)
+            {
+                writer.Write(TexturePlanMountsTileRule);
+                writer.Write(plan.Mounts.Length);
+                foreach (var mount in plan.Mounts)
+                {
+                    writer.Write(mount.Kind.ToString());
+                    writer.Write(mount.Path);
+                }
+            }
             if (statedBackdrop) writer.Write(StatedBackdropTileRule);
         }
         return buffer.Length <= ThumbnailCacheKey.MaximumIdentityBytes ? buffer.ToArray() : null;
