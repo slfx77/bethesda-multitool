@@ -651,12 +651,14 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   the game's screen as its written rules draw it (section "Stormhold and Dawnstar: the game's screen": its walls,
   floor and gates equal the running games at 41 positions of the town or camp and map 2; the objects it draws were
   not compared; the status panel, the overlays and the in-game maps are not drawn), enlarged by the largest whole
-  factor that fits, point-sampled, for a walk moved by the games' step rules (TRAVELS-3D S5 2.1, 2.3, S7): Up or W
-  forward, Down or S back, Left or A and Right or D a quarter turn, Q and E a sidestep (the games' digit keys are not
-  taken), and six buttons. A held key does not repeat, as in the games (S7 1.3: neither game overrides the repeat
-  handler, Read; that the platform's own does nothing, Inferred). A step across an edge enters the map the row names,
-  the facing kept, the cross coordinate moved by 8 between the hub and a dungeon; a forward or back step onto the
-  special cell sends the walk to the hub (Dawnstar (13, 6) facing west, Stormhold (12, 14) facing north; a sidestep
+  factor that fits, point-sampled, for a walk moved by the games' step rules (TRAVELS-3D S5 2.1, 2.3, S7): W or Up
+  forward, S or Down back, A or Left and D or Right a quarter turn, and Shift with A or Left (D or Right) a sidestep
+  left (right), the owner's keys of 2026-11-30 (Shift does not change W, S, Up or Down; Q and E are not taken, as they
+  already act in the engine games' 3D view, nor are the games' digit keys), and six buttons. A held key does not
+  repeat, as in the games (S7 1.3: neither game overrides the repeat handler, Read; that the platform's own does
+  nothing, Inferred). A step across an edge enters the map the row names, the facing kept, the cross coordinate
+  moved by 8 between the hub and a dungeon; a forward or back step onto the special cell sends the walk to the hub
+  (Dawnstar (13, 6) facing west, Stormhold (12, 14) facing north; a sidestep
   onto it ends there facing west in Dawnstar and turned back in Stormhold, S7 1.2 finding K1, Inferred). ⚠ Where the
   game would fail (an edge whose row names no map, a cross coordinate outside the map beyond) the app refuses the
   step. Rock always refuses a step; people and monsters only while the Object cards are shown (the game always tests

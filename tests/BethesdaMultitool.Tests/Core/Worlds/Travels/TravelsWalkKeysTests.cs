@@ -6,28 +6,37 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 
 /// <summary>
 ///     The keys of the Faithful walk (<see cref="TravelsWalkKeys" />) and the F1 rows that list them
-///     (<see cref="KeyboardShortcutRegistry.FaithfulWalkGroup" />): the arrows, W, A, S and D for the four moves and Q
-///     and E for the two sidesteps (the games' arrows; their digits are not taken, TRAVELS-3D S7 1.1).
+///     (<see cref="KeyboardShortcutRegistry.FaithfulWalkGroup" />): W and S (or the up and down arrows) step, A and D
+///     (or the side arrows) turn a quarter, and with Shift A and D (or the side arrows) sidestep (the owner's keys,
+///     2026-11-30; the games' arrows; their digits are not taken, TRAVELS-3D S7 1.1); Q and E stay the 3D view's.
 /// </summary>
 public sealed class TravelsWalkKeysTests
 {
-    // Every key the walk takes and its move, by the virtual key's enum name.
-    private static readonly (string Key, TravelsWalkAction Action)[] Taken =
+    // Every key the walk takes and its move, by the virtual key's enum name and the Shift state.
+    private static readonly (string Key, bool Shift, TravelsWalkAction Action)[] Taken =
     [
-        ("Up", TravelsWalkAction.Forward),
-        ("W", TravelsWalkAction.Forward),
-        ("Down", TravelsWalkAction.Back),
-        ("S", TravelsWalkAction.Back),
-        ("Left", TravelsWalkAction.TurnLeft),
-        ("A", TravelsWalkAction.TurnLeft),
-        ("Right", TravelsWalkAction.TurnRight),
-        ("D", TravelsWalkAction.TurnRight),
-        ("Q", TravelsWalkAction.SidestepLeft),
-        ("E", TravelsWalkAction.SidestepRight)
+        ("Up", false, TravelsWalkAction.Forward),
+        ("W", false, TravelsWalkAction.Forward),
+        ("Down", false, TravelsWalkAction.Back),
+        ("S", false, TravelsWalkAction.Back),
+        ("Left", false, TravelsWalkAction.TurnLeft),
+        ("A", false, TravelsWalkAction.TurnLeft),
+        ("Right", false, TravelsWalkAction.TurnRight),
+        ("D", false, TravelsWalkAction.TurnRight),
+        ("Left", true, TravelsWalkAction.SidestepLeft),
+        ("A", true, TravelsWalkAction.SidestepLeft),
+        ("Right", true, TravelsWalkAction.SidestepRight),
+        ("D", true, TravelsWalkAction.SidestepRight),
+        ("Up", true, TravelsWalkAction.Forward),
+        ("W", true, TravelsWalkAction.Forward),
+        ("Down", true, TravelsWalkAction.Back),
+        ("S", true, TravelsWalkAction.Back)
     ];
 
-    // Keys the walk leaves alone: the games' digits, other keys, and the letters in lower case (the names are ordinal).
-    private static readonly string[] NotTaken = ["Number2", "Number4", "Number6", "Number8", "Space", "F", "w", "q"];
+    // Keys the walk leaves alone with or without Shift: the games' digits, Q and E (the 3D view's descend, climb and
+    // picks), other keys, and the letters in lower case (the names are ordinal).
+    private static readonly string[] NotTaken =
+        ["Number2", "Number4", "Number6", "Number8", "Q", "E", "Space", "F", "Shift", "w", "a"];
 
     // The six moves in the enum's order.
     private static readonly TravelsWalkAction[] AllMoves =
@@ -48,30 +57,33 @@ public sealed class TravelsWalkKeysTests
     private static readonly string[] SidestepRightWords = ["Sidestep", "right"];
 
     /// <summary>
-    ///     Up and W step forward, Down and S back, Left and A turn left, Right and D turn right, Q and E sidestep left and
-    ///     right; the digits, Space, F and the lower-case names take nothing; a null name is refused. Control: a
-    ///     case-insensitive table gives Forward for "w".
+    ///     W and Up step forward, S and Down back, A and Left turn left, D and Right turn right; with Shift, A and Left
+    ///     sidestep left and D and Right right, while Shift leaves W, S, Up and Down stepping; the digits, Q, E, Space, F,
+    ///     Shift itself and the lower-case names take nothing either way; a null name is refused. Controls: a table that
+    ///     ignores Shift turns on Shift+A; a table that kept Q and E takes them; a case-insensitive table gives Forward
+    ///     for "w".
     /// </summary>
     [Fact]
-    public void ActionFor_TakesTheArrowsWasdQAndE()
+    public void ActionFor_TakesWasdAndTheArrows_ShiftSidesteps()
     {
-        foreach (var (key, action) in Taken)
+        foreach (var (key, shift, action) in Taken)
         {
-            Assert.Equal<TravelsWalkAction?>(action, TravelsWalkKeys.ActionFor(key));
+            Assert.Equal<TravelsWalkAction?>(action, TravelsWalkKeys.ActionFor(key, shift));
         }
 
         foreach (var key in NotTaken)
         {
-            Assert.Null(TravelsWalkKeys.ActionFor(key));
+            Assert.Null(TravelsWalkKeys.ActionFor(key, false));
+            Assert.Null(TravelsWalkKeys.ActionFor(key, true));
         }
 
-        Assert.Throws<ArgumentNullException>(() => TravelsWalkKeys.ActionFor(null!));
+        Assert.Throws<ArgumentNullException>(() => TravelsWalkKeys.ActionFor(null!, false));
     }
 
     /// <summary>
-    ///     The F1 sheet's group has six rows; the keys of each row, split on " / ", all take one move; the six rows take
-    ///     the six moves, each once; each row's text names its move. Control: a row "Q" described as "Turn a quarter
-    ///     left" fails the words check (no "Sidestep").
+    ///     The F1 sheet's group has six rows; the keys of each row, split on " / " (a "Shift+" prefix read as Shift held),
+    ///     all take one move; the six rows take the six moves, each once; each row's text names its move. Controls: a row
+    ///     "Shift+A" described as "Turn a quarter left" fails the words check (no "Sidestep"); a row "Q" takes no move.
     /// </summary>
     [Fact]
     public void TheF1Rows_AreTheKeysTheWalkTakes()
@@ -81,7 +93,7 @@ public sealed class TravelsWalkKeysTests
         var found = new List<TravelsWalkAction>(rows.Count);
         foreach (var row in rows)
         {
-            var actions = row.Keys.Split(" / ").Select(TravelsWalkKeys.ActionFor).Distinct().ToList();
+            var actions = row.Keys.Split(" / ").Select(Chord).Distinct().ToList();
             var action = Assert.Single(actions);
             Assert.NotNull(action);
             foreach (var word in Words(action.Value))
@@ -93,6 +105,15 @@ public sealed class TravelsWalkKeysTests
         }
 
         Assert.Equal(AllMoves, found.Order());
+    }
+
+    /// <summary>The move of an F1 key name, "Shift+" read as Shift held.</summary>
+    private static TravelsWalkAction? Chord(string keys)
+    {
+        const string Shift = "Shift+";
+        return keys.StartsWith(Shift, StringComparison.Ordinal)
+            ? TravelsWalkKeys.ActionFor(keys[Shift.Length..], true)
+            : TravelsWalkKeys.ActionFor(keys, false);
     }
 
     /// <summary>The words a row's text must hold for a move.</summary>
