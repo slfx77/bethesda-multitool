@@ -20,11 +20,22 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         FNV keeps BuildQuest for its full display.
 ///     </para>
 ///     <para>
-///         The decoder fragments the nested quest layout: each INDX is its own single-element "Stages" node,
-///         each QOBJ its own "Objectives" node (bundling Objective Index + Description), and QSDT stage-flags
-///         land as top-level raw nodes. Stages therefore require a stateful walk over the top-level nodes (in
-///         stream order) that associates each QSDT with its preceding INDX and flushes on the next INDX/QOBJ —
-///         mirroring the typed handler.
+///         For New Vegas and Fallout 3 the decoder fragments the nested quest layout: each INDX is its own
+///         single-element "Stages" node, each QOBJ its own "Objectives" node (bundling Objective Index + Description),
+///         and QSDT stage-flags land as top-level raw nodes. Stages therefore require a stateful walk over the
+///         top-level nodes (in stream order) that associates each QSDT with its preceding INDX and flushes on the next
+///         INDX/QOBJ — mirroring the typed handler.
+///     </para>
+///     <para>
+///         Skyrim, Fallout 4 and Fallout 76 nest each stage's log entries under it (QUEST-LOG-NESTED: the decoder walks
+///         a group's unsigned arrays for these games), so a stage reads its entries' QSDT flags and CNAM log texts, an
+///         lstring from the plugin's .DLSTRINGS. Each stage's row stays "[index]" with its flags, the row the Papyrus
+///         fragment annotation finds, and is followed by a row per log entry that has text: "[index] Log Entry", or
+///         "[index] Log Entry n" (n the entry's place among the stage's log entries) when the stage has several. The
+///         flags are the last log entry's, as before, unless the stage's log entries store different flags: then each
+///         entry's in stored order ("Flags 0x01, 0x00"), where the last one alone hid a stage that completes the quest
+///         (DBDestroy stage 200). Measured: Skyrim.esm 771 log entry texts on 5,220 stages, 9 of them with differing
+///         flags; Fallout4.esm 921 texts on 8,680 stages, 54 with differing flags; every text resolves.
 ///     </para>
 ///     <para>
 ///         Fallout 4 and Fallout 76 take their own branch (FO4-PROFILES, 2026-10-29; Q1 to Q5 and F1 in
@@ -99,10 +110,7 @@ internal sealed class QuestProfile : IRecordProfile
                 .OrderBy(o => o.Index)
                 .Select(o => new RecordDetailListItem { Label = $"[{o.Index}]", Value = o.Desc ?? "(no text)" })
                 .ToList()),
-            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, nested)
-                .OrderBy(s => s.Index)
-                .Select(s => new RecordDetailListItem { Label = $"[{s.Index}]", Value = $"Flags 0x{s.Flags:X2}" })
-                .ToList())
+            RecordDetailHelpers.ListSection("Stages", StageItems(ReadStages(tree, nested)))
         };
 
         return RecordDetailHelpers.Model("QUST", formId, editorId, displayName, sections);
@@ -214,10 +222,7 @@ internal sealed class QuestProfile : IRecordProfile
                 .OrderBy(o => o.Index)
                 .Select(o => new RecordDetailListItem { Label = $"[{o.Index}]", Value = o.Desc ?? "(no text)" })
                 .ToList()),
-            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, true)
-                .OrderBy(s => s.Index)
-                .Select(s => new RecordDetailListItem { Label = $"[{s.Index}]", Value = $"Flags 0x{s.Flags:X2}" })
-                .ToList())
+            RecordDetailHelpers.ListSection("Stages", StageItems(ReadStages(tree, true)))
         };
 
         return RecordDetailHelpers.Model("QUST", formId, editorId, displayName, sections);
@@ -246,54 +251,79 @@ internal sealed class QuestProfile : IRecordProfile
         return objectives;
     }
 
-    // Stateful walk mirroring the typed handler: a "Stages" node (one INDX) opens a stage; following top-level
-    // QSDT nodes set its flags (last wins); the next INDX or any QOBJ flushes it. With nestedIndex (Skyrim, Fallout 4
-    // and Fallout 76) the INDX is a struct node "Stage Index" wrapping the u16 "Stage Index", read through it. The
-    // flags shown are the log entry's QSDT (Complete Quest, Fail Quest), never the INDX struct's own Flags byte.
-    private static List<(int Index, byte Flags)> ReadStages(IReadOnlyList<DecodedNode> tree, bool nestedIndex)
+    // Stateful walk mirroring the typed handler: a "Stages" node's element (one INDX) opens a stage; following
+    // top-level QSDT nodes add to its flags (the last is shown); the next INDX or any QOBJ closes it. With nestedIndex
+    // (Skyrim, Fallout 4 and Fallout 76) the INDX is a struct node "Stage Index" wrapping the u16 "Stage Index", read
+    // through it. The flags shown are the log entry's QSDT (Complete Quest, Fail Quest), never the INDX struct's own
+    // Flags byte. A stage whose element holds "Log Entries" (the nested walk of those three games) reads each log
+    // entry's QSDT and CNAM there; no top-level QSDT follows it then.
+    private static List<StageRead> ReadStages(IReadOnlyList<DecodedNode> tree, bool nestedIndex)
     {
-        var stages = new List<(int, byte)>();
-        int? index = null;
-        byte flags = 0;
-
-        void Flush()
-        {
-            if (index is { } i)
-            {
-                stages.Add((i, flags));
-            }
-
-            index = null;
-            flags = 0;
-        }
+        var stages = new List<StageRead>();
+        StageRead? open = null;
 
         foreach (var node in tree)
         {
             if (node.Label == "Stages")
             {
-                // Consecutive INDX (a stage with no log entry) group as multiple "Stage [n]" children; each is
-                // its own INDX event, flushing the previous.
+                // Each "Stage [n]" child is its own INDX event, closing the previous stage.
                 foreach (var stageStruct in node.Children)
                 {
-                    Flush();
-                    index = StageIndex(stageStruct, nestedIndex);
+                    open = StageIndex(stageStruct, nestedIndex) is { } index ? new StageRead(index) : null;
+                    if (open is null)
+                    {
+                        continue;
+                    }
+
+                    stages.Add(open);
+                    if (ChildByLabel(stageStruct, "Log Entries") is { } entries)
+                    {
+                        open.ReadLogEntries(entries);
+                    }
                 }
             }
             else if (node.Signature == "QSDT")
             {
-                if (index is not null && Bytes(node) is { Length: >= 1 } b)
+                if (open is not null && Bytes(node) is { Length: >= 1 } b)
                 {
-                    flags = b[0];
+                    open.Flags.Add(b[0]);
                 }
             }
             else if (node.Label == "Objectives")
             {
-                Flush();
+                open = null;
             }
         }
 
-        Flush();
         return stages;
+    }
+
+    // The Stages rows: each stage in index order (stored order among equal indexes) as "[index]" with its flags, then a
+    // row per log entry that has text (only a nested stage has any).
+    private static List<RecordDetailListItem> StageItems(List<StageRead> stages)
+    {
+        var items = new List<RecordDetailListItem>();
+        foreach (var stage in stages.OrderBy(s => s.Index))
+        {
+            var index = stage.Index.ToString(CultureInfo.InvariantCulture);
+            items.Add(new RecordDetailListItem
+            {
+                Label = $"[{index}]",
+                Value = stage.FlagsText()
+            });
+            foreach (var (position, text) in stage.Texts)
+            {
+                items.Add(new RecordDetailListItem
+                {
+                    Label = stage.EntryCount == 1
+                        ? $"[{index}] Log Entry"
+                        : $"[{index}] Log Entry {position.ToString(CultureInfo.InvariantCulture)}",
+                    Value = text
+                });
+            }
+        }
+
+        return items;
     }
 
     private static int? StageIndex(DecodedNode stageStruct, bool nestedIndex)
@@ -315,5 +345,55 @@ internal sealed class QuestProfile : IRecordProfile
     private static uint? KeepZero(DecodedNode? node)
     {
         return node?.RawValue as uint?;
+    }
+
+    // A stage read from the tree: its index, its log entries' flags (each stored QSDT byte, in order) and the text of
+    // each of its log entries that has one, with the entry's 1-based place among the stage's log entries.
+    private sealed class StageRead(int index)
+    {
+        private bool _nested;
+
+        public int Index { get; } = index;
+
+        public List<byte> Flags { get; } = [];
+
+        public List<(int Position, string Text)> Texts { get; } = [];
+
+        public int EntryCount { get; private set; }
+
+        // The nested walk's "Log Entries" array: each "Log Entry [n]" element's QSDT ("Stage Flags", a decoded u8) and
+        // CNAM ("Log Entry", an lstring: the table's text, "LOOKUP FAILED! (.DLSTRINGS 0x...)" for an id the plugin's
+        // table does not hold, the "<lstring #n>" placeholder without tables). Id 0 is "" and gives no row.
+        public void ReadLogEntries(DecodedNode entries)
+        {
+            _nested = true;
+            foreach (var entry in entries.Children)
+            {
+                EntryCount++;
+                if (Int(entry.Children.FirstOrDefault(child => child.Signature == "QSDT")) is { } flags)
+                {
+                    Flags.Add((byte)flags);
+                }
+
+                if (DisplayText(entry.Children.FirstOrDefault(child => child.Signature == "CNAM")) is
+                    { Length: > 0 } text)
+                {
+                    Texts.Add((EntryCount, text));
+                }
+            }
+        }
+
+        // The last log entry's flags (0x00 without one), as the flat read shows them; a nested stage whose log
+        // entries store different flags shows each entry's in stored order.
+        public string FlagsText()
+        {
+            if (_nested && Flags.Distinct().Skip(1).Any())
+            {
+                return "Flags " + string.Join(", ", Flags.Select(flags => $"0x{flags:X2}"));
+            }
+
+            var last = Flags.Count > 0 ? Flags[^1] : (byte)0;
+            return $"Flags 0x{last:X2}";
+        }
     }
 }

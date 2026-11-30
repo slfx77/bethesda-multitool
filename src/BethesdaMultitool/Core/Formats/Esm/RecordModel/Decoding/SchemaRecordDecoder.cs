@@ -29,6 +29,11 @@ public readonly record struct RawSubrecord(string Signature, byte[] Data);
 ///         first character (TrySelectGameSettingVariant), so a string setting resolves as those fields do.
 ///     </para>
 ///     <para>
+///         In Skyrim, Fallout 4 and Fallout 76 a group also walks its unsigned arrays and structs
+///         (QUEST-LOG-NESTED), so a quest's stages hold their log entries and the log text (an lstring) resolves; the
+///         older games walk only a group's signed children (DecodeOneGroup).
+///     </para>
+///     <para>
 ///         Starfield records (SF-SCHEMA; docs/formats/starfield-record-layouts-20261029.md) take their own walk, entered
 ///         only when the game is Starfield, so every other game decodes exactly as before (R-D9): members are matched in
 ///         record order with a cursor, out-of-order subrecords falling back to the first accepting member (R-D5); a signed
@@ -346,6 +351,13 @@ public static class SchemaRecordDecoder
     /// <summary>
     ///     Consumes one group element: walks the struct's signed children in order, decoding each from its
     ///     own consecutive subrecord (skipping absent optional children). Advances <paramref name="i" />.
+    ///     <para>
+    ///         Skyrim, Fallout 4 and Fallout 76 (QUEST-LOG-NESTED, <c>DecodeContext.WalksNestedGroups</c>) also
+    ///         walk the group's unsigned arrays and structs in their place (<see cref="DecodeNestedMember" />), so a
+    ///         quest stage holds its log entries (QSDT, their conditions, the CNAM log text, NAM0) and a naming rule
+    ///         its names (WNAM). Every other game walks only the signed children, as before: the subrecords of an
+    ///         unsigned child fall back to the record's walk, where most stay top-level raw nodes.
+    ///     </para>
     /// </summary>
     private static List<DecodedNode> DecodeOneGroup(
         StructDef group, IReadOnlyList<RawSubrecord> subrecords, ref int i, DecodeContext ctx)
@@ -353,10 +365,22 @@ public static class SchemaRecordDecoder
         var children = new List<DecodedNode>();
         foreach (var child in group.Members)
         {
-            if (!IsMemberActive(child, ctx) ||
-                child.Signature is not { Length: > 0 } cs ||
-                i >= subrecords.Count ||
-                subrecords[i].Signature != cs)
+            if (!IsMemberActive(child, ctx) || i >= subrecords.Count)
+            {
+                continue;
+            }
+
+            if (child.Signature is not { Length: > 0 } cs)
+            {
+                if (ctx.WalksNestedGroups && DecodeNestedMember(child, subrecords, ref i, ctx) is { } nested)
+                {
+                    children.Add(nested);
+                }
+
+                continue;
+            }
+
+            if (subrecords[i].Signature != cs)
             {
                 continue;
             }
@@ -370,6 +394,44 @@ public static class SchemaRecordDecoder
 
         ApplyConditionStringAuthority(children);
         return children;
+    }
+
+    /// <summary>
+    ///     An unsigned array or struct inside a group (Skyrim, Fallout 4 and Fallout 76): decoded where the next
+    ///     subrecord is one of its entry signatures, an array by <see cref="DecodeArray" /> and a struct as one more
+    ///     group. Null when the next subrecord does not begin it, for any other member kind (an unsigned union is left
+    ///     as before), and when the decode consumed nothing, so the subrecord stays for a later sibling or the
+    ///     enclosing walk. Measured on the retail masters by an emulation of both walks (QUEST-LOG-NESTED
+    ///     measure/moves-*.txt): no subrecord is left without a node that had one, and every move is a subrecord into
+    ///     the nested member that declares it (Skyrim.esm: QUST, AVIF and MESG, 9,655 subrecords; Fallout4.esm: QUST,
+    ///     ARMA, INNR, TERM, NOCM and MESG, 32,536; SeventySix.esm: 15 types, 105,771).
+    /// </summary>
+    private static DecodedNode? DecodeNestedMember(
+        MemberDef member, IReadOnlyList<RawSubrecord> subrecords, ref int i, DecodeContext ctx)
+    {
+        if (member is not (ArrayDef or StructDef) ||
+            !EntrySignatures(member, ctx).Contains(subrecords[i].Signature, StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        var before = i;
+        DecodedNode node;
+        if (member is ArrayDef array)
+        {
+            node = DecodeArray(array, subrecords, ref i, ctx);
+        }
+        else
+        {
+            var children = DecodeOneGroup((StructDef)member, subrecords, ref i, ctx);
+            node = new DecodedNode
+            {
+                Label = member.Name ?? "Group",
+                Children = children
+            };
+        }
+
+        return i > before ? node : null;
     }
 
     /// <summary>
@@ -2641,6 +2703,16 @@ public static class SchemaRecordDecoder
 
         /// <summary>Whether the Starfield rules apply (SF-SCHEMA R-D9: every other game keeps HEAD's decode).</summary>
         public bool IsStarfield => Game == BethesdaGame.Starfield;
+
+        /// <summary>
+        ///     Whether a group's unsigned arrays and structs are walked in place (DecodeOneGroup, QUEST-LOG-NESTED):
+        ///     Skyrim, Fallout 4 and Fallout 76, whose quest log entries (QUST CNAM), naming rules (INNR WNAM) and
+        ///     public event rewards (Fallout 76 QUST PEWR) are lstrings nested so. Oblivion, Fallout 3 and New Vegas
+        ///     keep the signed-children walk their record views read (QuestProfile's flat stage read, the Oblivion
+        ///     quest fields), and Starfield has its own walk.
+        /// </summary>
+        public bool WalksNestedGroups =>
+            Game is BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
 
         /// <summary>
         ///     Morrowind's text rules (Decode's <c>tes3Text</c>): strings decode as Windows-1252 and a

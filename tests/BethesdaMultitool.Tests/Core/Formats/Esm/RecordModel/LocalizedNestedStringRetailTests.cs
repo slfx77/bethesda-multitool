@@ -5,7 +5,6 @@ using BethesdaMultitool.Core.Formats.Esm.RecordModel;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -17,21 +16,29 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///     with the per-table counts. Each plugin is loaded alone, so each record resolves against its own plugin's tables,
 ///     as Fallout4.exe resolves them (claims R3, R4).
 ///     <para>
-///         The figures are the review's reachable pins (review/design/pins_reachable.json), reproduced by the stager
-///         (package/_staging/expected.py) from the verifier's value lists, with the lstring pairs the decoder does not
-///         reach (QUST CNAM, INNR WNAM, Fallout 76 QUST PEWR: open item O-9) counted apart as raw nodes, so a decoder
-///         coverage change is reported apart from a string-rule change. They were predicted from that model, not
-///         from a run of BMT: on a failure the test prints the per-pair counts, to compare with the package's
-///         _staging/expected.json.
+///         The figures were first the review's reachable pins (review/design/pins_reachable.json), with the lstring
+///         pairs the decoder did not reach (QUST CNAM, INNR WNAM, Fallout 76 QUST PEWR: open item O-9) counted apart
+///         as raw nodes. Since QUEST-LOG-NESTED the decoder walks a group's unsigned arrays in Skyrim, Fallout 4 and
+///         Fallout 76, so those pairs resolve and no lstring pair stays raw (the raw count pins 0). The new figures
+///         were predicted by an emulation of the decoder's walk over the generated schemas (QUEST-LOG-NESTED
+///         tools/lstrings.py, measure/lstrings-*.txt), which reproduces the four earlier pins exactly under the old
+///         walk; not from a run of BMT: on a failure the test prints the per-pair counts, to compare with those files.
 ///     </para>
 ///     <para>
 ///         Each pin names its plugin and string tables by size and SHA-256 and skips on another file (a Steam depot
-///         update), so only the pinned files can fail the counts. Two discriminating controls re-resolve the walked
-///         ids: the kind by signature, and for an override record the master's tables (read alone through
-///         <see cref="LocalizedStringTables.TryLoad" />; the master itself is not loaded). GMST is excluded from this
-///         test (owner call 7.5): its DATA is a union that Skyrim keeps raw, and that Fallout 4 and Fallout 76 decode
-///         by xEdit's decider since VIEWS-FO4-REST (Fallout4GameSettingDecodeTests and Fallout4PackageTopicRetailTests
-///         pin those string settings). SeventySix.esm needs about 9 GB to load and is not pinned here.
+///         update; the tables through <see cref="StringTableIdentity" />, shared with QuestLogEntriesRetailTests), so
+///         only the pinned files can fail the counts. Three controls re-resolve the walked ids: the kind by signature
+///         (it changes shown texts on the Fallout 4, Fallout 76 and Update.esm pins; on the Skyrim.esm quest pins it
+///         reads FULL, NNAM and CNAM as the rule does, so there it pins 0 and does not discriminate), for an override
+///         record the master's tables (read alone through <see cref="LocalizedStringTables.TryLoad" />; the master
+///         itself is not loaded), and the quest log entries (QUST CNAM) read from .STRINGS, the table every other
+///         nested lstring reads, which changes every log entry's text.
+///         GMST is excluded from this test (owner call 7.5): its DATA is a union that Skyrim, Fallout 4 and Fallout 76
+///         decode by xEdit's decider (Fallout4GameSettingDecodeTests, Fallout4PackageTopicRetailTests and
+///         SkyrimGameSettingDecodeTests pin those string settings). SeventySix.esm needs about 9 GB to load and is not
+///         pinned here (its 2,841 log entries, 161 PEWR and 1,643 INNR WNAM were measured outside BMT: QUEST-LOG-NESTED
+///         measure/lstrings-seventysix-qust-innr.txt). Skyrim.esm and its Xbox 360 master are pinned on their quests
+///         only; the two give the same lines (the console's ids are big-endian, its tables the PC's).
 ///     </para>
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
@@ -40,28 +47,35 @@ public class LocalizedNestedStringRetailTests
 {
     private static readonly Pin Fallout4Master = new(
         "Fallout4.esm", BethesdaGame.Fallout4, RealAssetPaths.Masters.Fallout4,
-        330_776_576, "a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9", Fallout4MasterTables(),
-        ["MESG", "LSCR", "DOOR", "BOOK", "QUST"],
-        new Counts(6238, 4101, 1396, 0, 741, 0), 921,
-        "705d4ca54bd4a43879506819c70bd8b3039335c46614b561c0cb91e8b582aa5e", 359, null,
+        330_776_576, "a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9",
+        StringTableIdentity.Fallout4,
+        ["MESG", "LSCR", "DOOR", "BOOK", "QUST", "INNR"],
+        new Counts(7993, 4909, 2317, 0, 767, 0), 0,
+        "a5d7c2fb8647a98398f306bc4df65260180fe94fa08a156d89fd48727e627621", 359, null, 921,
         [
             new Text("MESG", 0x0024A41E, "FULL", 0x00036CB7, LStringKind.Strings, "Weapon Paint Job - Enclave"),
             new Text("MESG", 0x0024A41D, "FULL", 0x00036CB9, LStringKind.Strings, "Armor Paint Job - Enclave"),
             new Text("LSCR", 0x00249C70, "DESC", 0x00036497, LStringKind.Strings,
                 "Grown attached to a weapon? Give it a custom name at any Weapons Workbench."),
-            new Text("DOOR", 0x00035E81, "CNAM", 0x0003424A, LStringKind.Strings, "Open")
+            new Text("DOOR", 0x00035E81, "CNAM", 0x0003424A, LStringKind.Strings, "Open"),
+            // MQ103's first log entry (stage 10) and dn_VaultSuit's first name: lstrings the decoder reaches since
+            // QUEST-LOG-NESTED.
+            new Text("QUST", 0x000229E5, "CNAM", 0x0002CA1E, LStringKind.DlStrings,
+                "Diamond City is the largest settlement in the Commonwealth. It's the best place to begin the search " +
+                "for Shaun."),
+            new Text("INNR", 0x0023C063, "WNAM", 0x00034EDF, LStringKind.Strings, "Insulated")
         ]);
 
     private static readonly Pin DlcRobot = new(
         "DLCRobot.esm", BethesdaGame.Fallout4, () => RealAssetPaths.SteamGameFile("Fallout 4", @"Data\DLCRobot.esm"),
         8_011_568, "465b904603caf18cdde9f721f82cd82b6414f2d33b4f5275f19e7ea455bf641e",
-        new Tables("0e9e8f735fc17db30e65db7aeea081dafa1efb3519bf9f5fef9933c22771a5d5",
+        new StringTableIdentity.Tables("0e9e8f735fc17db30e65db7aeea081dafa1efb3519bf9f5fef9933c22771a5d5",
             "4af412e4f4a3e90a740cd3cdba5d229180479919798ca04a3d2ccdbed70d6c65",
             "dc005718ed68aa161763dd06f0ccb6e00661098f2768a45d70c6a490175a5cdd"),
         null,
-        new Counts(7867, 3332, 634, 2547, 1353, 1), 301,
-        "19fb8f94c44d15a06621de1a0f571e4336cc03214a9503fab78d469b86c04e24", 6,
-        new MasterControl(RealAssetPaths.Masters.Fallout4, Fallout4MasterTables(), 51),
+        new Counts(8168, 3574, 680, 2547, 1366, 1), 0,
+        "910dfe31ee5d2652720cc20f744ff476f90cd5511433a88c5a1d40436d40da1d", 6,
+        new MasterControl(RealAssetPaths.Masters.Fallout4, StringTableIdentity.Fallout4, 51), 46,
         [
             new Text("INFO", 0x01002C5B, "NAM1", 0x00001F90, LStringKind.IlStrings,
                 "LOOKUP FAILED! (.ILSTRINGS 0x00001F90)"),
@@ -72,35 +86,34 @@ public class LocalizedNestedStringRetailTests
     private static readonly Pin Nw = new(
         "NW.esm", BethesdaGame.Fallout76, () => RealAssetPaths.SteamGameFile("Fallout76", @"Data\NW.esm"),
         28_319_305, "ed05ad4d9b5e81d74f5b50de7969475e9ec7995fd6df18c0df085e322ef434f8",
-        new Tables("a43d23f76b2d7800c8427c40b6b7875910527f1f9b6ad04f408370494503d483",
-            "eef467f2bf92fa089274ecf7e64ccb7c632785c8bf0efa709b3c7a4aeccf81ef",
-            "34d8d4091b1a5dcc478eeab7f30585366421c3cc072315db64581f7c2814fd93"),
+        StringTableIdentity.Fallout76Nw,
         null,
-        new Counts(46101, 43960, 93, 1, 2047, 0), 235,
-        "d987cc2c306ca2f9a8010ba760ea75a72a5e3df064c5e46575aebedcd99b2930", 14,
+        new Counts(46336, 43965, 323, 1, 2047, 0), 0,
+        "a4690b14daf596d3433c013a6ad72fe1f85c9fe7a5a727791512677778a1eb51", 14,
         new MasterControl(RealAssetPaths.Masters.SeventySix,
-            new Tables("c5b24e2efa50a34cf28e3f73b73fc7e0bcb8f97f1f782361c76cf6f452afc8b6",
+            new StringTableIdentity.Tables("c5b24e2efa50a34cf28e3f73b73fc7e0bcb8f97f1f782361c76cf6f452afc8b6",
                 "2bb46d058acc930a1dbd8a5eee581a1c005d764f4ebac6e8d547fe27290ea5ab",
-                "4cee7b3cb5913d69a09ee695ab705c945a975a35c60354df9583807fa13179b2"), 255),
+                "4cee7b3cb5913d69a09ee695ab705c945a975a35c60354df9583807fa13179b2"), 255), 230,
         [
             // QUST NAM1 is .STRINGS in Fallout 76 (the kind by signature reads it from .ILSTRINGS).
             new Text("QUST", 0x00002315, "NAM1", 0x00040EFD, LStringKind.Strings,
-                "Find the uplink that Madigan failed to set up.")
+                "Find the uplink that Madigan failed to set up."),
+            // The same quest's first log entry (stage 50), reached since QUEST-LOG-NESTED.
+            new Text("QUST", 0x00002315, "CNAM", 0x00040EEE, LStringKind.DlStrings,
+                "I discovered an old bunker in the Mire. When I entered, a voice recording came over an intercom " +
+                "system. I should listen to it and find out what the creator was up to.")
         ]);
 
     private static readonly Pin Update = new(
         "Update.esm", BethesdaGame.Skyrim, () => RealAssetPaths.SteamGameFile("Skyrim", @"Data\Update.esm"),
         1_518_686, "b033d2820f129af34b134b79b925318cbc48dd5510a58aaee9d5de2e0b0ba0f4",
-        new Tables("c4f94af29699c3f47f26bc2dea68d5232ee9aa058a9720ba8012935e2d5a86a1",
+        new StringTableIdentity.Tables("c4f94af29699c3f47f26bc2dea68d5232ee9aa058a9720ba8012935e2d5a86a1",
             "745ae03f1b3fc788b8fe2106c3b6b6fdc6150390fdc1bc0829eefbd9d5b3719d",
             "235f619b9272ebae3b36f91cffc0616626ea766f008fdb8ef274941a25a672bb"),
         null,
-        new Counts(895, 645, 43, 122, 85, 0), 155,
-        "766e9e7f34c892767cb4b77387873acb4c67ed24c28ecbf87826fdfec9731d14", 3,
-        new MasterControl(RealAssetPaths.Masters.Skyrim,
-            new Tables("368306c797c48939b710a801cb76c3b1e092ab85b8a50e876595e7b76d234ef1",
-                "2dcde8ac70c533fc147f2e6ff2a718c669f213578be1d894fabcedfc21a7191e",
-                "fee1f4586b51071d5a99531a658109147b57a129d7d305577b8f2137bef1e727"), 4),
+        new Counts(1050, 645, 198, 122, 85, 0), 0,
+        "5cc454bb3a6bbb0631e039184a8d286b4fb90d547abe0a4b98a8ae14aba07586", 3,
+        new MasterControl(RealAssetPaths.Masters.Skyrim, StringTableIdentity.Skyrim, 4), 155,
         [
             new Text("INFO", 0x00092A41, "NAM1", 0x0000B34D, LStringKind.IlStrings,
                 "You'll never see the sun again. No one escapes Cidhna Mine. No one."),
@@ -108,8 +121,38 @@ public class LocalizedNestedStringRetailTests
                 "Those with the blood of a werewolf can never gain resting bonuses from sleeping.")
         ]);
 
+    // Skyrim.esm's quests (QUEST-LOG-NESTED): FULL, the objectives' NNAM and the 771 log entries (CNAM), all resolved.
+    // The kind by signature reads all three as the rule does (0 changes); the log entry control changes 771.
+    private static readonly Text[] SkyrimQuestTexts =
+    [
+        new Text("QUST", 0x00029940, "CNAM", 0x00011838, LStringKind.DlStrings,
+            "I will help General Tullius quell the Stormcloak rebellion and reunite Skyrim by restoring Imperial " +
+            "control."),
+        new Text("QUST", 0x000934FB, "CNAM", 0x0000255E, LStringKind.DlStrings,
+            "I have killed Astrid, the leader of the Dark Brotherhood. I should report her death to a guard."),
+        new Text("QUST", 0x0010D9F4, "NNAM", 0x00011E06, LStringKind.Strings, "Retrieve your posessions")
+    ];
+
+    private static readonly Pin SkyrimMaster = new(
+        "Skyrim.esm", BethesdaGame.Skyrim, RealAssetPaths.Masters.Skyrim,
+        249_371_467, "bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+        StringTableIdentity.Skyrim,
+        ["QUST"],
+        new Counts(3509, 2727, 771, 0, 11, 0), 0,
+        "9e85f8b4dde7af567b365ac960182ff7b8a08e9f16059afb8c9cefe8d7ec8556", 0, null, 771, SkyrimQuestTexts);
+
+    // The Xbox 360 master: its ids big-endian (read in the plugin's order), its tables in Skyrim - Interface.bsa and
+    // byte-identical to the PC's loose ones (QUEST-LOG-NESTED measure/identity.txt), so its lines are the PC's.
+    private static readonly Pin SkyrimXbox360Master = new(
+        "Skyrim.esm (Xbox 360)", BethesdaGame.Skyrim, RealAssetPaths.Consoles.SkyrimX360Master,
+        356_830_925, "726e4e760dcddf9a7e2abe8d6a5c0460da6648e9f449cf6e471c7f4bd20777b5",
+        StringTableIdentity.Skyrim,
+        ["QUST"],
+        new Counts(3509, 2727, 771, 0, 11, 0), 0,
+        "9e85f8b4dde7af567b365ac960182ff7b8a08e9f16059afb8c9cefe8d7ec8556", 0, null, 771, SkyrimQuestTexts);
+
     [Fact]
-    public Task Fallout4Esm_FiveRecordTypes_MatchThePin()
+    public Task Fallout4Esm_SixRecordTypes_MatchThePin()
     {
         return RunAsync(Fallout4Master);
     }
@@ -132,11 +175,16 @@ public class LocalizedNestedStringRetailTests
         return RunAsync(Update);
     }
 
-    private static Tables Fallout4MasterTables()
+    [Fact]
+    public Task SkyrimEsm_Quests_MatchThePin()
     {
-        return new Tables("03b8eb754db47383b8fa164bec5b70b2e11a4a6b9f89728562b7437b793ec8a5",
-            "0378120d4d4cfea77f3b4caa10c5fc46680fd4246e7f88ccb676835a0bbbcb95",
-            "e92c983b6860de06a6205f3ece937c0b1b2ead9cbb35ab06bf1173971950eb32");
+        return RunAsync(SkyrimMaster);
+    }
+
+    [Fact]
+    public Task SkyrimXbox360Esm_Quests_MatchThePin()
+    {
+        return RunAsync(SkyrimXbox360Master);
     }
 
     private static async Task RunAsync(Pin pin)
@@ -147,7 +195,7 @@ public class LocalizedNestedStringRetailTests
         var (size, sha256) = PluginIdentity(path);
         Assert.SkipWhen(size != pin.Size || !string.Equals(sha256, pin.Sha256, StringComparison.Ordinal),
             $"{path} is not the pinned file ({pin.Size:N0} B, {pin.Sha256}); the pin needs re-measuring.");
-        var tables = TableIdentity(path);
+        var tables = StringTableIdentity.Of(path);
         Assert.SkipWhen(tables != pin.Tables,
             $"{pin.Plugin}'s string tables are not the pinned ones ({tables}); the pin needs re-measuring.");
 
@@ -159,7 +207,7 @@ public class LocalizedNestedStringRetailTests
         var perPair = new SortedDictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var rawPairNodes = 0;
-        var walked = new List<(string Signature, uint FormId, uint Id, LStringKind Kind)>();
+        var walked = new List<(string Record, string Signature, uint FormId, uint Id, LStringKind Kind)>();
         var texts = new Dictionary<(string, uint, string), DecodedNode>();
         foreach (var record in result.Records.GenericRecords)
         {
@@ -198,7 +246,7 @@ public class LocalizedNestedStringRetailTests
                 lines.Add($"{record.RecordType}\t{node.Signature}\t{record.FormId:X8}\t{id:X8}\t{kind}\t{outcome}\n");
                 Tally(perPair, $"{record.RecordType} {node.Signature}", tally);
                 counts[tally] = counts.GetValueOrDefault(tally) + 1;
-                walked.Add((node.Signature!, record.FormId, id, kind));
+                walked.Add((record.RecordType, node.Signature!, record.FormId, id, kind));
                 texts.TryAdd((record.RecordType, record.FormId, node.Signature!), node);
             }
         }
@@ -223,7 +271,8 @@ public class LocalizedNestedStringRetailTests
             Assert.Equal(text.Value, node.Value);
         }
 
-        // Control 1: the kind by signature changes this many shown texts (nonzero: it discriminates).
+        // Control 1: the kind by signature changes this many shown texts (nonzero, so discriminating, on the Fallout 4,
+        // Fallout 76 and Update.esm pins; 0 on the Skyrim.esm quest pins: a pin there, not a falsifier).
         var own = LocalizedStringTables.TryLoad(path) ??
                   throw new InvalidOperationException(pin.Plugin + ": its string tables did not load");
         var bySignature = walked.Count(value =>
@@ -236,7 +285,7 @@ public class LocalizedNestedStringRetailTests
         {
             var masterPath = master.Resolve();
             Assert.SkipWhen(masterPath is null, RealAssetPaths.SkipMessage("the master of " + pin.Plugin));
-            var masterTables = TableIdentity(masterPath);
+            var masterTables = StringTableIdentity.Of(masterPath);
             Assert.SkipWhen(masterTables != master.Tables,
                 $"the master's string tables are not the pinned ones ({masterTables}); the control needs re-measuring.");
             var masterStrings = LocalizedStringTables.TryLoad(masterPath) ??
@@ -246,6 +295,13 @@ public class LocalizedNestedStringRetailTests
                                                      own.Resolve(value.Id, value.Kind), StringComparison.Ordinal));
             Assert.Equal(master.NearMiss, byMaster);
         }
+
+        // Control 3 (QUEST-LOG-NESTED): a quest log entry read from .STRINGS, the table every other nested lstring
+        // reads, changes this many shown texts (every log entry of the pinned plugins, measured).
+        var logEntries = walked.Count(value => value.Record == "QUST" && value.Signature == "CNAM" &&
+                                               !string.Equals(own.Resolve(value.Id, LStringKind.Strings),
+                                                   own.Resolve(value.Id, value.Kind), StringComparison.Ordinal));
+        Assert.Equal(pin.LogEntryNearMiss, logEntries);
     }
 
     private static void Tally(SortedDictionary<string, Dictionary<string, int>> perPair, string pair, string tally)
@@ -331,32 +387,11 @@ public class LocalizedNestedStringRetailTests
         return (stream.Length, Convert.ToHexStringLower(SHA256.HashData(stream)));
     }
 
-    /// <summary>
-    ///     The SHA-256 of the three tables <see cref="LocalizedStringTables.TryLoad" /> reads for the plugin, found the
-    ///     way it finds them: one Data-folder mount, the full language name and then the two-letter code per layer.
-    /// </summary>
-    private static Tables TableIdentity(string pluginPath)
-    {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(pluginPath))!;
-        var stem = Path.GetFileNameWithoutExtension(pluginPath);
-        using var dataFolder = GameFileSystem.OpenDataFolder(directory, registry: ArchiveHandleRegistry.Shared);
-        return new Tables(Digest("STRINGS"), Digest("DLSTRINGS"), Digest("ILSTRINGS"));
-
-        string Digest(string extension)
-        {
-            var bytes = dataFolder.TryReadFirstAvailable(
-                [$@"Strings\{stem}_English.{extension}", $@"Strings\{stem}_en.{extension}"]);
-            return bytes is null ? "absent" : Convert.ToHexStringLower(SHA256.HashData(bytes));
-        }
-    }
-
-    private sealed record Tables(string Strings, string DlStrings, string IlStrings);
-
     private sealed record Counts(int Values, int Strings, int DlStrings, int IlStrings, int Empty, int NotFound);
 
     private sealed record Text(string Record, uint FormId, string Signature, uint Id, LStringKind Kind, string Value);
 
-    private sealed record MasterControl(Func<string?> Resolve, Tables Tables, int NearMiss);
+    private sealed record MasterControl(Func<string?> Resolve, StringTableIdentity.Tables Tables, int NearMiss);
 
     private sealed record Pin(
         string Plugin,
@@ -364,12 +399,13 @@ public class LocalizedNestedStringRetailTests
         Func<string?> Resolve,
         long Size,
         string Sha256,
-        Tables Tables,
+        StringTableIdentity.Tables Tables,
         IReadOnlyCollection<string>? Types,
         Counts Counts,
         int RawPairNodes,
         string Digest,
         int SignatureNearMiss,
         MasterControl? Master,
+        int LogEntryNearMiss,
         IReadOnlyList<Text> Texts);
 }

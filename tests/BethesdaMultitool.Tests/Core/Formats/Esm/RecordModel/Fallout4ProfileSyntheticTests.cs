@@ -145,21 +145,27 @@ public sealed class Fallout4ProfileSyntheticTests
             ("FNAM", new byte[] { 0, 0, 0, 0 }),
             ("NNAM", new byte[] { 0x07, 0, 0, 0 }));
 
-        // The decoder's shape at this base (traced in the design review, DR-7): each INDX opens its own
-        // "Stages" node whose one element holds the INDX struct; QSDT and CNAM stay top-level raw nodes (no
-        // top-level member claims them); QOBJ, FNAM and NNAM form one "Objectives" element.
+        // The decoder's shape since QUEST-LOG-NESTED (the walk of a group's unsigned arrays, Fallout 4's among the
+        // three games that take it): one "Stages" node holds both stages, each its INDX struct and its "Log Entries"
+        // (QSDT, and CNAM in the first); QOBJ, FNAM and NNAM form one "Objectives" element. Before, each INDX opened
+        // its own "Stages" node and QSDT and CNAM stayed top-level raw nodes (the old shape: "General|DNAM|False",
+        // "Stages||False", "QSDT|QSDT|True", "CNAM|CNAM|True", "Stages||False", "QSDT|QSDT|True", "Objectives||False").
         Assert.Equal(
-            ["General|DNAM|False", "Stages||False", "QSDT|QSDT|True", "CNAM|CNAM|True", "Stages||False",
-                "QSDT|QSDT|True", "Objectives||False"],
+            ["General|DNAM|False", "Stages||False", "Objectives||False"],
             tree.Select(n => $"{n.Label}|{n.Signature}|{n.IsRaw}").ToList());
-        var indx = Assert.Single(Assert.Single(tree[1].Children).Children);
+        var stage = tree[1].Children[0];
+        Assert.Equal(2, tree[1].Children.Count);
+        Assert.Equal(["Stage Index", "Log Entries"], stage.Children.Select(child => child.Label));
+        var indx = stage.Children[0];
         Assert.Equal("Stage Index", indx.Label);
         Assert.Equal("INDX", indx.Signature);
         Assert.Null(indx.RawValue);
         Assert.Equal(10L, DecodedTreeReader.Int(DecodedTreeReader.ChildByLabel(indx, "Stage Index")));
 
+        // The log entry's text is its CNAM lstring: decoded without the plugin's tables here, its placeholder.
         var model = Quest(tree, BethesdaGame.Fallout4);
-        Assert.Equal(["[10]|Flags 0x01|", "[20]|Flags 0x02|"], Items(model, "Stages"));
+        Assert.Equal(["[10]|Flags 0x01|", "[10] Log Entry|<lstring #5>|", "[20]|Flags 0x02|"],
+            Items(model, "Stages"));
         Assert.Equal(["[10]|<lstring #7>|"], Items(model, "Objectives"));
 
         // Near miss: HEAD's reading of the same tree finds no stage index and no objective text.
