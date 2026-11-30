@@ -26,7 +26,9 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly string[] Collaborators =
-        ["DaggerfallQuestPage.cs", "DaggerfallQuestPageHost.cs", "QuestRecordDetails.cs"];
+    [
+        "DaggerfallQuestPage.cs", "DaggerfallQuestPageHost.cs", "QuestRecordDetails.cs", "DaggerfallQuestFaceStrip.cs"
+    ];
 
     private static readonly string[] ModeItems = ["QuestModeQuestItem", "QuestModeFieldsItem"];
 
@@ -180,6 +182,36 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
         Assert.Equal("Assets_QuestReturn", Attribute(button, "RuntimeLocalization.Uid"));
         Assert.Equal("QuestReturn_Click", (string?)button.Attribute("Click"));
         Assert.Equal("Explore.QuestReturn", (string?)button.Attribute("AutomationProperties.AutomationId"));
+    }
+
+    /// <summary>
+    ///     The page shows the faces its run prepared and nothing else: the host hands the published preview's faces to
+    ///     the page after its links note and clears them on every other page; the page clears them with its document;
+    ///     and the strip shows, captions and steps them only through Core's cursor, as bitmaps of the prepared pixels.
+    ///     ⛔ Control: the strip reads no file and decodes no sheet itself.
+    /// </summary>
+    [Fact]
+    public void ThePageShowsThePreparedFaces_ThroughCoresCursor()
+    {
+        var host = SourceContract.ReadAppSource("DaggerfallQuestPageHost.cs");
+        var publish = SourceContract.Extract(host, "private void Publish(", "\n    }\n");
+        SourceContract.AssertOrder(publish, "page.SetNote(DaggerfallQuestPageStatus.RefusedLinks(",
+            "page.SetFaces(preview.Faces);", "page.Present(StatusPage(", "page.SetFaces(null);");
+        var message = SourceContract.Extract(host, "internal void ShowMessage(", "\n    }\n");
+        Assert.Contains("page.SetFaces(null);", message, StringComparison.Ordinal);
+
+        var page = SourceContract.ReadAppSource("DaggerfallQuestPage.cs");
+        var clear = SourceContract.Extract(page, "internal void Clear()", "\n    }\n");
+        Assert.Contains("SetFaces(null);", clear, StringComparison.Ordinal);
+
+        var strip = SourceContract.ReadAppSource("DaggerfallQuestFaceStrip.cs");
+        Assert.Contains("_cursor = new DaggerfallQuestFaceCursor(gallery);", strip, StringComparison.Ordinal);
+        Assert.Contains("cursor.Step(delta);", strip, StringComparison.Ordinal);
+        Assert.Contains("cursor.Caption()", strip, StringComparison.Ordinal);
+        Assert.Contains("AssetBitmapFactory.FromPremultipliedBgra(picture.Width, picture.Height,", strip,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("DaggerfallCifRciFile", strip, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReadAllBytes", strip, StringComparison.Ordinal);
     }
 
     private static XElement Named(XDocument document, string name)

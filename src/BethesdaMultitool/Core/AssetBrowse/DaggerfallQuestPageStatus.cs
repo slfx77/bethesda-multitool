@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Utils;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Inspection;
@@ -42,7 +43,8 @@ internal static class DaggerfallQuestPageStatus
         Key("NoQuestFiles"), Key("AmbiguousQuestFiles"), Key("LinkStale"), Key("LinkMapsNotRouted"), Key("LinkNoWorld"),
         Key("LinkMapNotListed"), Key("LinkMapNoView"), Key("LinkMapNoViewNoReason"), Key("LinkAssetMissing"),
         Key("LinkNotAvailable"), Key("RefusedRecords"), Key("RefusedPlaces"), Key("RefusedMovies"),
-        Key("RefusedMovieMissing"), Key("RefusedSounds"), Key("NotePair"), StatusNameKey, DetailsNameKey
+        Key("RefusedMovieMissing"), Key("RefusedFaces"), Key("RefusedFaceMissing"), Key("RefusedSounds"),
+        Key("NotePair"), StatusNameKey, DetailsNameKey
     ];
 
     /// <summary>The status line while a quest is read.</summary>
@@ -152,7 +154,7 @@ internal static class DaggerfallQuestPageStatus
         ? Text("LinkMapNoViewNoReason", label)
         : Text("LinkMapNoView", label, reason);
 
-    /// <summary>A movie link's file is not in the opening's tree beside the quest.</summary>
+    /// <summary>A movie's or face sheet's file is not in the opening's tree beside the quest.</summary>
     /// <param name="fileName">The file name.</param>
     internal static DocumentText LinkAssetMissing(string fileName) => Text("LinkAssetMissing", fileName);
 
@@ -161,8 +163,9 @@ internal static class DaggerfallQuestPageStatus
 
     /// <summary>
     ///     The page's links note: why the display-only links of each kind its host refused do not open (the policy, or
-    ///     for a movie a file the opening's tree does not list beside the quest), one sentence per kind in link-kind
-    ///     order. A link the install's data does not name says why in its own label, so it is never counted here.
+    ///     for a movie or a face sheet a file the opening's tree does not list beside the quest), one sentence per kind
+    ///     in link-kind order, a movie's before a face sheet's. A link the install's data does not name says why in its
+    ///     own label, so it is never counted here.
     /// </summary>
     /// <param name="refused">What the refused links would have opened (<c>DaggerfallQuestDocument.Refused</c>).</param>
     /// <param name="policy">The policy the page was prepared with.</param>
@@ -174,22 +177,28 @@ internal static class DaggerfallQuestPageStatus
         ArgumentNullException.ThrowIfNull(refused);
         ArgumentNullException.ThrowIfNull(policy);
         DocumentText? note = null;
-        foreach (var kind in refused.Select(target => target.Kind).Distinct().Order())
+        var kinds = refused
+            .Select(target => (target.Kind, Face: target.Kind == DaggerfallQuestLinkKind.Asset &&
+                                                 DaggerfallQuestFaces.IsFaceSheet(target.FileName)))
+            .Distinct().Order();
+        foreach (var (kind, face) in kinds)
         {
-            var reason = Refusal(kind, policy);
+            var reason = Refusal(kind, face, policy);
             note = note is null ? reason : Text("NotePair", note, reason);
         }
 
         return note;
     }
 
-    private static DocumentText Refusal(DaggerfallQuestLinkKind kind, DaggerfallQuestLinkPolicy policy) => kind switch
-    {
-        DaggerfallQuestLinkKind.Record => Text("RefusedRecords"),
-        DaggerfallQuestLinkKind.MapLocation => Text("RefusedPlaces"),
-        DaggerfallQuestLinkKind.Asset => Text(policy.Assets ? "RefusedMovieMissing" : "RefusedMovies"),
-        _ => Text("RefusedSounds")
-    };
+    private static DocumentText Refusal(DaggerfallQuestLinkKind kind, bool face, DaggerfallQuestLinkPolicy policy) =>
+        kind switch
+        {
+            DaggerfallQuestLinkKind.Record => Text("RefusedRecords"),
+            DaggerfallQuestLinkKind.MapLocation => Text("RefusedPlaces"),
+            DaggerfallQuestLinkKind.Asset when face => Text(policy.Assets ? "RefusedFaceMissing" : "RefusedFaces"),
+            DaggerfallQuestLinkKind.Asset => Text(policy.Assets ? "RefusedMovieMissing" : "RefusedMovies"),
+            _ => Text("RefusedSounds")
+        };
 
     private static DocumentText Caption(DaggerfallQuestPreview preview) => preview.Status switch
     {

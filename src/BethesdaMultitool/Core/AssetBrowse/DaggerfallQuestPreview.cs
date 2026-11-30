@@ -47,4 +47,11 @@ internal sealed record DaggerfallQuestPreview(
 {
     internal DaggerfallQuestAvailability StartedBy { get; } = DaggerfallQuestAvailability.NotPrepared;
     internal DaggerfallQuestAvailability ProbablePairing { get; } = DaggerfallQuestAvailability.NotPrepared;
+
+    /// <summary>
+    ///     The quest's candidate faces, drawn from the sheets beside it in this opening for the page's faces
+    ///     (<see cref="DaggerfallQuestFacePictures.Draw" />); empty for a quest with no face action and for every
+    ///     preparation that produced no document.
+    /// </summary>
+    internal DaggerfallQuestFaceGallery Faces { get; init; } = DaggerfallQuestFaceGallery.Empty;
 }

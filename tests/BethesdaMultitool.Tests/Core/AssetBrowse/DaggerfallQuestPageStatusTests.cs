@@ -118,9 +118,10 @@ public sealed class DaggerfallQuestPageStatusTests
 
     /// <summary>
     ///     The links note says why each kind of link the host refused does not open, once per kind in link-kind order,
-    ///     and nothing when nothing was refused; a refused movie of a page that opens movies is one whose file is not
-    ///     beside the quest. ⛔ Rivals: a sentence per refused link (records twice), or the policy's refusals whatever
-    ///     the page holds (sounds on a page without a sound link).
+    ///     and nothing when nothing was refused; a refused movie or face sheet of a page that opens them is one whose
+    ///     file is not beside the quest, the movie's sentence first. ⛔ Rivals: a sentence per refused link (records
+    ///     twice), the policy's refusals whatever the page holds (sounds on a page without a sound link), and a face
+    ///     sheet called a movie (the note before DF-QUEST-PORTRAITS, which had no face link to refuse).
     /// </summary>
     [Fact]
     public void RefusedLinks_SaysWhyEachRefusedKindDoesNotOpen()
@@ -145,6 +146,17 @@ public sealed class DaggerfallQuestPageStatusTests
                 .Resolve(catalog));
         Assert.Equal("Movie links do not open here.", DaggerfallQuestPageStatus.RefusedLinks(
             [DaggerfallQuestLinkTarget.Asset("ANIM0007.VID")], data with { Assets = false })!.Resolve(catalog));
+        Assert.Equal("A face link opens only when its sheet is beside the quest in this source.",
+            DaggerfallQuestPageStatus.RefusedLinks(
+                [DaggerfallQuestLinkTarget.Asset("FACE11I0.CIF"), DaggerfallQuestLinkTarget.Asset("KIDS00I0.CIF")],
+                data)!.Resolve(catalog));
+        Assert.Equal("A movie link opens only when its file is beside the quest in this source. A face link opens " +
+                     "only when its sheet is beside the quest in this source.",
+            DaggerfallQuestPageStatus.RefusedLinks(
+                [DaggerfallQuestLinkTarget.Asset("FACE10I0.CIF"), DaggerfallQuestLinkTarget.Asset("ANIM0008.VID")],
+                assets)!.Resolve(catalog));
+        Assert.Equal("Face links do not open here.", DaggerfallQuestPageStatus.RefusedLinks(
+            [DaggerfallQuestLinkTarget.Asset("FACE00I0.CIF")], data with { Assets = false })!.Resolve(catalog));
         Assert.Empty(catalog.Missing);
     }
 
@@ -197,6 +209,10 @@ public sealed class DaggerfallQuestPageStatusTests
                 DaggerfallQuestLinkTarget.Sound(0)
             ], DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Assets, mapsAvailable: false))!,
             DaggerfallQuestPageStatus.RefusedLinks([DaggerfallQuestLinkTarget.Asset("ANIM0007.VID")],
+                DaggerfallQuestLinkPolicy.All with { Assets = false })!,
+            DaggerfallQuestPageStatus.RefusedLinks([DaggerfallQuestLinkTarget.Asset("FACE10I0.CIF")],
+                DaggerfallQuestLinkPolicy.All)!,
+            DaggerfallQuestPageStatus.RefusedLinks([DaggerfallQuestLinkTarget.Asset("KIDS00I0.CIF")],
                 DaggerfallQuestLinkPolicy.All with { Assets = false })!,
             DocumentText.Resource(DaggerfallQuestPageStatus.StatusNameKey),
             DocumentText.Resource(DaggerfallQuestPageStatus.DetailsNameKey)

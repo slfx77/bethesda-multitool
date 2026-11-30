@@ -13,11 +13,11 @@ using Slfx77.Multitool.WinUI.Documents;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     One Daggerfall quest page: a polite status line and a links note over Shared's
-///     <see cref="StructuredDetailsView" />, which shows the quest document and reports a followed link as
-///     <see cref="ReferenceInvoked" /> (the view itself rejects a stale or inactive command and clears its rows when
-///     the source retires). Code-built like <see cref="DialogueAudioControl" />; it reads no source, starts no work and
-///     owns no lease. Use on the UI thread.
+///     One Daggerfall quest page: a polite status line, a links note and the quest's faces
+///     (<see cref="DaggerfallQuestFaceStrip" />) over Shared's <see cref="StructuredDetailsView" />, which shows the
+///     quest document and reports a followed link as <see cref="ReferenceInvoked" /> (the view itself rejects a stale
+///     or inactive command and clears its rows when the source retires). Code-built like
+///     <see cref="DialogueAudioControl" />; it reads no source, starts no work and owns no lease. Use on the UI thread.
 /// </summary>
 /// <remarks>
 ///     The scroll anchor is an interim lookup of the details view's list scroller in its template (the
@@ -31,19 +31,24 @@ internal sealed class DaggerfallQuestPage : UserControl, IDisposable
 
     private readonly TextBlock _status = new()
     {
-        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 8, 12, 0), Visibility = Visibility.Collapsed
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(12, 8, 12, 0),
+        Visibility = Visibility.Collapsed
     };
 
     private readonly TextBlock _note = new()
     {
-        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 4, 12, 0), Visibility = Visibility.Collapsed
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(12, 4, 12, 0),
+        Visibility = Visibility.Collapsed
     };
 
     private readonly StructuredDetailsView _details = new();
+    private readonly DaggerfallQuestFaceStrip _faces;
     private long _binding;
     private bool _disposed;
 
-    /// <summary>Creates the status line, the links note and the details view; shows nothing yet.</summary>
+    /// <summary>Creates the status line, the links note, the faces and the details view; shows nothing yet.</summary>
     /// <param name="automationPrefix">
     ///     The host's stable automation prefix (<c>Records.Quest</c>, <c>Assets.Quest</c>).
     /// </param>
@@ -58,15 +63,19 @@ internal sealed class DaggerfallQuestPage : UserControl, IDisposable
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         RuntimeLocalization.Set(_status, AutomationProperties.NameProperty, DaggerfallQuestPageStatus.StatusNameKey);
         RuntimeLocalization.Set(_details, AutomationProperties.NameProperty, DaggerfallQuestPageStatus.DetailsNameKey);
+        _faces = new DaggerfallQuestFaceStrip(automationPrefix);
         var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         // The details view virtualizes its rows, so it needs the bounded remaining height.
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(_note, 1);
-        Grid.SetRow(_details, 2);
+        Grid.SetRow(_faces, 2);
+        Grid.SetRow(_details, 3);
         layout.Children.Add(_status);
         layout.Children.Add(_note);
+        layout.Children.Add(_faces);
         layout.Children.Add(_details);
         Content = layout;
     }
@@ -123,6 +132,19 @@ internal sealed class DaggerfallQuestPage : UserControl, IDisposable
         }
     }
 
+    /// <summary>
+    ///     Shows the quest's candidate faces between the notes and the document, stepped by their own buttons; null, or
+    ///     a quest without a face action, hides them.
+    /// </summary>
+    /// <param name="gallery">The prepared faces (<c>DaggerfallQuestPreview.Faces</c>), or null.</param>
+    internal void SetFaces(DaggerfallQuestFaceGallery? gallery)
+    {
+        if (!_disposed)
+        {
+            _faces.Show(gallery);
+        }
+    }
+
     /// <summary>Suspends or resumes link commands while keeping the document and scroll position.</summary>
     /// <param name="active">Whether the page is presented.</param>
     internal void SetActive(bool active)
@@ -133,7 +155,7 @@ internal sealed class DaggerfallQuestPage : UserControl, IDisposable
         }
     }
 
-    /// <summary>Drops the document (revoking its links), the status line and the links note.</summary>
+    /// <summary>Drops the document (revoking its links), the status line, the links note and the faces.</summary>
     internal void Clear()
     {
         if (_disposed)
@@ -146,6 +168,7 @@ internal sealed class DaggerfallQuestPage : UserControl, IDisposable
         _details.Clear();
         SetStatus(null);
         SetNote(null);
+        SetFaces(null);
     }
 
     /// <summary>Where the page is scrolled now, and the link occurrence followed.</summary>

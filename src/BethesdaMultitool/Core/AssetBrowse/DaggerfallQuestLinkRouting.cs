@@ -17,7 +17,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     Record links (<c>DQST</c>, <c>DLOC</c>, <c>DSND</c>, <c>DVID</c>), which open in Explore &gt; Data.
 /// </param>
 /// <param name="Maps">Place links, which open an entry of Explore &gt; Maps.</param>
-/// <param name="Assets">Movie links, which reveal the file beside the quest in Explore &gt; Assets.</param>
+/// <param name="Assets">
+///     Movie and face sheet links, which reveal the file beside the quest in Explore &gt; Assets.
+/// </param>
 /// <param name="Sounds">
 ///     Sound links, which open the sound's <c>DSND</c> record in Explore &gt; Data, where the record plays
 ///     (DF-AUDIO-1); a host that does not open records does not open them either.
@@ -30,7 +32,7 @@ internal sealed record DaggerfallQuestLinkPolicy(bool Records, bool Maps, bool A
     /// <summary>
     ///     What a pane's quest page opens: Data opens record links and sound links (a sound opens its record, which
     ///     plays) and Assets shows both only (an Assets page never starts the records analysis); both open places while
-    ///     Explore &gt; Maps shows the source's world, and movies.
+    ///     Explore &gt; Maps shows the source's world, and movies and face sheets.
     /// </summary>
     /// <param name="host">The pane.</param>
     /// <param name="mapsAvailable">Whether Explore &gt; Maps shows the source's world now.</param>
@@ -88,7 +90,8 @@ internal enum DaggerfallQuestRelayStatus
 }
 
 /// <summary>
-///     A followed map or movie link and the quest page it came from: copied data and borrowed markers, no lease.
+///     A followed map, movie or face sheet link and the quest page it came from: copied data and borrowed markers, no
+///     lease.
 /// </summary>
 /// <param name="Return">Where the page was, for the way back.</param>
 /// <param name="Target">What the link opens.</param>
@@ -131,9 +134,9 @@ internal sealed record DaggerfallQuestMapRoute(string? EntryId, WorldCapabilitie
 
 /// <summary>
 ///     Where a Daggerfall quest page's links go: the Explore &gt; Maps entry a place opens, the exact Assets node a
-///     movie reveals, what a host does with each kind of link, and whether a prepared preview belongs to a source
-///     opening. Every decision is made here from copied data and the exact current opening; the App hosts only act on
-///     it. Nothing here reads a byte.
+///     movie or face sheet reveals, what a host does with each kind of link, and whether a prepared preview belongs to
+///     a source opening. Every decision is made here from copied data and the exact current opening; the App hosts
+///     only act on it. Nothing here reads a byte.
 /// </summary>
 /// <remarks>
 ///     Which entry a place opens is BMT's presentation, not the game's: an exterior opens its location (the world map
@@ -203,9 +206,9 @@ internal static class DaggerfallQuestLinkRouting
     }
 
     /// <summary>
-    ///     The exact node a movie link reveals: the file of that name in the quest's own folder of the current
-    ///     opening's fixed tree, or null when the tree does not list it there or the selection belongs to another
-    ///     opening.
+    ///     The exact node a movie or face sheet link reveals: the file of that name in the quest's own folder of the
+    ///     current opening's fixed tree, or null when the tree does not list it there or the selection belongs to
+    ///     another opening.
     /// </summary>
     /// <param name="selection">The Assets pane's current-source selection owner.</param>
     /// <param name="current">The Assets pane's current source opening.</param>
@@ -229,8 +232,8 @@ internal static class DaggerfallQuestLinkRouting
 
     /// <summary>
     ///     What a host does with a link: Data opens a record through its history and Assets shows it only (an Assets
-    ///     page never starts the records analysis); a place or a movie is relayed to Explore; a sound opens its
-    ///     <c>DSND</c> record as a record link does (the target carries the record's FormID,
+    ///     page never starts the records analysis); a place, a movie or a face sheet is relayed to Explore; a sound
+    ///     opens its <c>DSND</c> record as a record link does (the target carries the record's FormID,
     ///     <see cref="DaggerfallQuestLinkTarget.Sound" />), so Data opens it and Assets does not.
     /// </summary>
     /// <param name="host">The pane hosting the page.</param>

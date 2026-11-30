@@ -18,7 +18,10 @@ internal enum DaggerfallQuestLinkKind
     /// </summary>
     MapLocation,
 
-    /// <summary>A file of the install's data root (ARENA2), revealed in Explore &gt; Assets: a movie or a face sheet.</summary>
+    /// <summary>
+    ///     A file of the install's data root (ARENA2), revealed in Explore &gt; Assets: a movie, or a face sheet whose
+    ///     images the Assets preview steps through (<see cref="DaggerfallQuestFaces.IsFaceSheet" />).
+    /// </summary>
     Asset,
 
     /// <summary>
@@ -114,10 +117,11 @@ internal sealed record DaggerfallQuestLinkTarget
 ///     A quest lowered to Shared's <see cref="StructuredDocument" /> (the quest view design's section 3.2) with the
 ///     table of what each navigable occurrence opens: title and caption; facts (records, tasks, operand counts, text
 ///     pairing, questor faction, build notes, names, game data, diagnostics); the links (places with their map entries
-///     and people first, then each task's started quests, sounds (each opening its record) and movies with their
-///     records, each label led by its task, then the candidate face sheets) and the quests that start this one; one
-///     section per offer and outcome message, place, person, item, foe, timer, task group and message; the
-///     diagnostics as the note; the listing as the text.
+///     and people first, then each task's started quests, sounds (each opening its record), movies with their records
+///     and faces (one row per candidate sheet, each opening its sheet in Assets), each label led by its task) and the
+///     quests that start this one; one section per offer and outcome message, place, person (with the faces a face
+///     action may draw for it), item, foe (likewise), timer, task group and message (a macro naming someone with a face
+///     says which action adds it); the diagnostics as the note; the listing as the text.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -170,7 +174,10 @@ internal sealed class DaggerfallQuestDocument
         Key("BuildNoteOp87"), Key("BuildNoteOp65"), Key("FactNames"), Key("FactNamesValue"), Key("FactGameData"),
         Key("FactDiagnostics"), Key("Number"), Key("LinkPlace"), Key("LinkPlaceMap"), Key("LinkFaction"),
         Key("LinkIndividual"), Key("LinkQuestStarted"), Key("LinkQuestRange"), Key("LinkSound"), Key("LinkMovie"),
-        Key("LinkFaceSheet"), Key("LinkMovieRecord"), Key("LinkStartedBy"), Key("LinkInTask"),
+        Key("LinkFace"), Key("LinkMovieRecord"), Key("LinkStartedBy"), Key("LinkInTask"),
+        Key("FaceRow"), Key("FacePart"), Key("FaceOr"), Key("FaceSheetChoice"), Key("FaceSheets"), Key("FaceKids"),
+        Key("FaceKidsIf"), Key("FaceSexMale"), Key("FaceSexFemale"), Key("FaceNpcNote"), Key("FaceFoeNote"),
+        Key("MacroTargetFace"),
         Key("SectionOffer"), Key("EngineMessageName"), Key("EngineOffer"), Key("EngineGivePc"), Key("EngineAfterLoad"),
         Key("EngineEndQuest"), Key("NotInQrc"), Key("SectionPlaces"), Key("PlacePermanent"),
         Key("PlacePermanentNamed"), Key("PlacePermanentNote"), Key("PlaceRandom"), Key("PlaceScopeByte"),
@@ -238,11 +245,11 @@ internal sealed class DaggerfallQuestDocument
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
 
+        var faces = DaggerfallQuestFaces.Of(view);
         var links = new List<Link>();
         AddPlaceLinks(links, view);
         AddPersonLinks(links, view);
-        AddTaskLinks(links, view);
-        AddFaceSheetLinks(links, view);
+        AddTaskLinks(links, view, faces);
         var incoming = new List<Link>();
         foreach (var name in startedBy ?? [])
         {
@@ -284,7 +291,7 @@ internal sealed class DaggerfallQuestDocument
             : null;
         var document = new StructuredDocument(domain, DocumentText.Raw(view.Quest.Name),
             caption: Caption(view), facts: Facts(view, pairing), links: linkRows, incoming: incomingRows,
-            text: listing, note: Note(view.Quest), sections: Sections(view));
+            text: listing, note: Note(view.Quest), sections: Sections(view, faces));
         return new DaggerfallQuestDocument(document, targets, [.. refused]);
     }
 
@@ -453,16 +460,18 @@ internal sealed class DaggerfallQuestDocument
     /// <summary>
     ///     Each group's links, the groups in the order the Tasks sections show them
     ///     (<see cref="DaggerfallQuestView.Groups" />) and every step in file order: the quests the step starts, then
-    ///     the sound it plays (whose row opens its record) or the movie followed by its record; each label is led by
-    ///     its group's title (the quest view design's Q5 fallback).
+    ///     the sound it plays (whose row opens its record), the movie followed by its record, or the face it adds (a
+    ///     row per candidate sheet); each label is led by its group's title (the quest view design's Q5 fallback).
     /// </summary>
-    private static void AddTaskLinks(List<Link> links, DaggerfallQuestView view)
+    private static void AddTaskLinks(List<Link> links, DaggerfallQuestView view,
+        IReadOnlyList<DaggerfallQuestFace> faces)
     {
         // Keyed by action index; a lookup keeps every use in file order should an action ever carry two.
         var starts = view.Starts.ToLookup(start => start.ActionIndex);
         var media = view.Media
             .Where(use => use.Kind is DaggerfallQuestMediaKind.Sound or DaggerfallQuestMediaKind.Movie)
             .ToLookup(use => use.RecordIndex);
+        var faceActions = faces.ToLookup(face => face.ActionIndex);
         foreach (var group in view.Groups)
         {
             var title = GroupTitle(group);
@@ -476,6 +485,11 @@ internal sealed class DaggerfallQuestDocument
                 foreach (var use in media[step.Index])
                 {
                     AddLinks(links, MediaLinks(use).Select(link => InTask(title, link)));
+                }
+
+                foreach (var face in faceActions[step.Index])
+                {
+                    AddLinks(links, FaceLinks(face).Select(link => InTask(title, link)));
                 }
             }
         }
@@ -540,19 +554,102 @@ internal sealed class DaggerfallQuestDocument
     }
 
     /// <summary>
-    ///     The candidate face sheets, once each, with the steps that may draw from them. Candidate sheet names are
-    ///     metadata, not verified assets of this source: Q4c must resolve availability through the live source before
-    ///     enabling navigation or decoding a sheet.
+    ///     A face action's links: one per sheet its candidates come from, in candidate order, each opening the sheet in
+    ///     Explore &gt; Assets, where its images step. Whether the source holds the sheet is the host's to resolve
+    ///     through the live tree (the <c>navigable</c> filter of <see cref="Build" />): a sheet it does not list stays
+    ///     a display-only row, and the page's note says why.
     /// </summary>
-    private static void AddFaceSheetLinks(List<Link> links, DaggerfallQuestView view)
+    private static List<Link> FaceLinks(DaggerfallQuestFace face)
     {
-        var faces = view.Media.Where(use => use.Kind == DaggerfallQuestMediaKind.Face).ToList();
-        foreach (var sheet in faces.SelectMany(use => use.Sheets).Distinct(StringComparer.Ordinal))
+        return
+        [
+            .. face.Sheets.Select(sheet => new Link(Text("LinkFace", face.ActionIndex, face.TargetLabel,
+                SheetChoices(face, sheet)), DaggerfallQuestLinkTarget.Asset(sheet)))
+        ];
+    }
+
+    /// <summary>
+    ///     What a face may draw from one sheet, as its link says it: a FACE sheet with the sex and race byte that
+    ///     select it (the person's row and the page's pictures say the random image), or the KIDS00I0 records, with the
+    ///     condition the record leaves open when it does not state the person's faction.
+    /// </summary>
+    private static DocumentText SheetChoices(DaggerfallQuestFace face, string sheet)
+    {
+        var candidates = face.Candidates
+            .Where(candidate => string.Equals(candidate.Sheet, sheet, StringComparison.Ordinal)).ToList();
+        if (!string.Equals(sheet, DaggerfallQuestMediaUse.KidsSheet, StringComparison.Ordinal))
         {
-            var actions = faces.Where(use => use.Sheets.Contains(sheet, StringComparer.Ordinal))
-                .Select(use => use.Subject);
-            AddLink(links, new Link(Text("LinkFaceSheet", sheet, string.Join(", ", actions)), null));
+            return SheetChoice(candidates[0]);
         }
+
+        var records = Or(candidates.Select(candidate =>
+            DocumentText.Raw(candidate.Record.ToString(CultureInfo.InvariantCulture))));
+        return Text(face.Children == DaggerfallQuestFaceChildren.Yes ? "FaceKids" : "FaceKidsIf", sheet, records,
+            DaggerfallQuestFaces.ChildrenFaction);
+    }
+
+    /// <summary>
+    ///     A FACE sheet with the sex and race byte that select it: <c>FACE01I0.CIF (male, race byte 1)</c>.
+    /// </summary>
+    private static DocumentText SheetChoice(DaggerfallQuestFaceCandidate candidate)
+    {
+        return Text("FaceSheetChoice", candidate.Sheet, SexText(candidate.Sex), candidate.RaceByte);
+    }
+
+    /// <summary>A face sex in words.</summary>
+    internal static DocumentText SexText(DaggerfallQuestFaceSex sex)
+    {
+        return Text(sex == DaggerfallQuestFaceSex.Female ? "FaceSexFemale" : "FaceSexMale");
+    }
+
+    /// <summary>
+    ///     Every sheet a face may draw from, as its person's or foe's row and a macro naming it say it: the FACE sheets
+    ///     with their sex and race byte and the random image, then KIDS00I0's records.
+    /// </summary>
+    private static DocumentText FaceChoices(DaggerfallQuestFace face)
+    {
+        var sheets = face.Sheets;
+        var faceSheets = sheets.Where(sheet => !string.Equals(sheet, DaggerfallQuestMediaUse.KidsSheet,
+            StringComparison.Ordinal)).ToList();
+        DocumentText? choices = null;
+        if (faceSheets.Count > 0)
+        {
+            var named = Or(faceSheets.Select(sheet =>
+                SheetChoice(face.Candidates.First(candidate => string.Equals(candidate.Sheet, sheet,
+                    StringComparison.Ordinal)))));
+            choices = Text("FaceSheets", named, DaggerfallQuestFaces.ImagesPerSheet - 1);
+        }
+
+        if (sheets.Contains(DaggerfallQuestMediaUse.KidsSheet, StringComparer.Ordinal))
+        {
+            var kids = SheetChoices(face, DaggerfallQuestMediaUse.KidsSheet);
+            choices = choices is null ? kids : Text("FacePart", choices, kids);
+        }
+
+        return choices ?? DocumentText.Raw(string.Empty);
+    }
+
+    /// <summary>The texts joined by the resources' "or", in order (a single text stands alone).</summary>
+    private static DocumentText Or(IEnumerable<DocumentText> texts)
+    {
+        DocumentText? joined = null;
+        foreach (var text in texts)
+        {
+            joined = joined is null ? text : Text("FaceOr", joined, text);
+        }
+
+        return joined ?? DocumentText.Raw(string.Empty);
+    }
+
+    /// <summary>
+    ///     A person's or foe's face rows: for each face action that adds its face, the sheets it may draw from and how
+    ///     the game picks among them.
+    /// </summary>
+    private static IEnumerable<DocumentProperty> FaceRows(
+        ILookup<(DaggerfallQbnSection, int), DaggerfallQuestFace> faces, DaggerfallQbnSection section, int index)
+    {
+        return faces[(section, index)].Select(face => new DocumentProperty(Text("FaceRow", face.ActionIndex),
+            Text("FacePart", FaceChoices(face), Text(face.Opcode == 63 ? "FaceFoeNote" : "FaceNpcNote"))));
     }
 
     /// <summary>
@@ -586,8 +683,12 @@ internal sealed class DaggerfallQuestDocument
 
     // Let StructuredDocument stop enumeration at its aggregate budget; do not materialize every repeated message
     // section before the aggregate limit can reject it.
-    private static IEnumerable<DocumentSection> Sections(DaggerfallQuestView view)
+    private static IEnumerable<DocumentSection> Sections(DaggerfallQuestView view,
+        IReadOnlyList<DaggerfallQuestFace> faces)
     {
+        // A person's or foe's faces, by the record the face action's slot 1 names.
+        var byTarget = faces.Where(face => face.Target is not null)
+            .ToLookup(face => (face.Target!.Section, face.Target!.Index));
         if (view.Quest.Text is not null)
         {
             yield return OfferSection(view);
@@ -597,10 +698,12 @@ internal sealed class DaggerfallQuestDocument
         {
             yield return new DocumentSection(Text("SectionPlaces"),
                 program.Places.SelectMany(place => PlaceRows(view, place)));
-            yield return new DocumentSection(Text("SectionPeople"), program.Npcs.SelectMany(npc => NpcRows(view, npc)));
+            yield return new DocumentSection(Text("SectionPeople"),
+                program.Npcs.SelectMany(npc => NpcRows(view, npc).Concat(FaceRows(byTarget, npc.Section, npc.Index))));
             yield return new DocumentSection(Text("SectionItems"),
                 program.Items.SelectMany(item => ItemRows(view, item)));
-            yield return new DocumentSection(Text("SectionFoes"), program.Foes.Select(foe => FoeRow(view, foe)));
+            yield return new DocumentSection(Text("SectionFoes"),
+                program.Foes.SelectMany(foe => FaceRows(byTarget, foe.Section, foe.Index).Prepend(FoeRow(view, foe))));
             yield return new DocumentSection(Text("SectionTimers"),
                 program.Clocks.Select(clock => TimerRow(view, clock)));
             yield return new DocumentSection(Text("SectionTasks"), [], [Text("TasksNote")]);
@@ -612,7 +715,7 @@ internal sealed class DaggerfallQuestDocument
 
         foreach (var message in view.Messages)
         {
-            yield return MessageSection(view, message);
+            yield return MessageSection(view, message, byTarget);
         }
     }
 
@@ -964,16 +1067,18 @@ internal sealed class DaggerfallQuestDocument
         return step.MessageText.Trim();
     }
 
-    private static DocumentSection MessageSection(DaggerfallQuestView view, DaggerfallQuestMessage message)
+    private static DocumentSection MessageSection(DaggerfallQuestView view, DaggerfallQuestMessage message,
+        ILookup<(DaggerfallQbnSection, int), DaggerfallQuestFace> faces)
     {
         var variants = message.Variants;
         var lines = variants.Count == 1
             ? variants.Select(DocumentText.Raw)
             : variants.Select((variant, index) => Text("Variant", index + 1, variant));
-        return new DocumentSection(Text("MessageTitle", message.Id), MessageRows(view, message), lines);
+        return new DocumentSection(Text("MessageTitle", message.Id), MessageRows(view, message, faces), lines);
     }
 
-    private static IEnumerable<DocumentProperty> MessageRows(DaggerfallQuestView view, DaggerfallQuestMessage message)
+    private static IEnumerable<DocumentProperty> MessageRows(DaggerfallQuestView view, DaggerfallQuestMessage message,
+        ILookup<(DaggerfallQbnSection, int), DaggerfallQuestFace> faces)
     {
         if (message.EngineRole != DaggerfallQuestEngineMessage.None)
         {
@@ -1002,11 +1107,30 @@ internal sealed class DaggerfallQuestDocument
 
         foreach (var macro in message.Macros)
         {
-            yield return new DocumentProperty(DocumentText.Raw(macro.Written),
-                macro.TargetLabel is { } target
-                    ? Text("MacroTarget", target, macro.Macro.Mode)
-                    : Text("MacroUnresolved", macro.Macro.Mode));
+            yield return new DocumentProperty(DocumentText.Raw(macro.Written), MacroValue(macro, faces));
         }
+    }
+
+    /// <summary>
+    ///     What a macro names: the record the game's lookup finds and, for a person or foe a face action adds a face
+    ///     for, its first such action (the person a message names, pointed to the faces the game may show for them: the
+    ///     action's row under the person, its links and the page's pictures name the sheets); or that the lookup finds
+    ///     nothing.
+    /// </summary>
+    private static DocumentText MacroValue(DaggerfallQuestMacro macro,
+        ILookup<(DaggerfallQbnSection, int), DaggerfallQuestFace> faces)
+    {
+        if (macro.TargetLabel is not { } target)
+        {
+            return Text("MacroUnresolved", macro.Macro.Mode);
+        }
+
+        if (macro.Target is { } record && faces[(record.Section, record.Index)].FirstOrDefault() is { } face)
+        {
+            return Text("MacroTargetFace", target, macro.Macro.Mode, face.ActionIndex);
+        }
+
+        return Text("MacroTarget", target, macro.Macro.Mode);
     }
 
     private static DocumentText UseText(DaggerfallQuestView view, DaggerfallQuestMessageUse use)
