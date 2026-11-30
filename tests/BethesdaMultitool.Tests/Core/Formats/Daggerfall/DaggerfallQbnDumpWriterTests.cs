@@ -202,8 +202,9 @@ public class DaggerfallQbnDumpWriterTests
 
         var lines = Lines(DaggerfallQbnDumpWriter.Write(quest, references: index));
 
-        // A macro name stays first; the data names the dungeon place and the individual, which are what they select.
-        Assert.Contains("names: 0 from the symbol table, 1 from QRC macros, 2 from game data, 3 synthetic", lines);
+        // A macro name stays first; the data names the dungeon place and the individual, which are what they select,
+        // and the faction person after its faction (the owner's answer of 2026-11-23).
+        Assert.Contains("names: 0 from the symbol table, 1 from QRC macros, 3 from game data, 2 synthetic", lines);
         Assert.Contains(lines, l => l.StartsWith("game data: MAPS.BSA (1 locations), FACTION.TXT (3 ids)",
             StringComparison.Ordinal));
         Assert.Contains(lines, l => l.StartsWith("  L0:castfort ", StringComparison.Ordinal) && l.Contains(
@@ -215,9 +216,12 @@ public class DaggerfallQbnDumpWriterTests
         Assert.Contains(lines, l => l.StartsWith("  P0=\"Lord Kilbar\" ", StringComparison.Ordinal) &&
                                     l.Contains("individual 393 = Lord Kilbar, ", StringComparison.Ordinal));
 
-        // The near miss: a faction NPC is an NPC, not the faction, so the faction names its value, not the record.
-        Assert.Contains(lines, l => l.StartsWith("  P1 ", StringComparison.Ordinal) && l.Contains(
+        // A faction person takes its faction's name, and its row still says it is a faction ("faction 77", not
+        // "individual 77"). The near miss: the rule before the owner's answer, which left the row "  P1 ".
+        Assert.Contains(lines, l => l.StartsWith("  P1=\"The Guildmaster / The Master of Initiates\" ",
+            StringComparison.Ordinal) && l.Contains(
             "faction 77 = The Guildmaster / The Master of Initiates, ", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("  P1 ", StringComparison.Ordinal));
 
         Assert.Contains(lines, l => l.EndsWith(" sound 19 (DAGGER.SND entry 0, 1.00 s)", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.EndsWith(" movie 8 (ANIM0008.VID, not in this install)", StringComparison.Ordinal));

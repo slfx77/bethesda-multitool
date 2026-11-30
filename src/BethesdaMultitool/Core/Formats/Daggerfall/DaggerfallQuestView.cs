@@ -162,6 +162,24 @@ internal sealed class DaggerfallQuestView
         return Names.Of(section, index).Display;
     }
 
+    /// <summary>
+    ///     Each of <see cref="References" /> in one line, in the same order, as <c>classic text</c> prints them under a
+    ///     quest's text (the owner's ruling of 2026-11-23: the printout lists what each quest refers to). A record
+    ///     field's line is led by the record's display name (<see cref="Label" />), so the value reads against the
+    ///     macro the text writes (<c>L0:castfort place 50026 = Daggerfall (exterior, Daggerfall region)</c>); an action
+    ///     slot's by the action (<c>#61 sound 19 = DAGGER.SND entry 17, 6.89 s</c>). The DQST record's
+    ///     <c>References</c> field keeps <see cref="DaggerfallQuestReference.Summary" />, led by the bare location.
+    /// </summary>
+    public IReadOnlyList<string> ReferenceLines()
+    {
+        return
+        [
+            .. References.Select(reference => reference.SummaryAt(reference.Section == DaggerfallQbnSection.Action
+                ? reference.Location
+                : Label(reference.Section, reference.RecordIndex)))
+        ];
+    }
+
     /// <summary>The first state in file order carrying a hash, as the clock-expiry lookup selects it.</summary>
     public DaggerfallQbnState? FirstStateWithHash(uint hash)
     {

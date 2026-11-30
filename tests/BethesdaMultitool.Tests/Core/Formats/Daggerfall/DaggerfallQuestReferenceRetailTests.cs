@@ -19,7 +19,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 /// <remarks>
 ///     The name census and the movie and quest-start figures were measured by this class's first run (2026-10-15, the
 ///     Steam install and the 1.0 CD) and pinned from it, as every earlier QBN figure was pinned: they are regression
-///     pins, and a change that moves a name between sources or leaves a reference unresolved shows here.
+///     pins, and a change that moves a name between sources or leaves a reference unresolved shows here. The NPC row
+///     moved on 2026-11-30, when faction people (kind -1) began to take their faction's name (the owner's answer of
+///     2026-11-23): Steam 48 and the CD 49 records go from synthetic to game data, measured by a read-only Python
+///     census of the same rule (TestOutput/matrix-plan-20261116/DF-QUEST-LABEL-REFS/tools/measure_name_census.py),
+///     whose old-rule rows reproduce every figure pinned here before (the place row's game-data split excepted: it
+///     does not read MAPS.BSA).
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -132,10 +137,11 @@ public sealed class DaggerfallQuestReferenceRetailTests
     /// <summary>
     ///     Per named section: how many records take their display name from the symbol table, a QRC macro, the
     ///     install's data, or keep the synthetic label. Checks what must hold whatever the figures are, then compares
-    ///     the figures.
+    ///     the figures. <paramref name="people" /> counts the NPCs FACTION.TXT can name: the individuals (kind -8) and
+    ///     the faction people (kind -1).
     /// </summary>
     private static string NameCensus(IReadOnlyList<DaggerfallQuestFile> quests, DaggerfallQuestReferenceIndex index,
-        Dictionary<DaggerfallQbnSection, int> totals, int permanentPlaces, int individuals)
+        Dictionary<DaggerfallQbnSection, int> totals, int permanentPlaces, int people)
     {
         var counts = DaggerfallQbnSections.Named.ToDictionary(s => s, _ => new int[4]);
         foreach (var quest in quests.Where(q => q.Program is not null))
@@ -152,12 +158,13 @@ public sealed class DaggerfallQuestReferenceRetailTests
             Assert.Equal(totals[section], counts[section].Sum());
         }
 
-        // Game data names only permanent places and individual NPCs, at most every one of them.
+        // Game data names only permanent places and the FACTION.TXT people (individuals and faction people), at most
+        // every one of them.
         var others = DaggerfallQbnSections.Named
             .Where(s => s is not (DaggerfallQbnSection.Place or DaggerfallQbnSection.Npc));
         Assert.All(others, s => Assert.Equal(0, counts[s][(int)DaggerfallQbnNameSource.GameData]));
         Assert.InRange(counts[DaggerfallQbnSection.Place][(int)DaggerfallQbnNameSource.GameData], 0, permanentPlaces);
-        Assert.InRange(counts[DaggerfallQbnSection.Npc][(int)DaggerfallQbnNameSource.GameData], 0, individuals);
+        Assert.InRange(counts[DaggerfallQbnSection.Npc][(int)DaggerfallQbnNameSource.GameData], 0, people);
 
         // The 142 symbol-table entries name 142 records at most (a record two entries name counts once).
         Assert.InRange(counts.Values.Sum(c => c[(int)DaggerfallQbnNameSource.SymbolTable]), 1, 142);
@@ -227,11 +234,13 @@ public sealed class DaggerfallQuestReferenceRetailTests
             [DaggerfallQbnSection.State] = 2478
         };
 
-        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2), totals, 30, 52);
+        // 52 individuals and 94 faction people (Steam_References_NameWhatTheInstallHolds_AndEveryTargetIsARecordOfIt).
+        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2),
+            totals, 30, 52 + 94);
 
         Assert.Equal(
             "Item 481: 16 symbol table, 265 QRC macro, 0 game data, 200 synthetic; " +
-            "Npc 513: 18 symbol table, 364 QRC macro, 50 game data, 81 synthetic; " +
+            "Npc 513: 18 symbol table, 364 QRC macro, 98 game data, 33 synthetic; " +
             "Place 288: 9 symbol table, 237 QRC macro, 29 game data, 13 synthetic; " +
             "Clock 368: 10 symbol table, 186 QRC macro, 0 game data, 172 synthetic; " +
             "Foe 393: 13 symbol table, 67 QRC macro, 0 game data, 313 synthetic; " +
@@ -254,11 +263,13 @@ public sealed class DaggerfallQuestReferenceRetailTests
             [DaggerfallQbnSection.State] = 2505
         };
 
-        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2), totals, 29, 49);
+        // 49 individuals and 96 faction people (Cd_References_NameWhatTheInstallHolds_SoundsReadOutOfPackedDat).
+        var census = NameCensus(quests, DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, arena2),
+            totals, 29, 49 + 96);
 
         Assert.Equal(
             "Item 498: 16 symbol table, 259 QRC macro, 0 game data, 223 synthetic; " +
-            "Npc 515: 18 symbol table, 367 QRC macro, 48 game data, 82 synthetic; " +
+            "Npc 515: 18 symbol table, 367 QRC macro, 97 game data, 33 synthetic; " +
             "Place 294: 9 symbol table, 244 QRC macro, 28 game data, 13 synthetic; " +
             "Clock 367: 10 symbol table, 182 QRC macro, 0 game data, 175 synthetic; " +
             "Foe 397: 13 symbol table, 67 QRC macro, 0 game data, 317 synthetic; " +

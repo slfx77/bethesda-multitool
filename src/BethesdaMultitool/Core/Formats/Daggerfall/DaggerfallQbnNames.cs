@@ -18,9 +18,11 @@ internal enum DaggerfallQbnNameSource
 
     /// <summary>
     ///     What the install's data names the record AS (<see cref="DaggerfallQuestReferenceIndex" />): a permanent
-    ///     place's MAPS.BSA location, an individual NPC's FACTION.TXT name. It is not the record's source name, so the
-    ///     display quotes it after '=' where a source name follows ':'. A faction NPC (kind -1) is not named this way:
-    ///     the record is an NPC, not the faction, so the faction names its value only.
+    ///     place's MAPS.BSA location, an individual NPC's (kind -8) FACTION.TXT name, and a faction NPC's (kind -1)
+    ///     faction. It is not the record's source name, so the display quotes it after '=' where a source name follows
+    ///     ':'. A faction NPC is a person of the faction, not the faction; it takes the faction's name all the same, by
+    ///     the owner's ruling of 2026-11-23 ("show the faction as the person's name"), and its row still says which
+    ///     ("faction 40 = The Mages Guild" beside "individual 393 = Lord Kilbar").
     /// </summary>
     GameData,
 
@@ -80,7 +82,9 @@ internal sealed class DaggerfallQbnNames
     /// <summary>
     ///     The names of a quest's program (none when it has no decoded program). <paramref name="references" /> are the
     ///     program's references from <see cref="DaggerfallQuestReferenceIndex.Resolve" />; only a
-    ///     <see cref="DaggerfallQuestReferenceStatus.Named" /> place or individual with one target names its record.
+    ///     <see cref="DaggerfallQuestReferenceStatus.Named" /> place, individual or faction with one target names its
+    ///     record. A faction type (kind -2) and every other NPC kind keep their value unnamed and never name the
+    ///     record.
     /// </summary>
     public static DaggerfallQbnNames Resolve(DaggerfallQuestFile quest,
         IReadOnlyList<DaggerfallQuestReference>? references = null)
@@ -159,7 +163,8 @@ internal sealed class DaggerfallQbnNames
     private static bool NamesItsRecord(DaggerfallQuestReference reference)
     {
         return reference.Status == DaggerfallQuestReferenceStatus.Named &&
-               (reference.Kind is DaggerfallQuestReferenceKind.Place or DaggerfallQuestReferenceKind.Individual) &&
+               (reference.Kind is DaggerfallQuestReferenceKind.Place or DaggerfallQuestReferenceKind.Individual
+                   or DaggerfallQuestReferenceKind.Faction) &&
                reference.Targets.Count == 1;
     }
 }

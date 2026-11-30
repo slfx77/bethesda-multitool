@@ -230,11 +230,15 @@ classes 128..145.
 and 1.0 tables, `FromCountDat`, `ForDataRoot`, names, dispatch), `DaggerfallQbnSymbolHash`, `DaggerfallQrcMacroScanner`,
 `DaggerfallQuestPairing` (the probable-sibling note), `DaggerfallQbnDumpWriter` (the listing). `DaggerfallQuestFile` carries
 the decoded `Program` beside the raw bytes, and DQST records carry its counts, opcode census, diagnostics and listing
-(`show` prints it; `classic text <file>.QBN` prints the listing; `classic text -s quests` summarizes each program).
+(`show` prints it; `classic text <file>.QBN` prints the listing; `classic text -s quests` summarizes each program and,
+since the owner's answer of 2026-11-23, lists under each quest's text what its program refers to, one line per value,
+led by the record's display name).
 
 Since `b3936f3f`: `DaggerfallQbnNames` holds the naming order the listing and the census share (symbol table, QRC
 macro, game data, synthetic label; a permanent place and a kind -8 individual take their data name, shown after '='
-in quotes, never after ':'); `DaggerfallQuestReferenceIndex` (`ForDataRoot`, `Resolve`) names what a program points
+in quotes, never after ':', and since the owner's answer of 2026-11-23 a kind -1 faction person takes its faction's
+name the same way, the record being a person of the faction, not the faction); `DaggerfallQuestReferenceIndex`
+(`ForDataRoot`, `Resolve`) names what a program points
 at from the install's own files: permanent places from MAPS.BSA by the exterior's or the dungeon's own id (an id
 two locations share is listed, never resolved), FACTION.TXT factions and individuals with every name an id declares,
 DAGGER.SND sounds by id (the first entry wins), and the anim%04d.vid movies and s%07d.qbn quests against the data
@@ -244,7 +248,8 @@ handlers fix a meaning their unit (op 60/84 slot 1 a sound id, op 84 slot 2 minu
 slots 1 and 2 a quest range). DQST records gain `References`, and `classic text <file>.QBN` names from the files
 beside it. Retail (`DaggerfallQuestReferenceRetailTests`): the Steam install names 10 of 10 op 50 movies and 30 of 30
 op 8 quests (the 1.0 CD 9 and 30), and of its 2,478 quest states 76 take a symbol-table name, 185 a QRC macro and
-2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name.
+2,217 a synthetic label (89%); Npc 98 (50 individuals and 48 faction people; the 1.0 CD 97, 48 and 49) and Place 29
+records take a game-data name.
 
 Diagnostics on retail (Steam and CD alike): 8 `OperandCountDiffers`, 1 `OperandIndexAliases` (the C0B3XY09#7 residue),
 3 `ClockWithoutState`, 5 `TextMissing`, and `MacroUnresolved` 1 (Steam) / 2 (CD). Nothing else fires.

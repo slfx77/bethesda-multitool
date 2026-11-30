@@ -546,6 +546,34 @@ public class DaggerfallQuestDocumentTests
         Assert.Empty(catalog.Missing);
     }
 
+    /// <summary>
+    ///     A faction person's row and link carry its faction's name as the person's name (the owner's answer of
+    ///     2026-11-23, ask-df-quest-display-20261123), and the row still says it is a member of the faction. Near
+    ///     misses: the row named "P2" as before the answer, and P3, whose faction id FACTION.TXT lacks, named at all.
+    /// </summary>
+    [Fact]
+    public void Build_AFactionPerson_IsNamedByItsFaction_OnItsRowAndItsLink()
+    {
+        var catalog = new EnglishCatalog();
+
+        var document = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(KitchenSink(), Index()), new object(), 0)
+            .Document;
+
+        var people = Assert.Single(document.Sections, section => section.Title.Resolve(catalog) == "People");
+        var names = people.Properties.Select(property => property.Name.Resolve(catalog)).ToList();
+        var member = Assert.Single(people.Properties,
+            property => property.Name.Resolve(catalog) == "P2=\"The Guildmaster / The Master of Initiates\"");
+        Assert.Equal(
+            "a member of FACTION.TXT faction 77 = The Guildmaster / The Master of Initiates; " +
+            "local or remote, chosen at random; male", member.Value.Resolve(catalog));
+        Assert.DoesNotContain("P2", names);
+        Assert.Contains("P3", names);
+        Assert.Contains(
+            "Person P2=\"The Guildmaster / The Master of Initiates\": a member of FACTION.TXT faction 77 " +
+            "(The Guildmaster / The Master of Initiates)", document.Links.Select(link => link.Label.Resolve(catalog)));
+        Assert.Empty(catalog.Missing);
+    }
+
     /// <summary>Resolves keys from the English resources, recording each key asked for and each one missing.</summary>
     private sealed class EnglishCatalog : IStringCatalog
     {
