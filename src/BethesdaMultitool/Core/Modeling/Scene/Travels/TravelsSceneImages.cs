@@ -130,8 +130,8 @@ internal static class TravelsSceneImages
         ArgumentNullException.ThrowIfNull(face);
         var tile = face.Flat ?? throw new ArgumentException("The wall face is not a flattened brick side wall.",
             nameof(face));
-        var descriptor = Descriptor(face.Width, face.Height, face.HasTransparency);
-        var png = TruecolorPngEncoder.Encode(face.Width, face.Height, face.Rgba, alpha: true);
+        var descriptor = Descriptor(face.ImageWidth, face.ImageHeight, face.HasTransparency);
+        var png = TruecolorPngEncoder.Encode(face.ImageWidth, face.ImageHeight, face.ImageRgba(), alpha: true);
         var details = new JsonObject
         {
             ["picture"] = tile.Picture,
@@ -174,6 +174,7 @@ internal static class TravelsSceneImages
             };
         }
 
+        AddLensArt(details, face);
         var derivation = new SceneImageDerivation(recipe, Array.Empty<int>(),
             details.ToJsonString(), reason, new SceneImagePayload(PngContainer, png), descriptor);
         var source = new SceneImageSource(FlattenedContainer, descriptor, null, derivation: derivation,
@@ -200,8 +201,8 @@ internal static class TravelsSceneImages
         ArgumentNullException.ThrowIfNull(face);
         var ice = face.Ice ?? throw new ArgumentException("The wall face is not a flattened ice side wall.",
             nameof(face));
-        var descriptor = Descriptor(face.Width, face.Height, face.HasTransparency);
-        var png = TruecolorPngEncoder.Encode(face.Width, face.Height, face.Rgba, alpha: true);
+        var descriptor = Descriptor(face.ImageWidth, face.ImageHeight, face.HasTransparency);
+        var png = TruecolorPngEncoder.Encode(face.ImageWidth, face.ImageHeight, face.ImageRgba(), alpha: true);
         var details = new JsonObject
         {
             ["picture"] = ice.Picture,
@@ -217,11 +218,49 @@ internal static class TravelsSceneImages
             ["brickShare"] = ice.BrickShare,
             ["pictureRgbaSha256"] = ice.PictureSha256
         };
+        AddLensArt(details, face);
         var derivation = new SceneImageDerivation(TravelsSceneIceWall.Recipe, Array.Empty<int>(),
             details.ToJsonString(), reason, new SceneImagePayload(PngContainer, png), descriptor);
         var source = new SceneImageSource(FlattenedIceContainer, descriptor, null, derivation: derivation,
             origin: SceneImageOrigin.Derived);
         return new SceneImage(name, source);
+    }
+
+    /// <summary>
+    ///     Under the game lens, the side art the image holds in its right half (<see cref="TravelsSceneLensArt" />), as
+    ///     the details' <c>lensArt</c>; nothing for a face without one.
+    /// </summary>
+    private static void AddLensArt(JsonObject details, TravelsSceneWallFace face)
+    {
+        if (face.LensArt is { } art)
+        {
+            details["lensArt"] = LensArtNode(art);
+        }
+    }
+
+    /// <summary>A side art's numbers as a payload object.</summary>
+    /// <param name="art">The side art.</param>
+    /// <returns>The object.</returns>
+    internal static JsonObject LensArtNode(TravelsSceneLensArt art)
+    {
+        ArgumentNullException.ThrowIfNull(art);
+        return new JsonObject
+        {
+            ["recipe"] = TravelsSceneLensArt.Recipe,
+            ["atlas"] = new JsonArray(art.AtlasWidth, art.Height),
+            ["art"] = new JsonArray(art.Width, art.Height),
+            ["ordinaryRepeats"] = new JsonArray(art.ColumnRepeat, art.RowRepeat),
+            ["span"] = TravelsSceneLensArt.Span,
+            ["point"] = new JsonArray(art.PointX, art.PointY),
+            ["slopes"] = new JsonArray(art.SlopeLow, art.SlopeHigh),
+            ["distanceNear"] = art.DistanceNear,
+            ["periodLog"] = art.PeriodLog,
+            ["mirrorX"] = art.MirrorX,
+            ["gap"] = TravelsSceneLensArt.Gap,
+            ["rightColumns"] = new JsonArray(art.RightColumns.First, art.RightColumns.Last),
+            ["leftColumns"] = new JsonArray(art.LeftColumns.First, art.LeftColumns.Last),
+            ["colors"] = art.Colors
+        };
     }
 
     /// <summary>

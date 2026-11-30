@@ -66,6 +66,51 @@ public sealed class TravelsGameLensSceneTests
         Assert.False(lensModel.LayerSets.Single(static set => set.Id == "scene.ceilings").DefaultOn);
     }
 
+    /// <summary>
+    ///     At full strength the wall image of the lens's model is the atlas of the lens picture and the side art
+    ///     (<see cref="BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneLensArt" />): its details name the art's
+    ///     recipe and it is more than twice as wide as the picture alone; at half strength the image is the picture
+    ///     alone and names no side art (the scale then blends coordinates, which an atlas cannot follow). Catches the
+    ///     side art attached below full strength, and a full-strength lens left without it.
+    /// </summary>
+    [Fact]
+    public async Task AtFullStrength_TheWallImageHoldsTheSideArt_BelowItDoesNot()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsWorldTestData.WriteDirectory(StormholdFilesWithSideWall());
+        await using var full = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        await using var half = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        full.GameLens = 1;
+        half.GameLens = 0.5;
+        var fullCatalog = await full.LoadCatalogResultAsync(token);
+        var halfCatalog = await half.LoadCatalogResultAsync(token);
+        Assert.NotNull(await full.LoadSceneResultAsync(TravelsWorldFadeSourceTests.Entry(fullCatalog.Catalog, MapTwo),
+            token));
+        Assert.NotNull(await half.LoadSceneResultAsync(TravelsWorldFadeSourceTests.Entry(halfCatalog.Catalog, MapTwo),
+            token));
+
+        var fullModel = await full.LoadModelAsync(MapTwo, token);
+        var halfModel = await half.LoadModelAsync(MapTwo, token);
+
+        Assert.NotNull(fullModel);
+        Assert.NotNull(halfModel);
+        var fullSource = fullModel.Images[0].Source;
+        var halfSource = halfModel.Images[0].Source;
+        Assert.NotNull(fullSource);
+        Assert.NotNull(halfSource);
+        var fullDetails = fullSource.Derivation?.DetailsJson;
+        var halfDetails = halfSource.Derivation?.DetailsJson;
+        Assert.NotNull(fullDetails);
+        Assert.NotNull(halfDetails);
+        Assert.Contains("\"lensArt\"", fullDetails, StringComparison.Ordinal);
+        Assert.Contains(BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneLensArt.Recipe, fullDetails,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("lensArt", halfDetails, StringComparison.Ordinal);
+        Assert.True(fullSource.Descriptor.Width > 2 * halfSource.Descriptor.Width,
+            $"The full-strength wall image is {fullSource.Descriptor.Width} wide, the picture alone " +
+            $"{halfSource.Descriptor.Width}.");
+    }
+
     /// <summary>Every file of a Stormhold install whose pictures carry the synthetic side wall.</summary>
     private static Dictionary<string, byte[]> StormholdFilesWithSideWall()
     {

@@ -379,11 +379,13 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   channel; the columns nearest the viewer, which the picture clips, are not used. Dawnstar's ice (`wallsi.png`) draws
   no brick courses and is flattened between its own edges (`TravelsSceneIceWall`, recipe
   bmt.travels.flattened-ice-wall/1); it is its own brightness reference, so with the fog it draws about 1.22 times
-  brighter than the game's front faces at the same distance (Measured on the retail sheet). The Game lens draws the
-  brick-lines tile instead (bmt.travels.flattened-side-wall/1, two brick periods, repeated once), the picture its art
-  map reads. The image's reason, the geometry text, the `bmt.travels.flattened-wall` diagnostic and the payload's
-  `wallFace` (`draws`: `edges` or `brick-lines`, and `edges` with the edge tile's numbers) name the tile drawn. The
-  two bullets below describe the faces of before (rule /1): the strip two cells ahead, and Dawnstar's far wall.
+  brighter than the game's front faces at the same distance (Measured on the retail sheet). Under the Game lens a brick
+  face's own picture is the brick-lines tile instead (bmt.travels.flattened-side-wall/1, two brick periods, repeated
+  once); at full strength the dungeons' sheet (Stormhold's brick, Dawnstar's ice) draws an atlas of the face's picture
+  and the side art, while Dawnstar's town (`wallsr.png`) keeps the brick-lines tile alone (the Game lens switch, below).
+  The image's reason, the geometry text, the `bmt.travels.flattened-wall` diagnostic and the payload's `wallFace`
+  (`draws`: `edges` or `brick-lines`, and `edges` with the edge tile's numbers) name the tile drawn. The two bullets
+  below describe the faces of before (rule /1): the strip two cells ahead, and Dawnstar's far wall.
 - Walls before `92d4b7f3d`: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead, `wallsi.png`
   x 0-35, the town's `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 times across a face in both games
   (`15f240509`; DERIVED, rules bmt.travels.wall-repeat/1 and bmt.travels.wall-face/1, approximate). The games draw no
@@ -514,15 +516,16 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   one set of its own exclusive group, so neither is listed under Layers; the floor, ceiling and object card switches
   turn both copies off. The world adapter opens the scenes with `travels.fog.plain` turned off, so the fog shows in
   Explore > Maps and in `render classic-world`. A faded picture is a palettized copy with a Shared palette light
-  program: a row table of 181 rows, one for each 4 units of depth (row 180 the eye, row 0 the depth 720 and beyond),
-  of 15-bit X555 color codes, each channel scaled, rounded half up and clamped to 255 on its own, then held in 5
-  bits. ⚠ So while the fog is on every channel keeps 5 bits (a picture's 134 shows as 132, its 249 as 255); with it
-  off every color is exact. A picture of more than 256 colors stays unshaded in the faded copy, and the Fog row and
-  the fog diagnostic name it ("not faded"). One palette light environment a source covers every wall sheet of the
-  install and the card pictures its maps name (id `bmt.travels.distance-fade/` and 16 hex digits of its content).
-  Not drawn: the ice's far colors, which move toward a deep blue (Measured), not toward black; the background
-  picture's own painted floor gradient. The model's fog diagnostic (`bmt.travels.distance-fade`) and payload (`fog`)
-  state the curve; the scene's Inspection gains a Fog row.
+  program: a row table of 269 rows, one for each 4 units of the program's view depth (row 268 the eye, row 0 the depth
+  1,072 and beyond, just past the black stop 4 F = 1,069.24; rule /1's table had 181 rows and ended at 720), of 15-bit
+  X555 color codes, each channel scaled, rounded half up and clamped to 255 on its own, then held in 5 bits. ⚠ So while
+  the fog is on every channel keeps 5 bits (a picture's 134 shows as 132, its 249 as 255); with it off every color is
+  exact. A picture of more than 256 colors stays unshaded in the faded copy, and the Fog row and the fog diagnostic name
+  it ("not faded"). One palette light environment a source covers every wall sheet of the install and the card pictures
+  its maps name (id `bmt.travels.distance-fade/` and 16 hex digits of its content). Not drawn: the ice's far colors,
+  which move toward a deep blue (Measured), not toward black; the background picture's own painted floor gradient. The
+  model's fog diagnostic (`bmt.travels.distance-fade`) and payload (`fog`) state the curve; the scene's Inspection gains
+  a Fog row.
 - **The Fog switch** (`38de625dc`): Explore > Maps' side panel (Settings) shows "Fog" under "Game's
   frame", on by default and shown exactly when that switch is (3D chosen; hidden in Faithful), its tooltip "A fade to
   black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded." Off shows the
@@ -545,6 +548,55 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   row, and under the lens its Camera row gives the game's level view and its Floor and ceiling row the game's
   background. `render classic-world --game-lens <strength>` (above 0, at most 1) draws the same headless; it refuses
   `--no-fog` and any other game (render-and-capture.md). The GUI switch is fixed at strength 1.
+- ⚠ **The lens's side art** (recipe bmt.travels.lens-side-art/1, `TravelsSceneLensArt`, `TravelsGameLensArt`; the
+  owner, November 29, of Dawnstar: "Yes, follow the game", and of Stormhold under the lens: "The seam in Stormhold
+  still noticably loses saturation, and the top and bottom seems to be skewed slightly as the dark brown border
+  doesn't run the whole length."). Until then the lens read a tile this app flattened and evened and darkened it
+  again by the fade: a brick wall's far piece lay outside the tile and faded gray, its outline did not follow the
+  wall's edges, and Dawnstar's ice was not read at all. At full strength a side wall within four cells now reads the
+  game's OWN screen: the compositor draws a straight corridor, and its side walls are laid out for Shared's art map
+  (unchanged; one art map an environment). The screen column is the art map's column (sheet mapping 0 and 1); the
+  point and the slopes are where the lens itself draws the right wall's edges (from `TravelsGameLensRows`), the slopes
+  widened by a tenth of their range above and below (`SlopePad`): so the wall's silhouette lies a twelfth of the art's
+  height inside its first and last rows in every column, and the rows outside it repeat the edge row. The right wall has
+  one range of distances; the left wall is read through a mirror column moved right by 48 (90 + 48), which puts it 96
+  columns further out: its own art (Dawnstar draws its left walls from columns 158 to 229 of their sheet, which are NOT
+  the mirrored right wall: Measured, 5,877 of 12,672 pixels differ on wallsi.png; Stormhold's are the right strips
+  mirrored, and its screen is read all the same). Between the ranges the art is black, where a left wall past the fourth
+  cell lands, and black for four columns past the right wall's far column, where a right wall just past it lands. A wall
+  face draws one image, so the image is an ATLAS: its left half the face's ordinary picture (each texel repeated, an
+  ordinary read unchanged), its right half the art; a wall face spans u 0 to 0.5 (`TravelsSceneMetrics.WallSpan`), and
+  the art's colors take palette entries of their own whose rows of the fade's table do not fade
+  (`TravelsSceneFadeTable.Codes`, unfadedFrom): the game's pictures hold their own darkness; in the table's first row
+  (fade depth 1,072 and beyond, just past the black stop at the far edge of the fourth cell) they are black. Between the
+  black stop and that row a side wall's last column still shows unfaded for under 0.05 of a game column (Inferred: at
+  most one pixel column of a 1920-wide capture). The art half's first and last two columns are GUARD columns that hold
+  the ordinary picture: a face's own coordinate reaches the boundary at its edge and, without them, read the art there
+  (one bright pixel column down the edge of a wall face). Inside a screen column the rows run between the column's own
+  first and last wall row, fitted to the lens's two lines, so the outline sits at the silhouette along the whole wall;
+  the lines are one fit over the wall, so a pixel near the viewer can read a row a few above or below its own, and a
+  column the screen clips reads each row at its own screen row. Measured on retail against the game's own corridor
+  screen (`TravelsGameLensArtRetailTests`, build 056): Stormhold's art 1,183 x 1,050 texels (atlas 2,366 x 1,050,
+  palette 213 entries, 20 of them the art's), 14,391 side wall pixels, 12,217 read their own pixel, all the promised
+  row, at most 2 rows from their own, and 220 of 220 silhouette points read the outline; Dawnstar's ice 1,260 x 1,056
+  (atlas 2,520 x 1,056, palette 109, 59 the art's), 13,976 pixels, 11,353 their own, at most 5 rows off, 228 of 228. NOT
+  covered: below full strength the side art is not read (the scale blends coordinates, which an atlas cannot follow):
+  Stormhold's side walls read the brick-lines tile through its art map, moved that share of the way, as before, and
+  Dawnstar's ice, which has no such tile, keeps its ordinary coordinates; Dawnstar's town (wallsr.png) keeps its lens
+  picture, since the one art map reads the dungeons' sheet; at the four facings a front face reads the ordinary half and
+  fades as before; a side wall past the fourth cell draws black (the art's black, or the ordinary half faded to black),
+  as the game draws nothing there; a wall beside another row of cells than the eye's reads the art of its screen
+  position, unfaded (the game cannot draw such a wall at all). The table's X555 output keeps 5 bits a channel, for the
+  art as for everything else under the fog. ⚠ Open (a review of November 30, 2026, Inferred from the code, not seen in a
+  capture): a camera turned off the four facings gives a front face a depth that runs across the screen, and Shared's
+  shader then applies the art map to it as well (it applies the map to every face of the image whose depth changes
+  across the screen), so the end wall shows black runs and side wall art; a fix needs Shared. A 3D pane under about 480
+  device pixels tall (Dawnstar 512) can tint the edge pixel of a one-cell front face four cells ahead with the art,
+  because the lens coordinate is extrapolated past the two guard columns under multisampling (it has no centroid);
+  captures of 1920 x 1080 and larger are not affected. `render classic-world --fill-view` with the lens shows columns
+  beyond the game's 176, and there the right wall of the eye's own cell reads the art's black. The Inspection row and
+  the wall diagnostic name the side art even where no fade, and so no art map, was made, and the fog diagnostic still
+  says every picture fades.
 - **The Export panel** (the owner's ruling of November 24: "Yes, add GUI export"; `ClassicTravelsExportPanel`,
   `TravelsExportActions`): Explore > Maps' side panel tab Export, for a Stormhold or Dawnstar map, offers "Export the 3D
   model (GLB)…", "Export the 3D model for Blender…", "Save the floor plan (PNG)…" and, in 3D, "Save the game screen

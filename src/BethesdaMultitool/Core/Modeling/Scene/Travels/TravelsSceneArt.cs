@@ -60,7 +60,15 @@ internal sealed record TravelsSceneMetrics(
     float GateBottom,
     float GateTop,
     int GateTileWidth,
-    int WallRepeat);
+    int WallRepeat)
+{
+    /// <summary>
+    ///     How much of the wall image's width a wall face spans across a cell when that is not the whole repeat: under
+    ///     the game lens the image is an atlas and a face spans its ordinary half
+    ///     (<see cref="TravelsSceneWallFace.Span" />); null for <see cref="WallRepeat" />.
+    /// </summary>
+    public float? WallSpan { get; init; }
+}
 
 /// <summary>
 ///     The art of one Stormhold or Dawnstar map model, cut from the install's own view pictures, and the numbers derived
@@ -212,9 +220,24 @@ internal sealed class TravelsSceneArt
         FloorTile = tiles.Floor;
         CeilingTile = tiles.Ceiling;
         // The metrics carry the face's width and repeat, so they are made with the face, at their first read.
-        _metrics = new Lazy<TravelsSceneMetrics>(() => new TravelsSceneMetrics(WallHeight, WallFace.Width,
-                closing.Width, gate is not null, gateBottom, gateTop, gate?.Width ?? 0, WallFace.Repeat),
-            LazyThreadSafetyMode.ExecutionAndPublication);
+        _metrics = new Lazy<TravelsSceneMetrics>(MakeMetrics, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>
+    ///     The metrics, made at their first read: the face's width and repeat, and under the game lens the face's span
+    ///     of its atlas (<see cref="TravelsSceneWallFace.Span" />).
+    /// </summary>
+    private TravelsSceneMetrics MakeMetrics()
+    {
+        var face = WallFace;
+        float? span = null;
+        if (face.LensArt is not null)
+        {
+            span = face.Span;
+        }
+
+        return new TravelsSceneMetrics(WallHeight, face.Width, Closing.Width, Gate is not null, GateBottom, GateTop,
+            Gate?.Width ?? 0, face.Repeat) { WallSpan = span };
     }
 
     /// <summary>The game.</summary>

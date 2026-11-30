@@ -1082,7 +1082,8 @@ internal static class TravelsSceneDocuments
                 ["recipe"] = TravelsSceneSideWall.Recipe,
                 ["rule"] = TravelsSceneArt.WallFaceRule,
                 ["draws"] = face.Edges is null ? "brick-lines" : "edges",
-                ["edges"] = EdgesNode(face.Edges)
+                ["edges"] = EdgesNode(face.Edges),
+                ["lensArt"] = LensArtNode(face)
             };
         }
 
@@ -1108,7 +1109,8 @@ internal static class TravelsSceneDocuments
                 ["brightnessRatio"] = IceBrightnessRatio(art),
                 ["brightnessReference"] = "own",
                 ["recipe"] = TravelsSceneIceWall.Recipe,
-                ["rule"] = TravelsSceneArt.WallFaceRule
+                ["rule"] = TravelsSceneArt.WallFaceRule,
+                ["lensArt"] = LensArtNode(face)
             };
         }
 
@@ -1142,7 +1144,7 @@ internal static class TravelsSceneDocuments
     ///     the sheet, the side wall's columns, the free columns the picture does not clip, the joint the tile starts at,
     ///     its period and rows, the rows of its dark border at the top and at the bottom (<c>border</c>), the clamped
     ///     channel values, the gain levels and the recipe; null when the face draws the
-    ///     brick-lines tile, whose numbers are the wall face's own (the game lens's art map reads that tile).
+    ///     brick-lines tile, whose numbers are the wall face's own (the game lens's faces draw that tile).
     /// </summary>
     /// <param name="edges">The tile, or null.</param>
     /// <returns>The object, or null.</returns>
@@ -1259,7 +1261,32 @@ internal static class TravelsSceneDocuments
             $"taken out by a fitted gain; drawn {RepeatText(face.Repeat)} a cell, near end at the left " +
             $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneSideWall.Recipe}). Every texel is a pixel of the sheet " +
             $"scaled in brightness; with the fog off, and in a model export, the wall shows this evened tile, not the " +
-            $"sheet's own pixels. The game draws no flat wall.");
+            $"sheet's own pixels.{LensArtText(face)} The game draws no flat wall.");
+    }
+
+    /// <summary>The side art of a face under the game lens as a payload object (<c>lensArt</c>), or null.</summary>
+    private static JsonObject? LensArtNode(TravelsSceneWallFace face)
+    {
+        return face.LensArt is { } art ? TravelsSceneImages.LensArtNode(art) : null;
+    }
+
+    /// <summary>
+    ///     Under the game lens at full strength: what the wall image holds beside the tile and who reads which half, as
+    ///     a sentence that starts with a space; empty for a face without a side art.
+    /// </summary>
+    private static string LensArtText(TravelsSceneWallFace face)
+    {
+        if (face.LensArt is not { } art)
+        {
+            return string.Empty;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $" Under the game lens the image ({art.AtlasWidth} x {art.Height}) holds this tile in its left half and, " +
+            $"in its right half, the side walls of a straight corridor as the game's own screen draws them, every " +
+            $"color unchanged ({TravelsSceneLensArt.Recipe}): a side wall within four cells reads that half through " +
+            $"the lens's art map and does not fade, since the game's pictures hold their own darkness; every other " +
+            $"face reads the tile.");
     }
 
     /// <summary>
@@ -1311,7 +1338,7 @@ internal static class TravelsSceneDocuments
             $"ratios of the distance to that point; the near {ice.TileShare:0.##} of its length, columns " +
             $"{ice.CutFirst} to {ice.CutLast}{mirror}, drawn {repeat}, near end at the left " +
             $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneIceWall.Recipe}). Every texel is a pixel of the sheet, " +
-            $"its color unchanged. The game draws no flat wall.");
+            $"its color unchanged.{LensArtText(face)} The game draws no flat wall.");
     }
 
     /// <summary>A floor or ceiling tile as a payload object.</summary>

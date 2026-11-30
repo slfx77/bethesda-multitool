@@ -171,7 +171,8 @@ internal sealed class TravelsSceneFade
     ///     The game's depth scale the environment carries (Stormhold and Dawnstar's game lens), or null for none.
     /// </param>
     /// <param name="artMapSheet">
-    ///     With a depth scale: the sheet whose flattened side wall the art map reads, the compositor's mapping of the
+    ///     With a depth scale: the sheet whose side walls the art map reads (its face's side art where it holds one,
+    ///     <see cref="TravelsSceneLensArt" />, else its flattened brick tile), the compositor's mapping of the
     ///     right wall (a, b) and the column the left wall mirrors it about (TravelsGameLens.SideWallSheet); null for no
     ///     art map.
     /// </param>
@@ -229,14 +230,24 @@ internal sealed class TravelsSceneFade
             drafts.Add(Draft(pictures, firstArt[name], sheetCards[name], cancellationToken));
         }
 
-        // (1b) The art map: the named sheet's flattened brick face, when the depth scale is on.
+        // (1b) The art map, when the depth scale is on: the named sheet's side art where its face holds one (the
+        // game's own screen, TravelsSceneLensArt), else its flattened brick face.
         if (depthScale is not null && artMapSheet is { } artSheet)
         {
             var at = order.IndexOf(artSheet.Sheet);
-            if (at >= 0 && firstArt[artSheet.Sheet].WallFace.Flat is { } flat && drafts[at].WallFace is { } wall)
+            if (at >= 0 && drafts[at].WallFace is { } wall)
             {
-                depthScale = depthScale.WithArtMap(ArtMap(wall.Image.Sha256, flat, artSheet.A, artSheet.B,
-                    artSheet.MirrorX));
+                var artFace = firstArt[artSheet.Sheet].WallFace;
+                if (artFace.LensArt is { } sideArt)
+                {
+                    depthScale = depthScale.WithArtMap(sideArt.ArtMap(wall.Image.Sha256, TravelsViewTable.Width / 2f,
+                        TravelsViewTable.Height / 2f));
+                }
+                else if (artFace.Flat is { } flat)
+                {
+                    depthScale = depthScale.WithArtMap(ArtMap(wall.Image.Sha256, flat, artSheet.A, artSheet.B,
+                        artSheet.MirrorX));
+                }
             }
         }
 
@@ -341,8 +352,10 @@ internal sealed class TravelsSceneFade
         // The wall face: a cut or a flattened side wall, at its own size; its factor's divisor is the shade's (P, or 1
         // for a flattened ice wall, its own brightness reference).
         var face = art.WallFace;
-        var wallFace = Part(sheet, shade, face.Picture + " wall face", face.Width, face.Height, face.Rgba,
-            face.HasTransparency, shade.WallFaceDivisor, ScenePaletteLightEvaluation.Pixel, unfaded);
+        var wallFace = face.LensArt is { } lensArt
+            ? AtlasPart(sheet, shade, face, lensArt, unfaded)
+            : Part(sheet, shade, face.Picture + " wall face", face.Width, face.Height, face.Rgba,
+                face.HasTransparency, shade.WallFaceDivisor, ScenePaletteLightEvaluation.Pixel, unfaded);
         var closing = Part(sheet, shade, art.Closing.Picture + " closing face", art.Closing, 1,
             ScenePaletteLightEvaluation.Pixel, unfaded);
         var floor = Part(sheet, shade, art.FloorTile.Picture + " floor tile", art.FloorTile.Width,
@@ -392,6 +405,28 @@ internal sealed class TravelsSceneFade
         var codes = TravelsSceneFadeTable.Codes(image.Palette, image.TransparentIndex, shade, picture);
         var tableId = "fade/" + sheet + "/" + image.Sha256[..16] + "/" + Digest(codes)[..16];
         return new DraftPart(image, codes, tableId, evaluation);
+    }
+
+    /// <summary>
+    ///     A wall face's draft under the game lens: the atlas of its picture and its side art
+    ///     (<see cref="TravelsSceneLensArt" />), the art's palette entries unfaded; null when the atlas does not
+    ///     palettize (its name then joins the unfaded, and no art map is made for it).
+    /// </summary>
+    private static DraftPart? AtlasPart(string sheet, TravelsSceneShade shade, TravelsSceneWallFace face,
+        TravelsSceneLensArt lensArt, List<string> unfaded)
+    {
+        var name = face.Picture + " wall face";
+        if (TravelsSceneFadeTable.TryIndexAtlas(name, face.ImageWidth, face.ImageHeight, face.ImageRgba(),
+                lensArt.AtlasArtFirst, lensArt.AtlasArtLast) is not { } atlas)
+        {
+            unfaded.Add(name);
+            return null;
+        }
+
+        var codes = TravelsSceneFadeTable.Codes(atlas.Image.Palette, null, shade, shade.WallFaceDivisor,
+            atlas.ArtEntry);
+        var tableId = "fade/" + sheet + "/" + atlas.Image.Sha256[..16] + "/" + Digest(codes)[..16];
+        return new DraftPart(atlas.Image, codes, tableId, ScenePaletteLightEvaluation.Pixel);
     }
 
     /// <summary>The lowercase hexadecimal SHA-256 of bytes.</summary>

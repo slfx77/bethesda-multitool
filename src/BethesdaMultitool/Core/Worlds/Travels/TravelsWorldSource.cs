@@ -74,6 +74,8 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
     private TravelsSceneFade? _fade;
     private string? _fadeRefusal;
     private TravelsGameLensRows? _gameLensRows;
+    private TravelsSceneLensArt? _lensArt;
+    private bool _lensArtTried;
 
     private TravelsWorldSource(TravelsWorldGame game, string root, long generation)
     {
@@ -395,6 +397,7 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             _models.Clear();
             _openModels.Clear();
             _fade = null;
+            _lensArt = null;
         }
         finally
         {
@@ -576,6 +579,41 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             : null;
     }
 
+    /// <summary>
+    ///     The game lens's side art for an art's wall face, made once for the source: at full strength only (below it
+    ///     the lens blends coordinates, which an atlas cannot follow), for the sheet the art map reads (the dungeons',
+    ///     map 2's: one environment carries one art map, so Dawnstar's town keeps its lens picture), and for a
+    ///     flattened, opaque face drawn once a cell. Null otherwise, and when the art cannot be made (the face then
+    ///     keeps its lens picture and the art map reads what it read before).
+    /// </summary>
+    private TravelsSceneLensArt? LensArtOf(TravelsViewPictures pictures, TravelsSceneArt art)
+    {
+        var face = art.WallFace;
+        if (GameLens < 1 || face.Kind == TravelsSceneWallFaceKind.Cut || face.Repeat != 1 || face.HasTransparency ||
+            !string.Equals(art.Wall.Picture, pictures.Game.WallPicture(TravelsDungeonLayout.HubId + 1),
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (!_lensArtTried)
+        {
+            _lensArtTried = true;
+            try
+            {
+                var dungeon = TravelsSceneArt.Cut(pictures, TravelsDungeonLayout.HubId + 1);
+                _lensArt = TravelsGameLensArt.Build(pictures, TravelsDungeonLayout.HubId + 1, GameLensRows(pictures),
+                    dungeon.WallHeight, dungeon.EyeHeight, face.Width, face.Height);
+            }
+            catch (InvalidDataException)
+            {
+                _lensArt = null;
+            }
+        }
+
+        return _lensArt;
+    }
+
     /// <summary>A map's cut art, cut once (Dawnstar's town and dungeons cut different sheets).</summary>
     private TravelsSceneArt ArtOf(TravelsViewPictures pictures, int mapId)
     {
@@ -584,13 +622,20 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
             art = TravelsSceneArt.Cut(pictures, mapId);
             if (GameLens > 0)
             {
-                // The game lens's art map reads the brick-lines tile (TravelsSceneSideWall), not the edge-flattened
+                // The game lens's faces draw the brick-lines tile (TravelsSceneSideWall), not the edge-flattened
                 // picture free roam draws (TravelsSceneEdgeWall).
                 art = art.WithWallFace(art.WallFace.WithoutEdges());
 
                 // The game's depth scale takes floor and ceiling tiles by its own rows (TravelsGameLensTiles).
                 art = art.WithTiles(TravelsGameLensTiles.For(pictures[art.FloorPicture], art,
                     TravelsGameLens.For(GameLensRows(pictures), 1)));
+
+                // At full strength the side walls of the art-mapped sheet read the game's own screen
+                // (TravelsSceneLensArt): the face's image becomes the atlas of its picture and that art.
+                if (LensArtOf(pictures, art) is { } lensArt)
+                {
+                    art = art.WithWallFace(art.WallFace.WithLensArt(lensArt));
+                }
             }
 
             _art[mapId] = art;

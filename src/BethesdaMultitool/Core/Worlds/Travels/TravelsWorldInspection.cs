@@ -168,10 +168,20 @@ internal static class TravelsWorldInspection
     /// <returns>The text.</returns>
     private static string LensText(TravelsWorldSceneResult scene)
     {
-        return scene.GameLens
-            ? "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the game " +
-              "puts the player (" + TravelsGameLens.Rule + ")"
-            : "off: a true perspective for roaming";
+        if (!scene.GameLens)
+        {
+            return "off: a true perspective for roaming";
+        }
+
+        var text = "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the " +
+                   "game puts the player (" + TravelsGameLens.Rule + ")";
+        if (scene.Art.WallFace.LensArt is not null)
+        {
+            text += "; the side walls within four cells read the game's own screen pictures, unfaded (" +
+                    TravelsSceneLensArt.Recipe + ")";
+        }
+
+        return text;
     }
 
     /// <summary>

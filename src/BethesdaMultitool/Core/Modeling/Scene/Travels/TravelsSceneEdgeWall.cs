@@ -128,7 +128,8 @@ internal sealed record TravelsSceneEdgeWallTile(
 ///     <para>
 ///         <b>What it gives up.</b> The near columns the picture clips are not used, and the tile's far half comes from
 ///         columns with fewer pixels, so it is coarser than the near brick the game shows. The lens scene keeps the
-///         brick-lines tile (<see cref="TravelsSceneWallFace.WithoutEdges" />), since its art map reads that tile.
+///         brick-lines tile (<see cref="TravelsSceneWallFace.WithoutEdges" />): below full strength its art map reads
+///         that tile, and at full strength its side walls read the game's own screen (<see cref="TravelsSceneLensArt" />).
 ///     </para>
 ///     <para>
 ///         <b>Arithmetic and refusals.</b> One evaluation order, no time, no randomness, no parallel loop: the same
