@@ -13,7 +13,9 @@ internal enum DaggerfallQuestReferenceKind
     Place,
 
     /// <summary>
-    ///     An NPC of kind -1: its value word is a FACTION.TXT faction id (the record is an NPC, not the faction).
+    ///     An NPC of kind -1: its value word is a FACTION.TXT faction id. The record is a person of the faction, not
+    ///     the faction, and takes the faction's name as its display name all the same
+    ///     (<see cref="DaggerfallQbnNames" />).
     /// </summary>
     Faction,
 
@@ -151,17 +153,24 @@ internal sealed record DaggerfallQuestReference
     ///     <c>#61 sound 19 = DAGGER.SND entry 17, 6.89 s</c>; a value the data does not name carries the reason in
     ///     parentheses.
     /// </summary>
-    public string Summary
+    public string Summary => SummaryAt(Location);
+
+    /// <summary>
+    ///     <see cref="Summary" /> led by <paramref name="where" /> in place of the bare <see cref="Location" />: the
+    ///     record's display name, e.g. <c>L0:castfort place 50026 = Daggerfall (exterior, Daggerfall region)</c>, which
+    ///     ties the value to the macro the quest's text writes (<see cref="DaggerfallQuestView.ReferenceLines" />).
+    /// </summary>
+    /// <param name="where">What leads the line.</param>
+    public string SummaryAt(string where)
     {
-        get
-        {
-            var culture = CultureInfo.InvariantCulture;
-            var value = LastValue is { } last && last != Value
-                ? string.Create(culture, $"{Value}..{last}")
-                : Value.ToString(culture);
-            var name = Status == DaggerfallQuestReferenceStatus.Named ? " = " + Text : " (" + Text + ")";
-            return Location + " " + KindWord(Kind) + " " + value + name;
-        }
+        ArgumentNullException.ThrowIfNull(where);
+
+        var culture = CultureInfo.InvariantCulture;
+        var value = LastValue is { } last && last != Value
+            ? string.Create(culture, $"{Value}..{last}")
+            : Value.ToString(culture);
+        var name = Status == DaggerfallQuestReferenceStatus.Named ? " = " + Text : " (" + Text + ")";
+        return where + " " + KindWord(Kind) + " " + value + name;
     }
 
     private static string KindWord(DaggerfallQuestReferenceKind kind)

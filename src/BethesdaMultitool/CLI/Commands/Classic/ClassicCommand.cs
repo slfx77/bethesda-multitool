@@ -3635,14 +3635,21 @@ public static class ClassicCommand
         if (wantQuests)
         {
             var opcodes = DaggerfallQbnOpcodes.ForDataRoot(dataRoot);
-            foreach (var name in DaggerfallQuestFile.EnumerateNames(dataRoot))
+            var names = DaggerfallQuestFile.EnumerateNames(dataRoot);
+
+            // What each quest refers to is named from the install's own files, read once for every quest (the owner's
+            // ruling of 2026-11-23: the printout lists the references with the text).
+            var references = names.Count > 0
+                ? DaggerfallQuestReferenceIndex.ForDataRoot(ArchiveReader.Opener, dataRoot)
+                : null;
+            foreach (var name in names)
             {
                 if (limit > 0 && printed >= limit)
                 {
                     break;
                 }
 
-                PrintQuest(DaggerfallQuestFile.Load(dataRoot, name, opcodes), filter, ref printed);
+                PrintQuest(DaggerfallQuestFile.Load(dataRoot, name, opcodes), filter, ref printed, references);
             }
         }
 
@@ -3679,7 +3686,15 @@ public static class ClassicCommand
         }
     }
 
-    private static void PrintQuest(DaggerfallQuestFile quest, string? filter, ref int printed)
+    /// <summary>
+    ///     One quest's text: a header summarizing its program, then each message the filter keeps (all of them when the
+    ///     quest's name matches). With the install's <paramref name="references" />, the values the program points at
+    ///     follow the text, each led by the record's display name (<see cref="DaggerfallQuestView.ReferenceLines" />):
+    ///     the places, people, sounds, movies and quests it refers to. A quest no message of which is kept (one without
+    ///     text included) prints nothing.
+    /// </summary>
+    private static void PrintQuest(DaggerfallQuestFile quest, string? filter, ref int printed,
+        DaggerfallQuestReferenceIndex? references = null)
     {
         var messages = (quest.Text?.Records ?? [])
             .Where(r => filter is null || r.Subrecords.Any(s => Matches(s, filter)) || Matches(quest.Name, filter))
@@ -3703,6 +3718,19 @@ public static class ClassicCommand
             foreach (var line in record.Text.Split('\n'))
             {
                 AnsiConsole.MarkupLine("    {0}", Markup.Escape(line));
+            }
+        }
+
+        if (references is not null && quest.Program is not null)
+        {
+            var lines = DaggerfallQuestView.Build(quest, references).ReferenceLines();
+            if (lines.Count > 0)
+            {
+                AnsiConsole.MarkupLine("  [yellow]references ({0})[/]", lines.Count);
+                foreach (var line in lines)
+                {
+                    AnsiConsole.MarkupLine("    {0}", Markup.Escape(line));
+                }
             }
         }
 

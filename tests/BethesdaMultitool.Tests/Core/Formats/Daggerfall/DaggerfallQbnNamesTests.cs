@@ -92,19 +92,49 @@ public class DaggerfallQbnNamesTests
         Assert.Equal("P1=\"Clavicus Vile\"", named.Of(DaggerfallQbnSection.Npc, 1).Display);
         Assert.Equal(4, named.Count(DaggerfallQbnNameSource.GameData));
 
-        // The near miss: a faction NPC (kind -1) is an NPC, not the faction, so the faction never names the record.
-        var faction = DaggerfallQuestReferenceIndex.Create(factions: DaggerfallQuestReferenceIndexTests.Factions());
-        var memberQuest = DaggerfallQuestFile.Create("test0004", null, Build(
-            new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
-            {
-                [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, -1, 1, Hash("member"))],
-                [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
-                [DaggerfallQbnSection.Action] = [ActionRecord(51, 1, -1, Reference(9, 0))]
-            }));
-        var member = DaggerfallQbnNames.Resolve(memberQuest, faction.Resolve(memberQuest.Program!));
-        Assert.Equal("P0", member.Of(DaggerfallQbnSection.Npc, 0).Display);
-
         // An undecodable program has no records to name.
         Assert.Empty(DaggerfallQbnNames.Resolve(DaggerfallQuestFile.Create("bad", null, new byte[64])).Records);
+    }
+
+    /// <summary>
+    ///     A faction person (kind -1) takes its faction's FACTION.TXT name, every name the id declares, quoted after
+    ///     '=' as every game-data name is: the owner's answer of 2026-11-23 (ask-df-quest-display-20261123, "show the
+    ///     faction as the person's name"). Before it the faction named the value only and the record kept "P0". Near
+    ///     misses: a faction type (kind -2) whose value FACTION.TXT also declares as an id (a rule keyed on the value
+    ///     alone would call P2 "Clavicus Vile"), a faction id FACTION.TXT lacks (nothing to name P1 with), and a
+    ///     faction person the quest's text names by macro (the macro still comes first).
+    /// </summary>
+    [Fact]
+    public void Resolve_AFactionPerson_TakesItsFactionsName_AfterTheTextsOwnName()
+    {
+        var qrc = DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Ask _contact_ for work.")));
+        var quest = DaggerfallQuestFile.Create("test0004", qrc, Build(
+            new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+            {
+                [DaggerfallQbnSection.Npc] =
+                [
+                    Npc(0, 0x0001, -1, 77, Hash("member")), Npc(1, 0x0001, -1, 5, Hash("stranger")),
+                    Npc(2, 0x0001, -2, 1, Hash("kind")), Npc(3, 0x0001, -1, 1, Hash("contact"))
+                ],
+                [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+                [DaggerfallQbnSection.Action] = [ActionRecord(51, 1, 1000, Reference(9, 0))]
+            }));
+        var index = DaggerfallQuestReferenceIndex.Create(factions: DaggerfallQuestReferenceIndexTests.Factions());
+
+        var names = DaggerfallQbnNames.Resolve(quest, index.Resolve(quest.Program!));
+
+        var member = names.Of(DaggerfallQbnSection.Npc, 0);
+        Assert.Equal("P0=\"The Guildmaster / The Master of Initiates\"", member.Display);
+        Assert.Equal(DaggerfallQbnNameSource.GameData, member.Source);
+        Assert.Equal("P1", names.Of(DaggerfallQbnSection.Npc, 1).Display);
+        Assert.Equal("P2", names.Of(DaggerfallQbnSection.Npc, 2).Display);
+        Assert.Equal("P3:contact", names.Of(DaggerfallQbnSection.Npc, 3).Display);
+        Assert.Equal(
+            (0, 1, 1, 3),
+            (names.Count(DaggerfallQbnNameSource.SymbolTable), names.Count(DaggerfallQbnNameSource.QrcMacro),
+                names.Count(DaggerfallQbnNameSource.GameData), names.Count(DaggerfallQbnNameSource.Synthetic)));
+
+        // Without the index the faction names nothing.
+        Assert.Equal("P0", DaggerfallQbnNames.Resolve(quest).Of(DaggerfallQbnSection.Npc, 0).Display);
     }
 }

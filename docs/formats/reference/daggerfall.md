@@ -271,16 +271,25 @@ another reference file (the table in CLAUDE.md lists them).
 #   Daggerfall (pass DF\DAGGER or ARENA2): TEXT.RSC (1,408 records; 0xFF-separated variants
 #   printed as "#id N variant(s)") + BOOKS (91 books, page by page; DOS code page 437 text —
 #   BOK10000 is German with ü/ä/ö/ß) + quests (.QRC message text, each header summarizing the decoded program).
+#   Since the owner's answer of 2026-11-23 (ask-df-quest-display-20261123) each quest's text is followed by
+#   "references (N)", one line per value its program points at, named from the install's files as below and led by
+#   the record's display name, so a value reads against the macro the text writes ("L<n>:<macro> place <id> =
+#   <location> (exterior or dungeon, <region> region)"; an action's value by the action: B0B71Y03's "#61 sound 19 =
+#   DAGGER.SND entry 17, 6.89 s"); a quest none of whose messages is printed (no text, or --filter keeps none) prints
+#   no references. The DQST record's References field keeps the bare location ("L0 place ...").
 #   A single .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
 #   symbol table, else QRC macros by hash, else what the install's data names them (L1="Daggerfall" for a permanent
-#   place, P0="Lord Kilbar" for a FACTION.TXT individual: '=' and quotes, never ':'), else I/P/L/C/F/S labels. The
+#   place, P0="Lord Kilbar" for a FACTION.TXT individual: '=' and quotes, never ':'; since the same answer a faction
+#   person (kind -1, a member of a FACTION.TXT faction) takes its faction's name, A0C0XY04's P2="The Mages Guild", its
+#   row still reading "faction 40 = ...", while a faction type (kind -2) stays unnamed), else I/P/L/C/F/S labels. The
 #   values are named from the files beside it (`b3936f3f`, DaggerfallQuestReferenceIndex): MAPS.BSA places by the
 #   exterior's or the dungeon's own id (an id two locations share is listed, never resolved), FACTION.TXT factions
 #   and individuals with EVERY name an id declares, DAGGER.SND sounds BY ID (the first entry wins: id 220 is entries
 #   300 and 376), anim%04d.vid movies and s%07d.qbn quests. Ops 60 "play sound" (BMT's name) and 63 "add foe face"
 #   read 2026-10-14; op 84's chance is slot 3's +7 (op 9 alone keeps the +5 word). Steam names 10 of 10 op 50 movies
 #   and 30 of 30 op 8 quests (the 1.0 CD 9 and 30); of its 2,478 states 76 take a symbol-table name, 185 a QRC macro
-#   and 2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name. Not named: classes, creatures,
+#   and 2,217 a synthetic label (89%); Npc 98 (50 individuals, 48 faction people) and Place 29 records take a
+#   game-data name (the 1.0 CD: Npc 97, 48 + 49; DaggerfallQuestReferenceRetailTests). Not named: classes, creatures,
 #   items, people groups, faction types (FALL.EXE reads). Since `4571c74d0` the 1.0 CD's sounds are named from the
 #   DAGGER.SND served out of PACKED.DAT (DaggerfallQuestReferenceRetailTests). ⚠⚠ The operand count is COUNT.DAT's (the
 #   loader overwrites the file's), and the QRC pairs by the

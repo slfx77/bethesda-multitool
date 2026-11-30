@@ -306,6 +306,52 @@ public class DaggerfallQuestViewTests
         Assert.Equal(3, startedBy.Count);
     }
 
+    /// <summary>
+    ///     The lines <c>classic text</c> prints under a quest's text follow
+    ///     <see cref="DaggerfallQuestView.References" /> one for one: a record field's line is led by the record's
+    ///     display name (a place its text names by macro, a place MAPS.BSA lacks under its synthetic label with the
+    ///     reason, a faction person under its faction's name), an action slot's by the action. Near miss:
+    ///     <see cref="DaggerfallQuestReference.Summary" />, which the DQST record's References field keeps, leads every
+    ///     line with the bare location (<c>L0 place</c>, <c>P0 faction</c>).
+    /// </summary>
+    [Fact]
+    public void ReferenceLines_LeadEachRecordFieldWithItsDisplayName_AndEachActionSlotWithTheAction()
+    {
+        var qrc = DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Go to _castle_.")));
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, -1, 77, Hash("member"))],
+            [DaggerfallQbnSection.Place] =
+                [Place(0, 0, 50026, 1, 0, Hash("castle")), Place(1, 0, 999, 1, 0, Hash("nowhere"))],
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] = [ActionRecord(60, 2, -1, Reference(9, 0), Immediate(19))]
+        };
+        var quest = DaggerfallQuestFile.Create("test0021", qrc, Build(sections));
+        var index = DaggerfallQuestReferenceIndex.Create(
+            DaggerfallQuestReferenceIndexTests.Maps(new Dictionary<int, DaggerfallMapsFixture.Location[]>
+            {
+                [17] = [DaggerfallQuestReferenceIndexTests.DaggerfallCity()]
+            }),
+            DaggerfallQuestReferenceIndexTests.Factions(), [(19, 11025)]);
+
+        var view = DaggerfallQuestView.Build(quest, index);
+
+        Assert.Equal<string>(
+        [
+            "L0:castle place 50026 = Daggerfall (exterior, Daggerfall region)",
+            "L1 place 999 (not in MAPS.BSA)",
+            "P0=\"The Guildmaster / The Master of Initiates\" faction 77 = The Guildmaster / The Master of Initiates",
+            "#0 sound 19 = DAGGER.SND entry 0, 1.00 s"
+        ], view.ReferenceLines());
+        Assert.Equal(
+            "L0 place 50026 = Daggerfall (exterior, Daggerfall region); L1 place 999 (not in MAPS.BSA); " +
+            "P0 faction 77 = The Guildmaster / The Master of Initiates; #0 sound 19 = DAGGER.SND entry 0, 1.00 s",
+            string.Join("; ", view.References.Select(reference => reference.Summary)));
+
+        // Without an index there is nothing to list.
+        Assert.Empty(DaggerfallQuestView.Build(quest).ReferenceLines());
+    }
+
     [Fact]
     public void Build_MediaAreTheSoundsMoviesFacesAndLetters()
     {
