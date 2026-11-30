@@ -190,6 +190,13 @@
           CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
+  <!-- Provenance notices beside the code they describe (the owner's answer to licensing question 3), readable beside
+       both publishes. -->
+  <ItemGroup>
+    <None Update="Core/**/*.NOTICE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          ExcludeFromSingleFile="true" TargetPath="notices/BethesdaMultitool/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Preserve the exact notice shipped with the restored, centrally pinned native image package. -->
   <ItemGroup Condition="'$(PkgMagick_NET-Q16-AnyCPU)' != '' and Exists('$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt')">
     <None Include="$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt"
