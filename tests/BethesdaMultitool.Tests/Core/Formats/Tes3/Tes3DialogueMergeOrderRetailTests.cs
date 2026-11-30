@@ -30,9 +30,14 @@ public sealed class Tes3DialogueMergeOrderRetailTests
     ///     redefinition again after its PNAM: 2,881 equal, "idle" also differs and its row 611 is
     ///     2839423402756528244, "greeting 1"'s common INFOs are out of the GOTY order and its row 554 is Bloodmoon's
     ///     14849203321598615886 (Thelsa Dral).
-    ///     The masters are loaded through the cache and merged in the Data Files order the resolver gives (source i
-    ///     stamped i), the order Tes3RecordsRetailTests.TheMergedDataFilesLoadMorrowindTribunalBloodmoon pins; another
-    ///     folder skips.
+    ///     The masters are loaded through the cache by name from the folder of RealAssetPaths.Masters.Morrowind() and
+    ///     merged in their release order, Morrowind, Tribunal, Bloodmoon (source i stamped i), the order every value
+    ///     was measured in (merge_order.py and idle_rows.py load them so); a missing file skips, named. Not in the
+    ///     order EsmLoadOrderResolver gives the folder: that order follows the files' modification times
+    ///     (Tes3LoadOrderRule), which are the install's, not the game's (build 71's install stored Bloodmoon.esm a day
+    ///     before Morrowind.esm and Tribunal.esm a day after it, so the resolver gave Morrowind, Bloodmoon, Tribunal
+    ///     and this test skipped). Tes3RecordsRetailTests.TheMergedDataFilesLoadMorrowindTribunalBloodmoon pins the
+    ///     resolver's order.
     /// </summary>
     [Fact]
     public async Task TheMergedOrderIsTheGotyXboxMastersIn2882Of2884Topics()
@@ -45,18 +50,17 @@ public sealed class Tes3DialogueMergeOrderRetailTests
         var folder = Path.GetDirectoryName(esm)!;
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        var order = await EsmLoadOrderResolver.ResolveDirectoryAsync(folder, cancellationToken);
-        var names = order.Select(file => file.FileName);
-        Assert.SkipUnless(names.SequenceEqual(SteamOrder, StringComparer.OrdinalIgnoreCase),
-            RealAssetPaths.SkipMessage("Morrowind.esm, Tribunal.esm and Bloodmoon.esm"));
+        var missing = SteamOrder.Where(name => !File.Exists(Path.Combine(folder, name))).ToList();
+        Assert.SkipUnless(missing.Count == 0, RealAssetPaths.SkipMessage(string.Join(", ", missing)));
 
         var sources = new List<SemanticSource>();
-        foreach (var file in order)
+        foreach (var name in SteamOrder)
         {
-            var loaded = await RealAssetEsmCache.LoadAsync(file.FilePath, cancellationToken);
+            var path = Path.Combine(folder, name);
+            var loaded = await RealAssetEsmCache.LoadAsync(path, cancellationToken);
             sources.Add(new SemanticSource
             {
-                FilePath = file.FilePath,
+                FilePath = path,
                 FileType = AnalysisFileType.EsmFile,
                 Records = loaded.Records,
                 Resolver = loaded.Resolver
