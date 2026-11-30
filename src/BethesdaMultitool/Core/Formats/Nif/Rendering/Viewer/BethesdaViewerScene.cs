@@ -210,6 +210,13 @@ internal sealed class BethesdaViewerScene
     /// <summary>Optional exact source binding for camera-only humanoid portraits after full assembly.</summary>
     internal BethesdaActorPortraitBinding? ActorPortrait { get; set; }
 
+    /// <summary>
+    ///     Optional camera-only portrait region of a still actor with no skeleton (a Redguard rest mesh,
+    ///     <c>RedguardActorPortraitPolicy</c>), in the frame of <see cref="Bounds" />; read only when
+    ///     <see cref="ActorPortrait" /> is null and the scene has no animation clip.
+    /// </summary>
+    internal BethesdaViewerBounds? ActorPortraitRegion { get; set; }
+
     internal List<BethesdaViewerNode> Nodes { get; } = [];
 
     internal List<BethesdaViewerMeshPart> MeshParts { get; } = [];

@@ -75,8 +75,10 @@ public sealed partial class SingleFileTab
             ? records?.VoiceTypes.FirstOrDefault(item => item.FormId == id)?.EditorId : null;
         var origin = LoadOrderAudioOrigin.Resolve(info, _session.LoadOrder.SelectedView?.Index,
             _session.FilePath, _session.IsEsmFile);
+        // Oblivion has no selection view; its speaker preview reads the opened plugin's records and actors.
         await DialogueAudioPanel.ShowResponseAsync(origin.InfoFormId, number,
             origin.RecordPath, origin.UsePluginHeader, voice, _session.LoadOrder.SelectedView,
-            _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info);
+            _session.FilePath, _session.NpcBsaDirectory, info.SpeakerFormId, info,
+            DialogueOblivionSpeechSource.FromSession(_session));
     }
 }

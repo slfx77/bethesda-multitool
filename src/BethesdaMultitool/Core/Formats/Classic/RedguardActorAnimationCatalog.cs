@@ -7,6 +7,12 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>The independently playable groups authored for one actor in one map, at the install's nominal clock.</summary>
 internal sealed record RedguardActorAnimationCatalog(int TicksPerSecond, IReadOnlyList<RedguardActorGroupSequence> Groups)
 {
+    /// <summary>
+    ///     The install's animation group names (<c>soup386\SOUP386.DEF</c>), or null when it has none that read: the
+    ///     browser then lists the group numbers alone.
+    /// </summary>
+    internal RedguardAnimationGroupNames? GroupNames { get; init; }
+
     internal static RedguardActorAnimationCatalog Load(string install, RedguardActorModel actor, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -27,6 +33,9 @@ internal sealed record RedguardActorAnimationCatalog(int TicksPerSecond, IReadOn
         var ini = HostPath.TryResolveExisting(root, RedguardSystemIni.FileName);
         var rate = RedguardActorGroupSequence.NominalTicksPerSecond(ini is null ? [] : File.ReadAllBytes(ini))
                    ?? throw new InvalidDataException("SYSTEM.INI contains an unsupported normal_frame_rate.");
-        return new(rate, RedguardActorGroupSequence.Read(source, token));
+        return new(rate, RedguardActorGroupSequence.Read(source, token))
+        {
+            GroupNames = RedguardAnimationGroupNames.Load(root, out _)
+        };
     }
 }

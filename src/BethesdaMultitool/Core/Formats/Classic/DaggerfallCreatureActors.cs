@@ -114,10 +114,16 @@ internal static class DaggerfallCreatureActors
         }
     }
 
+    /// <summary>
+    ///     Draws record 0, frame 0 of a creature's set through ART_PAL.COL, index 0 transparent. The Ghost's and the
+    ///     Wraith's frames store no colors (<see cref="DaggerfallSpectralTexels" />): their entries 1..31 are drawn as
+    ///     the stated translucent shade from the install's SHADE.000, and the status line carries that caveat; without
+    ///     a readable SHADE.000 the frame is not drawn, never drawn through the yellow entries.
+    /// </summary>
     public static ClassicActorPictureSet Draw(string installRoot, string key, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!TryGetArchive(key, out _))
+        if (!TryGetArchive(key, out var archive))
             throw new ArgumentException("Expected a Daggerfall creature texture archive.", nameof(key));
 
         const string frameKey = "r0f0";
@@ -129,13 +135,24 @@ internal static class DaggerfallCreatureActors
             var texture = ReadFile(install, key, DaggerfallSceneMemory.TextureFileBound);
             var palette = Palette.LoadDaggerfallCol(ReadFile(install, "ART_PAL.COL", Palette.ColFileLength))
                 .WithTransparentIndex(0);
+            string[] caveats = [];
+            if (DaggerfallSpectralTexels.IsSpectralArchive(archive))
+            {
+                var shade = ReadFile(install, DaggerfallSpectralTexels.ShadeFileName,
+                    DaggerfallSpectralTexels.ShadeFileLength);
+                palette = DaggerfallSpectralTexels.Shade(palette, shade);
+                caveats = [DaggerfallSpectralTexels.Caveat];
+            }
+
             var codec = new DaggerfallSceneTextureCodec(XnGineTextureCodec.Instance, token);
             var indices = codec.DecodeTextureRecordFrame0(texture, key, 0, BethesdaGame.Daggerfall, out var descriptor);
             var frame = new IndexedBitmap(descriptor.Width, descriptor.Height, indices).ToDecodedTexture(palette);
             token.ThrowIfCancellationRequested();
-            return new ClassicActorPictureSet(
-                [new ClassicActorFrame(frameKey, frameName, frame.Pixels, frame.Width, frame.Height, 0, null)],
-                caption, "drawn");
+            ClassicActorFrame[] frames =
+                [new ClassicActorFrame(frameKey, frameName, frame.Pixels, frame.Width, frame.Height, 0, null)];
+            return new ClassicActorPictureSet(frames,
+                caveats.Length == 0 ? caption : caption + ". " + string.Join("; ", caveats),
+                ClassicActorPictureSource.StatusOf(frames, [], caveats));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
                                       or NotSupportedException or ArgumentException or IndexOutOfRangeException)

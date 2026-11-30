@@ -62,8 +62,11 @@ internal sealed class RedguardActorAnimationBrowser
             }
 
             var choices = new List<Choice> { new(null, Strings.Get("RedguardActor_RestPose")) };
+            var names = _catalog.GroupNames;
             choices.AddRange(_catalog.Groups.Select(group =>
-                new Choice(group, Strings.GetFormat("RedguardActor_Group", group.GroupId))));
+                new Choice(group, names is not null && names.TryGetName(group.GroupId, out var name)
+                    ? Strings.GetFormat("RedguardActor_GroupNamed", group.GroupId, name)
+                    : Strings.GetFormat("RedguardActor_Group", group.GroupId))));
             var list = new ListView
             {
                 ItemsSource = choices.Select(option => option.Name).ToArray(),

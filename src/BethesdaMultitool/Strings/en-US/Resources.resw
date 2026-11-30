@@ -2327,6 +2327,8 @@ Creature type: {3}</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
+  <data name="DialogueSpeech_OblivionPreparing" xml:space="preserve"><value>Preparing the speaker…</value></data>
+  <data name="DialogueSpeech_OblivionReady" xml:space="preserve"><value>The speaker is shown still. Oblivion's lips and face do not move in this preview: how the game plays its lip-sync files has not been read from Oblivion, so no mouth movement is drawn. Audio remains available.</value></data>
   <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and nested inventory declarations only. List entries retain their individual counts and levels; none are selected or rolled. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
   <data name="ActorInventory_SkyrimPreviewLoading" xml:space="preserve"><value>Preparing the BMT inventory and default outfit preview for the selected source…</value></data>
   <data name="ActorInventory_ModeSkyrimPreviewPending" xml:space="preserve"><value>Preparing preview…</value></data>
@@ -3810,6 +3812,7 @@ Creature type: {3}</value></data>
   <data name="Viewer_ModelFamilyLoad" xml:space="preserve"><value>Load</value></data>
   <data name="RedguardActor_RestPose" xml:space="preserve"><value>Rest pose</value></data>
   <data name="RedguardActor_Group" xml:space="preserve"><value>Group {0}</value></data>
+  <data name="RedguardActor_GroupNamed" xml:space="preserve"><value>Group {0}: {1}</value></data>
   <data name="RedguardActor_NoPlayableGroups" xml:space="preserve"><value>No playable animation groups.</value></data>
   <data name="Viewer_ModelFamilyLoading" xml:space="preserve"><value>Loading {0}…</value></data>
   <data name="Viewer_ModelFamilyFailed" xml:space="preserve"><value>Animation could not be loaded: {0}</value></data>

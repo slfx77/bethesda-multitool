@@ -39,6 +39,8 @@
     <!-- Speaker choice is pure metadata policy; exercise the GUI's actual compatible/manual selection. -->
     <Compile Include="..\..\src\BethesdaMultitool\App\Controls\DialogueFalloutSpeakerChoices.cs"
              Link="App\DialogueFalloutSpeakerChoices.cs" />
+    <Compile Include="..\..\src\BethesdaMultitool\App\Controls\DialogueOblivionSpeakerChoices.cs"
+             Link="App\DialogueOblivionSpeakerChoices.cs" />
     <Compile Include="..\..\src\BethesdaMultitool\App\Controls\DialogueSpeakerOption.cs"
              Link="App\DialogueSpeakerOption.cs" />
     <!-- The record browser's row model holds no UI API; exercise the accessible name its TreeView rows announce. -->

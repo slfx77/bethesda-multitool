@@ -221,6 +221,13 @@ internal static class RedguardMapRecordSource
             fields[RedguardActors.UnavailableField] = placedActor.RestFrameReason ?? "No authored rest frame.";
         }
 
+        if (placedActor is not null)
+        {
+            // The actor's RAGR groups, so that its tile can tell a person (one who speaks or draws a sword) apart.
+            fields[RedguardActors.AnimationGroupsField] =
+                RedguardActors.FormatGroupIds(placedActor.Groups.Select(static group => group.Id));
+        }
+
         if (obj.ScriptName.Length > 0)
         {
             fields["ScriptName"] = obj.ScriptName;

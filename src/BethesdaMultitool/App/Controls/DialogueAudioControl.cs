@@ -100,15 +100,17 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     }
 
     /// <summary>Shows a selected original response and uses a complete plugin header to resolve its owner when possible.</summary>
+    /// <param name="oblivionSpeech">Oblivion's speaker source (the opened plugin's records and actors); null otherwise.</param>
     internal async Task ShowResponseAsync(uint originalInfo, byte response, string? recordPath,
         bool usePluginHeader, string? voiceType,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedSources = null,
         string? primaryPath = null, string? configuredDataDirectory = null, uint? speakerFormId = null,
-        DialogueRecord? selectedInfo = null)
+        DialogueRecord? selectedInfo = null, DialogueOblivionSpeechSource? oblivionSpeech = null)
     {
         if (_disposed) return;
         ResetResponse();
-        SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo);
+        SetSpeechContext(selectedSources, primaryPath, configuredDataDirectory, speakerFormId, selectedInfo,
+            oblivionSpeech);
         var generation = _generation;
         Visibility = Visibility.Visible;
         _expander.IsExpanded = true;
@@ -466,6 +468,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                 _preparedEmbeddedLipGeneration = generation;
                 RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, candidate.Audio.Source);
                 await TrackSourceWorkAsync(() => PrepareFalloutSpeakersAsync(snapshot, candidate, generation));
+                await TrackSourceWorkAsync(() => PrepareOblivionSpeakersAsync(snapshot, candidate, generation));
                 if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
                     snapshot.CancellationToken.IsCancellationRequested || !ReferenceEquals(snapshot, _snapshot) ||
                     _nativeSession.Player is null) { return; }

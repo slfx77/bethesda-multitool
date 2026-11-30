@@ -20,7 +20,11 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 /// </summary>
 internal static class ClassicActorThumbnailRunner
 {
-    /// <summary>Captures the prepared rest mesh; a failed capture retries retirement on this same thread.</summary>
+    /// <summary>
+    ///     Captures the prepared rest mesh; a failed capture retries retirement on this same thread. A scene that states a
+    ///     portrait region (<see cref="BethesdaViewerScene.ActorPortraitRegion" />, a Redguard person) is captured by the
+    ///     actor portrait camera framed on that region; any other keeps the orthographic model tile.
+    /// </summary>
     /// <param name="scene">The prepared rest-mesh scene, with drawable geometry.</param>
     /// <param name="cellPixels">The square tile extent.</param>
     /// <param name="retirementFailed">Called before the throw when the retry fails too: the source stops.</param>
@@ -31,7 +35,9 @@ internal static class ClassicActorThumbnailRunner
     {
         try
         {
-            var sprite = NpcNativeCapture12.CapturePreparedModel(scene, cellPixels, token).Sprite;
+            var sprite = scene.ActorPortraitRegion is not null
+                ? NpcNativeCapture12.CapturePrepared(scene, cellPixels, portrait: true, token)
+                : NpcNativeCapture12.CapturePreparedModel(scene, cellPixels, token).Sprite;
             return ActorTileResult.Drawn(new DecodedImage(sprite.Width, sprite.Height, sprite.Pixels));
         }
         catch (Exception captureFailure)

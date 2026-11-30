@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
@@ -20,10 +21,13 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
     private readonly string _root;
     private readonly Dictionary<uint, (ClassicActorPicture? Picture, RedguardActorModel? Model)> _art;
     private readonly FalloutCritterPictures? _falloutPictures;
+    // Redguard: the install's animation group names, which tell a person (framed on the head) from other actors.
+    private readonly RedguardAnimationGroupNames? _redguardGroups;
     private volatile bool _disposed;
 
     private ClassicActorThumbnailSource(string root, ActorThumbnailRecipe recipe, ClassicActorList list,
-        CancellationToken cancellationToken, FalloutCritterPictures? falloutPictures = null)
+        CancellationToken cancellationToken, FalloutCritterPictures? falloutPictures = null,
+        RedguardAnimationGroupNames? redguardGroups = null)
     {
         _root = root;
         Recipe = recipe;
@@ -41,6 +45,7 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         cancellationToken.ThrowIfCancellationRequested();
         Actors = Array.AsReadOnly(actors);
         _falloutPictures = falloutPictures;
+        _redguardGroups = redguardGroups;
     }
 
     public ActorThumbnailRecipe Recipe { get; }
@@ -64,8 +69,12 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
                 throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_WindowsRequired"));
 
             var placedActors = RedguardMapRecordSource.ReadPlacedActors(root, cancellationToken);
+            // Without the names no actor is framed as a person: every tile keeps the whole-model frame.
+            var groups = RedguardLevelLoader.FindDataRoot(root) is { } dataRoot
+                ? RedguardAnimationGroupNames.Load(dataRoot, out _)
+                : null;
             return new ClassicActorThumbnailSource(root, ActorThumbnailRecipe.RedguardRestMesh(size),
-                RedguardActors.Build(placedActors), cancellationToken);
+                RedguardActors.Build(placedActors), cancellationToken, redguardGroups: groups);
         }
 
         if (game == BethesdaGame.Daggerfall)
@@ -130,7 +139,11 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         return ActorTileResult.Drawn(new DecodedImage(size, size, square));
     }
 
-    /// <summary>Prepares the rest mesh here; the native capture and its retirement retry run in the backend.</summary>
+    /// <summary>
+    ///     Prepares the rest mesh here; the native capture and its retirement retry run in the backend. A person
+    ///     (<see cref="RedguardActorPortraitPolicy.IsPerson" />) whose head region resolves is captured as a portrait of
+    ///     that region; every other actor keeps the whole-model tile.
+    /// </summary>
     private ActorTileResult CaptureRestMesh(RedguardActorModel model, IWindowsNativeCapture native,
         CancellationToken token)
     {
@@ -139,6 +152,11 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         try { scene = RedguardActorPreviewSource.Load(_root, model, token); }
         catch (FileNotFoundException missing) { return ActorTileResult.Declined(missing.Message); }
         if (scene.MeshParts.Count == 0) return ActorTileResult.Declined("The rest mesh has no drawable geometry.");
+        if (_redguardGroups is { } groups && RedguardActorPortraitPolicy.IsPerson(model.GroupIds, groups) &&
+            RedguardActorPortraitPolicy.TryResolveHeadRegion(scene, out var head))
+        {
+            scene.ActorPortraitRegion = head;
+        }
 
         return native.CaptureRedguardRestMesh(scene, Recipe.CellPixels, () => CanContinue = false, token);
     }

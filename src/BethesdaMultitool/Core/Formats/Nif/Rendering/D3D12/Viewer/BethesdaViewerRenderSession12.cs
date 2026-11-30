@@ -328,6 +328,14 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         bounds = default;
+        // A still actor with no skeleton states its region outright (BethesdaViewerScene.ActorPortraitRegion).
+        if (_scene is { ActorPortrait: null, ActorPortraitRegion: { } region } && _speech is null &&
+            _scene.AnimationClips.Count == 0)
+        {
+            bounds = region;
+            return true;
+        }
+
         if (_scene?.ActorPortrait is not { } binding || _posedScene is not { } posed ||
             _speech is not null)
         {
@@ -699,7 +707,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             frame.Graphics.RingBuffer,
             frame.Camera.Position,
             BethesdaViewerPreviewLightPolicy.Resolve(_scene?.Purpose ?? BethesdaViewerScenePurpose.Unspecified,
-                _scene?.ActorPortrait is not null));
+                _scene?.ActorPortrait is not null || _scene?.ActorPortraitRegion is not null));
         var speechFrame = SampleSpeechFrame();
         if (_animatedPose is { } animatedPose)
         {

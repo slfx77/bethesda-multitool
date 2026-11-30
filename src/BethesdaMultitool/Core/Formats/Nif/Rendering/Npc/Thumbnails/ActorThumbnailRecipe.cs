@@ -143,11 +143,16 @@ internal readonly record struct ActorThumbnailRecipe
             cellPixels, deviceScale, previewPlayerLevel: null);
     }
 
-    /// <summary>A Redguard RAGR rest pose with the native orthographic model camera facing it from (-1, 1, 1).</summary>
+    /// <summary>
+    ///     A Redguard RAGR rest pose. Revision 2: a person (an actor with a speech or sword-drawing group,
+    ///     <c>RedguardActorPortraitPolicy</c>) is framed on its head region by the portrait camera,
+    ///     <see cref="BethesdaActorPortraitPolicy.AzimuthDegrees" /> off its +Y front at eye level; every other actor
+    ///     keeps the native orthographic model camera facing it from (-1, 1, 1), the azimuth and elevation stated here.
+    /// </summary>
     internal static ActorThumbnailRecipe RedguardRestMesh(int cellPixels)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
-        return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 1, headOnly: false, noEquip: false,
+        return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 2, headOnly: false, noEquip: false,
             noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 
@@ -162,11 +167,15 @@ internal readonly record struct ActorThumbnailRecipe
             noWeapon: false, azimuth: 0, elevation: 0, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 
-    /// <summary>The original Daggerfall creature's first texture frame, fitted into a transparent square.</summary>
+    /// <summary>
+    ///     The original Daggerfall creature's first texture frame, fitted into a transparent square. Revision 2: the
+    ///     Ghost and the Wraith are drawn as the stated translucent shade (<c>DaggerfallSpectralTexels</c>), no longer
+    ///     through ART_PAL.COL's reserved yellow entries 1..31.
+    /// </summary>
     internal static ActorThumbnailRecipe DaggerfallCreatureSprite(int cellPixels)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
-        return new ActorThumbnailRecipe("daggerfall-creature/texture", 1, headOnly: false, noEquip: false,
+        return new ActorThumbnailRecipe("daggerfall-creature/texture", 2, headOnly: false, noEquip: false,
             noWeapon: false, azimuth: 0, elevation: 0, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 }

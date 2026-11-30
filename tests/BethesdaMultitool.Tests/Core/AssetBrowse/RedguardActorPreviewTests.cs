@@ -29,7 +29,8 @@ public sealed class RedguardActorPreviewTests
         Assert.Equal(4, list.Actors.Count);
         var actor = Assert.Single(list.Actors, a => a.Name == "AVIK (TEST)");
         Assert.Equal(records.Single(row => Equals(row.Fields.GetValueOrDefault("Label"), "AVIK")).FormId, actor.FormId);
-        Assert.Equal(new RedguardActorModel("TEST", "AVIK", "actor", 1, null), actor.RedguardModel);
+        Assert.Equal(new RedguardActorModel("TEST", "AVIK", "actor", 1, null) { GroupIds = [0] }, actor.RedguardModel);
+        Assert.NotEqual(new RedguardActorModel("TEST", "AVIK", "actor", 1, null), actor.RedguardModel);
         Assert.NotEqual(actor.FormId, list.Actors.Single(a => a.Name == "AVIK (SECOND)").FormId);
         var unavailable = list.Actors.Single(a => a.Name == "RAT (TEST)").RedguardModel;
         Assert.NotNull(unavailable);
@@ -91,7 +92,9 @@ public sealed class RedguardActorPreviewTests
         var list = ClassicActorLists.For(BethesdaGame.Redguard, RedguardMapRecordSource.Build("ISLAND", map, null, null));
         Assert.NotNull(list);
         var actor = list.Actors.Single(a => a.Name == "AVIK (ISLAND)");
-        Assert.Equal(new RedguardActorModel("ISLAND", "AVIK", "avika001", 1, null), actor.RedguardModel);
+        var groups = map.Animations.Find("AVIK")!.Groups.Select(static group => group.Id).ToArray();
+        Assert.Equal(new RedguardActorModel("ISLAND", "AVIK", "avika001", 1, null) { GroupIds = groups },
+            actor.RedguardModel);
         var scene = RedguardActorPreviewSource.Load(root, actor.RedguardModel!, TestContext.Current.CancellationToken);
         var source = Redguard3DcFile.Parse(File.ReadAllBytes(Path.Combine(root, "3dart", "AVIKA001.3DC")), "AVIKA001.3DC");
         AssertFrame(scene, source, 1);
