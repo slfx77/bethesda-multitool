@@ -25,7 +25,9 @@ another reference file (the table in CLAUDE.md lists them).
 
 ```text
 #   Redguard (pass the install root or ENGLISH.RTX): every line of dialogue/examine/menu text keyed
-#   by the 4-char tag the scripts use (4,866 records, 3,933 voiced); -f matches tag or text.
+#   by the 4-char tag the scripts use (4,866 records, 3,933 voiced); -f matches tag or text. An install root
+#   prints the database its SYSTEM.INI's [system] rtx_filename names (ENGLISH.RTX when none): the 1998 demo's
+#   ENGDEMO.RTX, 4,866 records, 172 voiced (see "The 1998 demo" below).
 ```
 
 ## Notes that followed `audio info` in the command list
@@ -44,8 +46,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   RG.EXE resolves one is unread). Measured on the Steam ENGLISH.RTX: 3,933 voiced records and 933 text only; 3,896
 #   8-bit 11,025 Hz, 5 8-bit 22,050 Hz and 32 16-bit 22,050 Hz (the format dword at +0 is 1 on exactly the 32 16-bit
 #   lines); zbza 11,025 Hz 8-bit for 3.367 s, #bon 22,050 Hz 16-bit. The demo's ENGDEMO.RTX holds 172 voiced lines, all
-#   8-bit 11,025 Hz, which play only once the demo is detected as an install. Before, MusicRecordControl asked only
-#   AssetMusicSource.SongNameOf (a Daggerfall DMUS record alone) and hid itself on an RTXT record, so `audio
+#   8-bit 11,025 Hz, which play from their records since the demo is detected as an install. Before, MusicRecordControl
+#   asked only AssetMusicSource.SongNameOf (a Daggerfall DMUS record alone) and hid itself on an RTXT record, so `audio
 #   decode <ENGLISH.RTX> -e <tag>` was the only player. Tests: RedguardVoiceSourceTests (default suite) and the opt-in
 #   RedguardVoiceSourceRetailTests (zbza and #bon by SHA-256, ReadLine against the tiling read on all 4,866 records, the
 #   demo's 3a0h from ENGDEMO.RTX). Not yet looked at or heard in the app window.
@@ -172,8 +174,47 @@ another reference file (the table in CLAUDE.md lists them).
 #   animation meshes, first placement + mesh) and RTXT (4,866 ENGLISH.RTX lines: text, voiced,
 #   rate/depth/duration, a voiced line playing below its fields since `48663d2fb` (`audio info` notes above); the
 #   database is the one SYSTEM.INI's [system] rtx_filename names, ENGDEMO.RTX in the
-#   demo, which is not yet detected as an install; `classic text <dir>` still opens ENGLISH.RTX).
+#   demo, an install since it is detected (see "The 1998 demo" below); `classic text <dir>` reads the same one).
 #   Map identity is a NAME HASH (`ClassicNameHash`) —
 #   WORLD.INI registers ISLAND three times and HIDEOUT never, so the world index cannot key a map.
 #   Format spec: docs/research/redguard_rgm_format.md (every chunk tiles 27/27).
 ```
+
+## The 1998 demo
+
+Detected as a Redguard install since RG-DEMO-DETECT (2026-11-30); before, its game folder was nobody's install and
+Explore said only why its Actors tab was empty (RedguardDemoFolder). Measured on the staged build by
+TestOutput/matrix-plan-20261116/RG-DEMO-DETECT/tools/measure_demo.py (raw bytes, no BMT code).
+
+- **Markers.** The profile's second marker is `ENGLISH.RTX|ENGDEMO.RTX`: the text database SYSTEM.INI's `[system]
+  rtx_filename` names, ENGLISH.RTX on Steam and Disc 1, ENGDEMO.RTX in the demo, which ships no ENGLISH.RTX.
+  ⚠ The marker takes the two names only: another `*.RTX` beside WORLD.INI is still nobody's install.
+- **Layout.** The staged build is the demo's cabinet extracted by file group: `Game\Common_Files` (WORLD.INI,
+  SYSTEM.INI, ENGDEMO.RTX, REDGUARD.EXE the launcher, `maps`, `system`, `sound`, `fonts`, `soup386`; no `3dart`, no
+  `fxart`) beside `Game\3DFX_Art` (`fxart`, 259 files: 192 TEXBSI sets, 57 v4.0 .3DC and 2 v5.0 .3D meshes,
+  ISLAND.ROB, INVENTRY.ROB, MENU.ROB, ISLAND.COL, REDGUARD.COL, SKY888.COL and .BSI, FOG.INI; no TEXTURE, SHADE or
+  HAZE file; and `rg3dfx.pif`).
+  The game program Rgfx.exe sits at the build's root with the installer. The game folder is the install root; the
+  build folder resolves to it through the layout row `Game\Common_Files\REDGUARD.EXE`, and Rgfx.exe as a renamed
+  program through the folder rule on its own folder. An installed demo puts `fxart` beside `maps` (the 3DFX_Art
+  group stores its files under `fxart\`; inferred from the cabinet's listing, no installer was run; setup.ins names
+  RGFX.EXE beside RG.EXE and offers an "Xngine" and a "3DFX" version, not traced).
+- **The 3dfx art folder** (RedguardFxArtDirectory): `fxart` in the data root (Disc 1's tree, the installed demo),
+  else, for a data root named `Common_Files`, the sibling `3DFX_Art\fxart`; a root of any other name never looks
+  beside itself. The level loader's material resolver takes it by default (it took only `fxart` under the data root).
+  ⚠ The demo's level path still stops at its map's ROB: `classic level info|export` and the Assets level pane look
+  for `3dart\ISLAND.ROB`, and the demo's ISLAND.ROB is 3dfx art in `fxart`, which no reader reads yet.
+- **Records** (Explore > Data, `stats`): RWLD 2 (worlds 1 and 99; world 99 names `maps\brennans.rgm`, which the
+  demo lacks, and every `3DART\` path is stated not shipped), RMAP 1 (ISLAND: 268 objects, 972 placements, as
+  Steam's: the demo's ISLAND.RGM and ISLAND.WLD are byte for byte the Steam build's), ROBJ 268, RTXT 4,866 (172
+  voiced). The RMAP carries no ROB fields (its ROB is not in `3dart`).
+- **Maps** (Explore > Maps): ISLAND (world 1) with its 2D map as on Steam (height raster, placements, entries,
+  navigation), the surface in diagnostic hues with the reason "the install holds no TEXTURE.302": the demo's only
+  surface art is `fxart\TEXBSI.302`, and how Rgfx.exe draws it (its palette, its 3DART paths) is unread, so it is
+  not drawn (`fxart\ISLAND.COL` is byte for byte Steam's `3dart\ISLAND.COL`). World 99 opens nothing and says
+  why. The 3D view is offered (the map has a terrain); read from the code, not run, it draws that terrain without
+  its texture set or shade tables and no static, flat, object or actor (no ROB, TEXTURE, SHADE or HAZE in a
+  `3dart`), stating each miss as the scene reader does: not Rgfx.exe's look, which waits on a reading of Rgfx.exe.
+- Tests: RedguardDemoInstallDetectionTests, RedguardFxArtDirectoryTests, RedguardDemoInstallTests,
+  ClassicTextCommandRouteTests (default suite); RedguardDemoInstallRetailTests and two rows of
+  GameSourceResolverRetailTests (opt-in). Not yet looked at in the app window.

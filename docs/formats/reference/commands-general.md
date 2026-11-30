@@ -102,7 +102,8 @@ load stay as they were; the record holds no Windows run.
 #     install (below); no other disc image has a route. A Redguard install directory reads
 #     its ENGLISH.RTX again (`a3b6e358e`): since bd387aa39 the empty loose root was joined as "\ENGLISH.RTX", which
 #     Windows takes as the drive root, so the directory printed 0 entries with exit 0 (Read: the old exe was not
-#     run on a Redguard directory).
+#     run on a Redguard directory). It reads the database its SYSTEM.INI names (ENGLISH.RTX when none), as the
+#     records do: the 1998 demo's game folder, an install since it is detected, prints its ENGDEMO.RTX (redguard.md).
 #   Oblivion PSP (`a46740f7d`; oblivion-psp.md, the string databases): an install tree, its UMD image (.iso, .chd),
 #     its GR.ARC, a loose .sdb or a loose String.db. A header (the member read, its keys and heap strings, the keys
 #     named, and the names' scope: "names from the pack and EBOOT.BIN" for an install, "names from the pack only:
@@ -169,7 +170,7 @@ Since `7abd1b072` `stats`, `list` and `show` also take a game's program (Fallout
 Morrowind.xbe, EBOOT.BIN, FALL.EXE, A.EXE ...) or its install folder. The program is recognized by its first bytes (MZ,
 XBEH, XEX2, SCE\0, \x7FELF, the Symbian UID 79 00 00 10), never by its name; the game is then confirmed by its master
 (the plugin header) or its classic install markers. The table of program and data paths is `GameLayouts`
-(Core/Games/Sources): 56 rows (25 plugin games, 31 classic), each naming the build or install it was read from; Fallout
+(Core/Games/Sources): 58 rows (25 plugin games, 33 classic), each naming the build or install it was read from; Fallout
 76's and Starfield's rows are inferred (neither game is installed). A folder is looked at only at itself, its Data and
 the table's declared paths (`Data Files`, `DF\DAGGER`, `PS3_GAME\USRDIR\DATA`,
 `OblivionRemastered\Content\Dev\ObvData\Data`, the classic wrappers); nothing below is searched. For a game's program,
@@ -177,7 +178,9 @@ or a plugin game's install folder, the first output line names what was found
 ("Fallout: New Vegas (PC), install at <folder>"); a classic install folder or wrapper is read with no such line. The
 platform is named only when the game's program sits beside its data. A program its data does not confirm is an error,
 exit 1: "Error: No game data was found beside notes.exe." for a program the table does not know (measured on the
-Bethesda session's build 17 with notes.exe, FalloutTacticsLauncher.exe, Rgfx.exe and F3.exe), and the same sentence with
+Bethesda session's build 17 with notes.exe, FalloutTacticsLauncher.exe, Rgfx.exe and F3.exe; since then F3.exe has its
+own row, and Rgfx.exe, the 1998 Redguard demo's program at its build's root, resolves as a renamed program through
+its build folder, which the row `Game\Common_Files\REDGUARD.EXE` places: redguard.md), and the same sentence with
 what was looked for, "(looked for Data\FalloutNV.esm)", for one it knows (the package's resource text, not run).
 Measured there too: FalloutNV.exe, default.xex, the Morrowind Xbox build folder and FALL.EXE each print the found line
 first ("Fallout: New Vegas (PC), install at <folder>") and exit 0, and FALL.EXE lists 29,199 records

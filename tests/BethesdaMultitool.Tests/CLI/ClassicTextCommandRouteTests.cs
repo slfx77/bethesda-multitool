@@ -164,6 +164,45 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
     }
 
     /// <summary>
+    ///     The 1998 demo's game folder (WORLD.INI, a SYSTEM.INI naming ENGDEMO.RTX, and ENGDEMO.RTX) is a Redguard
+    ///     install and reads the database its SYSTEM.INI names, also when an ENGLISH.RTX whose line differs lies beside
+    ///     it. Near misses: the base install markers (WORLD.INI and ENGLISH.RTX only) make the demo folder nobody's
+    ///     install (exit 1); the retail name hard-coded prints "0 entries shown." with exit 0 on the demo folder, and
+    ///     the decoy's line beside an ENGLISH.RTX.
+    /// </summary>
+    /// <param name="decoy">Whether an ENGLISH.RTX with another line lies beside the demo's database.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARedguardDemoDirectory_ReadsTheDatabaseItsSystemIniNames(bool decoy)
+    {
+        const string systemIni = "[screen]\r\nsmk_interlace=1\r\n[system]\r\nrtx_filename=ENGDEMO.RTX\r\n";
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["WORLD.INI"] = [0x01],
+            ["SYSTEM.INI"] = Encoding.ASCII.GetBytes(systemIni),
+            ["ENGDEMO.RTX"] = RedguardRtxFileTests.Build(("xtor", RedguardRtxFileTests.Payload("EXAMINE TORCH")))
+        };
+        if (decoy)
+        {
+            files["ENGLISH.RTX"] = RedguardRtxFileTests.Build(("xdec", RedguardRtxFileTests.Payload("DECOY LINE")));
+        }
+
+        using var install = TravelsWorldTestData.WriteDirectory(files);
+
+        var (exitCode, text) = await RunAsync(install.Root);
+
+        Assert.Equal(0, exitCode);
+        var header = text.Split('\n').Select(static line => line.TrimEnd('\r'))
+            .First(static line => line.Length > 0);
+        Assert.StartsWith("Redguard ", header, StringComparison.Ordinal);
+        AssertInOrder(text, "ENGDEMO.RTX", "1 records, 0 voiced", "xtor", "EXAMINE TORCH", "1 entry shown.");
+        Assert.DoesNotContain("DECOY LINE", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ENGLISH.RTX", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Error:", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     A supported install directory is read as before: the TEMPLATE.DAT pass (2 entries), then the archived .INF
     ///     deciphered (1 entry), 3 in all. Near miss: the file-only refusal firing for a directory (exit 1, "reads Arena
     ///     from its install directory"), or the restructured branch skipping the INF pass (2 entries).

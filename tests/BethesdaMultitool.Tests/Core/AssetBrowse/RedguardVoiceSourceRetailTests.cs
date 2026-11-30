@@ -22,7 +22,7 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class RedguardVoiceSourceRetailTests
 {
-    /// <summary>The 1998 demo's game folder in the staged build (not detected as an install: rg-demo-detect).</summary>
+    /// <summary>The 1998 demo's game folder in the staged build, a Redguard install since RG-DEMO-DETECT.</summary>
     private const string DemoFolder =
         @"Builds\The Elder Scrolls Adventures - Redguard (1998-11-25, PC - Demo)\Game\Common_Files";
 

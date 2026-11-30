@@ -125,11 +125,15 @@ internal static class GameLayouts
         Classic(BethesdaGame.Battlespire, @"batspire\GAME.EXE", ExecutableFormat.Mz, "batspire"),
 
         // Redguard. Read: the 2026-8-31 Steam build's Redguard folder (REDGUARD.EXE, RG.EXE) and the Steam wrapper
-        // (the matrix's "open Redguard").
+        // (the matrix's "open Redguard"), and the 1998-11-25 demo's build folder (Game\Common_Files\REDGUARD.EXE, the
+        // demo's launcher, MZ, in its Common_Files file group beside WORLD.INI and ENGDEMO.RTX). The demo's game
+        // program, Rgfx.exe, sits at the build's root, outside that group: no row names it, and it resolves as a
+        // renamed program through the folder rule on its own folder, the build folder this row places.
         Classic(BethesdaGame.Redguard, "REDGUARD.EXE", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.Redguard, "RG.EXE", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.Redguard, @"Redguard\REDGUARD.EXE", ExecutableFormat.Mz, "Redguard"),
         Classic(BethesdaGame.Redguard, @"Redguard\RG.EXE", ExecutableFormat.Mz, "Redguard"),
+        Classic(BethesdaGame.Redguard, @"Game\Common_Files\REDGUARD.EXE", ExecutableFormat.Mz, @"Game\Common_Files"),
 
         // Fallout 2. Read: the 2022-7-1 Steam build (fallout2.exe, fallout2HR.exe, Fallout2Launcher.exe).
         Classic(BethesdaGame.Fallout2, "FALLOUT2.EXE", ExecutableFormat.Mz, ""),

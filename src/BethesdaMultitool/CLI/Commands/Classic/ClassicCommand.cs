@@ -3257,11 +3257,13 @@ public static class ClassicCommand
             case BethesdaGame.Redguard:
             {
                 // Redguard's loose root is the install root (an empty ClassicLooseRoot): joining it as a prefix
-                // gave "\ENGLISH.RTX", which Path.Combine takes as rooted, so the directory printed 0 entries.
+                // gave "\ENGLISH.RTX", which Path.Combine takes as rooted, so the directory printed 0 entries. The
+                // database is the one SYSTEM.INI names, as the record source reads it: the 1998 demo's ENGDEMO.RTX
+                // (it ships no ENGLISH.RTX, so the retail name printed 0 entries there).
                 var looseRoot = HostPath.ResolveDirectory(root, profile.ClassicLooseRoot);
+                var database = RedguardSystemIni.TextDatabaseName(looseRoot);
                 RunRedguardText(
-                    HostPath.TryResolveExisting(looseRoot, RedguardRtxFile.FileName)
-                    ?? HostPath.Combine(looseRoot, RedguardRtxFile.FileName),
+                    HostPath.TryResolveExisting(looseRoot, database) ?? HostPath.Combine(looseRoot, database),
                     filter, limit, ref printed);
                 break;
             }
@@ -3591,9 +3593,10 @@ public static class ClassicCommand
     }
 
     /// <summary>
-    ///     Redguard's text is one database, <c>ENGLISH.RTX</c>: every line keyed by the 4-character
-    ///     label the scripts use, most of them voiced. Printed in file order as <c>tag  text</c>, with
-    ///     the voice's rate and length when there is one; <c>--filter</c> matches the tag or the text.
+    ///     Redguard's text is one database, <c>ENGLISH.RTX</c> (the 1998 demo's <c>ENGDEMO.RTX</c>, the name its
+    ///     <c>SYSTEM.INI</c> gives): every line keyed by the 4-character label the scripts use, most of them voiced.
+    ///     Printed in file order as <c>tag  text</c>, with the voice's rate and length when there is one;
+    ///     <c>--filter</c> matches the tag or the text.
     /// </summary>
     private static void RunRedguardText(string path, string? filter, int limit, ref int printed)
     {
