@@ -141,10 +141,9 @@ decoder resolves them through each plugin's own tables (section 8).
   through xEdit's `wbGMSTUnionDecider`, which no executable read confirms; reference/fallout4-fallout76.md); the
   45 LoadFullNameChunk sites and the untagged sites, Read per site only by a register trace; Starfield (no LString
   field in its schema yet, kinds unread).
-- Open (O-9): lstrings under an unsigned array nested inside a group stay raw in BMT's decoder (DecodeOneGroup walks
-  only a group's signed children): QUST CNAM (Fallout 4, Fallout 76, Skyrim), INNR WNAM (Fallout 4, Fallout 76) and
-  Fallout 76 QUST PEWR. Quest log entries therefore still show raw bytes; a follow-up shared with the quest-profile
-  work makes the decoder walk them.
+- Closed (O-9, package QUEST-LOG-NESTED, section 9): lstrings under an unsigned array nested inside a group stayed raw
+  in BMT's decoder (DecodeOneGroup walked only a group's signed children): QUST CNAM (Fallout 4, Fallout 76, Skyrim),
+  INNR WNAM (Fallout 4, Fallout 76) and Fallout 76 QUST PEWR. The decoder now walks them in those three games.
 
 ## 8. BMT
 
@@ -163,15 +162,69 @@ decoder resolves them through each plugin's own tables (section 8).
 - `LocalizedStringTables` reads a DL or IL entry whose length word is 0 or 1 as "" (R6); no retail entry has length 0,
   and every retail length-1 entry is a NUL, so no retail value moves.
 - Unchanged: the typed path (`RecordParserContext.ReadLString` returns "" on a miss, so display names fall back to
-  the EditorID where the engine shows `LOOKUP FAILED!`), the presentation profiles (they read `RawValue`), GMST DATA
-  (raw; Fallout 4 and Fallout 76 decoded since `e880cbfc8`), non-localized plugins and Morrowind BOOK TEXT
-  (placeholders).
+  the EditorID where the engine shows `LOOKUP FAILED!`), the presentation profiles (they read `RawValue`; QuestProfile's
+  log entry rows, section 9, show `Value`), GMST DATA (raw; Fallout 4 and Fallout 76 decoded since `e880cbfc8`, Skyrim
+  since SK-VIEWS-2), non-localized plugins and Morrowind BOOK TEXT (placeholders).
 - Tests: `LStringFieldKindsTests` (every generated signed lstring pair against the census's golden map, with the kind
   by signature as the near miss), `SchemaRecordDecoderLocalizedStringTests` (synthetic tables over the real generated
   layouts), `DecodedTreeSourceLocalizedStringTests` (the lazy source, the schema parser and the enricher each hand
   the decoder the plugin's tables, with the same context without tables as the near miss),
   `LocalizedStringTablesTests.ParseTable_LengthZeroAndOneEntries_AreEmpty`, and Bucket B
-  `LocalizedNestedStringRetailTests` (Fallout4.esm's MESG, LSCR, DOOR, BOOK and QUST, DLCRobot.esm, NW.esm and
-  Update.esm: per-table counts, a SHA-256 of the walked values, the raw lstring-pair node count of O-9, exact texts and
-  the two discriminating controls, each pin skipped on another plugin or table file) and
-  `LocalizedBaseNameResolutionTests.DecodedTreeFull_EqualsTheRecordsDisplayName`.
+  `LocalizedNestedStringRetailTests` (Fallout4.esm's MESG, LSCR, DOOR, BOOK, QUST and INNR, DLCRobot.esm, NW.esm,
+  Update.esm, and Skyrim.esm's and its Xbox 360 master's QUST: per-table counts, a SHA-256 of the walked values, the
+  raw lstring-pair node count, 0 since O-9 closed, exact texts and the controls, each pin skipped on another plugin or
+  table file; the kind-by-signature control discriminates on every pin but the two Skyrim.esm quest pins, where it
+  changes 0 texts) and `LocalizedBaseNameResolutionTests.DecodedTreeFull_EqualsTheRecordsDisplayName`.
+
+## 9. Nested groups (QUEST-LOG-NESTED, 2026-11-30)
+
+The generated schemas nest a quest's log entries in an unsigned array inside each stage group (Stages > Stage {INDX,
+Log Entries [ Log Entry {QSDT, Conditions [CTDA, CIS1, CIS2], CNAM, NAM0, ...} ]}), a naming rule's names inside its
+ruleset (INNR Naming Rules > Ruleset {VNAM, Names [ Name {WNAM, Keywords {KSIZ, KWDA}, XNAM, YNAM} ]}) and a Fallout 76
+public event's rewards inside its data (QUST Public Event Data {PEDF, ..., Possible Rewards [ {PEWI, PEWR} ]}). BMT's
+non-Starfield walk consumed only a group's signed children, so each stage ended at its INDX and the rest fell to the
+record's walk: top-level raw nodes (QSDT, CNAM, the stage and target conditions) or, where a top-level member declares
+the same signature, a wrong binding (Skyrim AVIF's perk tree connections CNAM read as the record's Skill Category;
+Skyrim QUST objective targets bound to the record's top-level Targets; Fallout 76 leveled list entry conditions bound to
+the record's Conditions; Fallout 76 RACE head data markers read as skeletal data markers).
+
+- The rule (Skyrim, Fallout 4 and Fallout 76 only; `DecodeContext.WalksNestedGroups`): inside a group, an unsigned
+  ArrayDef or StructDef child whose entry signatures hold the next subrecord's is decoded in place (an array by
+  DecodeArray, a struct as one more group), and kept only when it consumed a subrecord. An unsigned union child is
+  left as before. Oblivion, Fallout 3 and New Vegas keep the signed-children walk: their record views read the
+  fragmented quest tree (QuestProfile's flat stage read, OblivionTopicQuestPackageFields), and the change was not
+  measured on them.
+- Measured by an emulation of both walks over the generated schemas (tools/walk.py and moves.py in the package
+  folder TestOutput/matrix-plan-20261116/QUEST-LOG-NESTED; measure/moves-*.txt). Moved subrecords, every one into the
+  nested member that declares it: Skyrim.esm (original, Special Edition and Xbox 360 alike) 9,655 in QUST (9,453),
+  AVIF (195) and MESG (7); Update.esm 1,694; Fallout4.esm 32,536 in QUST, ARMA (bone scale modifiers), INNR, TERM, NOCM
+  and MESG; DLCRobot.esm 2,897; SeventySix.esm 105,771 in 15 types (QUST, LVLI, LVLN, ENTM, INNR, TERM, ARMA, NOCM,
+  RACE, REGN, SNDR, CHAL, MESG, COEN, NPC_); NW.esm 46,994. In every plugin the subrecords left without a node are the
+  same before and after (a top-level member that consumes nothing: Skyrim.esm 195,268, 57,017 of them QUST alias
+  subrecords such as ALST, ALID and ALED: the aliases are an array of a union of unsigned structs, which neither walk
+  decodes; measure/dropped-skyrim-qust.txt).
+- The lstrings it reaches resolve by section 2's rule: QUST CNAM .DLSTRINGS (Skyrim.esm 771 of 771, Update.esm 155,
+  Fallout4.esm 921, DLCRobot.esm 46, SeventySix.esm 2,841, NW.esm 230; none id 0, none in no table), INNR WNAM
+  .STRINGS (Fallout4.esm 808 and 26 id 0; SeventySix.esm 1,605 and 38 id 0) and Fallout 76 QUST PEWR .STRINGS
+  (SeventySix.esm 161, NW.esm 5). The Xbox 360 Skyrim master stores its 771 log entry ids big-endian (771 resolve so,
+  0 read little-endian) and its Skyrim - Interface.bsa holds tables byte-identical to the PC's loose ones. Read from
+  .STRINGS instead, every log entry text changes (the control of LocalizedNestedStringRetailTests). Over every type
+  of Skyrim.esm but GMST the decoder now reaches 73,955 values (M6's total; 66,088 nonzero, 7,867 id 0), every one in
+  its rule's table, where it reached 73,184 before.
+- QuestProfile (Skyrim's default branch and the Fallout 4 / Fallout 76 branch) reads a stage's "Log Entries": the
+  stage row "[index]" keeps its flags (the last log entry's QSDT; on a stage whose log entries store different flags,
+  each in stored order: Skyrim.esm 9 stages, Fallout4.esm 54) and a row per log entry with text follows ("[index] Log
+  Entry", or "[index] Log Entry n" when the stage has several). Skyrim.esm 771 such rows on 5,220 stages, Fallout4.esm
+  921 on 8,680, NW.esm 230 on 875. The Papyrus fragment annotation still finds the stage rows. New Vegas and Fallout 3
+  keep the flat read (last flags, no text row). The log entry rows count toward the eight rows up to which a list
+  starts expanded (RecordDetailHelpers.ListSection), so 42 Skyrim.esm, 27 Fallout4.esm and 4 NW.esm Stages lists that
+  opened expanded now start collapsed (tools/expand.py, measure/expand.txt; MQ103's among them).
+- Tests: `SchemaNestedGroupWalkTests` (CWObj's and AVEnchanting's retail bytes, a naming rule and an event reward, each
+  with the signed-children walk as its near miss, and New Vegas's flat tree), `SchemaRecordDecoderLocalizedStringTests`
+  (the nested CNAM, WNAM and PEWR, the Xbox 360 byte order), `QuestLogEntriesTests` (the window's Stages rows, both byte
+  orders, Fallout 4 and Fallout 76, id 0 and a missing id, New Vegas unchanged), `Fallout4ProfileSyntheticTests`
+  (the new tree shape), and Bucket B `LocalizedNestedStringRetailTests` and `QuestLogEntriesRetailTests` (every
+  quest's Stages rows on Skyrim.esm, its Xbox 360 master, Fallout4.esm and NW.esm; each pin names its plugin and its
+  string tables by SHA-256 and skips on another file, the tables through the shared `StringTableIdentity`; HEAD's
+  digest, derived from the pinned rows, is a consistency check, and the near miss that discriminates is the default
+  suite's walk with New Vegas's rule).

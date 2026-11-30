@@ -267,15 +267,27 @@ IsGreetingPlayer in New Vegas's; an Oblivion INFO's own result script does not t
 result scripts"); a stage with no log entry says "(this stage has no log entry)", an entry without a
 script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list (the flags are the log
 entry's QSDT, never the INDX struct's own flags byte), each row followed by its Papyrus fragment (VMAD, since
-`de98f8e60`); their log text is a nested lstring array. Their INDX is the struct "Stage Index" { index u16, flags u8, 1
-byte } and an objective's text is NNAM "Display Text", an lstring read through the plugin's own string table. Skyrim
-read both as New Vegas stores them until `5f52422d3`, so every Skyrim quest showed no Stages list, hence no fragment,
-and every objective "(no text)"; since then DA15Return shows stages 0, 10 and 200 with their Papyrus fragments and
-JailQuest's objective 10 reads "Retrieve your posessions" (the game's spelling). Starfield's schema nests a quest's
-stages the same way; its quests are left as they are (not measured). The Skyrim Xbox 360 master stores INDX big-endian
-(DA15Return's stage 10: `00 0a 00 00`), read in the record's byte order; Fallout 3's and New Vegas's INDX is read
-little-endian on PC and Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. When a load-order view has the owning plugin's mapping,
-stage reconstruction resolves SCRO operands against the selected records. An unknown slot keeps the file-local
+`de98f8e60`). Since package QUEST-LOG-NESTED each stage row is followed by a row per log entry that has text, "[10] Log
+Entry" (or "[10] Log Entry 2" when the stage has several), the CNAM lstring read from the plugin's own .DLSTRINGS: the
+decoder now walks the nested log entry array in these three games (fallout4-fallout76.md, "Localized strings in record
+views"). Before, the log text was a raw top-level node and the list showed none. A stage whose log entries store
+different flags shows each in stored order ("Flags 0x01, 0x00": DBDestroy stage 200, whose first log entry completes the
+quest, read "Flags 0x00" as the last one's); otherwise the flags are the last log entry's, as before. The log entry rows
+count toward the eight rows up to which a list starts expanded (RecordDetailHelpers.ListSection), so 42 Skyrim.esm, 27
+Fallout4.esm and 4 NW.esm Stages lists that opened expanded now start collapsed (MQ103's among them). Measured:
+Skyrim.esm 771 log entry texts on 5,220 stages (9 with differing flags; the Special Edition and Xbox 360 masters give
+the same rows, the console's ids big-endian), Fallout4.esm 921 on 8,680 (54), NW.esm 230 on 875; every text resolves.
+The Quest view (QuestSummaryBuilder) is still Oblivion, Fallout 3 and New Vegas only. Tests: QuestLogEntriesTests
+(default suite) and the opt-in QuestLogEntriesRetailTests (every quest's rows on four plugins, each pinned with its
+string tables). The three games' INDX is the struct "Stage Index" { index u16, flags u8, 1 byte } and an objective's
+text is NNAM "Display Text", an lstring read through the plugin's own string table. Skyrim read both as New Vegas stores
+them until `5f52422d3`, so every Skyrim quest showed no Stages list, hence no fragment, and every objective "(no text)";
+since then DA15Return shows stages 0, 10 and 200 with their Papyrus fragments and JailQuest's objective 10 reads
+"Retrieve your posessions" (the game's spelling). Starfield's schema nests a quest's stages the same way; its quests are
+left as they are (not measured). The Skyrim Xbox 360 master stores INDX big-endian (DA15Return's stage 10:
+`00 0a 00 00`), read in the record's byte order; Fallout 3's and New Vegas's INDX is read little-endian on PC and
+Xbox 360 alike. `show <plugin> <quest> --full` prints the same section. When a load-order view has the owning plugin's
+mapping, stage reconstruction resolves SCRO operands against the selected records. An unknown slot keeps the file-local
 hexadecimal operand. Stored SCTX is displayed verbatim.
 
 A Skyrim quest's Identity rows read its DNAM "General" since `9e84eaec7`, as the generated schema declares it (Flags

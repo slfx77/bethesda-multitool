@@ -16,9 +16,19 @@ another reference file (the table in CLAUDE.md lists them).
   LSCR DESC, DOOR CNAM/ONAM, QUST NNAM/NAM1, INFO RNAM; TERM DESC too, Inferred). A plugin resolves against its OWN
   tables, never a master's; id 0 is "", an id no table holds shows "LOOKUP FAILED! (.<EXT> 0x<ID8>)". ⛔ Near misses: the
   kind by signature (Fallout 4 359 values move, Fallout 76 593) and a master's tables for an override. BMT:
-  LStringFieldKinds and SchemaRecordDecoder (Value the text, RawValue the id, DecodedNode.StringTable the table). ⚠
-  Still raw: lstrings in an unsigned array inside a group (quest log entries QUST CNAM, INNR WNAM, Fallout 76 QUST
-  PEWR), non-localized plugins. Bucket B: LocalizedNestedStringRetailTests. Qualified by the foundation (2026-11-11,
+  LStringFieldKinds and SchemaRecordDecoder (Value the text, RawValue the id, DecodedNode.StringTable the table). Since
+  package QUEST-LOG-NESTED the decoder walks a group's unsigned arrays and structs in Skyrim, Fallout 4 and Fallout 76
+  (DecodeOneGroup; Oblivion, Fallout 3 and New Vegas keep the signed-children walk), so the lstrings nested there
+  resolve: quest log entries QUST CNAM (.DLSTRINGS; Skyrim.esm 771, Fallout4.esm 921, SeventySix.esm 2,841, every
+  one in its table; the Xbox 360 master's 771 big-endian), INNR WNAM and Fallout 76 QUST PEWR (.STRINGS), and
+  QuestProfile's Stages rows show each log entry's text (records-actors-dialogue.md). ⛔ The walk change reaches
+  other trees of the three games too: the moved subrecords now sit in the nested member that declares them (stage
+  conditions, objective targets, menu buttons, terminal items, AVIF perk tree connections, Fallout 76 leveled list
+  entry conditions), where they were top-level raw nodes or bound to a wrong top-level member (an AVIF connection read
+  as its Skill Category); no subrecord that had a node loses it (localized-strings-record-views-20261029.md section 9).
+  ⚠ Still raw: non-localized plugins. ⚠ Not walked: a group whose array element is a union of unsigned structs (QUST
+  aliases): their subrecords get no node, before and after. Bucket B: LocalizedNestedStringRetailTests. Qualified by
+  the foundation (2026-11-11,
   `007a3f02c`, together with the profiles below): both builds, the focused tests and 20 original-asset cases; not yet
   checked in the GUI. GMST DATA (2026-11-20, `e880cbfc8`, package VIEWS-FO4-REST; before, every Fallout 4 and Fallout 76
   game setting, numbers included, read "<4 bytes>"): Fallout 4 and Fallout 76 take xEdit's wbGMSTUnionDecider by the
