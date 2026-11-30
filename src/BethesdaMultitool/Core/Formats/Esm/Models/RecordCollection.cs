@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models;
@@ -512,6 +513,13 @@ public record RecordCollection : IReflectedEsmModel
     ///     Creates a new RecordCollection by merging this collection with records from
     ///     another collection. For duplicate FormIDs, records from <paramref name="overlay" />
     ///     (the later load order entry) take precedence.
+    ///     <para>
+    ///         Two Morrowind (TES3) collections merge their cells by grid and name instead (inferred): an exterior
+    ///         cell by its grid, an interior by its name, the later file's CELL folding into the earlier one's
+    ///         (<see cref="Tes3CellMerge" />; later by load stamp, as the TES3 dialogue merge orders files). The
+    ///         shared exterior worldspace then lists the folded cells, and the synthesized location markers are
+    ///         derived again from them (<see cref="Tes3LocationMarkers.Merge" />).
+    ///     </para>
     /// </summary>
     /// <param name="overlay">The later load-order entry; wins duplicate FormIDs.</param>
     /// <param name="carryBaseTerrainIntoCells">
@@ -523,6 +531,16 @@ public record RecordCollection : IReflectedEsmModel
     /// </param>
     public RecordCollection MergeWith(RecordCollection overlay, bool carryBaseTerrainIntoCells = true)
     {
+        var tes3 = IsTes3 && overlay.IsTes3;
+        var cells = tes3
+            ? Tes3CellMerge.MergeCells(Cells, overlay.Cells, carryBaseTerrainIntoCells)
+            : MergeCells(Cells, overlay.Cells, carryBaseTerrainIntoCells);
+        var worldspaces = MergeWorldspaces(Worldspaces, overlay.Worldspaces, carryBaseTerrainIntoCells);
+        if (tes3)
+        {
+            worldspaces = Tes3CellMerge.RelinkExteriorWorldspace(worldspaces, cells);
+        }
+
         return new RecordCollection
         {
             // Characters
@@ -558,9 +576,11 @@ public record RecordCollection : IReflectedEsmModel
             Spells = MergeList(Spells, overlay.Spells, r => r.FormId),
 
             // World
-            Cells = MergeCells(Cells, overlay.Cells, carryBaseTerrainIntoCells),
-            Worldspaces = MergeWorldspaces(Worldspaces, overlay.Worldspaces, carryBaseTerrainIntoCells),
-            MapMarkers = MergeList(MapMarkers, overlay.MapMarkers, r => r.FormId),
+            Cells = cells,
+            Worldspaces = worldspaces,
+            MapMarkers = tes3
+                ? Tes3LocationMarkers.Merge(MapMarkers, overlay.MapMarkers, cells)
+                : MergeList(MapMarkers, overlay.MapMarkers, r => r.FormId),
             LeveledLists = MergeList(LeveledLists, overlay.LeveledLists, r => r.FormId),
 
             // Game Data
@@ -1246,8 +1266,12 @@ public record RecordCollection : IReflectedEsmModel
     ///         TESWorldSpace::FindLandDataInFile steps past a later file that lacks it, Read). The merged-records helper
     ///         re-derives the plane over the merge (<c>CellLinkageHandler.ApplyParentLandRulesToMergedRecords</c>).
     ///     </para>
+    ///     <para>
+    ///         Internal for <see cref="Tes3CellMerge" />, which folds a Morrowind cell pair found by its grid or name
+    ///         through this same rule.
+    ///     </para>
     /// </summary>
-    private static CellRecord MergeCellPair(
+    internal static CellRecord MergeCellPair(
         CellRecord baseCell, CellRecord overrideCell, bool carryBaseTerrain = true)
     {
         List<PlacedReference> placed;

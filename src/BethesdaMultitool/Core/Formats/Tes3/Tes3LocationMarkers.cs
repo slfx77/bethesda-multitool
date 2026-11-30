@@ -1,0 +1,138 @@
+using BethesdaMultitool.Core.Formats.Esm.Enums;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
+
+namespace BethesdaMultitool.Core.Formats.Tes3;
+
+/// <summary>
+///     The map markers BMT synthesizes for Morrowind (TES3), which has no map-marker records: one per distinct named
+///     exterior location (a town or landmark, its cells' NAME; an unnamed exterior cell's "[x,y]" id names none), at
+///     the mean of the centers of the cells that carry the name, so the world map labels Balmora or Vivec as later
+///     games' XMRK markers label their towns. Ours: the game draws no such marker.
+///     <para>
+///         A load order derives them again from the merged cells (<see cref="Merge" />). Each plugin synthesizes its
+///         own from its own cells, so Morrowind.esm, Tribunal.esm and Bloodmoon.esm together held 100 markers for 95
+///         names (Ald-ruhn, Ebonheart, Khuul, Seyda Neen and "Vivec, Temple" twice;
+///         MW-MERGED-CELLS/tools/measure_cells.out.txt, E): such a label was listed once per plugin and, where a plugin
+///         holds only some of a town's cells, at another place.
+///     </para>
+/// </summary>
+internal static class Tes3LocationMarkers
+{
+    private const float MorrowindCellWorldSize = 8192f;
+
+    /// <summary>
+    ///     The markers of <paramref name="cells" />, numbered from <paramref name="nextFormId" /> in the order their
+    ///     names first appear (the parse of one plugin).
+    /// </summary>
+    internal static List<PlacedReference> Build(List<CellRecord> cells, ref uint nextFormId)
+    {
+        var locations = Locations(cells);
+        var markers = new List<PlacedReference>(locations.Count);
+        foreach (var (name, x, y) in locations)
+        {
+            markers.Add(new PlacedReference
+            {
+                FormId = nextFormId++,
+                RecordType = "REFR",
+                IsMapMarker = true,
+                MarkerName = name,
+                MarkerType = MapMarkerType.Settlement,
+                X = x,
+                Y = y,
+                Z = 0f
+            });
+        }
+
+        return markers;
+    }
+
+    /// <summary>
+    ///     The markers of a merged load: one per named location of <paramref name="mergedCells" />, placed over the
+    ///     merged cells, keeping the FormID of the marker of that name with the lowest load stamp (the earliest
+    ///     file's, as <see cref="Tes3CellMerge" /> keeps the earliest cell's; the base's first where two share a
+    ///     stamp). A name no marker of either side carries gets none (there is no FormID to give it); a marker whose
+    ///     name the merged cells no longer carry, or that has no name, is dropped, since every marker is derived from
+    ///     cells.
+    /// </summary>
+    internal static List<PlacedReference> Merge(
+        List<PlacedReference> baseMarkers, List<PlacedReference> overlayMarkers, List<CellRecord> mergedCells)
+    {
+        var byName = new Dictionary<string, PlacedReference>(StringComparer.OrdinalIgnoreCase);
+        Collect(baseMarkers, byName);
+        Collect(overlayMarkers, byName);
+
+        var locations = Locations(mergedCells);
+        var merged = new List<PlacedReference>(locations.Count);
+        foreach (var (name, x, y) in locations)
+        {
+            if (byName.TryGetValue(name, out var marker))
+            {
+                merged.Add(marker with { MarkerName = name, X = x, Y = y, Z = 0f });
+            }
+        }
+
+        return merged;
+    }
+
+    /// <summary>
+    ///     Each distinct NAME of an exterior cell (ignoring case; the first spelling kept), with the mean of its
+    ///     cells' centers (grid x 8192 + 4096 on each axis), in the order the names first appear.
+    /// </summary>
+    internal static List<(string Name, float X, float Y)> Locations(List<CellRecord> cells)
+    {
+        var groups = new Dictionary<string, (double SumX, double SumY, int Count)>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<string>();
+        foreach (var c in cells)
+        {
+            if (c.IsInterior || c.GridX is not { } gx || c.GridY is not { } gy)
+            {
+                continue;
+            }
+
+            // Named exterior cells have a real NAME; unnamed ones get the synthetic "[x,y]" id.
+            var name = c.EditorId;
+            if (string.IsNullOrEmpty(name) || name.StartsWith('['))
+            {
+                continue;
+            }
+
+            var centerX = gx * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
+            var centerY = gy * MorrowindCellWorldSize + MorrowindCellWorldSize / 2f;
+            if (groups.TryGetValue(name, out var prev))
+            {
+                groups[name] = (prev.SumX + centerX, prev.SumY + centerY, prev.Count + 1);
+            }
+            else
+            {
+                groups.Add(name, (centerX, centerY, 1));
+                order.Add(name);
+            }
+        }
+
+        var locations = new List<(string Name, float X, float Y)>(order.Count);
+        foreach (var name in order)
+        {
+            var agg = groups[name];
+            locations.Add((name, (float)(agg.SumX / agg.Count), (float)(agg.SumY / agg.Count)));
+        }
+
+        return locations;
+    }
+
+    private static void Collect(List<PlacedReference> markers, Dictionary<string, PlacedReference> byName)
+    {
+        foreach (var marker in markers)
+        {
+            if (!marker.IsMapMarker || marker.MarkerName is not { Length: > 0 } name)
+            {
+                continue;
+            }
+
+            if (!byName.TryGetValue(name, out var held) || (marker.FormId >> 24) < (held.FormId >> 24))
+            {
+                byName[name] = marker;
+            }
+        }
+    }
+}
