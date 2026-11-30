@@ -332,6 +332,26 @@ internal static class SpriteRenderPipeline
             paletteSource += adjustment.Note;
         }
 
+        // Daggerfall's Ghost and Wraith (TEXTURE.273 and .278) store only entries 1 to 31, which are not colors in the
+        // game (DaggerfallSpectralTexels): drawn as a translucent shade from SHADE.000 beside the source, for the
+        // preview, playback, `sprite render` and the Actors view alike, as their tile already is. Without a readable
+        // table the set is refused, never drawn through ART_PAL.COL's yellow ramp.
+        if (palette is not null && daggerfallEvidence && resolvedGame == ClassicSpriteGame.Daggerfall &&
+            DaggerfallTextureDraws.TryParseArchive(logicalName, out var spectralArchive) &&
+            DaggerfallSpectralTexels.IsSpectralArchive(spectralArchive))
+        {
+            var shade = readCompanion(DaggerfallSpectralTexels.ShadeFileName);
+            if (shade is null || shade.Length != DaggerfallSpectralTexels.ShadeFileLength)
+            {
+                throw new InvalidDataException(
+                    $"{logicalName} stores only palette entries that are not colors; drawing it needs " +
+                    $"{DaggerfallSpectralTexels.ShadeFileName} ({DaggerfallSpectralTexels.ShadeFileLength} bytes) beside it.");
+            }
+
+            palette = DaggerfallSpectralTexels.Shade(palette, shade);
+            paletteSource += " (" + DaggerfallSpectralTexels.Caveat + ")";
+        }
+
         // A Daggerfall TEXTURE frame the game draws as a flat or a 2D picture skips index 0 (DaggerfallTextureDraws):
         // the one place that decides it for the preview, the tile, playback and `sprite render` alike. The table is
         // FALL.EXE's: it applies only to a source resolved as Daggerfall AND carrying the caller's positive evidence.
