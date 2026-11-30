@@ -30,6 +30,8 @@ public sealed class ClassicCaptureGateScriptTests
         var result = (await Results.Value).GetProperty("accepted").GetProperty(name);
         Assert.Equal(fill, result.GetProperty("fill").GetBoolean());
         Assert.False(result.GetProperty("noFog").GetBoolean());
+        // T95: a receipt without request.gameLens (every receipt before it) replays without the Game lens.
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("gameLens").ValueKind);
         List<string> expected = ["render", "classic-world", result.GetProperty("dataRoot").GetString()!,
             "-e", "shadowkey/level/azra", "-o", "output.png", "--size", "20x8", "--profile", "Shadowkey"];
         if (fill)
@@ -118,6 +120,87 @@ public sealed class ClassicCaptureGateScriptTests
     public async Task MalformedFadeIsRefused(string name) =>
         Assert.True((await Results.Value).GetProperty("fadeRefused").GetProperty(name).GetBoolean(), name);
 
+    /// <summary>
+    ///     A v4 receipt that records request.gameLens (T95, a capture under <c>render classic-world --game-lens</c>)
+    ///     replays --game-lens with the strength as its shortest round-trip invariant text, after --faithful and before
+    ///     the hidden layer sets, under the harness's fr-FR culture; every other argument is the source-framed fog-on
+    ///     receipt's, with neither --fill-view nor --no-fog (the CLI refuses both beside the lens). Controls that must
+    ///     fail: a script that ignores the member (no --game-lens), one that formats the strength by the current
+    ///     culture ("0,5"), and one that rounds it ("0.3" for 0.30000000000000004, which the CLI would parse to another
+    ///     double, so the replay's receipt would record another strength and refuse).
+    /// </summary>
+    /// <param name="name">The lens receipt's name in the harness.</param>
+    /// <param name="strength">The --game-lens text the replay must pass.</param>
+    [Theory]
+    [InlineData("v4-lens", "1")]
+    [InlineData("v4-lens-half", "0.5")]
+    [InlineData("v4-lens-sum", "0.30000000000000004")]
+    public async Task AGameLensReceiptReplaysItsStrength(string name, string strength)
+    {
+        var result = (await Results.Value).GetProperty("accepted").GetProperty(name);
+        Assert.False(result.GetProperty("fill").GetBoolean());
+        Assert.False(result.GetProperty("noFog").GetBoolean());
+        Assert.Equal(strength, result.GetProperty("gameLens").GetString());
+        List<string> expected = ["render", "classic-world", result.GetProperty("dataRoot").GetString()!,
+            "-e", "shadowkey/level/azra", "-o", "output.png", "--size", "20x8", "--profile", "Shadowkey",
+            "--faithful", "--game-lens", strength, "--hide-layer", "scene.triggers", "--hide-layer", "scene.path",
+            "--pose", "1,-2.5,3,45,-10"];
+        Assert.Equal(expected, Arguments(result));
+    }
+
+    /// <summary>
+    ///     A request.gameLens of 0, below 0, above 1 or beyond a double, one written as a string, a boolean, an array
+    ///     or null, a v3 receipt that records one, and a lens receipt that records its fog off or none or fill framing
+    ///     (render classic-world refuses --game-lens beside --no-fog and beside --fill-view, so no capture records
+    ///     them together) are refused before anything is replayed. Control that must fail: the lens receipts of
+    ///     <see cref="AGameLensReceiptReplaysItsStrength" /> are read, so the reader refuses by the member's value.
+    /// </summary>
+    /// <param name="name">The malformed receipt's name in the harness.</param>
+    [Theory]
+    [InlineData("zero-lens")]
+    [InlineData("negative-lens")]
+    [InlineData("above-lens")]
+    [InlineData("nonfinite-lens")]
+    [InlineData("string-lens")]
+    [InlineData("boolean-lens")]
+    [InlineData("array-lens")]
+    [InlineData("null-lens")]
+    [InlineData("legacy-lens")]
+    [InlineData("fog-off-lens")]
+    [InlineData("fade-none-lens")]
+    [InlineData("fill-lens")]
+    public async Task MalformedGameLensIsRefused(string name) =>
+        Assert.True((await Results.Value).GetProperty("lensRefused").GetProperty(name).GetBoolean(), name);
+
+    /// <summary>
+    ///     A baseline entry's GameLens (T95) appends --game-lens with its invariant text to the arguments the same
+    ///     entry has without it; 0 is no lens, as render classic-world's default, and explicit false NoFog and FillView
+    ///     may stand beside a strength. A string, a boolean, an array, a strength outside [0, 1], and a strength beside
+    ///     a true NoFog or FillView throw before anything is captured. Controls that must fail: a script that ignores
+    ///     the member, one that passes --game-lens 0, and one that takes the string "1" as a number (PowerShell reads
+    ///     '1' -eq 1 as true).
+    /// </summary>
+    [Fact]
+    public async Task ABaselineEntryMayAskForTheGameLens()
+    {
+        var result = await Results.Value;
+        var baseline = result.GetProperty("baseline");
+        var plain = Arguments(baseline.GetProperty("missing"));
+        Assert.DoesNotContain("--game-lens", plain);
+        foreach (var (name, strength) in new[] { ("lens", "1"), ("lens-half", "0.5") })
+        {
+            List<string> expected = [.. plain, "--game-lens", strength];
+            Assert.Equal(expected, Arguments(baseline.GetProperty(name)));
+        }
+
+        Assert.Equal(plain, Arguments(baseline.GetProperty("lens-zero")));
+        foreach (var name in new[] { "string", "boolean", "array", "above", "negative", "with-no-fog",
+                     "with-fill-view" })
+        {
+            Assert.True(result.GetProperty("customLensRefused").GetProperty(name).GetBoolean(), name);
+        }
+    }
+
     /// <summary>Custom fill is opt-in, while missing custom settings and built-in entries retain the new CLI default.</summary>
     [Fact]
     public async Task BaselinePlansCarryAnExplicitFillChoice()
@@ -131,6 +214,8 @@ public sealed class ClassicCaptureGateScriptTests
                 .Select(static value => value.GetString()));
             Assert.DoesNotContain("--no-fog", item.GetProperty("arguments").EnumerateArray()
                 .Select(static value => value.GetString()));
+            Assert.DoesNotContain("--game-lens", item.GetProperty("arguments").EnumerateArray()
+                .Select(static value => value.GetString()));
         }
         var fill = result.GetProperty("baseline").GetProperty("fill");
         Assert.True(fill.GetProperty("fill").GetBoolean());
@@ -143,6 +228,12 @@ public sealed class ClassicCaptureGateScriptTests
         Assert.True(result.GetProperty("customMalformedRefused").GetBoolean());
         Assert.True(result.GetProperty("customNoFogRefused").GetBoolean());
     }
+
+    /// <summary>The capture arguments the harness recorded for one plan item.</summary>
+    /// <param name="item">The item's harness result.</param>
+    /// <returns>The arguments, in order.</returns>
+    private static List<string> Arguments(JsonElement item) =>
+        [.. item.GetProperty("arguments").EnumerateArray().Select(static value => value.GetString()!)];
 
     /// <summary>Runs one bounded PowerShell batch, importing only named function definitions and the schema constant.</summary>
     private static async Task<JsonElement> RunHarnessAsync()
@@ -159,6 +250,7 @@ public sealed class ClassicCaptureGateScriptTests
             $ast = [Management.Automation.Language.Parser]::ParseFile('{{{{script}}}}', [ref]$tokens, [ref]$errors)
             if ($errors.Count -ne 0) { throw ($errors | Out-String) }
             foreach ($name in @('Get-OptionalProperty', 'Format-JsonNumber', 'Get-ReceiptFillView', 'Get-ReceiptNoFog',
+                'Test-JsonNumber', 'ConvertTo-GameLensText', 'Get-ReceiptGameLens',
                 'Find-GateEntry', 'Resolve-EntryRoot', 'Get-PlanFromAcceptedSet', 'Get-BaselinePlan', 'Get-CaptureArguments')) {
                 $definition = $ast.Find({ param($node)
                     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -207,6 +299,10 @@ public sealed class ClassicCaptureGateScriptTests
                 'v4-fill' = @($v4, ',"preferredAspectRatio":null,"framingPolicy":"fill","aspectRatio":2.5,"distanceFade":"on"')
                 'v4-source' = @($v4, ',"preferredAspectRatio":1.3333333333333333,"framingPolicy":"source-aspect","aspectRatio":1.25,"distanceFade":"on"')
                 'v4-off' = @($v4, ',"preferredAspectRatio":null,"framingPolicy":"fill","aspectRatio":2.5,"distanceFade":"off"')
+                # T95: captures under the Game lens, framed in the game's view with the fog on, as the CLI draws them.
+                'v4-lens' = @($v4, ',"preferredAspectRatio":1.3333333333333333,"framingPolicy":"source-aspect","aspectRatio":1.25,"distanceFade":"on","gameLens":1')
+                'v4-lens-half' = @($v4, ',"preferredAspectRatio":1.3333333333333333,"framingPolicy":"source-aspect","aspectRatio":1.25,"distanceFade":"on","gameLens":0.5')
+                'v4-lens-sum' = @($v4, ',"preferredAspectRatio":1.3333333333333333,"framingPolicy":"source-aspect","aspectRatio":1.25,"distanceFade":"on","gameLens":0.30000000000000004')
             }
             foreach ($entry in $valid.GetEnumerator()) {
                 # Keep the numeric spelling, including an integer beyond Int64, in the actual accepted receipt.
@@ -219,8 +315,8 @@ public sealed class ClassicCaptureGateScriptTests
                 Set-Content -LiteralPath (Join-Path $acceptedRoot ('v4-off-fog-set' + $receiptSuffix)) -Encoding utf8
             $accepted = [ordered]@{}
             foreach ($item in Get-PlanFromAcceptedSet) {
-                $accepted[$item.Name] = @{ fill = $item.FillView; noFog = $item.NoFog; dataRoot = $item.DataRoot;
-                    arguments = (Get-CaptureArguments $item 'output.png') }
+                $accepted[$item.Name] = @{ fill = $item.FillView; noFog = $item.NoFog; gameLens = $item.GameLens;
+                    dataRoot = $item.DataRoot; arguments = (Get-CaptureArguments $item 'output.png') }
             }
             $invalid = [ordered]@{
                 'unknown-schema' = @('bmt-classic-world-native-capture-v99', '')
@@ -267,16 +363,59 @@ public sealed class ClassicCaptureGateScriptTests
                 try { $null = Get-ReceiptNoFog (New-Receipt $entry.Value[0] $entry.Value[1]); $fadeRefused[$entry.Key] = $false }
                 catch { $fadeRefused[$entry.Key] = $true }
             }
+            # T95: each receipt below has valid framing and fade members; only request.gameLens, or what stands beside it,
+            # is wrong.
+            $lensSource = ',"preferredAspectRatio":1.3333333333333333,"framingPolicy":"source-aspect","aspectRatio":1.25'
+            $lensInvalid = [ordered]@{
+                'zero-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":0'))
+                'negative-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":-0.5'))
+                'above-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":1.5'))
+                'nonfinite-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":1e400'))
+                'string-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":"1"'))
+                'boolean-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":true'))
+                'array-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":[1]'))
+                'null-lens' = @($v4, ($lensSource + ',"distanceFade":"on","gameLens":null'))
+                'legacy-lens' = @($v3, ($lensSource + ',"gameLens":1'))
+                'fog-off-lens' = @($v4, ($lensSource + ',"distanceFade":"off","gameLens":1'))
+                'fade-none-lens' = @($v4, ($lensSource + ',"distanceFade":"none","gameLens":1'))
+                'fill-lens' = @($v4, ',"preferredAspectRatio":null,"framingPolicy":"fill","aspectRatio":2.5,"distanceFade":"on","gameLens":1')
+            }
+            $lensRefused = [ordered]@{}
+            foreach ($entry in $lensInvalid.GetEnumerator()) {
+                try { $null = Get-ReceiptGameLens (New-Receipt $entry.Value[0] $entry.Value[1]); $lensRefused[$entry.Key] = $false }
+                catch { $lensRefused[$entry.Key] = $true }
+            }
             $EntriesPath = Join-Path $fixtureRoot 'entries.json'
             $Size = '20x8'
             @(@{ Name = 'missing'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot },
                 @{ Name = 'contain'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; FillView = $false },
                 @{ Name = 'fill'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; FillView = $true },
-                @{ Name = 'no-fog'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; NoFog = $true }) |
+                @{ Name = 'no-fog'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; NoFog = $true },
+                @{ Name = 'lens'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; GameLens = 1; NoFog = $false;
+                    FillView = $false },
+                @{ Name = 'lens-half'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; GameLens = 0.5 },
+                @{ Name = 'lens-zero'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; GameLens = 0 }) |
                 ConvertTo-Json | Set-Content -LiteralPath $EntriesPath -Encoding utf8
             $baseline = [ordered]@{}
             foreach ($item in Get-BaselinePlan) {
                 $baseline[$item.Name] = @{ fill = $item.FillView; arguments = (Get-CaptureArguments $item 'output.png') }
+            }
+            # T95: a GameLens the CLI would not take, or one beside the fog or framing choice it refuses, throws.
+            $lensEntries = [ordered]@{
+                'string' = @{ GameLens = '1' }
+                'boolean' = @{ GameLens = $true }
+                'array' = @{ GameLens = @(1) }
+                'above' = @{ GameLens = 1.5 }
+                'negative' = @{ GameLens = -0.5 }
+                'with-no-fog' = @{ GameLens = 1; NoFog = $true }
+                'with-fill-view' = @{ GameLens = 1; FillView = $true }
+            }
+            $customLensRefused = [ordered]@{}
+            foreach ($bad in $lensEntries.GetEnumerator()) {
+                @(@{ Name = 'bad-lens'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot } + $bad.Value) |
+                    ConvertTo-Json | Set-Content -LiteralPath $EntriesPath -Encoding utf8
+                try { $null = @(Get-BaselinePlan); $customLensRefused[$bad.Key] = $false }
+                catch { $customLensRefused[$bad.Key] = $true }
             }
             @(@{ Name = 'bad'; Game = 'Shadowkey'; Entry = 'azra'; DataRoot = $fixtureRoot; FillView = 'false' }) |
                 ConvertTo-Json | Set-Content -LiteralPath $EntriesPath -Encoding utf8
@@ -292,8 +431,9 @@ public sealed class ClassicCaptureGateScriptTests
             $DataRoot = @{ 'built-in' = $fixtureRoot }
             $item = @(Get-BaselinePlan)[0]
             $baseline['built-in'] = @{ fill = $item.FillView; arguments = (Get-CaptureArguments $item 'output.png') }
-            @{ accepted = $accepted; refused = $refused; fadeRefused = $fadeRefused; baseline = $baseline;
-                customMalformedRefused = $customMalformedRefused; customNoFogRefused = $customNoFogRefused } |
+            @{ accepted = $accepted; refused = $refused; fadeRefused = $fadeRefused; lensRefused = $lensRefused;
+                baseline = $baseline; customMalformedRefused = $customMalformedRefused;
+                customNoFogRefused = $customNoFogRefused; customLensRefused = $customLensRefused } |
                 ConvertTo-Json -Depth 8 -Compress
             """;
         var harnessPath = Path.Combine(directory.Path, "planning.ps1");

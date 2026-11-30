@@ -130,6 +130,27 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     }
 
     /// <summary>
+    ///     The receipt writes the Game lens's strength as request.gameLens after the display-blend digest, only when it
+    ///     is above 0, from the validated options the capture drew with (the gate replays it as --game-lens; T95).
+    ///     Controls that must fail: a receipt that never writes it (a lens capture compares equal to one without the
+    ///     lens), one that writes it at 0 (every capture of every game would carry a member the reader refuses), and a
+    ///     strength taken from anywhere but the options. The member's reading is tested in Core
+    ///     (ClassicCaptureReceiptTests).
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_WritesTheGameLensStrength()
+    {
+        var capture = CodeLines(SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source), input.Options.GameLens);",
+            capture);
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "writer.WriteString(\"displayBlendsDigest\", displayBlends);",
+            "if (gameLens > 0)",
+            "writer.WriteNumber(\"gameLens\", gameLens);");
+    }
+
+    /// <summary>
     ///     The receipt describes a Daggerfall exterior's sky as it describes a Redguard world's: the screen background's
     ///     source, frames and clock as for every source, then the renderer's summary (the moment, the set and time step,
     ///     the view, what is not drawn), inside the screenBackground object. ⛔ Before the sky landed an exterior receipt

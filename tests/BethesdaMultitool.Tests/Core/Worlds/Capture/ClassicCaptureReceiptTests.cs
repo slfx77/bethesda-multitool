@@ -135,7 +135,8 @@ public sealed class ClassicCaptureReceiptTests
             "elapsedMilliseconds", "output", "inputs", "request.budgets", "adapter.name", "entry.id", "schema",
             "captureState", ClassicCaptureReceipt.HiddenLayerSetsPath, ClassicCaptureReceipt.FramingPolicyPath,
             ClassicCaptureReceipt.PreferredAspectRatioPath, ClassicCaptureReceipt.AspectRatioPath,
-            ClassicCaptureReceipt.DistanceFadePath, ClassicCaptureReceipt.DisplayBlendsDigestPath
+            ClassicCaptureReceipt.DistanceFadePath, ClassicCaptureReceipt.DisplayBlendsDigestPath,
+            ClassicCaptureReceipt.GameLensPath
         ];
         Assert.DoesNotContain(context.Keys, key => Array.Exists(excluded, prefix =>
             key == prefix || key.StartsWith(prefix + ".", StringComparison.Ordinal) ||
@@ -481,6 +482,54 @@ public sealed class ClassicCaptureReceiptTests
 
         Assert.Equal(digest,
             Facts(new ClassicCaptureReceiptBuilder { DisplayBlendsDigest = digest })[ClassicCaptureReceipt.DisplayBlendsDigestPath]);
+    }
+
+    /// <summary>
+    ///     The Game lens's strength is one request fact, never context: a receipt without the member reads as (none),
+    ///     as every receipt before it does; a v4 receipt that records 1 or 0.5 reads "1" or "0.5". Controls that must
+    ///     fail: the strength read as context (the comparer would report it and never refuse), an absent member read as
+    ///     anything but (none) (every accepted capture would refuse), and two strengths read alike.
+    /// </summary>
+    [Fact]
+    public void GameLens_IsARequestFact()
+    {
+        var without = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder().Build());
+        var with = ClassicCaptureReceipt.Parse(new ClassicCaptureReceiptBuilder { GameLens = 1 }.Build());
+
+        var absent = Assert.Single(without.Facts, static fact => fact.Path == ClassicCaptureReceipt.GameLensPath);
+        Assert.Equal(ClassicCaptureFactKind.Request, absent.Kind);
+        Assert.Equal(ClassicCaptureReceipt.None, absent.Value);
+        var present = Assert.Single(with.Facts, static fact => fact.Path == ClassicCaptureReceipt.GameLensPath);
+        Assert.Equal(ClassicCaptureFactKind.Request, present.Kind);
+        Assert.Equal("1", present.Value);
+        Assert.Equal("0.5",
+            Facts(new ClassicCaptureReceiptBuilder { GameLens = 0.5 })[ClassicCaptureReceipt.GameLensPath]);
+        Assert.DoesNotContain(with.Context, static leaf => leaf.Key == ClassicCaptureReceipt.GameLensPath);
+    }
+
+    /// <summary>
+    ///     A strength of 0, above 1, below 0 or written as a string is malformed, and so is a v3 receipt that records
+    ///     one; each refusal names the member. Control that must fail: a v4 receipt recording 1 is read.
+    /// </summary>
+    [Fact]
+    public void MalformedGameLens_IsRefused()
+    {
+        var zero = new ClassicCaptureReceiptBuilder { GameLens = 0 }.Build();
+        var above = new ClassicCaptureReceiptBuilder { GameLens = 1.5 }.Build();
+        var below = new ClassicCaptureReceiptBuilder { GameLens = -0.5 }.Build();
+        var text = Encoding.UTF8.GetString(new ClassicCaptureReceiptBuilder { GameLens = 1 }.Build());
+        var member = "\"gameLens\": 1";
+        Assert.Contains(member, text, StringComparison.Ordinal);
+        var asText = Encoding.UTF8.GetBytes(text.Replace(member, "\"gameLens\": \"1\"", StringComparison.Ordinal));
+        var older = new ClassicCaptureReceiptBuilder { Schema = ClassicCaptureReceipt.SchemaV3, GameLens = 1 }.Build();
+
+        foreach (var bytes in new[] { zero, above, below, asText, older })
+        {
+            var error = Assert.Throws<InvalidDataException>(() => ClassicCaptureReceipt.Parse(bytes));
+            Assert.Contains("'request.gameLens'", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("1", Facts(new ClassicCaptureReceiptBuilder { GameLens = 1 })[ClassicCaptureReceipt.GameLensPath]);
     }
 
     private static Dictionary<string, string> Facts(ClassicCaptureReceiptBuilder builder)

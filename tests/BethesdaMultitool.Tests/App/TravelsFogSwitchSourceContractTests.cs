@@ -103,17 +103,18 @@ public sealed class TravelsFogSwitchSourceContractTests
 
     /// <summary>
     ///     The capture's receipt writer records the request's fade (D9): the request is written with the selection's
-    ///     answer, <c>ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source)</c>, and <c>WriteRequest</c>
-    ///     writes <c>distanceFade</c> after the framing members. Controls that must fail: a writer that passes a literal
-    ///     instead of the selection's answer, or one that drops the member (the comparer would then refuse every v4
-    ///     receipt as malformed, seen only at the first real capture).
+    ///     answer, <c>ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source)</c> (then the Game lens's
+    ///     strength, T95), and <c>WriteRequest</c> writes <c>distanceFade</c> after the framing members. Controls that
+    ///     must fail: a writer that passes a literal instead of the selection's answer, or one that drops the member
+    ///     (the comparer would then refuse every v4 receipt as malformed, seen only at the first real capture).
     /// </summary>
     [Fact]
     public void CaptureReceipt_WritesTheRequestsFade()
     {
         var capture = CodeLines(SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs"));
         SourceContract.AssertContainsIgnoringWhitespace(
-            "WriteRequest(writer, input.Request, ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source));",
+            "WriteRequest(writer, input.Request, " +
+            "ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source), input.Options.GameLens);",
             capture);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(capture, "private static void WriteRequest(", "\n    }\n"),

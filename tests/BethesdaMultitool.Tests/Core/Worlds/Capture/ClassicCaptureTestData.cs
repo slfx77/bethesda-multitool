@@ -95,6 +95,13 @@ internal sealed class ClassicCaptureReceiptBuilder
     /// </summary>
     internal string? DisplayBlendsDigest { get; set; }
 
+    /// <summary>
+    ///     The Game lens's strength written as request.gameLens after the display-blend digest; null (the default)
+    ///     leaves the member out, as a capture without the lens does. Written for any schema, so the refusal of an
+    ///     older receipt that records it can be tested.
+    /// </summary>
+    internal double? GameLens { get; set; }
+
     /// <summary>The published width.</summary>
     internal int OutputWidth { get; set; } = 32;
 
@@ -312,6 +319,10 @@ internal sealed class ClassicCaptureReceiptBuilder
         if (DisplayBlendsDigest is { } digest)
         {
             writer.WriteString("displayBlendsDigest", digest);
+        }
+        if (GameLens is { } lens)
+        {
+            writer.WriteNumber("gameLens", lens);
         }
         writer.WriteBoolean("ignoreOutputAlpha", true);
         writer.WriteNumber("backgroundAlpha", 1);

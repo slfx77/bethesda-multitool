@@ -588,7 +588,8 @@ internal static class ClassicWorldNativeCapture
                 input.Camera.Camera.Pose.Position);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request);
-            WriteRequest(writer, input.Request, ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source));
+            WriteRequest(writer, input.Request, ClassicWorldNativeCaptureSelection.DistanceFade(input.Options, source),
+                input.Options.GameLens);
             writer.WriteStartObject("adapter");
             writer.WriteString("name", input.Adapter);
             writer.WriteString("selection", AdapterSelection);
@@ -980,7 +981,13 @@ internal static class ClassicWorldNativeCapture
     ///     The request's distance fade (D9): on or off for a Stormhold or Dawnstar scene, none for every other game
     ///     (<see cref="ClassicWorldNativeCaptureSelection.DistanceFade" />).
     /// </param>
-    private static void WriteRequest(Utf8JsonWriter writer, NativeSceneCaptureRequest request, string distanceFade)
+    /// <param name="gameLens">
+    ///     The request's Game lens strength (<c>--game-lens</c>, checked by
+    ///     <see cref="ClassicWorldNativeCaptureSelection.ApplyGameLens" />), written as request.gameLens when above 0;
+    ///     no member at 0.
+    /// </param>
+    private static void WriteRequest(Utf8JsonWriter writer, NativeSceneCaptureRequest request, string distanceFade,
+        double gameLens)
     {
         writer.WriteStartObject("request");
         writer.WriteNumber("width", request.Width);
@@ -1004,6 +1011,13 @@ internal static class ClassicWorldNativeCapture
             // Which stock display-blend declaration drew the picture (Shared checked it against the acquired input): a
             // request fact the comparer refuses on when it differs. A capture without one writes no member.
             writer.WriteString("displayBlendsDigest", displayBlends);
+        }
+
+        if (gameLens > 0)
+        {
+            // The Game lens's strength (Stormhold and Dawnstar): a request fact the comparer refuses on when it
+            // differs, and the capture gate replays as --game-lens. A capture without the lens writes no member.
+            writer.WriteNumber("gameLens", gameLens);
         }
 
         writer.WriteBoolean("loopClip", request.LoopClip);
