@@ -338,10 +338,10 @@ another reference file (the table in CLAUDE.md lists them).
 #   writes one script with each row's whole condition chain; `dialogue stats "<install>"` prints the counts below.
 #   `dialogue topic`, `npc`, `player-lines` and the other loaders say that a Fallout install is read by `tree` and
 #   `stats`; every other input keeps its route, and with a Fallout folder `--load-order` keeps the plugin route
-#   (FalloutDialogueRoute.TakesTree). Nothing in the GUI changes, and no GECK-style report arm exists (a Fallout record
-#   collection has no dialogue tree yet). The reading is STATIC and its rules are OURS, over the statements and guards
-#   of the script reader (FalloutConversationReader): nothing is evaluated, and the executables were not read for these
-#   rules.
+#   (FalloutDialogueRoute.TakesTree). Explore > Data > Dialogue draws the same reading (the next section); no GECK-style
+#   report arm exists (a Fallout record collection has no dialogue tree). The reading is STATIC and its rules are OURS,
+#   over the statements and guards of the script reader (FalloutConversationReader): nothing is evaluated, and the
+#   executables were not read for these rules.
 #   REACH. The roots are the procedures named in the game's own handler table (start among them; compared ignoring case,
 #     none_x_bad aside). Reached: the roots, every procedure a reached one calls statically, every reached option's
 #     target, and, where a reached procedure calls lookup_string_proc(fetch_global(k)), the procedures the script stores
@@ -390,5 +390,47 @@ another reference file (the table in CLAUDE.md lists them).
 #   NOT KNOWN: what gsay_reply does when called twice on one path (moment 2 says only that the script runs it later;
 #     FALLOUTW 0x4504d8, FALLOUT2 0x459e40 would settle it); what follows a choice whose step has no line; that a
 #     comparison gives 0 or 1; which word the engine takes where a placed object's +68 word and its record differ. The
-#     output is text only, so there is nothing to look at in the app.
+#     CLI's output is text only; the Dialogue tab draws the same reading (the next section).
+```
+
+## Notes on Explore > Data > Dialogue for a Fallout install
+
+```text
+#   Fallout 1 AND 2 conversations in the Dialogue tab (package F12-DIALOGUE-GUI): the model of the section above, read
+#   on the tab's FIRST open (FalloutDialogueView: the carrier index, then every script; never when the install loads),
+#   drawn by the tab's own tree with no parallel UI. The browse mode's first word reads "Script" for the two games.
+#   A SCRIPT with a reached conversation is a quest node named by its SCRIPTS.LST comment (its stem as listed is the
+#     editor ID); a script SCRIPTS.LST does not name is "STEM (not in SCRIPTS.LST)" and its rows show list and number
+#     only, never a text.
+#   Its picker topics are its STEPS: each Start, then the nodes in procedure order (DialogueQuestTopicIndex orders by
+#     the step's place before the name), each titled by its first row, its detail "Start" or its procedure's name.
+#   A step's ROWS are its responses, numbered by moment ("1b"; the number column fits "1.27"): the speaker (the
+#     script's; "The player" or "Another object" for a float over them), the constant text or the reader's words in
+#     its place, and the guards as When lines with no state (a computed condition is never named in the short line).
+#     The count line says "4 alternatives of one line", "2 lines, one after the other" or "5 lines in 3 moments"; its
+#     Info note says the reading is static and what the numbers mean. A row without a choice ends with "Line 2
+#     follows." or "No choice is offered after this line."; the footer offers the link back, never a loop-back list.
+#   CHOICES. One option topic per option call (procedure, offset), shared by every row that offers it and holding its
+#     target step's own row list (the same object): never keyed by its target (985 / 7,818 buttons of the CDs would
+#     merge) and never excluded as a self link (164 / 303 options are offered again by the step they open). Its
+#     button shows its Intelligence gate and its own short condition; every choice can be taken whatever they say. A
+#     run-time call's candidates are buttons marked "candidate". Choice steps, options and candidates are in no list,
+#     only in the tab's index (Back and Forward restore them), as Morrowind's Choice steps are.
+#   SPEAKERS. One per LISTED script (NPC mode), labeled by its first carrier with a name, else its script's name, with
+#     its SCRIPTS.LST comment beside it (126 / 218 listed scripts share a label); it expands to its steps directly.
+#     EVERY row of a listed script carries the speaker, so the speaker filter keeps the floats over the player and the
+#     "No reply follows." rows. A script SCRIPTS.LST does not name has no carrier and no speaker row.
+#   PROCEDURES WITH A LINE THAT NOTHING REACHES (637 / 584 on the CDs; the model counts 596 on Fallout 2 Steam) are
+#     counted and named in a step's Details ("Not reached"), never shown as steps (decided for F12-DIALOGUE-GUI).
+#   IDS are view ids, 0xFF000000 + n in build order (FalloutDialogueIds): no record is made and no record id is taken;
+#     the rows live only in the tab's tree (never in Dialogues, GenericRecords, stats, list, show or diff), and the
+#     words are built in the catalog of the first open (a language change shows once the install is opened again).
+#   Counts of the view with the design's Python model (it reproduces the C# reader's CD pins, the scripts and reached
+#     options; its other CD counts and every Steam count are the model's), pinned by the opt-in
+#     FalloutDialogueViewRetailTests for FO1 CD, FO1 Steam, FO2 CD and FO2
+#     Steam: scripts 283 / 283 / 468 / 468 (listed 273 / 273 / 381 / 381); picker steps 5,518 / 5,519 / 9,445 / 9,434;
+#     choice steps 1,232 / 1,232 / 2,711 / 2,724; option topics 8,617 / 8,618 / 24,271 / 24,274; rows 9,573 / 9,577 /
+#     18,812 / 18,888; speakers 273 / 273 / 381 / 381.
+#   NOT KNOWN, and said so in the tab: what a second line on one path does (a higher number says only that the script
+#     runs it later); what follows a step with no line ("No reply follows.", never "ends the conversation").
 ```

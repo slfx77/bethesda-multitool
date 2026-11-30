@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -75,6 +76,12 @@ public record DialogTopicRecord : IReflectedEsmModel
     ///     for every other game and when not stored.
     /// </summary>
     public byte? TopicFlags { get; init; }
+
+    /// <summary>
+    ///     The Fallout or Fallout 2 step, option or candidate this topic stands for in the Dialogue tab (a view topic
+    ///     of FalloutDialogueView, never a stored record); null for every other game.
+    /// </summary>
+    public FalloutTopicDetail? Fallout { get; init; }
 
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }

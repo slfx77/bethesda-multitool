@@ -457,12 +457,13 @@ internal static class DialogueTreeRenderer
     ///     in Caption, the display text in Body, and "(ends conversation)" in Caption. No arrow (R2-4): every choice
     ///     button navigates (its Click goes on), so its display text takes App.xaml's AppReplyTextStyle, the app's
     ///     link color and a link's underline (P19: link color only on what navigates, and never color alone); the
-    ///     button keeps its hover fill and focus.
+    ///     button keeps its hover fill and focus. A Fallout choice's <paramref name="words" /> (its Intelligence gate
+    ///     and short condition, or "candidate") follow the text in the same Caption word.
     /// </summary>
     public static StackPanel BuildChoiceContent(
         string displayText, bool isVisited, IStringCatalog strings,
         string? challengeOutcome = null, string? speechChallengeDifficulty = null,
-        bool isGoodbyeTopic = false, bool hasNoInfo = false)
+        bool isGoodbyeTopic = false, bool hasNoInfo = false, string? words = null)
     {
         ArgumentNullException.ThrowIfNull(strings);
         var contentPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -494,6 +495,11 @@ internal static class DialogueTreeRenderer
         if (isGoodbyeTopic)
         {
             contentPanel.Children.Add(Word(strings.GetString("Dialogue_Choice_EndsConversation")));
+        }
+
+        if (words is not null)
+        {
+            contentPanel.Children.Add(Word(words));
         }
 
         return contentPanel;

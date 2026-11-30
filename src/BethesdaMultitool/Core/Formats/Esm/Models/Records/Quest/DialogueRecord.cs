@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -248,6 +249,12 @@ public record DialogueRecord : IReflectedEsmModel
     ///     INTV, INCC); null for every other game, Fallout 76 included.
     /// </summary>
     public Fallout4InfoData? Fallout4 { get; init; }
+
+    /// <summary>
+    ///     The Fallout or Fallout 2 conversation row this record stands for in the Dialogue tab (a view row of
+    ///     FalloutDialogueView, never a stored record: it is in no record collection); null for every other game.
+    /// </summary>
+    public FalloutLineDetail? Fallout { get; init; }
 
     /// <summary>Whether this INFO was already said by the player (runtime bSaidOnce — DMP only).</summary>
     public bool SaidOnce { get; init; }

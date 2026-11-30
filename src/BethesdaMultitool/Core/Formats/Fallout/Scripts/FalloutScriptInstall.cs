@@ -161,8 +161,14 @@ internal sealed class FalloutScriptInstall : IDisposable
     /// <param name="script">A script the install lists.</param>
     /// <param name="file">The script.</param>
     /// <param name="error">Why it could not be read.</param>
+    /// <param name="walkStacks">
+    ///     Passed to <see cref="FalloutScriptFile" />'s TryParse: false skips the stack walk
+    ///     (<see cref="FalloutScriptStackWalk" />), so the script holds none of its conditions and no leaked result.
+    ///     The Dialogue view passes false; every caller that leaves the default (true) reads exactly as before.
+    /// </param>
     /// <returns>True when it was read.</returns>
-    public bool TryReadScript(FalloutScriptSourceFile script, out FalloutScriptFile file, out string error)
+    public bool TryReadScript(
+        FalloutScriptSourceFile script, out FalloutScriptFile file, out string error, bool walkStacks = true)
     {
         ArgumentNullException.ThrowIfNull(script);
         var bytes = _files.TryReadAllBytes(script.Path);
@@ -173,7 +179,8 @@ internal sealed class FalloutScriptInstall : IDisposable
             return false;
         }
 
-        return FalloutScriptFile.TryParse(bytes, EnginePath.FileName(script.Path), Game, out file, out error);
+        return FalloutScriptFile.TryParse(bytes, EnginePath.FileName(script.Path), Game, out file, out error,
+            walkStacks);
     }
 
     /// <summary>The message file of a list number by the list rule (line n - 1), cached; null when none.</summary>

@@ -26,4 +26,34 @@ internal sealed record FalloutConversationContext
 
     /// <summary>The catalog of the words.</summary>
     public required IStringCatalog Strings { get; init; }
+
+    /// <summary>
+    ///     The context of an install's scripts, as <c>dialogue tree</c>, <c>dialogue stats</c> and the Dialogue tab
+    ///     read them: its <c>SCRIPTS.LST</c>, its message files by the list rule, the names from its files, and, with a
+    ///     carrier index, the maps that place each script (without one, map variables keep their numbers).
+    /// </summary>
+    /// <param name="install">The install.</param>
+    /// <param name="carriers">The carrier index, or null when it is not built.</param>
+    /// <param name="strings">The catalog of the words.</param>
+    /// <returns>The context.</returns>
+    public static FalloutConversationContext Of(
+        FalloutScriptInstall install, FalloutCarrierIndex? carriers, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(strings);
+        Func<IReadOnlyList<int>, IReadOnlyList<string>>? mapsOf = null;
+        if (carriers is not null)
+        {
+            mapsOf = carriers.MapsOf;
+        }
+
+        return new FalloutConversationContext
+        {
+            List = install.List,
+            Messages = install.MessagesFor,
+            Names = FalloutScriptNames.Read(install.Read),
+            MapsOf = mapsOf,
+            Strings = strings
+        };
+    }
 }

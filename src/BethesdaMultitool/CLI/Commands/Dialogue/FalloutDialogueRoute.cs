@@ -158,7 +158,7 @@ internal static class FalloutDialogueRoute
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(strings);
         error = null;
-        var context = ContextOf(install, carriers, strings);
+        var context = FalloutConversationContext.Of(install, carriers, strings);
         var scripts = install.ListScripts(cancellationToken);
         if (!string.IsNullOrEmpty(script))
         {
@@ -223,7 +223,7 @@ internal static class FalloutDialogueRoute
         FalloutScriptInstall install, IStringCatalog strings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(install);
-        var context = ContextOf(install, null, strings);
+        var context = FalloutConversationContext.Of(install, null, strings);
         var statistics = new FalloutDialogueStatistics();
         foreach (var source in install.ListScripts(cancellationToken))
         {
@@ -239,24 +239,5 @@ internal static class FalloutDialogueRoute
         }
 
         return statistics;
-    }
-
-    private static FalloutConversationContext ContextOf(
-        FalloutScriptInstall install, FalloutCarrierIndex? carriers, IStringCatalog strings)
-    {
-        Func<IReadOnlyList<int>, IReadOnlyList<string>>? mapsOf = null;
-        if (carriers is not null)
-        {
-            mapsOf = carriers.MapsOf;
-        }
-
-        return new FalloutConversationContext
-        {
-            List = install.List,
-            Messages = install.MessagesFor,
-            Names = FalloutScriptNames.Read(install.Read),
-            MapsOf = mapsOf,
-            Strings = strings
-        };
     }
 }

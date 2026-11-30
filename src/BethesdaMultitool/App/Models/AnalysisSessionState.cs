@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Subtitles;
 using BethesdaMultitool.Core.RuntimeBuffer;
@@ -66,6 +67,18 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
 
     /// <summary>The Morrowind ids and merged dialogue the Dialogue tab shows; null for every other game.</summary>
     internal Tes3DialogueContext? DialogueTes3 { get; set; }
+
+    /// <summary>
+    ///     The Fallout or Fallout 2 install's conversations the Dialogue tab shows, read on its first populate; null
+    ///     for every other source.
+    /// </summary>
+    internal FalloutDialogueView? DialogueFallout { get; set; }
+
+    /// <summary>
+    ///     The names the Dialogue tab resolves while <see cref="DialogueFallout" /> is set: its scripts' and speakers'
+    ///     view ids over the session's resolver; null otherwise (the tab reads <see cref="EffectiveResolver" />).
+    /// </summary>
+    internal FormIdResolver? DialogueResolver { get; set; }
 
     /// <summary>
     ///     Bumped whenever the load order changes (SingleFileTab.OnLoadOrderChanged) and when the session is disposed:
@@ -263,6 +276,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         DialogueFormIdIndex = null;
         DialogueQuestTopics = null;
         DialogueTes3 = null;
+        DialogueFallout = null;
+        DialogueResolver = null;
         DialogueLoadOrderGeneration++;
         DialogueViewerPopulated = false;
 
