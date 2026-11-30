@@ -1266,6 +1266,18 @@
   <data name="ActorDetails_Statistics.Header" xml:space="preserve"><value>Statistics</value></data>
   <data name="ActorDetails_Inventory.Header" xml:space="preserve"><value>Inventory</value></data>
   <data name="ActorDetails_AuthoredHelp.Text" xml:space="preserve"><value>Stored values</value></data>
+  <data name="ActorList_Search.PlaceholderText" xml:space="preserve"><value>Search actors...</value></data>
+  <data name="ActorList_Search.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search actors</value></data>
+  <data name="ActorList_Collapse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Collapse actor list panel</value></data>
+  <data name="ActorList_Collapse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Collapse the actor list panel</value></data>
+  <data name="ActorList_Expand.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Expand actor list panel</value></data>
+  <data name="ActorList_Expand.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Expand the actor list panel</value></data>
+  <data name="ActorList_Rows.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor list</value></data>
+  <data name="ActorDetails_Collapse.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Collapse actor details panel</value></data>
+  <data name="ActorDetails_Collapse.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Collapse the actor details panel</value></data>
+  <data name="ActorDetails_Expand.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Expand actor details panel</value></data>
+  <data name="ActorDetails_Expand.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Expand the actor details panel</value></data>
+  <data name="ActorPreview_Variant.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Animation set</value></data>
   <data name="ActorDetails_CandidateHelp.Text" xml:space="preserve"><value>Inventory declarations and eligible leveled candidates. Chance, global values, and random selection can change the actual in-game inventory.</value></data>
   <data name="ActorDetails_NoInventory.Text" xml:space="preserve"><value>No inventory entries are available for this selection.</value></data>
   <data name="ActorDetails_NoMeshes" xml:space="preserve"><value>Statistics and inventory are available. Configure mesh archives to enable the 3D preview.</value></data>
@@ -3766,6 +3778,23 @@ Creature type: {3}</value></data>
   <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Repeat the selected animation</value></data>
+  <data name="Viewer_ActorDirection.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Direction</value></data>
+  <data name="Viewer_ActorDirection.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>The direction the actor faces</value></data>
+  <data name="Viewer_ActorTurnLeft.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Turn left</value></data>
+  <data name="Viewer_ActorTurnLeft.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Turn the actor counterclockwise, as seen from above</value></data>
+  <data name="Viewer_ActorTurnRight.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Turn right</value></data>
+  <data name="Viewer_ActorTurnRight.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Turn the actor clockwise, as seen from above</value></data>
+  <data name="Viewer_AnimationStepBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Previous frame</value></data>
+  <data name="Viewer_AnimationStepBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Pause and show the previous frame</value></data>
+  <data name="Viewer_AnimationStepForward.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Next frame</value></data>
+  <data name="Viewer_AnimationStepForward.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Pause and show the next frame</value></data>
+  <data name="Viewer_ActorFrameText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Animation frame</value></data>
+  <data name="Viewer_ActorFrame" xml:space="preserve"><value>{0:N0} / {1:N0}</value></data>
+  <data name="Viewer_ActorFrameName" xml:space="preserve"><value>{0}, frame {1:N0} of {2:N0}</value></data>
+  <data name="Viewer_ActorStatus" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Viewer_ActorStatusAction" xml:space="preserve"><value>{0}: {1}; stored action frame {2:N0}</value></data>
+  <data name="Viewer_ActorClipLoading" xml:space="preserve"><value>Reading the animation…</value></data>
+  <data name="Viewer_ActorClipTooLarge" xml:space="preserve"><value>This animation is too large to show: its frames need more than {0:N0} bytes.</value></data>
   <data name="Cli_WorldNative_Help" xml:space="preserve"><value>Capture a bounded native world PNG with terrain, placed objects and supported actors on Windows. For PC Oblivion, Fallout 4 or Fallout 76, use a standalone master without dependencies and omit --load-order. Supported Fallout human actors use authored appearance in a stored pose; animation and runtime state are not simulated.</value></data>
   <data name="Cli_WorldNative_Meshes" xml:space="preserve"><value>Ordered mesh archives; omit to discover assets beside the selected plugins</value></data>
   <data name="Cli_WorldNative_Objects" xml:space="preserve"><value>Placed objects: {0} drawn; {1} unresolved model paths; {2} placements have water geometry outside this capture.</value></data>

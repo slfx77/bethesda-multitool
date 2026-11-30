@@ -1,0 +1,111 @@
+using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Media.Sprite;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Classic;
+
+/// <summary>
+///     A Daggerfall creature in the actor view: its archive decoded through the shared sprite pipeline (ART_PAL.COL,
+///     index 0 see-through because the game draws a creature as a flat), records grouped in runs of five views and a
+///     single record after the last whole run. Record r's second pixel holds palette index r + 1, and every index has
+///     its own color, so a record in the wrong view shows.
+/// </summary>
+public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
+{
+    private static readonly string[] Labels = ["Records 0 to 4", "Record 5", "Record 6"];
+
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("bmt-df-creature-sprites-");
+
+    [Fact]
+    public void GroupsRecordsIntoViewsAndDecodesThroughTheSpritePipeline()
+    {
+        var data = DaggerfallCreatureFixture.WriteRat(_root.FullName);
+        File.WriteAllBytes(Path.Combine(data, "TEXTURE.255"), Texture(7));
+        File.WriteAllBytes(Path.Combine(data, "ART_PAL.COL"), Palette7());
+        var token = TestContext.Current.CancellationToken;
+
+        var source = DaggerfallCreatureSpriteSource.Open(data, "TEXTURE.255", token);
+
+        var catalog = source.Catalog;
+        Assert.Equal(Labels, catalog.Clips.Select(static clip => clip.Label));
+        Assert.Equal(5, catalog.Directions.Count);
+        Assert.Equal("View 1", catalog.Directions[0].Label);
+        Assert.Contains(catalog.Notes, static note => note.Contains("not read from FALL.EXE", StringComparison.Ordinal));
+        var run = source.LoadClip(0, token);
+        for (var view = 0; view < 5; view++)
+        {
+            var frame = Assert.Single(run.Runs[view]!.Frames);
+            byte[] expected = [0, 0, 0, 0, (byte)(10 * (view + 1)), 20, 30, 255];
+            Assert.Equal(expected, frame.Rgba);
+            Assert.Equal($"TEXTURE.255 record {view}", run.Runs[view]!.Source);
+            Assert.False(run.Runs[view]!.Mirrored);
+        }
+
+        var single = source.LoadClip(1, token);
+        Assert.Equal("TEXTURE.255 record 5", single.Runs[0]!.Source);
+        Assert.All(single.Runs.Skip(1), static view => Assert.Null(view));
+        Assert.Equal(SpriteAnimation.OursUnread, single.Runs[0]!.Rate);
+    }
+
+    [Fact]
+    public void RefusesAnotherArchiveAndStatesAMissingOne()
+    {
+        var data = DaggerfallCreatureFixture.WriteRat(_root.FullName);
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Throws<ArgumentException>(() => DaggerfallCreatureSpriteSource.Open(data, "TEXTURE.210", token));
+        Assert.Throws<FileNotFoundException>(() => DaggerfallCreatureSpriteSource.Open(data, "TEXTURE.256", token));
+    }
+
+    [Theory]
+    [InlineData("r00", 0)]
+    [InlineData("r12_f03", 12)]
+    [InlineData("f00", null)]
+    [InlineData("r", null)]
+    [InlineData("rx1", null)]
+    public void ReadsTheRecordOfAPipelineLabel(string label, int? record) =>
+        Assert.Equal(record, DaggerfallCreatureSpriteSource.RecordOfLabel(label));
+
+    /// <summary>Records single-frame 2 x 1 records; record r holds indexes 0 and r + 1.</summary>
+    private static byte[] Texture(int records)
+    {
+        const int recordBytes = 28 + 2;
+        var descriptors = 26 + 20 * records;
+        var bytes = new byte[descriptors + records * recordBytes];
+        BinaryPrimitives.WriteInt16LittleEndian(bytes, (short)records);
+        "   Rat"u8.CopyTo(bytes.AsSpan(2));
+        for (var record = 0; record < records; record++)
+        {
+            var descriptor = descriptors + record * recordBytes;
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(26 + 20 * record + 2), descriptor);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(descriptor + 4), 2);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(descriptor + 6), 1);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(descriptor + 10), 2);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(descriptor + 14), 28);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(descriptor + 20), 1);
+            bytes[descriptor + 28 + 1] = (byte)(record + 1);
+        }
+
+        return bytes;
+    }
+
+    /// <summary>ART_PAL.COL with index k (1 to 7) at (10 k, 20, 30), full-range 8-bit as the game's file is.</summary>
+    private static byte[] Palette7()
+    {
+        var palette = new byte[Palette.ColFileLength];
+        BinaryPrimitives.WriteInt32LittleEndian(palette, palette.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(palette.AsSpan(4), 0xB123);
+        for (var index = 1; index <= 7; index++)
+        {
+            palette[8 + 3 * index] = (byte)(10 * index);
+            palette[8 + 3 * index + 1] = 20;
+            palette[8 + 3 * index + 2] = 30;
+        }
+
+        return palette;
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+}
