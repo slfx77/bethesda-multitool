@@ -104,7 +104,8 @@ public sealed class ActorFlagsDetailTests
     [InlineData(BethesdaGame.FalloutNewVegas, "NPC_", 0x80u, -1500, 0, 0, "-1.5")]
     [InlineData(BethesdaGame.FalloutNewVegas, "CREA", 0x40u, 50, 3, 60, null)]
     [InlineData(BethesdaGame.Unknown, "NPC_", 0x80u, 1200, 25, 0, null)]
-    [InlineData(BethesdaGame.Skyrim, "NPC_", 0x80u, 2000, 6, 12, null)]
+    // Skyrim left this theory with SK-VIEWS-2: its profile shows the encoded level and bounds by its own labels
+    // (SkyrimActorPackageTopicProfileTests); its typed routes keep the stored level (the next fact).
     public void Stored_level_presentation_distinguishes_multiplier_from_fixed_level(
         BethesdaGame game, string signature, uint flags, int level, int minimum, int maximum, string? multiplier)
     {
@@ -143,6 +144,39 @@ public sealed class ActorFlagsDetailTests
             Assert.Equal(minimum.ToString(CultureInfo.InvariantCulture), Value(model, "Minimum Level"));
             Assert.Equal(maximum.ToString(CultureInfo.InvariantCulture), Value(model, "Maximum Level"));
         }
+    }
+
+    [Fact]
+    public void Skyrim_typed_routes_keep_the_stored_level_while_its_profile_shows_the_encoded_one()
+    {
+        var (record, records) = Records(BethesdaGame.Skyrim, "NPC_", 0x80u, 2000, 6, 12);
+        Assert.True(RecordDetailPresenter.TryBuildForRecord(record, records, FormIdResolver.Empty, out var selected));
+        Assert.True(RecordDetailPresenter.TryBuildForLookup(records, FormIdResolver.Empty, 0x800, null, out var lookup));
+        foreach (var model in new[] { selected!, lookup! })
+        {
+            Assert.Equal("2000", Value(model, "Level"));
+            Assert.Null(Value(model, "Level (encoded)"));
+        }
+
+        // The profile reads Skyrim's own ACBS labels through the real schema: the encoded level and its bounds.
+        var acbs = new byte[24];
+        BinaryPrimitives.WriteUInt32LittleEndian(acbs, 0x80);
+        BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(8), 2000);
+        BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(10), 6);
+        BinaryPrimitives.WriteUInt16LittleEndian(acbs.AsSpan(12), 12);
+        var tree = SchemaRecordDecoder.Decode(EsmSchemas.IndexForGame(BethesdaGame.Skyrim)!["NPC_"],
+            [new RawSubrecord("ACBS", acbs)], game: BethesdaGame.Skyrim);
+        var profiled = Profile("NPC_").Build(0x800, "TestActor", "Test actor", tree, BethesdaGame.Skyrim,
+            FormIdResolver.Empty, records);
+        Assert.Null(Value(profiled, "Level"));
+        Assert.Equal("2000", Value(profiled, "Level (encoded)"));
+        Assert.Equal("6", Value(profiled, "Minimum Level"));
+        Assert.Equal("12", Value(profiled, "Maximum Level"));
+
+        // Near miss: New Vegas's labels ("Calc min", "Calc max") name no Skyrim bound.
+        var newVegasLabels = Profile("NPC_").Build(0x800, "TestActor", "Test actor", Tree(0x80, true, 2000, 6, 12),
+            BethesdaGame.Skyrim, FormIdResolver.Empty, records);
+        Assert.Equal("(unknown)", Value(newVegasLabels, "Minimum Level"));
     }
 
     private static string? Value(RecordDetailModel model, string label) =>

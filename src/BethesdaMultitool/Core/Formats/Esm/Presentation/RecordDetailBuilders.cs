@@ -445,8 +445,8 @@ internal static class RecordDetailBuilders
     ///     The DIAL model of a typed topic. An Oblivion topic (whose typed record carries only the DATA byte and the
     ///     first QSTI) is shown from its decoded DIAL by Oblivion's own view, the one the Records panel builds through
     ///     DialogTopicProfile (OB-TOPIC-QUEST-SHOW), when the record set holds that DIAL with a tree. A Fallout 4 or
-    ///     Fallout 76 topic is shown the same way by their view (VIEWS-FO4-REST), so `show` prints what the Records
-    ///     panel shows.
+    ///     Fallout 76 topic is shown the same way by their view (VIEWS-FO4-REST), and a Skyrim topic by Skyrim's
+    ///     (SK-VIEWS-2), so `show` prints what the Records panel shows.
     /// </summary>
     internal static RecordDetailModel BuildDialogTopic(
         DialogTopicRecord topic,
@@ -473,6 +473,18 @@ internal static class RecordDetailBuilders
         {
             return Fallout4PackageTopicFields.Topic(fallout4Dial.FormId, fallout4Dial.EditorId ?? topic.EditorId,
                 fallout4Dial.FullName ?? topic.FullName, fallout4Tree, resolver, records);
+        }
+
+        // A Skyrim topic (the Dialogue view and `show` reach it typed) shows its own fields (SK-VIEWS-2).
+        if (records?.Game == BethesdaGame.Skyrim &&
+            records.GenericRecords.FirstOrDefault(record =>
+                record.FormId == topic.FormId && record.RecordType == "DIAL" && record.Tes3 is null) is
+            {
+                DecodedTree: { Count: > 0 } skyrimTree
+            } skyrimDial)
+        {
+            return SkyrimTopicPackageFields.Topic(skyrimDial.FormId, skyrimDial.EditorId ?? topic.EditorId,
+                skyrimDial.FullName ?? topic.FullName, skyrimTree, resolver, records);
         }
 
         var sections = new List<RecordDetailSection>

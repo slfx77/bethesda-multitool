@@ -23,8 +23,17 @@ read field by field, 543 of 5,108 stages). Skyrim's INFO fields are big-endian t
 ANAM or ENAM field equals PC only read little-endian, and every one that equals PC does so read big-endian (2,279 CTDA
 Parameter #2 values differ in content either way; measured 2026-11-29,
 SPLIT-INFO-SCHEMA/measure/skyrim-field-order.txt), so no INFO field takes the overlay (`SkyrimFixedLeFields` has no
-INFO entry). The console stores most INFO records as two records with one FormID: records-actors-dialogue.md, "Xbox
-360 split INFO records".
+INFO entry). ⛔ ARMO DNAM (the armor rating) is neither: the console stores it as a big-endian u16 at +0 and two zero
+bytes (2,762 of 2,762 equal PC read so); read as xEdit's s32, big- or little-endian, the 1,900 nonzero ratings are
+wrong (big-endian 65,536 times too large), so the ARMO view reads the u16 (SkyrimItemProfileFields, SK-VIEWS-2). The
+subrecords the decoder keeps raw are big-endian and the views read them in the record's byte order
+(SkyrimRecordByteOrder): EITM 2,293 of 2,293 weapons and 2,167 of 2,167 armors, EAMT 2,273 of 2,273, the BODT slots
+2,762 of 2,762 and armor type 2,753 of 2,753 (ARMO's BODT; ARMA's stays Open; 9 PC armors store an 8-byte BODT with
+no type), CNTO 3,474 of 3,474 inventories of equal length; none of them reads equal little-endian. DIAL SNAM is stored
+byte-reversed, a big-endian u32 equal to PC's little-endian one (15,037 of 15,037), and PACK PKDT/PSDT, DIAL DATA and
+GMST DATA are big-endian (measured 2026-11-30 by FormID against the original PC master, SK-VIEWS-2 measure/analyze.txt
+and x360-armo-rating.txt). The console stores most INFO records as two records with one FormID:
+records-actors-dialogue.md, "Xbox 360 split INFO records".
 
 Alternate textures (MODS, MO2S..MO5S, DMDS) on all three Xbox 360 masters: the COUNT follows the record (big-endian)
 and every entry field (name length, TXST FormID, 3D index) stays LITTLE-endian. Only that reading tiles: Skyrim

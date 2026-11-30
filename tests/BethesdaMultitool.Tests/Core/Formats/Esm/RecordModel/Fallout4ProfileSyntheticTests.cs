@@ -478,10 +478,13 @@ public sealed class Fallout4ProfileSyntheticTests
         Assert.Null(Row(Armor(Decode(BethesdaGame.Fallout4, "ARMO", ("FNAM", fnam)), game), "Armor Rating"));
         var npc = Npc(Decode(BethesdaGame.Fallout4, "NPC_", ("ACBS", Acbs(0xB3, 1000, 10, 0, 0x0003))), game);
         // The Fallout 4 branch would print Level Multiplier (stored) 1 and Template Flags 0x0003 for this ACBS.
-        // Skyrim reads New Vegas's way (the stored 1000 as the level); Oblivion's view has no "Level" row for it.
+        // Skyrim shows the encoded level and its bounds, unscaled (SK-VIEWS-2, Fallout 76's rows); Oblivion's view has
+        // no "Level" row for it.
         if (game == BethesdaGame.Skyrim)
         {
-            Assert.Equal("1000", Row(npc, "Level"));
+            Assert.Equal("1000", Row(npc, "Level (encoded)"));
+            Assert.Equal("10", Row(npc, "Minimum Level"));
+            Assert.Null(Row(npc, "Level"));
         }
 
         Assert.Null(Row(npc, "Level Multiplier (stored)"));

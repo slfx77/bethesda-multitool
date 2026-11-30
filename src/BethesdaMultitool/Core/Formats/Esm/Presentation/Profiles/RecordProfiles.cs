@@ -9,6 +9,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///     proceeds. Today: NPC_, ARMO, WEAP, CREA, QUST, PACK and DIAL. The QUST, WEAP, ARMO and NPC_ profiles take
 ///     a Fallout 4 and Fallout 76 branch of their own (FO4-PROFILES, <see cref="Fallout4ProfileFields" />), and so do
 ///     PACK and DIAL (VIEWS-FO4-REST, <see cref="Fallout4PackageTopicFields" />); neither game has a CREA record.
+///     Skyrim's WEAP and ARMO (<see cref="SkyrimItemProfileFields" />) and PACK and DIAL
+///     (<see cref="SkyrimTopicPackageFields" />) take Skyrim branches (SK-VIEWS-2), as its QUST does.
 /// </summary>
 internal static class RecordProfiles
 {

@@ -172,8 +172,10 @@ internal sealed partial class ActorInspector
             {
                 token.ThrowIfCancellationRequested();
                 if (section.Title == "Identity" && entry.Label == "Female" && (!complete || flags is null)) continue;
-                // The Skyrim union can contain a stored multiplier encoding. Do not label it an evaluated level.
-                if (section.Title == "Identity" && entry.Label == "Level") continue;
+                // The Skyrim union can contain a stored multiplier encoding. Do not label it an evaluated level. The
+                // profile's PC level multiplier rows (Level (encoded), Minimum Level, Maximum Level) repeat what
+                // AddAuthoredSkyrimStatistics states unevaluated (SkyrimStoredLevelMultEncoding, SkyrimCalcMin/Max).
+                if (section.Title == "Identity" && entry.Label is ("Level" or "Level (encoded)" or "Minimum Level" or "Maximum Level")) continue;
                 if (section.Title == "Appearance" && entry.Label is ("Height" or "Weight"))
                 {
                     var value = Float(TopBySignature(tree, entry.Label == "Height" ? "NAM6" : "NAM7"));
