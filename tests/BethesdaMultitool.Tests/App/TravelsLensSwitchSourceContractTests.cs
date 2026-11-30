@@ -116,6 +116,30 @@ public sealed class TravelsLensSwitchSourceContractTests
     }
 
     /// <summary>
+    ///     The Faithful walk follows the lens: the pane hands the source's lens switch to the walk view's Begin, and the
+    ///     view makes a new walk under that rule when the walk it holds has another, so the poses the walk hands back to
+    ///     the 3D camera are level and unturned under the lens (tested for real in <c>TravelsFaithfulWalkTests</c> and
+    ///     <c>TravelsScreenWorldWalkTests</c>). Controls that must fail: the lens left out of the Begin call; a walk made
+    ///     without the lens (the constructor's lens is optional, so dropping it still compiles); the view's own guard
+    ///     against a walk of another rule removed (a defensive guard: every lens switch already clears the walk and
+    ///     raises the source generation).
+    /// </summary>
+    [Fact]
+    public void FaithfulWalk_PosesByTheLensRule()
+    {
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "view.Begin(source.Profile.Game, source.InstallRoot, source.CurrentGeneration, _gameLens, sceneMapId, " +
+            "eye, forward);",
+            SourceContract.Extract(pane, "private void BeginWalk(", "\n    }\n"));
+        var view = CodeLines(SourceContract.ReadAppSource("ClassicFaithfulWalkView.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(view, "internal void Begin(", "\n    }\n"),
+            "_walk.Generation != generation || _walk.GameLens != gameLens)", "Clear();",
+            "_walk = new TravelsFaithfulWalk(game, root, generation, gameLens);");
+    }
+
+    /// <summary>
     ///     The source's code lines (comment lines dropped, so a commented-out line cannot satisfy a contract), with line
     ///     endings made LF so the extracts' "\n    }\n" ends match either checkout.
     /// </summary>

@@ -121,6 +121,34 @@ public sealed class TravelsScreenWorldWalkTests
     }
 
     /// <summary>
+    ///     Under the game's depth scale a place's pose stands at the same eye and looks EXACTLY along its facing, level
+    ///     and unturned, as the scene's start does under the scale: the camp's (9, 10) faces 1 to 4. A turned or tilted
+    ///     pose makes the depth change across a wall ahead, and the scale's pixel stage then draws its side art there.
+    ///     Control: the same places without the scale are turned and tilted (the real lens's start rule).
+    /// </summary>
+    [Fact]
+    public void ScenePose_UnderTheGameLens_LooksLevelAlongTheFacing()
+    {
+        using var install = TravelsSceneTestInstalls.StormholdJar();
+        var world = TravelsScreenWorld.Open(BethesdaGame.Stormhold, install.Root, Token);
+
+        for (var facing = 1; facing <= 4; facing++)
+        {
+            var place = new TravelsScreenPlace(1, 9, 10, facing);
+            var lens = world.ScenePose(1, place, true);
+            var real = world.ScenePose(1, place);
+            Assert.NotNull(lens);
+            Assert.NotNull(real);
+            Assert.Equal(real.Position, lens.Position);
+            Assert.Equal(TravelsWorldSceneBuilder.Forward(facing), lens.Forward);
+            Assert.True(real.Forward.Y < 0f, "the real lens's pose looks down");
+            var ahead = TravelsWorldSceneBuilder.Forward(facing);
+            Assert.True(MathF.Abs(real.Forward.X * ahead.Z - real.Forward.Z * ahead.X) > 1e-3f,
+                "the real lens's pose is turned off the facing");
+        }
+    }
+
+    /// <summary>
     ///     W3: the camp's scene starts at the new-game cell (9, 10) facing north with the builder's Stormhold rule; map
     ///     2's at its return doorway's cell (17, 34) on the south edge, facing north. Control: Dawnstar's town start
     ///     (9, 9) for the camp.

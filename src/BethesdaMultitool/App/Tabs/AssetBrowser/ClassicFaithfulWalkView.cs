@@ -194,17 +194,21 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
     internal int SceneMapId { get; private set; }
 
     /// <summary>
-    ///     Begins the walk in a map's scene: a walk of another install or source generation replaces the walk (and drops
-    ///     what it queued); the same walk begins again from the eye, the update it runs canceled and never shown.
-    ///     Either way the last picture and place line go until the first update of the new beginning.
+    ///     Begins the walk in a map's scene: a walk of another install, source generation or lens rule replaces the walk
+    ///     (and drops what it queued); the same walk begins again from the eye, the update it runs canceled and never
+    ///     shown. Either way the last picture and place line go until the first update of the new beginning.
     /// </summary>
     /// <param name="game">The source's game.</param>
     /// <param name="root">The source's install root.</param>
     /// <param name="generation">The source's generation.</param>
+    /// <param name="gameLens">
+    ///     Whether the source draws the game's depth scale: the walk's poses then look level and unturned
+    ///     (<see cref="TravelsFaithfulWalk.GameLens" />).
+    /// </param>
     /// <param name="sceneMapId">The map whose scene is shown.</param>
     /// <param name="eye">The 3D eye's position, or null for the scene's start.</param>
     /// <param name="forward">The 3D eye's forward direction.</param>
-    internal void Begin(BethesdaGame game, string root, long generation, int sceneMapId, Vector3? eye,
+    internal void Begin(BethesdaGame game, string root, long generation, bool gameLens, int sceneMapId, Vector3? eye,
         Vector3 forward)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
@@ -214,10 +218,10 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
         }
 
         if (_walk is null || _walk.Game != game || !string.Equals(_walk.Root, root, StringComparison.Ordinal) ||
-            _walk.Generation != generation)
+            _walk.Generation != generation || _walk.GameLens != gameLens)
         {
             Clear();
-            _walk = new TravelsFaithfulWalk(game, root, generation);
+            _walk = new TravelsFaithfulWalk(game, root, generation, gameLens);
         }
         else
         {

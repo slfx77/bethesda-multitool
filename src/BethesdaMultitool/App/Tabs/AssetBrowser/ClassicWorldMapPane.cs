@@ -874,7 +874,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
     }
 
-    /// <summary>Begins the walk in a scene, forgetting the last walk's state, pose and pending camera.</summary>
+    /// <summary>
+    ///     Begins the walk in a scene, forgetting the last walk's state, pose and pending camera. The walk's poses follow
+    ///     the source's Game lens (set at <see cref="Attach" />, fixed until the switch opens the install again): level
+    ///     and unturned under the lens, as the scene's start, so the camera the walk hands back shows no side art on
+    ///     the walls ahead.
+    /// </summary>
     /// <param name="view">The Faithful view.</param>
     /// <param name="source">The attached source.</param>
     /// <param name="sceneMapId">The map whose scene is shown.</param>
@@ -888,7 +893,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _pendingPose = null;
         _pendingWalkMode = false;
         _walkModeOnNextPose = false;
-        view.Begin(source.Profile.Game, source.InstallRoot, source.CurrentGeneration, sceneMapId, eye, forward);
+        view.Begin(source.Profile.Game, source.InstallRoot, source.CurrentGeneration, _gameLens, sceneMapId, eye,
+            forward);
     }
 
     /// <summary>
