@@ -146,6 +146,12 @@ internal static class RecordDetailPresenter
             return true;
         }
 
+        // A Fallout or Fallout 2 install's script, message-file and prototype records (F12-SCRIPT-RECORDS).
+        if (FalloutRecordDetailBuilder.TryBuildForLookup(records, resolver, formId, editorId, out model))
+        {
+            return true;
+        }
+
         model = null;
         return false;
     }
@@ -200,6 +206,12 @@ internal static class RecordDetailPresenter
                 return true;
             case WorldspaceRecord worldspace:
                 model = RecordDetailBuilders.BuildWorldspace(worldspace, resolver);
+                return true;
+            case GenericEsmRecord generic when FalloutRecordDetailBuilder.TryBuild(generic, records, resolver,
+                out var fallout):
+                // A Fallout or Fallout 2 install's script, message-file and prototype records (F12-SCRIPT-RECORDS).
+                // It stays BEFORE the classic arm below, which would give these records its fields list.
+                model = fallout;
                 return true;
             // A record a classic install's records analysis synthesized: its labeled view (ClassicRecordViews), never
             // the reflection route's raw fields list. Every other game's generic record is unchanged (false).

@@ -40,11 +40,18 @@ internal sealed class FalloutMessageFile
 {
     private readonly Dictionary<int, string> _messages;
 
-    private FalloutMessageFile(string name, Dictionary<int, string> messages, int duplicates)
+    private FalloutMessageFile(string name, IReadOnlyList<FalloutMessageEntry> entries)
     {
         Name = name;
-        _messages = messages;
-        DuplicateIds = duplicates;
+        _messages = new Dictionary<int, string>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (!_messages.TryAdd(entry.Number, entry.Text))
+            {
+                DuplicateIds++;
+                _messages[entry.Number] = entry.Text; // last wins — see the type remarks
+            }
+        }
     }
 
     /// <summary>Source file name, for messages.</summary>
@@ -68,23 +75,46 @@ internal sealed class FalloutMessageFile
     /// <summary>Parses a message file. Malformed lines are skipped rather than throwing.</summary>
     public static FalloutMessageFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
+        return new FalloutMessageFile(name, ReadEntries(bytes));
+    }
+
+    /// <summary>
+    ///     Every entry of a message file in file order, each copy of a repeated number included, with its second
+    ///     field (a speech file's name, or empty), read as <see cref="Parse" /> reads them. <see cref="Find" /> takes
+    ///     the last copy of a number; this list keeps them all, so a reader of the whole file (a message file's record)
+    ///     shows what the file holds. A parsed file does not keep this list (its lookup is what its readers ask), so
+    ///     the message files the prototypes and the Dialogue view cache cost what they cost before.
+    /// </summary>
+    /// <param name="bytes">The file's bytes.</param>
+    /// <returns>The entries; malformed lines are skipped rather than throwing.</returns>
+    public static IReadOnlyList<FalloutMessageEntry> ReadEntries(ReadOnlySpan<byte> bytes)
+    {
         // DOS-era code page 437; Latin-1 round-trips the byte values and nothing here depends on
         // the glyphs of the handful of accented characters.
         var text = Encoding.Latin1.GetString(bytes);
-        var messages = new Dictionary<int, string>();
-        var duplicates = 0;
-
+        var entries = new List<FalloutMessageEntry>();
         var position = 0;
-        while (TryReadEntry(text, ref position, out var id, out var value))
+        while (TryReadEntry(text, ref position, out var entry))
         {
-            if (!messages.TryAdd(id, value))
-            {
-                duplicates++;
-                messages[id] = value; // last wins — see the type remarks
-            }
+            entries.Add(entry);
         }
 
-        return new FalloutMessageFile(name, messages, duplicates);
+        return entries;
+    }
+
+    /// <summary>
+    ///     A message file of given entries, read as <see cref="Parse" /> reads a file's: in order, the last copy of a
+    ///     number taken by <see cref="Find" />. A message file's record keeps its entries (<see cref="ReadEntries" />);
+    ///     this gives the same lookup back without the file.
+    /// </summary>
+    /// <param name="name">The file's name, for messages.</param>
+    /// <param name="entries">The entries in file order.</param>
+    /// <returns>The message file.</returns>
+    public static FalloutMessageFile FromEntries(string name, IEnumerable<FalloutMessageEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(entries);
+        return new FalloutMessageFile(name, [.. entries]);
     }
 
     /// <summary>
@@ -92,10 +122,9 @@ internal sealed class FalloutMessageFile
     ///     <paramref name="position" />. Line structure is deliberately ignored — see the type
     ///     remarks on multi-line dialogue.
     /// </summary>
-    private static bool TryReadEntry(string text, ref int position, out int id, out string value)
+    private static bool TryReadEntry(string text, ref int position, out FalloutMessageEntry entry)
     {
-        id = 0;
-        value = string.Empty;
+        entry = null!;
 
         while (position < text.Length)
         {
@@ -136,9 +165,9 @@ internal sealed class FalloutMessageFile
 
             if (complete &&
                 int.TryParse(fields[0].Trim(), NumberStyles.None,
-                    CultureInfo.InvariantCulture, out id))
+                    CultureInfo.InvariantCulture, out var id))
             {
-                value = fields[2].Trim();
+                entry = new FalloutMessageEntry(id, fields[1].Trim(), fields[2].Trim());
                 position = cursor;
                 return true;
             }

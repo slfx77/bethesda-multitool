@@ -436,3 +436,63 @@ another reference file (the table in CLAUDE.md lists them).
 #   NOT KNOWN, and said so in the tab: what a second line on one path does (a higher number says only that the script
 #     runs it later); what follows a step with no line ("No reply follows.", never "ends the conversation").
 ```
+
+## Notes on Fallout 1 and 2 records: scripts, message files, prototypes
+
+```text
+#   Fallout 1 AND 2 scripts and message files as records (Core/Formats/Classic; package F12-SCRIPT-RECORDS): the
+#   install loads its prototypes (FalloutRecordSource, unchanged), then through ONE FalloutScriptInstall its scripts and
+#   message files (FalloutInstallRecords). Records > Quests & Dialogue > Scripts and Message Files, World Objects >
+#   Prototypes (FalloutRecordCategories; before, every Fallout record sat under "Other Records"); `stats`, `list -t
+#   FSCR`, `show Killian`, `diff` read them.
+#   FSCR, one per compiled script the install resolves (SCRIPTS\*.INT, winning copy) AND one per name SCRIPTS.LST gives
+#     that no layer ships, so every line of the list stands on a record and every script word names one: 952 + 62 =
+#     1,014 on both Fallout builds, 1,443 + 40 = 1,483 on both Fallout 2 builds (tools/m1_census.py of the package, the
+#     four builds of Sample/Builds). Domain 0x56: a listed script takes its FIRST line's list number (Killian line 46
+#     is 0x5600002F); an unlisted one (68 / 195) 0x800000 + the 23-bit hash of its stem; a hash another stem took steps
+#     to the next free index, in stem order, and the record names the stem it met (none in the four builds; this is
+#     the one ClassicNameHash user that renumbers instead of failing, and says so in the record). The record keeps its
+#     lines as stored ("46: Killian.int ; ..."), its layer's name (master.dat, patch000.dat, the loose DATA) and its
+#     BYTES (3,492,074 / 3,493,766 / 15,453,054 / 15,447,038; bound 32 MiB an install, 1 MiB a script).
+#   ⚠ COST: EVERY .INT AND .MSG IS READ AT EVERY OPEN (inflated from its DAT: 3.5 / 15.5 MB of scripts, 2.0 / 4.2 MB of
+#     message files, through a second mount after the prototypes'), and the bytes and entries stay for the session; only
+#     the DECODING waits for the view. The opt-in benchmarks TheLoadCostOfTheScriptAndMessageRecords and
+#     TheViewCostOfTheScripts print the load's time and each script view's (the panel builds a view on the UI thread;
+#     the largest script, BHRNDDST on the Fallout 2 CD, is 485,492 bytes); not run yet.
+#   The view decodes the one script shown: its Conversation (the conversation reader's reading of that script: steps,
+#     procedures with a line and how many are reached, those nothing reaches, floats outside steps, message-window
+#     lines), its Procedures, the Messages its reply, option, float and message-window calls name (each list and number
+#     once, its text by the list rule), the statement listing export scripts writes (cut at 2,000 lines), its message
+#     files and the prototypes that carry it as links.
+#   ⚠ THE VIEW HAS NO MOUNT: SCRIPTS.LST is read back from the script records' lines (FalloutScriptList.FromLines) and
+#     the message files from their records (FalloutMessageFile.FromEntries). A list rebuilt from the SHIPPED scripts
+#     alone misses 62 / 40 lines (Fallout's 1dedgul1, JunkDemo; Fallout 2's Test2, ChopShop), and a call naming one
+#     would read "no SCRIPTS.LST line" where the file says the .MSG is not shipped: that is why unshipped names are
+#     records. The opt-in FalloutInstallRecordsRetailTests parses each record's own bytes and compares every script's
+#     listing both ways. Edge: an install with NO SCRIPTS.LST writes a different listing header from the records (an
+#     empty list there, none in the install's context); every build here ships one.
+#   "Open in the Dialogue tab" only where the Dialogue tab shows the script (a reply or option REACHED: 283 / 468 on
+#     the CDs), never on the view's cost rule (any reply or option instruction), which would give a dead link to the
+#     scripts whose replies nothing reaches (0 / 133). The link is no record: 0xFE000000 + the record's index
+#     (FalloutScriptRecordIds), which the Dialogue view registers for the script's first step when it is built (a
+#     Fallout install's records are 0x50 to 0x57, the view's ids 0xFF). The Dialogue tab's Details link each row's
+#     Script back to the record.
+#   FMSG, one per .MSG file of a folder under TEXT\ENGLISH (the owner's answer of November 23, 2026: per file): 648 /
+#     649 / 833 / 834 (DIALOG 621 / 621 / 802 / 802, GAME 27 / 28 / 31 / 32). Domain 0x57, the 24-bit hash of
+#     FOLDER/STEM (ignoring case). EditorID FOLDER_STEM with the folder UPPER-CASED and the stem as stored, since one
+#     install may spell a folder two ways (tools/m5_folder_case.py): Fallout's DAT1 stores upper case
+#     (TEXT\ENGLISH\DIALOG\KILLIAN.MSG, DIALOG_KILLIAN); Fallout 2's master.dat stores text\english\dialog\ACBrahmn.msg
+#     (DIALOG_ACBrahmn) and the Steam patch000.dat Text\English\Dialog\dcMom.msg (DIALOG_dcMom; 14 Dialog and 3 Game
+#     files win from it there). Every entry is a field in file order, a repeated number's later copies "113 (2nd)" (39
+#     entries in 12 files / 39 / 734 in 22 / 729), and the speech field apart as "113 speech", shown BESIDE THE NUMBER
+#     ("101, speech tw_101"), never in the text: 142 / 331 texts themselves begin with a bracket. Entries 36,190 /
+#     36,407 / 69,119 / 69,214; the largest DIALOG files OBJ_DUDE (869) and NCPROSTI (1,273), the largest file COMBATAI
+#     (4,587 / 3,537): every entry is kept and `show` prints them all; the Records panel draws the first 1,000 of a
+#     list, then "… and N more (showing first 1,000)" (4 Fallout and 9 Fallout 2 files pass 1,000).
+#   A PROTOTYPE's Script row is a link: its word's low 24 bits are a 0-based SCRIPTS.LST line (31 / 31 / 86 / 87
+#     prototypes carry a word, every one naming a record); the stored word stays beside it with its type byte. The
+#     payload's stats are not read (F12-PRO-STATS).
+#   NOT DONE: placed objects as a script's carriers (the Dialogue tab names them; the maps are read there, not at load);
+#     the map inspector's Script row by name; which copy of a repeated message number the game takes (BMT takes the
+#     last; the view lists every copy).
+```
