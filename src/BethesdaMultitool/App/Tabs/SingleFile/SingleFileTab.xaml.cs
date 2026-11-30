@@ -298,8 +298,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
     /// <summary>
     ///     Connects the retained world and actor panels to the shared width and focus controller.
-    ///     Right inspectors start collapsed; toggles and resized widths survive navigation in this
-    ///     document only, without reading or writing persisted application preferences.
+    ///     Every panel starts open; toggles and resized widths survive navigation in this document
+    ///     only, without reading or writing persisted application preferences.
     /// </summary>
     private void SetupCollapsiblePanels()
     {
@@ -312,8 +312,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         _npcSidePanelCollapse = new SharedPanelCollapseController(
             NpcSidePanelColumn, NpcRightSplitter, NpcSidePanelContent,
             NpcSideCollapsedStrip, CollapseNpcSidePanelButton, ExpandNpcSidePanelButton);
-        _worldPanelCollapse.SetCollapsed(true);
-        _npcSidePanelCollapse.SetCollapsed(true);
     }
 
     /// <summary>
