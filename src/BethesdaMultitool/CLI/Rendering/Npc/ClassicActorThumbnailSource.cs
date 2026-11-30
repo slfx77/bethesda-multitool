@@ -141,8 +141,8 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
 
     /// <summary>
     ///     Prepares the rest mesh here; the native capture and its retirement retry run in the backend. A person
-    ///     (<see cref="RedguardActorPortraitPolicy.IsPerson" />) whose head region resolves is captured as a portrait of
-    ///     that region; every other actor keeps the whole-model tile.
+    ///     (<see cref="RedguardActorPortraitPolicy.IsPerson" />) whose portrait region resolves (an upright person:
+    ///     head and upper shoulders) is captured as a portrait of that region; every other actor keeps the whole-model tile.
     /// </summary>
     private ActorTileResult CaptureRestMesh(RedguardActorModel model, IWindowsNativeCapture native,
         CancellationToken token)
@@ -153,7 +153,7 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         catch (FileNotFoundException missing) { return ActorTileResult.Declined(missing.Message); }
         if (scene.MeshParts.Count == 0) return ActorTileResult.Declined("The rest mesh has no drawable geometry.");
         if (_redguardGroups is { } groups && RedguardActorPortraitPolicy.IsPerson(model.GroupIds, groups) &&
-            RedguardActorPortraitPolicy.TryResolveHeadRegion(scene, out var head))
+            RedguardActorPortraitPolicy.TryResolvePortraitRegion(scene, out var head))
         {
             scene.ActorPortraitRegion = head;
         }
