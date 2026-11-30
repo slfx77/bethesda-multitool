@@ -13,7 +13,9 @@ internal static class DialogueViewerHelper
 
     /// <summary>
     ///     Collects linked topics from an InfoChain and its runtime follow-up INFOs,
-    ///     excluding a specific topic FormId to prevent self-references and infinite cycles.
+    ///     excluding a specific topic FormId to prevent self-references and infinite cycles. A Fallout or Fallout 2
+    ///     choice is never excluded: an option offered again by the step it opens is a button of that step too (164 and
+    ///     303 options on the CDs; F12-DIALOGUE-GUI section 5), and its view id names one option call, no cycle.
     /// </summary>
     public static Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)>
         CollectLinkedTopics(List<InfoDialogueNode> chain, uint excludeTopicFormId)
@@ -23,7 +25,7 @@ internal static class DialogueViewerHelper
         {
             foreach (var linked in infoNode.ChoiceTopics)
             {
-                if (linked.TopicFormId != excludeTopicFormId)
+                if (linked.TopicFormId != excludeTopicFormId || linked.Topic?.Fallout is not null)
                 {
                     result.TryAdd(linked.TopicFormId, (linked, infoNode));
                 }

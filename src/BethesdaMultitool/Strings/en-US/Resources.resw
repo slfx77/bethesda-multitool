@@ -388,6 +388,9 @@
   <data name="Status_BuildingDialogueViewer" xml:space="preserve">
     <value>Building dialogue...</value>
   </data>
+  <data name="Status_ReadingFalloutConversations" xml:space="preserve">
+    <value>Reading the conversations of this install's scripts, prototypes and maps...</value>
+  </data>
   <data name="Empty_RunAnalysisForDialogues" xml:space="preserve">
     <value>Run analysis on an ESM or DMP file to view dialogues</value>
   </data>
@@ -2750,6 +2753,7 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_npcArg_Help" xml:space="preserve"><value>NPC FormID (hex) or partial name. Omit for --list.</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_listOpt_Help" xml:space="preserve"><value>List all NPCs with dialogue</value></data>
   <data name="Dialogue_Fallout_NoNewLine" xml:space="preserve"><value>No new line</value></data>
+  <data name="Dialogue_Fallout_ReadFailed" xml:space="preserve"><value>The conversations could not be read from the scripts: {0}</value></data>
   <data name="Dialogue_Fallout_NoReply" xml:space="preserve"><value>No reply follows.</value></data>
   <data name="Dialogue_Fallout_RunTime" xml:space="preserve"><value>Goes to a procedure chosen at run time: {0}</value></data>
   <data name="Dialogue_Fallout_Candidates" xml:space="preserve"><value>candidates, the procedures stored into it by name ({0}): {1}</value></data>
@@ -2792,6 +2796,60 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Fallout_Term_Speakers" xml:space="preserve"><value>speaker's {0}</value></data>
   <data name="Dialogue_Fallout_Term_NoSuchName" xml:space="preserve"><value>(no such name)</value></data>
   <data name="Dialogue_Fallout_Term_NoSuchString" xml:space="preserve"><value>string 0x{0:X} (no such entry)</value></data>
+  <data name="Dialogue_Fallout_Browse_Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Dialogue_Fallout_Browse_Quest" xml:space="preserve"><value>Quest</value></data>
+  <data name="Dialogue_Fallout_UnlistedScript" xml:space="preserve"><value>{0} (not in SCRIPTS.LST)</value></data>
+  <data name="Dialogue_Fallout_SpeakerPlayer" xml:space="preserve"><value>The player</value></data>
+  <data name="Dialogue_Fallout_SpeakerOther" xml:space="preserve"><value>Another object</value></data>
+  <data name="Dialogue_Fallout_RunTimeNoCandidates" xml:space="preserve"><value>Goes to a procedure chosen at run time: {0}. No procedure is stored into it by name: no candidates.</value></data>
+  <data name="Dialogue_Fallout_Count_One" xml:space="preserve"><value>1 line</value></data>
+  <data name="Dialogue_Fallout_Count_Alternatives" xml:space="preserve"><value>{0} alternatives of one line</value></data>
+  <data name="Dialogue_Fallout_Count_Sequence" xml:space="preserve"><value>{0} lines, one after the other</value></data>
+  <data name="Dialogue_Fallout_Count_Moments" xml:space="preserve"><value>{0} lines in {1} moments</value></data>
+  <data name="Dialogue_Fallout_OrderNote" xml:space="preserve"><value>Read from the compiled script without running it. Rows with one number are alternatives: one of them is said. A higher number is said after a lower one. The conditions are the script's if statements on the row's path.</value></data>
+  <data name="Dialogue_Fallout_End_Follows" xml:space="preserve"><value>Line {0} follows.</value></data>
+  <data name="Dialogue_Fallout_End_NoChoice" xml:space="preserve"><value>No choice is offered after this line.</value></data>
+  <data name="Dialogue_Fallout_Candidate" xml:space="preserve"><value>candidate</value></data>
+  <data name="Dialogue_Fallout_ChoiceWords" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Dialogue_Fallout_ChoiceName" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Dialogue_Fallout_Kind_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Dialogue_Fallout_Kind_Node" xml:space="preserve"><value>Node</value></data>
+  <data name="Dialogue_Fallout_Kind_Choice" xml:space="preserve"><value>Choice</value></data>
+  <data name="Dialogue_Fallout_Kind_Option" xml:space="preserve"><value>Option</value></data>
+  <data name="Dialogue_Fallout_Kind_Candidate" xml:space="preserve"><value>Candidate</value></data>
+  <data name="Dialogue_Fallout_Detail_Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Dialogue_Fallout_Detail_ScriptLists" xml:space="preserve"><value>{0}, list {1}</value></data>
+  <data name="Dialogue_Fallout_Detail_ScriptUnlisted" xml:space="preserve"><value>{0}, not in SCRIPTS.LST: list and message numbers only, never a text</value></data>
+  <data name="Dialogue_Fallout_Detail_Procedure" xml:space="preserve"><value>Procedure</value></data>
+  <data name="Dialogue_Fallout_Detail_CalledFrom" xml:space="preserve"><value>{0}, called from {1}</value></data>
+  <data name="Dialogue_Fallout_Detail_Call" xml:space="preserve"><value>Call</value></data>
+  <data name="Dialogue_Fallout_Detail_CallAt" xml:space="preserve"><value>{0} at offset 0x{1:X}</value></data>
+  <data name="Dialogue_Fallout_Detail_Message" xml:space="preserve"><value>Message</value></data>
+  <data name="Dialogue_Fallout_Detail_List" xml:space="preserve"><value>list {0}</value></data>
+  <data name="Dialogue_Fallout_Detail_MessageFile" xml:space="preserve"><value>Message file</value></data>
+  <data name="Dialogue_Fallout_Detail_Text" xml:space="preserve"><value>Text as read</value></data>
+  <data name="Dialogue_Fallout_Detail_FloatsOver" xml:space="preserve"><value>Floats over</value></data>
+  <data name="Dialogue_Fallout_Detail_Reaction" xml:space="preserve"><value>Reaction</value></data>
+  <data name="Dialogue_Fallout_Detail_RunTime" xml:space="preserve"><value>Run-time target</value></data>
+  <data name="Dialogue_Fallout_Detail_Candidates" xml:space="preserve"><value>Candidates</value></data>
+  <data name="Dialogue_Fallout_Detail_ChosenBy" xml:space="preserve"><value>Chosen by</value></data>
+  <data name="Dialogue_Fallout_Detail_Opens" xml:space="preserve"><value>Opens</value></data>
+  <data name="Dialogue_Fallout_Detail_Intelligence" xml:space="preserve"><value>Intelligence</value></data>
+  <data name="Dialogue_Fallout_Detail_NoGate" xml:space="preserve"><value>No gate</value></data>
+  <data name="Dialogue_Fallout_Detail_Conditions" xml:space="preserve"><value>Its own conditions</value></data>
+  <data name="Dialogue_Fallout_Detail_CarriedBy" xml:space="preserve"><value>Carried by</value></data>
+  <data name="Dialogue_Fallout_Detail_NotEntered" xml:space="preserve"><value>Calls not entered again</value></data>
+  <data name="Dialogue_Fallout_Detail_Walk" xml:space="preserve"><value>Walk</value></data>
+  <data name="Dialogue_Fallout_Detail_Cut" xml:space="preserve"><value>The walk stopped at its bound of {0} events.</value></data>
+  <data name="Dialogue_Fallout_Detail_NotReached" xml:space="preserve"><value>Not reached</value></data>
+  <data name="Dialogue_Fallout_Detail_NotReachedValue" xml:space="preserve"><value>{0}: {1}. Each has a line, but nothing reaches it: counted here, not shown as steps.</value></data>
+  <data name="Dialogue_Fallout_Detail_NotKnown" xml:space="preserve"><value>Not known</value></data>
+  <data name="Dialogue_Fallout_NotKnown_NoLine" xml:space="preserve"><value>What the game does after a step with no line is not known: the reading never says the conversation ends here.</value></data>
+  <data name="Dialogue_Fallout_NotKnown_SecondLine" xml:space="preserve"><value>What the game does when the script says a second line on one path is not read: a higher number says only that the script runs it later.</value></data>
+  <data name="Dialogue_Fallout_Carrier_Prototype" xml:space="preserve"><value>{0} (prototype)</value></data>
+  <data name="Dialogue_Fallout_Carrier_Placed" xml:space="preserve"><value>{0} in {1}</value></data>
+  <data name="Dialogue_Fallout_Carrier_PlacedMany" xml:space="preserve"><value>{0} in {1} ({2} objects)</value></data>
+  <data name="Dialogue_Fallout_Carrier_More" xml:space="preserve"><value>and {0} more</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>

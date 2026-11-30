@@ -40,7 +40,8 @@ internal static class DialogueResponseWhen
 
     /// <summary>
     ///     The lines and the mark of one INFO. A Morrowind INFO (Tes3 set) gets its stored filters and conditions as
-    ///     lines without a state when the context carries Morrowind's merged dialogue (the Dialogue tab), else none.
+    ///     lines without a state when the context carries Morrowind's merged dialogue (the Dialogue tab), else none. A
+    ///     Fallout or Fallout 2 row (Fallout set) gets its guards as lines, no state and no mark (FalloutResponseWhen).
     ///     The mark's reason names the first group that is false, else the first group play decides, in the order
     ///     the lines show.
     /// </summary>
@@ -60,6 +61,11 @@ internal static class DialogueResponseWhen
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(context);
+        if (info.Fallout is { } fallout)
+        {
+            return FalloutResponseWhen.Describe(fallout);
+        }
+
         if (info.Tes3 is not null)
         {
             return context.Tes3 is { } tes3 ? Tes3ResponseWhen.Describe(info, tes3) : ResponseWhen.None;

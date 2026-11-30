@@ -215,11 +215,13 @@ internal sealed class DialogueQuestTopicIndex
     }
 
     /// <summary>
-    ///     The order the Quest picker lists topics in: Priority descending, then the topic name ignoring case. The
-    ///     picker's rows and <see cref="SelectQuest" /> both sort through this one comparison.
+    ///     The order the Quest picker lists topics in: Priority descending, then a Fallout step's place among its
+    ///     script's steps (each Start, then the nodes in procedure order; 0 for every other game), then the topic name
+    ///     ignoring case. The picker's rows and <see cref="SelectQuest" /> both sort through this one comparison.
     /// </summary>
     internal static IEnumerable<T> InPickerOrder<T>(IEnumerable<T> rows, Func<T, TopicDialogueNode> topicOf) =>
         rows.OrderByDescending(row => topicOf(row).Topic?.Priority ?? 0f)
+            .ThenBy(row => topicOf(row).Topic?.Fallout?.Order ?? 0)
             .ThenBy(row => topicOf(row).TopicName ?? "", StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

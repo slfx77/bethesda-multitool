@@ -74,12 +74,15 @@ internal static class DialoguePickerTreeBuilder
     }
 
     /// <summary>
-    ///     Builds NPC-grouped root nodes for the dialogue picker tree.
+    ///     Builds NPC-grouped root nodes for the dialogue picker tree; <paramref name="detail" /> gives a speaker row's
+    ///     second text (a Fallout script's SCRIPTS.LST comment, which tells apart speakers that share a label), or
+    ///     null.
     /// </summary>
     public static List<TreeViewNode> BuildNpcPickerNodes(
         Dictionary<uint, List<TopicDialogueNode>> topicsBySpeaker,
         Func<uint, string> resolveFormName,
-        string? searchQuery)
+        string? searchQuery,
+        Func<uint, string?>? detail = null)
     {
         var nodes = new List<TreeViewNode>();
 
@@ -97,6 +100,7 @@ internal static class DialoguePickerTreeBuilder
             var speakerNode = new EsmBrowserNode
             {
                 DisplayName = speaker.Name,
+                Detail = detail?.Invoke(speaker.FormId),
                 Count = speaker.Topics.Count,
                 CountText = RecordUseWords.CountText(speaker.Topics.Count, Strings.Display),
                 CountWords = RecordUseWords.CountWords(speaker.Topics.Count, TreeCountNoun.Topics, Strings.Display),
@@ -125,10 +129,20 @@ internal static class DialoguePickerTreeBuilder
             return;
         }
 
-        // NPC mode: speaker root → category sub-nodes (Topic, Conversation, Combat, etc.)
+        // NPC mode: speaker root → category sub-nodes (Topic, Conversation, Combat, etc.); a Fallout speaker's steps
+        // directly, in their script's order (a step has no topic type, so a kind row would only say "Topic").
         if (node.DataObject is SpeakerPickerData speakerData)
         {
-            ExpandSpeakerIntoCategoryNodes(args.Node, speakerData);
+            if (speakerData.Topics.TrueForAll(static topic => topic.Topic?.Fallout is not null))
+            {
+                ExpandTopicRows(args.Node, speakerData.Topics.Select(topic => (topic, topic.InfoChain.Count)),
+                    speakerData.SpeakerFormId, null, showEditorIds);
+            }
+            else
+            {
+                ExpandSpeakerIntoCategoryNodes(args.Node, speakerData);
+            }
+
             args.Node.HasUnrealizedChildren = false;
             return;
         }

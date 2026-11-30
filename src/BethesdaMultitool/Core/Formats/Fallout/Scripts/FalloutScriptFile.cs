@@ -27,7 +27,8 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Scripts;
 ///         Each region (the init code, each distinct body) is decoded on its own, so a bad word stops one body and
 ///         not the script; then a bounded walk of the stacks (<see cref="FalloutScriptStackWalk" />) reports the
 ///         conditions of broken scripts. A script is never refused once its tables are located: every condition is
-///         reported in <see cref="Conditions" />.
+///         reported in <see cref="Conditions" />. The Dialogue view, which reads neither the walk's conditions nor
+///         <see cref="LeakedResults" />, skips the walk (TryParse's <c>walkStacks</c>); every other caller runs it.
 ///     </para>
 /// </summary>
 internal sealed class FalloutScriptFile
@@ -113,10 +114,13 @@ internal sealed class FalloutScriptFile
     /// <summary>Every decoded instruction, init code first, then each distinct body, in file order.</summary>
     public required IReadOnlyList<FalloutScriptInstruction> Instructions { get; init; }
 
-    /// <summary>Every tolerated condition, in the order found.</summary>
+    /// <summary>Every tolerated condition, in the order found (the stack walk's only when the walk ran).</summary>
     public required IReadOnlyList<FalloutScriptCondition> Conditions { get; init; }
 
-    /// <summary>How many results the script's procedures leave on the stack that nothing pops.</summary>
+    /// <summary>
+    ///     How many results the script's procedures leave on the stack that nothing pops (the stack walk's count; 0
+    ///     when the walk was skipped).
+    /// </summary>
     public required int LeakedResults { get; init; }
 
     /// <summary>The expression reader over <see cref="Instructions" />, built on first use.</summary>
@@ -179,11 +183,17 @@ internal sealed class FalloutScriptFile
     /// <param name="game">The game of the install the file came from: Fallout1 or Fallout2 (any other throws).</param>
     /// <param name="file">The script.</param>
     /// <param name="error">Why its tables could not be located.</param>
+    /// <param name="walkStacks">
+    ///     False skips the stack walk (<see cref="FalloutScriptStackWalk" />) and nothing else: the script then holds
+    ///     none of the walk's conditions, no leaked-result condition, and <see cref="LeakedResults" /> 0. The Dialogue
+    ///     view passes false; every caller that leaves the default (true) gets exactly the script it got before.
+    /// </param>
     /// <returns>True when the script was read.</returns>
     public static bool TryParse(
-        ReadOnlyMemory<byte> bytes, string name, BethesdaGame game, out FalloutScriptFile file, out string error)
+        ReadOnlyMemory<byte> bytes, string name, BethesdaGame game, out FalloutScriptFile file, out string error,
+        bool walkStacks = true)
     {
-        return TryParse(bytes, name, FalloutScriptOpcodeTable.For(game), out file, out error);
+        return TryParse(bytes, name, FalloutScriptOpcodeTable.For(game), out file, out error, walkStacks);
     }
 
     /// <summary>
@@ -195,10 +205,15 @@ internal sealed class FalloutScriptFile
     /// <param name="table">The opcode table.</param>
     /// <param name="file">The script.</param>
     /// <param name="error">Why its tables could not be located.</param>
+    /// <param name="walkStacks">
+    ///     False skips the stack walk (<see cref="FalloutScriptStackWalk" />) and nothing else: the script then holds
+    ///     none of the walk's conditions, no leaked-result condition, and <see cref="LeakedResults" /> 0. The Dialogue
+    ///     view passes false; every caller that leaves the default (true) gets exactly the script it got before.
+    /// </param>
     /// <returns>True when the script was read.</returns>
     public static bool TryParse(
         ReadOnlyMemory<byte> bytes, string name, FalloutScriptOpcodeTable table, out FalloutScriptFile file,
-        out string error)
+        out string error, bool walkStacks = true)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(table);
@@ -285,6 +300,14 @@ internal sealed class FalloutScriptFile
             LeakedResults = 0
         };
 
+        if (!walkStacks)
+        {
+            // The walk's conditions and leaked result stay absent; the linear look is the same as below.
+            conditions.AddRange(FindOperandConditions(file));
+            error = string.Empty;
+            return true;
+        }
+
         var walk = FalloutScriptStackWalk.Run(file);
         conditions.AddRange(walk.Conditions);
         if (walk.LeakedResults > 0)
@@ -294,6 +317,10 @@ internal sealed class FalloutScriptFile
         }
 
         conditions.AddRange(FindOperandConditions(file));
+
+        // The walk built the offset index over this same instruction list; the returned script keeps it rather than
+        // building it again (a pure function of the list, which nothing changes after Decode).
+        var walked = file;
         file = new FalloutScriptFile
         {
             Name = name,
@@ -309,7 +336,8 @@ internal sealed class FalloutScriptFile
             InitEnd = initEnd,
             Instructions = instructions,
             Conditions = conditions,
-            LeakedResults = walk.LeakedResults
+            LeakedResults = walk.LeakedResults,
+            _indexByOffset = walked._indexByOffset
         };
         error = string.Empty;
         return true;

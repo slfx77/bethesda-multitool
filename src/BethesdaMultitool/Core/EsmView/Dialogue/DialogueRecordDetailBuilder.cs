@@ -42,6 +42,8 @@ internal static class DialogueRecordDetailBuilder
     /// <param name="tes3">
     ///     The Morrowind context of the displayed records: a TES3 INFO (one with <see cref="DialogueRecord.Tes3" />)
     ///     then shows its Morrowind view (<see cref="Tes3DialogueRecordViews.BuildInfo" />) instead of these rows.
+    ///     A Fallout or Fallout 2 row (<see cref="DialogueRecord.Fallout" />) shows its own rows instead
+    ///     (<see cref="FalloutDialogueDetails.Row" />): it is a view row, with no stored fields.
     /// </param>
     public static List<DetailRow> BuildRecordDetailRows(
         DialogueRecord info,
@@ -55,6 +57,11 @@ internal static class DialogueRecordDetailBuilder
         uint? topicQuestFormId = null,
         Tes3DialogueContext? tes3 = null)
     {
+        if (info.Fallout is { } fallout)
+        {
+            return FalloutDialogueDetails.Row(fallout);
+        }
+
         if (info.Tes3 is not null && tes3 is not null)
         {
             return Tes3DialogueRecordViews.Flatten(Tes3DialogueRecordViews.BuildInfo(info, tes3));
@@ -289,6 +296,12 @@ internal static class DialogueRecordDetailBuilder
         Func<uint, string>? resolveEditorId = null,
         BethesdaGame game = GameProfiles.DefaultGame)
     {
+        // A Fallout or Fallout 2 choice is a view topic: an option's or a candidate's own rows, as its row reads it.
+        if (linkedTopic.Topic?.Fallout is { } fallout)
+        {
+            return FalloutDialogueDetails.Choice(fallout, sourceInfo.Info.Fallout);
+        }
+
         // A Morrowind Choice step is a synthetic topic (ours): no stored topic rows (its FormID, a Fallout type).
         if (linkedTopic.TopicFormId >= Tes3DialogueTreeBuilder.FirstChoiceStepFormId &&
             sourceInfo.Info.Tes3 is not null)
@@ -359,11 +372,19 @@ internal static class DialogueRecordDetailBuilder
 
     /// <summary>
     ///     Builds detail rows for a DIAL topic record itself (used when no INFO records are available), its Quest row
-    ///     by <see cref="TopicQuestRow" /> under the step's quest (<paramref name="stepQuest" />, null for none).
+    ///     by <see cref="TopicQuestRow" /> under the step's quest (<paramref name="stepQuest" />, null for none). A
+    ///     Fallout or Fallout 2 view topic gives its step's, option's or candidate's own rows
+    ///     (<see cref="FalloutDialogueDetails.Step" />).
     /// </summary>
     public static List<DetailRow> BuildDialTopicDetailRows(
         DialogTopicRecord topic, Func<uint, string> resolveFormName, uint? stepQuest = null)
     {
+        ArgumentNullException.ThrowIfNull(topic);
+        if (topic.Fallout is { } fallout)
+        {
+            return FalloutDialogueDetails.Step(fallout);
+        }
+
         var rows = new List<DetailRow>();
         rows.Add(new DetailRow("FormID", $"0x{topic.FormId:X8}"));
         AddIfNotEmpty(rows, "EditorID", topic.EditorId);

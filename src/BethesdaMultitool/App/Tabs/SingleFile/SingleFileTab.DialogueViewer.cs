@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.EsmView.Dialogue.Rules;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -6,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
@@ -33,6 +35,7 @@ public sealed partial class SingleFileTab
         ApplyDialoguePaneLayout();
         DialogueViewerProgressBar.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(DialogueViewerStatusText, "Empty_RunAnalysisForDialogues");
+        SetDialogueBrowseWord(BethesdaGame.Unknown);
         DialoguePickerTree.RootNodes.Clear();
         // Ctrl+C acts only while the focus is in the response list (its accelerator's scope).
         DialogueCopyAccelerator.ScopeOwner = DialogueConversationList;
@@ -187,6 +190,9 @@ public sealed partial class SingleFileTab
     /// <summary>Bumped by every step and every clear: an older plan's result goes unused.</summary>
     private int _dialoguePlanGeneration;
 
+    /// <summary>The rows the conversation list shows (the plan given to its ItemsSource), for column widths.</summary>
+    private IReadOnlyList<ResponseRow> _dialoguePlanRows = [];
+
     private DialogueRowCallbacks? _dialogueRowCallbacks;
     private MenuFlyout? _dialogueRowMenu;
 
@@ -288,7 +294,45 @@ public sealed partial class SingleFileTab
             var selectedView = await GetSelectedLoadOrderViewAsync(forDialogue: true);
             cancellationToken.ThrowIfCancellationRequested();
             var result = selectedView?.Records ?? _session.SemanticResult;
-            if (result?.DialogueTree == null)
+
+            // A Fallout or Fallout 2 install: its conversations, read from its scripts on this first open (the carrier
+            // index is never built when the install loads; F12-DIALOGUE-GUI section 4), off the UI thread.
+            FalloutDialogueView? fallout = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData &&
+                result is { Game: BethesdaGame.Fallout1 or BethesdaGame.Fallout2 } &&
+                _session.FilePath is { Length: > 0 } falloutRoot)
+            {
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingFalloutConversations");
+                var falloutGame = result.Game;
+                var falloutStrings = DialogueStrings;
+                try
+                {
+                    fallout = await Task.Run(
+                        () => FalloutDialogueView.Read(falloutGame, falloutRoot, falloutStrings, cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // A read that fails (fresh I/O over the DATs and every map) states why, instead of leaving the
+                    // status on "Reading the conversations..."; the next open of the tab tries again.
+                    Core.Diagnostics.Logger.Instance.Warn("[Dialogue] Reading the Fallout conversations failed: {0}",
+                        exception);
+                    ShowDialogueError(DialogueStrings.Format("Dialogue_Fallout_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (fallout.Counts.Scripts == 0)
+                {
+                    // No script holds a reached conversation: as a plugin with no dialogue, not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+            }
+
+            var shownTree = fallout?.Tree ?? result?.DialogueTree;
+            if (result is null || shownTree is null)
             {
                 RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
                 return;
@@ -328,8 +372,18 @@ public sealed partial class SingleFileTab
                 }
             }
 
+            // The browse mode's first word for this game ("Script" for Fallout), set while no tree is shown.
+            SetDialogueBrowseWord(result.Game);
             _session.DialogueTes3 = tes3;
-            _session.DialogueTree = tes3?.Dialogue.Tree ?? result.DialogueTree;
+            _session.DialogueFallout = fallout;
+            _session.DialogueResolver = null;
+            if (fallout is not null)
+            {
+                var sessionNames = _session.EffectiveResolver ?? Core.Formats.Esm.Export.Support.FormIdResolver.Empty;
+                _session.DialogueResolver = fallout.Names.MergeWith(sessionNames);
+            }
+
+            _session.DialogueTree = tes3?.Dialogue.Tree ?? shownTree;
 
             var npcsWithFullName = new HashSet<uint>(
                 result.Npcs.Where(n => n.FullName != null || result.FormIdToDisplayName.ContainsKey(n.FormId))
@@ -355,6 +409,9 @@ public sealed partial class SingleFileTab
                     _session.DialogueFormIdIndex.TryAdd(alias, aliasTopic);
                 }
             }
+
+            // Fallout: Back and Forward restore a Choice step, an option and a candidate, as Morrowind's Choice steps.
+            fallout?.AddTo(_session.DialogueFormIdIndex);
 
             _session.DialogueQuestTopics = DialogueQuestTopicIndex.Build(_session.DialogueTree, result.Game);
 
@@ -413,13 +470,20 @@ public sealed partial class SingleFileTab
 
     private string ResolveFormName(uint formId)
     {
-        return _session.EffectiveResolver?.GetBestNameWithRefChain(formId) ?? $"0x{formId:X8}";
+        return DialogueNames?.GetBestNameWithRefChain(formId) ?? $"0x{formId:X8}";
     }
 
     private string ResolveEditorId(uint formId)
     {
-        return _session.EffectiveResolver?.ResolveEditorId(formId) ?? $"0x{formId:X8}";
+        return DialogueNames?.ResolveEditorId(formId) ?? $"0x{formId:X8}";
     }
+
+    /// <summary>
+    ///     The names the tab resolves: a Fallout install's view ids over the session's resolver while its
+    ///     conversations are shown, else the session's resolver.
+    /// </summary>
+    private Core.Formats.Esm.Export.Support.FormIdResolver? DialogueNames =>
+        _session.DialogueResolver ?? _session.EffectiveResolver;
 
     private string? ResolveQuestVariable(uint questFormId, uint varIndex)
     {
@@ -459,7 +523,8 @@ public sealed partial class SingleFileTab
             nodes = DialoguePickerTreeBuilder.BuildNpcPickerNodes(
                 _session.TopicsBySpeaker,
                 _dialogueShowEditorIds ? ResolveEditorId : ResolveFormName,
-                searchQuery);
+                searchQuery,
+                _session.DialogueFallout is { } fallout ? fallout.SpeakerDetail : null);
         }
         else
         {
@@ -838,6 +903,7 @@ public sealed partial class SingleFileTab
         try
         {
             DialogueConversationList.ItemsSource = null;
+            _dialoguePlanRows = [];
         }
         finally
         {
@@ -854,8 +920,15 @@ public sealed partial class SingleFileTab
                 ? ResponseOrderSource.MergedLoadOrder
                 : ResponseOrderSource.PluginChain;
         }
-        else if (!_session.IsEsmFile)
+        else if (_session.DialogueFallout is not null)
         {
+            // A Fallout step: its walk's order, numbered by moment; its count line and note are the conversation's.
+            order = ResponseOrderSource.ScriptWalk;
+        }
+        else if (_session.FileType == AnalysisFileType.Minidump)
+        {
+            // Only a dump holds the game's memory order; a classic install's records (Stormhold, Dawnstar) keep the
+            // order they are stored in, which takes no note.
             order = ResponseOrderSource.MemoryDump;
         }
 
@@ -875,7 +948,7 @@ public sealed partial class SingleFileTab
     private DialoguePlanInputs PlanInputs()
     {
         var tes3 = _session.DialogueTes3;
-        var resolver = _session.EffectiveResolver;
+        var resolver = DialogueNames;
         var subtitles = _session.EffectiveSubtitles;
         var whenContext = _dialogueWhenContext;
         return new DialoguePlanInputs(
@@ -968,6 +1041,7 @@ public sealed partial class SingleFileTab
         try
         {
             DialogueConversationList.ItemsSource = plan.Rows;
+            _dialoguePlanRows = plan.Rows;
             if (selectedIndex is { } index)
             {
                 DialogueConversationList.SelectedIndex = index;
@@ -1344,7 +1418,7 @@ public sealed partial class SingleFileTab
         BuildDialoguePlayButton,
         BuildSelectedRowBlocks,
         row => _dialogueChain.Count == 1 || _selectedResponseNode?.Info.FormId == row.InfoFormId,
-        ResponseRowPlan.ColumnWidths(_dialogueChain.Count, TextScaleFactor()),
+        ResponseRowPlan.ColumnWidths(_dialoguePlanRows, TextScaleFactor()),
         BuildRowDetails);
 
     /// <summary>
@@ -1706,10 +1780,22 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     The end line of a row without replies (2.5 item 4): the Goodbye flag, a result script, the parent topic's
-    ///     replies (our reading) with their buttons, or the return to the topic list (our reading).
+    ///     replies (our reading) with their buttons, or the return to the topic list (our reading). A Fallout row says
+    ///     what its step's walk says (FalloutDialoguePane.EndLine: "Line 2 follows.", "No choice is offered after this
+    ///     line."); a "No reply follows." row says it itself.
     /// </summary>
     private void AddEndLine(StackPanel panel, InfoDialogueNode node, TopicDialogueNode topic, IStringCatalog strings)
     {
+        if (node.Info.Fallout is { } fallout)
+        {
+            if (FalloutDialoguePane.EndLine(fallout.Step, fallout.Row, strings) is { } end)
+            {
+                panel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(end));
+            }
+
+            return;
+        }
+
         if (FlagsOf(node.Info).IsGoodbye)
         {
             panel.Children.Add(
@@ -1741,12 +1827,15 @@ public sealed partial class SingleFileTab
             DialogueTreeRenderer.CreateEndOfDialogueLabel(strings.GetString("Dialogue_End_ToTopicList")));
     }
 
-    /// <summary>The parent topic's replies the conversation goes back to (our reading; not for Morrowind).</summary>
+    /// <summary>
+    ///     The parent topic's replies the conversation goes back to (our reading; not for Morrowind, and not for
+    ///     Fallout, whose steps say what follows them themselves: no loop-back list is a reading of that game).
+    /// </summary>
     private (TopicDialogueNode? Parent,
         Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> Choices) ParentReplies(
             TopicDialogueNode topic)
     {
-        if (_session.DialogueTes3 is not null || _session.DialogueTree is null)
+        if (_session.DialogueTes3 is not null || _session.DialogueFallout is not null || _session.DialogueTree is null)
         {
             return (null, new());
         }
@@ -1842,18 +1931,21 @@ public sealed partial class SingleFileTab
         var selected = _selectedResponseNode;
         bool hasReplies;
         bool endsHere;
+
+        // A Fallout step ends with the return link, never the loop-back list (no reading of that game).
+        var fallout = _session.DialogueFallout is not null;
         if (selected is not null)
         {
             var selectedGoodbye = FlagsOf(selected.Info).IsGoodbye;
             hasReplies = !selectedGoodbye &&
                          DialogueViewerHelper.CollectLinkedTopics([selected], topic.TopicFormId).Count > 0;
-            endsHere = selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
+            endsHere = fallout || selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
         }
         else
         {
             hasReplies = ChainHasReplies(chain, topic);
-            endsHere = chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) || chain.Exists(i => i.Info.HasResultScript) ||
-                       ParentReplyCount(topic) > 0;
+            endsHere = fallout || chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) ||
+                       chain.Exists(i => i.Info.HasResultScript) || ParentReplyCount(topic) > 0;
         }
 
         var state = DialogueSelectionPlan.Footer(chain.Count, selected is not null, hasReplies, endsHere);
@@ -2145,7 +2237,8 @@ public sealed partial class SingleFileTab
         DialogueConversationBuilder.CreatePlayerChoiceButton(
             linkedTopic, sourceInfo, _visitedTopicFormIds,
             (t, prompt) => EnterStepFromButton(entry, t, prompt, sourceInfo.Info),
-            DialogueGame, DialogueStrings, _dialogueShowEditorIds);
+            DialogueGame, DialogueStrings, _dialogueShowEditorIds,
+            FalloutDialoguePane.ChoiceWords(linkedTopic, sourceInfo, DialogueStrings));
 
     private string ResolveSpeakerName(uint? formId)
     {
@@ -2161,7 +2254,7 @@ public sealed partial class SingleFileTab
             return "Unknown Speaker";
         }
 
-        return _session.EffectiveResolver?.GetBestNameWithRefChain(formId.Value) ?? $"0x{formId.Value:X8}";
+        return DialogueNames?.GetBestNameWithRefChain(formId.Value) ?? $"0x{formId.Value:X8}";
     }
 
     /// <summary>A speaker's name from inputs captured on the UI thread (a plan runs off it).</summary>
@@ -2205,6 +2298,7 @@ public sealed partial class SingleFileTab
         _dialogueAnnouncedAnswer = null;
         ApplyAnswer(null);
         DialogueConversationList.ItemsSource = null;
+        _dialoguePlanRows = [];
         ResetDialogueFooter();
         RuntimeLocalization.SetText(DialogueHeaderText, "Empty_SelectDialogueTopic");
         SetDialoguePaneState(PaneContent.Empty);
@@ -2338,12 +2432,37 @@ public sealed partial class SingleFileTab
 
     private bool ResolveByQuestFromSelection(SelectionChangedEventArgs e)
     {
+        // The first item is the quest grouping whatever its word ("Quest", or "Script" for Fallout).
         if (e.AddedItems.Count > 0 && e.AddedItems[0] is ComboBoxItem added)
         {
-            return string.Equals(added.Content?.ToString(), "Quest", StringComparison.Ordinal);
+            return DialogueBrowseMode.Items.IndexOf(added) == 0;
         }
 
         return DialogueBrowseMode.SelectedIndex == 0;
+    }
+
+    /// <summary>
+    ///     The browse mode's first word for the shown game (FalloutDialoguePane.BrowseWord: "Script" for Fallout and
+    ///     Fallout 2, "Quest" for every other), set while no tree is shown (the box's SelectionChanged then builds
+    ///     nothing); the box selects its item again so its closed face shows the new word.
+    /// </summary>
+    private void SetDialogueBrowseWord(BethesdaGame game)
+    {
+        if (DialogueBrowseMode.Items.Count == 0 || DialogueBrowseMode.Items[0] is not ComboBoxItem first)
+        {
+            return;
+        }
+
+        var word = FalloutDialoguePane.BrowseWord(game, DialogueStrings);
+        if (string.Equals(first.Content as string, word, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        first.Content = word;
+        var selected = DialogueBrowseMode.SelectedIndex;
+        DialogueBrowseMode.SelectedIndex = -1;
+        DialogueBrowseMode.SelectedIndex = selected < 0 ? 0 : selected;
     }
 
     private void DialogueShowEditorIdCheckBox_Changed(object sender, RoutedEventArgs e)

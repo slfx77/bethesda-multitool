@@ -150,7 +150,8 @@ internal static class DialogueConversationBuilder
     /// <summary>
     ///     Resolves the prompt text for a player choice button and creates a styled button. Its goodbye mark and
     ///     speech challenge come from the flags the linked topic's responses store, read for <paramref name="game" />
-    ///     (StoredInfoFlags).
+    ///     (StoredInfoFlags); a Fallout choice's <paramref name="words" /> (FalloutDialoguePane.ChoiceWords) are drawn
+    ///     after its text.
     /// </summary>
     public static Button CreatePlayerChoiceButton(
         TopicDialogueNode linkedTopic,
@@ -159,7 +160,8 @@ internal static class DialogueConversationBuilder
         Action<TopicDialogueNode, string> onNavigate,
         BethesdaGame game,
         IStringCatalog strings,
-        bool showEditorId = false)
+        bool showEditorId = false,
+        string? words = null)
     {
         var promptText = showEditorId
             ? DialogueViewerHelper.ResolveEditorIdDisplay(linkedTopic)
@@ -171,13 +173,14 @@ internal static class DialogueConversationBuilder
 
         return CreateStyledChoiceButton(
             promptText, linkedTopic, visitedTopicFormIds, onNavigate, strings,
-            challengeOutcome, speechInfo?.Info.DifficultyName, isGoodbyeTopic);
+            challengeOutcome, speechInfo?.Info.DifficultyName, isGoodbyeTopic, words);
     }
 
     /// <summary>
     ///     Creates a styled dialogue choice button (used for both player choices and unlocked topics): Body text in the
     ///     app's link color, underlined (its Click goes on: R2-4, no arrow; AppReplyTextStyle), the choice's words in
-    ///     Caption, named by its display text.
+    ///     Caption, named by its display text and, for a Fallout choice, its <paramref name="words" /> too ("text,
+    ///     words": FalloutDialoguePane.ChoiceName).
     /// </summary>
     public static Button CreateStyledChoiceButton(
         string displayText, TopicDialogueNode targetTopic,
@@ -185,12 +188,13 @@ internal static class DialogueConversationBuilder
         Action<TopicDialogueNode, string> onNavigate,
         IStringCatalog strings,
         string? challengeOutcome = null, string? speechChallengeDifficulty = null,
-        bool isGoodbyeTopic = false)
+        bool isGoodbyeTopic = false, string? words = null)
     {
         var isVisited = visitedTopicFormIds.Contains(targetTopic.TopicFormId);
         var hasNoInfo = targetTopic.InfoChain.Count == 0;
         var contentPanel = DialogueTreeRenderer.BuildChoiceContent(
-            displayText, isVisited, strings, challengeOutcome, speechChallengeDifficulty, isGoodbyeTopic, hasNoInfo);
+            displayText, isVisited, strings, challengeOutcome, speechChallengeDifficulty, isGoodbyeTopic, hasNoInfo,
+            words);
 
         var button = new Button
         {
@@ -201,7 +205,7 @@ internal static class DialogueConversationBuilder
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0)
         };
-        AutomationProperties.SetName(button, displayText);
+        AutomationProperties.SetName(button, FalloutDialoguePane.ChoiceName(displayText, words, strings));
         AutomationProperties.SetAutomationId(button, "Dialogue.Reply");
 
         button.Click += (_, _) => onNavigate(targetTopic, displayText);
@@ -518,10 +522,9 @@ internal static class DialogueConversationBuilder
             panel.Children.Add(DialogueTreeRenderer.Caption(RowAccessibleName.Columns([.. row.FlagWords])));
         }
 
-        if (row.SameWordsAs is { } same)
+        if (row.SameWordsAsText is { } same)
         {
-            panel.Children.Add(DialogueTreeRenderer.Caption(strings.Format("Dialogue_SameWordsAs",
-                same.ToString(strings.Culture))));
+            panel.Children.Add(DialogueTreeRenderer.Caption(strings.Format("Dialogue_SameWordsAs", same)));
         }
 
         return panel.Children.Count == 0 ? null : panel;
