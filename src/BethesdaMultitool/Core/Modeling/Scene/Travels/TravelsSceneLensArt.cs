@@ -24,8 +24,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///         <see cref="PeriodLog" /> and v = ((gy - <see cref="PointY" />) / d - <see cref="SlopeLow" />) /
 ///         (<see cref="SlopeHigh" /> - <see cref="SlopeLow" />), d the distance of the pixel's column from
 ///         <see cref="PointX" />. Here the column is the SCREEN column itself (sheet mapping a = 0, b = 1): the point is
-///         where the lens draws the right wall's top and bottom edges to meet, and the slopes are those edges' own, so
-///         the wall's silhouette is the first and the last row of the art in every column. The right wall's columns
+///         where the lens draws the right wall's top and bottom edges to meet, and the slopes are those edges' own,
+///         widened by <see cref="SlopePad" /> (below), so the wall's silhouette lies a twelfth of the art's height
+///         inside its first and last rows in every column. The right wall's columns
 ///         give one range of d. The left wall is read through a mirror column <see cref="MirrorX" /> moved right by
 ///         half of <see cref="Gap" />, which gives it a second range <see cref="Gap" /> columns further out: the left
 ///         wall has its own art there (Dawnstar draws its left walls from columns of their own; Stormhold's are the
@@ -36,20 +37,24 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Travels;
 ///     <para>
 ///         <b>Inside a screen column</b> the rows run from the column's own first wall row to its last, so the outline
 ///         the art draws along a wall's top and bottom sits at the silhouette in every column; a column the screen
-///         clips at its first or last row takes the lens's own line there. The rows above and below the silhouette (the
+///         clips at its first or last row takes the lens's own lines at BOTH ends, so that each of its rows is read at
+///         its own screen row. The rows above and below the silhouette (the
 ///         slopes are widened by <see cref="SlopePad" /> of their range each way, against the art map's wrap) repeat
 ///         the edge row.
 ///     </para>
 ///     <para>
-///         <b>The atlas.</b> A wall face draws ONE picture, and a face the art map does not reach (a front face, a wall
-///         past the fourth cell) reads it by its ordinary coordinates. The picture is therefore an atlas: its left half
+///         <b>The atlas.</b> A wall face draws ONE picture, and a face the art map does not reach (at the four
+///         facings, a front face: Shared's shader applies the map only where a face's depth runs across the screen)
+///         reads it by its ordinary coordinates. The picture is therefore an atlas: its left half
 ///         the ordinary lens picture, each texel repeated <see cref="ColumnRepeat" /> x <see cref="RowRepeat" /> times
 ///         (so an ordinary read is unchanged), its right half the art. A wall face spans u 0 to <see cref="Span" />;
 ///         <see cref="DistanceNear" /> and <see cref="PeriodLog" /> place the art's distances in u 0.5 to 1. The art's
 ///         colors take palette entries of their own, after the ordinary picture's, and their rows of the fade's table
-///         do not fade: the game's pictures hold their own darkness. Past the game's end (the far edge of the
-///         fourth cell, the table's first row) they are black, as the game draws nothing there. The first and last
-///         <see cref="GuardColumns" /> columns of the art half hold the ordinary picture instead (see there).
+///         do not fade: the game's pictures hold their own darkness. In the table's first row (fade depth 1,072 and
+///         beyond, just past the black stop at the far edge of the fourth cell) they are black, as the game draws
+///         nothing there; a side wall past the fourth cell reads the art's black, or the ordinary half faded to black.
+///         The first and last <see cref="GuardColumns" /> columns of the art half hold the ordinary picture instead
+///         (see there).
 ///     </para>
 /// </remarks>
 /// <param name="Width">The art's columns: the ordinary picture's times <paramref name="ColumnRepeat" />.</param>
@@ -98,10 +103,16 @@ internal sealed record TravelsSceneLensArt(
     ///     ordinary texels): the first ones repeat the picture's first columns, the last ones its last columns. A wall
     ///     face's own coordinate runs 0 to <see cref="Span" />, and at the face's edge the interpolated value reaches
     ///     the boundary: without the guard it read the art's first column there, one bright pixel column down the edge
-    ///     of every such face (seen on the corridor's end wall, November 30, 2026). The art map never reads these
-    ///     columns: the art's distances are padded past them (<c>TravelsGameLensArt</c>).
+    ///     of every such face (seen on the corridor's end wall, November 30, 2026). Under multisampling the lens's
+    ///     coordinate (Shared's, interpolated without centroid) is also read up to 0.375 of a pixel outside a face: it
+    ///     reaches 0.375 times the art's width over the face's width in device pixels columns past the edge. The
+    ///     narrowest face the lens still draws unfaded is the one-cell front face at the far edge of the fourth cell,
+    ///     36 game pixels wide (fade row 1); twelve columns cover it while it is at least about 42 device pixels wide,
+    ///     a 3D pane about 185 pixels tall (Inferred, with Dawnstar's art 1,350 columns wide). The art map never reads
+    ///     these columns: the art's distances are padded past them (<c>TravelsGameLensArt.NearPad</c>), and the art is
+    ///     refused where the black past the right wall's far column would be narrower than them.
     /// </summary>
-    public const int GuardColumns = 2;
+    public const int GuardColumns = 12;
 
     /// <summary>The share of the slopes' range the art is widened by above the top edge and below the bottom edge.</summary>
     public const double SlopePad = 0.1;

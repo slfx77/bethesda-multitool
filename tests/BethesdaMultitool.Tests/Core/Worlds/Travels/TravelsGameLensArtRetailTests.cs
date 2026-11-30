@@ -22,12 +22,13 @@ public sealed class TravelsGameLensArtRetailTests
     ///     ordinary picture and the art fits one palette. The numbers are printed first, then pinned (this code's own
     ///     output, 2026-11-29, so that a change shows): the art's size, the most rows a promised row lies from the
     ///     pixel's own, the palette's entries, and a floor under how many pixels read exactly their own pixel
-    ///     (Stormhold at least 12,170 of 14,391, Dawnstar at least 11,340 of 13,976: about 84% and 81%). Dawnstar's left wall is its own art: the walk covers both walls, and a
-    ///     mirrored read of the right wall would fail it.
+    ///     (Stormhold at least 12,150 of 14,391, Dawnstar at least 11,280 of 13,976: about 84% and 81%; build 056
+    ///     measured 12,217 and 11,353 before the guard grew to twelve columns). Dawnstar's left wall is its own
+    ///     art: the walk covers both walls, and a mirrored read of the right wall would fail it.
     /// </summary>
     [Theory]
-    [InlineData(false, 1183, 1050, 12170, 2, 213)]
-    [InlineData(true, 1260, 1056, 11340, 5, 109)]
+    [InlineData(false, 1183, 1050, 12150, 2, 213)]
+    [InlineData(true, 1350, 1056, 11280, 5, 109)]
     public void TheRetailCorridor_ReadsTheGamesOwnSideWalls(bool dawnstar, int artWidth, int artHeight, int ownAtLeast,
         int largestShift, int paletteEntries)
     {

@@ -59,9 +59,16 @@ internal static class TravelsGameLensArt
 
     /// <summary>
     ///     How many screen columns past the left wall's nearest column the art's distances reach, so that the art map
-    ///     never reads the atlas's guard columns (<see cref="TravelsSceneLensArt.GuardColumns" />) at the art's start.
+    ///     never reads the atlas's guard columns (<see cref="TravelsSceneLensArt.GuardColumns" />) at the art's start:
+    ///     half of one more than the guard. That always suffices: an art column spans (periodLog / 2) / width of ln d,
+    ///     the width is at least <see cref="Oversample" /> / 2 x most x periodLog (whole repeats round up), and
+    ///     ln(most / (most - NearPad)) is more than NearPad / most, so the left wall's nearest column lies more than
+    ///     2 NearPad = guard + 1 art columns in. At the art's far end the guard lies inside the black past the right
+    ///     wall's far column (<see cref="FarPad" />): more than a hundred art columns from that column on retail, and
+    ///     <see cref="Build" /> refuses an art where it would be fewer than guard + 1 (the right wall's far column
+    ///     within about 1.5 columns of the lens's point, where <see cref="FarPad" /> is cut off at a distance of 1).
     /// </summary>
-    public const double NearPad = 2;
+    public const double NearPad = (TravelsSceneLensArt.GuardColumns + 1) / 2.0;
 
     private const int CorridorColumn = 10;
 
@@ -79,8 +86,9 @@ internal static class TravelsGameLensArt
     /// <exception cref="ArgumentNullException">The pictures or the rule are null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A size is not positive.</exception>
     /// <exception cref="InvalidDataException">
-    ///     The corridor shows no side wall on one side, the lens's edges do not meet behind the far wall, or the art
-    ///     would be larger than <see cref="MaximumSize" />.
+    ///     The corridor shows no side wall on one side or a broken one, the lens's vertical rule does not shrink a wall
+    ///     with depth, the lens's edges do not meet behind the far wall, the black past the right wall's far column
+    ///     leaves no room for the atlas's guard columns, or the art would be larger than <see cref="MaximumSize" />.
     /// </exception>
     public static TravelsSceneLensArt Build(TravelsViewPictures pictures, int mapId, TravelsGameLensRows rows,
         double wallHeight, double eyeHeight, int ordinaryWidth, int ordinaryHeight)
@@ -143,13 +151,11 @@ internal static class TravelsGameLensArt
                 $"the side art would be {width} x {height} texels, more than {MaximumSize} a side"));
         }
 
-        // The art map must not reach the guard columns: the left wall's nearest column and the right wall's far
-        // column lie more than a guard past the art half's two ends.
-        var perLog = 2 * width / periodLog;
-        if (perLog * Math.Log(most / leftMax) < TravelsSceneLensArt.GuardColumns + 1 ||
-            perLog * Math.Log((rightMin - 0.5) / least) < TravelsSceneLensArt.GuardColumns + 1)
+        // The far end: the right wall's far column lies more than a guard of art columns from the atlas's end (the
+        // near end holds by NearPad's construction).
+        if (2 * width / periodLog * Math.Log((rightMin - 0.5) / least) < TravelsSceneLensArt.GuardColumns + 1)
         {
-            throw Refusal("its side art leaves no room for the atlas's guard columns");
+            throw Refusal("the black past its right wall's far column leaves no room for the atlas's guard columns");
         }
 
         var frame = corridor.Rgba.Span;

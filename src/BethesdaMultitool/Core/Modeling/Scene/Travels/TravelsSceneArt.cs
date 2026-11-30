@@ -230,14 +230,9 @@ internal sealed class TravelsSceneArt
     private TravelsSceneMetrics MakeMetrics()
     {
         var face = WallFace;
-        float? span = null;
-        if (face.LensArt is not null)
-        {
-            span = face.Span;
-        }
-
-        return new TravelsSceneMetrics(WallHeight, face.Width, Closing.Width, Gate is not null, GateBottom, GateTop,
-            Gate?.Width ?? 0, face.Repeat) { WallSpan = span };
+        var metrics = new TravelsSceneMetrics(WallHeight, face.Width, Closing.Width, Gate is not null, GateBottom,
+            GateTop, Gate?.Width ?? 0, face.Repeat);
+        return face.LensArt is null ? metrics : metrics with { WallSpan = face.Span };
     }
 
     /// <summary>The game.</summary>

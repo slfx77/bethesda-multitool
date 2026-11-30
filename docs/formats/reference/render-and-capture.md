@@ -295,8 +295,9 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   off by the world source itself, the game's background drawn in their
                                             #   place; at 1 the side walls of the dungeons' sheet read the game's
                                             #   own screen pictures, below 1 they read as before (Stormhold's
-                                            #   brick-lines tile through its art map); refused with --no-fog,
-                                            #   exit 1, and for any other game, exit 2; travels-mobile.md). Exit 2 =
+                                            #   brick-lines tile through its art map); refused with --no-fog
+                                            #   or --fill-view, exit 1, and for any other game, exit 2;
+                                            #   travels-mobile.md). Exit 2 =
                                             #   unsupported.
                                             #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
                                             #   as the presenter does, restoring each model's palette light streams

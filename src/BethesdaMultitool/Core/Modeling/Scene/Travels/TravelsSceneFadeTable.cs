@@ -132,8 +132,8 @@ internal static class TravelsSceneFadeTable
     /// <param name="unfadedFrom">
     ///     The first palette entry that does not fade: from it on every row but row 0 holds the entry's own color
     ///     (factor 1), as the game lens's side art needs (<see cref="TravelsSceneLensArt" />: the game's pictures
-    ///     hold their own darkness), and row 0 (the black stop and every depth beyond, where the game draws nothing)
-    ///     holds black; null when every entry fades.
+    ///     hold their own darkness), and row 0 (fade depth 1,072 and beyond: just past the black stop 4 F = 1,069.24,
+    ///     the far edge of the fourth cell, where the game draws nothing) holds black; null when every entry fades.
     /// </param>
     /// <returns>The bytes, little-endian.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>

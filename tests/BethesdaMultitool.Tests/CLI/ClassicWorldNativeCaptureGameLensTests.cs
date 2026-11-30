@@ -78,14 +78,44 @@ public sealed class ClassicWorldNativeCaptureGameLensTests
         }
     }
 
-    /// <summary>A capture request with a lens strength and a fog choice; nothing else is set.</summary>
-    private static ClassicWorldNativeCaptureOptions Options(double strength, bool noFog)
+    /// <summary>
+    ///     The lens beside --fill-view is refused with an argument error naming both options, and the source is left as
+    ///     it was: the lens draws the game's 176 x 156 view in its own frame (unframed, the side art reads its black
+    ///     beyond the game's columns; the review of November 30, 2026). Control that must fail: the same request
+    ///     without --fill-view is accepted (<see cref="AValidStrength_SetsTheScaleOnAStormholdSource" />).
+    /// </summary>
+    [Fact]
+    public async Task TheLensBesideFillView_IsRefusedBeforeTheSourceChanges()
+    {
+        var folder = Directory.CreateTempSubdirectory("bmt-game-lens-");
+        try
+        {
+            await using var source = ClassicWorldAdapters.TryOpen(GameProfiles.For(BethesdaGame.Stormhold),
+                folder.FullName, 1);
+            Assert.NotNull(source);
+
+            var refusal = Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ApplyGameLens(Options(1.0, false, true), source));
+
+            Assert.StartsWith("--game-lens draws the game's 176 x 156 view in its own frame: drop --fill-view.",
+                refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("scene.terrain", source.HiddenLayerSets);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    /// <summary>A capture request with a lens strength, a fog choice and a fill choice; nothing else is set.</summary>
+    private static ClassicWorldNativeCaptureOptions Options(double strength, bool noFog, bool fillsView = false)
     {
         return new ClassicWorldNativeCaptureOptions("install", null, "travels/dungeon/2", "capture.png", false, null,
             null)
         {
             GameLens = strength,
-            NoFog = noFog
+            NoFog = noFog,
+            FillsView = fillsView
         };
     }
 }

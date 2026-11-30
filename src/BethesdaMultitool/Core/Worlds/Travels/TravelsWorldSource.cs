@@ -279,7 +279,8 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 {
                     Shade = sheet?.Shade,
                     FadeRefusal = _fadeRefusal,
-                    Unfaded = sheet?.Unfaded ?? Array.Empty<string>()
+                    Unfaded = sheet?.Unfaded ?? Array.Empty<string>(),
+                    ReadsSideArt = sheet?.ReadsSideArt == true
                 };
             }, cancellationToken).ConfigureAwait(false);
         }

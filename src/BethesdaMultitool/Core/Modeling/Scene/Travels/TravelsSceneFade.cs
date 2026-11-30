@@ -71,6 +71,13 @@ internal sealed class TravelsSceneFadeSheet
     /// </summary>
     public IReadOnlyList<string> Unfaded { get; }
 
+    /// <summary>
+    ///     Whether the environment's art map reads this sheet's wall face's side art
+    ///     (<see cref="TravelsSceneLensArt" />): under the game lens at full strength, for the sheet the art map names,
+    ///     when its atlas palettized.
+    /// </summary>
+    public bool ReadsSideArt { get; init; }
+
     /// <summary>Every faded material of the sheet.</summary>
     public IReadOnlyList<TravelsSceneFadeMaterial> All { get; }
 
@@ -232,6 +239,7 @@ internal sealed class TravelsSceneFade
 
         // (1b) The art map, when the depth scale is on: the named sheet's side art where its face holds one (the
         // game's own screen, TravelsSceneLensArt), else its flattened brick face.
+        string? sideArtSheet = null;
         if (depthScale is not null && artMapSheet is { } artSheet)
         {
             var at = order.IndexOf(artSheet.Sheet);
@@ -242,6 +250,7 @@ internal sealed class TravelsSceneFade
                 {
                     depthScale = depthScale.WithArtMap(sideArt.ArtMap(wall.Image.Sha256, TravelsViewTable.Width / 2f,
                         TravelsViewTable.Height / 2f));
+                    sideArtSheet = artSheet.Sheet;
                 }
                 else if (artFace.Flat is { } flat)
                 {
@@ -311,10 +320,10 @@ internal sealed class TravelsSceneFade
             [new ScenePaletteLightState(StateId)], tableObjects, images: images.Values,
             revision: TravelsSceneShade.Rule, depthScale: depthScale);
         var sheets = new List<TravelsSceneFadeSheet>(drafts.Count);
-        foreach (var draft in drafts)
+        for (var index = 0; index < drafts.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            sheets.Add(draft.Finish(id));
+            sheets.Add(drafts[index].Finish(id, string.Equals(order[index], sideArtSheet, StringComparison.Ordinal)));
         }
 
         return new TravelsSceneFade(id, environment, sheets);
@@ -459,8 +468,10 @@ internal sealed class TravelsSceneFade
             return fixedParts.Concat(Cards.Values).OfType<DraftPart>();
         }
 
-        /// <summary>The sheet's faded materials under an environment id.</summary>
-        public TravelsSceneFadeSheet Finish(string environmentId)
+        /// <summary>
+        ///     The sheet's faded materials under an environment id, and whether the art map reads its side art.
+        /// </summary>
+        public TravelsSceneFadeSheet Finish(string environmentId, bool readsSideArt)
         {
             var cards = new Dictionary<string, TravelsSceneFadeMaterial?>(StringComparer.Ordinal);
             foreach (var (name, part) in Cards)
@@ -470,7 +481,10 @@ internal sealed class TravelsSceneFade
 
             return new TravelsSceneFadeSheet(environmentId, Shade, WallFace?.Finish(environmentId),
                 Closing?.Finish(environmentId), Floor?.Finish(environmentId), Ceiling?.Finish(environmentId),
-                Gate?.Finish(environmentId), cards, [.. Unfaded]);
+                Gate?.Finish(environmentId), cards, [.. Unfaded])
+            {
+                ReadsSideArt = readsSideArt
+            };
         }
     }
 }

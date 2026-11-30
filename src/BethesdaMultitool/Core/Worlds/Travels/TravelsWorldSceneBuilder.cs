@@ -54,6 +54,13 @@ internal sealed record TravelsWorldSceneResult(
     ///     faces a side, the game's own background in place of the floor and ceiling (<see cref="TravelsGameBackground" />).
     /// </summary>
     public bool GameLens { get; init; }
+
+    /// <summary>
+    ///     Whether the scene's fade has an art map that reads the wall face's side art
+    ///     (<see cref="TravelsSceneLensArt" />): the game lens at full strength with a palette light environment; false
+    ///     without a fade.
+    /// </summary>
+    public bool ReadsSideArt { get; init; }
 }
 
 /// <summary>
