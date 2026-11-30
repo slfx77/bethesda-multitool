@@ -69,9 +69,10 @@ internal static class FalloutDialogueViewFixtures
 
     /// <summary>
     ///     The install: SCRIPTS.LST, list 1's message file and the four scripts; with <paramref name="withMute" />,
-    ///     MUTE too, listed after the others so no other script's list number moves.
+    ///     MUTE too, listed after the others so no other script's list number moves. STRAY's file stem is
+    ///     <paramref name="strayStem" /> (another stem moves it in the install's script order).
     /// </summary>
-    public static MemoryGameFileSystem Files(bool withMute = false)
+    public static MemoryGameFileSystem Files(bool withMute = false, string strayStem = "STRAY")
     {
         var hello = new FalloutScriptAssembler()
             .Procedure("start", body => body.Begin().Reply(102).Return())
@@ -90,7 +91,7 @@ internal static class FalloutDialogueViewFixtures
             (@"SCRIPTS\TEST.INT", TestScript()),
             (@"SCRIPTS\QUIET.INT", quiet),
             (@"SCRIPTS\TWIN.INT", hello),
-            (@"SCRIPTS\STRAY.INT", hello),
+            (@"SCRIPTS\" + strayStem + ".INT", hello),
             (@"TEXT\ENGLISH\DIALOG\Test.MSG", Encoding.Latin1.GetBytes(Messages))
         ];
         if (withMute)

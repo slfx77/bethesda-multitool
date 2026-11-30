@@ -1,9 +1,11 @@
+using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Fallout.Scripts;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Orchestration;
 using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
@@ -22,10 +24,14 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 ///     (<see cref="FalloutDialogueIds" />); no record is made, and no record id is taken. Built on the Dialogue tab's
 ///     first open, never when the install loads (the carrier index is not on the load path).
 ///     <para>
-///         Two cost rules, neither of which changes the view: each script is read without the stack walk, whose
-///         conditions and leaked results nothing here reads; and a script holding no reply, message or option
-///         instruction is not given to the conversation reader (<see cref="Skipped" />), since no step can come of it.
-///         The CLI's <c>dialogue tree</c> and <c>dialogue stats</c> keep their own loop and take neither.
+///         Cost rules, none of which changes the view: each script is read without the stack walk, whose conditions
+///         and leaked results nothing here reads; a script holding no reply, message or option instruction is not
+///         given to the conversation reader (<see cref="Skipped" />), since no step can come of it; the scripts are
+///         read, decoded and read for their conversations by up to <see cref="DefaultParallelism" /> threads, each
+///         into its own slot, and projected in the install's script order afterwards, so every id and every order is
+///         the serial reading's; and <see cref="Read" /> builds the carrier index on its own thread meanwhile (at
+///         most <see cref="MaximumHeld" /> scripts decoded before it is built are held until it is). The CLI's
+///         <c>dialogue tree</c> and <c>dialogue stats</c> keep their own loop and take none of them.
 ///     </para>
 /// </summary>
 internal sealed class FalloutDialogueView
@@ -105,8 +111,22 @@ internal sealed class FalloutDialogueView
     }
 
     /// <summary>
-    ///     Reads an install's view: its carrier index (every prototype and map), then every script. The Dialogue tab
-    ///     calls it off the UI thread on its first populate.
+    ///     The most decoded scripts held at once while the reader's context is not ready (about a fifth of the kept
+    ///     scripts of the 1998 CD); past it a reading thread waits for the context instead of holding one more.
+    /// </summary>
+    internal const int MaximumHeld = 128;
+
+    /// <summary>The most threads that read scripts at once: half the processors, at least 1, at most 4.</summary>
+    internal static int DefaultParallelism => ConcurrencyPolicy.HalfCoresClamped(1, 4).Resolve();
+
+    /// <summary>
+    ///     Reads an install's view: its carrier index (every prototype and map) on its own thread while the scripts are
+    ///     read and decoded. A script decoded once the index is built is read for its conversation at once; up to
+    ///     <see cref="MaximumHeld" /> decoded before are held and read once it is (the conversation reader needs the
+    ///     index's maps), and past them a reading thread waits for it. The Dialogue tab calls it off the UI thread on
+    ///     its first populate. A failure is the one the serial order (the index, the install's open and context, then
+    ///     each script in order) meets first, except that a cancel after a script failed and before the reading ends
+    ///     surfaces as an <see cref="OperationCanceledException" />.
     /// </summary>
     /// <param name="game">Fallout1 or Fallout2.</param>
     /// <param name="root">The install root.</param>
@@ -118,9 +138,16 @@ internal sealed class FalloutDialogueView
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(strings);
-        var carriers = FalloutCarrierIndex.Build(game, root, cancellationToken);
-        using var install = FalloutScriptInstall.Open(game, root);
-        return Build(install, carriers, strings, cancellationToken);
+        return Overlapped(token => FalloutCarrierIndex.Build(game, root, token), (carriersWhenBuilt, carriersIfBuilt) =>
+        {
+            using var install = FalloutScriptInstall.Open(game, root);
+            var plain = FalloutConversationContext.Of(install, null, strings);
+            var withMaps = new Lazy<FalloutConversationContext>(() =>
+                plain with { MapsOf = carriersWhenBuilt().MapsOf });
+            var slots = ReadScripts(install, () => carriersIfBuilt() is null ? null : withMaps.Value,
+                () => withMaps.Value, MaximumHeld, DefaultParallelism, cancellationToken);
+            return Project(slots, strings, install.List, carriersWhenBuilt().CarriersOf);
+        }, cancellationToken);
     }
 
     /// <summary>The view of an install, with its carrier index or without one (no carriers, labels by name).</summary>
@@ -147,7 +174,11 @@ internal sealed class FalloutDialogueView
 
     /// <summary>
     ///     The view of an install's scripts in a given context, the carriers of a script given by
-    ///     <paramref name="carriersOf" /> (its 0-based SCRIPTS.LST lines; prototypes first), or none.
+    ///     <paramref name="carriersOf" /> (its 0-based SCRIPTS.LST lines; prototypes first), or none. The scripts are
+    ///     read by several threads, so the context's <c>Messages</c>, <c>MapsOf</c> and <c>Names</c> are called from
+    ///     several at once and must be thread-safe (the install's, <see cref="FalloutCarrierIndex" />'s and
+    ///     <see cref="FalloutScriptNames" /> are). A cancel after a script failed and before the reading ends
+    ///     surfaces as an <see cref="OperationCanceledException" />.
     /// </summary>
     /// <param name="install">The install.</param>
     /// <param name="context">What the reader knows of the install, the words' catalog included.</param>
@@ -158,32 +189,193 @@ internal sealed class FalloutDialogueView
         FalloutScriptInstall install, FalloutConversationContext context,
         Func<IReadOnlyList<int>, IReadOnlyList<FalloutCarrier>>? carriersOf, CancellationToken cancellationToken)
     {
+        return Build(install, context, carriersOf, DefaultParallelism, cancellationToken);
+    }
+
+    /// <summary>
+    ///     The view of an install's scripts in a given context, read by up to <paramref name="parallelism" /> threads
+    ///     (1 reads them one after another on this thread): the same view for every value.
+    /// </summary>
+    /// <param name="install">The install.</param>
+    /// <param name="context">What the reader knows of the install, the words' catalog included.</param>
+    /// <param name="carriersOf">The carriers of a script's lines, or null.</param>
+    /// <param name="parallelism">The most threads that read scripts at once.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The view.</returns>
+    internal static FalloutDialogueView Build(
+        FalloutScriptInstall install, FalloutConversationContext context,
+        Func<IReadOnlyList<int>, IReadOnlyList<FalloutCarrier>>? carriersOf, int parallelism,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(context);
-        var builder = new Builder(context.Strings, install.List, carriersOf);
-        foreach (var source in install.ListScripts(cancellationToken))
+        var list = install.List;
+        var slots = ReadScripts(install, () => context, () => context, MaximumHeld, parallelism, cancellationToken);
+        return Project(slots, context.Strings, list, carriersOf);
+    }
+
+    /// <summary>
+    ///     Reads every script the install lists by up to <paramref name="parallelism" /> threads, each into its own
+    ///     slot: read and decoded without the stack walk, kept only when it may converse (<see cref="MayConverse" />),
+    ///     then read for its conversation at once when <paramref name="contextIfReady" /> gives a context, else held
+    ///     for one more pass with <paramref name="contextWhenReady" />'s and released after it; past
+    ///     <paramref name="maximumHeld" /> held scripts, a thread waits for that context and reads at once. Both give
+    ///     the same context object, so the pass a script is read in changes nothing. A failure stays in its slot for
+    ///     <see cref="Project" />.
+    /// </summary>
+    /// <param name="install">The install.</param>
+    /// <param name="contextIfReady">The reader's context when it is ready, else null; it never waits.</param>
+    /// <param name="contextWhenReady">The reader's context, waited for; asked past the bound and for the held.</param>
+    /// <param name="maximumHeld">The most scripts held while the context is not ready.</param>
+    /// <param name="parallelism">The most threads that read scripts at once.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The slots, in the install's script order.</returns>
+    internal static Slots ReadScripts(
+        FalloutScriptInstall install, Func<FalloutConversationContext?> contextIfReady,
+        Func<FalloutConversationContext> contextWhenReady, int maximumHeld, int parallelism,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(contextIfReady);
+        ArgumentNullException.ThrowIfNull(contextWhenReady);
+        var slots = new Slots(install.ListScripts(cancellationToken));
+        var held = 0;
+        ForEach(slots.Sources.Count, parallelism, i =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!install.TryReadScript(source, out var file, out _, walkStacks: false))
+            try
+            {
+                if (!install.TryReadScript(slots.Sources[i], out var file, out _, walkStacks: false))
+                {
+                    slots.Outcomes[i] = ScriptOutcome.Unread;
+                }
+                else if (!MayConverse(file))
+                {
+                    slots.Outcomes[i] = ScriptOutcome.Skipped;
+                }
+                else if (contextIfReady() is { } context)
+                {
+                    slots.Conversations[i] = FalloutConversationReader.Read(file, slots.Sources[i].Stem, context);
+                }
+                else if (Interlocked.Increment(ref held) <= maximumHeld)
+                {
+                    slots.Files[i] = file;
+                }
+                else
+                {
+                    slots.Conversations[i] = FalloutConversationReader.Read(file, slots.Sources[i].Stem,
+                        contextWhenReady());
+                }
+            }
+            catch (Exception exception)
+            {
+                slots.Failures[i] = ExceptionDispatchInfo.Capture(exception);
+            }
+        }, cancellationToken);
+
+        if (!Array.Exists(slots.Files, static file => file is not null))
+        {
+            return slots;
+        }
+
+        var ready = contextWhenReady();
+        ForEach(slots.Sources.Count, parallelism, i =>
+        {
+            if (slots.Files[i] is not { } file)
+            {
+                return;
+            }
+
+            try
+            {
+                slots.Conversations[i] = FalloutConversationReader.Read(file, slots.Sources[i].Stem, ready);
+            }
+            catch (Exception exception)
+            {
+                slots.Failures[i] = ExceptionDispatchInfo.Capture(exception);
+            }
+
+            slots.Files[i] = null;
+        }, cancellationToken);
+        return slots;
+    }
+
+    /// <summary>
+    ///     Projects the slots in the install's script order, as the serial reading did script by script: slot i's
+    ///     failure is thrown, else its counts are taken and its conversation, when it reached a step, is added (taking
+    ///     the next view ids). An earlier script's failure, of reading or of projection, is the one thrown.
+    /// </summary>
+    /// <param name="slots">The slots of <see cref="ReadScripts" />.</param>
+    /// <param name="strings">The catalog of the words.</param>
+    /// <param name="list">The install's SCRIPTS.LST, or null.</param>
+    /// <param name="carriersOf">The carriers of a script's lines, or null.</param>
+    /// <returns>The view.</returns>
+    internal static FalloutDialogueView Project(
+        Slots slots, IStringCatalog strings, FalloutScriptList? list,
+        Func<IReadOnlyList<int>, IReadOnlyList<FalloutCarrier>>? carriersOf)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        ArgumentNullException.ThrowIfNull(strings);
+        var builder = new Builder(strings, list, carriersOf);
+        for (var i = 0; i < slots.Sources.Count; i++)
+        {
+            slots.Failures[i]?.Throw();
+            if (slots.Outcomes[i] == ScriptOutcome.Unread)
             {
                 builder.Unread++;
-                continue;
             }
-
-            if (!MayConverse(file))
+            else if (slots.Outcomes[i] == ScriptOutcome.Skipped)
             {
                 builder.Skipped++;
-                continue;
             }
-
-            var conversation = FalloutConversationReader.Read(file, source.Stem, context);
-            if (conversation.HasConversation)
+            else if (slots.Conversations[i] is { HasConversation: true } conversation)
             {
                 builder.Add(conversation);
             }
         }
 
         return builder.View();
+    }
+
+    /// <summary>
+    ///     Runs <paramref name="first" /> on a pool thread while <paramref name="rest" /> runs on this one. The rest is
+    ///     given two functions: one that waits for the first's value, one that gives it only when the first has
+    ///     already finished well (null otherwise, never waiting). Failures keep the serial order (the first, then the
+    ///     rest): when the first fails, its failure is thrown whatever the rest did; and the first has finished
+    ///     whenever this returns or throws.
+    /// </summary>
+    /// <typeparam name="TFirst">The first's value.</typeparam>
+    /// <typeparam name="TResult">The rest's value.</typeparam>
+    /// <param name="first">The work started on the pool, given the token.</param>
+    /// <param name="rest">The work run here, given the waiting and the non-waiting function.</param>
+    /// <param name="cancellationToken">Cancels the first; the rest observes it itself.</param>
+    /// <returns>The rest's value.</returns>
+    internal static TResult Overlapped<TFirst, TResult>(
+        Func<CancellationToken, TFirst> first, Func<Func<TFirst>, Func<TFirst?>, TResult> rest,
+        CancellationToken cancellationToken)
+        where TFirst : class
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(rest);
+        var running = Task.Run(() => first(cancellationToken), cancellationToken);
+        TResult result;
+        try
+        {
+            result = rest(() => running.GetAwaiter().GetResult(),
+                () => running.IsCompletedSuccessfully ? running.Result : null);
+        }
+        catch
+        {
+            Settle(running);
+            if (running.Exception is { } failure)
+            {
+                ExceptionDispatchInfo.Throw(failure.InnerExceptions[0]);
+            }
+
+            throw;
+        }
+
+        running.GetAwaiter().GetResult();
+        return result;
     }
 
     /// <summary>
@@ -197,8 +389,9 @@ internal sealed class FalloutDialogueView
     /// </summary>
     /// <param name="file">The script.</param>
     /// <returns>True when the conversation reader may find a step in it; false when it cannot.</returns>
-    private static bool MayConverse(FalloutScriptFile file)
+    internal static bool MayConverse(FalloutScriptFile file)
     {
+        ArgumentNullException.ThrowIfNull(file);
         var instructions = file.Instructions;
         for (var i = 0; i < instructions.Count; i++)
         {
@@ -210,6 +403,86 @@ internal sealed class FalloutDialogueView
         }
 
         return false;
+    }
+
+    private static void ForEach(int count, int parallelism, Action<int> body, CancellationToken cancellationToken)
+    {
+        if (parallelism <= 1 || count <= 1)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                body(i);
+            }
+
+            return;
+        }
+
+        var options = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = parallelism,
+            CancellationToken = cancellationToken
+        };
+        Parallel.For(0, count, options, body);
+    }
+
+    private static void Settle(Task task)
+    {
+        try
+        {
+            task.Wait(CancellationToken.None);
+        }
+        catch (AggregateException)
+        {
+            // The caller reads the failure from the task.
+        }
+    }
+
+    /// <summary>What the reading made of one script.</summary>
+    internal enum ScriptOutcome
+    {
+        /// <summary>Read and decoded, and it may converse: its conversation is read, or held for a pass.</summary>
+        Kept,
+
+        /// <summary>No layer holds a readable copy, or its tables cannot be located.</summary>
+        Unread,
+
+        /// <summary>Read, and it holds no reply, message or option instruction.</summary>
+        Skipped
+    }
+
+    /// <summary>
+    ///     The scripts of a reading, in the install's script order: each one's outcome, its conversation, its file
+    ///     while it is held for the second pass, and its failure. Each slot is written only by its own iteration.
+    /// </summary>
+    internal sealed class Slots
+    {
+        /// <summary>Empty slots for the listed scripts.</summary>
+        /// <param name="sources">The scripts, as the install lists them.</param>
+        public Slots(IReadOnlyList<FalloutScriptSourceFile> sources)
+        {
+            ArgumentNullException.ThrowIfNull(sources);
+            Sources = sources;
+            Files = new FalloutScriptFile?[sources.Count];
+            Conversations = new FalloutConversation?[sources.Count];
+            Outcomes = new ScriptOutcome[sources.Count];
+            Failures = new ExceptionDispatchInfo?[sources.Count];
+        }
+
+        /// <summary>The scripts, as the install lists them.</summary>
+        public IReadOnlyList<FalloutScriptSourceFile> Sources { get; }
+
+        /// <summary>Each held script's file, until its conversation is read.</summary>
+        public FalloutScriptFile?[] Files { get; }
+
+        /// <summary>Each kept script's conversation.</summary>
+        public FalloutConversation?[] Conversations { get; }
+
+        /// <summary>Each script's outcome.</summary>
+        public ScriptOutcome[] Outcomes { get; }
+
+        /// <summary>Each script's failure, of either pass, or null.</summary>
+        public ExceptionDispatchInfo?[] Failures { get; }
     }
 
     /// <summary>Projects the scripts one by one, taking their ids in order.</summary>

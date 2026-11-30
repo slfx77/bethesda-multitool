@@ -72,6 +72,7 @@ internal sealed class FalloutScriptFile
     ];
 
     private Dictionary<int, int>? _indexByOffset;
+    private bool? _offsetsAscend;
     private FalloutScriptExpressionReader? _reader;
 
     private FalloutScriptFile()
@@ -131,8 +132,18 @@ internal sealed class FalloutScriptFile
     /// </summary>
     /// <param name="offset">A file offset.</param>
     /// <returns>The index, or -1 when no decoded instruction starts there.</returns>
+    /// <remarks>
+    ///     Decode adds the regions in file order and never adds an instruction past its region's end, so the offsets
+    ///     strictly ascend and a binary search finds each one's only index. That is checked once; a list whose offsets
+    ///     did not ascend would keep the dictionary of each offset's last index, as before.
+    /// </remarks>
     public int IndexOf(int offset)
     {
+        if (_offsetsAscend ??= OffsetsAscend(Instructions))
+        {
+            return Search(Instructions, offset);
+        }
+
         if (_indexByOffset is null)
         {
             var map = new Dictionary<int, int>(Instructions.Count);
@@ -318,8 +329,9 @@ internal sealed class FalloutScriptFile
 
         conditions.AddRange(FindOperandConditions(file));
 
-        // The walk built the offset index over this same instruction list; the returned script keeps it rather than
-        // building it again (a pure function of the list, which nothing changes after Decode).
+        // The walk's offset index (and the check that the offsets ascend) is over this same instruction list; the
+        // returned script keeps it rather than building it again (a pure function of the list, which nothing changes
+        // after Decode).
         var walked = file;
         file = new FalloutScriptFile
         {
@@ -337,7 +349,8 @@ internal sealed class FalloutScriptFile
             Instructions = instructions,
             Conditions = conditions,
             LeakedResults = walk.LeakedResults,
-            _indexByOffset = walked._indexByOffset
+            _indexByOffset = walked._indexByOffset,
+            _offsetsAscend = walked._offsetsAscend
         };
         error = string.Empty;
         return true;
@@ -447,7 +460,10 @@ internal sealed class FalloutScriptFile
         ReadOnlySpan<byte> span, FalloutScriptOpcodeTable table, int codeStart, int initEnd,
         List<FalloutScriptProcedure> procedures, List<FalloutScriptCondition> conditions)
     {
-        var instructions = new List<FalloutScriptInstruction>();
+        // A capacity from the code's length (3.72 bytes an instruction on the 1998 CD; 2 at the least, 6 at the most)
+        // grows the list once at worst instead of from empty; it bounds nothing.
+        var instructions = new List<FalloutScriptInstruction>(
+            Math.Min(MaximumInstructions, Math.Max(0, span.Length - codeStart) / 3 + 16));
         var regions = new List<(int Start, int End, int? Procedure)>();
         if (codeStart < initEnd)
         {
@@ -522,6 +538,45 @@ internal sealed class FalloutScriptFile
                     "the value 0x8015 stores is a string, printed as a value");
             }
         }
+    }
+
+    private static bool OffsetsAscend(IReadOnlyList<FalloutScriptInstruction> instructions)
+    {
+        for (var i = 1; i < instructions.Count; i++)
+        {
+            if (instructions[i].Offset <= instructions[i - 1].Offset)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int Search(IReadOnlyList<FalloutScriptInstruction> instructions, int offset)
+    {
+        var low = 0;
+        var high = instructions.Count - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) >> 1);
+            var at = instructions[middle].Offset;
+            if (at == offset)
+            {
+                return middle;
+            }
+
+            if (at < offset)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

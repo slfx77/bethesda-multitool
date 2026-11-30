@@ -20,6 +20,7 @@ internal sealed class FalloutMessageReader
     private const int AddValue = 0x8039;
 
     private readonly IReadOnlyDictionary<int, IReadOnlyList<int>> _storedConstants;
+    private readonly Dictionary<(int List, int Number), string?> _texts = [];
     private readonly FalloutScriptFile _file;
     private readonly bool _listed;
     private readonly Func<int, FalloutMessageFile?> _messages;
@@ -47,19 +48,28 @@ internal sealed class FalloutMessageReader
     }
 
     /// <summary>
-    ///     A message's text by the list rule, its white space collapsed; null when unlisted or not found.
+    ///     A message's text by the list rule, its white space collapsed; null when unlisted or not found. Each (list,
+    ///     number) is looked up and collapsed once per script (rows and the options under them ask again).
     /// </summary>
     /// <param name="list">The list number.</param>
     /// <param name="number">The message number.</param>
     /// <returns>The text, or null.</returns>
     public string? Find(int list, int number)
     {
-        if (!_listed || _messages(list)?.Find(number) is not { } text)
+        if (!_listed)
         {
             return null;
         }
 
-        return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (!_texts.TryGetValue((list, number), out var collapsed))
+        {
+            collapsed = _messages(list)?.Find(number) is { } text
+                ? string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                : null;
+            _texts[(list, number)] = collapsed;
+        }
+
+        return collapsed;
     }
 
     /// <summary>The reference of a (list, message) pair: a line's or an option's text.</summary>

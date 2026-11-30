@@ -99,8 +99,12 @@ internal sealed class FalloutScriptFlow
                 case FalloutScriptControlKind.If:
                 case FalloutScriptControlKind.While:
                     {
-                        reader.ReadBranch(i, out var condition, out _);
-                        var elseTarget = reader.ReadTarget(i);
+                        // One read: the target is ReadTarget's rule over the same branch (a constant, 0 or more).
+                        reader.ReadBranch(i, out var condition, out var targetExpression);
+                        int? elseTarget = targetExpression is not null
+                                          && targetExpression.TryGetInteger(out var landingOffset) && landingOffset >= 0
+                            ? landingOffset
+                            : null;
                         if (elseTarget is { } landing)
                         {
                             targets.Add(landing);
