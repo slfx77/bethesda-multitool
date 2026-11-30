@@ -50,6 +50,14 @@ internal sealed class NifGpuTextureResolver : IDisposable
     // or BMP in its source set (retail Morrowind's archives hold only the .dds spellings) keeps its key and its entry.
     internal const string AuthoredImageCacheRevision = "|tga-bmp-v1";
 
+    // Persistent-cache revision appended after AuthoredImageCacheRevision to the requests named .tga whose stored file
+    // exists in a source. Until TGA-IDFIELD a TGA with an image ID field decoded with the field read as pixels (see
+    // WithoutTgaImageId in StandardImageDecoder), so a stored payload of one of the Construction Set's 75 such files
+    // holds the wrong colors. The key is formed before any byte is read, so every stored TGA's entry is decoded once
+    // more (those without an ID field decode as before). A .bmp request keeps its key and its warm entry: a BMP
+    // decodes as it did, since the change reaches only the bytes StandardImageDecoder hands ImageMagick for a TGA.
+    internal const string TgaImageIdCacheRevision = "|tga-id-v1";
+
     /// <summary>
     ///     RGBA fallback decodes that produce more than this many bytes (mip 0 + chain) are
     ///     logged at warning level. The uncompressed fallback path allocates <c>w*h*4</c> per
@@ -366,20 +374,26 @@ internal sealed class NifGpuTextureResolver : IDisposable
     ///     Appends <see cref="AuthoredImageCacheRevision" /> to a persistent key when the request is named .tga or .bmp
     ///     (<see cref="NifTexturePathUtility.TrySwapTes3TextureExtension" />) and that stored spelling exists exactly
     ///     in a source (metadata only): every request whose result changed when the stored image began to decode has
-    ///     one. Any other key comes back unchanged.
+    ///     one. Such a .tga request (any letter case) also takes <see cref="TgaImageIdCacheRevision" />: its result
+    ///     changed again when a TGA's image ID field stopped being read as pixels. Any other key comes back unchanged.
     /// </summary>
     /// <param name="key">The key built so far.</param>
     /// <param name="sourcePath">The request's archive path, its variant markers stripped.</param>
     /// <param name="existsExactly">Whether a path exists exactly in a source (no extension fallback).</param>
-    /// <returns>The key, with the revision when a stored TGA or BMP exists.</returns>
+    /// <returns>The key, with the revision when a stored TGA or BMP exists (a TGA's also the image ID one).</returns>
     internal static string ScopeAuthoredImageRevision(string key, string sourcePath, Func<string, bool> existsExactly)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(sourcePath);
         ArgumentNullException.ThrowIfNull(existsExactly);
-        return NifTexturePathUtility.TrySwapTes3TextureExtension(sourcePath, out _) && existsExactly(sourcePath)
-            ? string.Concat(key, AuthoredImageCacheRevision)
-            : key;
+        if (!NifTexturePathUtility.TrySwapTes3TextureExtension(sourcePath, out _) || !existsExactly(sourcePath))
+        {
+            return key;
+        }
+
+        return sourcePath.EndsWith(".tga", StringComparison.OrdinalIgnoreCase)
+            ? string.Concat(key, AuthoredImageCacheRevision, TgaImageIdCacheRevision)
+            : string.Concat(key, AuthoredImageCacheRevision);
     }
 
     /// <summary>

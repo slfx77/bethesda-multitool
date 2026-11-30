@@ -172,10 +172,51 @@ public sealed class NifGpuTextureResolverAuthoredImageTests
     }
 
     /// <summary>
+    ///     TGA-IDFIELD on the native viewer's route: a stored 24-bit TGA with a 16-byte image ID field (the length of
+    ///     the Construction Set's TX_Guar_Body.tga, whose ID is its name) and no .dds spelling resolves to the file's
+    ///     own pixels, the same level 0 as the identical image without the field. The file with the field is the one
+    ///     that discriminates: the build-69 decode, which read the field as pixels, drew the ID text there (the Guar
+    ///     purple and green). The ID-less file is a control that draws right before and after.
+    /// </summary>
+    [Fact]
+    public void GetTexture_SkipsTheImageIdFieldOfAStoredTga()
+    {
+        var root = Directory.CreateTempSubdirectory("bmt-texture-authored-tga-id-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "textures"));
+            byte[] bottomRowFirstBgr = [93, 123, 158, 107, 145, 73];
+            File.WriteAllBytes(Path.Combine(root, "textures", "tx_guar_body.tga"),
+                Tga24BottomLeft(2, 1, "TX_Guar_Body.tga"u8.ToArray(), bottomRowFirstBgr));
+            File.WriteAllBytes(Path.Combine(root, "textures", "no_id.tga"),
+                Tga24BottomLeft(2, 1, [], bottomRowFirstBgr));
+
+            using var resolver = new NifGpuTextureResolver(AssetSourcePlan.FromPaths([root]));
+            var withId = resolver.GetTexture(@"textures\tx_guar_body.tga");
+            var withoutId = resolver.GetTexture(@"textures\no_id.tga");
+
+            Assert.NotNull(withId);
+            Assert.NotNull(withoutId);
+            Assert.Equal("authored-image:TGA", withId.Derivation);
+            Assert.Equal((2, 1), (withId.Width, withId.Height));
+            byte[] expected = [158, 123, 93, 255, 73, 145, 107, 255];
+            Assert.Equal(expected, withId.MipLevels[0].Bytes.ToArray());
+            Assert.Equal(expected, withoutId.MipLevels[0].Bytes.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     The persistent-cache revision is appended only to a .tga or .bmp request (any letter case) whose stored
     ///     spelling exists exactly; a .dds or .png request, or a .tga request with no stored file, keeps its key. Near
     ///     miss: a revision on every .tga request would throw away retail Morrowind's warm entries, whose archives hold
-    ///     only .dds.
+    ///     only .dds. Since TGA-IDFIELD a stored .tga request (any letter case) also takes |tga-id-v1, so an entry
+    ///     decoded with an image ID field read as pixels is never served again, while a .bmp request keeps the key it
+    ///     had. Near misses: the base code, which gives the .tga requests no second revision; a second revision on
+    ///     the .bmp request too, which would throw away its warm entry though a BMP decodes as before.
     /// </summary>
     [Fact]
     public void ScopeAuthoredImageRevision_AppendsOnlyWhenTheStoredTgaOrBmpExists()
@@ -183,7 +224,10 @@ public sealed class NifGpuTextureResolverAuthoredImageTests
         Func<string, bool> exists = _ => true;
         Func<string, bool> missing = _ => false;
 
-        Assert.Equal("k|tga-bmp-v1", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.tga", exists));
+        Assert.Equal("k|tga-bmp-v1|tga-id-v1",
+            NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.tga", exists));
+        Assert.Equal("k|tga-bmp-v1|tga-id-v1",
+            NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"TEXTURES\A.TGA", exists));
         Assert.Equal("k|tga-bmp-v1", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"TEXTURES\A.BMP", exists));
         Assert.Equal("k", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.tga", missing));
         Assert.Equal("k", NifGpuTextureResolver.ScopeAuthoredImageRevision("k", @"textures\a.dds", exists));
@@ -200,6 +244,18 @@ public sealed class NifGpuTextureResolverAuthoredImageTests
         header[16] = 32;
         header[17] = 0x08; // eight alpha bits; bit 5 clear: origin bottom left
         return [.. header, .. bottomRowFirstBgra];
+    }
+
+    /// <summary>An uncompressed 24-bit TGA, origin bottom left: header, image ID field, B G R pixels.</summary>
+    private static byte[] Tga24BottomLeft(int width, int height, byte[] id, byte[] bottomRowFirstBgr)
+    {
+        var header = new byte[18];
+        header[0] = (byte)id.Length; // the image ID field's length
+        header[2] = 2; // uncompressed true color
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(12), (ushort)width);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(14), (ushort)height);
+        header[16] = 24;
+        return [.. header, .. id, .. bottomRowFirstBgr];
     }
 
     /// <summary>A 24-bit BI_RGB BMP with a BITMAPINFOHEADER and the given padded, bottom-up B G R rows.</summary>

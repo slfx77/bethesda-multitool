@@ -21,6 +21,18 @@ another reference file (the table in CLAUDE.md lists them).
 #   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) and Oblivion's XDDO/XDDC are declined, on
 #   the tile and in the pane. TGA/BMP/TIFF/JPEG/GIF decode through Magick.NET when name and content agree (sRGB, at
 #   most 4096 on an edge).
+#   ⚠ A TGA reaches Magick.NET WITHOUT its image ID field (TGA-IDFIELD, StandardImageDecoder.WithoutTgaImageId: byte 0
+#   cleared, the field after the 18-byte header left out, a TGA 2.0 footer's two offsets moved back by its length).
+#   ImageMagick 7.1.2-32 to 7.1.2-35 clear the header record after reading byte 0 (coders/tga.c, ReadTGAImage; 7.1.2-36
+#   clears it first) and read the field as pixels; Magick.NET 15.0.0 ships 7.1.2-33, 15.1.1 ships 7.1.2-36. A 24-bit
+#   file with an ID of 3k + 1 bytes drew stored red, green, blue as green, blue, red (the Construction Set's
+#   TX_Guar_Body.tga, ID 16: tan 158, 123, 93 drew 123, 93, 158, look 111), 3k + 2 the other turn, 3k moved the picture
+#   by k pixels. 75 TGAs on each Construction Set disc carry an ID (70 not a multiple of 3), the only ones among the
+#   staged corpus's loose TGAs (TestOutput/matrix-plan-20261116/TGA-IDFIELD/tools/tga_id_scope.py, archive entries
+#   not read). The native viewer's persistent key for a stored TGA takes `|tga-id-v1` after `|tga-bmp-v1` since (a
+#   stored BMP's key is unchanged). Shared's own TGA decodes (the GLB writer's tga-to-png, StaticImagePixels) still
+#   hand the file to ImageMagick whole, so `mesh convert`, which resolves a Construction Set NIF's stored .tga, is
+#   expected to write those 75 with the ID read as pixels (read from the code, not run).
 #   ⚑ NIF MODELS in Explore > Assets (2026-10-27: `bc2b46cbf` preview, `4d59fcebc` tiles, `1d2af62bd` and `7983d86bc`
 #   persistence, `79db4e8e4` model-family animation). A node NAMED .nif (AssetNifPreviewSource.IsCandidate: Model kind
 #   and the extension) previews in the pane's native viewer through Model Tools' own adapter: one read of the selected
