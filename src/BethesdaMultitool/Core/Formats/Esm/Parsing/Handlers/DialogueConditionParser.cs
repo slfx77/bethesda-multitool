@@ -64,6 +64,21 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
     ///     Merges split INFO records that share the same FormID.
     ///     Xbox 360 splits INFO into Base (CTDA, ANAM, PNAM, TCLT, TCLF, NAME, DNAM, QSTI)
     ///     and Response (TRDT, NAM1) records. This combines them into a single DialogueRecord.
+    ///     <para>
+    ///         The merged record keeps the <see cref="DialogueRecord.Offset" /> of the record it started from (the
+    ///         one with the most lines) and, as before, the lowest stored offset as its
+    ///         <see cref="DialogueRecord.RawRecordOffset" />. When every record of the FormID was read big-endian, it
+    ///         names the other stored records, every one but the header at its Offset, in
+    ///         <see cref="DialogueRecord.MergedRecordOffsets" /> (with any a member had already merged), so the
+    ///         load-order selection view indexes the FormID once, by the header at the INFO's own Offset
+    ///         (ConsoleSplitInfo.MergedRecordOffsets; FalloutDialogueSpeakers requires the two to agree). Measured on
+    ///         the Fallout 3 Xbox 360 master (22,327 INFO FormIDs) and the New Vegas Xbox 360 and PS3 masters
+    ///         (23,247): every INFO is two big-endian records, the one at the lower offset in its topic's group and
+    ///         holding no TRDT or NAM1, the other at the top level or in TOFT data, with the same record flags
+    ///         (TestOutput/matrix-plan-20261116/CONSOLE-DIAL-SELECTION/measure); no PC master stores an INFO twice.
+    ///         A little-endian INFO stored twice names nothing: the view keeps it an ambiguous winner, since no read
+    ///         of that plugin gives this field-by-field merge.
+    ///     </para>
     /// </summary>
     internal static List<DialogueRecord> MergeSplitInfoRecords(List<DialogueRecord> dialogues)
     {
@@ -210,22 +225,49 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
                 var tesFileOffset = g
                     .Select(dialogue => dialogue.TesFileOffset)
                     .FirstOrDefault(offset => offset > 0);
+                var members = g.ToList();
 
                 best = best with
                 {
                     RawRecordOffset = rawRecordOffset > 0 ? rawRecordOffset : best.RawRecordOffset,
+                    MergedRecordOffsets = OtherStoredOffsets(members, best.Offset),
                     RuntimeStructOffset = best.RuntimeStructOffset > 0
                         ? best.RuntimeStructOffset
                         : runtimeStructOffset,
                     TesFileOffset = best.TesFileOffset != 0
                         ? best.TesFileOffset
                         : tesFileOffset,
-                    ResultScriptBlocks = ChooseResultScriptBlocks(g.ToList(), best.ResultScripts.Count)
+                    ResultScriptBlocks = ChooseResultScriptBlocks(members, best.ResultScripts.Count)
                 };
 
                 return best;
             })
             .ToList();
+    }
+
+    /// <summary>
+    ///     The stored records of one FormID that the merged record does not stand for: each member's
+    ///     <see cref="DialogueRecord.RawRecordOffset" /> and the offsets it had already merged, but
+    ///     <paramref name="ownOffset" />, the <see cref="DialogueRecord.Offset" /> the merged record keeps (the header
+    ///     the load-order selection view then indexes), each once, in file order. Named only when every member was
+    ///     read big-endian (the console masters' split INFO) and the merged record has an offset: a little-endian
+    ///     INFO stored twice, the duplicate xEdit reports in a PC plugin, names nothing and stays an ambiguous winner
+    ///     in the view, as it was. Empty for a FormID stored once, so a record merged again keeps what it named.
+    /// </summary>
+    private static long[] OtherStoredOffsets(List<DialogueRecord> members, long ownOffset)
+    {
+        if (ownOffset <= 0 || !members.TrueForAll(dialogue => dialogue.IsBigEndian))
+        {
+            return [];
+        }
+
+        var offsets = members
+            .SelectMany(dialogue => dialogue.MergedRecordOffsets.Prepend(dialogue.RawRecordOffset))
+            .Where(offset => offset > 0 && offset != ownOffset)
+            .Distinct()
+            .Order()
+            .ToArray();
+        return offsets.Length == 0 ? [] : offsets;
     }
 
     /// <summary>
