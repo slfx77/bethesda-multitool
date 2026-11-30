@@ -752,6 +752,21 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   Meshes DMSH, Regions DREG), Graphics (Movies DVID), Audio (Sounds DSND, Music DMUS); `stats` prints them under
 #   Quests & Dialogue, World and Graphics & Audio, counts unchanged. A type the table does not name stays under Other
 #   Records. Every other classic game's types still sit under Other Records. Nobody has looked at it in the app.
+#   The record panel's Daggerfall views (CLASSIC-RECORD-VIEWS, DaggerfallRecordViews; the presentation is OURS, no
+#   game shows these records; the fields list and its numbered runs: commands-general.md): every type but DCRT shows
+#   labeled rows, and a DCRT creature the fields list. A DREG lists its DLOC records and a DLOC links its DREG BY FORM
+#   ID, never by name: a DLOC's index is region << 16 | table index (DaggerfallRecordSource.LocationIndex), its
+#   region's DREG Compose(0x10, region + 1); a target the load does not hold is named without a link. Type values are
+#   the stored enum names in words (TownCity "Town City", HomeYourShips "Home Your Ships", Town4 "Town 4"): FALL.EXE's
+#   own words for them were not read. Ids and coordinates show without separators (Longitude 26504, Location ID
+#   50026), counts with them (Samples 11,025). A DMUS is a "Song" on the kind line. A DQST's References are one item
+#   per summary, split only where a summary's lead ("L0 place", "U10 quest", "#61 sound") follows a "; ": a summary's
+#   own text holds "; " for an ambiguous place's candidates, a missing sound's reason and a repeated sound id (id 220).
+#   Its Messages total is what it lists (a message with text; a repeated id once), and the QRC's record count is a
+#   row of its own, "Message records", when the two differ. Measured 2026-11-30 (the package's
+#   measure_region_lists.py, Steam and the 1.0 CD alike): 15,251 locations in 45 regions; Wrothgarian Mountains
+#   (1,833) and Daggerfall (1,331) list over the panel's 1,000-item cap, the rest stated in a footer; 43 regions over
+#   8 open collapsed; Betony 27. No record links Maps or Assets yet.
 #   DSND records play in Explore > Data > Records, read from DAGGER.SND (loose or PACKED.DAT) by directory index,
 #   11,025 Hz 8-bit mono as stored; the quest page's sound row opens them.
 #   Quest faces (DF-QUEST-PORTRAITS): op 55 (add npc face) and op 63 (add foe face) draw from FACE00I0, FACE01I0,

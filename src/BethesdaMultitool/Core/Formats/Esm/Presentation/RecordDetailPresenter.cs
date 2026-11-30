@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
@@ -199,6 +200,10 @@ internal static class RecordDetailPresenter
                 return true;
             case WorldspaceRecord worldspace:
                 model = RecordDetailBuilders.BuildWorldspace(worldspace, resolver);
+                return true;
+            // A record a classic install's records analysis synthesized: its labeled view (ClassicRecordViews), never
+            // the reflection route's raw fields list. Every other game's generic record is unchanged (false).
+            case GenericEsmRecord generic when ClassicRecordViews.TryBuild(generic, records, out model):
                 return true;
             default:
                 model = null;

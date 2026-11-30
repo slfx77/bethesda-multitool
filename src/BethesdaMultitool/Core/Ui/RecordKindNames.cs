@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Ui;
@@ -11,8 +12,9 @@ namespace BethesdaMultitool.Core.Ui;
 ///     the tree's labels, not a game's. Two signatures take the word the tree shows for the game: ALCH is a
 ///     "Consumable" and MGEF a "Base Effect" in every plugin game, where the tree lists them as the typed
 ///     "Consumables" and "Base Effects"; only Morrowind's generic records are a "Potion" and a "Magic Effect" (the
-///     tree's "Potions" and "Magic Effects", picked by signature). An unknown
-///     signature is returned as it is.
+///     tree's "Potions" and "Magic Effects", picked by signature). An Arena or Daggerfall record a records analysis
+///     synthesized takes the kind its record view names, a resource of the English catalog
+///     (ClassicRecordViews.KindKey: "Location", "Region", "Song"). An unknown signature is returned as it is.
 /// </summary>
 internal static class RecordKindNames
 {
@@ -137,6 +139,14 @@ internal static class RecordKindNames
     public static string For(string signature, BethesdaGame game)
     {
         ArgumentNullException.ThrowIfNull(signature);
+
+        // A record an Arena or Daggerfall install's records analysis synthesized: the kind its record view names
+        // (ClassicRecordViews.KindKey), before the plugin games' table, where ALOC is another kind of record.
+        if (ClassicRecordViews.KindKey(signature, game) is { } classicKind)
+        {
+            return ClassicRecordWords.Get(classicKind);
+        }
+
         if (game != BethesdaGame.Morrowind)
         {
             if (string.Equals(signature, "ALCH", StringComparison.Ordinal))

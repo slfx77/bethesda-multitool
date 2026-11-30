@@ -19,4 +19,12 @@ internal sealed record RecordDetailEntry
 
     /// <summary>The stored code beside <see cref="CodeMeaning" /> (for flags, the value in hex).</summary>
     public string? CodeText { get; init; }
+
+    /// <summary>
+    ///     A developer fact its producer marks for the record panel's one Advanced area (a synthesized record's form
+    ///     ID, a raw id or table key: ClassicRecordViewBuilder), whatever its label. Read only by the record panel's
+    ///     adapter (RecordDetailPropertyAdapter), which marks the row (EsmPropertyEntry.IsAdvanced); CLI <c>show</c>
+    ///     prints the entry where it stands.
+    /// </summary>
+    public bool IsAdvanced { get; init; }
 }

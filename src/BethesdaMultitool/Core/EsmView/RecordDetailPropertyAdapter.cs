@@ -44,7 +44,8 @@ internal static class RecordDetailPropertyAdapter
                         break;
 
                     default:
-                        // A code block stays fixed-width (IsCode); a coded value carries its producer's mark.
+                        // A code block stays fixed-width (IsCode); a coded value carries its producer's mark, and a
+                        // developer fact its producer marked goes to the Advanced area (IsAdvanced).
                         properties.Add(new EsmPropertyEntry
                         {
                             Name = entry.Label,
@@ -53,7 +54,8 @@ internal static class RecordDetailPropertyAdapter
                             LinkedFormId = entry.LinkedFormId,
                             CodeMeaning = entry.CodeMeaning,
                             CodeText = entry.CodeText,
-                            IsCode = entry.Kind == RecordDetailEntryKind.CodeBlock
+                            IsCode = entry.Kind == RecordDetailEntryKind.CodeBlock,
+                            IsAdvanced = entry.IsAdvanced
                         });
                         break;
                 }
