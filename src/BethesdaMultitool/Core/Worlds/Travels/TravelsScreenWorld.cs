@@ -290,13 +290,17 @@ internal sealed class TravelsScreenWorld
     /// </summary>
     /// <param name="sceneMapId">The map whose scene it is.</param>
     /// <param name="place">The place.</param>
+    /// <param name="gameLens">
+    ///     Whether the scene draws the game's depth scale: the pose then looks level along the facing, unturned, as the
+    ///     scene's own start does under the scale (<see cref="TravelsSceneCamera.StartPose" />).
+    /// </param>
     /// <returns>The pose, or null.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     The place's map id or facing is outside the game's ranges.
     /// </exception>
     /// <exception cref="InvalidDataException">The place's art does not cut.</exception>
     /// <exception cref="IOException">The install cannot be read.</exception>
-    public CameraPose? ScenePose(int sceneMapId, TravelsScreenPlace place)
+    public CameraPose? ScenePose(int sceneMapId, TravelsScreenPlace place, bool gameLens = false)
     {
         if (!Layout.IsPlaced || Layout.Map(sceneMapId) is not { } shown)
         {
@@ -319,7 +323,7 @@ internal sealed class TravelsScreenWorld
         }
 
         return TravelsSceneCamera.StartPose(origin, new TravelsSceneStart(place.X, place.Y, place.Facing, WalkRule),
-            Art(place.MapId));
+            Art(place.MapId), gameLens);
     }
 
     /// <summary>Refuses a map, cell or facing outside the game's ranges, as <see cref="Compose" /> documents.</summary>

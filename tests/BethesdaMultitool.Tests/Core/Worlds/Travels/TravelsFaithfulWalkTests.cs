@@ -56,6 +56,44 @@ public sealed class TravelsFaithfulWalkTests
     }
 
     /// <summary>
+    ///     A walk of a source drawn under the game's depth scale hands back poses by the scale's rule: the same eye
+    ///     (2520, 2711), looking exactly north, level and unturned, so the 3D camera it puts back shows no side art on
+    ///     the walls ahead; the cached picture's path (the return to 3D) and one move on keep the rule. Control: the walk
+    ///     without the scale looks down and is turned.
+    /// </summary>
+    [Fact]
+    public void Begin_UnderTheGameLens_PosesLevelAndUnturned()
+    {
+        using var install = TravelsSceneTestInstalls.StormholdJar();
+        var lens = new TravelsFaithfulWalk(BethesdaGame.Stormhold, install.Root, 0, true);
+        var real = new TravelsFaithfulWalk(BethesdaGame.Stormhold, install.Root, 0);
+
+        var update = lens.Begin(1, new Vector3(2520, 112, 2711), new Vector3(0, -0.1f, -1), true, Token);
+        var control = real.Begin(1, new Vector3(2520, 112, 2711), new Vector3(0, -0.1f, -1), true, Token);
+
+        Assert.True(lens.GameLens);
+        Assert.False(real.GameLens);
+        Assert.Equal<TravelsWalkState?>(S(1, 9, 10, 1), update.State);
+        Assert.NotNull(update.Pose);
+        Assert.Equal(new Vector3(2520f, update.Pose.Position.Y, 2711f), update.Pose.Position);
+        Assert.Equal(-Vector3.UnitZ, update.Pose.Forward);
+        Assert.NotNull(control.Pose);
+        Assert.Equal(update.Pose.Position, control.Pose.Position);
+        Assert.True(control.Pose.Forward.Y < 0f, "the real lens's pose looks down");
+        Assert.NotEqual(0f, control.Pose.Forward.X);
+
+        // The return to 3D takes the cached picture's path (Rescene), which builds its own pose.
+        var again = lens.Rescene(1, Token);
+        Assert.Same(update.Rgba, again.Rgba);
+        Assert.NotNull(again.Pose);
+        Assert.Equal(-Vector3.UnitZ, again.Pose.Forward);
+
+        var turned = lens.Step(TravelsWalkAction.TurnRight, 1, Token);
+        Assert.NotNull(turned.Pose);
+        Assert.Equal(Vector3.UnitX, turned.Pose.Forward);
+    }
+
+    /// <summary>
     ///     An eye in the camp's (0, 0), rock (1224, 100, 1224: u = v = 8), and an eye in no map's cell (-5000, 100,
     ///     -5000) begin where the scene starts, (9, 10) north, and say so; without an eye the walk begins there too and
     ///     says nothing. Control: a carry that kept the rock cell gives (1, 0, 0, 1).

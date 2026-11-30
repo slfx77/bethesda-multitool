@@ -54,9 +54,14 @@ internal sealed class TravelsFaithfulWalk
     /// <param name="game">Stormhold or Dawnstar.</param>
     /// <param name="root">The game's JAR, or the folder it was unpacked into.</param>
     /// <param name="generation">The nonnegative generation of the source the scene belongs to.</param>
+    /// <param name="gameLens">
+    ///     Whether that source draws the game's depth scale, which is fixed for a source generation: the walk's poses
+    ///     then look level along the facing, unturned (<see cref="TravelsScreenWorld.ScenePose" />), since a pose turned
+    ///     or tilted by the real lens's rule shows the scale's side art on every wall ahead.
+    /// </param>
     /// <exception cref="ArgumentException">The root is blank.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Another game, or a negative generation.</exception>
-    public TravelsFaithfulWalk(BethesdaGame game, string root, long generation)
+    public TravelsFaithfulWalk(BethesdaGame game, string root, long generation, bool gameLens = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
@@ -68,6 +73,7 @@ internal sealed class TravelsFaithfulWalk
         Game = game;
         Root = root;
         Generation = generation;
+        GameLens = gameLens;
     }
 
     /// <summary>The game.</summary>
@@ -78,6 +84,9 @@ internal sealed class TravelsFaithfulWalk
 
     /// <summary>The source generation.</summary>
     public long Generation { get; }
+
+    /// <summary>Whether the source draws the game's depth scale (the poses' rule; see the constructor).</summary>
+    public bool GameLens { get; }
 
     /// <summary>
     ///     Whether the walk is offered for an entry: the game screen panel's offer
@@ -269,16 +278,19 @@ internal sealed class TravelsFaithfulWalk
             or UnauthorizedAccessException;
     }
 
-    /// <summary>The pose of a state in a scene (<see cref="TravelsScreenWorld.ScenePose" />), or null when it fails.</summary>
+    /// <summary>
+    ///     The pose of a state in a scene (<see cref="TravelsScreenWorld.ScenePose" />, by the lens rule of
+    ///     <see cref="GameLens" />), or null when it fails.
+    /// </summary>
     /// <param name="world">The world.</param>
     /// <param name="sceneMapId">The map whose scene is shown.</param>
     /// <param name="state">The state.</param>
     /// <returns>The pose, or null.</returns>
-    private static CameraPose? PoseOf(TravelsScreenWorld world, int sceneMapId, TravelsWalkState state)
+    private CameraPose? PoseOf(TravelsScreenWorld world, int sceneMapId, TravelsWalkState state)
     {
         try
         {
-            return world.ScenePose(sceneMapId, state.Place);
+            return world.ScenePose(sceneMapId, state.Place, GameLens);
         }
         catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
         {
