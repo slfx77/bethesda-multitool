@@ -25,6 +25,7 @@ public sealed class Tes3RecordsRetailTests
     private static readonly int[] MudcrabSkills = [30, 90, 20];
     private static readonly int[] BootParts = [16, 18, 15, 17];
     private static readonly string[] SteamOrder = ["Morrowind.esm", "Tribunal.esm", "Bloodmoon.esm"];
+    private static readonly string[] BloodmoonFirst = ["Morrowind.esm", "Bloodmoon.esm", "Tribunal.esm"];
 
     [Fact]
     public async Task ActorsAndItemsReadAsStored()
@@ -136,12 +137,27 @@ public sealed class Tes3RecordsRetailTests
     }
 
     /// <summary>
-    ///     The three masters merged as a Data Files folder, in our order Morrowind, Tribunal, Bloodmoon (dependency,
-    ///     then release order: on this install the three files' times are within one second of each other, measured
-    ///     November 16, 2026, so time decides nothing). The GOTY Xbox master's counts (merge_counts.txt), and of an
-    ///     INFO id both expansions define (2,400 do, tb_overlap.py) and Morrowind.esm does not, Bloodmoon's version
-    ///     wins, the last loaded. Near misses: sub-second times (Bloodmoon, Morrowind, Tribunal) and the MAST order's
-    ///     name sort (Morrowind, Bloodmoon, Tribunal), each of which lets Tribunal win.
+    ///     The three masters merged as a Data Files folder, in the order EsmLoadOrderResolver gives it, which must be
+    ///     the order our date rule (Tes3LoadOrderRule) gives the files' own MAST lists and times, read here.
+    ///     Dependency: Morrowind.esm names no master and each expansion names it, so it loads first, and an expansion
+    ///     that also names the other loads after it (no retail one does: each names Morrowind.esm alone,
+    ///     MW-RETAIL-ORDER's tools/mast_times.py; MAST lists of another shape skip). Otherwise Tribunal.esm and
+    ///     Bloodmoon.esm load by modification time in whole UTC seconds, the older first, and in release order
+    ///     (Tribunal, Bloodmoon) when both share a second. The times are the install's, not the game's: measured
+    ///     November 16, 2026, the three were written within one second (Morrowind, Tribunal, Bloodmoon); in build 71
+    ///     (November 30) they read Bloodmoon.esm 2000-01-01, Morrowind.esm 2000-01-02 and Tribunal.esm 2000-01-03, UTC
+    ///     midnight (Morrowind, Bloodmoon, Tribunal). Another .esm or .esp in the folder loads among them but leaves
+    ///     the three in that order, so their order is checked whatever else the folder holds; the merged load then
+    ///     skips, since its counts are the three masters'. In either order the merge holds the GOTY Xbox master's
+    ///     counts (merge_counts.txt): topics merge by name and an INFO joins its topic once whichever file brings it,
+    ///     so only a deleted INFO could make the counts depend on the order, and no master deletes one. Of an INFO id
+    ///     both expansions define (2,400 do, MORROWIND-RECORDS' review/behavior/tb_overlap.py) and Morrowind.esm does
+    ///     not (567 of them, MW-RETAIL-ORDER's tools/shared_infos.py), the later-stamped expansion's version wins. Near
+    ///     misses: release order whatever the times, and time before dependency (Bloodmoon, Morrowind, Tribunal), each
+    ///     caught on build 71's times only; dependency, then sub-second times, and the MAST order's name sort (both
+    ///     Morrowind, Bloodmoon, Tribunal), caught on November 16's only; time alone at sub-second precision
+    ///     (Bloodmoon, Morrowind, Tribunal on both), and the earlier-stamped expansion's version winning, caught on
+    ///     both.
     /// </summary>
     [Fact]
     public async Task TheMergedDataFilesLoadMorrowindTribunalBloodmoon()
@@ -152,25 +168,64 @@ public sealed class Tes3RecordsRetailTests
         var folder = Path.GetDirectoryName(esm)!;
         var cancellationToken = TestContext.Current.CancellationToken;
 
+        var directory = new DirectoryInfo(folder);
+        var plugins = directory.GetFiles("*.esm").Concat(directory.GetFiles("*.esp")).ToList();
+        var missing = SteamOrder
+            .Where(name => !plugins.Exists(file => string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        Assert.SkipUnless(missing.Count == 0, RealAssetPaths.SkipMessage(string.Join(", ", missing)));
+        // The three masters as the folder spells them (a case-sensitive volume may hold tribunal.esm).
+        var paths = SteamOrder.ToDictionary(name => name,
+            name => plugins.First(file => string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase)).FullName,
+            StringComparer.OrdinalIgnoreCase);
+
+        // The dependency key from the files' own MAST lists, read by the resolver's own header reader.
+        var masters = SteamOrder.ToDictionary(name => name, name => EsmLoadOrderResolver.ReadTes3Masters(paths[name]),
+            StringComparer.OrdinalIgnoreCase);
+        var tribunalNamesBloodmoon = Names("Tribunal.esm", "Bloodmoon.esm");
+        var bloodmoonNamesTribunal = Names("Bloodmoon.esm", "Tribunal.esm");
+        var retailShape = masters["Morrowind.esm"].Count == 0 &&
+                          Names("Tribunal.esm", "Morrowind.esm") &&
+                          masters["Tribunal.esm"].Count == (tribunalNamesBloodmoon ? 2 : 1) &&
+                          Names("Bloodmoon.esm", "Morrowind.esm") &&
+                          masters["Bloodmoon.esm"].Count == (bloodmoonNamesTribunal ? 2 : 1);
+        Assert.SkipUnless(retailShape, "The masters' MAST lists are not the shape this test's expected order " +
+            "assumes (Morrowind.esm none; each expansion Morrowind.esm, and at most the other expansion): " +
+            string.Join("; ", SteamOrder.Select(name => $"{name} [{string.Join(", ", masters[name])}]")) + ".");
+
+        // The date rule: an expansion that names the other loads after it; otherwise (also when each names the other:
+        // the rule's cycle falls to the later keys) the earlier whole second first, and in the same second Tribunal
+        // (release order). Morrowind.esm, the master of both, loads before them whatever its time.
+        var bloodmoonLoadsFirst = tribunalNamesBloodmoon != bloodmoonNamesTribunal
+            ? tribunalNamesBloodmoon
+            : WholeSeconds(paths["Bloodmoon.esm"]) < WholeSeconds(paths["Tribunal.esm"]);
+        var expected = (bloodmoonLoadsFirst ? BloodmoonFirst : SteamOrder).Select(name => Path.GetFileName(paths[name]))
+            .ToList();
         var order = await EsmLoadOrderResolver.ResolveDirectoryAsync(folder, cancellationToken);
+        // Another plugin may load among the three but leaves them in this order: theirs is checked whatever else the
+        // folder holds.
+        Assert.Equal(expected, order.Select(file => file.FileName).Where(paths.ContainsKey).ToList());
+        var others = plugins.Select(file => file.Name).Where(name => !paths.ContainsKey(name)).ToList();
+        Assert.SkipUnless(others.Count == 0, "The three masters load in the expected order, but the merged counts " +
+            $"are theirs alone and the Morrowind Data Files folder also holds {string.Join(", ", others)}.");
+
         var merged = await SemanticSourceSetBuilder.LoadMergedBaseDirectoryAsync(folder,
             cancellationToken: cancellationToken);
-
-        Assert.Equal(SteamOrder, order.Select(file => file.FileName));
         Assert.NotNull(merged);
         var tree = merged.Records.DialogueTree;
         Assert.NotNull(tree);
         Assert.Equal(2_884, tree.OrphanTopics.Count);
         Assert.Equal(31_822, tree.OrphanTopics.Sum(topic => topic.InfoChain.Count));
 
-        // Source i is stamped i: the stamp of each master is its place in the order.
+        // Source i is stamped i: the stamp of each master is its place in the order. The later-stamped expansion's
+        // definition replaces the earlier one's.
         var stamp = order.ToDictionary(file => file.FileName, file => (uint)file.LoadIndex,
             StringComparer.OrdinalIgnoreCase);
         var tribunal = stamp["Tribunal.esm"];
         var bloodmoon = stamp["Bloodmoon.esm"];
         var morrowind = stamp["Morrowind.esm"];
-        var later = bloodmoon;
-        var earlier = tribunal;
+        var later = Math.Max(tribunal, bloodmoon);
+        var earlier = Math.Min(tribunal, bloodmoon);
         var shared = merged.Records.Dialogues
             .Where(info => info.Tes3 is not null)
             .GroupBy(info => info.Tes3!.Id, StringComparer.Ordinal)
@@ -180,6 +235,11 @@ public sealed class Tes3RecordsRetailTests
         var view = Tes3DialogueTreeBuilder.For(merged.Records);
         Assert.NotNull(view.FindInfo(shared.First(info => info.FormId >> 24 == later).FormId));
         Assert.Null(view.FindInfo(shared.First(info => info.FormId >> 24 == earlier).FormId));
+
+        bool Names(string file, string master)
+        {
+            return masters[file].Contains(master, StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>
@@ -224,6 +284,12 @@ public sealed class Tes3RecordsRetailTests
 
         var result = await RealAssetEsmCache.LoadAsync(esm, TestContext.Current.CancellationToken);
         return result.Records;
+    }
+
+    /// <summary>A file's modification time in whole UTC seconds, the unit of the date rule.</summary>
+    private static long WholeSeconds(string path)
+    {
+        return File.GetLastWriteTimeUtc(path).Ticks / TimeSpan.TicksPerSecond;
     }
 
     private static GenericEsmRecord Record(RecordCollection records, string type, string editorId)
