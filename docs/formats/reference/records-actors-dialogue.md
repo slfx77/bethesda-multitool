@@ -263,7 +263,8 @@ QSDT, CNAM, the embedded SCHR/SCDA/SCTX), with its flags, log text and result sc
 present, else the decompiled SCDA labeled Reconstruction (SCDA). Oblivion, Fallout 3 and New Vegas decode with their own
 command tables (QuestStageEntryReader, QuestStageEntrySection; Oblivion's stage scripts do not take the INFO route,
 which decodes Oblivion bytecode with New Vegas's table: opcode 0x107B is PayFine in Oblivion's table and
-IsGreetingPlayer in New Vegas's); a stage with no log entry says "(this stage has no log entry)", an entry without a
+IsGreetingPlayer in New Vegas's; an Oblivion INFO's own result script does not take it either, see "Oblivion INFO
+result scripts"); a stage with no log entry says "(this stage has no log entry)", an entry without a
 script "Result Script: None". Skyrim, Fallout 4 and Fallout 76 keep the index-and-flags list (the flags are the log
 entry's QSDT, never the INDX struct's own flags byte), each row followed by its Papyrus fragment (VMAD, since
 `de98f8e60`); their log text is a nested lstring array. Their INDX is the struct "Stage Index" { index u16, flags u8, 1
@@ -629,9 +630,11 @@ button on its label row and a Copy menu. In the Dialogue tab's Details only code
 FormID link is in the body face. The edge's contrast floor is 2.90 to 1, not 3: in the light theme no WinUI stroke key
 reaches 3 to 1 against both the parent and the surface (lowest 2.94; dark 3.75). An Oblivion SCPT's source shows as a
 code block in its typed panel (ScriptRecord's "Source Text, 13 lines", seen in the app window on November 21, 2026);
-only a decoded tree's raw SCTX node (DecodedTreePropertyAdapter) reads "<n bytes>" and is not marked as code, a route
-that panel does not draw. An Oblivion INFO's script source in Fields is not yet looked at. Skyrim, Fallout 4, Fallout 76
-and Starfield store fragment names, not source: nothing is marked.
+a decoded tree's raw SCTX node (DecodedTreePropertyAdapter) reads "<n bytes>" and is not marked as code, a route
+that panel does not draw. An INFO's raw SCTX is the exception: the Records panel reads an Oblivion INFO through its
+tree, so that row shows the stored text as inline code under xEdit's name "Result script source" (OB-INFO-SCRIPTS; not
+yet looked at in the app). Skyrim, Fallout 4, Fallout 76 and Starfield store fragment names, not source: nothing is
+marked.
 
 **Banding, one rule** (`dff7278bb`). Lines that run one under another are banded, the first of each list or section
 unshaded; a navigation tree never (the Records and Dialogue picker trees are not banded). A line is a row with its own
@@ -1797,9 +1800,11 @@ else whole. A pair is a FormID with exactly two INFO records in one plugin, a ba
 offset, a response half; anything else stays as stored. Every console pair qualifies; no PC master stores an INFO twice
 and no other record type repeats a FormID on either console master. The parser reads a pair as ONE record, per plugin
 and before any load-order merge: its typed INFO is the base half's with the response half's lines (both extractors read
-only TRDT and NAM1 from a response half); its generic record keeps the base half's header and offset and carries the
-response half's header (GenericEsmRecord.SplitResponseDescriptor), through which its decoded tree and its stored
-subrecords read both records, spliced in the PC record's order. Skyrim: the base half up to its first CTDA, CIS1, CIS2,
+only TRDT and NAM1 from a response half, Oblivion's also its compiled script, which joins the base half's source as one
+result script: "Oblivion INFO result scripts" below); its generic record keeps the base half's header and offset and
+carries the response half's header (GenericEsmRecord.SplitResponseDescriptor), through which its decoded tree and its
+stored subrecords read both records, spliced in the PC record's order.
+Skyrim: the base half up to its first CTDA, CIS1, CIS2,
 RNAM, ANAM, TWAT or ONAM, then the response half, then the rest. Oblivion: the base half up to its first CTDA, CTDT,
 TCLT, TCLF or script subrecord, then TRDT, NAM1 and NAM2, then the base half's other subrecords outside the script, then
 SCHR and SCDA (response half), SCHD and SCTX (base half), SCRO and SCRV (response half). That is PC's order on 28,042 of
@@ -1834,6 +1839,55 @@ GetIsID 0x000038B5; base half at 0xB9F0C5, response half at 0x1086EB3 with three
 here? A visitor?", and the compiled script). Tests: ConsoleSplitInfoTests (default suite, synthetic, each fact with its
 near miss) and ConsoleSplitInfoRetailTests (opt-in, the four masters, each fact gated on its master's SHA-256). Not yet
 seen in the app window.
+
+## Oblivion INFO result scripts
+
+An Oblivion INFO stores its result script as xEdit's TES4 "Result Script" (wbDefinitionsTES4.pas, wbResultScript):
+SCHR (20 bytes: 4 unused, reference count, compiled size, variable count, type), SCDA "Compiled result script", SCTX
+"Result script source", then SCRO and SCRV. OblivionDialogueExtractor reads it into DialogueRecord.ResultScripts as the
+New Vegas INFO walk reads its own, little-endian on both masters, and decodes the bytecode with Oblivion's own command
+table (DialogueResultScriptParser.BuildResultScriptsWithTable, as QuestStageEntryReader does; New Vegas's table names
+0x107B IsGreetingPlayer where Oblivion's names it PayFine). The source is the stored text to its NUL (Windows-1252),
+never trimmed or rewrapped. SCHD is not read, as the New Vegas walk does not read it. Measured by read-only scripts
+(TestOutput/matrix-plan-20261116/OB-INFO-SCRIPTS/measure, from tools/):
+
+| Count | Oblivion Steam | Oblivion X360 (each pair one INFO) |
+| --- | --- | --- |
+| INFO | 19,278 | 14,414 |
+| with an SCHR | 19,231 (13,516 holding nothing else of a script) | 3,545 (in response halves) |
+| with a result script (a source, bytecode or a reference) | 5,718 | 3,680 |
+| ... with bytecode | 5,552 | 3,545 |
+| ... a source alone | 166 (163 beside an empty SCHR, 3 beside an SCHD) | 135 (3 beside an SCHD) |
+| with an SCHD in place of an SCHR (44 hold nothing else) | 47 | 47 (in base halves) |
+
+Every SCHR on both masters agrees with its SCDA's length and its reference count and declares no variable, and no SCTX
+is empty; on Steam's, no INFO stores NEXT, SLSD or SCVR, SCTX never comes before SCHR or SCDA, and no SCTX holds a byte
+of 0x80 or above. On the Xbox 360 master the block is split (above): the response half holds SCHR, SCDA and SCRO, the
+base half SCTX (or SCHD). ConsoleSplitInfo.Merge reads a pair's script as the extractor reads the spliced records: the
+response half's compiled part, its reference table in the stored order the bytecode addresses by slot, with the base
+half's source; a half without a script gives the other half's (3,545 pairs hold both parts, 135 the source alone, 44 an
+SCHD alone; no other shape). Against Steam's record of the same FormID, of the 3,724 pairs holding a script subrecord:
+SCTX equal on 3,718, SCDA on 3,720, the references in order on 3,719.
+
+What the views show: the Dialogue tab's Details, "Result Script" (the source as a code block, else the decompiled text,
+else "Compiled only (n bytes)") and a "Result Script Ref" link a reference, as for New Vegas; the Records panel's INFO
+(its schema tree, where the decoder keeps SCTX as raw bytes) the source under "Result script source", inline code
+(DecodedTreePropertyAdapter); `esm reports` a Result Scripts section (GeckDialogueWriter); the usage index ("Used by")
+the INFO's topic for each form its script references. Still raw in that panel, a known gap: SCHR ("<20 bytes>"), each
+SCRO and SCRV ("<4 bytes>"; an SCRO links no form), since the TES4 schema's Result Script group is entered only at SCDA
+(SchemaRecordDecoder takes a group's direct signed children). Not changed: DialogueRecord.HasResultScript stays false
+for Oblivion. New Vegas sets it on any SCHR (on all 23,247 of its INFO), which would mark 19,231 Oblivion INFO. The
+Dialogue tab's end line reads it on a row with no linked choice and no Goodbye flag; counted by a proxy (an INFO with no
+TCLT and no Goodbye flag: 11,794 on Steam; the viewer also counts its follow-ups' choices), New Vegas's rule would give
+"Runs a result script; no replies stored" to 11,757 Steam INFO, and a rule on the scripts themselves
+(ResultScripts.Count > 0) to 1,877. With the flag off, those rows keep their end line. `show` of an Oblivion INFO
+(GenericShowRenderer) still prints its SCTX as raw bytes. The decompiled text resolves no other script's variables (the
+schema parse reads none). Examples: 0x0008587C, "set MG14Plot.camillacombat to 1" CR LF "set MG14Plot.doonce to 2", 28
+bytes, SCRO 0x00003961 (on Xbox 360 the source in the base half at 0xB9F0C5, the rest in the response half at
+0x1086EB3); 0x0000C1BD, five lines, 86 bytes, six SCRO 0x00000014, 0x0006B690, 0x0000C1FC, 0x0000C1FD, 0x0000C1FE,
+0x0000C1B8 (not FormID order); 0x0004575F, "player.PayFine". Tests: OblivionInfoResultScriptTests and
+ConsoleSplitInfoTests (default suite, synthetic), OblivionInfoResultScriptRetailTests (opt-in, both masters, gated on
+their SHA-256). Not yet looked at in the app.
 
 ## Oblivion activators, doors, furniture, lights, statics and trees in the record views
 

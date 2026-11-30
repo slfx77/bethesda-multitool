@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.EsmView;
 
@@ -16,9 +17,9 @@ namespace BethesdaMultitool.Core.EsmView;
 ///     <see cref="FormIdResolver" /> so references render as clickable links. A Morrowind (TES3) tree has no FormID
 ///     nodes: with a <see cref="Tes3IdIndex" />, its string leaves that <see cref="Tes3ReferenceFields" /> names as
 ///     references resolve as editor ids in their field's record types instead. A leaf that is a script's text is
-///     code (<see cref="CodeKindOf" />, R2-1): a SCPT's source shown whole, a Morrowind INFO's result capped. A console
-///     split INFO the parser read as one record names its two stored records in Identity
-///     (<see cref="StoredAsLabel" />).
+///     code (<see cref="CodeKindOf" />, R2-1): a SCPT's source shown whole, a Morrowind INFO's result capped, an INFO's
+///     result script source capped. A console split INFO the parser read as one record names its two stored records in
+///     Identity (<see cref="StoredAsLabel" />).
 /// </summary>
 internal static class DecodedTreePropertyAdapter
 {
@@ -27,6 +28,13 @@ internal static class DecodedTreePropertyAdapter
     ///     ConsoleSplitInfo): its value is <see cref="StoredAsText" />. No other record has the row.
     /// </summary>
     internal const string StoredAsLabel = "Stored As";
+
+    /// <summary>
+    ///     The row of an INFO's SCTX that the decoder kept as raw bytes (Oblivion's: the generated schema has no arm
+    ///     for xEdit's wbStringScript): xEdit's TES4 name for the member, "Result script source"
+    ///     (wbDefinitionsTES4.pas, wbResultScript). Its value is the stored text (<see cref="ScriptSourceText" />).
+    /// </summary>
+    internal const string ResultScriptSourceLabel = "Result script source";
 
     public static List<EsmPropertyEntry> Convert(
         GenericEsmRecord record, IReadOnlyList<DecodedNode> tree, FormIdResolver? resolver,
@@ -103,6 +111,21 @@ internal static class DecodedTreePropertyAdapter
             };
         }
 
+        // An INFO's result script source kept as raw bytes reads as its text, as the Dialogue tab shows it.
+        if (node.IsRaw && node.RawValue is byte[] stored &&
+            IsRawResultScriptSource(recordType, signature, tes3Ids != null))
+        {
+            var source = ScriptSourceText(stored);
+            return new EsmPropertyEntry
+            {
+                Name = ResultScriptSourceLabel,
+                Value = source,
+                Category = "Fields",
+                IsCode = source.Length > 0,
+                CodeKind = CodeBlockKind.Inline
+            };
+        }
+
         var value = node.Value ?? "";
         uint? linked = null;
         if (node.FormId is { } formId && formId != 0)
@@ -117,7 +140,7 @@ internal static class DecodedTreePropertyAdapter
 
         // An enum or flags value the decoder marked (DecodedNode.CodeMeaning): the record panel shows the meaning and
         // puts the code in its Advanced area (PanelRowRules, top-level rows only). The value text stays as decoded.
-        // A script's text decoded as text is code; a raw node ("<1255 bytes>": Oblivion's SCTX) is not.
+        // A script's text decoded as text is code; any other raw node ("<1255 bytes>": an Oblivion SCPT's SCTX) is not.
         var code = node.IsRaw ? null : CodeKindOf(recordType, signature, tes3Ids != null);
         return new EsmPropertyEntry
         {
@@ -145,7 +168,9 @@ internal static class DecodedTreePropertyAdapter
 
     /// <summary>
     ///     The code kind of a decoded leaf, or null when it is no script text: a SCPT's SCTX is the record's own source
-    ///     (shown whole); a Morrowind INFO's BNAM is its result script (inline, capped). Every other leaf: null.
+    ///     (shown whole); a Morrowind INFO's BNAM is its result script (inline, capped). Every other leaf: null (no
+    ///     generated schema decodes an INFO's SCTX outside Morrowind as text: it arrives raw,
+    ///     <see cref="IsRawResultScriptSource" />).
     /// </summary>
     internal static CodeBlockKind? CodeKindOf(string recordType, string? signature, bool isTes3) =>
         (recordType, signature, isTes3) switch
@@ -154,4 +179,19 @@ internal static class DecodedTreePropertyAdapter
             ("INFO", "BNAM", true) => CodeBlockKind.Inline,
             _ => null
         };
+
+    /// <summary>
+    ///     Whether a raw leaf is an INFO's result script source (SCTX) outside Morrowind, shown as its stored text
+    ///     under <see cref="ResultScriptSourceLabel" />: Oblivion's INFO tree keeps it raw (the Records panel's route
+    ///     for an Oblivion INFO). A SCPT's raw SCTX stays raw: an Oblivion script's own panel (OblivionScriptFields)
+    ///     reads its source.
+    /// </summary>
+    internal static bool IsRawResultScriptSource(string recordType, string? signature, bool isTes3) =>
+        !isTes3 && recordType == "INFO" && signature == "SCTX";
+
+    /// <summary>
+    ///     A stored SCTX payload as text, as the INFO extractors read it: Windows-1252 to the first NUL, every other
+    ///     byte kept (line ends, tabs, comments, trailing spaces).
+    /// </summary>
+    private static string ScriptSourceText(byte[] stored) => EsmStringUtils.ReadNullTermString(stored);
 }

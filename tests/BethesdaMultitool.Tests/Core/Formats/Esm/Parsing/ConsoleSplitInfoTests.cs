@@ -21,8 +21,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 ///     FormID, a base half in the topic's group and the complementary response half outside every group, and the
 ///     schema parser reads each such pair as one record (<see cref="ConsoleSplitInfo" />). Synthetic records in the
 ///     measured shapes (TestOutput/matrix-plan-20261116/SPLIT-INFO-SCHEMA/measure and tools: Skyrim 0x0001362F and
-///     0x00015465, Oblivion 0x0008587C and 0x00002DAC); every fact has a near miss that must stay unmerged or read
-///     differently.
+///     0x00015465, Oblivion 0x0008587C and 0x00002DAC; Oblivion's result scripts, OB-INFO-SCRIPTS/measure:
+///     info-script-examples.txt for 0x0008587C's and 0x0000C1BD's stored script, x360-script-shapes.txt for the
+///     halves' shapes); every fact has a near miss that must stay unmerged or read differently.
 /// </summary>
 public sealed class ConsoleSplitInfoTests
 {
@@ -40,6 +41,15 @@ public sealed class ConsoleSplitInfoTests
     private const uint OblivionQuest = 0x00003961;
     private const ushort GetIsId = 72;
     private const ushort GetStage = 58;
+    private const uint OblivionReferenceOrderInfo = 0x0000C1BD;
+
+    // The two measured result scripts' sources (OB-INFO-SCRIPTS/measure/info-script-examples.txt): 0x0008587C's, in the
+    // Xbox 360 base half, and 0x0000C1BD's five lines.
+    private const string OblivionScriptSource = "set MG14Plot.camillacombat to 1\r\nset MG14Plot.doonce to 2";
+
+    private const string OblivionReferenceOrderSource =
+        "player.additem MS31RewardGoldLeveled 1\r\nplayer.removeitem MS31StorageRoomKey 1\r\n" +
+        "player.removeitem MS31TopDeckKey 1\r\nplayer.removeitem MS31CabinKey 1\r\nsetstage MS31 100";
 
     // Skyrim 0x0001362F as the Xbox 360 master stores it (tools/skyrim-example-fields.txt), and the Steam record's
     // order less the NAM2 and NAM3 the console does not store.
@@ -103,6 +113,22 @@ public sealed class ConsoleSplitInfoTests
     private static readonly int[] OneTwoThree = [1, 2, 3];
     private static readonly (uint, int)[] SkyrimEmotions = [(1, 75), (1, 50), (4, 50)];
     private static readonly uint[] SkyrimInfos = [SkyrimLines, SkyrimAnamLine, SkyrimNoLine];
+
+    // 0x0008587C's result script as both masters store it: the source in the Xbox 360 base half, the 28 bytes of
+    // bytecode (two "set" statements on reference slot 1) and the one SCRO in its response half.
+    private static readonly byte[] OblivionScriptBytecode =
+        Convert.FromHexString("15000A007201007304000200203115000A0072010073010002002032");
+
+    private static readonly uint[] OblivionScriptReferences = [OblivionQuest];
+
+    // 0x0000C1BD's result script: 86 bytes of bytecode calling AddItem, RemoveItem three times and SetStage on
+    // reference slots 1 to 6, whose table the response half stores in this order (not FormID order).
+    private static readonly byte[] OblivionReferenceOrderBytecode = Convert.FromHexString(
+        "1C00010002100A0002007202006E010000001C00010052100A0002007203006E010000001C00010052100A0002007204006E01000000" +
+        "1C00010052100A0002007205006E0100000039100A0002007206006E64000000");
+
+    private static readonly uint[] OblivionReferenceOrder =
+        [0x00000014, 0x0006B690, 0x0000C1FC, 0x0000C1FD, 0x0000C1FE, 0x0000C1B8];
 
     /// <summary>
     ///     The halves by each game's own response group: a response half holds a NAM1 and nothing outside the group, a
@@ -223,9 +249,12 @@ public sealed class ConsoleSplitInfoTests
     }
 
     /// <summary>
-    ///     The typed INFO of an Oblivion pair (little-endian, 0x0008587C's shape: QSTI and the flags in the base half,
-    ///     the text and the compiled script in the response half) is what the extractor reads from the spliced records.
-    ///     Controls: the response half alone has no quest, no speaker and no flags; the base half alone no line.
+    ///     The typed INFO of an Oblivion pair (little-endian, 0x0008587C's shape: QSTI, the flags and the script's
+    ///     source in the base half, the text and the compiled script in the response half) is what the extractor reads
+    ///     from the spliced records, its result script included: ONE script, the stored source with the response half's
+    ///     bytecode and reference. Controls: the response half alone has no quest, no speaker, no flags and a script
+    ///     without source; the base half alone no line and a script without bytecode. Near miss: the lines-only merge
+    ///     before OB-INFO-SCRIPTS kept the base half's source-only script.
     /// </summary>
     [Fact]
     public void Merge_is_what_the_oblivion_extractor_reads_from_the_spliced_records()
@@ -245,10 +274,152 @@ public sealed class ConsoleSplitInfoTests
         Assert.Equal(OblivionSpeaker, merged.SpeakerFormId);
         Assert.True(merged.IsGoodbye);
         Assert.Equal(OblivionTexts, merged.Responses.Select(response => response.Text));
+        var script = Assert.Single(merged.ResultScripts);
+        Assert.Equal(OblivionScriptSource, script.SourceText);
+        Assert.Equal(OblivionScriptBytecode, script.CompiledData);
+        Assert.Equal(OblivionScriptReferences, script.ReferencedObjects);
+        Assert.False(script.IsIncompleteExecutableBundle);
         Assert.Null(Read(responseHalf).QuestFormId);
         Assert.Null(Read(responseHalf).SpeakerFormId);
         Assert.False(Read(responseHalf).IsGoodbye);
+        Assert.Null(Assert.Single(Read(responseHalf).ResultScripts).SourceText);
         Assert.Empty(Read(baseHalf).Responses);
+        Assert.Null(Assert.Single(Read(baseHalf).ResultScripts).CompiledData);
+    }
+
+    /// <summary>
+    ///     0x0000C1BD's shape: six SCRO in the response half, which the bytecode addresses by slot 1 to 6. The merged
+    ///     script keeps the response half's reference table in its stored order, with the base half's five lines of
+    ///     source, as the extractor reads the spliced records. Control: the stored order is not FormID order (sorted,
+    ///     0x0000C1B8 moves from slot 6 to slot 2 and every call from slot 2 on would name another form).
+    /// </summary>
+    [Fact]
+    public void Merge_keeps_the_compiled_halfs_reference_order()
+    {
+        var context = new RecordParserContext(new EsmRecordScanResult { Game = BethesdaGame.Oblivion });
+        RawSubrecord[] baseHalf =
+        [
+            new("DATA", OblivionData(0)),
+            new("QSTI", U32(OblivionQuest, false)),
+            new("SCTX", Text(OblivionReferenceOrderSource))
+        ];
+        RawSubrecord[] responseHalf =
+        [
+            new("TRDT", OblivionTrdt(0, 50, 1)),
+            new("NAM1", Text("Here's your reward.")),
+            new("NAM2", Text("")),
+            new("SCHR", OblivionSchr(6, 86)),
+            new("SCDA", OblivionReferenceOrderBytecode),
+            .. OblivionReferenceOrder.Select(reference => new RawSubrecord("SCRO", U32(reference, false)))
+        ];
+
+        DialogueRecord Read(IReadOnlyList<RawSubrecord> subrecords) => OblivionDialogueExtractor.Instance.BuildInfo(
+            OblivionReferenceOrderInfo, null, OblivionTopic, 0, subrecords, false, context);
+
+        var merged = ConsoleSplitInfo.Merge(Read(baseHalf), Read(responseHalf));
+        var spliced = Read(ConsoleSplitInfo.Splice(BethesdaGame.Oblivion, baseHalf, responseHalf));
+
+        AssertSameInfo(spliced, merged);
+        var script = Assert.Single(merged.ResultScripts);
+        Assert.Equal(OblivionReferenceOrder, script.ReferencedObjects);
+        Assert.Equal(OblivionReferenceOrderSource, script.SourceText);
+        Assert.Equal(OblivionReferenceOrderBytecode, script.CompiledData);
+        Assert.False(script.IsIncompleteExecutableBundle);
+        Assert.NotEqual(OblivionReferenceOrder.Order().ToArray(), OblivionReferenceOrder);
+    }
+
+    /// <summary>
+    ///     The Xbox 360 master's other script shapes: a base half holding the source alone beside a response half with
+    ///     no script (135 pairs) gives that source-only script; a base half holding an SCHD alone (44 pairs; SCHD is
+    ///     not read) gives none; each as the extractor reads the spliced records. Near miss: a merge that needs a
+    ///     script in both halves drops the 135 sources.
+    /// </summary>
+    [Fact]
+    public void Merge_takes_the_one_half_that_holds_a_script()
+    {
+        var context = new RecordParserContext(new EsmRecordScanResult { Game = BethesdaGame.Oblivion });
+        RawSubrecord[] sourceBase =
+        [
+            new("DATA", OblivionData(0)),
+            new("QSTI", U32(OblivionQuest, false)),
+            new("SCTX", Text("SetStage MS10 10"))
+        ];
+        RawSubrecord[] schdBase =
+        [
+            new("DATA", OblivionData(0)),
+            new("QSTI", U32(OblivionQuest, false)),
+            new("SCHD", new byte[28])
+        ];
+        RawSubrecord[] responseHalf =
+        [
+            new("TRDT", OblivionTrdt(0, 50, 1)),
+            new("NAM1", Text("Go on, then.")),
+            new("NAM2", Text(""))
+        ];
+
+        DialogueRecord Read(IReadOnlyList<RawSubrecord> subrecords) => OblivionDialogueExtractor.Instance.BuildInfo(
+            OblivionLines, null, OblivionTopic, 0, subrecords, false, context);
+
+        var withSource = ConsoleSplitInfo.Merge(Read(sourceBase), Read(responseHalf));
+        AssertSameInfo(Read(ConsoleSplitInfo.Splice(BethesdaGame.Oblivion, sourceBase, responseHalf)), withSource);
+        var script = Assert.Single(withSource.ResultScripts);
+        Assert.Equal("SetStage MS10 10", script.SourceText);
+        Assert.Null(script.CompiledData);
+        Assert.False(script.IsIncompleteExecutableBundle);
+
+        var withSchd = ConsoleSplitInfo.Merge(Read(schdBase), Read(responseHalf));
+        AssertSameInfo(Read(ConsoleSplitInfo.Splice(BethesdaGame.Oblivion, schdBase, responseHalf)), withSchd);
+        Assert.Empty(withSchd.ResultScripts);
+        Assert.Single(withSchd.Responses);
+    }
+
+    /// <summary>
+    ///     A shape no measured pair has: a response half whose script already holds its own source, beside a base half
+    ///     holding a source alone. Merge keeps both scripts as each half read them, the response half's first (the
+    ///     documented fallback; not claimed to be what the spliced records give). Control: the same pair without the
+    ///     response half's SCTX (the measured shape) joins into one script with the base half's source. Near misses:
+    ///     the base half's script first; one joined script whose source is either half's.
+    /// </summary>
+    [Fact]
+    public void Merge_keeps_both_scripts_of_an_unmeasured_shape_the_response_halfs_first()
+    {
+        var context = new RecordParserContext(new EsmRecordScanResult { Game = BethesdaGame.Oblivion });
+        RawSubrecord[] sourceBase =
+        [
+            new("DATA", OblivionData(0)),
+            new("QSTI", U32(OblivionQuest, false)),
+            new("SCTX", Text("SetStage MS10 10"))
+        ];
+        RawSubrecord[] responseWithSource =
+        [
+            new("TRDT", OblivionTrdt(0, 50, 1)),
+            new("NAM1", Text("Go on, then.")),
+            new("NAM2", Text("")),
+            new("SCHR", OblivionSchr(1, 28)),
+            new("SCDA", OblivionScriptBytecode),
+            new("SCTX", Text(OblivionScriptSource)),
+            new("SCRO", U32(OblivionQuest, false))
+        ];
+        var responseWithoutSource = responseWithSource.Where(subrecord => subrecord.Signature != "SCTX").ToArray();
+
+        DialogueRecord Read(IReadOnlyList<RawSubrecord> subrecords) => OblivionDialogueExtractor.Instance.BuildInfo(
+            OblivionLines, null, OblivionTopic, 0, subrecords, false, context);
+
+        var merged = ConsoleSplitInfo.Merge(Read(sourceBase), Read(responseWithSource));
+
+        Assert.Equal(2, merged.ResultScripts.Count);
+        var compiled = merged.ResultScripts[0];
+        Assert.Equal(OblivionScriptSource, compiled.SourceText);
+        Assert.Equal(OblivionScriptBytecode, compiled.CompiledData);
+        Assert.Equal(OblivionScriptReferences, compiled.ReferencedObjects);
+        var source = merged.ResultScripts[1];
+        Assert.Equal("SetStage MS10 10", source.SourceText);
+        Assert.Null(source.CompiledData);
+        Assert.Empty(source.ReferencedObjects);
+
+        var joined = Assert.Single(ConsoleSplitInfo.Merge(Read(sourceBase), Read(responseWithoutSource)).ResultScripts);
+        Assert.Equal("SetStage MS10 10", joined.SourceText);
+        Assert.Equal(OblivionScriptBytecode, joined.CompiledData);
     }
 
     /// <summary>
@@ -321,8 +492,10 @@ public sealed class ConsoleSplitInfoTests
     /// <summary>
     ///     End to end over a little-endian Oblivion plugin with 20-byte headers: 0x0008587C (quest, speaker, a Goodbye
     ///     flag and the script source in the base half; three lines and the compiled script in the response half) and
-    ///     0x00002DAC are one typed INFO and one generic record each, in the PC order. Control: the response half's
-    ///     quest-less, speaker-less record is gone from the typed list.
+    ///     0x00002DAC are one typed INFO and one generic record each, in the PC order, 0x0008587C with one result
+    ///     script whose source is the base half's and whose bytecode and reference are the response half's. Controls:
+    ///     the response half's quest-less, speaker-less record is gone from the typed list; 0x00002DAC stores no
+    ///     script.
     /// </summary>
     [Fact]
     public void An_oblivion_plugin_reads_each_split_info_as_one_record()
@@ -344,9 +517,14 @@ public sealed class ConsoleSplitInfoTests
         Assert.Equal(OblivionSpeaker, lines.SpeakerFormId);
         Assert.True(lines.IsGoodbye);
         Assert.Equal(OblivionTexts, lines.Responses.Select(response => response.Text));
+        var script = Assert.Single(lines.ResultScripts);
+        Assert.Equal(OblivionScriptSource, script.SourceText);
+        Assert.Equal(OblivionScriptBytecode, script.CompiledData);
+        Assert.Equal(OblivionScriptReferences, script.ReferencedObjects);
         var greeting = Assert.Single(records.Dialogues, info => info.FormId == OblivionGreeting);
         Assert.Equal(OblivionGreeter, greeting.SpeakerFormId);
         Assert.Equal(2, greeting.Responses.Count);
+        Assert.Empty(greeting.ResultScripts);
         Assert.Equal(2, records.Dialogues.Count);
 
         var merged = Assert.Single(records.GenericRecords, record => record.FormId == OblivionLines);
@@ -475,7 +653,7 @@ public sealed class ConsoleSplitInfoTests
         new("QSTI", U32(OblivionQuest, false)),
         new("CTDA", OblivionCtda(GetIsId, OblivionSpeaker)),
         new("CTDA", OblivionCtda(GetStage, 0x00012345)),
-        new("SCTX", Text("SetStage MS10 10"))
+        new("SCTX", Text(OblivionScriptSource))
     ];
 
     private static RawSubrecord[] OblivionLinesResponse() =>
@@ -483,7 +661,7 @@ public sealed class ConsoleSplitInfoTests
         new("TRDT", OblivionTrdt(6, 90, 1)), new("NAM1", Text(OblivionTexts[0])), new("NAM2", Text("")),
         new("TRDT", OblivionTrdt(5, 50, 2)), new("NAM1", Text(OblivionTexts[1])), new("NAM2", Text("")),
         new("TRDT", OblivionTrdt(1, 90, 3)), new("NAM1", Text(OblivionTexts[2])), new("NAM2", Text("")),
-        new("SCHR", new byte[20]), new("SCDA", new byte[8]), new("SCRO", U32(0x00012345, false))
+        new("SCHR", OblivionSchr(1, 28)), new("SCDA", OblivionScriptBytecode), new("SCRO", U32(OblivionQuest, false))
     ];
 
     private static void AssertSameInfo(DialogueRecord expected, DialogueRecord actual)
@@ -506,6 +684,24 @@ public sealed class ConsoleSplitInfoTests
         Assert.Equal(expected.ConditionFunctions, actual.ConditionFunctions);
         Assert.Equal(expected.LinkToTopics, actual.LinkToTopics);
         Assert.Equal(expected.AddTopics, actual.AddTopics);
+        Assert.Equal(expected.HasResultScript, actual.HasResultScript);
+        Assert.Equal(expected.ResultScripts.Count, actual.ResultScripts.Count);
+        for (var i = 0; i < expected.ResultScripts.Count; i++)
+        {
+            var want = expected.ResultScripts[i];
+            var got = actual.ResultScripts[i];
+            Assert.Equal(want.SourceText, got.SourceText);
+            Assert.Equal(want.SourceTextOrigin, got.SourceTextOrigin);
+            Assert.Equal(want.WithheldSourceReason, got.WithheldSourceReason);
+            Assert.Equal(want.DecompiledText, got.DecompiledText);
+            Assert.Equal(want.CompiledData, got.CompiledData);
+            Assert.Equal(want.ReferencedObjects, got.ReferencedObjects);
+            Assert.Equal(want.Variables.Count, got.Variables.Count);
+            Assert.Equal(want.HasNextSeparator, got.HasNextSeparator);
+            Assert.Equal(want.IsBigEndianBytecode, got.IsBigEndianBytecode);
+            Assert.Equal(want.IsIncompleteExecutableBundle, got.IsIncompleteExecutableBundle);
+            Assert.Equal(want.IsDmpDerived, got.IsDmpDerived);
+        }
     }
 
     private static ConsoleSplitInfoCandidate Candidate(uint formId, long offset, ConsoleSplitInfoHalf half) =>
@@ -584,6 +780,16 @@ public sealed class ConsoleSplitInfoTests
         WriteU32(data, 0, emotion, false);
         WriteU32(data, 4, unchecked((uint)value), false);
         data[12] = number;
+        return data;
+    }
+
+    // Oblivion SCHR, 20 bytes little-endian: 4 unused, the reference count, the compiled size, the variable count 0 and
+    // the type 0.
+    private static byte[] OblivionSchr(uint references, uint compiledSize)
+    {
+        var data = new byte[20];
+        WriteU32(data, 4, references, false);
+        WriteU32(data, 8, compiledSize, false);
         return data;
     }
 
