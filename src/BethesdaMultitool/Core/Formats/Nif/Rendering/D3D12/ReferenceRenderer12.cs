@@ -2079,6 +2079,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public long StartTimestamp { get; } = Stopwatch.GetTimestamp();
         // Budget of the current frame's slice; set by the caller before every budgeted advance.
         public double SliceBudgetMilliseconds { get; set; } = IncrementalBatchBuildBudgetMilliseconds;
+        // Whether the current advance revisits a reference whose upload the frame's budget deferred, rather than
+        // recording its mesh missing for the rest of the build (AdvanceBatchBuild sets it on every advance), and
+        // the mesh cache's upload count when that advance began.
+        public bool RetryDeferredUploads { get; set; }
+        public int AdvanceStartGpuUploads { get; set; }
+        // Set by ResolveBatchMesh when it deferred the reference being processed; the cursor steps back to it.
+        public bool UploadDeferred { get; set; }
         // Z extent of the survivors a widened build processed: its own shadow-fit band and, once published, the
         // drawn set's.
         public SceneZExtentAccumulator SurvivorZExtent { get; } = new();
@@ -3106,6 +3113,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     frameBuildState,
                     cmd,
                     budgeted: buildMode == ReferenceBatchBuildMode.Slice,
+                    retryDeferredUploads: !urgentSlice,
                     sliceStartedTimestamp: batchSliceStarted,
                     cylinderX,
                     cylinderY,
@@ -3450,6 +3458,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         BatchBuildState state,
         ID3D12GraphicsCommandList commandList,
         bool budgeted,
+        bool retryDeferredUploads,
         long sliceStartedTimestamp,
         float cylinderX,
         float cylinderY,
@@ -3463,6 +3472,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // Only this synchronous advance shares routing. A yielded cursor may resume after renderer
         // settings or pipeline availability change, and must resolve those choices afresh.
         _opaqueRoutes.Clear();
+        // Only a budgeted slice can leave work for the next frame; an unbudgeted advance (finish-now or
+        // synchronous) records a deferred upload missing, as it always has.
+        state.RetryDeferredUploads = budgeted && retryDeferredUploads;
+        state.AdvanceStartGpuUploads = _meshCache.FrameGpuUploads;
+        state.UploadDeferred = false;
         try
         {
             const int referenceWorkChunk = 64;
@@ -3544,6 +3558,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                 cameraForward,
                                 ref uploadBudget,
                                 ref meshResolveMs);
+                            if (state.UploadDeferred)
+                            {
+                                // Nothing of this reference was recorded: the next slice starts with it.
+                                state.ReferenceIndex--;
+                                break;
+                            }
+
                             // A tolerant build keeps its own survivors' Z band, sampled after the resolve that may
                             // land bounds; exact builds leave it to the per-epoch scan.
                             if (state.Widened)
@@ -3559,6 +3580,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             if (boundary != BatchBuildAdvanceResult.Complete)
                             {
                                 return boundary;
+                            }
+
+                            if (state.UploadDeferred)
+                            {
+                                return BatchBuildAdvanceResult.Incomplete;
                             }
                         }
                         break;
@@ -3583,6 +3609,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                 cylinderY,
                                 ref uploadBudget,
                                 ref meshResolveMs);
+                            if (state.UploadDeferred)
+                            {
+                                // Nothing of this caster was recorded: the next slice starts with it.
+                                state.ShadowIndex--;
+                                break;
+                            }
                         }
                         instanceBucketingMs += Math.Max(
                             0.0, ElapsedMilliseconds(shadowChunkStarted) - (meshResolveMs - shadowResolveBefore));
@@ -3592,6 +3624,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             if (boundary != BatchBuildAdvanceResult.Complete)
                             {
                                 return boundary;
+                            }
+
+                            if (state.UploadDeferred)
+                            {
+                                return BatchBuildAdvanceResult.Incomplete;
                             }
                         }
                         break;
@@ -3662,6 +3699,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         finally
         {
             _opaqueRoutes.Clear();
+            // The deferral belongs to this advance; the cursor already points back at its reference.
+            state.UploadDeferred = false;
         }
     }
 
@@ -3685,6 +3724,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         var pdx = reference.BoundsCenter.X - cylinderX;
         var pdy = reference.BoundsCenter.Y - cylinderY;
+        var deferralsBefore = _meshCache.FrameByteBudgetDeferrals;
         var resolveStarted = StartTiming();
         var mesh = reference.BendableSplineMesh is { } generatedSpline
             ? _meshCache.GetOrUploadGenerated(
@@ -3700,6 +3740,21 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 reference.FlamesOff,
                 reference.CombinedGeometryOrigin);
         meshResolveMs += ElapsedMilliseconds(resolveStarted);
+
+        if (mesh is null && state.RetryDeferredUploads &&
+            _meshCache.FrameByteBudgetDeferrals != deferralsBefore &&
+            _meshCache.FrameGpuUploads > state.AdvanceStartGpuUploads)
+        {
+            // The frame's upload byte or time budget deferred this decoded mesh "to a later frame" (the mesh
+            // cache's size-aware gates). Recording it missing would keep that verdict for the rest of the build,
+            // while its payload waits a whole sweep in the bounded decoded cache. Fallout 4's sweeps outlasted
+            // that cache: the payload was evicted, decoded again and landed sweeps later, and no Fallout 4 scene
+            // settled (profiles of November 30). So nothing is recorded and the cursor revisits this reference in
+            // the next frame, whose first upload the gates always admit. Requiring an upload in this advance first
+            // means every slice that stops here has moved the cursor on.
+            state.UploadDeferred = true;
+            return BatchMeshSnapshot.Missing;
+        }
 
         if (mesh is { IsDisposed: true }) { mesh = null; }
         var texturesReady = mesh?.TexturesReady ?? false;
@@ -3777,6 +3832,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var snapshot = ResolveBatchMesh(
             state, commandList, r, cylinderX, cylinderY, registerAnimation: true,
             ref uploadBudget, ref meshResolveMs);
+        if (state.UploadDeferred)
+        {
+            return;
+        }
+
         var mesh = snapshot.Mesh;
         if (mesh is null)
         {
@@ -4029,6 +4089,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var snapshot = ResolveBatchMesh(
             state, commandList, r, cylinderX, cylinderY, registerAnimation: false,
             ref uploadBudget, ref meshResolveMs);
+        if (state.UploadDeferred)
+        {
+            return;
+        }
+
         var mesh = snapshot.Mesh;
         if (mesh is null)
         {
@@ -4318,6 +4383,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 state,
                 commandList,
                 budgeted: false,
+                retryDeferredUploads: false,
                 sliceStartedTimestamp: 0,
                 cylinderX,
                 cylinderY,
