@@ -19,9 +19,11 @@ public sealed class ClassicFaithfulWalkSourceContractTests
     private static readonly string[] Updates = ["walk.Begin(", "walk.Rescene(", "walk.ShowObjects("];
 
     /// <summary>
-    ///     The key handler gives way to a text box and to Ctrl or Alt chords, maps a key through the Core table, marks it
-    ///     handled and moves only on the first KeyDown of a press (a held key does not repeat, as in the games). Controls:
-    ///     a handler with its own key switch, one that takes Ctrl or Alt chords, or one that moves on every repeat.
+    ///     The key handler gives way to a text box and to Ctrl or Alt chords, maps a key and the Shift state through the
+    ///     Core table (Shift with A, D or a side arrow sidesteps), marks it handled and moves only on the first KeyDown of
+    ///     a press (a held key does not repeat, as in the games). Controls: a handler with its own key switch, one that
+    ///     takes Ctrl or Alt chords, one that moves on every repeat, one that treats Shift as an app chord (no sidestep),
+    ///     or one that never reads Shift.
     /// </summary>
     [Fact]
     public void Keys_GoThroughTheCoreTable_AndNeverATextBox()
@@ -30,12 +32,15 @@ public sealed class ClassicFaithfulWalkSourceContractTests
         var keys = SourceContract.Extract(view, "private void ViewKeyDown(", "\n    }\n");
 
         SourceContract.AssertOrder(keys, "if (args.OriginalSource is TextBox || ModifiersHeld())",
-            "TravelsWalkKeys.ActionFor(args.Key.ToString())", "args.Handled = true;", "args.KeyStatus.WasKeyDown",
-            "Move(action);");
+            "TravelsWalkKeys.ActionFor(args.Key.ToString(), ShiftHeld())", "args.Handled = true;",
+            "args.KeyStatus.WasKeyDown", "Move(action);");
         Assert.DoesNotContain("VirtualKey.", keys, StringComparison.Ordinal);
         var modifiers = SourceContract.Extract(view, "private static bool ModifiersHeld()", "\n    }\n");
         Assert.Contains("VirtualKey.Control", modifiers, StringComparison.Ordinal);
         Assert.Contains("VirtualKey.Menu", modifiers, StringComparison.Ordinal);
+        Assert.DoesNotContain("VirtualKey.Shift", modifiers, StringComparison.Ordinal);
+        var shift = SourceContract.Extract(view, "private static bool ShiftHeld()", "\n    }\n");
+        Assert.Contains("VirtualKey.Shift", shift, StringComparison.Ordinal);
     }
 
     /// <summary>

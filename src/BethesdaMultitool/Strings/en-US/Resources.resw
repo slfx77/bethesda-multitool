@@ -2209,8 +2209,8 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFaithful_BackTip" xml:space="preserve"><value>Step one cell back (Down arrow or S)</value></data>
   <data name="ClassicMapFaithful_TurnLeftTip" xml:space="preserve"><value>Turn a quarter to the left (Left arrow or A)</value></data>
   <data name="ClassicMapFaithful_TurnRightTip" xml:space="preserve"><value>Turn a quarter to the right (Right arrow or D)</value></data>
-  <data name="ClassicMapFaithful_SidestepLeftTip" xml:space="preserve"><value>Step one cell to the left, keeping the facing (Q)</value></data>
-  <data name="ClassicMapFaithful_SidestepRightTip" xml:space="preserve"><value>Step one cell to the right, keeping the facing (E)</value></data>
+  <data name="ClassicMapFaithful_SidestepLeftTip" xml:space="preserve"><value>Step one cell to the left, keeping the facing (Shift with the Left arrow or A)</value></data>
+  <data name="ClassicMapFaithful_SidestepRightTip" xml:space="preserve"><value>Step one cell to the right, keeping the facing (Shift with the Right arrow or D)</value></data>
   <data name="ClassicMapFaithful_Refused" xml:space="preserve"><value>Not moved: {0}.</value></data>
   <data name="ClassicMapFaithful_Rock" xml:space="preserve"><value>rock</value></data>
   <data name="ClassicMapFaithful_Person" xml:space="preserve"><value>a person</value></data>

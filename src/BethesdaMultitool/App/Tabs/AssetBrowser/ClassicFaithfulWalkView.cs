@@ -22,8 +22,10 @@ namespace BethesdaMultitool;
 ///     The Faithful view of Explore &gt; Maps for a Stormhold or Dawnstar map (<see cref="ClassicWorldMapPane" />): the
 ///     view area of the game's screen as its written rules draw it, for the walk's map, cell and facing
 ///     (<see cref="TravelsFaithfulWalk" />), enlarged by the largest whole factor that fits and point-sampled, centered on
-///     black, with the place line, the objects line, the last move's note, the about text and six move buttons. The
-///     arrow keys, W, A, S, D, Q and E move the walk while the view or one of its buttons has keyboard focus.
+///     black, with the place line, the objects line, the last move's note, the about text and six move buttons. W and
+///     S (or the up and down arrows) step forward and back, A and D (or the side arrows) turn a quarter, and with Shift
+///     A and D (or the side arrows) sidestep (<see cref="TravelsWalkKeys" />), while the view or one of its buttons has
+///     keyboard focus.
 /// </summary>
 /// <remarks>
 ///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is. Every value a work item needs from the
@@ -321,6 +323,13 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
         return control.HasFlag(CoreVirtualKeyStates.Down) || menu.HasFlag(CoreVirtualKeyStates.Down);
     }
 
+    /// <summary>Whether Shift is held, so that A, D and the side arrows sidestep.</summary>
+    /// <returns>True when Shift is down.</returns>
+    private static bool ShiftHeld()
+    {
+        return InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+    }
+
     /// <summary>A white text line of the view.</summary>
     /// <param name="automationId">The automation identity.</param>
     /// <param name="fontSize">The font size.</param>
@@ -477,7 +486,7 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
             return;
         }
 
-        if (TravelsWalkKeys.ActionFor(args.Key.ToString()) is not { } action)
+        if (TravelsWalkKeys.ActionFor(args.Key.ToString(), ShiftHeld()) is not { } action)
         {
             return;
         }

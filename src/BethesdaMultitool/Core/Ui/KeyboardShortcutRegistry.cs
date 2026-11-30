@@ -115,12 +115,12 @@ public static class KeyboardShortcutRegistry
 
         // The walk's view handles these directly (ClassicFaithfulWalkView) through TravelsWalkKeys.ActionFor; keep the
         // two in step (TravelsWalkKeysTests checks every row against it).
-        new(FaithfulWalkGroup, "Up / W", "Step forward one cell"),
-        new(FaithfulWalkGroup, "Down / S", "Step back one cell"),
-        new(FaithfulWalkGroup, "Left / A", "Turn a quarter left"),
-        new(FaithfulWalkGroup, "Right / D", "Turn a quarter right"),
-        new(FaithfulWalkGroup, "Q", "Sidestep one cell left"),
-        new(FaithfulWalkGroup, "E", "Sidestep one cell right"),
+        new(FaithfulWalkGroup, "W / Up", "Step forward one cell"),
+        new(FaithfulWalkGroup, "S / Down", "Step back one cell"),
+        new(FaithfulWalkGroup, "A / Left", "Turn a quarter left"),
+        new(FaithfulWalkGroup, "D / Right", "Turn a quarter right"),
+        new(FaithfulWalkGroup, "Shift+A / Shift+Left", "Sidestep one cell left"),
+        new(FaithfulWalkGroup, "Shift+D / Shift+Right", "Sidestep one cell right"),
 
         // The Dialogue tab's response list (DialogueConversationList's KeyboardAccelerator, scoped to the list).
         new("Dialogue", "Ctrl+C", "Copy the selected response's line"),
