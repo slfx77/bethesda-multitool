@@ -59,7 +59,9 @@ public sealed partial class SingleFileTab
         var selected = SubTabView.SelectedItem;
         var actorsActive = _presentationActive && ReferenceEquals(selected, NpcBrowserTab);
         NpcSceneViewer.SetPresentationActive(actorsActive);
-        _classicActorMeshViewer?.SetPresentationActive(actorsActive && ClassicActorMeshHost.Visibility == Visibility.Visible);
+        _classicActorMeshViewer?.SetPresentationActive(actorsActive &&
+            ClassicActorPanel.MeshHost.Visibility == Visibility.Visible);
+        ClassicActorPanel.SetPresentationActive(actorsActive && ClassicActorPanel.Visibility == Visibility.Visible);
         _actorGallery?.SetPresentationActive(actorsActive);
         DialogueAudioPanel.SetPresentationActive(_presentationActive && ReferenceEquals(selected, DialogueViewerTab));
         WorldView3DControl.SetPresentationActive(_presentationActive && ReferenceEquals(selected, WorldMapTab));

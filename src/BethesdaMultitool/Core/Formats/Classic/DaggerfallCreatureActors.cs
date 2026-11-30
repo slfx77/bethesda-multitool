@@ -163,6 +163,15 @@ internal static class DaggerfallCreatureActors
         }
     }
 
+    /// <summary>Whether a name is an installed creature's texture archive (TEXTURE.255 to .297 but .294).</summary>
+    /// <param name="fileName">The archive's file name, any case.</param>
+    /// <returns>True for a creature archive.</returns>
+    internal static bool IsCreatureArchive(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        return TryGetArchive(fileName, out _);
+    }
+
     private static bool TryGetArchive(string fileName, out int archive)
     {
         archive = 0;
@@ -171,7 +180,14 @@ internal static class DaggerfallCreatureActors
                && DaggerfallTextureDraws.CreatureArchiveNumbers.Contains(archive);
     }
 
-    private static byte[] ReadFile(DaggerfallWorldInstall install, string name, long maximumBytes)
+    /// <summary>Reads one file of the install whole, refusing it above a bound.</summary>
+    /// <param name="install">The located install.</param>
+    /// <param name="name">The file's name in the install's data root.</param>
+    /// <param name="maximumBytes">The most the file may hold.</param>
+    /// <returns>The file's bytes.</returns>
+    /// <exception cref="FileNotFoundException">The install does not hold the file.</exception>
+    /// <exception cref="InvalidDataException">The file exceeds the bound.</exception>
+    internal static byte[] ReadFile(DaggerfallWorldInstall install, string name, long maximumBytes)
     {
         var path = install.FindFile(name) ?? throw new FileNotFoundException(name + " is missing.");
         using var stream = File.OpenRead(path);

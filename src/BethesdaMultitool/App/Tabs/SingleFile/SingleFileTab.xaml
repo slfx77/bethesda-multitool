@@ -1114,63 +1114,11 @@
             </StackPanel>
 
             <!--
-              Classic-game actors. The ESM browser below needs raw records plus a meshes archive,
-              which no pre-plugin game has, so those games get this small dedicated list instead of
-              a broken reuse of it. Populated from ClassicActorList.
+              Classic-game actors: the same list card, centered preview and details card as the plugin games' view
+              below, from the shared actor controls (App/Controls/Actors; ClassicActorView). A pre-plugin game has no
+              raw records or meshes archive for the ESM browser, so its list comes from ClassicActorLists.
             -->
-            <Grid x:Name="ClassicActorPanel" Visibility="Collapsed" Padding="12,0,12,12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260" MinWidth="200" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="*" MinWidth="240" />
-              </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-              </Grid.RowDefinitions>
-
-              <TextBlock x:Name="ClassicActorHeading" Grid.Row="0" Grid.ColumnSpan="3"
-                         Style="{StaticResource SubtitleTextBlockStyle}"
-                         AutomationProperties.HeadingLevel="Level2"
-                         Margin="0,0,0,8" Text="Actors" />
-
-              <ListView x:Name="ClassicActorList" Grid.Row="1" Grid.Column="0"
-                        AutomationProperties.Name="Classic game actors"
-                        SelectionMode="Single"
-                        SelectionChanged="ClassicActorList_SelectionChanged">
-                <ListView.ItemTemplate>
-                  <DataTemplate x:DataType="local:ClassicActorRow">
-                    <TextBlock Text="{x:Bind Name}" />
-                  </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
-
-              <toolkit:GridSplitter Grid.Row="1" Grid.Column="1"
-                                    Style="{StaticResource MultitoolColumnSplitterStyle}" />
-
-              <Grid Grid.Row="1" Grid.Column="2">
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition x:Name="ClassicActorMeshRow" Height="0" />
-                  <RowDefinition x:Name="ClassicActorStatsRow" Height="*" />
-                </Grid.RowDefinitions>
-                <StackPanel x:Name="ClassicActorPictures" Grid.Row="0" Orientation="Horizontal" Spacing="8"
-                            Visibility="Collapsed">
-                  <Image x:Name="ClassicActorFacing1" VerticalAlignment="Top" Stretch="Fill" />
-                  <Image x:Name="ClassicActorFacing2" VerticalAlignment="Top" Stretch="Fill" />
-                  <Image x:Name="ClassicActorFacing3" VerticalAlignment="Top" Stretch="Fill" />
-                  <Image x:Name="ClassicActorFacing4" VerticalAlignment="Top" Stretch="Fill" />
-                </StackPanel>
-                <TextBlock x:Name="ClassicActorPictureCaption" Grid.Row="1" TextWrapping="Wrap" Margin="0,4,0,8"
-                           Visibility="Collapsed" />
-                <Grid x:Name="ClassicActorMeshHost" Grid.Row="2" Visibility="Collapsed"
-                      AutomationProperties.Name="Actor preview" />
-                <ListView x:Name="ClassicActorStats" Grid.Row="3"
-                          AutomationProperties.Name="Selected actor statistics"
-                          SelectionMode="None" />
-              </Grid>
-            </Grid>
+            <local:ClassicActorView x:Name="ClassicActorPanel" Visibility="Collapsed" />
 
             <!--  Main NPC browser content  -->
             <Grid x:Name="NpcBrowserContent" Visibility="Collapsed">

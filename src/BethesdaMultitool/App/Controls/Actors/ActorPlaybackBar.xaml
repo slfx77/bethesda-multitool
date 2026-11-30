@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--  The one playback bar of the Actors view, driven by an IActorPlaybackModel. Its card, rows, glyphs, resource keys
+      and automation ids are those of BethesdaSceneViewerControl's AnimationPanel (the 3D games' bar), which moves onto
+      this control next; the frame step buttons and the direction control are new. A model without
+      directions (a 3D actor, which turns with the camera) collapses the direction control.  -->
+<UserControl
+  x:Class="BethesdaMultitool.ActorPlaybackBar"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:l10n="using:BethesdaMultitool.Localization">
+
+  <Border x:Name="BarCard"
+          HorizontalAlignment="Stretch"
+          VerticalAlignment="Bottom"
+          MaxWidth="720"
+          Margin="12"
+          Padding="12"
+          CornerRadius="{StaticResource ControlCornerRadius}"
+          Background="{ThemeResource LayerFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+          BorderThickness="1">
+    <Grid RowSpacing="8">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <Grid RowSpacing="4" ColumnSpacing="8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.ColumnSpan="2"
+                   l10n:RuntimeLocalization.Uid="Viewer_AnimationSelectionLabel"
+                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        <ComboBox x:Name="ClipComboBox"
+                  Grid.Row="1"
+                  MinWidth="0"
+                  HorizontalAlignment="Stretch"
+                  SelectionChanged="ClipComboBox_SelectionChanged"
+                  l10n:RuntimeLocalization.Uid="Viewer_AnimationClip"
+                  AutomationProperties.AutomationId="ViewerAnimationClip" />
+        <StackPanel x:Name="DirectionPanel"
+                    Grid.Row="1" Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="4">
+          <Button x:Name="TurnLeftButton"
+                  Width="32" Height="32"
+                  Padding="0"
+                  Click="TurnLeftButton_Click"
+                  l10n:RuntimeLocalization.Uid="Viewer_ActorTurnLeft"
+                  AutomationProperties.AutomationId="ViewerActorTurnLeft">
+            <FontIcon FontSize="16" Glyph="&#xE80C;" />
+          </Button>
+          <ComboBox x:Name="DirectionComboBox"
+                    MinWidth="140"
+                    SelectionChanged="DirectionComboBox_SelectionChanged"
+                    l10n:RuntimeLocalization.Uid="Viewer_ActorDirection"
+                    AutomationProperties.AutomationId="ViewerActorDirection" />
+          <Button x:Name="TurnRightButton"
+                  Width="32" Height="32"
+                  Padding="0"
+                  Click="TurnRightButton_Click"
+                  l10n:RuntimeLocalization.Uid="Viewer_ActorTurnRight"
+                  AutomationProperties.AutomationId="ViewerActorTurnRight">
+            <FontIcon FontSize="16" Glyph="&#xE80D;" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Button x:Name="PlayPauseButton"
+                Width="32" Height="32"
+                Padding="0"
+                VerticalAlignment="Center"
+                Click="PlayPauseButton_Click"
+                l10n:RuntimeLocalization.Uid="Viewer_AnimationPlayPause"
+                AutomationProperties.AutomationId="ViewerAnimationPlayPause">
+          <FontIcon x:Name="PlayPauseIcon" FontSize="16" Glyph="&#xE768;" />
+        </Button>
+        <ToggleButton x:Name="LoopButton"
+                      Grid.Column="1"
+                      MinWidth="32" Height="32"
+                      Padding="8,0"
+                      VerticalAlignment="Center"
+                      IsChecked="True"
+                      Checked="LoopButton_Changed"
+                      Unchecked="LoopButton_Changed"
+                      l10n:RuntimeLocalization.Uid="Viewer_AnimationLoop"
+                      AutomationProperties.AutomationId="ViewerAnimationLoop" />
+        <Button x:Name="StepBackButton"
+                Grid.Column="2"
+                Width="32" Height="32"
+                Padding="0"
+                VerticalAlignment="Center"
+                Click="StepBackButton_Click"
+                l10n:RuntimeLocalization.Uid="Viewer_AnimationStepBack"
+                AutomationProperties.AutomationId="ViewerAnimationStepBack">
+          <FontIcon FontSize="16" Glyph="&#xE892;" />
+        </Button>
+        <Button x:Name="StepForwardButton"
+                Grid.Column="3"
+                Width="32" Height="32"
+                Padding="0"
+                VerticalAlignment="Center"
+                Click="StepForwardButton_Click"
+                l10n:RuntimeLocalization.Uid="Viewer_AnimationStepForward"
+                AutomationProperties.AutomationId="ViewerAnimationStepForward">
+          <FontIcon FontSize="16" Glyph="&#xE893;" />
+        </Button>
+        <Slider x:Name="Timeline"
+                Grid.Column="4"
+                MinWidth="0"
+                VerticalAlignment="Center"
+                Minimum="0"
+                Maximum="1"
+                StepFrequency="1"
+                SmallChange="1"
+                ValueChanged="Timeline_ValueChanged"
+                l10n:RuntimeLocalization.Uid="Viewer_AnimationTimeline"
+                AutomationProperties.AutomationId="ViewerAnimationTimeline" />
+        <TextBlock x:Name="FrameText"
+                   Grid.Column="5"
+                   TextWrapping="NoWrap"
+                   VerticalAlignment="Center"
+                   Style="{StaticResource CaptionTextBlockStyle}"
+                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                   l10n:RuntimeLocalization.Uid="Viewer_ActorFrameText"
+                   AutomationProperties.AutomationId="ViewerAnimationTime" />
+      </Grid>
+
+      <TextBlock x:Name="StatusText"
+                 Grid.Row="2"
+                 TextWrapping="Wrap"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Viewer_AnimationLoadStatus"
+                 AutomationProperties.AutomationId="ViewerAnimationLoadStatus"
+                 AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+  </Border>
+</UserControl>

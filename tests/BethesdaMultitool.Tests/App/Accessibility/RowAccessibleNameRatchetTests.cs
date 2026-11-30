@@ -135,11 +135,12 @@ public sealed class RowAccessibleNameRatchetTests
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/EsmView/Dialogue/ResponseRowPlan.cs",
             "RowAccessibleName.Columns(NumberText, Speaker, LineText, ShortText)", RowTemplate.Xaml),
         // Rows of their own since November 23: equal names (Fallout's two "Townsman") were indistinguishable strings.
-        new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorList", "ClassicActorRow", RowNameMeans.ToStringHelper,
-            "ClassicActorRow.cs", "RowAccessibleName.Columns(Name)", RowTemplate.Xaml),
-        new("Tabs/SingleFile/SingleFileTab.xaml", "ClassicActorStats", "string", RowNameMeans.StringItems,
-            "SingleFileTab.ClassicActors.cs",
-            "ClassicActorStats.Items.Add(string.Create(CultureInfo.InvariantCulture,", RowTemplate.None),
+        // Since the actor view contract (2026-11-30) the rows bind DisplayName, which NpcListItem binds too.
+        new("Controls/Actors/ActorListPanel.xaml", "RowList", "ClassicActorRow", RowNameMeans.ToStringHelper,
+            "ClassicActorRow.cs", "RowAccessibleName.Columns(DisplayName)", RowTemplate.Xaml),
+        new("Controls/Actors/ClassicActorView.xaml", "StatisticsList", "ActorStatisticRow",
+            RowNameMeans.ToStringHelper, "ActorStatisticRow.cs", "RowAccessibleName.Columns(Key, Value)",
+            RowTemplate.Xaml),
         new("Tabs/SingleFile/SingleFileTab.xaml", "NpcListView", "NpcListItem", RowNameMeans.OwnToString,
             "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/NpcListItem.cs",
             "public override string ToString() { return DisplayName; }", RowTemplate.Xaml),
