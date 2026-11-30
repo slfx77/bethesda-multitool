@@ -11,12 +11,21 @@ namespace BethesdaMultitool.Core.Assets;
 
 /// <summary>Candidate-preserving reads over shared archive handles. Caller drains readers before disposal.</summary>
 /// <remarks>
+///     <para>
 ///     Reads, <see cref="IsCurrent" /> and <see cref="AssetProbeFreshness.Current" /> probes stat the declared mounts
 ///     during the call. <see cref="AssetProbeFreshness.Recent" /> probes, for admission keys rebuilt on every
 ///     render-thread lookup, share a revalidation epoch instead: a window of at most
 ///     <see cref="RevalidationEpochLength" /> in which each archive stat and each loose directory is checked once and
 ///     a repeated probe of one path is answered without a stat. A finished read of a path drops that path's recent
 ///     probe, and a failed check of a mount the epoch believed valid ends the epoch.
+///     </para>
+///     <para>
+///     A <see cref="AssetMountKind.MountedContainer" /> mount is read through the file system its container mounts
+///     (<see cref="GameFileSystem.OpenArchive" />), opened by its layer on first use and owned by it. That mount's
+///     winner for a path is the mount's one candidate, named by the winning layer's own label (an installer set's
+///     <c>data1.hdr!Data Files\Morrowind.bsa</c>) and carrying the container file's declared stat, which is checked
+///     as an archive's is.
+///     </para>
 /// </remarks>
 internal sealed class AssetSelectionSession : IDisposable
 {
@@ -450,6 +459,9 @@ internal sealed class AssetSelectionSession : IDisposable
     {
         private readonly object _gate = new();
         private ArchiveLease? _lease;
+        // Volatile: its loads acquire and the store in Files releases, as Volatile.Read and Volatile.Write do. A field
+        // store, unlike a Volatile.Write call, is also what the dispose analysis reads as this layer taking ownership.
+        private volatile IGameFileSystem? _files;
         internal AssetMountSnapshot Snapshot { get; } = new(mount.Path, mount.Kind, mount.Role, mount.Origin,
             mount.SourceLength, mount.SourceWriteTicks);
 
@@ -486,6 +498,40 @@ internal sealed class AssetSelectionSession : IDisposable
             return lease.Reader;
         }
 
+        /// <summary>
+        ///     The container's mount, checked against the plan's declared stat as <see cref="Reader" /> checks an
+        ///     archive, before a first open and after it. With <paramref name="recent" />, a check passed earlier in
+        ///     that epoch stands in for the stat.
+        /// </summary>
+        private IGameFileSystem Files(int index, RevalidationEpoch? recent)
+        {
+            var files = _files;
+            if (files is not null)
+            {
+                if (recent is null || !recent.IsKnownValid(index))
+                {
+                    Check(index, recent);
+                }
+
+                return files;
+            }
+
+            Check(index, recent);
+            lock (_gate)
+            {
+                files = _files;
+                if (files is null)
+                {
+                    files = GameFileSystem.OpenArchive(mount.Path, ArchiveHandleRegistry.Shared);
+                    _files = files;
+                }
+            }
+
+            // The container did not change while it was being mounted.
+            Check(index, recent);
+            return files;
+        }
+
         /// <summary>Stats the archive against the plan; a mismatch is reported so no epoch keeps relying on a pass.</summary>
         private void Check(int index, RevalidationEpoch? recent)
         {
@@ -519,6 +565,17 @@ internal sealed class AssetSelectionSession : IDisposable
         internal void AppendCandidates(string path, int rank, RevalidationEpoch? recent,
             ImmutableArray<AssetCandidate>.Builder candidates)
         {
+            if (mount.Kind == AssetMountKind.MountedContainer)
+            {
+                // The mount resolves its own layers; its winner is this mount's one candidate. A member read in place
+                // has no offset of its own in the container, so none is stated.
+                if (Files(rank, recent).TryStat(path) is { } entry)
+                {
+                    candidates.Add(new(rank, entry.Source, path, 0, null, entry.Size, mount.Role,
+                        mount.SourceLength.GetValueOrDefault(), mount.SourceWriteTicks.GetValueOrDefault()));
+                }
+                return;
+            }
             if (mount.Kind == AssetMountKind.LooseDirectory)
             {
                 CheckDirectory(rank, recent);
@@ -549,6 +606,18 @@ internal sealed class AssetSelectionSession : IDisposable
 
         internal byte[] Read(AssetCandidate candidate, long maximum, int index)
         {
+            if (mount.Kind == AssetMountKind.MountedContainer)
+            {
+                var files = Files(index, null);
+                if (candidate.Size > maximum) throw new InvalidDataException("Asset exceeds the read limit.");
+                var read = files.TryReadAllBytesBounded(candidate.VirtualPath, maximum) ??
+                           throw new IOException("The mounted container no longer reads the asset.");
+                // The bytes must come from the layer the candidate names, not from a fallback behind it.
+                if (!string.Equals(read.Entry.Source, candidate.SourcePath, StringComparison.Ordinal))
+                    throw new IOException("Asset source changed; create a new source plan.");
+                Check(index, null);
+                return read.Data;
+            }
             if (mount.Kind == AssetMountKind.LooseDirectory)
             {
                 Validate(candidate.SourcePath, candidate.SourceLength, candidate.SourceWriteTicks);
@@ -584,6 +653,15 @@ internal sealed class AssetSelectionSession : IDisposable
             }
         }
 
-        public void Dispose() { lock (_gate) { _lease?.Dispose(); _lease = null; } }
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _lease?.Dispose();
+                _lease = null;
+                _files?.Dispose();
+                _files = null;
+            }
+        }
     }
 }

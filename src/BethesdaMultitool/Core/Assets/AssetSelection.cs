@@ -28,8 +28,8 @@ internal sealed record AssetCandidate(int MountIndex, string SourcePath, string 
 internal sealed record AssetMountSnapshot(string SourcePath, AssetMountKind Kind, string Role, string? Origin,
     long? DeclaredSourceLength, long? DeclaredSourceWriteTicks)
 {
-    public string IdentityScope => Kind == AssetMountKind.Archive
-        ? "plan-creation-file-stat" : "declared-directory-path";
+    public string IdentityScope => Kind == AssetMountKind.LooseDirectory
+        ? "declared-directory-path" : "plan-creation-file-stat";
 }
 
 internal sealed record AssetReadAttempt(AssetCandidate? Candidate, int MountIndex, string Status)

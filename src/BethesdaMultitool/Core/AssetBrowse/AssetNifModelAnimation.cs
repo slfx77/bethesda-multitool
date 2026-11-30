@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: 0BSD
-using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
@@ -33,7 +32,11 @@ internal static class AssetNifModelAnimation
             throw new ArgumentException("Select an exact relative KF path without dot or empty components.", nameof(selector));
     }
 
-    /// <summary>Reopens the model's original winning source and binds one catalogued KF without mutating the scene.</summary>
+    /// <summary>
+    ///     Reopens the model's original winning source (<see cref="AssetNifModelSource" />: a loose root, an archive
+    ///     file, or the container a member was read in place from) and binds one catalogued KF without mutating the
+    ///     scene.
+    /// </summary>
     /// <param name="scene">The prepared scene that owns the selected animation catalog.</param>
     /// <param name="modelSource">Winning physical source returned by <see cref="AssetNifPreviewSource.Load(AssetBrowseSession, AssetNode, CancellationToken, out string, out string)"/>.</param>
     /// <param name="asset">An unchanged entry from that scene's catalog.</param>
@@ -50,9 +53,7 @@ internal static class AssetNifModelAnimation
         if (string.IsNullOrWhiteSpace(modelSource) || !Path.IsPathFullyQualified(modelSource))
             throw new ArgumentException("The model's winning physical source is unavailable.", nameof(modelSource));
 
-        using var browser = Directory.Exists(modelSource)
-            ? NifBrowserService.CreateFromDirectory(modelSource)
-            : NifBrowserService.CreateFromBsa(modelSource);
+        using var browser = AssetNifModelSource.Open(modelSource);
         // The existing reader revalidates the exact source and size and bounds allocation to 64 MiB.
         var bytes = browser.ReadModelFamilyAnimationData(asset, token);
         token.ThrowIfCancellationRequested();

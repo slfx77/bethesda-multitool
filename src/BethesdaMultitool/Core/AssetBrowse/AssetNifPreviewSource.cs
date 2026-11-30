@@ -7,7 +7,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// The caller retains the browse session while preparation runs off the UI thread. Primary bytes and
 /// their winning source come from one bounded VFS read. The temporary browser service resolves the
 /// same texture, external-geometry and model-family companions as the Mesh Viewer; the returned
-/// scene owns its managed geometry and stores source paths, not borrowed service handles.
+/// scene owns its managed geometry and stores source paths, not borrowed service handles. The winning
+/// layer picks the service (<see cref="AssetNifModelSource" />): a loose root, an archive file, or a
+/// member read in place inside a container (an installer set's Morrowind.bsa), whose scene carries a
+/// texture plan naming the container's mount instead of a texture path.
 /// </remarks>
 internal static class AssetNifPreviewSource
 {
@@ -59,9 +62,7 @@ internal static class AssetNifPreviewSource
         winningSource = read.Entry.Source;
 
         // Read.Entry, not the catalog's earlier stat, identifies a fallback winning layer.
-        using var browser = Directory.Exists(read.Entry.Source)
-            ? NifBrowserService.CreateFromDirectory(read.Entry.Source)
-            : NifBrowserService.CreateFromBsa(read.Entry.Source);
+        using var browser = AssetNifModelSource.Open(read.Entry.Source);
         cancellationToken.ThrowIfCancellationRequested();
         var result = browser.BuildViewerSceneWithDiagnostics(read.Data, node.Name, read.Entry.Path);
         cancellationToken.ThrowIfCancellationRequested();
