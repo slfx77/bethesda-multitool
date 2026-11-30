@@ -80,6 +80,29 @@ public sealed class RecordKindNamesTests
         Assert.Equal(mgef, RecordKindNames.For("MGEF", game));
     }
 
+    /// <summary>
+    ///     Arena's and Daggerfall's synthesized records take the kind their record view names (ClassicRecordViews,
+    ///     CLASSIC-RECORD-VIEWS), by game: an Arena ALOC is a "Location", while a New Vegas ALOC (another record) and
+    ///     a signature of the other classic game keep the signature. Near misses: the kind keyed by signature alone,
+    ///     the signature on the kind line.
+    /// </summary>
+    [Theory]
+    [InlineData(BethesdaGame.Arena, "ALOC", "Location")]
+    [InlineData(BethesdaGame.Arena, "APRV", "Province")]
+    [InlineData(BethesdaGame.Arena, "AINF", "Level")]
+    [InlineData(BethesdaGame.Arena, "ATPL", "TEMPLATE.DAT entry")]
+    [InlineData(BethesdaGame.Daggerfall, "DREG", "Region")]
+    [InlineData(BethesdaGame.Daggerfall, "DLOC", "Location")]
+    [InlineData(BethesdaGame.Daggerfall, "DMUS", "Song")]
+    [InlineData(BethesdaGame.Daggerfall, "DVID", "Movie")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "ALOC", "ALOC")]
+    [InlineData(BethesdaGame.Daggerfall, "ALOC", "ALOC")]
+    [InlineData(BethesdaGame.Arena, "DLOC", "DLOC")]
+    public void ClassicRecords_TakeTheKindTheirViewNames(BethesdaGame game, string signature, string kind)
+    {
+        Assert.Equal(kind, RecordKindNames.For(signature, game));
+    }
+
     /// <summary>An unknown signature is shown as it is, never an empty kind; the match is case-sensitive.</summary>
     [Fact]
     public void UnknownSignature_IsReturnedAsItIs()

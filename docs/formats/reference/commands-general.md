@@ -126,6 +126,34 @@ load stay as they were; the record holds no Windows run.
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
 ```
 
+The record panel shows a classic install's synthesized records through views of ours (CLASSIC-RECORD-VIEWS:
+ClassicRecordViews, reached through RecordDetailPresenter.TryBuildForRecord, the GUI's record panel only; `show`, `list`
+and `stats` are unchanged). Arena and Daggerfall records take labeled rows per type (Daggerfall's rules: daggerfall.md).
+Battlespire, Redguard, Fallout 1 and 2, Tactics, Brotherhood of Steel and Van Buren take the fields list, for any record
+no view the presenter asks earlier builds: each stored field a row under its name in spaced words ("SecondDescriptionId"
+is "Second Description Id"), a uint written as a form ID ("0x00000960"), and a NUMBERED RUN, two or more fields whose
+names differ only in one run of digits (Line000 to Line4673, or Item000Id and Item001Id), one list in number order where
+its first field stands, which the panel draws collapsed and caps at 1,000 items with a footer; a number alone (Unknown1)
+stays a row. Measured 2026-11-30 on Steam's and the 1997 CD's TXT.BSA (the same counts; the package's
+measure_battlespire_text_rows.py): a row per field would draw MEMLOG.TXT 4,676 rows, MG2_SPC.TXT 2,323 and MG0_GEN.TXT
+2,123 (10 entries over 100); folded, no text record draws more than 6. Every view keeps the form ID, editor ID and
+signature once each for the Advanced area, never an offset or byte order (a synthesized record has neither). The Travels
+games and every plugin game keep the reflection route.
+
+Arena's views (ArenaRecordViews): a province (APRV) lists its named locations as links to their ALOC records, found by
+form ID (an ALOC's index is province << 8 | slot, its province's APRV id Compose(0x04, province + 1)), never by name; a
+location links its province the same way and names it without a link when the load holds no APRV. Kinds show as the
+record's stored enum name in words ("City State"); ACD.EXE's own words for them were not read. A.EXE's item and creature
+tables are not records (owner question Q13). TEMPLATE.DAT's % codes, measured 2026-11-30 on the CD's and Steam's
+TEMPLATE.DAT (byte-identical: 395,981 bytes, 811 key lines; the package's measure_template_codes.py): 3,475 '%' signs,
+every one followed by an ASCII letter, every letter run ending at a character that is no letter (a space, ',', '.', an
+apostrophe, a line end, '?', '&', '!', ':' or a digit); a digit follows on three codes only, %cn2, %g2 and %g3. So the
+ATPL view lists a code as '%', its letters, then its digits (ArenaRecordViews.TemplateCodes), each once in first-use
+order, and a '%' with no letter after it is no code. The view reads the values ArenaTemplateDat.ParseText keeps, which
+drop the text after an entry's last '&': there 512 entries carry a code (73 distinct; %cn2 66 times, %g2 32, %g3 20),
+while the raw text has 515 (#1359, #1386 and #1387 hold codes only in the dropped text) and %g3 21 times. What a code
+stands for is ACD.EXE's and was not read. The v1.04 floppy's TEMPLATE.DAT (inside the installer) was not measured.
+
 `stats`, `list` and `show` resolve their input once, through CliHelpers.ResolveAnalysisInput(path, out analysisPath,
 cancellationToken), and analyze analysisPath; the heading names the selected input by its last path component
 (CliHelpers.InputLabel; Read: StatsCommand.RunStatsAsync, ListCommand.RunListAsync, ShowCommand.RunShowAsync). A
