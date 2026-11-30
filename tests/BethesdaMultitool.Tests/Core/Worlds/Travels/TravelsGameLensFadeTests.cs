@@ -36,10 +36,16 @@ public sealed class TravelsGameLensFadeTests
         Assert.Equal(0.5f, lens.Metrics.WallSpan);
         Assert.Equal(1, lens.Metrics.WallRepeat);
 
-        // The geometry takes the span: a wall quad's u runs 0 to 0.5.
-        var quad = TravelsSceneGeometry.Side(TravelsSceneFaceKind.Wall, 0, 0, BethesdaMultitool.Core.Formats.Travels.TravelsEdge.North,
-            0f, lens.Metrics.WallHeight, lens.Metrics.WallSpan ?? lens.Metrics.WallRepeat);
-        Assert.Equal(0.5f, new[] { quad.UvA.X, quad.UvB.X, quad.UvC.X, quad.UvD.X }.Max());
+        // The geometry takes the span (TravelsSceneGeometry.Build, as the scene builds it): every wall quad of a short
+        // corridor runs u 0 to 0.5 from the lens's metrics, and 0 to the repeat from the plain ones.
+        var grid = BethesdaMultitool.Tests.Core.Formats.Travels.View.TravelsViewTestWorlds.RockExcept(5,
+            [(2, 1), (2, 2), (2, 3)]);
+        var lensWalls = TravelsSceneGeometry.Build(grid, static (_, _) => Rock, lens.Metrics).Walls;
+        var plainWalls = TravelsSceneGeometry.Build(grid, static (_, _) => Rock, plain.Metrics).Walls;
+        Assert.NotEmpty(lensWalls);
+        Assert.Equal(lensWalls.Count, plainWalls.Count);
+        Assert.All(lensWalls, static quad => Assert.Equal(0.5f, MaxU(quad)));
+        Assert.All(plainWalls, quad => Assert.Equal((float)plain.Metrics.WallRepeat, MaxU(quad)));
 
         var repeated = plain.WallFace with { Repeat = 2 };
         Assert.Throws<InvalidOperationException>(() => repeated.WithLensArt(sideArt));
@@ -50,7 +56,8 @@ public sealed class TravelsGameLensFadeTests
     ///     image and is the art's own (sheet mapping 0 and 1, the mirror column 90 + half the gap, the art's point);
     ///     in the wall's table an ordinary palette entry is darker in a far row than at the eye while every art entry
     ///     holds its own color in every row but the first (the black stop and beyond, where the game draws nothing:
-    ///     black); the atlas's guard columns hold the ordinary picture with ordinary entries. Without the side art
+    ///     black); the atlas's guard columns hold the ordinary picture with ordinary entries; the table the fade
+    ///     draws for the wall is exactly those codes, and only the side art's sheet reads it. Without the side art
     ///     (the control) the art map is the brick-lines tile's (the given sheet mapping) and no entry is unfaded.
     ///     Catches the art faded a second time, an art map left on the tile's numbers, art shown past the game's
     ///     end, and a wall face's edge reading the art (the bright pixel column of November 30, 2026).
@@ -110,6 +117,14 @@ public sealed class TravelsGameLensFadeTests
 
         // Without the unfaded range (the control) an art entry fades like any other: darker far away than at the eye.
         var faded = TravelsSceneFadeTable.Codes(image.Palette, null, shade, shade.WallFaceDivisor);
+
+        // The fade's own table for the wall (what the scene draws) holds exactly the unfaded codes, not the control's.
+        var drawn = fade.Environment.FindTable(wall.TableId, 0);
+        Assert.NotNull(drawn);
+        Assert.Equal(codes, drawn.Content.CopyContent());
+        Assert.NotEqual(faded, drawn.Content.CopyContent());
+        Assert.True(fade.Sheet(lens).ReadsSideArt);
+        Assert.False(control.Sheet(plain).ReadsSideArt);
         var brightArt = Enumerable.Range(artEntry, image.Palette.Length - artEntry)
             .MaxBy(index => image.Palette[index].G);
         Assert.True(Green(faded, far, brightArt) < Green(faded, eye, brightArt),
@@ -146,6 +161,15 @@ public sealed class TravelsGameLensFadeTests
         var sideArt = TravelsGameLensArt.Build(pictures, MapTwo, rows, cut.WallHeight, cut.EyeHeight, face.Width,
             face.Height);
         return (pictures, plain, plain.WithWallFace(face.WithLensArt(sideArt)), sideArt);
+    }
+
+    private static BethesdaMultitool.Core.Formats.Travels.Generation.TravelsCellBits Rock =>
+        BethesdaMultitool.Core.Formats.Travels.Generation.TravelsCellBits.Rock;
+
+    /// <summary>The largest u of a quad's four corners.</summary>
+    private static float MaxU(TravelsSceneQuad quad)
+    {
+        return new[] { quad.UvA.X, quad.UvB.X, quad.UvC.X, quad.UvD.X }.Max();
     }
 
     private static int Code(byte[] codes, int row, int index)

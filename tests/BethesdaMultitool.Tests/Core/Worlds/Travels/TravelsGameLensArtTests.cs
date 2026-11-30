@@ -26,9 +26,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Travels;
 ///         fitted to the lens's two lines, which are one fit over the whole wall: near the viewer a pixel reads a row
 ///         a few above or below its own (<see cref="Walk" /> states the promised row). So every side wall pixel must
 ///         read its own column at the promised row, and the wall's silhouette, where the lens itself draws it
-///         (Shared's projection), must read the column's first and last row, the art's outline. On retail 84.6% of
-///         Stormhold's and 81.2% of Dawnstar's side wall pixels read exactly their own pixel
-///         (<c>TravelsGameLensArtRetailTests</c>).
+///         (Shared's projection), must read the column's first and last row, the art's outline. On retail about 85% of
+///         Stormhold's and 81% of Dawnstar's side wall pixels read exactly their own pixel (build 056: 12,217 of 14,391
+///         and 11,353 of 13,976; <c>TravelsGameLensArtRetailTests</c>).
 ///     </para>
 /// </remarks>
 public sealed class TravelsGameLensArtTests
@@ -289,6 +289,21 @@ public sealed class TravelsGameLensArtTests
         }
 
         Assert.Equal((art.Width + guard, art.AtlasWidth - 1 - guard), (art.AtlasArtFirst, art.AtlasArtLast));
+
+        // Independent of the constant: a face's own coordinate at its far edge (u = 0.5, the art half's first column)
+        // and up to eleven columns past it, as multisampling extrapolates it, reads the ordinary picture's first
+        // columns; just before the atlas's end (a coordinate below 0, wrapped) its last columns. A guard of fewer than
+        // twelve columns fails here.
+        var middle = art.Height / 2;
+        foreach (var k in Enumerable.Range(0, 12))
+        {
+            var start = 4 * (middle * art.AtlasWidth + art.Width + k);
+            Assert.Equal((k / art.ColumnRepeat, middle / art.RowRepeat, 7),
+                ((int)atlas[start], (int)atlas[start + 1], (int)atlas[start + 2]));
+            var end = 4 * (middle * art.AtlasWidth + art.AtlasWidth - 1 - k);
+            Assert.Equal(((art.Width - 1 - k) / art.ColumnRepeat, middle / art.RowRepeat, 7),
+                ((int)atlas[end], (int)atlas[end + 1], (int)atlas[end + 2]));
+        }
 
         // Coarsest: two neighboring screen columns at the left wall's near end are at least two art columns apart.
         var map = art.ArtMap("digest", TravelsViewTable.Width / 2f, TravelsViewTable.Height / 2f);

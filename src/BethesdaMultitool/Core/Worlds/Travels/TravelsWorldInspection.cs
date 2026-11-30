@@ -175,10 +175,15 @@ internal static class TravelsWorldInspection
 
         var text = "on: walls shrink by the game's fixed step a cell, as the game draws them, seen from a spot the " +
                    "game puts the player (" + TravelsGameLens.Rule + ")";
-        if (scene.Art.WallFace.LensArt is not null)
+        if (scene.ReadsSideArt)
         {
             text += "; the side walls within four cells read the game's own screen pictures, unfaded (" +
                     TravelsSceneLensArt.Recipe + ")";
+        }
+        else if (scene.Art.WallFace.LensArt is not null)
+        {
+            text += "; the game's own screen pictures are made (" + TravelsSceneLensArt.Recipe +
+                    ") but not read: no art map reads them (the scene has no fade, or its fade made none)";
         }
 
         return text;

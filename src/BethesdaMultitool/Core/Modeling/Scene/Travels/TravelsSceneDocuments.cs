@@ -476,7 +476,7 @@ internal static class TravelsSceneDocuments
         if (art.WallFace.Kind != TravelsSceneWallFaceKind.Cut)
         {
             diagnostics.Add(new SceneDiagnostic(FlattenedWallDiagnostic,
-                DocumentText.Raw(FlattenedWallText(art.WallFace))));
+                DocumentText.Raw(FlattenedWallText(art.WallFace, inputs.Fade?.ReadsSideArt == true))));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -813,12 +813,20 @@ internal static class TravelsSceneDocuments
                 $"{TravelsSceneShade.FarStop:0} units of depth");
         }
 
+        if (fade.ReadsSideArt)
+        {
+            text += "; under the game lens a side wall within four cells reads the game's own screen pictures, which " +
+                    "hold the game's own darkness and are drawn unfaded, black past the fourth cell";
+        }
+
         text += ". With the camera tilted a face's top is a little brighter than its bottom, and the fade moves " +
                 "when the view pitches (the depth runs along the tilted forward axis). Faded colors keep 5 bits a " +
                 "channel. Not drawn: ";
         if (string.Equals(shade.Sheet, IceSheet, StringComparison.OrdinalIgnoreCase))
         {
-            text += "the ice's far blue (the fade goes to black) and ";
+            text += fade.ReadsSideArt
+                ? "the ice's far blue on a front face (the fade goes to black; the side walls show it) and "
+                : "the ice's far blue (the fade goes to black) and ";
         }
 
         text += "the background picture's painted floor gradient.";
@@ -1226,13 +1234,14 @@ internal static class TravelsSceneDocuments
 
     /// <summary>The text of the flattened wall's diagnostic: how the tile was made, and what of it is the game's.</summary>
     /// <param name="face">The wall face, flattened.</param>
+    /// <param name="readsSideArt">Whether the fade's art map reads the face's side art.</param>
     /// <returns>The text: its literals and the tile's numbers, well within Shared's 2,048 characters.</returns>
     /// <exception cref="ArgumentException">The face is a cut.</exception>
-    private static string FlattenedWallText(TravelsSceneWallFace face)
+    private static string FlattenedWallText(TravelsSceneWallFace face, bool readsSideArt)
     {
         if (face.Ice is { } ice)
         {
-            return IceWallText(face, ice);
+            return IceWallText(face, ice, readsSideArt);
         }
 
         var tile = face.Flat ?? throw new ArgumentException("A cut wall face has no flattened wall to describe.",
@@ -1261,7 +1270,7 @@ internal static class TravelsSceneDocuments
             $"taken out by a fitted gain; drawn {RepeatText(face.Repeat)} a cell, near end at the left " +
             $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneSideWall.Recipe}). Every texel is a pixel of the sheet " +
             $"scaled in brightness; with the fog off, and in a model export, the wall shows this evened tile, not the " +
-            $"sheet's own pixels.{LensArtText(face)} The game draws no flat wall.");
+            $"sheet's own pixels.{LensArtText(face, readsSideArt)} The game draws no flat wall.");
     }
 
     /// <summary>The side art of a face under the game lens as a payload object (<c>lensArt</c>), or null.</summary>
@@ -1274,19 +1283,23 @@ internal static class TravelsSceneDocuments
     ///     Under the game lens at full strength: what the wall image holds beside the tile and who reads which half, as
     ///     a sentence that starts with a space; empty for a face without a side art.
     /// </summary>
-    private static string LensArtText(TravelsSceneWallFace face)
+    /// <param name="face">The wall face.</param>
+    /// <param name="readsSideArt">Whether the fade's art map reads the side art (no fade: nothing reads it).</param>
+    private static string LensArtText(TravelsSceneWallFace face, bool readsSideArt)
     {
         if (face.LensArt is not { } art)
         {
             return string.Empty;
         }
 
-        return string.Create(CultureInfo.InvariantCulture,
+        var held = string.Create(CultureInfo.InvariantCulture,
             $" Under the game lens the image ({art.AtlasWidth} x {art.Height}) holds this tile in its left half and, " +
             $"in its right half, the side walls of a straight corridor as the game's own screen draws them, every " +
-            $"color unchanged ({TravelsSceneLensArt.Recipe}): a side wall within four cells reads that half through " +
-            $"the lens's art map and does not fade, since the game's pictures hold their own darkness; every other " +
-            $"face reads the tile.");
+            $"color unchanged ({TravelsSceneLensArt.Recipe})");
+        return readsSideArt
+            ? held + ": a side wall within four cells reads that half through the lens's art map and does not fade, " +
+              "since the game's pictures hold their own darkness; at the four facings every other face reads the tile."
+            : held + ", but no art map reads it here (no fade, or the fade made none): every face reads the tile.";
     }
 
     /// <summary>
@@ -1314,8 +1327,9 @@ internal static class TravelsSceneDocuments
     /// <summary>The text of the flattened ice wall's diagnostic: how the tile was made, every color the sheet's.</summary>
     /// <param name="face">The wall face.</param>
     /// <param name="ice">Its flattened ice tile.</param>
+    /// <param name="readsSideArt">Whether the fade's art map reads the face's side art.</param>
     /// <returns>The text: its literals and the tile's numbers, well within Shared's 2,048 characters.</returns>
-    private static string IceWallText(TravelsSceneWallFace face, TravelsSceneIceWallTile ice)
+    private static string IceWallText(TravelsSceneWallFace face, TravelsSceneIceWallTile ice, bool readsSideArt)
     {
         var repeat = string.Create(CultureInfo.InvariantCulture, $"{face.Repeat} times a cell");
         if (face.Repeat == 1)
@@ -1338,7 +1352,7 @@ internal static class TravelsSceneDocuments
             $"ratios of the distance to that point; the near {ice.TileShare:0.##} of its length, columns " +
             $"{ice.CutFirst} to {ice.CutLast}{mirror}, drawn {repeat}, near end at the left " +
             $"({TravelsSceneArt.WallFaceRule}, {TravelsSceneIceWall.Recipe}). Every texel is a pixel of the sheet, " +
-            $"its color unchanged.{LensArtText(face)} The game draws no flat wall.");
+            $"its color unchanged.{LensArtText(face, readsSideArt)} The game draws no flat wall.");
     }
 
     /// <summary>A floor or ceiling tile as a payload object.</summary>

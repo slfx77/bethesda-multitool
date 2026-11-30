@@ -250,12 +250,17 @@ internal static class ClassicWorldNativeCaptureSelection
     ///     Applies <c>--game-lens</c> to the install's world source before any scene loads
     ///     (<see cref="ClassicWorldSource.TrySetTravelsGameLens" />): nothing for a strength of 0, the default; a strength
     ///     above 0 and at most 1 sets Stormhold's or Dawnstar's game depth scale, which draws through the fog's faded copy
-    ///     only, so <c>--no-fog</c> beside it is refused, as is any other game, which has no such scale.
+    ///     only, so <c>--no-fog</c> beside it is refused, as is any other game, which has no such scale; and
+    ///     <c>--fill-view</c> is refused beside it, since the lens draws the game's 176 x 156 view in its own frame
+    ///     (the GUI holds Game's frame on under the lens; unframed, the side art reads its black beyond the game's
+    ///     columns).
     /// </summary>
     /// <param name="options">The validated request.</param>
     /// <param name="source">The install's world source, before its first scene.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
-    /// <exception cref="ArgumentException">A strength outside (0, 1] (NaN included), or <c>--game-lens</c> with <c>--no-fog</c>.</exception>
+    /// <exception cref="ArgumentException">
+    ///     A strength outside (0, 1] (NaN included), or <c>--game-lens</c> with <c>--no-fog</c> or <c>--fill-view</c>.
+    /// </exception>
     /// <exception cref="NotSupportedException">The install is not a Stormhold or Dawnstar install.</exception>
     internal static void ApplyGameLens(ClassicWorldNativeCaptureOptions options, ClassicWorldSource source)
     {
@@ -274,6 +279,12 @@ internal static class ClassicWorldNativeCaptureSelection
         if (options.NoFog)
         {
             throw new ArgumentException("--game-lens draws through the fog's copy: drop --no-fog.", nameof(options));
+        }
+
+        if (options.FillsView)
+        {
+            throw new ArgumentException(
+                "--game-lens draws the game's 176 x 156 view in its own frame: drop --fill-view.", nameof(options));
         }
 
         if (!source.TrySetTravelsGameLens(options.GameLens))

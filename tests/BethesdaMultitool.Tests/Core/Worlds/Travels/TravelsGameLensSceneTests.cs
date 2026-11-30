@@ -111,6 +111,49 @@ public sealed class TravelsGameLensSceneTests
             $"{halfSource.Descriptor.Width}.");
     }
 
+    /// <summary>
+    ///     The Inspection panel's Game lens row names the side art only where the scene's fade reads it: with a palette
+    ///     light environment at full strength the scene reads the side art and the row names its recipe; without one
+    ///     (nothing to read it through) the row says the art is made but not read. Catches the row keyed on the face's
+    ///     art alone (the review of November 30, 2026).
+    /// </summary>
+    [Fact]
+    public async Task TheLensRow_NamesTheSideArtOnlyWhereTheFadeReadsIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsWorldTestData.WriteDirectory(StormholdFilesWithSideWall());
+        await using var attached = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        await using var unattached = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        attached.GameLens = 1;
+        unattached.GameLens = 1;
+        attached.AttachPaletteLights(static _ => { });
+        var attachedEntry = TravelsWorldFadeSourceTests.Entry((await attached.LoadCatalogResultAsync(token)).Catalog,
+            MapTwo);
+        var unattachedEntry =
+            TravelsWorldFadeSourceTests.Entry((await unattached.LoadCatalogResultAsync(token)).Catalog, MapTwo);
+        var attachedScene = await attached.LoadSceneResultAsync(attachedEntry, token);
+        var unattachedScene = await unattached.LoadSceneResultAsync(unattachedEntry, token);
+        Assert.NotNull(attachedScene);
+        Assert.NotNull(unattachedScene);
+
+        Assert.Null(attachedScene.FadeRefusal);
+        Assert.True(attachedScene.ReadsSideArt);
+        Assert.False(unattachedScene.ReadsSideArt);
+        var attachedDetails =
+            TravelsWorldInspection.DescribeSceneElement(attachedEntry, attachedScene, TravelsWorldLegend.MapElement(2));
+        var unattachedDetails = TravelsWorldInspection.DescribeSceneElement(unattachedEntry, unattachedScene,
+            TravelsWorldLegend.MapElement(2));
+        Assert.NotNull(attachedDetails);
+        Assert.NotNull(unattachedDetails);
+        var attachedRow = Assert.Single(attachedDetails.Properties, static row => row.Key == "Game lens").Value;
+        var unattachedRow = Assert.Single(unattachedDetails.Properties, static row => row.Key == "Game lens").Value;
+        Assert.Contains("read the game's own screen pictures, unfaded (" +
+            BethesdaMultitool.Core.Modeling.Scene.Travels.TravelsSceneLensArt.Recipe + ")", attachedRow,
+            StringComparison.Ordinal);
+        Assert.Contains("but not read", unattachedRow, StringComparison.Ordinal);
+        Assert.DoesNotContain("read the game's own screen pictures, unfaded", unattachedRow, StringComparison.Ordinal);
+    }
+
     /// <summary>Every file of a Stormhold install whose pictures carry the synthetic side wall.</summary>
     private static Dictionary<string, byte[]> StormholdFilesWithSideWall()
     {
