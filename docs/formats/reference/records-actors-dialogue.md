@@ -295,6 +295,40 @@ read little-endian) and the opt-in SkyrimQuestGeneralRetailTests (DA15Return, MQ
 through the load-order selection view); SkyrimRecordViewsTests and the opt-in SkyrimRecordViewsRetailTests for the
 stages and objective text. Neither change is looked at in the app window yet.
 
+Skyrim's WEAP, ARMO, PACK and DIAL views and its NPC_ level, hair color and inventory rows (package SK-VIEWS-2; the
+original, Special Edition and Xbox 360 masters, one game value) read Skyrim's own layout by the generated schema's
+labels; before, they took New Vegas's reading, which looks for labels Skyrim does not use, so every weapon showed Damage
+0 (DATA "Base Damage"; Skyrim's is "Damage") with New Vegas's speed, range, critical, clip and requirement rows, every
+armor Damage Threshold 0.0 and Damage Resistance 0 (DNAM "DT" and "DR"; Skyrim's DNAM is the rating), every package the
+type "Unknown (18)" (the 104 package templates "Unknown (19)") and every topic the type "Topic" with no quest. Weapon
+(SkyrimItemProfileFields): DATA value, weight and damage; DNAM type (xEdit's wbWeaponAnimTypeEnum), speed, reach,
+ranges, skill (wbSkillEnum), stagger and flags (+12, little-endian on the console); CRDT damage and multiplier, its
+effect at +12 in the 16-byte CRDT of the original and console masters and at +16 in Special Edition's 24 bytes (⚠
+Special Edition stores a nonzero word at +12 on all 2,484 weapons: an effect read there would be 0x00000001); EITM,
+EAMT, template, equipment slot. Armor: the rating is DNAM's stored number over 100 (xEdit's wbDiv(100), not read in
+TESV.exe; 2,762 of 2,762 are multiples of 100; the console's DNAM is a big-endian u16, esm-xbox360.md); BODT (12 bytes;
+9 original PC armors 8, with no armor type) or Special Edition's BOD2 (8): slots by xEdit's wbBipedObjectFlags, armor
+type Light Armor, Heavy Armor or Clothing; race, template, enchantment, armatures and world models. The raw subrecords
+(EITM, EAMT, BODT/BOD2, the CRDT tail, CNTO) are read in the record's byte order (SkyrimRecordByteOrder). Actors: with
+ACBS flag 0x80 (454 per master) the rows are Fallout 76's "Level (encoded)", "Minimum Level" and "Maximum Level",
+unscaled (xEdit divides by 1000; not read), never "Level"; the hair color is the HCLF link (2,657 actors); actor and
+template flags stay unshown. `esm actor-details` and the Actor details panel build their Skyrim schema rows from this
+view: they gain Schema.Appearance.Hair Color, and leave out its three level rows, which would repeat the unevaluated
+SkyrimStoredLevelMultEncoding, SkyrimCalcMin and SkyrimCalcMax they already show (ActorInspector.Schema.cs). Packages
+(SkyrimTopicPackageFields, on Fallout 4's row helpers): PKDT by xEdit's Skyrim flag names (bits 4, 8 and 12, which
+Fallout 4 names, unnamed), PSDT by xEdit's names (Month 255 "Any" in every package), the combat style only from a CNAM
+before the first PKCU (113 packages). Topics: category, subtype, SNAM code, Do All Before Repeating, priority, info
+count, quest and branch; ⚠ the subtype is shown as its stored number: xEdit's names do not fit the original master's
+values from 20 on (20 is ATCK, xEdit's FlyingMountLand; 73 HELO, xEdit's RechargeExit), and Special Edition stores 18
+subtype values under more than one SNAM code, so the SNAM code is the one to trust. A typed Skyrim topic (`show`, the
+Dialogue view) takes the same view. GMST DATA takes xEdit's wbGMSTUnionDecider for Skyrim too (1,583 settings, all 4
+bytes; the 929 string settings read Skyrim_English.STRINGS: 920 ids it holds, 9 id 0). Measured by the package's
+read-only scripts over the three masters (5,961 packages, 15,037 topics, 2,484 weapons, 2,762 armors and 5,118 actors
+each). Tests: SkyrimItemProfileTests, SkyrimActorPackageTopicProfileTests and SkyrimGameSettingDecodeTests (default
+suite: retail bytes of all three masters, and synthetic variants marked so in the tests) and the opt-in
+SkyrimRecordProfilesRetailTests (a digest per record type and pinned records on each master). Not looked at in the app
+window yet.
+
 Papyrus script data, VMAD (`de98f8e60`): Skyrim (PC, SE, Xbox 360), Fallout 4, Fallout 76 and Starfield records show
 their Papyrus script data under Papyrus Scripts, Papyrus Fragments and Papyrus Alias Scripts on every route of the
 records view since `5f52422d3`: a typed record opened from a World Objects list (the list the world viewer uses holds

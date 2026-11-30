@@ -79,8 +79,10 @@ public sealed class OriginalSkyrimPreviewSourceTests
                 generic.DecodedTree);
             Assert.Equal(OriginalSkyrimWeaponAdjustmentMultiplierResolver.EditorId,
                 Assert.Single(detail, field => field.Signature == "EDID").RawValue);
-            Assert.Equal(new byte[] { 0, 0, 0x40, 0x3F },
-                Assert.IsType<byte[]>(Assert.Single(detail, field => field.Signature == "DATA").RawValue));
+            // The Records row decodes DATA by the setting's type: an 'f' setting reads as its float, the bytes
+            // 00 00 40 3F (0.75); the resolver reads the GMST inventory's own raw evidence, not this row.
+            Assert.Equal(0.75f,
+                Assert.IsType<float>(Assert.Single(detail, field => field.Signature == "DATA").RawValue));
             var scan = Assert.IsType<BethesdaMultitool.Core.Formats.Esm.Records.EsmRecordScanResult>(loaded.RawResult.EsmRecords);
             service = NpcBrowserService.TryCreateFromAnalyzedEsm(new MmfMemoryAccessor(loaded.Accessor!),
                 loaded.RawResult.FileSize, scan, false, path, Assets(directory.Path),

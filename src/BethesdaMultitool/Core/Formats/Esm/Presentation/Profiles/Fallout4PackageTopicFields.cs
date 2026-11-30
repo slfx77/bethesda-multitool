@@ -51,6 +51,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         the Records panel shows the meaning and keeps the stored code under Advanced; `show` prints the entry's
 ///         Value.
 ///     </para>
+///     <para>
+///         The row helpers (Reference, FlagsEntry, CodedEntry, SchemaCodedEntry, Number, StoredFormId, CombatStyle,
+///         SubtypeCode) also build the Skyrim views (SK-VIEWS-2: <see cref="SkyrimItemProfileFields" />,
+///         <see cref="SkyrimTopicPackageFields" />); <see cref="Package" /> and <see cref="Topic" /> read Fallout 4 and
+///         Fallout 76 only.
+///     </para>
 /// </summary>
 internal static class Fallout4PackageTopicFields
 {
@@ -210,7 +216,7 @@ internal static class Fallout4PackageTopicFields
 
     // The combat style: the CNAM before the first PKCU. A later CNAM is a data input's value (a bool, an integer or a
     // float), which the decoder reads as the schema's first CNAM member, Combat Style.
-    private static uint? CombatStyle(IReadOnlyList<DecodedNode> tree)
+    internal static uint? CombatStyle(IReadOnlyList<DecodedNode> tree)
     {
         foreach (var node in tree)
         {
@@ -229,14 +235,14 @@ internal static class Fallout4PackageTopicFields
     }
 
     // A FormID as stored, zero included (Reference shows a stored zero as "(none)").
-    private static uint? StoredFormId(DecodedNode? node)
+    internal static uint? StoredFormId(DecodedNode? node)
     {
         return node?.RawValue as uint?;
     }
 
     // SNAM, four letters: Fallout 4's schema reads a 4-byte string, Fallout 76's a u32 (its letters in file order).
     // A value that is not four printable ASCII letters is shown in hex.
-    private static string? SubtypeCode(DecodedNode? snam)
+    internal static string? SubtypeCode(DecodedNode? snam)
     {
         if (Str(snam) is { } text)
         {
@@ -256,7 +262,7 @@ internal static class Fallout4PackageTopicFields
     }
 
     // A FormID as a link; a stored zero reads "(none)"; no subrecord gives no row.
-    private static RecordDetailEntry Reference(string label, uint? value, FormIdResolver resolver)
+    internal static RecordDetailEntry Reference(string label, uint? value, FormIdResolver resolver)
     {
         return value switch
         {
@@ -267,7 +273,7 @@ internal static class Fallout4PackageTopicFields
     }
 
     // A coded value with a name of this view's table: the name, the stored number under Advanced; else the number.
-    private static RecordDetailEntry CodedEntry(string label, long? value, string? name)
+    internal static RecordDetailEntry CodedEntry(string label, long? value, string? name)
     {
         if (value is not { } code)
         {
@@ -281,7 +287,7 @@ internal static class Fallout4PackageTopicFields
     }
 
     // A coded value named by the game's generated schema (the decoder's CodeMeaning), else the number.
-    private static RecordDetailEntry SchemaCodedEntry(string label, DecodedNode? node)
+    internal static RecordDetailEntry SchemaCodedEntry(string label, DecodedNode? node)
     {
         return CodedEntry(label, Int(node), node?.CodeMeaning);
     }
@@ -289,7 +295,7 @@ internal static class Fallout4PackageTopicFields
     // "0x{hex} ({names})": the set bits in ascending order, each its name or, unnamed, its own value in the same
     // width; the hex alone when no bit is set or no names are given. The panel shows the names and keeps the hex
     // under Advanced.
-    private static RecordDetailEntry FlagsEntry(
+    internal static RecordDetailEntry FlagsEntry(
         string label, long? value, int hexDigits, IReadOnlyDictionary<int, string>? names)
     {
         if (value is not { } bits)
@@ -322,7 +328,7 @@ internal static class Fallout4PackageTopicFields
             CultureInfo.InvariantCulture);
     }
 
-    private static string? Number(DecodedNode? node)
+    internal static string? Number(DecodedNode? node)
     {
         return Int(node)?.ToString(CultureInfo.InvariantCulture);
     }

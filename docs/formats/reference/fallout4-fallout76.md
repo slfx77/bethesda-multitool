@@ -24,7 +24,8 @@ another reference file (the table in CLAUDE.md lists them).
   game setting, numbers included, read "<4 bytes>"): Fallout 4 and Fallout 76 take xEdit's wbGMSTUnionDecider by the
   EDID's first character, case-sensitive ('s' the lstring, read from the plugin's own .STRINGS; 'f' Float; 'b' Bool,
   U32; 'u' U32 in Fallout 76 and S32 in Fallout 4, as xEdit; 'i' and anything else S32), on a 4-byte DATA only, and a
-  string setting only with the plugin's tables (without them raw, as before); Skyrim and the older games keep GMST DATA
+  string setting only with the plugin's tables (without them raw, as before); Skyrim takes the same decider since
+  SK-VIEWS-2 (records-actors-dialogue.md), the older games keep GMST DATA
   raw, and Starfield keeps its own decider (its "wbGMSTUnionDecider" case in SchemaRecordDecoder; the Fallout 4 and
   Fallout 76 one is TrySelectGameSettingVariant). Measured: Fallout4.esm 2,039 settings (1,207 's': 1,156 resolved, 51
   id 0, none missing), SeventySix.esm 2,824 (1,791 's': 1,728 resolved, 63 id 0, none missing). Tests:

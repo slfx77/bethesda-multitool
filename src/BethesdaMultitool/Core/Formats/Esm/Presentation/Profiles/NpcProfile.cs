@@ -37,6 +37,18 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         give (TEMPLATE-FLAGS-PANEL, <see cref="RecordDetailHelpers.TemplateFlags" />), as the typed builder does;
 ///         no row at 0. The Template link (TPLT) was every game's already. No other game gains the row.
 ///     </para>
+///     <para>
+///         Skyrim (the original, Special Edition and Xbox 360 masters) keeps the default branch with three of its own
+///         readings (SK-VIEWS-2, 2026-11-30). With ACBS flag 0x80 (PC Level Mult; 454 actors of each master) the Level
+///         union holds the multiplier (xEdit's wbACBSLevelDecider), so the rows are Fallout 76's: "Level (encoded)",
+///         "Minimum Level" and "Maximum Level" from the schema's "Calc min level" and "Calc max level", with no scale
+///         (TESV.exe is not read; xEdit divides by 1000). Before, every such actor showed its encoded multiplier as its
+///         "Level" (Lydia's 1000). Actor details (ActorInspector) leave these three rows out of their schema rows: they
+///         state the same values unevaluated. The hair color is the HCLF link to a CLFM (2,657 actors), not New
+///         Vegas's HCLR color, which Skyrim does not store. The CNTO inventory is read in the record's byte order
+///         (<see cref="SkyrimRecordByteOrder" />): read little-endian, none of the Xbox 360 master's 3,474 inventories
+///         that pair with PC's listed PC's FormIDs and counts. Actor and template flags stay unshown, as before.
+///     </para>
 /// </summary>
 internal sealed class NpcProfile : IRecordProfile
 {
@@ -86,7 +98,9 @@ internal sealed class NpcProfile : IRecordProfile
             RecordDetailHelpers.Section("Appearance",
             [
                 RecordDetailHelpers.Link("Hair", RefValue(TopBySignature(tree, "HNAM")), resolver),
-                RecordDetailHelpers.Scalar("Hair Color", NpcRecord.FormatHairColor(HairColor(tree))),
+                game == BethesdaGame.Skyrim
+                    ? RecordDetailHelpers.Link("Hair Color", RefValue(TopBySignature(tree, "HCLF")), resolver)
+                    : RecordDetailHelpers.Scalar("Hair Color", NpcRecord.FormatHairColor(HairColor(tree))),
                 RecordDetailHelpers.Link("Eyes", RefValue(TopBySignature(tree, "ENAM")), resolver),
                 RecordDetailHelpers.Scalar("Height",
                     NpcFloat(TopBySignature(tree, "NAM6"), 0.1f, 10.0f)?.ToString("F2")),
@@ -113,7 +127,8 @@ internal sealed class NpcProfile : IRecordProfile
             RecordDetailHelpers.ListSection("Skills",
                 RecordDetailHelpers.BuildSkillItems(isFalloutSpecial ? Skills(tree) : null, resolver)),
             RecordDetailHelpers.ListSection("Factions", Factions(tree, resolver)),
-            RecordDetailHelpers.ListSection("Inventory", Inventory(tree, resolver)),
+            RecordDetailHelpers.ListSection("Inventory", Inventory(tree, resolver,
+                game == BethesdaGame.Skyrim && SkyrimRecordByteOrder.IsBigEndian(records, formId))),
             RecordDetailHelpers.ListSection("AI Packages",
                 RefList(TopByLabel(tree, "Packages")).Select(id => RecordDetailHelpers.ListLinkItem(id, resolver))
                     .ToList())
@@ -172,11 +187,20 @@ internal sealed class NpcProfile : IRecordProfile
             : null;
     }
 
-    // ACBS Level — complete ACBS only; match the typed record's stored-level presentation.
+    // ACBS Level — complete ACBS only; match the typed record's stored-level presentation. Skyrim names the bounds
+    // "Calc min level" and "Calc max level" and takes Fallout 76's rows for a PC level multiplier (encoded, no scale).
     private static IEnumerable<RecordDetailEntry> Level(IReadOnlyList<DecodedNode> tree, BethesdaGame game)
     {
         var acbs = TopBySignature(tree, "ACBS");
         var complete = Int(ChildByLabel(acbs, "Template Flags")) is not null;
+        if (game == BethesdaGame.Skyrim)
+        {
+            return Fallout4ProfileFields.ActorLevel(game, Flags(tree),
+                complete ? Int(ChildByLabel(acbs, "Level")) : null,
+                complete ? Int(ChildByLabel(acbs, "Calc min level")) : null,
+                complete ? Int(ChildByLabel(acbs, "Calc max level")) : null);
+        }
+
         return RecordDetailHelpers.ActorLevel(game, Flags(tree),
             complete ? Int(ChildByLabel(acbs, "Level")) : null,
             complete ? Int(ChildByLabel(acbs, "Calc min")) : null,
@@ -273,19 +297,21 @@ internal sealed class NpcProfile : IRecordProfile
         }).ToList();
     }
 
-    // CNTO isn't expanded by the generator, so each inventory entry is a top-level raw node: FormID(4) + Count(4).
-    private static List<RecordDetailListItem> Inventory(IReadOnlyList<DecodedNode> tree, FormIdResolver resolver)
+    // CNTO isn't expanded by the generator, so each inventory entry is a top-level raw node: FormID(4) + Count(4), read
+    // in the record's byte order (big-endian only for a Skyrim Xbox 360 record; little-endian elsewhere, as before).
+    private static List<RecordDetailListItem> Inventory(
+        IReadOnlyList<DecodedNode> tree, FormIdResolver resolver, bool bigEndian)
     {
         var items = new List<RecordDetailListItem>();
         foreach (var node in AllTopBySignature(tree, "CNTO"))
         {
             var bytes = Bytes(node);
-            if (ReadU32(bytes, 0) is not { } itemFormId)
+            if (SkyrimRecordByteOrder.U32(bytes, 0, bigEndian) is not { } itemFormId)
             {
                 continue;
             }
 
-            var count = ReadS32(bytes, 4) ?? 0;
+            var count = SkyrimRecordByteOrder.U32(bytes, 4, bigEndian) is { } stored ? unchecked((int)stored) : 0;
             items.Add(new RecordDetailListItem
             {
                 Label = resolver.GetBestNameWithRefChain(itemFormId) ?? $"0x{itemFormId:X8}",

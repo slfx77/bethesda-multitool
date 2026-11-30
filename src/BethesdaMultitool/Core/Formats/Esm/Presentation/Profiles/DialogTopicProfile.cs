@@ -37,6 +37,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         <see cref="RecordDetailBuilders.BuildDialogTopic" /> sends their typed topics to the same view. No other
 ///         game reaches that branch.
 ///     </para>
+///     <para>
+///         Skyrim takes its own branch (SK-VIEWS-2, 2026-11-30; <see cref="SkyrimTopicPackageFields" />): category,
+///         subtype (as stored) and SNAM code, Do All Before Repeating, priority, info count, QNAM quest and BNAM
+///         branch. Before, it took the reading above: every topic the type "Topic", no quest and Flags 0x00.
+///         <see cref="RecordDetailBuilders.BuildDialogTopic" /> sends its typed topics to the same view. No other game
+///         reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class DialogTopicProfile : IRecordProfile
 {
@@ -54,6 +61,11 @@ internal sealed class DialogTopicProfile : IRecordProfile
         if (Fallout4ProfileFields.Applies(game))
         {
             return Fallout4PackageTopicFields.Topic(formId, editorId, displayName, tree, resolver, records);
+        }
+
+        if (game == BethesdaGame.Skyrim)
+        {
+            return SkyrimTopicPackageFields.Topic(formId, editorId, displayName, tree, resolver, records);
         }
 
         var data = TopBySignature(tree, "DATA");

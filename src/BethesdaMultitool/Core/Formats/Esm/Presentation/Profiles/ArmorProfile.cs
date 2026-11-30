@@ -37,6 +37,14 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         paths; no Damage Threshold or Resistance.
 ///         No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Skyrim takes its own branch (SK-VIEWS-2, 2026-11-30; <see cref="SkyrimItemProfileFields" />): the armor
+///         rating (DNAM's stored number divided by 100, as xEdit shows it; the Xbox 360 master's u16), value, weight,
+///         the BODT or BOD2 armor type and slots, race, template, enchantment, armatures and world models. Before, it
+///         took the reading above: "DR" and "DT" (Skyrim's DNAM is the rating), so Damage Threshold 0.0 and Damage
+///         Resistance 0 on every armor, with no rating, armor type or armature.
+///         No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class ArmorProfile : IRecordProfile
 {
@@ -54,6 +62,12 @@ internal sealed class ArmorProfile : IRecordProfile
         if (game == BethesdaGame.Oblivion)
         {
             return OblivionItemProfileFields.Armor(formId, editorId, displayName, tree, resolver);
+        }
+
+        if (game == BethesdaGame.Skyrim)
+        {
+            return SkyrimItemProfileFields.Armor(formId, editorId, displayName, tree, resolver,
+                SkyrimRecordByteOrder.IsBigEndian(records, formId));
         }
 
         var (damageResistance, damageThreshold) = DefenseStats(tree);

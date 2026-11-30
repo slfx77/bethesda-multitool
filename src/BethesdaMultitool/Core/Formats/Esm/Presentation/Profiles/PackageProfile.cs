@@ -34,6 +34,12 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         PTDT, PTD2 or PKW3, and its PLDT is a data input's value, so the reading above showed rows of fields they do
 ///         not have. No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Skyrim takes its own branch (SK-VIEWS-2, 2026-11-30; <see cref="SkyrimTopicPackageFields" />): the same
+///         PKDT, PSDT, QNAM, CNAM and PKCU rows under the names xEdit gives Skyrim's flags and schedule. Before, it
+///         took the reading above: type "Unknown (18)" (a package template "Unknown (19)"), the schedule's day and
+///         hour as 0 and a data input's PLDT as the primary location. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class PackageProfile : IRecordProfile
 {
@@ -51,6 +57,11 @@ internal sealed class PackageProfile : IRecordProfile
         if (Fallout4ProfileFields.Applies(game))
         {
             return Fallout4PackageTopicFields.Package(formId, editorId, tree, resolver);
+        }
+
+        if (game == BethesdaGame.Skyrim)
+        {
+            return SkyrimTopicPackageFields.Package(formId, editorId, tree, resolver);
         }
 
         var pkdt = TopBySignature(tree, "PKDT");

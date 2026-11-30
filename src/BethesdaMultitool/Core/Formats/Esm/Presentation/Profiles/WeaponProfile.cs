@@ -41,6 +41,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         a field Oblivion does not store.
 ///         No other game reaches that branch.
 ///     </para>
+///     <para>
+///         Skyrim takes its own branch (SK-VIEWS-2, 2026-11-30; <see cref="SkyrimItemProfileFields" />): its DATA
+///         (value, weight, damage), DNAM (type, speed, reach, ranges, skill, stagger, flags) and CRDT by the Skyrim
+///         schema's labels, the enchantment and template, read in the record's byte order. Before, it took the reading
+///         above, whose "Base Damage" label Skyrim's DATA does not carry: every Skyrim weapon showed Damage 0.
+///         No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class WeaponProfile : IRecordProfile
 {
@@ -65,6 +72,12 @@ internal sealed class WeaponProfile : IRecordProfile
         if (game == BethesdaGame.Oblivion)
         {
             return OblivionItemProfileFields.Weapon(formId, editorId, displayName, tree, resolver);
+        }
+
+        if (game == BethesdaGame.Skyrim)
+        {
+            return SkyrimItemProfileFields.Weapon(formId, editorId, displayName, tree, resolver,
+                SkyrimRecordByteOrder.IsBigEndian(records, formId));
         }
 
         var data = TopBySignature(tree, "DATA");

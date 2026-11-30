@@ -52,12 +52,12 @@ public class Fallout4GameSettingDecodeTests
     [Fact]
     public void HeadReading_StaysForOtherGames_AndForAStringWithoutTables()
     {
-        // Skyrim keeps HEAD's raw DATA (the decider is Fallout 4 and Fallout 76 only): what every Fallout 4 GMST
-        // showed before this package.
-        var skyrim = Value(Decode(BethesdaGame.Skyrim, "sOk", Le(OkId), Tables));
-        Assert.True(skyrim.IsRaw);
-        Assert.Equal("<4 bytes>", skyrim.Value);
-        Assert.Null(skyrim.StringTable);
+        // Oblivion keeps HEAD's raw DATA (the decider is Skyrim, Fallout 4 and Fallout 76 only since SK-VIEWS-2;
+        // SkyrimGameSettingDecodeTests): what every Fallout 4 GMST showed before this package.
+        var oblivion = Value(Decode(BethesdaGame.Oblivion, "sOk", Le(OkId), Tables));
+        Assert.True(oblivion.IsRaw);
+        Assert.Equal("<4 bytes>", oblivion.Value);
+        Assert.Null(oblivion.StringTable);
 
         // A Fallout 4 string setting without tables stays raw, as before (a non-localized plugin stores the text).
         var withoutTables = Value(Decode(BethesdaGame.Fallout4, "sOk", Le(OkId), null));
