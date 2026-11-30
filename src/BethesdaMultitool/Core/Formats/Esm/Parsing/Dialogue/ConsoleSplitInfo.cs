@@ -49,7 +49,8 @@ internal readonly record struct ConsoleSplitInfoPair(
 ///         holds none, else whole (<see cref="Classify" />). A pair is a FormID with EXACTLY two INFO records in one
 ///         plugin, a base half and then, at a higher file offset, a response half (<see cref="FindPairs" />); anything
 ///         else stays as stored. A pair is read as one record: its typed INFO is the base half's with the response
-///         half's lines (<see cref="Merge" />), its stored subrecords the two halves in the PC record's order
+///         half's lines and, for Oblivion, one result script, the response half's compiled part with the base half's
+///         source (<see cref="Merge" />), its stored subrecords the two halves in the PC record's order
 ///         (<see cref="Splice" />), measured to give the PC master's order on every Skyrim pair and on every Oblivion
 ///         pair whose content matches the PC record.
 ///     </para>
@@ -183,16 +184,74 @@ internal static class ConsoleSplitInfo
     }
 
     /// <summary>
-    ///     The typed INFO of a pair: the base half's, with the response half's lines. Both extractors read nothing from
-    ///     a response half but its TRDT and NAM1 (Skyrim's SNAM and LNAM, Oblivion's NAM2 and compiled script are not
-    ///     read into the typed INFO), and a base half holds neither, so this is what the extractor reads from
-    ///     <see cref="Splice" />'s list (ConsoleSplitInfoTests pins it).
+    ///     The typed INFO of a pair: the base half's, with the response half's lines and the two halves' result script
+    ///     read as one (<see cref="MergeResultScripts" />). The extractors read nothing else from a response half
+    ///     (Skyrim's SNAM and LNAM and Oblivion's NAM2 are not read into the typed INFO), and a base half holds no
+    ///     TRDT, NAM1 or compiled script, so this is what the extractor reads from <see cref="Splice" />'s list
+    ///     (ConsoleSplitInfoTests pins it, the result script included).
     /// </summary>
     internal static DialogueRecord Merge(DialogueRecord baseHalf, DialogueRecord responseHalf)
     {
         ArgumentNullException.ThrowIfNull(baseHalf);
         ArgumentNullException.ThrowIfNull(responseHalf);
-        return baseHalf with { Responses = responseHalf.Responses };
+        return baseHalf with
+        {
+            Responses = responseHalf.Responses,
+            ResultScripts = MergeResultScripts(baseHalf.ResultScripts, responseHalf.ResultScripts),
+            HasResultScript = baseHalf.HasResultScript || responseHalf.HasResultScript
+        };
+    }
+
+    /// <summary>
+    ///     A pair's result scripts read as one. Oblivion's script block is split between the halves: the response half
+    ///     holds its compiled part (SCHR, SCDA, SCRO and SCRV) and the base half its source (SCTX, beside an SCHD the
+    ///     extractor does not read), so the extractor builds a compiled script from one half and a source-only script
+    ///     from the other, where <see cref="Splice" />'s list (SCHR, SCDA, SCHD, SCTX, SCRO, SCRV) gives ONE script:
+    ///     the response half's compiled part, its reference table in the stored order the bytecode addresses by slot,
+    ///     with the base half's source. So a half without a script gives the other half's; a source-only base script
+    ///     (no bytecode, no references, no locals, not incomplete) beside one response script without a source gives
+    ///     that response script with the base script's source. Measured on the Xbox 360 master
+    ///     (TestOutput/matrix-plan-20261116/OB-INFO-SCRIPTS/measure/x360-script-shapes.txt): of 14,397 pairs, 3,545
+    ///     hold both parts, 135 the source alone and 44 an SCHD alone (no script), every one in that shape; no base
+    ///     half holds an empty SCTX. Any other shape keeps both halves' scripts, the response half's first (no measured
+    ///     pair has one). A Skyrim half holds no script the extractor reads.
+    /// </summary>
+    private static List<DialogueResultScript> MergeResultScripts(
+        List<DialogueResultScript> baseScripts, List<DialogueResultScript> responseScripts)
+    {
+        if (baseScripts.Count == 0)
+        {
+            return responseScripts;
+        }
+
+        if (responseScripts.Count == 0)
+        {
+            return baseScripts;
+        }
+
+        if (baseScripts is [{ } source] && responseScripts is [{ } compiled] && IsSourceOnly(source) &&
+            compiled.SourceText is null && compiled.WithheldSourceReason is null)
+        {
+            return
+            [
+                compiled with
+                {
+                    SourceText = source.SourceText,
+                    SourceTextOrigin = source.SourceTextOrigin
+                }
+            ];
+        }
+
+        return [.. responseScripts, .. baseScripts];
+    }
+
+    // A script holding its source and nothing the bytecode needs: no compiled bytes, references or locals, and not
+    // marked incomplete (an ambiguous or malformed part).
+    private static bool IsSourceOnly(DialogueResultScript script)
+    {
+        return !string.IsNullOrEmpty(script.SourceText) && script.CompiledData is not { Length: > 0 } &&
+               script.ReferencedObjects.Count == 0 && script.Variables.Count == 0 &&
+               !script.IsIncompleteExecutableBundle && script.WithheldSourceReason is null;
     }
 
     /// <summary>

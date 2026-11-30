@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
@@ -14,6 +15,24 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///     Oblivion's INFO layout differs from FNV's: response text is NAM1, emotion is TRDT, and the DATA
 ///     flag bits sit at different positions than the <see cref="DialogueRecord" /> model's FNV layout
 ///     (remapped in <see cref="RemapInfoFlags" />). PC plugins are little-endian.
+///     <para>
+///         An INFO's result script (xEdit's TES4 "Result Script": SCHR, SCDA "Compiled result script", SCTX "Result
+///         script source", then SCRO and SCRV) is read into <see cref="DialogueRecord.ResultScripts" /> as the New
+///         Vegas INFO walk reads it (DialogueConditionParser), its bytecode decoded with Oblivion's own command table
+///         (<see cref="DialogueResultScriptParser.BuildResultScriptsWithTable" />, as QuestStageEntryReader decodes a
+///         stage's script): the SCTX text as stored, never trimmed or re-wrapped. Measured on Steam's Oblivion.esm
+///         (TestOutput/matrix-plan-20261116/OB-INFO-SCRIPTS/measure): 5,718 of 19,278 INFO hold a source, 5,552 of
+///         them compiled code; every SCHR agrees with its SCDA length and reference count; no INFO stores NEXT, SLSD
+///         or SCVR, and SCTX never comes before SCHR or SCDA. SCHD, an older header 47 INFO store instead of SCHR (3
+///         of them with a source), is not read, as the New Vegas walk does not read it.
+///     </para>
+///     <para>
+///         <see cref="DialogueRecord.HasResultScript" /> stays false. New Vegas sets it on any SCHR (every one of its
+///         23,247 INFO stores one), and 19,231 of Oblivion's 19,278 INFO store an SCHR, most of them empty; the
+///         Dialogue tab's end line reads the flag ("Runs a result script; no replies stored") in place of its
+///         loop-back reading, so Oblivion's conversation keeps the end lines it had. The script itself is in the
+///         response's Details.
+///     </para>
 /// </summary>
 internal sealed class OblivionDialogueExtractor : IDialogueExtractor
 {
@@ -82,10 +101,44 @@ internal sealed class OblivionDialogueExtractor : IDialogueExtractor
         var emotionValue = 0;
         byte responseNumber = 0;
 
+        // The result script's blocks: an SCHR starts one; an SCDA, SCTX, SCRO or SCRV with no block open starts one
+        // without a header. Oblivion's INFO is little-endian on PC and on the Xbox 360 master alike, its bytecode too
+        // (a block's IsBigEndianBytecode stays false).
+        var resultScriptBlocks = new List<DialogueResultScriptParser.DialogueResultScriptBuilder>();
+        DialogueResultScriptParser.DialogueResultScriptBuilder? resultScript = null;
+
         foreach (var sub in subs)
         {
             switch (sub.Signature)
             {
+                case "SCHR":
+                    resultScript = DialogueResultScriptParser.StartSerializedResultScript(
+                        resultScriptBlocks, resultScript, sub.Data, false);
+                    break;
+                case "SCDA":
+                    resultScript ??= DialogueResultScriptParser.StartImplicitResultScript(resultScriptBlocks);
+                    DialogueResultScriptParser.AttachCompiledData(resultScript, sub.Data);
+                    break;
+                case "SCTX":
+                    resultScript ??= DialogueResultScriptParser.StartImplicitResultScript(resultScriptBlocks);
+                    DialogueResultScriptParser.AttachSourceText(resultScript,
+                        EsmStringUtils.ReadNullTermString(sub.Data));
+                    break;
+                case "SCRO" or "SCRV":
+                    resultScript ??= DialogueResultScriptParser.StartImplicitResultScript(resultScriptBlocks);
+                    if (sub.Data.Length < 4)
+                    {
+                        resultScript.IsAmbiguous = true;
+                    }
+                    else
+                    {
+                        // The bytecode addresses this mixed table by 1-based slot, so the stored order is kept; an SCRV
+                        // (a local variable's index) carries the high-bit marker every result-script reader sets.
+                        var value = BinaryPrimitives.ReadUInt32LittleEndian(sub.Data);
+                        resultScript.ReferencedObjects.Add(sub.Signature == "SCRV" ? 0x80000000 | value : value);
+                    }
+
+                    break;
                 case "DATA" when sub.Data.Length >= 3:
                     infoFlags = RemapInfoFlags(sub.Data[2]);
                     break;
@@ -143,8 +196,27 @@ internal sealed class OblivionDialogueExtractor : IDialogueExtractor
             Conditions = conditions,
             SpeakerFormId = speakerFormId,
             SpeakerFactionFormId = speakerFactionFormId,
-            SpeakerRaceFormId = speakerRaceFormId
+            SpeakerRaceFormId = speakerRaceFormId,
+            ResultScripts = BuildResultScripts(resultScriptBlocks, editorId, formId, context)
         };
+    }
+
+    /// <summary>
+    ///     The INFO's result scripts, each block with content kept (an SCHR declaring nothing, as 13,516 Steam INFO
+    ///     store, gives none), the bytecode decoded with Oblivion's own command table. The decompiled text names
+    ///     referenced forms through the context (<see cref="RecordParserContext.ResolveFormName" />) as the INFO is
+    ///     read; no other script's variables are resolved, since the schema parse reads no script record's variables.
+    ///     Where the plugin stores a source, the views show it, not this text.
+    /// </summary>
+    private static List<DialogueResultScript> BuildResultScripts(
+        List<DialogueResultScriptParser.DialogueResultScriptBuilder> blocks, string? editorId, uint formId,
+        RecordParserContext context)
+    {
+        return DialogueResultScriptParser.BuildResultScriptsWithTable(
+            blocks, editorId, formId, context.ResolveFormName,
+            isDmpDerived: context.MinidumpInfo is not null,
+            externalVariables: null,
+            scriptGame: BethesdaGame.Oblivion);
     }
 
     /// <summary>

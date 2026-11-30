@@ -219,7 +219,12 @@ public record DialogueRecord : IReflectedEsmModel
     /// <summary>Follow-up INFO records from runtime TESConversationData.m_listFollowUpInfos (DMP only).</summary>
     public List<uint> FollowUpInfos { get; init; } = [];
 
-    /// <summary>Whether this INFO has a result script (SCHR subrecord present).</summary>
+    /// <summary>
+    ///     Whether this INFO has a result script: the Fallout 3 and New Vegas readers set it on any SCHR subrecord
+    ///     (every New Vegas INFO stores one). The schema games' extractors leave it false, Oblivion's although its
+    ///     scripts are in <see cref="ResultScripts" /> (OblivionDialogueExtractor says why). The Dialogue tab's end
+    ///     line reads it.
+    /// </summary>
     public bool HasResultScript { get; init; }
 
     /// <summary>Parsed result-script blocks from SCHR/SCDA/SCTX/SCRO/NEXT subrecords.</summary>
