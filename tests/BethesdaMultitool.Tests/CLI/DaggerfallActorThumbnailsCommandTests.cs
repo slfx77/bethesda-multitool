@@ -47,7 +47,7 @@ public sealed class DaggerfallActorThumbnailsCommandTests : IDisposable
             Assert.Equal(install, batch.RootElement.GetProperty("installRoot").GetString());
             Assert.Equal(install, Assert.Single(batch.RootElement.GetProperty("sources").EnumerateArray()).GetString());
             Assert.Equal("daggerfall-creature/texture", batch.RootElement.GetProperty("renderer").GetString());
-            Assert.Equal(1, batch.RootElement.GetProperty("recipeRevision").GetInt32());
+            Assert.Equal(2, batch.RootElement.GetProperty("recipeRevision").GetInt32());
             using var item = JsonDocument.Parse(lines[1]);
             Assert.Equal("0x1A000000", item.RootElement.GetProperty("formId").GetString());
             Assert.Equal("Rat", item.RootElement.GetProperty("name").GetString());

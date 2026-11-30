@@ -59,6 +59,8 @@ public sealed partial class DialogueAudioControl
     private int _preparedEmbeddedLipGeneration = -1;
     private ActorSpeechTransportState? _speechTransport;
     private MediaPlaybackSession? _speechObservedSession;
+    // Oblivion's speaker route (no selection view): the chosen actor is shown, its face never moves.
+    private DialogueOblivionSpeechSource? _oblivionSpeech;
 
     /// <summary>Holds this audio opening at authored rest after the stock transport's explicit Stop.</summary>
     private void SpeechStopped(object? sender, EventArgs args)
@@ -135,8 +137,11 @@ public sealed partial class DialogueAudioControl
     }
 
     /// <summary>Captures the same explicit original sources as the selected INFO and actor records.</summary>
+    /// <param name="oblivionSpeech">The opened Oblivion plugin's records and actor composition; Oblivion has no
+    /// selection view, so this is its only speaker source (null for every other game).</param>
     private void SetSpeechContext(LoadOrderSelectionView? selection, string? primaryPath,
-        string? dataDirectory, uint? speakerFormId, DialogueRecord? selectedInfo)
+        string? dataDirectory, uint? speakerFormId, DialogueRecord? selectedInfo,
+        DialogueOblivionSpeechSource? oblivionSpeech = null)
     {
         var previousRequest = _speechContextRequest;
         _speechContextRequest = null;
@@ -151,13 +156,11 @@ public sealed partial class DialogueAudioControl
         _speechSelectedInfo = selectedInfo;
         UpdateSpeechHeadSettingsControls();
         var contextEpoch = ++_speechContextEpoch;
-        // Oblivion's original audio is playable, but its facial rig is not implemented here.
-        // Do not ask for an actor selection that cannot enable the supported audio-only route.
-        var audioOnly = selection?.Records.Game == BethesdaGame.Oblivion;
-        _speakers.Visibility = audioOnly ? Visibility.Collapsed : Visibility.Visible;
-        _speechStatus.Visibility = audioOnly ? Visibility.Collapsed : Visibility.Visible;
-        _speakers.IsEnabled = selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim &&
-                              !string.IsNullOrEmpty(primaryPath);
+        // Oblivion never has a selection view: its speaker comes from the opened plugin's records, and the actor is
+        // shown without facial animation (how Oblivion plays a LIP file is not read; DialogueSpeech_OblivionReady).
+        _oblivionSpeech = selection is null ? oblivionSpeech : null;
+        _speakers.IsEnabled = (selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim ||
+                               _oblivionSpeech is not null) && !string.IsNullOrEmpty(primaryPath);
         if (!_speakers.IsEnabled)
         {
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
@@ -167,7 +170,7 @@ public sealed partial class DialogueAudioControl
             return;
         }
 
-        if (selection!.Records.Game == BethesdaGame.Skyrim)
+        if (selection is { Records.Game: BethesdaGame.Skyrim })
         {
             _speakers.IsEnabled = false;
             if (_snapshot is not { } snapshot) return;
@@ -187,10 +190,11 @@ public sealed partial class DialogueAudioControl
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_ChooseSpeaker");
     }
 
-    /// <summary>Retires only candidate-dependent Fallout filtering while retaining a possible compatible manual choice.</summary>
+    /// <summary>Retires only candidate-dependent Fallout (and Oblivion) filtering while retaining a possible compatible manual choice.</summary>
     private void InvalidateFalloutSpeakers()
     {
-        if (_speechSelection?.Records.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas)) { return; }
+        if (_speechSelection?.Records.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) &&
+            _oblivionSpeech is null) { return; }
         _falloutSpeakersGeneration = -1;
         _speakers.IsEnabled = false;
         var request = _speechContextRequest;
@@ -214,6 +218,41 @@ public sealed partial class DialogueAudioControl
             request.Token.ThrowIfCancellationRequested();
             if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
                 !ReferenceEquals(snapshot, _snapshot) || _nativeSession.Player is null) { return; }
+            _speakers.ItemsSource = choices.Speakers;
+            _speakers.SelectedItem = choices.Select(_speechChosenSpeaker);
+            _speechDeclaredSpeaker = choices.DeclaredSpeaker;
+            _falloutSpeakersGeneration = generation;
+            _speakers.IsEnabled = choices.Speakers.Count != 0;
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speakers.IsEnabled
+                ? "DialogueSpeech_ChooseSpeaker" : "DialogueSpeech_NoCompatibleSpeaker");
+        }
+        finally
+        {
+            if (ReferenceEquals(_speechContextRequest, request)) { _speechContextRequest = null; }
+            request.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     Oblivion's counterpart of <see cref="PrepareFalloutSpeakersAsync" />: the opened plugin's actors whose voice race
+    ///     and sex fit the exact voice file, with the INFO's declared speaker selected automatically.
+    /// </summary>
+    private async Task PrepareOblivionSpeakersAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
+    {
+        if (_oblivionSpeech is not { } oblivion || _speechSelectedInfo is not { } info) { return; }
+        var owner = _speechInfoIdentity?.Plugin;
+        var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
+        _speechContextRequest = request;
+        try
+        {
+            var unnamed = Strings.Get("DialogueSpeech_Unnamed");
+            await using var lease = snapshot.AcquireLease();
+            var choices = await Task.Run(() => DialogueOblivionSpeakerChoices.Resolve(oblivion.Records, candidate, info,
+                owner, unnamed, request.Token), request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (_disposed || generation != _generation || _audioFailureGeneration == generation ||
+                !ReferenceEquals(snapshot, _snapshot) || !ReferenceEquals(oblivion, _oblivionSpeech) ||
+                _nativeSession.Player is null) { return; }
             _speakers.ItemsSource = choices.Speakers;
             _speakers.SelectedItem = choices.Select(_speechChosenSpeaker);
             _speechDeclaredSpeaker = choices.DeclaredSpeaker;
@@ -279,6 +318,19 @@ public sealed partial class DialogueAudioControl
     private void StartSpeechPreparation(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
         RetireSpeech();
+        if (_oblivionSpeech is { } oblivion)
+        {
+            // No LIP companion is read: Oblivion shows the chosen actor and moves nothing on the face.
+            if (_falloutSpeakersGeneration != generation ||
+                _speakers.SelectedItem is not DialogueSpeakerOption chosen) { return; }
+            var oblivionRequest = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, snapshot.CancellationToken);
+            _speechRequest = oblivionRequest;
+            var oblivionEpoch = _speechEpoch;
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_OblivionPreparing");
+            _ = TrackSourceWorkAsync(() => PrepareOblivionSpeakerAsync(snapshot, generation, oblivionEpoch, oblivion,
+                chosen.FormId, oblivionRequest));
+            return;
+        }
         if (_speechSelection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas &&
             _falloutSpeakersGeneration != generation) { return; }
         if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas && _speechHeadSettingsInvalid)
@@ -446,6 +498,72 @@ public sealed partial class DialogueAudioControl
         }
     }
 
+    /// <summary>
+    ///     Shows the chosen Oblivion actor as the Actors tab composes it, still. Nothing here reads a LIP or attaches
+    ///     speech playback: how Oblivion plays its LIP files is not read, so the face is never moved.
+    /// </summary>
+    private async Task PrepareOblivionSpeakerAsync(BrowserSnapshot snapshot, int generation, long epoch,
+        DialogueOblivionSpeechSource oblivion, uint speakerFormId, CancellationTokenSource request)
+    {
+        var token = request.Token;
+        NpcBrowserService? service = null;
+        try
+        {
+            _speechRetirements.Dispose();
+            await using var lease = snapshot.AcquireLease();
+            var composed = await Task.Run(() => oblivion.Compose(speakerFormId, token), token);
+            service = composed.Service;
+            token.ThrowIfCancellationRequested();
+            if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
+            var scene = composed.Scene ?? throw new InvalidOperationException(Strings.Get("DialogueSpeech_NoActorSource"));
+            if (_speechViewer is null)
+            {
+                _speechViewer = new BethesdaSceneViewerControl();
+                _speechViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+                _speechHost.Content = _speechViewer;
+            }
+            _speechHost.Visibility = Visibility.Visible;
+            _speechViewer.SetScene(scene);
+            UpdateSpeechPresentation();
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_OblivionReady");
+        }
+        catch (OperationCanceledException)
+        {
+            // A replaced response, actor or source has no right to publish a scene or an error.
+        }
+        catch (Exception exception)
+        {
+            if (IsSpeechCurrent(snapshot, generation, epoch))
+            {
+                RetireSpeech();
+                RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Failed", exception.Message);
+                ShowSourceDetails();
+            }
+        }
+        finally
+        {
+            if (service is not null)
+            {
+                _speechRetirements.Add(service, "Dialogue Oblivion actor preparation");
+                try { _speechRetirements.Dispose(); }
+                catch (Exception exception)
+                {
+                    // As PrepareSpeechAsync: the failed service stays reachable for a later retry.
+                    Logger.Instance.Warn("[DialogueAudio] Actor source cleanup remains pending: {0}", exception);
+                    if (IsSpeechCurrent(snapshot, generation, epoch))
+                    {
+                        RetireSpeech();
+                        RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
+                            "DialogueSpeech_CleanupFailed", exception.Message);
+                        ShowSourceDetails();
+                    }
+                }
+            }
+            if (ReferenceEquals(_speechRequest, request)) _speechRequest = null;
+            request.Dispose();
+        }
+    }
+
     /// <summary>Checks response and source identity before every publication or native-clock read.</summary>
     private bool IsSpeechCurrent(BrowserSnapshot snapshot, int generation, long epoch) =>
         !_disposed && generation == _generation && epoch == _speechEpoch &&
@@ -490,6 +608,7 @@ public sealed partial class DialogueAudioControl
         _speechChosenSpeaker = null;
         _falloutSpeakersGeneration = -1;
         _speechSelection = null;
+        _oblivionSpeech = null;
         _speechPrimaryPath = null;
         _speechDataDirectory = null;
         _speakers.ItemsSource = null;
