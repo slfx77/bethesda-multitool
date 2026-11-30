@@ -960,6 +960,7 @@
   <data name="OpenSource_Game_OblivionMobile" xml:space="preserve"><value>The Elder Scrolls Travels: Oblivion</value></data>
   <data name="OpenSource_Game_OblivionPsp" xml:space="preserve"><value>The Elder Scrolls Travels: Oblivion</value></data>
   <data name="OpenSource_Game_FalloutBrotherhoodOfSteel" xml:space="preserve"><value>Fallout: Brotherhood of Steel</value></data>
+  <data name="OpenSource_Game_VanBuren" xml:space="preserve"><value>Van Buren</value></data>
   <data name="Explore_RecordsCanceled" xml:space="preserve"><value>Record loading canceled.</value></data>
   <data name="Explore_LoadingRecords" xml:space="preserve"><value>Loading records...</value></data>
   <data name="Workflow_Options.Text" xml:space="preserve"><value>Options</value></data>

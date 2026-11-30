@@ -40,6 +40,13 @@ public sealed class ClassicWorldAssetEntryRetailTests(ITestOutputHelper output)
     /// <summary>The report's JSON layout.</summary>
     private static readonly JsonSerializerOptions ReportJson = new() { WriteIndented = true };
 
+    /// <summary>
+    ///     The classic games whose install has no world adapter: Van Buren opens as an install since VB-OPEN, and its
+    ///     levels open from data\Maps.grp as an archive, not through Explore's world source. Such an install is
+    ///     reported, not failed; one that gains an adapter fails until it leaves this set.
+    /// </summary>
+    private static readonly HashSet<BethesdaGame> GamesWithoutWorldAdapter = [BethesdaGame.VanBuren];
+
     /// <summary>The archives each game's map files hide in on an image or JAR install, shown there as one leaf.</summary>
     private static readonly Dictionary<BethesdaGame, string> NestedPackNames = new()
     {
@@ -110,12 +117,25 @@ public sealed class ClassicWorldAssetEntryRetailTests(ITestOutputHelper output)
         await using var source = BethesdaBrowseSource.Open(plan);
         var session = source.Session;
         await using var world = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, generation);
+        var withoutAdapter = session.Profile is { } profile && GamesWithoutWorldAdapter.Contains(profile.Game);
         if (world is null)
         {
+            if (withoutAdapter)
+            {
+                row["worldAdapter"] = "none, as stated for this game";
+                return row;
+            }
+
             failures.Add(install.Path + ": Explore opened no world adapter (profile " +
                          (session.Profile?.Game.ToString() ?? "none") + ")");
             row["error"] = "no world adapter";
             return row;
+        }
+
+        if (withoutAdapter)
+        {
+            failures.Add(install.Path + ": " + session.Profile!.Game +
+                         " now has a world adapter; drop it from GamesWithoutWorldAdapter");
         }
 
         var leaves = AssetTreeWalk.Leaves(session.Root).ToArray();

@@ -21,6 +21,13 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 ///         a parse failure.
 ///     </para>
 ///     <para>
+///         ⚑ Superseded in part 2026-11-29 by the whole-record walk, <see cref="VanBurenEntityTemplate" />: the dword
+///         at +8 IS the offset of the record's <c>GENT</c> chunk (285 of 285), the first string is the template's
+///         MODEL (282 of 285 are a mesh name <c>resource.rht</c> lists; the other three are the empty ones), and the
+///         template's own name is the one <c>resource.rht</c> gives its entry. This reader stays the lenient
+///         identification it was; the record source walks every record with the strict one.
+///     </para>
+///     <para>
 ///         ⚑ The body carries nested 4-character tags, and their counts identify the record's kind:
 ///         <c>EEOV</c> and <c>GENT</c> appear in <b>all 285</b>, while <c>GCRE</c> appears
 ///         <b>108</b> times — exactly the number of entries in <c>_CRT.grp</c> — alongside
@@ -44,13 +51,19 @@ internal sealed class VanBurenEntityRecord
         NestedTags = nestedTags;
     }
 
-    /// <summary>The entity's name, e.g. <c>GD_Ammo_9mm</c>. Empty on three retail records.</summary>
+    /// <summary>
+    ///     The first string, e.g. <c>GD_Ammo_9mm</c>: the template's model, a mesh name <c>resource.rht</c> lists
+    ///     (282 of 285). Empty on three retail records.
+    /// </summary>
     public string Name { get; }
 
     /// <summary>The asset it references, e.g. <c>AM_9mm_FMJ_INV.dds</c>. May be empty.</summary>
     public string Asset { get; }
 
-    /// <summary>The dword at +8, whose meaning is not established — deliberately not named.</summary>
+    /// <summary>
+    ///     The dword at +8: the offset of the record's <c>GENT</c> chunk, measured 2026-11-29 on 285 of 285
+    ///     (<see cref="VanBurenEntityTemplate" /> checks it); kept under its first name here.
+    /// </summary>
     public uint Unknown { get; }
 
     /// <summary>The 4-character tags found in the body, in order of first appearance.</summary>
@@ -112,8 +125,11 @@ internal sealed class VanBurenEntityRecord
         return true;
     }
 
-    /// <summary>Reads a u16 length then that many ASCII bytes.</summary>
-    private static bool TryReadString(ReadOnlySpan<byte> bytes, ref int position, out string value)
+    /// <summary>
+    ///     Reads a u16 length then that many ASCII bytes, advancing <paramref name="position" />; false when either
+    ///     runs past the record. Shared with <see cref="VanBurenEntityTemplate" />.
+    /// </summary>
+    internal static bool TryReadString(ReadOnlySpan<byte> bytes, ref int position, out string value)
     {
         value = string.Empty;
         if (position + 2 > bytes.Length)
@@ -158,7 +174,11 @@ internal sealed class VanBurenEntityRecord
         return found;
     }
 
-    private static bool IsTag(ReadOnlySpan<byte> slice)
+    /// <summary>
+    ///     Four upper-case letters or digits, the shape of every retail chunk tag. Shared with
+    ///     <see cref="VanBurenEntityTemplate" />.
+    /// </summary>
+    internal static bool IsTag(ReadOnlySpan<byte> slice)
     {
         foreach (var b in slice)
         {

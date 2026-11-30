@@ -41,6 +41,7 @@ public static class ClassicGameLocator
         BethesdaGame.OblivionMobile,
         BethesdaGame.Dawnstar,
         BethesdaGame.Stormhold,
+        BethesdaGame.VanBuren,
         BethesdaGame.FalloutTactics,
         BethesdaGame.Fallout2,
         BethesdaGame.Fallout1,

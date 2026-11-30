@@ -27,8 +27,8 @@ public sealed class ClassicWorldAdaptersTests
 
     /// <summary>
     ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Stormhold, Dawnstar, Shadowkey,
-    ///     Oblivion mobile, Oblivion PSP and Fallout: Brotherhood of Steel are the registered games (every classic game),
-    ///     each finding its own adapter, and every
+    ///     Oblivion mobile, Oblivion PSP and Fallout: Brotherhood of Steel are the registered games (every classic game
+    ///     but Van Buren, whose levels open from data\Maps.grp as an archive), each finding its own adapter, and every
     ///     registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
@@ -113,12 +113,13 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     A plugin-era game keeps the World tab and an unrecognized source the classic 2D map pane (every classic game now
-    ///     has an adapter): no adapter, no source, whatever the install root.
+    ///     A plugin-era game keeps the World tab and an unrecognized source the classic 2D map pane (every classic game
+    ///     but Van Buren has an adapter, and its install gets none): no adapter, no source, whatever the install root.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
+    [InlineData(BethesdaGame.VanBuren)]
     public void UnregisteredGames_GetNoWorldSource(BethesdaGame game)
     {
         var profile = GameProfiles.For(game);

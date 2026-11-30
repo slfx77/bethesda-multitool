@@ -124,6 +124,10 @@ internal static class ClassicGameAnalyzer
                 BosRecordSource.Populate(disc, records, cancellationToken);
                 break;
             }
+            case BethesdaGame.VanBuren:
+                // Reads English.stf, resource.rht and the eight data\_*.grp groups by path; no .grp is mounted.
+                VanBurenRecordSource.Populate(root, records, cancellationToken);
+                break;
         }
 
         // Stormhold and Dawnstar carry NPC dialogue as grouped strings, and the Dialogue viewer

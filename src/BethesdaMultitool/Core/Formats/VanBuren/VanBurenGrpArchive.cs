@@ -3,7 +3,11 @@ using System.Buffers.Binary;
 namespace BethesdaMultitool.Core.Formats.VanBuren;
 
 /// <summary>One member of a <c>.grp</c>: a byte range, plus the 4-byte tag its payload opens with.</summary>
-/// <param name="Index">Position in the directory — the only stable identity an entry has.</param>
+/// <param name="Index">
+///     Position in the directory, the only identity the container itself stores. The name is resource.rht's, keyed
+///     by group and this index (<see cref="VanBurenResourceIndex" />); the Van Buren records use that name as their
+///     identity (the template reference a map cites, <c>NAME.EXT</c>), and this index only where the index names none.
+/// </param>
 /// <param name="Offset">Byte offset of the payload.</param>
 /// <param name="Size">Payload length.</param>
 /// <param name="Tag">The payload's own leading four bytes, printable ones as text.</param>
