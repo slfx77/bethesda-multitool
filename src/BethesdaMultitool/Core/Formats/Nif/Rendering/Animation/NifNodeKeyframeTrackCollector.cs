@@ -10,6 +10,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 ///     The modern NiControllerManager/NiControllerSequence graph compiles onto the same model via
 ///     <see cref="NifControllerSequenceTrackCollector" /> (the 5-family seam); nothing downstream
 ///     distinguishes the eras. Bone-tree assembly is shared (<see cref="NifAnimationRigBuilder" />).
+///     <para>
+///         A controller drives the node that owns it, so a track is keyed by its node BLOCK and a node's name is
+///         never required: most of the Xbox Morrowind discs' models store every node name empty (4,815 of the 2002
+///         disc's 5,793 NIFs), and their furn_dwrv_dynamo00.nif turns its two nameless NiBSAnimationNode wheels
+///         (blocks 45 and 60; the Steam copy names them wheel and magneto) by NiKeyframeControllers. A nameless
+///         node's track takes the rig builder's bone name (<see cref="NifAnimationRigBuilder.BoneName" />,
+///         <c>#&lt;block&gt;</c>), and every consumer binds it by source block (the viewer adapter, the skin
+///         exporter, the rigid baker).
+///     </para>
 /// </summary>
 internal static class NifNodeKeyframeTrackCollector
 {
@@ -33,12 +42,9 @@ internal static class NifNodeKeyframeTrackCollector
         var controllerHeadersByNode = new Dictionary<int, NifTimeControllerHeader>();
         foreach (var nodeIndex in nodeChildren.Keys)
         {
-            var nodeName = NifBlockParsers.ReadBlockName(data, nif.Blocks[nodeIndex], nif);
-            if (string.IsNullOrWhiteSpace(nodeName))
-            {
-                continue;
-            }
-
+            // No name gate: a nameless node's controller is as much its own as a named node's (see the class
+            // remarks). The track carries the same name its rig bone gets, so the two never disagree; the name is
+            // read only for a keyframe controller (most nodes own none).
             var controllerRef = NifBinaryCursor.ReadNiObjectNETControllerRef(
                 data,
                 nif.Blocks[nodeIndex].DataOffset,
@@ -59,7 +65,12 @@ internal static class NifNodeKeyframeTrackCollector
                 {
                     var dataRef = NifKeyframeDataTrackReader.ReadControllerDataRef(data, controllerBlock, be);
                     var track = NifKeyframeDataTrackReader.TryReadTrack(
-                        data, nif, dataRef, nodeName, header.Frequency, header.Phase);
+                        data,
+                        nif,
+                        dataRef,
+                        NifAnimationRigBuilder.BoneName(data, nif, nodeIndex),
+                        header.Frequency,
+                        header.Phase);
                     if (track is { HasAnyKeys: true })
                     {
                         tracksByNode[nodeIndex] = track;

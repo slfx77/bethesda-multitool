@@ -1134,6 +1134,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(107)] // Refusals the game reads otherwise; no channel-Two byte (SF-LAYERS part-b2).
     [InlineData(108)] // Plants held back at shader-model: and no wind note (SF-PLANTS-STILL).
     [InlineData(109)] // Fallout 76 inline FaceGen and other BS155 materials rendered on the white fallback.
+    [InlineData(110)] // No rig or rigid track for TES3 controllers on nameless nodes (MW-XBOX-NAMELESS-ANIM).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

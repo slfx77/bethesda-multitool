@@ -162,7 +162,10 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // re-decode once.
     // v110: Fallout 76 empty-Name BS155 inline materials now retain source textures and shader inputs. Old entries
     // contain untextured white FaceGen and other inline-shaded meshes and must be decoded from their source again.
-    internal const int DecoderVersion = 110;
+    // v111: TES3 keyframe controllers on NAMELESS nodes are collected (MW-XBOX-NAMELESS-ANIM: most Xbox Morrowind
+    // models store no node name; 124 of the 2002 disc's NIFs and 154 of the GOTY's carry a moving track, 84 and 109 of
+    // them on nameless nodes only). Warm v110 entries hold those placed models with no rig and no rigid track.
+    internal const int DecoderVersion = 111;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;

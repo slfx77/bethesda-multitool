@@ -221,3 +221,37 @@ another reference file (the table in CLAUDE.md lists them).
 #     textures are XDDO and XDDC, which nothing reads, and most console models hold packed geometry, so the World viewer
 #     can show at most the heights and few objects; not yet looked at in the app window.
 ```
+
+## The Elder Scrolls III: Morrowind on Xbox: nameless model nodes and their animation
+
+```text
+#   ⚑ NAMELESS NODES (MW-XBOX-NAMELESS-ANIM, measured 2026-11-30 by read-only scripts over both discs' Morrowind.bsa and
+#     the 2026-6-15 Steam build's; TestOutput/matrix-plan-20261116/MW-XBOX-NAMELESS-ANIM/tools): most Xbox models store
+#     every node name EMPTY. Of the 2002 disc's 5,793 NIFs, 4,815 name no node, 163 some and 302 every node (GOTY 7,320:
+#     6,116, 193, 433; Steam's 5,895: 12, 15, 5,354; the rest hold no node block). A keyframe controller drives the node
+#     that OWNS it, so a node's name is never needed: NifNodeKeyframeTrackCollector keys each track by its node block (a
+#     nameless one is named #<block>, NifAnimationRigBuilder.BoneName) and every consumer binds by source block (the
+#     viewer adapter, the skin exporter, the rigid baker). Until MW-XBOX-NAMELESS-ANIM it skipped a nameless node, so
+#     the 2002 disc's 84 NIFs whose only moving tracks sit on nameless nodes (GOTY 109; spell effects under e\, among
+#     them fire_shield, steam, pools, the dwemer dynamo and belt drive, the ex_v_ban banners) had no embedded clip in
+#     the Assets preview and stood still in the world view (read from the code), and 11 (GOTY 15) lost tracks (8 of them
+#     bows, whose window now spans their PC copies' 0 to 2.2 s, not 0 to 2.0 s); 40 (45) had a clip, 124 (154) have one.
+#     Two of GOTY's 109, w\w_nord_leg and f\act_bm_pipe_parts00, move only their nameless file root: they play in the
+#     preview and stand still when placed, as a named twin would (the rig builder drops a file root's track for a placed
+#     model). Steam: 0 nameless moving tracks in Morrowind.bsa, Tribunal.bsa and Bloodmoon.bsa (221, 49 and 45 files
+#     with a clip before and after), so no PC file changes. ⚠ meshes\bloodsplat3.nif and meshes\e\fire_shield.nif store
+#     5 and 4 block headers AFTER their declared count (20 and 55 on Xbox, 25 and 68 on PC), on every disc and on Steam:
+#     NifParser reads the declared count only, so a script that wants the header count to equal the headers it finds
+#     drops both files (the census's first version did, and its clip counts were one file low per archive).
+#   The dynamo (meshes\f\furn_dwrv_dynamo00.nif, look 111): 177,904 bytes, 100 blocks on both discs; NiBSAnimationNode
+#     blocks 45 and 60 each own an active NiKeyframeController (frequency 1, 0 to 0.4667 s, target itself) with 5 TBC
+#     rotation keys; text keys "Idle: Start" 0 and "Idle: Stop" 0.4667. Steam's copy (178,491 bytes, 102 blocks) holds
+#     the same controllers on blocks 46 and 61, named wheel and magneto. ⚠ Block numbers differ between the twins: never
+#     pair an Xbox node with a PC one by index. ⚠ Their PHASES differ too (Xbox 575.36 on 45 and 3118.0 on 60; Steam
+#     9336.96 on the wheel and 7553.2 on the magneto), and a clip starts, tile included, at the earliest (start - phase)
+#     / frequency of its tracks (BethesdaViewerAnimationClockPolicy): at display time zero the Xbox 60 sits at key 0 and
+#     45 at 0.2267 s of its 0.4667 s loop, Steam's wheel at key 0 and its magneto at 0.307 s. The Xbox and Steam tiles
+#     and first frames differ by the data, not by a defect. Tests: NifNodeKeyframeTrackCollectorTests (default suite: a
+#     synthetic nameless wheel and its named twin, the viewer binding past a nameless decoy, the rigid bake) and the
+#     opt-in MorrowindXboxNamelessAnimationRetailTests (the dynamo on both discs and on Steam). Decoded mesh cache v111.
+```

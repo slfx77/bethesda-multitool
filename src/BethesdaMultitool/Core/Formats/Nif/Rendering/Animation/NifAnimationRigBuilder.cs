@@ -70,7 +70,7 @@ internal static class NifAnimationRigBuilder
         for (var slot = 0; slot < ordered.Length; slot++)
         {
             var blockIndex = ordered[slot];
-            var name = NifBlockParsers.ReadBlockName(data, nif.Blocks[blockIndex], nif) ?? $"#{blockIndex}";
+            var name = BoneName(data, nif, blockIndex);
             var parentSlot = parentOf.TryGetValue(blockIndex, out var parentBlock) &&
                              boneSlotByBlock.TryGetValue(parentBlock, out var ps)
                 ? ps
@@ -95,6 +95,16 @@ internal static class NifAnimationRigBuilder
         }
 
         return (bones, tracks);
+    }
+
+    /// <summary>
+    ///     The name a rig bone (and a TES3 node track) carries for a node block: its stored NiObjectNET name, or
+    ///     <c>#&lt;block&gt;</c> when the file stores none (an empty inline name at 4.0.0.2 reads as none). Only a
+    ///     label: every consumer binds a bone by <see cref="NifAnimBone.SourceBlockIndex" /> first.
+    /// </summary>
+    internal static string BoneName(byte[] data, NifInfo nif, int blockIndex)
+    {
+        return NifBlockParsers.ReadBlockName(data, nif.Blocks[blockIndex], nif) ?? $"#{blockIndex}";
     }
 
     private static Dictionary<int, int> BuildParentMap(Dictionary<int, List<int>> nodeChildren)
