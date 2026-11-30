@@ -155,7 +155,8 @@ internal static class TravelsSceneGeometry
         ArgumentNullException.ThrowIfNull(outside);
         ArgumentNullException.ThrowIfNull(metrics);
         CheckMetrics(metrics);
-        var wallRepeat = (float)metrics.WallRepeat; // a whole count, not a width (TravelsSceneMetrics)
+        // A whole count, not a width (TravelsSceneMetrics); under the game lens the face's span of the atlas.
+        var wallRepeat = metrics.WallSpan ?? metrics.WallRepeat;
         var closingRepeat = (float)TravelsSceneUnits.CellUnits / metrics.ClosingTileWidth;
         var gateRepeat = 0f;
         if (metrics.HasGate)
@@ -353,6 +354,12 @@ internal static class TravelsSceneGeometry
         {
             throw new ArgumentOutOfRangeException(nameof(metrics), metrics.WallRepeat,
                 "A wall repeats its picture a whole number of times across a cell, at least once.");
+        }
+
+        if (metrics.WallSpan is { } span && !(span > 0 && span <= metrics.WallRepeat))
+        {
+            throw new ArgumentOutOfRangeException(nameof(metrics), span,
+                "A wall face's span of its image is above 0 and at most its repeat.");
         }
 
         if (metrics.HasGate && (metrics.GateTileWidth <= 0 || !float.IsFinite(metrics.GateBottom) ||

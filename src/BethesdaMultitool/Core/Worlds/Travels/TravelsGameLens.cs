@@ -55,6 +55,12 @@ internal static class TravelsGameLens
     /// <summary>The last boundary the vertical rule is measured at: the far edge of the fourth cell.</summary>
     public const int LastBoundary = 5;
 
+    /// <summary>The depth scale across at D = 0, in view pixels a unit: 216 / 144.</summary>
+    public const float Across = 216f / 144f;
+
+    /// <summary>The depth scale's fall across per unit of D: 1 / (4 x 144).</summary>
+    public const float Fall = 1f / (4f * 144f);
+
     /// <summary>Half the game's 176-column view: the middle column of a level, unturned lens, 88.</summary>
     private const float ViewMiddleColumn = TravelsViewTable.Width / 2f;
 
@@ -73,12 +79,10 @@ internal static class TravelsGameLens
                 "The game lens's strength is above 0 and at most 1.");
         }
 
-        const float across = 216f / 144f;
-        const float fall = 1f / (4f * 144f);
         var shiftX = TravelsSceneCamera.FaceCenterColumn - ViewMiddleColumn;
         var shiftY = (float)(rows.EyeRow - TravelsSceneCamera.ViewCenterRow);
         return new ScenePaletteLightDepthScale((float)strength, (float)TravelsSceneCamera.FocalPixels,
-            TravelsSceneCamera.BackEdgeClearance, across, fall, (float)rows.Alpha, (float)rows.Beta, EndDepth,
+            TravelsSceneCamera.BackEdgeClearance, Across, Fall, (float)rows.Alpha, (float)rows.Beta, EndDepth,
             NearDepth, shiftX, shiftY, TravelsWorldFrame.WorldUp, Rule);
     }
 

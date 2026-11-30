@@ -148,7 +148,8 @@ internal sealed record TravelsSceneWallFace(
 
     /// <summary>
     ///     This face drawing the brick-lines tile again (<see cref="Flat" />, repeated
-    ///     <see cref="TravelsSceneLook.FlatWallRepeat" /> times), as the game lens's art map reads it; the face itself
+    ///     <see cref="TravelsSceneLook.FlatWallRepeat" /> times), the game lens's ordinary picture (below full strength
+    ///     its art map reads this tile; at full strength a <see cref="LensArt" /> joins it); the face itself
     ///     when it draws no edge-flattened tile.
     /// </summary>
     /// <returns>The face.</returns>
@@ -168,6 +169,53 @@ internal sealed record TravelsSceneWallFace(
             Repeat = TravelsSceneLook.FlatWallRepeat,
             Edges = null
         };
+    }
+
+    /// <summary>
+    ///     Under the game lens at full strength, the side art the lens's art map reads (<see cref="TravelsSceneLensArt" />);
+    ///     else null. The face's own picture stays the ordinary one: the image a material draws is then the art's atlas
+    ///     of it (<see cref="TravelsSceneLensArt.Atlas" />), and a wall face spans <see cref="Span" /> of its width.
+    /// </summary>
+    public TravelsSceneLensArt? LensArt { get; init; }
+
+    /// <summary>
+    ///     How much of the drawn image's width a wall face spans across a cell: <see cref="Repeat" />, or
+    ///     <see cref="TravelsSceneLensArt.Span" /> (the ordinary picture's half of the atlas) with a lens art.
+    /// </summary>
+    public float Span => LensArt is null ? Repeat : TravelsSceneLensArt.Span;
+
+    /// <summary>The columns of the image a material draws: the picture's, or the atlas's with a lens art.</summary>
+    public int ImageWidth => LensArt?.AtlasWidth ?? Width;
+
+    /// <summary>The rows of the image a material draws: the picture's, or the atlas's with a lens art.</summary>
+    public int ImageHeight => LensArt?.Height ?? Height;
+
+    /// <summary>The image a material draws: the picture, or the lens art's atlas of it.</summary>
+    /// <returns>r, g, b, a per texel, <see cref="ImageWidth" /> x <see cref="ImageHeight" />.</returns>
+    public byte[] ImageRgba()
+    {
+        return LensArt?.Atlas(Width, Height, Rgba) ?? Rgba;
+    }
+
+    /// <summary>This face with a lens art made for its picture.</summary>
+    /// <param name="art">The side art.</param>
+    /// <returns>The face.</returns>
+    /// <exception cref="ArgumentNullException">The art is null.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The face repeats its picture across a cell (the atlas holds it once), has a transparent texel, or is not the
+    ///     size the art was made for.
+    /// </exception>
+    public TravelsSceneWallFace WithLensArt(TravelsSceneLensArt art)
+    {
+        ArgumentNullException.ThrowIfNull(art);
+        if (Repeat != 1 || HasTransparency || Width * art.ColumnRepeat != art.Width ||
+            Height * art.RowRepeat != art.Height)
+        {
+            throw new InvalidOperationException(
+                "A lens art joins an opaque wall picture drawn once a cell, of the size the art was made for.");
+        }
+
+        return this with { LensArt = art };
     }
 
     /// <summary>The cut of a cut face.</summary>

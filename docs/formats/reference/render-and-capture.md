@@ -293,8 +293,10 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   the game's own depth scale, above 0 and at most 1, as Explore > Maps'
                                             #   Game lens switch draws it at 1; the floor and ceiling sets are turned
                                             #   off by the world source itself, the game's background drawn in their
-                                            #   place; refused with --no-fog, exit 1, and for any other game, exit 2;
-                                            #   travels-mobile.md). Exit 2 =
+                                            #   place; at 1 the side walls of the dungeons' sheet read the game's
+                                            #   own screen pictures, below 1 they read as before (Stormhold's
+                                            #   brick-lines tile through its art map); refused with --no-fog,
+                                            #   exit 1, and for any other game, exit 2; travels-mobile.md). Exit 2 =
                                             #   unsupported.
                                             #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
                                             #   as the presenter does, restoring each model's palette light streams
