@@ -924,25 +924,7 @@ public sealed partial class SingleFileTab
 
         ResetDialogueFooter();
 
-        var order = ResponseOrderSource.StoredPlugin;
-        if (_session.DialogueTes3 is not null)
-        {
-            // One Morrowind plugin: its PNAM chain ("in the file's order"); more: our merge ("in merged order").
-            order = _session.LoadOrder.Entries.Count > 0
-                ? ResponseOrderSource.MergedLoadOrder
-                : ResponseOrderSource.PluginChain;
-        }
-        else if (_session.DialogueFallout is not null)
-        {
-            // A Fallout step: its walk's order, numbered by moment; its count line and note are the conversation's.
-            order = ResponseOrderSource.ScriptWalk;
-        }
-        else if (_session.FileType == AnalysisFileType.Minidump)
-        {
-            // Only a dump holds the game's memory order; a classic install's records (Stormhold, Dawnstar) keep the
-            // order they are stored in, which takes no note.
-            order = ResponseOrderSource.MemoryDump;
-        }
+        var order = DialogueOrderSource();
 
         // A conversation's inputs, captured here on the UI thread (DESIGN-WALK-R3 2.1; AnswerPlanner.Start decides).
         var talk = _dialogueRuleSet is { } rules && _currentDialogueStep is { } step &&
@@ -951,6 +933,34 @@ public sealed partial class SingleFileTab
             : null;
         _ = ApplyDialoguePlanAsync(generation, stored, order, _dialogueStageScales, PlanInputs(), selectedInfo,
             anchorRow, focusList, _dialogueOrderRead, talk, entering);
+    }
+
+    /// <summary>
+    ///     Where the step's order comes from (M5), read by the rows' plan and by the end line of a step without rows
+    ///     (DialogueEmptyStepLine: a dump's says the dump holds none): Morrowind's merged dialogue or one Morrowind
+    ///     plugin, else a Fallout install's conversations, else a dump, else a plugin.
+    /// </summary>
+    private ResponseOrderSource DialogueOrderSource()
+    {
+        if (_session.DialogueTes3 is not null)
+        {
+            // One Morrowind plugin: its PNAM chain ("in the file's order"); more: our merge ("in merged order").
+            return _session.LoadOrder.Entries.Count > 0
+                ? ResponseOrderSource.MergedLoadOrder
+                : ResponseOrderSource.PluginChain;
+        }
+
+        if (_session.DialogueFallout is not null)
+        {
+            // A Fallout step: its walk's order, numbered by moment; its count line and note are the conversation's.
+            return ResponseOrderSource.ScriptWalk;
+        }
+
+        // Only a dump holds the game's memory order; a classic install's records (Stormhold, Dawnstar) keep the
+        // order they are stored in, which takes no note.
+        return _session.FileType == AnalysisFileType.Minidump
+            ? ResponseOrderSource.MemoryDump
+            : ResponseOrderSource.StoredPlugin;
     }
 
     /// <summary>
@@ -1889,11 +1899,11 @@ public sealed partial class SingleFileTab
     ///     The list's footer, what belongs to the topic (2.5): "Your replies: select a response" while two or more rows
     ///     have replies and none is selected, the unlocked topics of all rows while none is selected, then the
     ///     loop-back list when the active rows end without replies (else the link back to the topic list); for a
-    ///     topic without responses, that sentence and the link. Look 27's L1: it is redrawn only when its state
-    ///     (DialogueSelectionPlan.Footer) changes; what does not depend on the selection (the chain's replies, the
-    ///     parent topic's replies, the loop-back list with its buttons) is read once per step and kept. A topic list
-    ///     of more than ten topics is one collapsed control whose rows are made when it opens (DIALOGUE-FOOTER-LAZY:
-    ///     AddFooterList).
+    ///     step without responses, the sentence that says why (DialogueEmptyStepLine) and the link. Look 27's L1: it
+    ///     is redrawn only when its state (DialogueSelectionPlan.Footer) changes; what does not depend on the
+    ///     selection (the chain's replies, the parent topic's replies, the loop-back list with its buttons) is read
+    ///     once per step and kept. A topic list of more than ten topics is one collapsed control whose rows are made
+    ///     when it opens (DIALOGUE-FOOTER-LAZY: AddFooterList).
     /// </summary>
     private void RebuildDialogueFooter()
     {
@@ -1910,10 +1920,10 @@ public sealed partial class SingleFileTab
         {
             ResetDialogueFooter();
 
-            // Under a quest or speaker filter the topic may hold responses the filter leaves out (M6).
-            var filtered = _dialogueQuestFilter is not null || _dialogueSpeakerFilter is not null;
+            // Why nothing is shown (M6; Core decides, DIAL-EMPTY-TOPIC-LINE): the filters left out every response the
+            // topic holds, or the topic holds none (in the file, or in the dump), whatever filter is set.
             var empty = DialogueTreeRenderer.CreateEndOfDialogueLabel(
-                s.GetString(filtered ? "Dialogue_NoResponsesFiltered" : "Dialogue_NoResponses"));
+                DialogueEmptyStepLine.Text(topic, DialogueOrderSource(), s));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(empty,
                 Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             DialogueFooterPanel.Children.Add(empty);

@@ -1306,6 +1306,7 @@
   <data name="Dialogue_FooterList_Title" xml:space="preserve"><value>{0}: {1} topics</value></data>
   <data name="Dialogue_BackToPicker" xml:space="preserve"><value>Back to the topic list</value></data>
   <data name="Dialogue_NoResponses" xml:space="preserve"><value>This topic has no responses in the file.</value></data>
+  <data name="Dialogue_NoResponsesDump" xml:space="preserve"><value>This topic has no responses in the dump.</value></data>
   <data name="Dialogue_NavigationFailed" xml:space="preserve"><value>Could not open {0}: {1}.</value></data>
   <data name="Dialogue_FollowUp_One" xml:space="preserve"><value>Possible follow-up response</value></data>
   <data name="Dialogue_FollowUp_Many" xml:space="preserve"><value>Possible follow-up responses</value></data>
