@@ -11,16 +11,21 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     <para>
 ///         <b>A person</b> is an actor that owns a speech group (<c>anim_talk1</c> to <c>anim_talk3</c>) or the
 ///         sword-drawing group (<c>anim_draw_sword</c>), named by the install's <see cref="RedguardAnimationGroupNames" />.
-///         On the Steam build that is 100 of the 147 animated-object labels: every guard, thug, pirate and named
-///         character, Cyrus, the skeletons and the Dwarven robots, and, because they speak, DRAGON, GREMLIN and VILEDOG
+///         On the Steam build that is 100 of the 147 animated-object labels: most guards, thugs, pirates and named
+///         characters, Cyrus, the skeletons and the Dwarven robots, and, because they speak, DRAGON, GREMLIN and VILEDOG
 ///         (2026-11-30, <c>TestOutput/foundation-actors-20261130/portrait-defects/scripts/rg_humanoid_census.py</c>).
-///         The bull, the seagulls, the rats, the goblins, the zombies, the traps and the doors keep the model frame.
+///         Named characters that own neither group (ISZARA, JAGANVIR, ERASMO) are not persons by this rule. The bull,
+///         the seagulls, the rats, the goblins, the zombies, the traps and the doors keep the model frame.
 ///     </para>
 ///     <para>
-///         <b>The head region</b> is the top <see cref="HeadShareOfHeight" /> of the posed figure: the vertices at or
-///         above that height, over their own horizontal extent. It is camera framing only (no vertex moves), so it reads
-///         the rest pose as authored. ⚠ An actor holding something above its head would be framed on that instead (none
-///         seen in the 2026-11-30 tiles, which were drawn whole; the after picture of every person is the check).
+///         <b>The portrait region</b> of an upright person (posed height at least <see cref="MinimumUprightRatio" />
+///         times its larger horizontal extent) is the top <see cref="PortraitShareOfHeight" /> of the posed figure: the
+///         vertices at or above that height, over their own horizontal extent, the head and upper shoulders the other
+///         games' portraits show. A person that is not upright (the Dwarven robots' balls, the dragon, the dog) keeps the
+///         whole-model frame. It is camera framing only (no vertex moves), so it reads the rest pose as authored: a head
+///         bowed in the rest frame (AVIK, SABAN, PRNELL) still shows its face above the shoulders, where the earlier
+///         top-seventh band showed mostly the hat (Bethesda's look of 2026-11-30). An actor holding something above its
+///         head would widen the region (the after picture of every person is the check).
 ///     </para>
 ///     <para>
 ///         The portrait camera looks <see cref="BethesdaActorPortraitPolicy.AzimuthDegrees" /> off the actor's +Y front
@@ -31,10 +36,16 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 internal static class RedguardActorPortraitPolicy
 {
     /// <summary>
-    ///     The share of the posed height, from the top, that holds the head: one seventh, a head of a figure about seven
-    ///     and a half heads tall with the top of the neck.
+    ///     The share of the posed height, from the top, that a portrait frames: two ninths, the head and upper shoulders
+    ///     (about one and two-thirds heads) of a figure about seven and a half heads tall.
     /// </summary>
-    internal const float HeadShareOfHeight = 1f / 7f;
+    internal const float PortraitShareOfHeight = 2f / 9f;
+
+    /// <summary>
+    ///     How much taller than wide a figure must be to be framed as a portrait: a standing person with the arms down is
+    ///     about four times taller than wide; a ball, a dragon or a dog is not.
+    /// </summary>
+    internal const float MinimumUprightRatio = 1.8f;
 
     /// <summary>The groups that make an actor a person: it speaks, or it draws a sword.</summary>
     internal static IReadOnlyList<string> PersonGroups { get; } =
@@ -60,24 +71,28 @@ internal static class RedguardActorPortraitPolicy
     }
 
     /// <summary>
-    ///     The head region of a still scene: the vertices of its rest parts (all parts when it states no rest count) at
-    ///     or above <c>top - height * HeadShareOfHeight</c>, in the frame <see cref="BethesdaViewerScene.Bounds" /> is
-    ///     in (each part's node world transform), the region running the full band height.
+    ///     The portrait region of a still scene: the vertices of its rest parts (all parts when it states no rest count)
+    ///     at or above <c>top - height * PortraitShareOfHeight</c>, in the frame <see cref="BethesdaViewerScene.Bounds" />
+    ///     is in (each part's node world transform), the region running the full band height.
     /// </summary>
     /// <param name="scene">A still scene with finite bounds and no animation clip.</param>
     /// <param name="region">The region, inside the scene's bounds, on success.</param>
-    /// <returns>False for an animated scene, missing or flat bounds, fewer than three band vertices, or no width.</returns>
-    internal static bool TryResolveHeadRegion(BethesdaViewerScene scene, out BethesdaViewerBounds region)
+    /// <returns>
+    ///     False for an animated scene, missing or flat bounds, a figure that is not upright, fewer than three band
+    ///     vertices, or no width.
+    /// </returns>
+    internal static bool TryResolvePortraitRegion(BethesdaViewerScene scene, out BethesdaViewerBounds region)
     {
         ArgumentNullException.ThrowIfNull(scene);
         region = default;
         if (scene.AnimationClips.Count != 0 || scene.Bounds is not { IsFinite: true } complete ||
-            !(complete.Size.Z > 0f))
+            !(complete.Size.Z > 0f) ||
+            complete.Size.Z < MinimumUprightRatio * MathF.Max(complete.Size.X, complete.Size.Y))
         {
             return false;
         }
 
-        var floor = complete.Maximum.Z - complete.Size.Z * HeadShareOfHeight;
+        var floor = complete.Maximum.Z - complete.Size.Z * PortraitShareOfHeight;
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
         var count = 0;

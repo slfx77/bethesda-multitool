@@ -35,24 +35,38 @@ public sealed class RedguardActorPortraitPolicyTests
     }
 
     [Fact]
-    public void HeadRegionIsTheTopSeventhOverItsOwnWidth()
+    public void PortraitRegionIsTheTopTwoNinthsOverItsOwnWidth()
     {
-        // A 7-unit figure: a wide body from 0 to 6 and a narrow head from 6 to 7, on a node moved +10 in X.
+        // A 9-unit figure: a body 2 wide from 0 to 6.9 and head and shoulders 1.6 wide from 7 to 9, on a node moved +10
+        // in X; 9 is at least 1.8 times its larger horizontal extent (2), so it is upright.
         var scene = Scene(Matrix4x4.CreateTranslation(10, 0, 0),
-            new Vector3(-2, -1, 0), new Vector3(2, 1, 0), new Vector3(-2, 1, 5.9f),
-            new Vector3(-0.5f, -0.4f, 6.2f), new Vector3(0.5f, 0.4f, 6.5f), new Vector3(0, 0, 7));
-        Assert.True(RedguardActorPortraitPolicy.TryResolveHeadRegion(scene, out var region));
-        Assert.Equal(new Vector3(9.5f, -0.4f, 6f), region.Minimum);
-        Assert.Equal(new Vector3(10.5f, 0.4f, 7f), region.Maximum);
+            new Vector3(-1, -0.5f, 0), new Vector3(1, 0.5f, 0), new Vector3(-1, 0.5f, 6.9f),
+            new Vector3(-0.8f, -0.4f, 7.2f), new Vector3(0.8f, 0.4f, 8f), new Vector3(0, 0, 9));
+        Assert.True(RedguardActorPortraitPolicy.TryResolvePortraitRegion(scene, out var region));
+        Assert.Equal(new Vector3(9.2f, -0.4f, 7f), region.Minimum);
+        Assert.Equal(new Vector3(10.8f, 0.4f, 9f), region.Maximum);
+    }
+
+    [Theory]
+    [InlineData(2f, 2f, 2f)] // a ball, like the Dwarven robots
+    [InlineData(6f, 2f, 3f)] // long and low, like the dragon or the dog
+    [InlineData(2f, 2f, 3.5f)] // just under 1.8 times as tall as wide
+    public void AFigureThatIsNotUprightKeepsTheWholeModel(float width, float depth, float height)
+    {
+        var scene = Scene(Matrix4x4.Identity,
+            new Vector3(-width / 2, -depth / 2, 0), new Vector3(width / 2, depth / 2, 0),
+            new Vector3(-width / 2, depth / 2, height), new Vector3(width / 2, -depth / 2, height),
+            new Vector3(0, 0, height));
+        Assert.False(RedguardActorPortraitPolicy.TryResolvePortraitRegion(scene, out _));
     }
 
     [Fact]
     public void AnAnimatedOrFlatSceneHasNoRegion()
     {
         var flat = Scene(Matrix4x4.Identity, new Vector3(0, 0, 1), new Vector3(1, 0, 1), new Vector3(0, 1, 1));
-        Assert.False(RedguardActorPortraitPolicy.TryResolveHeadRegion(flat, out _));
+        Assert.False(RedguardActorPortraitPolicy.TryResolvePortraitRegion(flat, out _));
         var sparse = Scene(Matrix4x4.Identity, new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 7));
-        Assert.False(RedguardActorPortraitPolicy.TryResolveHeadRegion(sparse, out _));
+        Assert.False(RedguardActorPortraitPolicy.TryResolvePortraitRegion(sparse, out _));
     }
 
     [Fact]
@@ -73,12 +87,13 @@ public sealed class RedguardActorPortraitPolicyTests
         string[] others = ["ISLAND_BULL", "ISLAND_SEAGULL", "ISLAND_FLAG", "ISLAND_BOATMAN"];
         Assert.All(others, id => Assert.False(RedguardActorPortraitPolicy.IsPerson(actors[id].GroupIds, names), id));
 
-        // Brennan's head region sits at the top of his rest mesh and is narrower than his whole figure.
+        // Brennan's portrait region runs from the top of his rest mesh down two ninths of it, within his whole figure.
         var scene = RedguardActorPreviewSource.Load(root, actors["ISLAND_BRENNAN"], TestContext.Current.CancellationToken);
-        Assert.True(RedguardActorPortraitPolicy.TryResolveHeadRegion(scene, out var head));
+        Assert.True(RedguardActorPortraitPolicy.TryResolvePortraitRegion(scene, out var head));
         var complete = scene.Bounds!.Value;
         Assert.Equal(complete.Maximum.Z, head.Maximum.Z);
-        Assert.True(head.Size.X < complete.Size.X && head.Size.Y < complete.Size.Y);
+        Assert.Equal(complete.Size.Z * RedguardActorPortraitPolicy.PortraitShareOfHeight, head.Size.Z, 3);
+        Assert.True(head.Size.X <= complete.Size.X && head.Size.Y <= complete.Size.Y);
     }
 
     private static BethesdaViewerScene Scene(Matrix4x4 node, params Vector3[] points)

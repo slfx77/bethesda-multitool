@@ -144,15 +144,15 @@ internal readonly record struct ActorThumbnailRecipe
     }
 
     /// <summary>
-    ///     A Redguard RAGR rest pose. Revision 2: a person (an actor with a speech or sword-drawing group,
-    ///     <c>RedguardActorPortraitPolicy</c>) is framed on its head region by the portrait camera,
+    ///     A Redguard RAGR rest pose. Revision 3: an upright person (an actor with a speech or sword-drawing
+    ///     group, <c>RedguardActorPortraitPolicy</c>) is framed on its head and upper shoulders by the portrait camera,
     ///     <see cref="BethesdaActorPortraitPolicy.AzimuthDegrees" /> off its +Y front at eye level; every other actor
     ///     keeps the native orthographic model camera facing it from (-1, 1, 1), the azimuth and elevation stated here.
     /// </summary>
     internal static ActorThumbnailRecipe RedguardRestMesh(int cellPixels)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
-        return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 2, headOnly: false, noEquip: false,
+        return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 3, headOnly: false, noEquip: false,
             noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 
