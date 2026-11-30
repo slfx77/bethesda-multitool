@@ -270,6 +270,24 @@ public record DialogueRecord : IReflectedEsmModel
     /// <summary>Offset of the carved raw INFO record in the dump, when present.</summary>
     public long RawRecordOffset { get; init; }
 
+    /// <summary>
+    ///     The file offsets of the other stored INFO records of this FormID that the typed parse read into this one
+    ///     (DialogueConditionParser.MergeSplitInfoRecords), in file order: every merged record but the one at this
+    ///     record's <see cref="Offset" />, the record the merge started from (the one with the most lines), and only
+    ///     when every merged record was read big-endian. The Fallout 3 and New Vegas Xbox 360 and PS3 masters store
+    ///     every INFO as two big-endian records with one FormID, the INFO without its responses in its topic's group
+    ///     and the responses at a higher offset (at the top level or in TOFT data), so on an INFO with lines it names
+    ///     the record without them (the lower one, which <see cref="RawRecordOffset" /> keeps); empty for an INFO
+    ///     stored once (every PC master) and for a little-endian INFO stored twice, which stays an ambiguous winner.
+    ///     The load-order selection view leaves these headers out of its index (ConsoleSplitInfo.MergedRecordOffsets),
+    ///     or the FormID would hold two records of one plugin, an ambiguous winner, and the INFO would leave the view;
+    ///     the version it keeps is then the header at <see cref="Offset" />, as FalloutDialogueSpeakers requires. The
+    ///     typed path's counterpart of the schema path's GenericEsmRecord.SplitResponseDescriptor. Internal, so the
+    ///     reflective copies (the FormID rebaser's clone, RecordModelUnion, the property panel) neither show nor carry
+    ///     it: it is read from a plugin's own parse, before any load-order merge.
+    /// </summary>
+    internal long[] MergedRecordOffsets { get; init; } = [];
+
     /// <summary>Offset of the runtime TESTopicInfo struct in the dump, when present.</summary>
     public long RuntimeStructOffset { get; init; }
 

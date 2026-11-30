@@ -59,8 +59,11 @@ internal readonly record struct ConsoleSplitInfoPair(
 ///         ENAM field equals PC only read little-endian; every one that equals PC does so read big-endian, and 2,279
 ///         CTDA Parameter #2 values differ in content); no INFO field takes the fixed little-endian overlay. Both
 ///         halves of a Skyrim pair carry form version 40 and the same record flags; the Oblivion console master is
-///         little-endian. Every other game has no response group and never pairs: New
-///         Vegas and Fallout 3 merge their own split INFO records on the typed path (DialogueConditionParser).
+///         little-endian. Every other game has no response group and never pairs here: Fallout 3 and New Vegas merge
+///         their own split INFO records on the typed path (DialogueConditionParser.MergeSplitInfoRecords), by FormID,
+///         and name the records they merged in DialogueRecord.MergedRecordOffsets (every big-endian record but the
+///         one at the merged INFO's Offset), which <see cref="MergedRecordOffsets" /> reads beside the schema path's
+///         response headers, so the load-order selection view holds each of those INFO once too.
 ///     </para>
 /// </summary>
 internal static class ConsoleSplitInfo
@@ -279,20 +282,30 @@ internal static class ConsoleSplitInfo
     }
 
     /// <summary>
-    ///     The file offsets of the response halves a parse read into one record with their base halves: the
-    ///     <see cref="GenericEsmRecord.SplitResponseDescriptor" /> of each record that has one. Empty for every load
-    ///     without a console split INFO.
+    ///     The file offsets of the stored INFO records a parse read into another INFO record, which the load-order
+    ///     selection view leaves out of its index (LoadOrderSelectionView.FromParsedSources): on the schema path the
+    ///     <see cref="GenericEsmRecord.SplitResponseDescriptor" /> of each generic record that has one (the response
+    ///     halves on the Skyrim and Oblivion Xbox 360 masters), on the typed path the
+    ///     <see cref="DialogueRecord.MergedRecordOffsets" /> of each typed INFO (on the Fallout 3 and New Vegas Xbox
+    ///     360 and PS3 masters every record of an INFO but the one at its Offset: the record without the lines on
+    ///     every INFO that has one). Read from one plugin's own parse; empty for every load without a console split
+    ///     INFO.
     /// </summary>
-    internal static HashSet<long> MergedResponseOffsets(IEnumerable<GenericEsmRecord> records)
+    internal static HashSet<long> MergedRecordOffsets(RecordCollection records)
     {
         ArgumentNullException.ThrowIfNull(records);
         var offsets = new HashSet<long>();
-        foreach (var record in records)
+        foreach (var record in records.GenericRecords)
         {
             if (record.SplitResponseDescriptor is { } responseHalf)
             {
                 offsets.Add(responseHalf.Offset);
             }
+        }
+
+        foreach (var info in records.Dialogues)
+        {
+            offsets.UnionWith(info.MergedRecordOffsets);
         }
 
         return offsets;

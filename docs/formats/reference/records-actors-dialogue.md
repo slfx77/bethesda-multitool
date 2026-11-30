@@ -1870,13 +1870,16 @@ leaves out a merged response half's header, which would make the FormID an ambig
 the merge all 28,042 split FormIDs were dropped that way (read from the code, not looked at in the window), so only the
 3,423 single INFO records, none with a line, reached the Skyrim Records and Dialogue tabs. A clone the FormID rebaser
 made carries the response half on its RebasedOrigin. `stats` counts INFO by the parse's dialogue list (31,465 and 14,414
-now); its "Total processed" stays the stored count. The New Vegas merges (DialogueConditionParser.MergeSplitInfoRecords,
-EsmInfoMerger) are unchanged and not reused: their winner would be the response half, whose ENAM or DATA flags are 0,
-and the converter's roles classify 6,674 Skyrim base halves Unknown.
+now); its "Total processed" stays the stored count. The Fallout 3 and New Vegas merges
+(DialogueConditionParser.MergeSplitInfoRecords, EsmInfoMerger) are not reused here: their winner would be the response
+half, whose ENAM or DATA flags are 0, and the converter's roles classify 6,674 Skyrim base halves Unknown. The typed
+merge names the records it merged for the same index since CONSOLE-DIAL-SELECTION ("Xbox 360 and PS3 split INFO
+records: Fallout 3 and New Vegas" below).
 
-Not changed: LoadOrderSelectionView.LoadAsync (`show --load-order`, `esm cell`, the speech runner) indexes both headers
-(LoadOrderRecordIndex.Build), so a console split INFO is still an ambiguous winner there; no Skyrim or Oblivion Xbox 360
-to PC converter; console voice playback (a console Skyrim line now has a speaker, so a voice lookup may offer it).
+Not changed: LoadOrderSelectionView.LoadAsync (`show --load-order`, `esm cell`, `dialogue tree --load-order`, the speech
+runner) indexes both headers (LoadOrderRecordIndex.Build), so a console split INFO is still an ambiguous winner there, a
+Fallout 3 or New Vegas one too; no Skyrim or Oblivion Xbox 360 to PC converter; console voice playback (a console Skyrim
+line now has a speaker, so a voice lookup may offer it).
 Examples: Skyrim 0x0001362F (topic 0x0001360E, GetIsID 0x0001334D; base half at 0x13AE813: VMAD, ENAM, CNAM, seven CTDA
 and four CIS2; response half at 0x2713B2F, top level: three TRDT and NAM1; emotions (1, 75), (1, 50), (4, 50); ILSTRINGS
 ids 58581, 51216, 47081, PC's ids, the first "I can't believe you did that. You people are monsters!" in PC's table);
@@ -1885,6 +1888,72 @@ GetIsID 0x000038B5; base half at 0xB9F0C5, response half at 0x1086EB3 with three
 here? A visitor?", and the compiled script). Tests: ConsoleSplitInfoTests (default suite, synthetic, each fact with its
 near miss) and ConsoleSplitInfoRetailTests (opt-in, the four masters, each fact gated on its master's SHA-256). Not yet
 seen in the app window.
+
+## Xbox 360 and PS3 split INFO records: Fallout 3 and New Vegas
+
+The Fallout 3 Xbox 360 master (2008-8-22) and the New Vegas Xbox 360 (2010-8-22; the July 2010 prototype the same way)
+and PS3 (2010-9-5) masters store EVERY INFO as two records with one FormID, both big-endian. The first, always at the
+lower offset and in its topic's group, holds DATA, QSTI and PNAM (on every one), NAM3 (on as many as hold a line: 22,322
+and 23,238), the conditions, the links (TCLT, TCLF, NAME, TCFU), ANAM, KNAM, RNAM, DNAM and the result script's source,
+SCTX. The second, at the top level or inside a TOFT block's data, holds NEXT (on every one), TRDT, NAM1 and NAM2 (22,322
+and 23,238), SNAM and LNAM on some, and the compiled result script (SCHR, SCDA, SCRO; New Vegas also SLSD, SCVR and
+SCRV). No signature occurs in both records of a pair. Measured 2026-11-30 by a read-only script that walks the records
+as EsmTes4RecordWalker does, TOFT data included (TestOutput/matrix-plan-20261116/CONSOLE-DIAL-SELECTION/tools/
+console_info_halves.py, outputs in measure/; SHA-256 716baefb..., d9fb0a33..., 291213dc..., 9c6cc468... and
+50991d36...):
+
+| Count | FO3 X360 | FO3 Steam | NV X360 | NV PS3 | NV Steam |
+| --- | --- | --- | --- | --- | --- |
+| INFO records | 44,654 | 22,327 | 46,494 | 46,494 | 23,247 |
+| INFO FormIDs, each two records / one | 22,327 / 0 | 0 / 22,327 | 23,247 / 0 | 23,247 / 0 | 0 / 23,247 |
+| second records at the top level / in TOFT data | 9,984 / 12,343 | none | 14,278 / 8,969 | 14,278 / 8,969 | none |
+| FormIDs with a NAM1 / with a QSTI | 22,322 / 22,327 | 22,322 / 22,327 | 23,238 / 23,247 | 23,238 / 23,247 | 23,238 / 23,247 |
+| headers of another type sharing a FormID | none | none | none | none | none |
+
+The July 2010 Xbox 360 prototype stores 43,926 INFO records over 21,963 FormIDs the same way (14,397 second records at
+the top level, 7,566 in TOFT data); the August prototype's master is the Xbox 360 final's file; the February 2011
+prototype's is little-endian and stores each INFO once (23,247), as on PC.
+
+The two records of a pair carry the same record flags on every pair, neither the deleted flag 0x20, and no INFO record
+holds an EDID (TestOutput/matrix-plan-20261116/CONSOLE-DIAL-SELECTION/tools/console_info_kept_header.py, outputs in
+measure/*.kept.txt).
+
+The typed parse merges a FormID's records into one INFO (DialogueConditionParser.MergeSplitInfoRecords: it starts from
+the record with the most lines and fills the other fields from the rest). The merged INFO keeps that record's Offset
+and, as before, the lowest stored offset as its RawRecordOffset. Since CONSOLE-DIAL-SELECTION it also names every other
+stored record of the FormID, every one but the header at its Offset, in DialogueRecord.MergedRecordOffsets (internal:
+the FormID rebaser's clone does not carry it, so it is read from a plugin's own parse), and only when every record was
+read big-endian. FromParsedSources leaves those headers out of its index (ConsoleSplitInfo.MergedRecordOffsets, beside
+the Skyrim and Oblivion response halves), so each console INFO is one version, the header at the INFO's own Offset, and
+stays in the view. Modeled on the merge's order by the same script, that version is the record with the lines on 22,322
+of the 22,327 Fallout 3 INFO and on 23,238 of the 23,247 New Vegas INFO (Xbox 360 and PS3); on the 5 and 9 with no line
+in either record the merge starts from the first record in the scan, the lower one. ⚠ Do not keep the lowest header
+instead: FalloutDialogueSpeakers (the speakers offered for a line's voice file) requires the winning version's offset to
+equal the INFO's Offset, and would find no speaker for any console line. On a PC master the parse names nothing and
+nothing is left out. A little-endian plugin that stores an INFO twice (the duplicate xEdit reports; no PC master or DLC
+does) names nothing either: its FormID stays an ambiguous winner and leaves the view, since no read of that plugin gives
+the field-by-field merge.
+
+⚠ Before, both headers were indexed and every console INFO was an ambiguous winner. Since 4420f0a26 (November 23) the
+Dialogue tab reads that view for a standalone Fallout 3 or New Vegas master (through the opt-in that 902636b17 added the
+same minute), so on these masters it listed the quests and topics without one line: look 110 on build 69 (November 30)
+logged "Topic INFO coverage: 0/6381 topics have INFOs" (Fallout 3) and "0/18215" (New Vegas Xbox 360 and PS3), and its
+searches for "State your business in Rivet City" and "I think I have an extra shovel" found no topic (the triage:
+TestOutput/evidence-20261116/looks/prep/110-plugin-dialogue/TRIAGE-b69-1130b.md). Every other reader of that view lost
+the same INFO (inferred, not looked at: the Actors details' speech and dialogue audio once the tab opened, the world
+map's actor selection). `dialogue tree` without `--load-order` reads the parse and kept every line (read from the code).
+
+Examples: Fallout 3 0x00046BAA (Harkness, quest MQ03 0x00014E89, topic GREETING; first record at 0xB06E1D in the topic's
+group, DATA, QSTI, PNAM, two NAM3, CTDA and six TCLT; second at 0x1412A98, top level, "Hold it right there." and "State
+your business in Rivet City."); New Vegas 0x0015A207 (Morgan Blake, quest VES34Vault 0x00159FA0, topic GREETING; Xbox
+360 at 0x102C194 and 0x1C1EA55, PS3 at 0x102DC32 and 0x1C21A4A; "Oh, you here to work? I think I have an extra shovel
+around here somewhere."). The view's version of each is its second record (Fallout 3 0x1412A98; New Vegas 0x1C1EA55 and
+0x1C21A4A). Tests: FalloutConsoleSplitInfoTests (default suite, synthetic: the merge's report; the window's route on a
+big-endian plugin of each game, the INFO once, its version at its Offset, with its speaker and line and found by the
+Quest picker's search; near misses, a topic stored twice stays an ambiguous winner, the same parse without the report
+drops the INFO, and the same plugin little-endian keeps the INFO an ambiguous winner) and
+FalloutConsoleSplitInfoRetailTests (opt-in, the three console masters and the two Steam masters, each gated on its
+SHA-256). Not yet seen in the app window: look 110's console parts on the next build are the check.
 
 ## Oblivion INFO result scripts
 

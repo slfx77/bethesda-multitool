@@ -67,9 +67,11 @@ internal sealed class LoadOrderSelectionView
 
     /// <summary>
     ///     Uses headers retained from the same parse as the typed records; no second file scan. A console split INFO
-    ///     the parse read as one record (the Skyrim Xbox 360 master; ConsoleSplitInfo) is one version: its response
-    ///     half's header is left out, or the FormID would hold two records of one plugin, an ambiguous winner, and the
-    ///     merged record would leave the view.
+    ///     the parse read as one record is one version: the headers of the records merged into it are left out
+    ///     (ConsoleSplitInfo.MergedRecordOffsets: the schema path's response halves on the Skyrim and Oblivion Xbox
+    ///     360 masters; on the Fallout 3 and New Vegas Xbox 360 and PS3 masters the typed path's records but the one
+    ///     at the INFO's Offset, so the version kept is the header the INFO names), or the FormID would hold two
+    ///     records of one plugin, an ambiguous winner, and the merged record would leave the view.
     /// </summary>
     internal static LoadOrderSelectionView FromParsedSources(PluginLoadOrder order,
         IReadOnlyList<(PluginLoadOrderEntry Entry, RecordCollection Records, EsmRecordScanResult Scan)> sources)
@@ -77,8 +79,8 @@ internal sealed class LoadOrderSelectionView
         var versions = sources.SelectMany(source =>
         {
             var editorIds = source.Scan.EditorIds.GroupBy(e => e.Offset).ToDictionary(g => g.Key, g => g.Last().Name);
-            var merged = ConsoleSplitInfo.MergedResponseOffsets(source.Records.GenericRecords);
-            return source.Scan.MainRecords.Where(h => h.FormId != 0 && !IsMergedResponseHalf(h, merged)).Select(h =>
+            var merged = ConsoleSplitInfo.MergedRecordOffsets(source.Records);
+            return source.Scan.MainRecords.Where(h => h.FormId != 0 && !IsMergedRecord(h, merged)).Select(h =>
             {
                 var id = order.Map(source.Entry.Path, h.FormId);
                 return new LoadOrderRecordVersion(source.Entry.Name, source.Entry.Path, h.FormId, id.LoadOrderFormId,
@@ -99,9 +101,9 @@ internal sealed class LoadOrderSelectionView
         return view;
     }
 
-    /// <summary>Whether a scanned header is the response half of a split INFO the parse read as one record.</summary>
-    private static bool IsMergedResponseHalf(DetectedMainRecord header, HashSet<long> mergedResponseHalves) =>
-        header.RecordType == "INFO" && mergedResponseHalves.Contains(header.Offset);
+    /// <summary>Whether a scanned header is a record of a split INFO the parse read into another record.</summary>
+    private static bool IsMergedRecord(DetectedMainRecord header, HashSet<long> mergedRecords) =>
+        header.RecordType == "INFO" && mergedRecords.Contains(header.Offset);
 
     internal static async Task<LoadOrderSelectionView> LoadAsync(PluginLoadOrder order,
         bool retainPhysicalPlacements = false, CancellationToken cancellationToken = default)
