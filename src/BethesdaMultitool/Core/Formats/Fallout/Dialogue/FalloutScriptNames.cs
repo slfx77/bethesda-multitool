@@ -35,6 +35,7 @@ internal sealed class FalloutScriptNames
 
     private readonly Func<string, byte[]?> _read;
     private readonly Dictionary<string, IReadOnlyList<string>> _mapVariables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _gate = new();
 
     private FalloutScriptNames(
         Func<string, byte[]?> read, FalloutMessageFile? stats, FalloutMessageFile? skills, string? male, string? female,
@@ -103,7 +104,8 @@ internal sealed class FalloutScriptNames
 
     /// <summary>
     ///     A map variable's name: the name every map of <paramref name="maps" /> declares at that index, or null when
-    ///     there is no map, a map does not declare it, or two maps name it differently.
+    ///     there is no map, a map does not declare it, or two maps name it differently. Safe from several threads at
+    ///     once (the Dialogue view reads its scripts in parallel): each map's <c>.GAM</c> is read once, under a lock.
     /// </summary>
     /// <param name="index">The variable's number.</param>
     /// <param name="maps">The maps that place the script (their stems).</param>
@@ -114,10 +116,14 @@ internal sealed class FalloutScriptNames
         string? name = null;
         foreach (var map in maps)
         {
-            if (!_mapVariables.TryGetValue(map, out var declared))
+            IReadOnlyList<string>? declared;
+            lock (_gate)
             {
-                declared = Variables(_read, @"MAPS\" + map + ".GAM");
-                _mapVariables[map] = declared;
+                if (!_mapVariables.TryGetValue(map, out declared))
+                {
+                    declared = Variables(_read, @"MAPS\" + map + ".GAM");
+                    _mapVariables[map] = declared;
+                }
             }
 
             if (index < 0 || index >= declared.Count || (name is not null && name != declared[index]))

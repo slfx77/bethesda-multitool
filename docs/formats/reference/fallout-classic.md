@@ -397,8 +397,10 @@ another reference file (the table in CLAUDE.md lists them).
 
 ```text
 #   Fallout 1 AND 2 conversations in the Dialogue tab (package F12-DIALOGUE-GUI): the model of the section above, read
-#   on the tab's FIRST open (FalloutDialogueView: the carrier index, then every script; never when the install loads),
-#   drawn by the tab's own tree with no parallel UI. The browse mode's first word reads "Script" for the two games.
+#   on the tab's FIRST open (FalloutDialogueView: the scripts read, decoded and read for their conversations by up to
+#   four threads, the carrier index on its own thread meanwhile, at most 128 scripts decoded before it is built held
+#   until it is; projected in script order, so every id is the serial reading's; never when the install loads), drawn
+#   by the tab's own tree with no parallel UI. The browse mode's first word reads "Script" for the two games.
 #   A SCRIPT with a reached conversation is a quest node named by its SCRIPTS.LST comment (its stem as listed is the
 #     editor ID); a script SCRIPTS.LST does not name is "STEM (not in SCRIPTS.LST)" and its rows show list and number
 #     only, never a text.

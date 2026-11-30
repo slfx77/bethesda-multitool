@@ -10,7 +10,9 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Scripts;
 ///     declares, so a loose file shadows <c>patch*.dat</c> shadows <c>master.dat</c> exactly as the game resolves it
 ///     (Fallout 1 Steam: 925 from MASTER.DAT plus 27 loose; Fallout 2 Steam: 998 from master.dat plus 445 from
 ///     patch000.dat). THE GAME IS THE INSTALL'S: the locator's profile chooses the opcode table, never the script. It
-///     owns the mount and disposes it.
+///     owns the mount and disposes it. Its reads are safe from several threads at once (the Dialogue view reads its
+///     scripts in parallel): the mount reads from any thread by its contract, and the two caches, the list and the
+///     message files, are filled under locks.
 /// </summary>
 internal sealed class FalloutScriptInstall : IDisposable
 {
@@ -22,6 +24,8 @@ internal sealed class FalloutScriptInstall : IDisposable
 
     private readonly IGameFileSystem _files;
     private readonly Dictionary<int, FalloutMessageFile?> _messages = [];
+    private readonly Lock _messagesGate = new();
+    private readonly Lock _listGate = new();
     private FalloutScriptList? _list;
     private bool _listRead;
 
@@ -39,19 +43,22 @@ internal sealed class FalloutScriptInstall : IDisposable
     /// <summary>The game: the install's, never the scripts'.</summary>
     public BethesdaGame Game { get; }
 
-    /// <summary>The install's <c>SCRIPTS.LST</c>, or null when it does not ship one.</summary>
+    /// <summary>The install's <c>SCRIPTS.LST</c>, or null when it does not ship one; read once, under a lock.</summary>
     public FalloutScriptList? List
     {
         get
         {
-            if (!_listRead)
+            lock (_listGate)
             {
-                _listRead = true;
-                var bytes = _files.TryReadAllBytes(FalloutScriptList.Path);
-                _list = bytes is null ? null : FalloutScriptList.Parse(bytes);
-            }
+                if (!_listRead)
+                {
+                    _listRead = true;
+                    var bytes = _files.TryReadAllBytes(FalloutScriptList.Path);
+                    _list = bytes is null ? null : FalloutScriptList.Parse(bytes);
+                }
 
-            return _list;
+                return _list;
+            }
         }
     }
 
@@ -183,21 +190,28 @@ internal sealed class FalloutScriptInstall : IDisposable
             walkStacks);
     }
 
-    /// <summary>The message file of a list number by the list rule (line n - 1), cached; null when none.</summary>
+    /// <summary>
+    ///     The message file of a list number by the list rule (line n - 1), cached; null when none. Each list's file is
+    ///     read once, under a lock (the list is taken first, under its own).
+    /// </summary>
     /// <param name="listNumber">A message list number, 1-based.</param>
     /// <returns>The file, or null when no line stands for the list or its file is not shipped.</returns>
     public FalloutMessageFile? MessagesFor(int listNumber)
     {
-        if (_messages.TryGetValue(listNumber, out var cached))
+        var list = List;
+        lock (_messagesGate)
         {
-            return cached;
-        }
+            if (_messages.TryGetValue(listNumber, out var cached))
+            {
+                return cached;
+            }
 
-        var path = List?.MessageFileFor(listNumber);
-        var bytes = path is null ? null : _files.TryReadAllBytes(path);
-        var messages = bytes is null ? null : FalloutMessageFile.Parse(bytes, path!);
-        _messages[listNumber] = messages;
-        return messages;
+            var path = list?.MessageFileFor(listNumber);
+            var bytes = path is null ? null : _files.TryReadAllBytes(path);
+            var messages = bytes is null ? null : FalloutMessageFile.Parse(bytes, path!);
+            _messages[listNumber] = messages;
+            return messages;
+        }
     }
 
     /// <inheritdoc />
