@@ -96,9 +96,9 @@ internal sealed class RedguardLevelAssembly : IDisposable
 ///     Turns one <c>maps\*.RGM</c> into a placed scene by finding everything the map needs in its
 ///     install: the mesh archive <c>3dart\&lt;MAP&gt;.ROB</c> (and, for each of its empty placeholders,
 ///     the loose <c>3dart\&lt;NAME&gt;.3DC</c> it stands for), the world's palette and terrain from
-///     <c>WORLD.INI</c>, the software art under <c>3dart</c> and — when the install is Disc 1's
-///     tree — the 3dfx art under <c>fxart</c>. Shared by <c>classic level info|export</c> and the GUI's
-///     3D level pane so both place geometry identically.
+///     <c>WORLD.INI</c>, the software art under <c>3dart</c> and — when the install has one (Disc 1's tree, the 1998
+///     demo) — the 3dfx art in its <c>fxart</c> folder (<see cref="RedguardFxArtDirectory" />). Shared by
+///     <c>classic level info|export</c> and the GUI's 3D level pane so both place geometry identically.
 ///     <para>
 ///         <b>Which world a map belongs to</b> comes from <c>WORLD.INI</c>'s <c>world_map</c>
 ///         entries; the FIRST world registering the map wins, which for ISLAND is world 1 (day —
@@ -112,7 +112,6 @@ internal static class RedguardLevelLoader
     /// <summary>The registry every install carries at its data root.</summary>
     public const string RegistryFileName = RedguardWorldIni.FileName;
 
-    private const string FxArtDirectoryName = "fxart";
     private const string MapsDirectoryName = "maps";
     private const string DefaultPaletteName = "art_pal.col";
     private const string StartupPaletteName = "REDGUARD.COL";
@@ -175,7 +174,8 @@ internal static class RedguardLevelLoader
 
     /// <summary>
     ///     Loads a map from its bytes and a data root. <paramref name="fxArtDirectory" /> overrides
-    ///     the 3dfx art location; by default <c>fxart</c> under the data root is used when present.
+    ///     the 3dfx art location; by default the install's <c>fxart</c> folder is used when it has one
+    ///     (<see cref="RedguardFxArtDirectory.Find" />).
     ///     <paramref name="cancellationToken" /> is observed by the mesh library (each loose <c>.3DC</c>'s UV-word
     ///     recovery included); a canceled load throws <see cref="OperationCanceledException" />.
     /// </summary>
@@ -386,7 +386,11 @@ internal static class RedguardLevelLoader
     /// </summary>
     /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
     /// <param name="palette">The palette one of the rules above chose.</param>
-    /// <param name="fxArtDirectory">Where the TEXBSI sets are, or null for <c>fxart</c> under the data root.</param>
+    /// <param name="fxArtDirectory">
+    ///     Where the TEXBSI sets are, or null for the install's <c>fxart</c> folder
+    ///     (<see cref="RedguardFxArtDirectory.Find" />: beside <c>maps</c>, or the demo's <c>3DFX_Art</c> file group
+    ///     beside its <c>Common_Files</c>).
+    /// </param>
     /// <returns>The resolver.</returns>
     public static RedguardTextureResolver OpenTextures(
         string dataRoot, RedguardPaletteChoice palette, string? fxArtDirectory = null)
@@ -395,10 +399,10 @@ internal static class RedguardLevelLoader
         ArgumentNullException.ThrowIfNull(palette);
 
         var colors = Palette.LoadDaggerfallCol(File.ReadAllBytes(palette.FilePath));
-        var fxArt = fxArtDirectory ?? Path.Combine(dataRoot, FxArtDirectoryName);
+        var fxArt = fxArtDirectory ?? RedguardFxArtDirectory.Find(dataRoot);
         return new RedguardTextureResolver(
             Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName), colors,
-            Directory.Exists(fxArt) ? fxArt : null);
+            fxArt is not null && Directory.Exists(fxArt) ? fxArt : null);
     }
 
     private static string? ResolveTerrain(string dataRoot, string stem, RedguardWorld? world)

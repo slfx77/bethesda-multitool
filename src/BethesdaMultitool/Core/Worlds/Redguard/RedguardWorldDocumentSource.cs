@@ -34,7 +34,9 @@ internal sealed class RedguardWorldDocumentSource : IClassicWorldDocumentSource,
     public long CurrentGeneration => Source.CurrentGeneration;
 
     /// <summary>Opens the source over a Redguard data directory (the install root the classic locator detects).</summary>
-    /// <param name="dataRoot">The directory holding WORLD.INI and ENGLISH.RTX.</param>
+    /// <param name="dataRoot">
+    ///     The directory holding WORLD.INI and the text database (ENGLISH.RTX, or the 1998 demo's ENGDEMO.RTX).
+    /// </param>
     /// <param name="generation">The nonnegative source generation.</param>
     /// <returns>The source, which the caller disposes.</returns>
     /// <exception cref="DirectoryNotFoundException">The directory does not exist.</exception>

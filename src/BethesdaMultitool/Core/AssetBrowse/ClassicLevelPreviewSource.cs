@@ -400,8 +400,9 @@ internal static class ClassicLevelPreviewSource
     ///     walking up to the directory holding <c>WORLD.INI</c>, from the map's own file
     ///     (<paramref name="mapFile" />) when it sits loose and from the opened directory otherwise. Placed by
     ///     <see cref="RedguardSceneAssembler" />, textured through <c>3dart\TEXTURE.nnn</c> (or the
-    ///     3dfx <c>fxart</c> when the install is Disc 1's), the same route <c>classic level export</c>
-    ///     takes. What the CLI reports about an approximated mesh (an empty ROB placeholder drawn from its
+    ///     3dfx <c>fxart</c> when the install has one, <see cref="RedguardFxArtDirectory" />: Disc 1's tree, the
+    ///     1998 demo), the same route <c>classic level export</c> takes. What the CLI reports about an
+    ///     approximated mesh (an empty ROB placeholder drawn from its
     ///     loose <c>.3DC</c> at frame 0, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />), about the actors drawn
     ///     as stills of their RAGR rest frame (<see cref="RedguardLevelAssembly.ActorNote" />) and
     ///     about a flat drawn with RG.EXE's 16-bit size wrap (<see cref="RedguardFlatAssembly.WrappedScaleNote" />)

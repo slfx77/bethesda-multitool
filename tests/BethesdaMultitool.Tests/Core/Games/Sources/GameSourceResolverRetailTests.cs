@@ -10,11 +10,11 @@ namespace BethesdaMultitool.Tests.Core.Games.Sources;
 /// <summary>
 ///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the layout table on the corpus builds and the installed games: each
 ///     build the table names, opened by its program and by its folder, gives its game and platform; each installed
-///     game's folder gives its game; the programs no profile confirms (the Tactics CD's launcher, the Redguard demo's
-///     Rgfx.exe) give the sentence. Only headers are read (a master's first 64 KB, a program's first 4 bytes), so no
-///     master is loaded through <c>RealAssetEsmCache</c>. The near misses: a row whose program or master path is
-///     spelled wrong on the real disc (the build would resolve to nothing), Fallout 3's DVD launcher taken for
-///     Fallout's (the same file name), and a platform reported from the wrong row.
+///     game's folder gives its game; the program no profile confirms (the Tactics CD's launcher) gives the sentence.
+///     Only headers are read (a master's first 64 KB, a program's first 4 bytes), so no master is loaded through
+///     <c>RealAssetEsmCache</c>. The near misses: a row whose program or master path is spelled wrong on the real disc
+///     (the build would resolve to nothing), Fallout 3's DVD launcher taken for Fallout's (the same file name), and a
+///     platform reported from the wrong row.
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -60,6 +60,10 @@ public sealed class GameSourceResolverRetailTests
     [InlineData("An Elder Scrolls Legend - Battlespire (1997-11-13, PC - Final)", @"batspire\GAME.EXE", "",
         BethesdaGame.Battlespire, GameSourcePlatform.Pc)]
     [InlineData("The Elder Scrolls Adventures - Redguard (2026-8-31, Steam - Final)", @"Redguard\REDGUARD.EXE", "",
+        BethesdaGame.Redguard, GameSourcePlatform.Pc)]
+    [InlineData("The Elder Scrolls Adventures - Redguard (1998-11-25, PC - Demo)",
+        @"Game\Common_Files\REDGUARD.EXE", "", BethesdaGame.Redguard, GameSourcePlatform.Pc)]
+    [InlineData("The Elder Scrolls Adventures - Redguard (1998-11-25, PC - Demo)", "Rgfx.exe", "",
         BethesdaGame.Redguard, GameSourcePlatform.Pc)]
     [InlineData("Fallout (2023-6-13, Steam - Final)", "FalloutLauncher.exe", "",
         BethesdaGame.Fallout1, GameSourcePlatform.Pc)]
@@ -191,14 +195,15 @@ public sealed class GameSourceResolverRetailTests
     }
 
     /// <summary>
-    ///     The programs no profile confirms (their detection items stay open) give the plain sentence: nothing was
-    ///     looked for, since no row has their name.
+    ///     The program no profile confirms (its detection item stays open) gives the plain sentence: nothing was looked
+    ///     for, since no row has its name. The Redguard demo's Rgfx.exe was the second row until the demo's build
+    ///     folder resolved to its game folder (RG-DEMO-DETECT): it now resolves there as a renamed program, a row of
+    ///     <see cref="CorpusBuild_ResolvesByProgramAndByFolder" />.
     /// </summary>
     /// <param name="build">The build folder under Sample/Builds.</param>
     /// <param name="program">The program's path in the build.</param>
     [Theory]
     [InlineData("Fallout Tactics - Brotherhood of Steel (2001-3-7, PC - Final)", @"Disc 1\FalloutTacticsLauncher.exe")]
-    [InlineData("The Elder Scrolls Adventures - Redguard (1998-11-25, PC - Demo)", "Rgfx.exe")]
     internal void UnconfirmedProgram_GivesThePlainSentence(string build, string program)
     {
         BucketBTestGuard.SkipUnlessEnabled();

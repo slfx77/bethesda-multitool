@@ -87,15 +87,16 @@ public sealed class GameLayoutsTests : IDisposable
     }
 
     /// <summary>
-    ///     25 plugin rows and 32 classic rows (the 31st: Game\FALL.EXE, the 1995-11-9 Daggerfall demo; the 32nd:
-    ///     F3.exe, the 2003-12-9 Van Buren prototype).
+    ///     25 plugin rows and 33 classic rows (the 31st: Game\FALL.EXE, the 1995-11-9 Daggerfall demo; the 32nd:
+    ///     F3.exe, the 2003-12-9 Van Buren prototype; the 33rd: Game\Common_Files\REDGUARD.EXE, the 1998-11-25
+    ///     Redguard demo).
     /// </summary>
     [Fact]
-    public void TheTableHoldsFiftySevenRows()
+    public void TheTableHoldsFiftyEightRows()
     {
-        Assert.Equal(57, GameLayouts.All.Count);
+        Assert.Equal(58, GameLayouts.All.Count);
         Assert.Equal(25, GameLayouts.All.Count(layout => !layout.IsClassic));
-        Assert.Equal(32, GameLayouts.All.Count(layout => layout.IsClassic));
+        Assert.Equal(33, GameLayouts.All.Count(layout => layout.IsClassic));
     }
 
     /// <summary>A program name finds its rows in table order, whatever its case; a master is per game.</summary>

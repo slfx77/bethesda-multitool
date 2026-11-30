@@ -1,10 +1,12 @@
 namespace BethesdaMultitool.Core.Formats.Redguard;
 
 /// <summary>
-///     Recognizes the game folder of the 1998 Redguard demo (its <c>Common_Files</c>), which BMT does not open as a
-///     Redguard install: the profile's install markers are <c>WORLD.INI</c> and <c>ENGLISH.RTX</c>, and the demo ships
-///     <c>ENGDEMO.RTX</c> instead, the database its <c>SYSTEM.INI</c> names. Explore asks only to say why such a folder
-///     lists no actors; nothing here reads the demo as a game.
+///     Recognizes the game folder of the 1998 Redguard demo (its <c>Common_Files</c>). Explore asks only on its branch
+///     for a source without records, to say why such a folder lists no actors; nothing here reads the demo as a game.
+///     ⚠ Since RG-DEMO-DETECT the profile's install markers accept the demo's <c>ENGDEMO.RTX</c> (the database its
+///     <c>SYSTEM.INI</c> names) beside <c>ENGLISH.RTX</c>, so the demo's folder opens as a Redguard install with
+///     records and Explore no longer reaches this check for it; the check and its sentence stay until the Actors tab's
+///     own work retires them.
 ///     <para>
 ///         The folder holds <c>WORLD.INI</c> and a <c>SYSTEM.INI</c> whose <c>[debug] demo_version</c> reads non-zero
 ///         through the game's own INI reader (<see cref="RedguardSystemIni.ReadInteger" />): the demo's file sets

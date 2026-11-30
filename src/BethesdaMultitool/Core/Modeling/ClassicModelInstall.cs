@@ -17,9 +17,10 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         Detection is <see cref="ClassicGameLocator.DetectRootForFile" /> from the input path, which probes the input's
 ///         folder and at most four of its ancestors for a profile's install markers (Daggerfall: <c>ARENA2\ARCH3D.BSA</c>
 ///         and <c>ARENA2\MAPS.BSA</c>; Battlespire: <c>GAMEDATA\3D.BS6</c> and <c>GAMEDATA\BSI.BSA</c>; Redguard:
-///         <c>WORLD.INI</c> and <c>ENGLISH.RTX</c>). A directory input is first probed as an install root itself
-///         (<see cref="ClassicGameLocator.DetectFromDirectory" />), because the walk-up starts at a path's parent and would
-///         otherwise miss <c>mesh convert &lt;install root&gt;</c>. Only the marker files' existence is read.
+///         <c>WORLD.INI</c> and <c>ENGLISH.RTX</c>, or the 1998 demo's <c>ENGDEMO.RTX</c>). A directory input is first
+///         probed as an install root itself (<see cref="ClassicGameLocator.DetectFromDirectory" />), because the
+///         walk-up starts at a path's parent and would otherwise miss <c>mesh convert &lt;install root&gt;</c>. Only
+///         the marker files' existence is read.
 ///     </para>
 ///     <para>
 ///         Any classic title the locator knows is reported (an Arena or Fallout install too); the XnGine game identity

@@ -22,8 +22,9 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         ⚑ <b>The 3dfx <c>fxart\TEXBSI.nnn</c> sets are index-parallel</b>: 413 of the 415 carry
 ///         exactly as many images as their <c>TEXTURE.nnn</c> twin has records (the exceptions are
 ///         set 0, the solid-colour table, and set 73), and 279 of the 280 archives the meshes use
-///         have one. So when an <c>fxart</c> directory is supplied — Disc 1's install tree; the Steam
-///         build ships none — image <c>record</c> of <c>TEXBSI.archive</c> is preferred, falling back
+///         have one. So when an <c>fxart</c> directory is supplied — Disc 1's install tree or the 1998
+///         demo's (<see cref="RedguardFxArtDirectory" />); the Steam build ships none — image
+///         <c>record</c> of <c>TEXBSI.archive</c> is preferred, falling back
 ///         to the software art for a set or record it lacks. A TEXBSI still has no palette of its own
 ///         and is rendered through the same world palette; the 56 animated ones use their own.
 ///     </para>

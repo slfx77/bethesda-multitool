@@ -468,8 +468,11 @@ public static class GameProfiles
                 // Root = ...\Redguard\Redguard (WORLD.INI is the master registry every viewer starts
                 // from). Loose-file based: no general-purpose archive to mount — the per-map ROB
                 // archives are mesh-pipeline containers, and movies/music live only inside the CUE/BIN
-                // CD image beside the root.
-                InstallMarkers = ["WORLD.INI", "ENGLISH.RTX"],
+                // CD image beside the root. The second marker is the text database SYSTEM.INI's rtx_filename names:
+                // ENGLISH.RTX on Steam and the retail disc, ENGDEMO.RTX in the 1998 demo, which ships no ENGLISH.RTX
+                // (its game folder is the Common_Files file group, Game\Common_Files in the staged build; the 3dfx art
+                // sits beside it, RedguardFxArtDirectory).
+                InstallMarkers = ["WORLD.INI", "ENGLISH.RTX|ENGDEMO.RTX"],
                 Units = ClassicViewerUnits(
                     "Native unit: 1/80 m per world unit, meshes at 1/256 world unit; .3DC actors are " +
                     "normalized to the int16 range and need a per-actor runtime scale (design section 4.1 " +
