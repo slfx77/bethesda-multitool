@@ -75,10 +75,12 @@ public sealed partial class SingleFileTab
     /// </summary>
     private bool TryNavigateToDialogueRecord(uint formId)
     {
-        if (_session.DialogueFormIdIndex == null && IsUnpopulatedTes3DialogueRecord(formId))
+        if (_session.DialogueFormIdIndex == null &&
+            (IsUnpopulatedTes3DialogueRecord(formId) || IsUnpopulatedFalloutScriptLink(formId)))
         {
-            // Morrowind: a Choice step, DIAL or INFO link invoked before the Dialogue tab was populated. Populate it
-            // (single-flight), then route through the index it fills.
+            // Morrowind: a Choice step, DIAL or INFO link invoked before the Dialogue tab was populated; Fallout 1 or
+            // 2: a script record's "Open in the Dialogue tab" link, whose step the view registers when it is built.
+            // Populate it (single-flight), then route through the index it fills.
             TrySelectSubTab(AnalysisSubTab.Dialogue);
             _tasks.Post("navigate-dialogue", async navigationToken =>
             {
@@ -111,6 +113,16 @@ public sealed partial class SingleFileTab
 
         NavigateToDialogueStep(DialogueStepRules.RecordLink(topic, formId), pushToStack: !originRecorded, topic);
         return true;
+    }
+
+    /// <summary>
+    ///     Fallout 1 or 2 before the Dialogue tab was populated: a script record's dialogue link (Core decides:
+    ///     FalloutScriptRecordIds.OpensBeforePopulate), which the view registers for the script's first step.
+    /// </summary>
+    private bool IsUnpopulatedFalloutScriptLink(uint formId)
+    {
+        return Core.Formats.Classic.FalloutScriptRecordIds.OpensBeforePopulate(_session.SemanticResult?.Game,
+            _session.DialogueViewerPopulated, formId);
     }
 
     /// <summary>

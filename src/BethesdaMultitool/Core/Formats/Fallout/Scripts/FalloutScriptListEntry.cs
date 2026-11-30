@@ -21,4 +21,11 @@ internal sealed record FalloutScriptListEntry(
 {
     /// <summary>The message list number of this line: line n is list n + 1.</summary>
     public int ListNumber => Line + 1;
+
+    /// <summary>
+    ///     The line as stored, its CR removed (<c>Killian.int ; Killian, law enforcement in Junktown #
+    ///     local_vars=8</c>): what a script's record keeps, so the list can be read again from the records
+    ///     (<see cref="FalloutScriptList.FromLines" />).
+    /// </summary>
+    public string Text { get; init; } = string.Empty;
 }

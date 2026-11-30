@@ -21,6 +21,13 @@ internal sealed record RecordDetailEntry
     public string? CodeText { get; init; }
 
     /// <summary>
+    ///     A row that opens the record's conversation in the Dialogue tab (a Fallout 1 or 2 script's): the record panel
+    ///     draws it as the link "Open in the Dialogue tab" to <see cref="LinkedFormId" />, an id the Dialogue view
+    ///     registers (FalloutScriptRecordIds.DialogueLinkOf), never a record; CLI <c>show</c> leaves the row out.
+    /// </summary>
+    public bool OpensInDialogue { get; init; }
+
+    /// <summary>
     ///     A developer fact its producer marks for the record panel's one Advanced area (a synthesized record's form
     ///     ID, a raw id or table key: ClassicRecordViewBuilder), whatever its label. Read only by the record panel's
     ///     adapter (RecordDetailPropertyAdapter), which marks the row (EsmPropertyEntry.IsAdvanced); CLI <c>show</c>

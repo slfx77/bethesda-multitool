@@ -103,6 +103,40 @@ internal sealed class FalloutScriptList
         return new FalloutScriptList(entries);
     }
 
+    /// <summary>
+    ///     The list of given lines, each at its 0-based place and read as <see cref="Parse" /> reads it; a place no
+    ///     line is given for is a blank line (it names no script, as a blank line of the file does). The script records
+    ///     keep every line that names a script (<see cref="FalloutScriptListEntry.Text" />), so the list read back from
+    ///     them answers <see cref="LinesOf" />, <see cref="IsListed" />, <see cref="EntryForList" /> and
+    ///     <see cref="MessageFileFor" /> as the file does.
+    /// </summary>
+    /// <param name="lines">The lines as stored (their CR removed), each with its 0-based place.</param>
+    /// <returns>The list.</returns>
+    /// <exception cref="ArgumentException">Two lines are given for one place, or a place is negative.</exception>
+    public static FalloutScriptList FromLines(IEnumerable<(int Line, string Text)> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var byLine = new SortedDictionary<int, string>();
+        foreach (var (line, text) in lines)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(line);
+            ArgumentNullException.ThrowIfNull(text);
+            if (!byLine.TryAdd(line, text))
+            {
+                throw new ArgumentException($"SCRIPTS.LST line {line} is given twice.", nameof(lines));
+            }
+        }
+
+        var count = byLine.Count == 0 ? 0 : byLine.Keys.Last() + 1;
+        var entries = new List<FalloutScriptListEntry>(count);
+        for (var i = 0; i < count; i++)
+        {
+            entries.Add(ParseLine(i, byLine.GetValueOrDefault(i, string.Empty)));
+        }
+
+        return new FalloutScriptList(entries);
+    }
+
     private static FalloutScriptListEntry ParseLine(int index, string line)
     {
         var semicolon = line.IndexOf(';', StringComparison.Ordinal);
@@ -114,8 +148,8 @@ internal sealed class FalloutScriptList
         var localVariables = ReadLocalVariables(tags);
         var dot = name.LastIndexOf('.');
         var stem = dot > 0 ? name[..dot] : name;
-        return new FalloutScriptListEntry(index, name, stem, comment, localVariables,
-            tags.Contains("map_init", StringComparison.OrdinalIgnoreCase));
+        var mapInit = tags.Contains("map_init", StringComparison.OrdinalIgnoreCase);
+        return new FalloutScriptListEntry(index, name, stem, comment, localVariables, mapInit) { Text = line };
     }
 
     /// <summary>The count of a <c>local_vars=N</c> tag (spaces allowed around its parts), or null.</summary>

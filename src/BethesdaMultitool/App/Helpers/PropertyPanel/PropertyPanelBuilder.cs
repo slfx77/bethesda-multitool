@@ -55,8 +55,8 @@ internal static class PropertyPanelBuilder
         mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // name
         mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // value col1
         mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // value col2
-        mainGrid.ColumnDefinitions.Add(new ColumnDefinition
-            { Width = new GridLength(1, GridUnitType.Star) }); // value col3
+        mainGrid.ColumnDefinitions.Add(
+            new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // value col3
 
         var currentRow = 0;
 
@@ -535,14 +535,16 @@ internal static class PropertyPanelBuilder
 
     /// <summary>
     ///     Morrowind's topic of more responses than the panel lists: the row "Open all {0} in the Dialogue tab"
-    ///     (Records_OpenInDialogue), a link across the row that opens the topic through the record navigation
+    ///     (Records_OpenInDialogue); a row with no total, a Fallout 1 or 2 script's conversation: "Open in the Dialogue
+    ///     tab" (Quest_OpenInDialogue). A link across the row that opens the topic through the record navigation
     ///     (Callbacks.OpenInDialogue: its origin is recorded and the history gets one entry).
     /// </summary>
     private static void AddOpenInDialogueLink(
         Grid mainGrid, EsmPropertyEntry prop, uint topicFormId, int row, Callbacks callbacks)
     {
-        var total = (prop.TotalCount ?? 0).ToString("N0", CultureInfo.CurrentCulture);
-        var text = Strings.GetFormat("Records_OpenInDialogue", total);
+        var text = prop.TotalCount is { } total
+            ? Strings.GetFormat("Records_OpenInDialogue", total.ToString("N0", CultureInfo.CurrentCulture))
+            : Strings.Get("Quest_OpenInDialogue");
         var link = new HyperlinkButton
         {
             Content = new TextBlock { Text = text, Style = TextStyle("BodyTextBlockStyle") },

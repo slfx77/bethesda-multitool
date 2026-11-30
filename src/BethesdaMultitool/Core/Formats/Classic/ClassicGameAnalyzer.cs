@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     (<see cref="ClassicFormIdScheme" /> ids), and everything downstream — stats/list/show/diff,
 ///     the resolver, the GUI Records tab — consumes it exactly as it consumes the Morrowind parse.
 ///     <para>
-///         Arena and Daggerfall synthesize today. The remaining per-game synthesizers (Fallout
-///         PRO/MSG/MAP, …) plug into the same switch as their format layers land. A game whose
+///         Arena and Daggerfall synthesize today; Fallout and Fallout 2 their prototypes, scripts and
+///         message files (<see cref="FalloutInstallRecords" />). The remaining per-game synthesizers plug
+///         into the same switch as their format layers land. A game whose
 ///         synthesizer has not landed yet still resolves and returns an empty collection stamped
 ///         with its profile, so the plumbing above it is exercised from the first milestone.
 ///     </para>
@@ -99,8 +100,9 @@ internal static class ClassicGameAnalyzer
             case BethesdaGame.Fallout1:
             case BethesdaGame.Fallout2:
                 // Fallout's assets live in the DATs, not loose, so this one takes the INSTALL root
-                // and mounts the layered file system itself rather than reading a data directory.
-                FalloutRecordSource.Populate(root, records, resolvedProfile.Game, cancellationToken);
+                // and mounts the layered file system itself rather than reading a data directory:
+                // the prototypes, then the scripts (their bytes, undecoded) and the message files (their entries).
+                FalloutInstallRecords.Populate(root, resolvedProfile.Game, records, cancellationToken);
                 break;
             case BethesdaGame.Stormhold:
             case BethesdaGame.Dawnstar:

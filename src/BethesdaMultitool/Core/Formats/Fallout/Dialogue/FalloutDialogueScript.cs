@@ -15,6 +15,13 @@ internal sealed class FalloutDialogueScript
     /// <summary>The view id of the script's quest node (the picker's script row).</summary>
     public required uint QuestFormId { get; init; }
 
+    /// <summary>
+    ///     The FormID of the script's record in the Records tab (<c>FSCR</c>; <c>FalloutScriptRecordIds.Assign</c> over
+    ///     the install's scripts, as the record source assigns it): a record id, unlike every other id here; 0 when not
+    ///     known. The Details' Script row links to it.
+    /// </summary>
+    public uint RecordFormId { get; init; }
+
     /// <summary>The view id of the script's speaker; null for a script SCRIPTS.LST does not name.</summary>
     public uint? SpeakerFormId { get; init; }
 

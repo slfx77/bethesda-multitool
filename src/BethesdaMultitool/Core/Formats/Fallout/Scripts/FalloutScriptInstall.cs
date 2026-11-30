@@ -164,6 +164,18 @@ internal sealed class FalloutScriptInstall : IDisposable
         return _files.TryReadAllBytes(path);
     }
 
+    /// <summary>
+    ///     The files the mount resolves under a data-relative prefix, the winning copy of each (the message files'
+    ///     records list <c>TEXT\ENGLISH</c> through it).
+    /// </summary>
+    /// <param name="prefix">A data-relative directory prefix (<c>TEXT\ENGLISH\</c>).</param>
+    /// <returns>The entries, in the mount's order.</returns>
+    public IEnumerable<GameFileEntry> EnumerateFiles(string prefix)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        return _files.EnumerateFiles(prefix);
+    }
+
     /// <summary>Reads and parses one script with the install's game.</summary>
     /// <param name="script">A script the install lists.</param>
     /// <param name="file">The script.</param>

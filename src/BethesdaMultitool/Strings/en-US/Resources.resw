@@ -1014,6 +1014,71 @@
   <data name="Records_KindLine" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="Records_Advanced" xml:space="preserve"><value>Advanced</value></data>
   <data name="Records_OpenInDialogue" xml:space="preserve"><value>Open all {0} in the Dialogue tab</value></data>
+  <data name="Records_Fallout_Section_Identity" xml:space="preserve"><value>Identity</value></data>
+  <data name="Records_Fallout_Section_Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Records_Fallout_Section_CarriedBy" xml:space="preserve"><value>Carried by</value></data>
+  <data name="Records_Fallout_Section_Procedures" xml:space="preserve"><value>Procedures</value></data>
+  <data name="Records_Fallout_Section_Messages" xml:space="preserve"><value>Messages</value></data>
+  <data name="Records_Fallout_Section_Listing" xml:space="preserve"><value>Listing</value></data>
+  <data name="Records_Fallout_Section_Lines" xml:space="preserve"><value>Lines</value></data>
+  <data name="Records_Fallout_Section_Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Records_Fallout_File" xml:space="preserve"><value>File</value></data>
+  <data name="Records_Fallout_NotShipped" xml:space="preserve"><value>Not shipped: SCRIPTS.LST names it, and no layer holds {0}</value></data>
+  <data name="Records_Fallout_Layer" xml:space="preserve"><value>Layer</value></data>
+  <data name="Records_Fallout_Size" xml:space="preserve"><value>Size</value></data>
+  <data name="Records_Fallout_SizeValue" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="Records_Fallout_ListLines" xml:space="preserve"><value>SCRIPTS.LST lines</value></data>
+  <data name="Records_Fallout_ListLine" xml:space="preserve"><value>Line {0}, list {1}</value></data>
+  <data name="Records_Fallout_Unlisted" xml:space="preserve"><value>No line names this script: its own message list is unknown, so its listing quotes no message text</value></data>
+  <data name="Records_Fallout_MessageFiles" xml:space="preserve"><value>Message files</value></data>
+  <data name="Records_Fallout_MessageList" xml:space="preserve"><value>List {0}</value></data>
+  <data name="Records_Fallout_MessageFileMissing" xml:space="preserve"><value>{0} is not shipped</value></data>
+  <data name="Records_Fallout_IdNote" xml:space="preserve"><value>Form ID note</value></data>
+  <data name="Records_Fallout_IdNoteValue" xml:space="preserve"><value>Its name hashes to the index {0} holds, so it took the next free index</value></data>
+  <data name="Records_Fallout_Code" xml:space="preserve"><value>Code</value></data>
+  <data name="Records_Fallout_CodeUnreadable" xml:space="preserve"><value>Not kept: no layer holds a readable copy</value></data>
+  <data name="Records_Fallout_CodeScriptBound" xml:space="preserve"><value>Not kept: over the {0}-byte bound of a script</value></data>
+  <data name="Records_Fallout_CodeInstallBound" xml:space="preserve"><value>Not kept: the install's scripts passed the {0} bytes the records keep; export scripts reads it</value></data>
+  <data name="Records_Fallout_Conversation" xml:space="preserve"><value>Conversation</value></data>
+  <data name="Records_Fallout_ConversationNotRead" xml:space="preserve"><value>Not read: {0}</value></data>
+  <data name="Records_Fallout_NoConversationReached" xml:space="preserve"><value>None reached: its reply and option calls stand only in procedures nothing reaches, so the Dialogue tab does not show this script</value></data>
+  <data name="Records_Fallout_NoConversationCalls" xml:space="preserve"><value>None: the script holds no reply or option call</value></data>
+  <data name="Records_Fallout_Steps" xml:space="preserve"><value>Steps</value></data>
+  <data name="Records_Fallout_StepsValue" xml:space="preserve"><value>{0}: each Start, then each reached procedure with a line or option of its own</value></data>
+  <data name="Records_Fallout_LineProcedures" xml:space="preserve"><value>Procedures with a line</value></data>
+  <data name="Records_Fallout_LineProceduresValue" xml:space="preserve"><value>{0}, {1} of them reached</value></data>
+  <data name="Records_Fallout_NotReached" xml:space="preserve"><value>Not reached</value></data>
+  <data name="Records_Fallout_Floats" xml:space="preserve"><value>Floating lines outside steps</value></data>
+  <data name="Records_Fallout_MessageWindow" xml:space="preserve"><value>Message-window lines</value></data>
+  <data name="Records_Fallout_Prototypes" xml:space="preserve"><value>Prototypes</value></data>
+  <data name="Records_Fallout_NoPrototypes" xml:space="preserve"><value>None: no prototype's script word names its lines</value></data>
+  <data name="Records_Fallout_PlacedObjects" xml:space="preserve"><value>Placed objects</value></data>
+  <data name="Records_Fallout_PlacedObjectsValue" xml:space="preserve"><value>Named in the Dialogue tab, in a step's Details: the maps are read there, not when the install loads</value></data>
+  <data name="Records_Fallout_Procedure_Handler" xml:space="preserve"><value>handler</value></data>
+  <data name="Records_Fallout_Procedure_Shares" xml:space="preserve"><value>shares the body of {0}</value></data>
+  <data name="Records_Fallout_Procedure_NoBody" xml:space="preserve"><value>no body</value></data>
+  <data name="Records_Fallout_Procedure_Arguments" xml:space="preserve"><value>arguments: {0}</value></data>
+  <data name="Records_Fallout_Procedure_LineReached" xml:space="preserve"><value>a line, reached</value></data>
+  <data name="Records_Fallout_Procedure_LineNotReached" xml:space="preserve"><value>a line nothing reaches</value></data>
+  <data name="Records_Fallout_MessageRef" xml:space="preserve"><value>list {0}, message {1}</value></data>
+  <data name="Records_Fallout_MessageUnlisted" xml:space="preserve"><value>No text: no SCRIPTS.LST line names this script, so its list numbers name other scripts' files</value></data>
+  <data name="Records_Fallout_MessageNoFile" xml:space="preserve"><value>No message file stands for list {0}</value></data>
+  <data name="Records_Fallout_MessageNotInFile" xml:space="preserve"><value>Not in {0}</value></data>
+  <data name="Records_Fallout_Listing" xml:space="preserve"><value>Statement listing</value></data>
+  <data name="Records_Fallout_ListingCut" xml:space="preserve"><value>; {0} more lines: export scripts writes the whole listing</value></data>
+  <data name="Records_Fallout_Folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="Records_Fallout_Entries" xml:space="preserve"><value>Entries</value></data>
+  <data name="Records_Fallout_Repeated" xml:space="preserve"><value>Repeated numbers</value></data>
+  <data name="Records_Fallout_RepeatedValue" xml:space="preserve"><value>{0}: every copy is listed; BMT takes the last, and which copy the game takes is not known</value></data>
+  <data name="Records_Fallout_SpeechEntries" xml:space="preserve"><value>Entries with a speech file</value></data>
+  <data name="Records_Fallout_MessageListOf" xml:space="preserve"><value>Message list of</value></data>
+  <data name="Records_Fallout_MessageListItem" xml:space="preserve"><value>list {0}</value></data>
+  <data name="Records_Fallout_SpeechLabel" xml:space="preserve"><value>{0}, speech {1}</value></data>
+  <data name="Records_Fallout_Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Records_Fallout_ScriptNone" xml:space="preserve"><value>none</value></data>
+  <data name="Records_Fallout_ScriptLineUnnamed" xml:space="preserve"><value>SCRIPTS.LST line {0} names no script</value></data>
+  <data name="Records_Fallout_ScriptWord" xml:space="preserve"><value>Script word</value></data>
+  <data name="Records_Fallout_ScriptWordValue" xml:space="preserve"><value>{0}: type {1}, SCRIPTS.LST line {2}</value></data>
   <data name="Records_NavigationFailed" xml:space="preserve"><value>Record {0} is not available in Records.</value></data>
   <data name="Records_ChooseOccurrence" xml:space="preserve"><value>Choose an occurrence of {0}</value></data>
   <data name="Records_Error.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record link message</value></data>

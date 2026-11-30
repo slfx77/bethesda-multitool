@@ -8,7 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     The per-game tables that place a game's record types the record tree's builder does not name into the category
 ///     vocabulary of the record tree and <c>stats</c>: a classic game's synthesized types
-///     (<see cref="ClassicGameAnalyzer" />, Daggerfall's <see cref="DaggerfallRecordCategories" />) and Morrowind's
+///     (<see cref="ClassicGameAnalyzer" />, Daggerfall's <see cref="DaggerfallRecordCategories" />, Fallout's and
+///     Fallout 2's <see cref="FalloutRecordCategories" />) and Morrowind's
 ///     topics, responses, start scripts, cells, landscape and path grids (<see cref="Tes3RecordCategories" />). Every
 ///     other game gets none, so its types stay where they were: the tree's "Other Records" and <c>stats</c>' "Other".
 ///     <see cref="RowsFor" /> is the one place that picks a table, from the loaded collection, never by a signature
@@ -39,6 +40,7 @@ internal static class ClassicRecordCategories
         return records.Game switch
         {
             BethesdaGame.Daggerfall => DaggerfallRecordCategories.Rows,
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => FalloutRecordCategories.Rows,
             _ => []
         };
     }

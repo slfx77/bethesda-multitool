@@ -545,7 +545,7 @@ public sealed partial class SingleFileTab
         /// <summary>The decision of TryNavigateToDialogueRecord, without its publication.</summary>
         public bool RoutesToDialogue(uint formId) => tab._session.DialogueFormIdIndex is { } index
             ? index.ContainsKey(formId)
-            : tab.IsUnpopulatedTes3DialogueRecord(formId);
+            : tab.IsUnpopulatedTes3DialogueRecord(formId) || tab.IsUnpopulatedFalloutScriptLink(formId);
 
         public void RouteToDialogue(uint formId) => _ = tab.TryNavigateToDialogueRecord(formId);
 

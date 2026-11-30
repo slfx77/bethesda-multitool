@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.EsmView.Dialogue;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -37,12 +38,14 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 internal sealed class FalloutDialogueView
 {
     private readonly IReadOnlyList<TopicDialogueNode> _choiceSteps;
+    private readonly Dictionary<uint, TopicDialogueNode> _scriptLinks;
     private readonly Dictionary<uint, string> _speakerDetails;
 
     private FalloutDialogueView(
         DialogueTreeResult tree, IReadOnlyList<TopicDialogueNode> choiceSteps,
         IReadOnlyList<TopicDialogueNode> choices, FormIdResolver names, Dictionary<uint, string> speakerDetails,
-        IReadOnlyList<FalloutDialogueScript> scripts, FalloutDialogueCounts counts, int skipped)
+        IReadOnlyList<FalloutDialogueScript> scripts, FalloutDialogueCounts counts, int skipped,
+        Dictionary<uint, TopicDialogueNode> scriptLinks)
     {
         Tree = tree;
         _choiceSteps = choiceSteps;
@@ -52,6 +55,7 @@ internal sealed class FalloutDialogueView
         Scripts = scripts;
         Counts = counts;
         Skipped = skipped;
+        _scriptLinks = scriptLinks;
     }
 
     /// <summary>The tree the tab reads: one quest node per script, its picker steps in their order.</summary>
@@ -89,7 +93,10 @@ internal sealed class FalloutDialogueView
 
     /// <summary>
     ///     Adds the topics outside every list to the tab's dialogue index, as Morrowind's Choice steps are: each Choice
-    ///     step and its rows, then each option and candidate topic by its own id. An id the index holds is kept.
+    ///     step and its rows, then each option and candidate topic by its own id; then each script's dialogue link
+    ///     (<see cref="FalloutScriptRecordIds.DialogueLinkOf" /> of its record's FormID) to its first picker step, so a
+    ///     script record's "Open in the Dialogue tab" row (FalloutRecordDetailBuilder) opens its conversation. An id
+    ///     the index holds is kept.
     /// </summary>
     /// <param name="index">The index of topic and row ids to their topics.</param>
     public void AddTo(Dictionary<uint, TopicDialogueNode> index)
@@ -107,6 +114,11 @@ internal sealed class FalloutDialogueView
         foreach (var topic in ExtraTopics)
         {
             index.TryAdd(topic.TopicFormId, topic);
+        }
+
+        foreach (var (link, step) in _scriptLinks)
+        {
+            index.TryAdd(link, step);
         }
     }
 
@@ -315,7 +327,9 @@ internal sealed class FalloutDialogueView
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentNullException.ThrowIfNull(strings);
-        var builder = new Builder(strings, list, carriersOf);
+        // Each script's record FormID, assigned over the install's scripts as the script records assign them.
+        var records = FalloutScriptRecordIds.Assign(slots.Sources.Select(static source => source.Stem), list);
+        var builder = new Builder(strings, list, carriersOf, records);
         for (var i = 0; i < slots.Sources.Count; i++)
         {
             slots.Failures[i]?.Throw();
@@ -488,9 +502,10 @@ internal sealed class FalloutDialogueView
     /// <summary>Projects the scripts one by one, taking their ids in order.</summary>
     private sealed class Builder(
         IStringCatalog strings, FalloutScriptList? list,
-        Func<IReadOnlyList<int>, IReadOnlyList<FalloutCarrier>>? carriersOf)
+        Func<IReadOnlyList<int>, IReadOnlyList<FalloutCarrier>>? carriersOf, FalloutScriptRecordIdAssignment records)
     {
         private readonly FalloutDialogueIds _ids = new();
+        private readonly Dictionary<uint, TopicDialogueNode> _scriptLinks = [];
         private readonly Dictionary<uint, QuestDialogueNode> _quests = [];
         private readonly List<TopicDialogueNode> _choiceSteps = [];
         private readonly List<TopicDialogueNode> _choices = [];
@@ -564,6 +579,11 @@ internal sealed class FalloutDialogueView
             var picker = topics.Take(conversation.Steps.Count).ToList();
             _choiceSteps.AddRange(topics.Skip(conversation.Steps.Count));
             _steps += picker.Count;
+            if (script.RecordFormId != 0 && picker.Count > 0)
+            {
+                _scriptLinks.TryAdd(FalloutScriptRecordIds.DialogueLinkOf(script.RecordFormId), picker[0]);
+            }
+
             _quests[script.QuestFormId] = new QuestDialogueNode
             {
                 QuestFormId = script.QuestFormId,
@@ -582,7 +602,7 @@ internal sealed class FalloutDialogueView
             var counts = new FalloutDialogueCounts(_scripts.Count, _listed, _scripts.Count - _listed, Unread, _steps,
                 _choiceSteps.Count, _options, _candidates, _rows);
             return new FalloutDialogueView(tree, _choiceSteps, _choices, new FormIdResolver(_editorIds, _displayNames),
-                _speakerDetails, _scripts, counts, Skipped);
+                _speakerDetails, _scripts, counts, Skipped, _scriptLinks);
         }
 
         private FalloutDialogueScript Script(FalloutConversation conversation)
@@ -623,6 +643,7 @@ internal sealed class FalloutDialogueView
             {
                 Conversation = conversation,
                 QuestFormId = questFormId,
+                RecordFormId = records.Ids.GetValueOrDefault(conversation.Stem),
                 SpeakerFormId = speakerFormId,
                 Label = label,
                 DisplayName = name,

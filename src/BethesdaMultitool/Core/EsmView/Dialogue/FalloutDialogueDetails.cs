@@ -6,15 +6,16 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
 /// <summary>
 ///     The folded Details rows of a Fallout or Fallout 2 row, step and choice (F12-DIALOGUE-GUI section 8), in the
-///     catalog their script's words were built in. A row: its script (list numbers and comment), its procedure (and the
-///     step's, when called from another), its call and offset, its list, numbers and message file, the reader's words
-///     of a text that is no constant, who a float is over, its reaction, a run-time call's target and candidates. A
-///     step: its script, its kind and procedure, its carriers (twelve, then "and N more"), the calls its walk did not
-///     enter, the walk's bound when cut, and the script's procedures with a line that nothing reaches, counted and
-///     named: they are not shown as steps. A choice: an option's text, call, target, Intelligence gate, reaction and
-///     own conditions as the row offering it reads them; a candidate's procedure and the call that chooses it. What
-///     the reading cannot know is said where it matters: what a second line on one path does, and what follows a step
-///     with no line.
+///     catalog their script's words were built in. Every Script row links to the script's record in the Records tab
+///     (<see cref="FalloutDialogueScript.RecordFormId" />, F12-SCRIPT-RECORDS). A row: its script (list numbers and
+///     comment), its procedure (and the step's, when called from another), its call and offset, its list, numbers and
+///     message file, the reader's words of a text that is no constant, who a float is over, its reaction, a run-time
+///     call's target and candidates. A step: its script, its kind and procedure, its carriers (twelve, then "and N
+///     more"), the calls its walk did not enter, the walk's bound when cut, and the script's procedures with a line
+///     that nothing reaches, counted and named: they are not shown as steps. A choice: an option's text, call, target,
+///     Intelligence gate, reaction and own conditions as the row offering it reads them; a candidate's procedure and
+///     the call that chooses it. What the reading cannot know is said where it matters: what a second line on one path
+///     does, and what follows a step with no line.
 /// </summary>
 internal static class FalloutDialogueDetails
 {
@@ -227,7 +228,9 @@ internal static class FalloutDialogueDetails
             }
         }
 
-        return new DetailRow(s.GetString("Dialogue_Fallout_Detail_Script"), value);
+        // The script's record in the Records tab (F12-SCRIPT-RECORDS): the row's value is the link to it.
+        return new DetailRow(s.GetString("Dialogue_Fallout_Detail_Script"), value,
+            script.RecordFormId != 0 ? script.RecordFormId : null);
     }
 
     /// <summary>A text's rows: its list and numbers, its message file (listed scripts), the reader's words.</summary>

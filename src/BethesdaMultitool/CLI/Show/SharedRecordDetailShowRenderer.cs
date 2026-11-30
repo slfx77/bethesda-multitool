@@ -51,6 +51,12 @@ internal sealed class SharedRecordDetailShowRenderer : IRecordDisplayRenderer
             lines.Add($"[bold]{Markup.Escape(section.Title)}:[/]");
             foreach (var entry in section.Entries)
             {
+                if (entry.OpensInDialogue)
+                {
+                    // The Records panel's link to the Dialogue tab (a Fallout script's conversation): no CLI row.
+                    continue;
+                }
+
                 switch (entry.Kind)
                 {
                     case RecordDetailEntryKind.List:

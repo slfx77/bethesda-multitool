@@ -14,6 +14,13 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         actually produced and fail loudly — a retail test pins that no two of its records share
 ///         a FormID. It must never silently renumber, which would defeat the point.
 ///     </para>
+///     <para>
+///         One source renumbers, and says so in the record instead of failing: the Fallout and Fallout 2
+///         records of unlisted scripts and of message files (<see cref="FalloutScriptRecordIds" />) step a
+///         taken index to the next free one, in name order, and the stepped record's <c>IdCollidesWith</c>
+///         field names the record whose hash it met, so one name a modded install adds never stops the
+///         load. Its retail test pins that the four Fallout builds step none.
+///     </para>
 /// </summary>
 internal static class ClassicNameHash
 {
