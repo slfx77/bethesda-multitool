@@ -2068,7 +2068,18 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_LinkQuestRange" xml:space="preserve"><value>Action #{0} starts a quest: {1}</value></data>
   <data name="DaggerfallQuest_LinkSound" xml:space="preserve"><value>Sound {1} (action #{0}): {2}</value></data>
   <data name="DaggerfallQuest_LinkMovie" xml:space="preserve"><value>Movie (action #{0}): {1}</value></data>
-  <data name="DaggerfallQuest_LinkFaceSheet" xml:space="preserve"><value>Face sheet {0}, a candidate for {1}; the game picks the face at run time by the current region's race and the sex</value></data>
+  <data name="DaggerfallQuest_LinkFace" xml:space="preserve"><value>Face of {1} (action #{0}): {2}</value></data>
+  <data name="DaggerfallQuest_FaceRow" xml:space="preserve"><value>Face (action #{0})</value></data>
+  <data name="DaggerfallQuest_FacePart" xml:space="preserve"><value>{0}; {1}</value></data>
+  <data name="DaggerfallQuest_FaceOr" xml:space="preserve"><value>{0} or {1}</value></data>
+  <data name="DaggerfallQuest_FaceSheetChoice" xml:space="preserve"><value>{0} ({1}, race byte {2})</value></data>
+  <data name="DaggerfallQuest_FaceSheets" xml:space="preserve"><value>{0}, one of images 0 to {1} at random</value></data>
+  <data name="DaggerfallQuest_FaceKids" xml:space="preserve"><value>{0} record {1} (a person of faction {2})</value></data>
+  <data name="DaggerfallQuest_FaceKidsIf" xml:space="preserve"><value>{0} record {1}, if the person belongs to faction {2}</value></data>
+  <data name="DaggerfallQuest_FaceSexMale" xml:space="preserve"><value>male</value></data>
+  <data name="DaggerfallQuest_FaceSexFemale" xml:space="preserve"><value>female</value></data>
+  <data name="DaggerfallQuest_FaceNpcNote" xml:space="preserve"><value>op 55 adds the face to those at the top left of the screen, by the person's sex and the race byte of the player's region (0 in 35 regions, such as Daggerfall and Wayrest; 1 in 27, such as Sentinel)</value></data>
+  <data name="DaggerfallQuest_FaceFoeNote" xml:space="preserve"><value>op 63 adds the face to those at the top left of the screen, by the foe's creature sex bit (nothing read sets it for a quest foe) and the race byte of the player's region (0 in 35 regions, such as Daggerfall and Wayrest; 1 in 27, such as Sentinel)</value></data>
   <data name="DaggerfallQuest_LinkMovieRecord" xml:space="preserve"><value>Movie record {1} (action #{0})</value></data>
   <data name="DaggerfallQuest_LinkStartedBy" xml:space="preserve"><value>Started by {0}</value></data>
   <data name="DaggerfallQuest_SectionOffer" xml:space="preserve"><value>Offer and outcome</value></data>
@@ -2171,6 +2182,7 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuest_MessageQrc" xml:space="preserve"><value>QRC entry</value></data>
   <data name="DaggerfallQuest_MessageMissing" xml:space="preserve"><value>none: {0}.QRC does not hold this id</value></data>
   <data name="DaggerfallQuest_MacroTarget" xml:space="preserve"><value>{0} (mode 0x{1:X2})</value></data>
+  <data name="DaggerfallQuest_MacroTargetFace" xml:space="preserve"><value>{0} (mode 0x{1:X2}); face added by action #{2}</value></data>
   <data name="DaggerfallQuest_MacroUnresolved" xml:space="preserve"><value>names no item, place, NPC, foe or clock (mode 0x{0:X2})</value></data>
   <data name="DaggerfallQuest_Variant" xml:space="preserve"><value>Variant {0}: {1}</value></data>
   <data name="DaggerfallQuest_LinkInTask" xml:space="preserve"><value>{0} · {1}</value></data>
@@ -2207,10 +2219,18 @@ Creature type: {3}</value></data>
   <data name="DaggerfallQuestPage_RefusedPlaces" xml:space="preserve"><value>Place links need the Map Viewer to show this source's world.</value></data>
   <data name="DaggerfallQuestPage_RefusedMovies" xml:space="preserve"><value>Movie links do not open here.</value></data>
   <data name="DaggerfallQuestPage_RefusedMovieMissing" xml:space="preserve"><value>A movie link opens only when its file is beside the quest in this source.</value></data>
+  <data name="DaggerfallQuestPage_RefusedFaces" xml:space="preserve"><value>Face links do not open here.</value></data>
+  <data name="DaggerfallQuestPage_RefusedFaceMissing" xml:space="preserve"><value>A face link opens only when its sheet is beside the quest in this source.</value></data>
   <data name="DaggerfallQuestPage_RefusedSounds" xml:space="preserve"><value>Sounds play from their records in Explore &gt; Data &gt; Records.</value></data>
   <data name="DaggerfallQuestPage_NotePair" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="DaggerfallQuestPage_StatusName" xml:space="preserve"><value>Quest page status</value></data>
   <data name="DaggerfallQuestPage_DetailsName" xml:space="preserve"><value>Quest page</value></data>
+  <data name="DaggerfallQuestFaces_Caption" xml:space="preserve"><value>Face of {0} (action #{1}): {2} image {3}, {4}, race byte {5}. {6} of {7}.</value></data>
+  <data name="DaggerfallQuestFaces_CaptionRecord" xml:space="preserve"><value>Face of {0} (action #{1}): {2} record {3}, {4}, race byte {5}. {6} of {7}.</value></data>
+  <data name="DaggerfallQuestFaces_NotDrawn" xml:space="preserve"><value>Faces not drawn from {0}: no readable copy beside the quest in this source, or the file does not read.</value></data>
+  <data name="DaggerfallQuestFaces_StripName" xml:space="preserve"><value>Quest faces</value></data>
+  <data name="DaggerfallQuestFaces_Previous" xml:space="preserve"><value>Previous face</value></data>
+  <data name="DaggerfallQuestFaces_Next" xml:space="preserve"><value>Next face</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>

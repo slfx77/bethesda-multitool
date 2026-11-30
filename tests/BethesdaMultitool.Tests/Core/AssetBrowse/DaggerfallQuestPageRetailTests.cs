@@ -65,7 +65,10 @@ public sealed class DaggerfallQuestPageRetailTests
     ///     source opens: the 30 named places' DLOC records and Maps entries (11 exteriors, 19 dungeons), every one
     ///     listed by the source's world catalog; the 10 named movies, each the file beside its quest in the fixed tree,
     ///     and their DVID records; the 2 named sounds' links, each opening its DSND record, with no second record row
-    ///     (DF-AUDIO-1). How many dungeon entries offer a scene is printed.
+    ///     (DF-AUDIO-1); the 82 face sheet links of the 23 face actions, one per sheet a face may come from, each the
+    ///     sheet beside its quest, and the faces themselves, drawn through this source's file system: 714 pictures in
+    ///     21 quests, no sheet or palette left undrawn (DF-QUEST-PORTRAITS, counted by its tools/measure_faces.py). How
+    ///     many dungeon entries offer a scene is printed.
     /// </summary>
     [Fact]
     public async Task Steam_EveryQuestPage_LinksOnlyToWhatThisSourceOpens()
@@ -81,12 +84,18 @@ public sealed class DaggerfallQuestPageRetailTests
 
         var links = new List<(AssetNode Leaf, DaggerfallQuestLinkTarget Target)>();
         var refused = new List<string>();
+        var notDrawn = new List<string>();
+        var faceQuests = 0;
+        var pictures = 0;
         foreach (var leaf in leaves)
         {
             var result = await opened.Preparation.RunAsync(opened.Service, leaf, DataPolicy);
-            if (result.Preview is { Status: DaggerfallQuestPreparationStatus.Prepared, Document: { } document })
+            if (result.Preview is { Status: DaggerfallQuestPreparationStatus.Prepared, Document: { } document } preview)
             {
                 links.AddRange(document.Targets.Select(target => (leaf, target)));
+                notDrawn.AddRange(preview.Faces.NotDrawn.Select(name => leaf.Name + ": " + name));
+                faceQuests += preview.Faces.Pictures.Count > 0 ? 1 : 0;
+                pictures += preview.Faces.Pictures.Count;
             }
             else
             {
@@ -98,6 +107,8 @@ public sealed class DaggerfallQuestPageRetailTests
         var output = TestContext.Current.TestOutputHelper;
         output?.WriteLine("refused: " + (refused.Count == 0 ? "none" : string.Join("; ", refused)));
         Assert.Empty(refused);
+        Assert.Empty(notDrawn);
+        Assert.Equal((21, 714), (faceQuests, pictures));
 
         int Count(DaggerfallQuestLinkKind kind, string? recordType = null) => links.Count(link =>
             link.Target.Kind == kind && (recordType is null || link.Target.RecordType == recordType));
@@ -107,9 +118,12 @@ public sealed class DaggerfallQuestPageRetailTests
         var dungeons = places.Count(link => link.Target.IsDungeon);
         Assert.Equal((11, 19), (places.Count - dungeons, dungeons));
         Assert.Equal(30, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.LocationRecordType));
-        var movies = links.Where(link => link.Target.Kind == DaggerfallQuestLinkKind.Asset).ToList();
+        var assets = links.Where(link => link.Target.Kind == DaggerfallQuestLinkKind.Asset).ToList();
+        var movies = assets.Where(link => !DaggerfallQuestFaces.IsFaceSheet(link.Target.FileName)).ToList();
         Assert.Equal(10, movies.Count);
-        Assert.All(movies, link => Assert.NotNull(
+        Assert.All(movies, link => Assert.EndsWith(".VID", link.Target.FileName!, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(82, assets.Count - movies.Count);
+        Assert.All(assets, link => Assert.NotNull(
             DaggerfallQuestAssetLocator.FindSibling(root, link.Leaf.VirtualPath, link.Target.FileName!)));
         Assert.Equal(10, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.VideoRecordType));
         Assert.Equal(0, Count(DaggerfallQuestLinkKind.Record, DaggerfallRecordSource.SoundRecordType));

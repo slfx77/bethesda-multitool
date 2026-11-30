@@ -754,4 +754,21 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   Records. Every other classic game's types still sit under Other Records. Nobody has looked at it in the app.
 #   DSND records play in Explore > Data > Records, read from DAGGER.SND (loose or PACKED.DAT) by directory index,
 #   11,025 Hz 8-bit mono as stored; the quest page's sound row opens them.
+#   Quest faces (DF-QUEST-PORTRAITS): op 55 (add npc face) and op 63 (add foe face) draw from FACE00I0, FACE01I0,
+#   FACE10I0 or FACE11I0 (set 2f + r) or KIDS00I0 (record f + 2r); daggerfall-qbn-20261013.md section 4a holds the
+#   read. The quest page never claims one face: DaggerfallQuestFaces offers every candidate, narrowed by what the
+#   program states: the NPC's sex flags, and a kind -1 NPC's faction (514 takes KIDS00I0 alone, any other FACE sheets
+#   alone); every other NPC kind both; a foe FACE sheets only, either sex. Both narrowings are INFERRED from the record
+#   fields, NOT traced in FALL.EXE (section 4a says only "f the sex" and "a non-Monster of faction 514"): that op 55's
+#   face sex is the sex the 0x200/0x400 flags give the NPC's object, and that a kind -1 NPC's object faction is its
+#   value word. Kind -2 (a faction type) is left unstated, so it is offered KIDS00I0 too, though FACTION.TXT's #514 is
+#   type 2 and Steam's two kind -2 faces name types 9 and 6. The page draws them through ART_PAL.COL, index 0
+#   transparent, stepped with < > (DaggerfallQuestFaceCursor), and each sheet is a link that opens it in Assets.
+#   Measured (the package's tools/measure_faces.py): every FACE sheet of Steam, both CDs and all four demos holds ten
+#   records (19 to 35 px wide on Steam, both CDs and the 1996 demos, up to 38 in the 1995 demos) and KIDS00I0 four
+#   (absent from the 1995 demos); rendered from Steam's sheets and looked at, the first digit is the sex (FACE0x men,
+#   FACE1x women) and KIDS00I0's records are boy, girl, boy, girl, so a 2f + r reading shows a girl for a boy. Steam:
+#   23 face actions (21 op 55, 2 op 63) in 21 quests, 714 candidates; the 1.0 CD 22 in 20, 674; the 1997 CD 30 in 27,
+#   982; Betony 5 in 5, 194; DAGLITE ships no quest and the 1995 demos decode none. Not read: which portrait the talk
+#   window shows, so the page shows the HUD faces only.
 ```

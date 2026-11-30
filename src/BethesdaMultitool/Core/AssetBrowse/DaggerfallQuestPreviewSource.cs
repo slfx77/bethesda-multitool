@@ -369,13 +369,51 @@ internal sealed class DaggerfallQuestPreviewSource : IAsyncDisposable
             var document = DaggerfallQuestDocument.Build(view, _documentIdentity, _snapshot.Generation,
                 navigable: target => Navigable(policy, node, target));
             ThrowIfStopping(selectionToken, token);
-            return Result(DaggerfallQuestPreparationStatus.Prepared, "Selected quest prepared within preview admission.",
-                node.VirtualPath, program.Evidence, text.Evidence, admission, quest, view, document, index.Components);
+            var faces = DrawFaces(filesystem, view, node.VirtualPath, stop);
+            ThrowIfStopping(selectionToken, token);
+            var prepared = Result(DaggerfallQuestPreparationStatus.Prepared,
+                "Selected quest prepared within preview admission.", node.VirtualPath, program.Evidence, text.Evidence,
+                admission, quest, view, document, index.Components);
+            return prepared with { Faces = faces };
         }
         catch (InvalidDataException error)
         {
             return Result(DaggerfallQuestPreparationStatus.InvalidInput, error.Message, node.VirtualPath,
                 program.Evidence, text.Evidence, admission, components: index.Components);
+        }
+    }
+
+    /// <summary>
+    /// The quest's candidate faces (<see cref="DaggerfallQuestFaces.Of" />), drawn from the face sheets and ART_PAL.COL
+    /// of the quest's own folder in this opening: each a bounded read through the live source, under the operation's
+    /// lease, so a sheet the source does not give is named as not drawn rather than assumed. Nothing is read for a
+    /// quest without a face action.
+    /// </summary>
+    private static DaggerfallQuestFaceGallery DrawFaces(IGameFileSystem filesystem, DaggerfallQuestView view,
+        string questPath, ReadStop stop)
+    {
+        var faces = DaggerfallQuestFaces.Of(view);
+        if (faces.Count == 0)
+            return DaggerfallQuestFaceGallery.Empty;
+        var parent = ParentOf(questPath);
+        return DaggerfallQuestFacePictures.Draw(faces,
+            (name, limit) => ReadFaceFile(filesystem, parent.Length == 0 ? name : parent + "\\" + name, limit, stop),
+            stop.Token);
+    }
+
+    /// <summary>
+    ///     One bounded read of a face file; a read the source refuses is no copy, never a fault of the page.
+    /// </summary>
+    private static byte[]? ReadFaceFile(IGameFileSystem filesystem, string path, int limit, ReadStop stop)
+    {
+        try
+        {
+            return ReadComponent(filesystem, path, limit, stop).Bytes;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
+                                          or NotSupportedException)
+        {
+            return null;
         }
     }
 

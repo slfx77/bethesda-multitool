@@ -165,6 +165,7 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
             CancellationToken.None);
         page.SetStatus(null);
         page.SetNote(null);
+        page.SetFaces(null);
     }
 
     /// <summary>
@@ -327,7 +328,8 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Acts on a run's publication: clears the page, or shows the quest, its status, its fault or why not.
+    ///     Acts on a run's publication: clears the page, or shows the quest with its faces, its status, its fault or
+    ///     why not.
     /// </summary>
     private void Publish(DaggerfallQuestPage page, DaggerfallQuestPageRequest request,
         DaggerfallQuestPreparationResult result, DaggerfallQuestPublication publication)
@@ -347,6 +349,7 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
             page.Present(document.Document, snapshot.CancellationToken);
             page.SetStatus(DaggerfallQuestPageStatus.StatusLine(preview));
             page.SetNote(DaggerfallQuestPageStatus.RefusedLinks(document.Refused, request.Policy));
+            page.SetFaces(preview.Faces);
             ApplyPendingAnchor();
             return;
         }
@@ -356,6 +359,7 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
         page.Present(StatusPage(request, result, publication), snapshot.CancellationToken);
         page.SetStatus(null);
         page.SetNote(null);
+        page.SetFaces(null);
     }
 
     /// <summary>
@@ -422,19 +426,20 @@ internal sealed class DaggerfallQuestPageHost : IAsyncDisposable
                 navigate(link.FormId);
                 break;
             case DaggerfallQuestLinkAction.Relay when _presented is { Quest: { } quest } preview:
-            {
-                // Captured before the relay, which may hide this page (a movie revealed in the same pane).
-                var state = new DaggerfallQuestPageState(_mode, page.CaptureAnchor(occurrence.OccurrenceIndex));
-                var context = new DaggerfallQuestReturnContext(request.Snapshot, _kind, quest.Name,
-                    preview.SelectedPath, _recordFormId, state);
-                var outcome = _navigation.Relay(new DaggerfallQuestRelayRequest(context, link));
-                if (outcome.Status != DaggerfallQuestRelayStatus.Opened && outcome.Message is { } message && !_disposed)
                 {
-                    page.SetStatus(message);
-                }
+                    // Captured before the relay, which may hide this page (a movie revealed in the same pane).
+                    var state = new DaggerfallQuestPageState(_mode, page.CaptureAnchor(occurrence.OccurrenceIndex));
+                    var context = new DaggerfallQuestReturnContext(request.Snapshot, _kind, quest.Name,
+                        preview.SelectedPath, _recordFormId, state);
+                    var outcome = _navigation.Relay(new DaggerfallQuestRelayRequest(context, link));
+                    if (outcome.Status != DaggerfallQuestRelayStatus.Opened && outcome.Message is { } message &&
+                        !_disposed)
+                    {
+                        page.SetStatus(message);
+                    }
 
-                break;
-            }
+                    break;
+                }
             default:
                 page.SetStatus(DaggerfallQuestPageStatus.LinkNotAvailable());
                 break;

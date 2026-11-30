@@ -28,8 +28,10 @@ public class DaggerfallQuestDocumentTests
 
     private static readonly string[] Starters = ["S0000002"];
 
-    // The kitchen sink's task rows as the English resources word them: S0's steps #1, #2 and #3, then S1's #4 and #5.
-    // A sound has one row (it opens its DSND record itself); a movie has its row and its record's.
+    // The kitchen sink's task rows as the English resources word them: S0's steps #1, #2 and #3, then S1's #4, #5 and
+    // #6, then S2's #7. A sound has one row (it opens its DSND record itself); a movie has its row and its record's; a
+    // face has one row per sheet it may come from: P0 (a questor of either sex, its faction not stated) five, F0 (a
+    // foe) the four FACE sheets.
     private static readonly string[] TaskLinks =
     [
         "Task S0 · Sound 19 (action #1): DAGGER.SND entry 0, 1.00 s",
@@ -37,8 +39,21 @@ public class DaggerfallQuestDocumentTests
         "Task S0 · Movie (action #3): ANIM0007.VID",
         "Task S0 · Movie record ANIM0007 (action #3)",
         "Task S1 · Action #4 starts quest S0000977",
-        "Task S1 · Action #5 starts a quest: S0000030..S0000031, none in this install"
+        "Task S1 · Action #5 starts a quest: S0000030..S0000031, none in this install",
+        "Task S1 · Face of P0:qgiver (action #6): FACE00I0.CIF (male, race byte 0)",
+        "Task S1 · Face of P0:qgiver (action #6): FACE01I0.CIF (male, race byte 1)",
+        "Task S1 · Face of P0:qgiver (action #6): FACE10I0.CIF (female, race byte 0)",
+        "Task S1 · Face of P0:qgiver (action #6): FACE11I0.CIF (female, race byte 1)",
+        "Task S1 · Face of P0:qgiver (action #6): KIDS00I0.CIF record 0 or 1 or 2 or 3, if the person belongs to " +
+        "faction 514",
+        "Task S2 · Face of F0 (action #7): FACE00I0.CIF (male, race byte 0)",
+        "Task S2 · Face of F0 (action #7): FACE01I0.CIF (male, race byte 1)",
+        "Task S2 · Face of F0 (action #7): FACE10I0.CIF (female, race byte 0)",
+        "Task S2 · Face of F0 (action #7): FACE11I0.CIF (female, race byte 1)"
     ];
+
+    private static readonly string[] FaceSheets =
+        ["FACE00I0.CIF", "FACE01I0.CIF", "FACE10I0.CIF", "FACE11I0.CIF", "KIDS00I0.CIF"];
 
     private static readonly (uint Id, int Bytes)[] Sounds = [(19, 11025)];
 
@@ -142,6 +157,25 @@ public class DaggerfallQuestDocumentTests
         return DaggerfallQuestFile.Create("K0C00Y21", qrc, Build(sections));
     }
 
+    /// <summary>
+    ///     A quest whose one face action (#0) adds the face of P1, while message 1000's macro names P0, whom no face
+    ///     action names.
+    /// </summary>
+    private static DaggerfallQuestFile FaceOfAnotherQuest()
+    {
+        var sections = new Dictionary<DaggerfallQbnSection, IReadOnlyList<byte[]>>
+        {
+            [DaggerfallQbnSection.Npc] = [Npc(0, 0x0001, 21, 0, Hash("qgiver")), Npc(1, 0x0201, 3, 0, Hash("guard"))],
+            [DaggerfallQbnSection.State] = [State(0, false, 0, Hash("s0"))],
+            [DaggerfallQbnSection.Action] =
+            [
+                ActionRecord(55, 2, -1, Reference(9, 0), Reference(3, 1)), ActionRecord(51, 1, 1000, Reference(9, 0))
+            ]
+        };
+        var qrc = DaggerfallTextFixture.TextRsc((1000, DaggerfallTextFixture.Bytes("Tell _qgiver_.")));
+        return DaggerfallQuestFile.Create("S0000098", qrc, Build(sections));
+    }
+
     /// <summary>Every row the document charges against Shared's budget, counted as StructuredDocument counts them.</summary>
     private static int Rows(StructuredDocument document)
     {
@@ -202,23 +236,29 @@ public class DaggerfallQuestDocumentTests
 
         // What each occurrence opens, in order: the exterior a permanent place names (its DLOC and its Maps entry; L1's
         // id is in no location, so it is shown only), then task S0's links in file order (#1's sound, which opens its
-        // DSND record, #3's movie in Assets and its DVID record), then task S1's (#4's started quest's DQST), then the
-        // quest that starts this one.
+        // DSND record, #3's movie in Assets and its DVID record), then task S1's (#4's started quest's DQST, #6's five
+        // face sheets in Assets), then task S2's (#7's four face sheets), then the quest that starts this one.
         var location = ClassicFormIdScheme.Compose(DaggerfallRecordSource.LocationDomain,
             DaggerfallRecordSource.LocationIndex(17, 0));
-        var expected = string.Join(", ",
-            string.Create(CultureInfo.InvariantCulture, $"DLOC 0x{location:X8}"), "map 17/0 exterior", "sound 0",
+        string[] occurrences =
+        [
+            string.Create(CultureInfo.InvariantCulture, $"DLOC 0x{location:X8}"),
+            "map 17/0 exterior",
+            "sound 0",
             "asset ANIM0007.VID",
             string.Create(CultureInfo.InvariantCulture,
                 $"DVID 0x{ClassicFormIdScheme.Compose(DaggerfallRecordSource.VideoDomain, 0):X8}"),
             string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000977"):X8}"),
-            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000002"):X8}"));
-        Assert.Equal(expected, string.Join(", ", page.Targets.Select(Describe)));
+            .. FaceSheets.Select(sheet => "asset " + sheet),
+            .. FaceSheets.Take(4).Select(sheet => "asset " + sheet),
+            string.Create(CultureInfo.InvariantCulture, $"DQST 0x{DaggerfallRecordSource.QuestFormId("S0000002"):X8}")
+        ];
+        Assert.Equal(string.Join(", ", occurrences), string.Join(", ", page.Targets.Select(Describe)));
 
         // Shown, not linked: L1 (not in MAPS.BSA), the four faction and individual NPCs (FACTION.TXT entries have no
-        // record yet), the range no installed quest falls in, the sound DAGGER.SND does not hold, and the five
-        // candidate face sheets whose presence has not been resolved against a live source.
-        Assert.Equal(12, document.Links.Count(reference => reference.Target is null));
+        // record yet), the range no installed quest falls in and the sound DAGGER.SND does not hold. Every face sheet
+        // link opens here: no host filter refused one.
+        Assert.Equal(7, document.Links.Count(reference => reference.Target is null));
 
         // TargetOf answers for this document's occurrences and refuses another's.
         Assert.Equal(page.Targets[1], page.TargetOf(navigable[1]));
@@ -310,9 +350,9 @@ public class DaggerfallQuestDocumentTests
 
     /// <summary>
     ///     The Links list puts the places and people first, then each task's rows in the order the Tasks sections show
-    ///     the groups, every step in file order and each row led by its task's title, then the candidate face sheets
-    ///     (the quest view design's Q5 fallback). ⛔ Rival: grouping by kind (every started quest, then every sound and
-    ///     movie, then every record).
+    ///     the groups, every step in file order and each row led by its task's title, a face's sheets in its step's
+    ///     place (the quest view design's Q5 fallback). ⛔ Rivals: grouping by kind (every started quest, then every
+    ///     sound and movie, then every record), and the face sheets listed once at the end for every face action.
     /// </summary>
     [Fact]
     public void Build_LinksAreGroupedByTask_AfterPlacesAndPeople()
@@ -323,13 +363,12 @@ public class DaggerfallQuestDocumentTests
             startedBy: Starters);
         var labels = page.Document.Links.Select(link => link.Label.Resolve(catalog)).ToList();
 
-        // L0's record and map rows and L1's row, the four FACTION.TXT people, task S0's and S1's six rows, five
-        // sheets.
-        Assert.Equal(18, labels.Count);
+        // L0's record and map rows and L1's row, the four FACTION.TXT people, then task S0's, S1's and S2's 15 rows.
+        Assert.Equal(22, labels.Count);
         Assert.All(labels.Take(3), label => Assert.StartsWith("Place L", label, StringComparison.Ordinal));
         Assert.All(labels.Skip(3).Take(4), label => Assert.StartsWith("Person P", label, StringComparison.Ordinal));
-        Assert.Equal(TaskLinks, labels.Skip(7).Take(6));
-        Assert.All(labels.Skip(13), label => Assert.StartsWith("Face sheet ", label, StringComparison.Ordinal));
+        Assert.Equal(TaskLinks, labels.Skip(7));
+        Assert.DoesNotContain(labels, label => label.StartsWith("Face sheet ", StringComparison.Ordinal));
         Assert.Empty(catalog.Missing);
     }
 
@@ -428,7 +467,11 @@ public class DaggerfallQuestDocumentTests
             DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(undecodable), new object(), 0),
             DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(textOnly), new object(), 0),
             DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(refused), new object(), 0,
-                new DaggerfallQuestPairingNote("N0C00Y01", "P0B10L08", 2, 2))
+                new DaggerfallQuestPairingNote("N0C00Y01", "P0B10L08", 2, 2)),
+            // A child of faction 514, whose face comes from KIDS00I0 alone.
+            DaggerfallQuestDocument.Build(DaggerfallQuestFacesTests.FacesQuest(), new object(), 0),
+            // A macro naming a person no face action names, which the kitchen sink no longer has (MacroTarget).
+            DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(FaceOfAnotherQuest()), new object(), 0)
         };
 
         var catalog = new EnglishCatalog();
@@ -649,32 +692,94 @@ public class DaggerfallQuestDocumentTests
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    /// <summary>
+    ///     A face action's sheets are named where its person or foe is shown: a row under the person's or the foe's own
+    ///     row with every sheet the game may draw from and how it picks among them, and the macro of a message that
+    ///     names the person, which points to that action. ⛔ Near misses: a face row for a person no face action names
+    ///     (P1..P7), KIDS00I0 offered to a foe, a single sheet claimed for a questor whose sex the record leaves to
+    ///     chance, and a macro pointed to the face action of another person.
+    /// </summary>
     [Fact]
-    public void Build_FaceSheetsStayDisplayOnlyUntilTheirSourceAvailabilityIsResolved()
+    public void Build_AFaceAction_IsNamedOnItsPersonsRow_ItsFoesRow_AndWhereAMessageNamesThePerson()
     {
-        DaggerfallQuestReferenceIndex?[] indexes = [null, Index()];
         var catalog = new EnglishCatalog();
-        foreach (var index in indexes)
-        {
-            var view = DaggerfallQuestView.Build(KitchenSink(), index);
-            var page = DaggerfallQuestDocument.Build(view, new object(), 0);
-            var faceRows = page.Document.Links
-                .Where(link => link.Label.Resolve(catalog).Contains(".CIF", StringComparison.Ordinal)).ToArray();
 
-            Assert.Equal(5, faceRows.Length);
-            Assert.All(faceRows, link => Assert.Null(link.Target));
-            Assert.DoesNotContain(page.Targets, target =>
-                target.Kind == DaggerfallQuestLinkKind.Asset && target.FileName!.EndsWith(".CIF", StringComparison.Ordinal));
-            Assert.Contains(view.Media, use => use.Kind == DaggerfallQuestMediaKind.Face && use.Sheets.Count == 5);
-            if (index is null)
-            {
-                Assert.Empty(page.Targets);
-            }
-            else
-            {
-                Assert.Equal("ANIM0007.VID", Assert.Single(page.Targets,
-                    target => target.Kind == DaggerfallQuestLinkKind.Asset).FileName);
-            }
+        var document = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(KitchenSink(), Index()), new object(), 0)
+            .Document;
+
+        List<(string Name, string Value)> SectionRows(string title)
+        {
+            var section = Assert.Single(document.Sections, candidate => candidate.Title.Resolve(catalog) == title);
+            return [.. section.Properties.Select(row => (row.Name.Resolve(catalog), row.Value.Resolve(catalog)))];
         }
+
+        var people = SectionRows("People");
+        var face = Assert.Single(people, row => row.Name.StartsWith("Face (action", StringComparison.Ordinal));
+        Assert.Equal("Face (action #6)", face.Name);
+        Assert.Equal("P0:qgiver", people[people.IndexOf(face) - 1].Name);
+        Assert.StartsWith(
+            "FACE00I0.CIF (male, race byte 0) or FACE01I0.CIF (male, race byte 1) or FACE10I0.CIF (female, race " +
+            "byte 0) or FACE11I0.CIF (female, race byte 1), one of images 0 to 9 at random; KIDS00I0.CIF record 0 or " +
+            "1 or 2 or 3, if the person belongs to faction 514; op 55 adds the face", face.Value,
+            StringComparison.Ordinal);
+
+        var foes = SectionRows("Foes");
+        Assert.Equal<string>(["F0", "Face (action #7)", "F1"], foes.Select(row => row.Name));
+        Assert.StartsWith("FACE00I0.CIF (male, race byte 0) or FACE01I0.CIF (male, race byte 1) or FACE10I0.CIF " +
+                          "(female, race byte 0) or FACE11I0.CIF (female, race byte 1), one of images 0 to 9 at " +
+                          "random; op 63 adds the face", foes[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("KIDS00I0", foes[1].Value, StringComparison.Ordinal);
+
+        var offer = SectionRows("Message 1000");
+        Assert.Equal("P0:qgiver (mode 0x00); face added by action #6",
+            Assert.Single(offer, row => row.Name == "_qgiver_").Value);
+        // A macro naming nothing, or naming someone without a face, keeps its old words, even in a quest whose face
+        // action adds another person's face.
+        Assert.Equal("names no item, place, NPC, foe or clock (mode 0x00)",
+            Assert.Single(SectionRows("Message 1006"), row => row.Name == "_nobody_").Value);
+        var other = DaggerfallQuestDocument.Build(DaggerfallQuestView.Build(FaceOfAnotherQuest()), new object(), 0)
+            .Document;
+        var named = Assert.Single(other.Sections, section => section.Title.Resolve(catalog) == "Message 1000");
+        Assert.Equal("P0:qgiver (mode 0x00)",
+            Assert.Single(named.Properties, row => row.Name.Resolve(catalog) == "_qgiver_").Value.Resolve(catalog));
+        Assert.Empty(catalog.Missing);
+    }
+
+    /// <summary>
+    ///     What a person's record states narrows the face links, one per sheet: a woman of faction 40 links her two
+    ///     sheets, a boy of faction 514 KIDS00I0 alone (records 0 and 2, f + 2r). A host whose tree lacks a sheet keeps
+    ///     its rows, display-only, and refuses each of them (Q4c: availability through the live source). ⛔ Near misses:
+    ///     a man's sheet linked for the woman, a FACE sheet for the child, records 0 and 1 (2f + r), and a refused row
+    ///     dropped.
+    /// </summary>
+    [Fact]
+    public void Build_AStatedSexAndFaction_NarrowTheFaceLinks_AndAHostRefusesTheSheetsItsTreeLacks()
+    {
+        var catalog = new EnglishCatalog();
+        var view = DaggerfallQuestFacesTests.FacesQuest();
+
+        var all = DaggerfallQuestDocument.Build(view, new object(), 0);
+        var filtered = DaggerfallQuestDocument.Build(view, new object(), 0,
+            navigable: target => target.FileName != "FACE11I0.CIF");
+
+        var labels = all.Document.Links.Select(link => link.Label.Resolve(catalog)).ToList();
+        Assert.Equal<string>(
+        [
+            "Task S0 · Face of P0 (action #0): FACE10I0.CIF (female, race byte 0)",
+            "Task S0 · Face of P0 (action #0): FACE11I0.CIF (female, race byte 1)",
+            "Task S0 · Face of P1 (action #1): KIDS00I0.CIF record 0 or 2 (a person of faction 514)"
+        ], labels.Take(3));
+        Assert.Equal(19, labels.Count);
+        Assert.All(all.Targets, target => Assert.Equal(DaggerfallQuestLinkKind.Asset, target.Kind));
+        Assert.Equal(19, all.Targets.Count);
+
+        Assert.Equal(all.Document.Links.Count, filtered.Document.Links.Count);
+        Assert.Equal(5, filtered.Refused.Count);
+        Assert.All(filtered.Refused, target => Assert.Equal("FACE11I0.CIF", target.FileName));
+        Assert.Equal(14, filtered.Targets.Count);
+        Assert.DoesNotContain(filtered.Targets, target => target.FileName == "FACE11I0.CIF");
+        Assert.All(filtered.Document.Links.Where(link => link.Label.Resolve(catalog).Contains("FACE11I0.CIF",
+            StringComparison.Ordinal)), link => Assert.Null(link.Target));
+        Assert.Empty(catalog.Missing);
     }
 }
