@@ -666,6 +666,32 @@ public static class GameProfiles
                     "consoles (bmt.bos.mesh.ps2 and " +
                     "bmt.bos.mesh.xbox, BoS level plan slice S8: the Xbox SHORT3 positions are the PS2 twin's V3-16 " +
                     "integers on 615 of 615 pairs).")
+            },
+
+            // ---- The cancelled Van Buren prototype (2003-12-9). A PC tree: F3.exe, English.stf and resource.rht at
+            // the root, 24 .grp archives under data\ (measured on the staged build 2026-11-29, VB-OPEN). ----
+
+            [BethesdaGame.VanBuren] = new()
+            {
+                Game = BethesdaGame.VanBuren,
+                Engine = EngineFamily.None,
+                RecordHeaderSize = 0,
+                GroupHeaderSize = 0,
+                HasRecordVersionTrailer = false,
+                // Three files no other profile names: the resource index and the string table at the root, and the
+                // critter template group under data\. The program is not required, so a copy of the data without
+                // F3.exe is still the install.
+                InstallMarkers = ["resource.rht", "English.stf", @"data\_CRT.grp"],
+                // ⚠ No .grp is mounted and none is a declared artifact: a .grp entry carries no name (resource.rht
+                // names it), so a layered mount would stack every archive's positional 00000.TAG names in one folder,
+                // and Explore opens data\Maps.grp as the archive it is to reach its .EMAP levels. _CRT.grp only
+                // identifies the install: opened by itself it keeps its archive route.
+                ClassicMarkerOnlyFiles = [@"data\_CRT.grp"],
+                ClassicLooseRoot = "",
+                Units = ClassicViewerUnits(
+                    "Native unit: not measured in meters; a walk grid cell is 0.5 native units square " +
+                    "(VanBurenWalkGrid, the paired 8TRE scene's LVLD INFO cell size), and no world view places the " +
+                    "scenes or meshes yet (no design section 4.1 row).")
             }
         };
 

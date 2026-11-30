@@ -28,7 +28,7 @@ public sealed class VanBurenStringTableTests
             BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(at), (uint)cursor);
             BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(at + 4), (uint)strings[i].Length);
             BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(at + 8), (uint)b.Length); // the file length, repeated
-            Encoding.ASCII.GetBytes(strings[i]).CopyTo(b.AsSpan(cursor));
+            Encoding.Latin1.GetBytes(strings[i]).CopyTo(b.AsSpan(cursor)); // one byte per char up to U+00FF
             cursor += strings[i].Length;
         }
 
@@ -82,11 +82,24 @@ public sealed class VanBurenStringTableTests
     [Fact]
     public void Parse_ReadsAsciiNotUtf16()
     {
-        // ⚠ Van Buren's text is ASCII; Brotherhood of Steel's string database is UTF-16. Reading
+        // ⚠ Van Buren's text is single-byte; Brotherhood of Steel's string database is UTF-16. Reading
         // this one as UTF-16 would pair the letters up and yield CJK-looking nonsense.
         var table = VanBurenStringTable.Parse(Table(["Load Game"]), "T.stf");
 
         Assert.Equal("Load Game", table.Strings[0]);
+    }
+
+    [Fact]
+    public void Parse_DecodesBytesAboveSevenBitsAsWindows1252()
+    {
+        // ⚑ The shipped table is Windows-1252, not ASCII: 50 of its 3,281 strings hold bytes above 0x7F,
+        // 0x96 (the en dash, U+2013) 52 times, as in id 653. Near misses: ASCII gives '?' for each, Latin-1
+        // gives the control character U+0096.
+        var table = VanBurenStringTable.Parse(Table(["questions \u0096 I know", "vis-\u00E0-vis"]), "T.stf");
+
+        Assert.Equal("questions \u2013 I know", table.Strings[0]);
+        Assert.DoesNotContain("?", table.Strings[0], StringComparison.Ordinal);
+        Assert.Equal("vis-\u00E0-vis", table.Strings[1]);
     }
 
     [Fact]

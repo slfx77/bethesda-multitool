@@ -1,0 +1,156 @@
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.FileFormat;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Classic;
+
+/// <summary>
+///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) that the staged Van Buren prototype (2003-12-9) opens as an install and
+///     synthesizes its records. Every count is pinned from the VB-OPEN measurement of 2026-11-29 (the package's
+///     <c>tools/m11_pins.py</c> and <c>m14_test_literals.py</c>), the FormIDs as literals worked outside the code.
+/// </summary>
+[Collection(SequentialIntegrationGroup.Name)]
+[Trait("Category", TestCategories.BucketB)]
+public sealed class VanBurenRecordSourceRetailTests
+{
+    private static string RequireRoot()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.VanBuren();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Van Buren"));
+        return root;
+    }
+
+    private static async Task<IReadOnlyList<GenericEsmRecord>> LoadAsync()
+    {
+        var root = RequireRoot();
+        using var result = await ClassicGameAnalyzer.LoadAsync(root, TestContext.Current.CancellationToken);
+        Assert.Equal(BethesdaGame.VanBuren, result.Records.Game);
+        return result.Records.GenericRecords;
+    }
+
+    private static GenericEsmRecord Named(IReadOnlyList<GenericEsmRecord> records, string editorId)
+    {
+        return Assert.Single(records, record => record.EditorId == editorId);
+    }
+
+    /// <summary>
+    ///     The build is Van Buren, and its archives keep the archive route the Maps card opens them by: Maps.grp and
+    ///     _CRT.grp are no classic data, where English.stf and the folder are.
+    /// </summary>
+    [Fact]
+    public void TheBuildIsDetected_AndItsArchivesKeepTheirRoute()
+    {
+        var root = RequireRoot();
+
+        Assert.Equal(BethesdaGame.VanBuren, ClassicGameLocator.DetectFromDirectory(root)?.Game);
+        Assert.Equal(AnalysisFileType.ClassicGameData, FileTypeDetector.Detect(root));
+        Assert.Equal(AnalysisFileType.ClassicGameData, FileTypeDetector.Detect(Path.Combine(root, "English.stf")));
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(Path.Combine(root, "data", "Maps.grp")));
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(Path.Combine(root, "data", "_CRT.grp")));
+    }
+
+    /// <summary>
+    ///     All 285 templates walk (the eight groups' counts are the archives' entry counts) and the 3,246 non-empty
+    ///     strings of 3,281 become VSTF records; every FormID is distinct (0 hash collisions were measured, and the
+    ///     source throws on one).
+    /// </summary>
+    [Fact]
+    public async Task EveryTemplateAndEveryNonEmptyString_BecomesARecord()
+    {
+        var records = await LoadAsync();
+
+        var byType = records
+            .GroupBy(record => record.RecordType)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        Assert.Equal(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["VAMO"] = 20,
+                ["VARM"] = 22,
+                ["VCON"] = 48,
+                ["VCRT"] = 108,
+                ["VDOR"] = 13,
+                ["VITM"] = 5,
+                ["VUSE"] = 18,
+                ["VWEA"] = 51,
+                ["VSTF"] = 3_246
+            },
+            byType);
+        Assert.Equal(records.Count, records.Select(record => record.FormId).Distinct().Count());
+        Assert.Equal(records.Count, records.Select(record => record.EditorId).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>
+    ///     ⚑ PROSE IS THE ORACLE for the one-based ids: 107 templates carry a name and each reads as the thing its
+    ///     index name says. The first-aid kit is "First Aid Kit" (zero-based: "Security Kit"), the 9mm ammunition "9mm
+    ///     FMJ" (zero-based: its own description), the critter Bobby "Bobby".
+    /// </summary>
+    [Fact]
+    public async Task TemplatesAreNamedThroughTheStringTable_OneBased()
+    {
+        var records = await LoadAsync();
+        var templates = records.Where(record => record.RecordType != VanBurenRecordSource.StringRecordType).ToList();
+
+        Assert.Equal(107, templates.Count(record => record.FullName is not null));
+
+        var kit = Named(records, "KitsFirst_Aid_Kit");
+        Assert.Equal(0x6307054Du, kit.FormId);
+        Assert.Equal("First Aid Kit", kit.FullName);
+
+        var ammo = Named(records, "Ammo9mm");
+        Assert.Equal(0x63AFF89Eu, ammo.FormId);
+        Assert.Equal("9mm FMJ", ammo.FullName);
+        Assert.StartsWith("9mm FMJ ammunition.", (string?)ammo.Fields["Description"], StringComparison.Ordinal);
+
+        var bobby = Named(records, "Critters00_TMBobby");
+        Assert.Equal(0x63D84D74u, bobby.FormId);
+        Assert.Equal("Bobby", bobby.FullName);
+        Assert.Equal("You see a young man.", bobby.Fields["Description"]);
+        Assert.Equal("HumMNor", bobby.Fields["Model"]);
+
+        var weapon = Named(records, "Weapons9mm_Autoloader");
+        Assert.Equal(0x63284841u, weapon.FormId);
+        Assert.Equal("9mm Autoloader", weapon.FullName);
+        Assert.Equal("Weapons9mm_Autoloader.WEA", weapon.Fields["Template"]);
+        Assert.Equal("GD_WP_9mmAutoloader", weapon.Fields["Model"]);
+        Assert.Equal("WP_9mmAutoloader_ACT.dds", weapon.Fields["SecondTexture"]);
+        Assert.Equal("EEOV GENT GITM GIWP", weapon.Fields["Chunks"]);
+        Assert.Equal(2400u, weapon.Fields["ResourceType"]);
+
+        var box = Named(records, "DS_PropsVaultBox_Blue");
+        Assert.Equal(0x6326D3CDu, box.FormId);
+        Assert.Null(box.FullName);
+        Assert.Equal("DS_Vault_Props{1}Box_blue", box.Fields["Model"]);
+        Assert.Equal("EEOV GENT GOBJ GCON", box.Fields["Chunks"]);
+    }
+
+    /// <summary>
+    ///     The strings keep the table's own one-based ids (the first, Bobby's name, the last) and its Windows-1252
+    ///     text.
+    /// </summary>
+    [Fact]
+    public async Task TheStrings_KeepTheTablesOwnIds()
+    {
+        var records = await LoadAsync();
+
+        var first = Named(records, "STF_0001");
+        var bobby = Named(records, "STF_0424");
+        var last = Named(records, "STF_3281");
+
+        Assert.Equal(0x64000001u, first.FormId);
+        Assert.Equal("Single Player", first.Fields["Text"]);
+        Assert.Equal(0x640001A8u, bobby.FormId);
+        Assert.Equal("Bobby", bobby.Fields["Text"]);
+        Assert.Equal(0x64000CD1u, last.FormId);
+        Assert.Equal("KICK", last.Fields["Text"]);
+
+        // ⚑ The table is Windows-1252: id 653's byte 0x96 is the en dash U+2013, which an ASCII read made '?'.
+        var dash = Named(records, "STF_0653");
+        Assert.Contains("questions \u2013 I know", (string?)dash.Fields["Text"], StringComparison.Ordinal);
+    }
+}

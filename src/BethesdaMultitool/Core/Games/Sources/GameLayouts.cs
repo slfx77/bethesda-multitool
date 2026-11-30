@@ -148,6 +148,9 @@ internal static class GameLayouts
         Classic(BethesdaGame.FalloutTactics, "BOS.exe", ExecutableFormat.Mz, ""),
         Classic(BethesdaGame.FalloutTactics, "BOS_HR.exe", ExecutableFormat.Mz, ""),
 
+        // Van Buren. Read: the 2003-12-9 PC prototype (F3.exe, MZ, beside English.stf, resource.rht and data\).
+        Classic(BethesdaGame.VanBuren, "F3.exe", ExecutableFormat.Mz, ""),
+
         // Fallout: Brotherhood of Steel. Read: the 2003-10-4 Xbox build (extracted\default.xbe, XBEH).
         Classic(BethesdaGame.FalloutBrotherhoodOfSteel, "default.xbe", ExecutableFormat.Xbe, "",
             GameSourcePlatform.Xbox),

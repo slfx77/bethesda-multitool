@@ -98,5 +98,15 @@ public enum BethesdaGame
     ///     Fallout: Brotherhood of Steel (2004, PS2 / Xbox, Snowblind): a disc of <c>.CLP</c>
     ///     containers, <c>.DDF</c> record stores and <c>.SDB</c> string databases.
     /// </summary>
-    FalloutBrotherhoodOfSteel
+    FalloutBrotherhoodOfSteel,
+
+    // ---- Cancelled prototype. A PC install tree with no plugin stream, like the DOS classics.
+    // Appended 2026-11-29. ----
+
+    /// <summary>
+    ///     Van Buren, Black Isle's cancelled Fallout 3 (2003-12-9 PC prototype): <c>data\*.grp</c> archives of
+    ///     nameless payloads that <c>resource.rht</c> names, <c>EEN2</c> entity templates and the
+    ///     <c>English.stf</c> string table.
+    /// </summary>
+    VanBuren
 }

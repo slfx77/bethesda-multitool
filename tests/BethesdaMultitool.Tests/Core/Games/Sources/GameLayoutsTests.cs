@@ -86,13 +86,16 @@ public sealed class GameLayoutsTests : IDisposable
         }
     }
 
-    /// <summary>25 plugin rows and 31 classic rows (the 31st: Game\FALL.EXE, the 1995-11-9 Daggerfall demo).</summary>
+    /// <summary>
+    ///     25 plugin rows and 32 classic rows (the 31st: Game\FALL.EXE, the 1995-11-9 Daggerfall demo; the 32nd:
+    ///     F3.exe, the 2003-12-9 Van Buren prototype).
+    /// </summary>
     [Fact]
-    public void TheTableHoldsFiftySixRows()
+    public void TheTableHoldsFiftySevenRows()
     {
-        Assert.Equal(56, GameLayouts.All.Count);
+        Assert.Equal(57, GameLayouts.All.Count);
         Assert.Equal(25, GameLayouts.All.Count(layout => !layout.IsClassic));
-        Assert.Equal(31, GameLayouts.All.Count(layout => layout.IsClassic));
+        Assert.Equal(32, GameLayouts.All.Count(layout => layout.IsClassic));
     }
 
     /// <summary>A program name finds its rows in table order, whatever its case; a master is per game.</summary>
@@ -109,7 +112,7 @@ public sealed class GameLayoutsTests : IDisposable
 
     /// <summary>
     ///     A classic platform: Brotherhood of Steel by its boot file, the J2ME titles none, any other game its first
-    ///     row.
+    ///     row (Van Buren's F3.exe row says PC; without the row it would be Unknown).
     /// </summary>
     [Fact]
     public void ClassicPlatformFollowsTheBootFileOrTheFirstRow()
@@ -130,6 +133,8 @@ public sealed class GameLayoutsTests : IDisposable
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.Shadowkey), _root));
         Assert.Equal(GameSourcePlatform.Unknown,
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.OblivionMobile), _root));
+        Assert.Equal(GameSourcePlatform.Pc,
+            GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.VanBuren), _root));
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);

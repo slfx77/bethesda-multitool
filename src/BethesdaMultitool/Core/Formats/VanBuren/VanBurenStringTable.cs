@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Text;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.VanBuren;
 
@@ -18,10 +18,13 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 ///         spanning 52,508 → 254,846. The length is exact and carries no terminator.
 ///     </para>
 ///     <para>
-///         ⚑ The strings are ASCII and read as the game's own UI text — "Single Player",
-///         "New Game", "Load Game" — which is the oracle that the offsets are right, in a way no
-///         structural check could be. ⚠ Note they are ASCII here, NOT the UTF-16 that Brotherhood
-///         of Steel's string database uses; the two games are unrelated in this.
+///         ⚑ The strings read as the game's own UI text — "Single Player", "New Game", "Load Game" —
+///         which is the oracle that the offsets are right, in a way no structural check could be.
+///         They are single-byte WINDOWS-1252 (decoded by <see cref="EsmStringUtils.DecodeGameText" />):
+///         50 of the 3,281 hold bytes above 0x7F, 0x96 (the en dash) 52 times, 0x94 and 0xE0 once each
+///         (ids 653 and 296 among them), which an ASCII read turns into '?' (measured 2026-11-29). ⚠ Not
+///         the UTF-16 that Brotherhood of Steel's string database uses; the two games are unrelated in
+///         this.
 ///     </para>
 ///     <para>
 ///         The third directory field is the FILE LENGTH repeated on every record, and the fourth is
@@ -115,7 +118,7 @@ internal sealed class VanBurenStringTable
                 return false;
             }
 
-            strings[i] = Encoding.ASCII.GetString(bytes.Slice((int)offset, (int)length));
+            strings[i] = EsmStringUtils.DecodeGameText(bytes.Slice((int)offset, (int)length));
             cursor = (int)(offset + length);
         }
 

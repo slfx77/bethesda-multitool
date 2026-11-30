@@ -121,8 +121,8 @@ public sealed record GameProfile
     /// <summary>
     ///     Marker alternatives that only identify the install (root-relative, as <see cref="InstallMarkers" /> spells
     ///     them): a file named here is no declared artifact, so opened by itself it keeps the route it had before it
-    ///     became a marker (Daggerfall's <c>ARENA2\TEXT.RSC</c> and <c>FALL.EXE</c>, which identify the 1995 demos).
-    ///     Empty for every other game.
+    ///     became a marker (Daggerfall's <c>ARENA2\TEXT.RSC</c> and <c>FALL.EXE</c>, which identify the 1995 demos, and
+    ///     Van Buren's <c>data\_CRT.grp</c>, which stays the archive Explore opens). Empty for every other game.
     /// </summary>
     public IReadOnlyList<string> ClassicMarkerOnlyFiles { get; init; } = [];
 
