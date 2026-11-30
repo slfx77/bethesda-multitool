@@ -107,9 +107,9 @@ file before touching its subject, and do not re-derive what it records.
   scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
   the last pair's blend.
 - `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules; Morrowind actors drawn from their body
-  parts; Morrowind text is Windows-1252. Do not get wrong: Specular is never on for a Morrowind NIF. ResolveFile swaps
-  only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is drawn. Text-key frames are
-  ROUND(float32(t x 15)), half to even.
+  parts; Morrowind text is Windows-1252; Morrowind cells merge by grid and name. Do not get wrong: Specular is never
+  on for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is
+  drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
   image space; Fallout 4 precombined geometry; Fallout 4 mesh detail steps; Fallout 76 terrain LOD; Fallout 76 terrain
