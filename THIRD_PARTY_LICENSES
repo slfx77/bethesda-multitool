@@ -1318,3 +1318,32 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
   This Source Code Form is "Incompatible With Secondary Licenses", as
   defined by the Mozilla Public License, v. 2.0.
+
+================================================================================
+Facts recovered from the games (stated for the record; no license of their own)
+================================================================================
+
+These tables hold names, numbers and layouts recovered from Bethesda's games and
+their development files. They contain no pictures, sounds, models or code from
+the games; they let the program read files the user supplies. The games, their
+executables and their data files are not included.
+
+- Core/Formats/Esm/Runtime/pdb_layouts.json (1,385,247 bytes, embedded): the
+  in-memory layout of each record type, from the type listing (types_full.txt)
+  of the debug symbols of Fallout: New Vegas's Xbox 360 MemDebug build of
+  August 22, 2010.
+- Core/Formats/Esm/FaceGen/FaceGen*Data.cs (three files, about 100 KB): the
+  names and coefficients of the face-morph controls, generated from the games'
+  FaceGen control file si.ctl.
+- Core/Formats/Esm/Script/*FunctionTable.Generated.cs (eight files): script and
+  condition function names, numbers and parameter kinds. Fallout 3's from its
+  retail PC executable; Fallout: New Vegas's from its final Xbox 360 executable
+  and debug symbols; Oblivion's from its retail PC executable's command tables;
+  Fallout 4's from its official debug symbols and executable together with
+  xEdit's definitions; Skyrim's, Fallout 76's and Starfield's condition tables
+  from xEdit's definitions (see the xEdit entry above).
+- data/cell_worldspace_authority.json (20,404,758 bytes, beside the program):
+  which worldspace each of 35,388 cells belongs to and which cell each of
+  339,335 placed references belongs to, built from Fallout: New Vegas's master
+  files (the PC and Xbox 360 releases, an Xbox 360 prototype and two 2010
+  development builds).
