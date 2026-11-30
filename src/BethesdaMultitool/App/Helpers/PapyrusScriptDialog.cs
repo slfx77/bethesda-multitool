@@ -103,14 +103,17 @@ internal static class PapyrusScriptDialog
     /// <summary>A read-only, unwrapped text box in the app's code face (App.xaml AppCodeFontFamily).</summary>
     private static TextBox CodeView(string text, string automationName)
     {
+        // AcceptsReturn before Text: a TextBox that is still single-line when its Text is set keeps only the first
+        // line (the look of November 30, 2026 showed "Function Fragment_5()" alone in the Fragment tab and the
+        // ScriptName line alone in the Source tab).
         var view = new TextBox
         {
-            Text = text,
-            IsReadOnly = true,
             AcceptsReturn = true,
+            IsReadOnly = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = CodeBlockView.CodeFontFamily,
-            FontSize = 13
+            FontSize = 13,
+            Text = text
         };
         AutomationProperties.SetName(view, automationName);
         ScrollViewer.SetHorizontalScrollBarVisibility(view, ScrollBarVisibility.Auto);
