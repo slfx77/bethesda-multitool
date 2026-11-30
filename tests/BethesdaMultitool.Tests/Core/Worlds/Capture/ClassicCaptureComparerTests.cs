@@ -165,6 +165,39 @@ public sealed class ClassicCaptureComparerTests
     }
 
     /// <summary>
+    ///     Two captures that differ only in request.gameLens (a Stormhold or Dawnstar scene with and without the Game
+    ///     lens, or under two strengths) refuse in category request though their pixels agree; the strength is never a
+    ///     context leaf. Controls that must fail: a strength read as context or not read (the comparison passes); one
+    ///     strength against itself passes.
+    /// </summary>
+    [Fact]
+    public void DifferingGameLensRefusesEvenIdenticalPixels()
+    {
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.Image(image, Width, Height);
+        var candidate = ClassicCaptureTestData.Image(image, Width, Height, static builder => builder.GameLens = 1);
+        var same = ClassicCaptureTestData.Image(image, Width, Height, static builder => builder.GameLens = 1);
+        var half = ClassicCaptureTestData.Image(image, Width, Height, static builder => builder.GameLens = 0.5);
+
+        var comparison = ClassicCaptureComparer.Compare(accepted, candidate, ClassicCaptureTolerance.Gate);
+        var strengths = ClassicCaptureComparer.Compare(candidate, half, ClassicCaptureTolerance.Gate);
+        var lens = ClassicCaptureComparer.Compare(candidate, same, ClassicCaptureTolerance.Gate);
+
+        Assert.Equal(ClassicCaptureVerdict.Refused, comparison.Verdict);
+        Assert.True(comparison.Exact);
+        var refusal = Assert.Single(comparison.Refusals);
+        Assert.Equal("request", refusal.Category);
+        Assert.Equal(ClassicCaptureReceipt.GameLensPath, refusal.Field);
+        Assert.Equal(ClassicCaptureReceipt.None, refusal.Expected);
+        Assert.Equal("1", refusal.Actual);
+        Assert.Equal(0, comparison.ContextDifferenceCount);
+        var other = Assert.Single(strengths.Refusals);
+        Assert.Equal(("1", "0.5"), (other.Expected, other.Actual));
+        Assert.Equal(ClassicCaptureVerdict.Pass, lens.Verdict);
+        Assert.Empty(lens.Refusals);
+    }
+
+    /// <summary>
     ///     Two captures that differ only in request.displayBlendsDigest (a Shadowkey zone's effects drawn before and after
     ///     the display-encoded mix) refuse in category request though their pixels agree; the digest is never a context
     ///     leaf. Controls that must fail: a digest read as context or not read (the comparison passes); none against none

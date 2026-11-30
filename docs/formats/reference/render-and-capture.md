@@ -424,6 +424,15 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   ⚠ No accepted Travels capture exists: stormhold-camp and dawnstar-map2
                                             #   are gate entry names, not accepted baselines (the foundation's answer
                                             #   of November 16), so D9 invalidated none.
+                                            #   ⚑ Game lens strength (T95, Mobile's package, 2026-11-30): a v4 receipt
+                                            #   may record request.gameLens, the --game-lens strength (a finite number
+                                            #   above 0, at most 1), written only when the capture drew with the lens.
+                                            #   A request fact as the fade is: two captures under different strengths,
+                                            #   or one with and one without the lens, refuse in category request. A
+                                            #   receipt without the member reads as "(none)"; 0, a value outside
+                                            #   (0, 1], a string, or the member in an older receipt is malformed
+                                            #   (ClassicCaptureReceipt.ReadGameLens). Replay: the gate passes
+                                            #   --game-lens with the recorded strength (Bethesda's part of T95).
                                             #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
                                             #   ⚠ The control: the accepted image against its own horizontal MIRROR must
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).

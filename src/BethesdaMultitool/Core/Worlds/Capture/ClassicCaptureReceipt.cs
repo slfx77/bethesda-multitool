@@ -83,6 +83,14 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         (every receipt before it, and every capture without a declaration); a v4 receipt may record it, 64 uppercase
 ///         hexadecimal digits; an older receipt that records it is malformed.
 ///     </para>
+///     <para>
+///         <see cref="GameLensPath" /> is a request fact as well: the strength of Stormhold's or Dawnstar's game depth
+///         scale (<c>render classic-world --game-lens</c>) decides pixels, so a capture under the lens and one without
+///         it, or under another strength, are not taken under equal conditions, and the capture gate replays the
+///         strength. A receipt without the member reads as <see cref="None" /> (no lens: every receipt before it, every
+///         capture at strength 0 and every other game); a v4 receipt may record it, a finite number above 0 and at most
+///         1; an older receipt that records it is malformed.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
@@ -127,6 +135,9 @@ internal sealed class ClassicCaptureReceipt
 
     /// <summary>The fact recording the stock display-blend declaration's digest, or <see cref="None" /> without one.</summary>
     internal const string DisplayBlendsDigestPath = "request.displayBlendsDigest";
+
+    /// <summary>The fact recording the Game lens's strength (above 0, at most 1), or <see cref="None" />.</summary>
+    internal const string GameLensPath = "request.gameLens";
 
     /// <summary>A Stormhold or Dawnstar scene drawn with its fog.</summary>
     internal const string FadeOn = "on";
@@ -179,7 +190,7 @@ internal sealed class ClassicCaptureReceipt
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
         "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
         EnvironmentsPath, FramingPolicyPath, PreferredAspectRatioPath, AspectRatioPath, DistanceFadePath,
-        DisplayBlendsDigestPath
+        DisplayBlendsDigestPath, GameLensPath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
@@ -207,6 +218,7 @@ internal sealed class ClassicCaptureReceipt
         ReadFraming(request, schema, facts);
         ReadDistanceFade(request, schema, facts);
         ReadDisplayBlends(request, schema, facts);
+        ReadGameLens(request, schema, facts);
         ReadPaletteLight(root, schema, facts);
         Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
@@ -443,6 +455,40 @@ internal sealed class ClassicCaptureReceipt
         }
 
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, DisplayBlendsDigestPath, digest));
+    }
+
+    /// <summary>
+    ///     Adds the Game lens fact, a request fact as the fade is: the strength a v4 receipt records, as the shortest
+    ///     round-trip invariant text, else <see cref="None" /> (every receipt written before the member, every capture
+    ///     without the lens).
+    /// </summary>
+    /// <param name="request">The request recorded by the native capture.</param>
+    /// <param name="schema">The already admitted receipt schema.</param>
+    /// <param name="facts">The request facts to append.</param>
+    /// <exception cref="InvalidDataException">
+    ///     The member is not a finite number above 0 and at most 1, or a receipt older than v4 records it.
+    /// </exception>
+    private static void ReadGameLens(JsonElement request, string schema, List<ClassicCaptureFact> facts)
+    {
+        var strength = None;
+        if (request.TryGetProperty("gameLens", out var recorded))
+        {
+            if (!string.Equals(schema, Schema, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Capture receipt member '" + GameLensPath + "' is recorded only by " +
+                                               Schema + " receipts.");
+            }
+
+            if (recorded.ValueKind != JsonValueKind.Number || !recorded.TryGetDouble(out var value) ||
+                !double.IsFinite(value) || value <= 0 || value > 1)
+            {
+                throw Malformed(GameLensPath, "a finite number above 0 and at most 1");
+            }
+
+            strength = value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, GameLensPath, strength));
     }
 
     /// <summary>Reads a finite positive source aspect without accepting strings or overflowing JSON numbers.</summary>

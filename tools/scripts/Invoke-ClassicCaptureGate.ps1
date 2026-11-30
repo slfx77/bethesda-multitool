@@ -7,7 +7,8 @@
 .DESCRIPTION
   Comparison run (-AcceptedDirectory given): every accepted capture there (<name>.png beside <name>.png.capture.json) is
   captured again with the request its receipt records: the same data root (or, when that path is gone, the game's
-  install found the way the tests find it), entry, size, framing, faithful filtering, hidden layer sets, the fog, explicit pose, and the
+  install found the way the tests find it), entry, size, framing, faithful filtering, hidden layer sets, the fog, the
+  Game lens's strength, explicit pose, and the
   named game when the accepted capture did not detect it. The new capture goes to -OutputDirectory under the same name,
   and `render classic-world-compare` scores it against the accepted one: refused when the two are not comparable (entry,
   inputs by SHA-256, budgets, display settings, request, adapter), when a file does not match its receipt, or when the
@@ -57,6 +58,14 @@
   with --fill-view, while transitional v2 receipts with a positive preferred aspect retain source framing.
   v4 adds request.distanceFade (on, off or none): an off receipt replays with --no-fog; v1 to v3 receipts carry no
   such member and replay without it.
+  A v4 receipt may also record request.gameLens (T95), the Game lens's strength (render classic-world --game-lens):
+  a finite JSON number above 0 and at most 1, written only for a capture drawn under the lens. Such a receipt replays
+  with --game-lens and the strength as its shortest round-trip invariant text ("1", "0.5"); a receipt without the
+  member replays without it. 0, a value outside (0, 1], a string, the member in an older receipt, and a lens receipt
+  that records distanceFade off or none or fill framing are refused before anything is captured: --game-lens draws a
+  Stormhold or Dawnstar scene through its fog's faded copy in the game's own frame, and render classic-world refuses
+  it with --no-fog and with --fill-view. Each request of gate.json records gameLens (that text, or null), within the
+  gate's report schema v3.
   An accepted set may hold v1
   receipts: the comparer reads a v1 receipt as drawing no palette light program, so an entry whose world now draws
   programs (Redguard's terrain) refuses with category "lighting" until a new baseline is accepted, and every other
@@ -83,7 +92,9 @@
   { "Name", "Game", "Entry", "DataRoot" (optional: the game's install is found as for the gate entries), "Width",
   "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game),
   "FillView" (optional boolean, false by default), "NoFog" (optional boolean, false by default; true replays
-  --no-fog: a Stormhold or Dawnstar scene without its fog) }. The owner
+  --no-fog: a Stormhold or Dawnstar scene without its fog), "GameLens" (optional JSON number, 0 or absent for none;
+  above 0 and at most 1 passes --game-lens with that strength; another type or value throws, and so does a strength
+  beside a true NoFog or FillView, which render classic-world refuses) }. The owner
   review's refresh runner (tools/owner_review/refresh_evidence.py) passes one entry per call.
 
 .PARAMETER Size
@@ -296,6 +307,60 @@ function Get-ReceiptNoFog {
   }
   if ($null -ne $member) { throw 'Only a v4 capture records request.distanceFade.' }
   return $false
+}
+
+function Test-JsonNumber {
+  # Whether a value ConvertFrom-Json produced is a JSON number (an integer, a float, or an integer beyond Int64): never
+  # a string, a boolean, an array or null. Test it before any comparison, since PowerShell reads $false -eq 0 and
+  # '1' -eq 1 as true.
+  param([AllowNull()]$Value)
+
+  return ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal] -or
+    $Value -is [System.Numerics.BigInteger])
+}
+
+function ConvertTo-GameLensText {
+  # A Game lens strength as its --game-lens argument: a JSON number, finite, above 0 and at most 1, written as its
+  # shortest round-trip invariant text ("1", "0.5", "0.30000000000000004"). render classic-world parses that text back
+  # to the same double, so the replay's receipt records the same strength, and ClassicCaptureReceipt.ReadGameLens
+  # reads a recorded strength as the same text. Throws otherwise, naming What.
+  param([AllowNull()]$Value, [Parameter(Mandatory = $true)][string]$What)
+
+  if (-not (Test-JsonNumber $Value) -or -not [double]::IsFinite([double]$Value) -or [double]$Value -le 0 -or
+      [double]$Value -gt 1) {
+    throw "$What must be a finite JSON number above 0 and at most 1."
+  }
+  return ([double]$Value).ToString('R', $invariant)
+}
+
+function Get-ReceiptGameLens {
+  # A v4 receipt may record request.gameLens (T95): the Game lens's strength, written only when the capture drew under
+  # the lens (render classic-world --game-lens). Returns its --game-lens text (ConvertTo-GameLensText), or null for a
+  # receipt without the member: no lens, as every receipt before T95 and every capture without the lens. The lens
+  # draws a Stormhold or Dawnstar scene through its fog's faded copy in the game's own frame, and render classic-world
+  # refuses --game-lens beside --no-fog and beside --fill-view, so a lens receipt that records distanceFade off or
+  # none, or fill framing, cannot be replayed and is refused, as an older receipt that records the member is. Runs after
+  # Get-ReceiptFillView and Get-ReceiptNoFog, which have refused an unknown schema, a receipt without a request object
+  # and malformed framing and fade members.
+  param([Parameter(Mandatory = $true)]$Receipt)
+
+  $request = $Receipt.PSObject.Properties['request'].Value
+  $member = $request.PSObject.Properties['gameLens']
+  if ($null -eq $member) { return $null }
+  if ((Get-OptionalProperty $Receipt 'schema') -cne 'bmt-classic-world-native-capture-v4') {
+    throw 'Only a v4 capture records request.gameLens.'
+  }
+  $strength = ConvertTo-GameLensText $member.Value 'request.gameLens'
+  $fade = Get-OptionalProperty $request 'distanceFade'
+  if ($fade -isnot [string] -or $fade -cne 'on') {
+    throw 'A capture under the Game lens draws its fog: request.distanceFade must be on beside request.gameLens.'
+  }
+  $policy = Get-OptionalProperty $request 'framingPolicy'
+  if ($policy -isnot [string] -or $policy -cne 'source-aspect') {
+    throw ('A capture under the Game lens is framed in the game''s view: request.framingPolicy must be ' +
+      'source-aspect beside request.gameLens.')
+  }
+  return $strength
 }
 
 function ConvertTo-ProcessArgument {
@@ -631,6 +696,7 @@ function Get-PlanFromAcceptedSet {
       Height = [int]$receipt.request.height
       FillView = Get-ReceiptFillView $receipt
       NoFog = Get-ReceiptNoFog $receipt
+      GameLens = Get-ReceiptGameLens $receipt
       Faithful = (Get-OptionalProperty $composition 'pointSampledTextures') -eq $true
       Hidden = @(Get-OptionalProperty $composition 'hiddenLayerSets' | Where-Object { $_ })
       Pose = if ($null -eq $pose) { $null } else {
@@ -654,6 +720,22 @@ function Get-BaselinePlan {
       $noFog = $null
       if ($null -ne $noFogMember) { $noFog = $noFogMember.Value }
       if ($null -ne $noFog -and $noFog -isnot [bool]) { throw 'An entry NoFog must be a boolean.' }
+      # T95: a strength of 0 (or null, or no member) is no lens, as render classic-world's default; any other value
+      # must be a strength the CLI takes, and never beside the fog or framing choice the CLI refuses with it.
+      $gameLensMember = $entry.PSObject.Properties['GameLens']
+      $gameLens = $null
+      if ($null -ne $gameLensMember -and $null -ne $gameLensMember.Value -and
+          -not ((Test-JsonNumber $gameLensMember.Value) -and [double]$gameLensMember.Value -eq 0)) {
+        $gameLens = ConvertTo-GameLensText $gameLensMember.Value 'An entry GameLens other than 0'
+        if ($noFog -eq $true) {
+          throw ('An entry GameLens cannot stand beside a true NoFog: render classic-world refuses --game-lens ' +
+            'with --no-fog.')
+        }
+        if ($fillView -eq $true) {
+          throw ('An entry GameLens cannot stand beside a true FillView: render classic-world refuses --game-lens ' +
+            'with --fill-view.')
+        }
+      }
       [pscustomobject]@{
         Name = [string]$entry.Name
         Game = [string]$entry.Game
@@ -665,6 +747,7 @@ function Get-BaselinePlan {
         Height = if (Get-OptionalProperty $entry 'Height') { [int]$entry.Height } else { $height }
         FillView = $fillView -eq $true
         NoFog = $noFog -eq $true
+        GameLens = $gameLens
         Faithful = (Get-OptionalProperty $entry 'Faithful') -eq $true
         Hidden = @(Get-OptionalProperty $entry 'Hidden' | Where-Object { $_ })
         Pose = Get-OptionalProperty $entry 'Pose'
@@ -685,6 +768,7 @@ function Get-BaselinePlan {
       Height = $height
       FillView = $false
       NoFog = $false
+      GameLens = $null
       Faithful = $false
       Hidden = @()
       Pose = $null
@@ -722,6 +806,9 @@ function Get-CaptureArguments {
   if ($Item.FillView) { $arguments.Add('--fill-view') }
   if ($Item.Faithful) { $arguments.Add('--faithful') }
   if ($Item.NoFog) { $arguments.Add('--no-fog') }
+  # T95: the strength as its invariant text (ConvertTo-GameLensText); never beside --no-fog or --fill-view, which the
+  # plan has refused.
+  if ($null -ne $Item.GameLens) { $arguments.AddRange([string[]]@('--game-lens', [string]$Item.GameLens)) }
   foreach ($layer in $Item.Hidden) { $arguments.AddRange([string[]]@('--hide-layer', [string]$layer)) }
   if ($Item.Pose) { $arguments.AddRange([string[]]@('--pose', $Item.Pose)) }
   return , $arguments.ToArray()
@@ -792,6 +879,7 @@ foreach ($item in $plan) {
       faithful = $item.Faithful
       hiddenLayerSets = @($item.Hidden)
       noFog = $item.NoFog
+      gameLens = $item.GameLens
       pose = $item.Pose
       profile = $item.NamedProfile
     }
