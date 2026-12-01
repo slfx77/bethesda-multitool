@@ -1,14 +1,17 @@
 namespace BethesdaMultitool.Core.Formats.Battlespire;
 
 /// <summary>
-///     One row of a talk table: its cells by column position, as stored (<see cref="BattlespireTalkTable" />).
+///     One stored row of a talk table: its cells by the game's column numbers, a cell that holds a line break kept
+///     whole (<see cref="BattlespireTalkTable" />).
 /// </summary>
-/// <param name="Line">The 1-based line of the entry the row was read from.</param>
-/// <param name="Cells">The row's cells, each trimmed, at their column positions; trailing empty cells dropped.</param>
-internal sealed record BattlespireTalkRow(int Line, IReadOnlyList<string> Cells)
+/// <param name="Line">The 1-based line the row starts on.</param>
+/// <param name="LastLine">The 1-based line it ends on (a later line when a cell holds a line break).</param>
+/// <param name="Start">The row's first byte in the loaded file.</param>
+/// <param name="Cells">The cells from column 0, as stored; trailing empty cells dropped.</param>
+internal sealed record BattlespireTalkRow(int Line, int LastLine, int Start, IReadOnlyList<string> Cells)
 {
-    /// <summary>The cell at a 0-based column position, or empty past the row's last stored cell.</summary>
-    /// <param name="column">The 0-based column position.</param>
+    /// <summary>The cell of a column, or empty past the row's last stored cell.</summary>
+    /// <param name="column">The column, 0 to 12.</param>
     /// <returns>The cell.</returns>
     public string Cell(int column)
     {
@@ -17,144 +20,227 @@ internal sealed record BattlespireTalkRow(int Line, IReadOnlyList<string> Cells)
 }
 
 /// <summary>
-///     A Battlespire talk table: one <c>TXT.BSA</c> entry exported from a designer's spreadsheet (the title line names
-///     it, "file SR3T.xls"), a header line of column names, then the rows. This reads the STORED cells only: what a
-///     Saycode, a CHECK, a GoTo, an action or a SET does is GAME.EXE's, whose talk-table reader (the strings
-///     "talktable", "talkcheck" and "GotoRandom" near 0x103D13 in the CD's GAME.EXE) is not read yet, so every rule
-///     below is ours, measured on the retail file.
+///     A Battlespire talk table (a <c>TXT.BSA</c> entry named <c>XXnT.TXT</c>) as GAME.EXE reads it
+///     (docs/formats/battlespire-game-exe-talk-20261201.md section 4): the columns are FIXED NUMBERS counted from each
+///     line's first byte, 1 Saycode, 2 NPC SAY, 3 Replycode, 4 to 6 CHECK1 to CHECK3, 7 PC REPLY, 8 GoTo, 9 DO THIS
+///     ACTION, 10 SET1. The game never reads the header line, column 0, SET2 (11) or SET3 (12), so GH2T and TF1T,
+///     whose headers put Saycode in column 0, are read as every other table (and no level asks for them).
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Grammar (ours).</b> Lines split at '\n' with any '\r' removed; cells split at EACH tab, so an empty cell
-///         keeps its column, and each cell is trimmed of white space. The header is the first line holding the cells
-///         <c>Saycode</c> and <c>GoTo</c>; its cells name the columns by position (a cell left empty names none). The
-///         lines before it are the title. Every later line with a non-empty cell is a row; empty lines between rows are
-///         skipped, and the table runs to the end of the entry.
+///         <b>Rows (ours, for the Records view).</b> The rows after the header, one per stored spreadsheet row: a line
+///         holding only tabs and spaces is none; a line that does not start with a tab, while the row above holds
+///         fewer tabs than the header, continues that row's last cell (a cell with a line break). Measured on retail:
+///         1,520 lines after the headers, 20 of them continuations in six tables (WR1T 5, KA1T 5, VM1T 3, SK2T 3,
+///         SK3T 3, ZN1T 1), so 1,500 rows; a DN1T row with ten tabs is a row (the next line starts with a tab). The
+///         game itself has no rows: its column reads cross the line break, its line steps stop at it
+///         (<see cref="BattlespireTalkStep" />).
 ///     </para>
 ///     <para>
-///         <b>Measured</b> on the Steam and the 1997 CD TXT.BSA (byte-identical; tools/bs_talk.py of package
-///         BS-RECORD-VIEWS, 2026-11-30): 76 entries hold a header, each exactly one, always on line 2 (index 1), so one
-///         entry is one table; 1,520 rows, 947 with a Saycode (911 distinct), 1,385 with a PC REPLY. 71 headers read
-///         <c>Saycode, NPC SAY, Replycode, CHECK1, CHECK2, CHECK3, PC REPLY, GoTo, DO THIS ACTION, SET1, SET2,
-///         SET3</c>; three write <c>response CHECK1</c>, one <c>ReplyCode</c>, and SA1T.TXT leaves the Replycode column
-///         unnamed (its codes stand there under an empty header cell). 42 cells stand under no named column (verse
-///         lines in column 1, SA1T's codes), 87 empty lines fall between two rows (the November 30 stock-take's rough
-///         parse, which read the archive as one text and ended a table at its first line without a tab, found 48
-///         tables), 37 cells open with a double quote, and no cell spans two lines (one line opens a quote it never
-///         closes). <c>Saycode</c> stands in the second column on 74 headers and in the
-///         first on 2 (GH2T.TXT and TF1T.TXT), so a column is its header cell's position, never a fixed index. Title
-///         lines hold 2 to 4 non-empty cells.
-///     </para>
-///     <para>
-///         <b>Provisional.</b> This reader came before the read of GAME.EXE's own (BS-TALK-READ) so that the record
-///         views could show the stored cells; nothing here is confirmed by the game. BS-TALK-VIEW checks the grammar
-///         above (each tab a cell, cells trimmed, the header found by its two words, empty lines skipped, the table
-///         running to the end of the entry) against that read and changes it there, before a conversation is built on
-///         it.
+///         <b>Text.</b> Every cell is the loaded text (<see cref="BattlespireTalkText" />: tabs made NUL, 0x92 made a
+///         quote, as the game draws it), Windows-1252.
 ///     </para>
 /// </remarks>
 internal sealed class BattlespireTalkTable
 {
-    /// <summary>The header cell that opens a talk table's speaker column.</summary>
-    public const string SaycodeColumn = "Saycode";
+    /// <summary>The last column the game reads (SET1).</summary>
+    public const int LastColumnRead = 10;
 
-    /// <summary>The header cell of the column naming where a reply leads.</summary>
-    public const string GoToColumn = "GoTo";
+    /// <summary>
+    ///     The column words by number, as 71 of the 76 retail headers store them (the game reads none of them; column 0
+    ///     has none).
+    /// </summary>
+    public static IReadOnlyList<string> ColumnNames { get; } =
+    [
+        string.Empty, "Saycode", "NPC SAY", "Replycode", "CHECK1", "CHECK2", "CHECK3", "PC REPLY", "GoTo",
+        "DO THIS ACTION", "SET1", "SET2", "SET3"
+    ];
 
-    private BattlespireTalkTable(IReadOnlyList<string> title, int headerLine, IReadOnlyList<string> columns,
-        IReadOnlyList<BattlespireTalkRow> rows)
+    private BattlespireTalkTable(BattlespireTalkText text, string title, List<string> header,
+        List<BattlespireTalkRow> rows)
     {
+        Text = text;
         Title = title;
-        HeaderLine = headerLine;
-        Columns = columns;
+        Header = header;
         Rows = rows;
     }
 
-    /// <summary>
-    ///     The non-empty cells of the lines before the header, in order ("Seducer Oathkin", "file SR3T.xls").
-    /// </summary>
-    public IReadOnlyList<string> Title { get; }
+    /// <summary>The loaded file.</summary>
+    public BattlespireTalkText Text { get; }
 
-    /// <summary>The 1-based line of the header.</summary>
-    public int HeaderLine { get; }
+    /// <summary>The title as the game draws it (the text after the file's second NUL).</summary>
+    public string Title { get; }
 
-    /// <summary>The header's cells by column position, each trimmed; an empty one names no column.</summary>
-    public IReadOnlyList<string> Columns { get; }
+    /// <summary>The header line's cells as stored (line 2).</summary>
+    public IReadOnlyList<string> Header { get; }
 
-    /// <summary>The rows in file order.</summary>
+    /// <summary>The rows after the header, in file order.</summary>
     public IReadOnlyList<BattlespireTalkRow> Rows { get; }
 
-    /// <summary>
-    ///     The 0-based position of the first column the header names <paramref name="name" /> (ordinal), or -1.
-    /// </summary>
-    /// <param name="name">A header word as stored.</param>
-    /// <returns>The position, or -1.</returns>
-    public int ColumnOf(string name)
+    /// <summary>Whether an entry name is a talk table's: three characters, then T, then .TXT (any case).</summary>
+    /// <param name="name">The entry's name.</param>
+    /// <returns>True for <c>XXnT.TXT</c>.</returns>
+    public static bool IsTableName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        for (var i = 0; i < Columns.Count; i++)
-        {
-            if (string.Equals(Columns[i], name, StringComparison.Ordinal))
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        return IsTalkName(name) && char.ToUpperInvariant(name[3]) == 'T';
     }
 
-    /// <summary>The table an entry's text holds, or null when no line is a talk-table header.</summary>
-    /// <param name="text">The entry's text.</param>
-    /// <returns>The table, or null.</returns>
-    public static BattlespireTalkTable? TryParse(string text)
+    /// <summary>Whether an entry name is a talkcheck file's: three characters, then B, M or F, then .TXT.</summary>
+    /// <param name="name">The entry's name.</param>
+    /// <returns>True for <c>XXnB.TXT</c>, <c>XXnM.TXT</c>, <c>XXnF.TXT</c>.</returns>
+    public static bool IsCheckName(string name)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        var lines = text.Split('\n');
-        var header = Array.FindIndex(lines, static line => IsHeader(CellsOf(line)));
-        if (header < 0)
+        ArgumentNullException.ThrowIfNull(name);
+        return IsTalkName(name) && char.ToUpperInvariant(name[3]) is 'B' or 'M' or 'F';
+    }
+
+    /// <summary>The table of a talk table entry, or null for any other name.</summary>
+    /// <param name="name">The entry's name.</param>
+    /// <param name="bytes">The entry's bytes.</param>
+    /// <returns>The table, or null.</returns>
+    public static BattlespireTalkTable? TryRead(string name, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (!IsTableName(name))
         {
             return null;
         }
 
-        var columns = CellsOf(lines[header]);
-        var title = new List<string>();
-        for (var i = 0; i < header; i++)
-        {
-            title.AddRange(CellsOf(lines[i]).Where(static cell => cell.Length > 0));
-        }
-
+        var text = new BattlespireTalkText(name, bytes);
+        var starts = text.LineStarts;
+        var header = starts.Length > 1 ? Cells(text, starts[1], EndOf(text, starts[1])) : new List<string>();
+        var headerTabs = Math.Max(header.Count - 1, 0);
         var rows = new List<BattlespireTalkRow>();
-        for (var i = header + 1; i < lines.Length; i++)
+        var i = 2;
+        while (i < starts.Length)
         {
-            var cells = CellsOf(lines[i]);
-            var last = cells.Count - 1;
-            while (last >= 0 && cells[last].Length == 0)
+            var start = starts[i];
+            var end = EndOf(text, start);
+            if (IsBlank(text, start, end))
             {
-                last--;
+                i++;
+                continue;
             }
 
-            if (last >= 0)
+            var tabs = Tabs(text, start, end);
+            var last = i;
+            while (tabs < headerTabs && last + 1 < starts.Length && text.At(starts[last + 1]) > 0 &&
+                   !IsBlank(text, starts[last + 1], EndOf(text, starts[last + 1])))
             {
-                rows.Add(new BattlespireTalkRow(i + 1, cells.Take(last + 1).ToList()));
+                last++;
+                end = EndOf(text, starts[last]);
+                tabs += Tabs(text, starts[last], end);
+            }
+
+            var cells = Cells(text, start, end);
+            while (cells.Count > 0 && cells[^1].Length == 0)
+            {
+                cells.RemoveAt(cells.Count - 1);
+            }
+
+            rows.Add(new BattlespireTalkRow(i + 1, last + 1, start, cells));
+            i = last + 1;
+        }
+
+        return new BattlespireTalkTable(text, TitleOf(text), header, rows);
+    }
+
+    /// <summary>
+    ///     What a click on the row reads when the game offers it as a reply (the row's Replycode, column 3, as the walk
+    ///     points at it), or null for a row with no Replycode.
+    /// </summary>
+    /// <param name="row">One of <see cref="Rows" />.</param>
+    /// <returns>The reply, or null.</returns>
+    public BattlespireTalkReply? ReplyOf(BattlespireTalkRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.Cell(3).Length > 0 && Text.Column(row.Start, 3, 0) is { } column
+            ? BattlespireTalkReply.Read(Text, column, 0)
+            : null;
+    }
+
+    private static bool IsTalkName(string name)
+    {
+        return name.Length == 8 && name.EndsWith(".TXT", StringComparison.OrdinalIgnoreCase) &&
+               name.Take(3).All(char.IsAsciiLetterOrDigit);
+    }
+
+    private static string TitleOf(BattlespireTalkText text)
+    {
+        var p = 0;
+        for (var terminators = 0; terminators < 2; terminators++)
+        {
+            while (text.At(p) > 0)
+            {
+                p++;
+            }
+
+            if (text.At(p) < 0)
+            {
+                return string.Empty;
+            }
+
+            p++;
+        }
+
+        return text.Cell(p) ?? string.Empty;
+    }
+
+    /// <summary>The offset of the CR ending the line at <paramref name="start" />, or the file's length.</summary>
+    private static int EndOf(BattlespireTalkText text, int start)
+    {
+        var p = start;
+        while (text.At(p) >= 0 && text.At(p) != BattlespireTalkText.CarriageReturn)
+        {
+            p++;
+        }
+
+        return p;
+    }
+
+    private static bool IsBlank(BattlespireTalkText text, int start, int end)
+    {
+        for (var p = start; p < end; p++)
+        {
+            if (text.At(p) is not (BattlespireTalkText.Terminator or 0x20))
+            {
+                return false;
             }
         }
 
-        return new BattlespireTalkTable(title, header + 1, columns, rows);
+        return true;
     }
 
-    /// <summary>Whether a line's cells are a header: they hold <c>Saycode</c> and <c>GoTo</c> (ordinal).</summary>
-    private static bool IsHeader(List<string> cells)
+    private static int Tabs(BattlespireTalkText text, int start, int end)
     {
-        return cells.Contains(SaycodeColumn, StringComparer.Ordinal) &&
-               cells.Contains(GoToColumn, StringComparer.Ordinal);
+        var count = 0;
+        for (var p = start; p < end; p++)
+        {
+            if (text.At(p) == BattlespireTalkText.Terminator)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
-    /// <summary>A line's cells: split at each tab, '\r' removed, each trimmed of white space.</summary>
-    private static List<string> CellsOf(string line)
+    /// <summary>The cells between two offsets, split at each NUL (a former tab); a line break inside one is kept.</summary>
+    private static List<string> Cells(BattlespireTalkText text, int start, int end)
     {
-        return line.Replace("\r", string.Empty, StringComparison.Ordinal)
-            .Split('\t')
-            .Select(static cell => cell.Trim())
-            .ToList();
+        var cells = new List<string>();
+        var from = start;
+        for (var p = start; p <= end; p++)
+        {
+            if (p == end || text.At(p) == BattlespireTalkText.Terminator)
+            {
+                cells.Add(text.Text(from, p));
+                from = p + 1;
+            }
+        }
+
+        return cells;
     }
 }

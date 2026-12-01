@@ -29,8 +29,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     follow, so the BMSH ids are 0x20000000, 0x20000002, 0x20000003 and 0x20000004. 3D.BS6 holds ONLYBS6.3D. BS6.BSA
 ///     holds ADR.TXT (no level), L1.BS6 (0x22000001, WATR 50) and L5.BS6 (0x22000002, WATR 91); LEVELS.TXT names l1 on
 ///     lines 1 and 4, l3 (absent) on line 2 and l5 on line 3. TXT.BSA holds SR3T.TXT (a talk table, Saycode in the
-///     second column), MG2_SPC.TXT (two items), PROSE.TXT and TF1T.TXT (a talk table, Saycode in the first column),
-///     BTXT 0x21000000 to 0x21000003.
+///     second column), MG2_SPC.TXT (two items), PROSE.TXT, TF1T.TXT (a talk table whose header puts Saycode in the first
+///     column) and SR3B.TXT (SR3's talkcheck file), BTXT 0x21000000 to 0x21000004. L5 holds a talker, the FLAD 32
+///     "seducer" naming sr3 (STRU 0x6C).
 /// </remarks>
 public sealed class BattlespireRecordViewsTests : IDisposable
 {
@@ -53,6 +54,8 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     private static readonly uint[] ImageIds = [0x23000001, 0x23000002, Wall35, Sky1, Clarena, Clarentv, Fire10, Panel];
 
     private static readonly uint[] LevelIds = [Level1, Level5];
+
+    private static readonly uint[] TextIds = [0x21000000, 0x21000001, 0x21000002, 0x21000003, 0x21000004];
 
     private static readonly string[] MeshRows =
         ["Source", "Version", "Points", "Planes", "Triangles", "Radius", "Size", "Textures", "Levels"];
@@ -120,18 +123,30 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     [
         "NPC SAY: I SPIT on you.; Replycode: SR3A1A; CHECK1: TRUE; PC REPLY: Wait.; GoTo: SR3A21",
         "Replycode: SR3A1B; CHECK1: &JacielName; PC REPLY: Look.; GoTo: END; DO THIS ACTION: PCTeam; SET1: &Buddy",
-        "column 1: Frozen in slavepast; NPC SAY: Lying DOGS!; Replycode: SR3A2A; CHECK1: TRUE; PC REPLY: Wait.; " +
-        "GoTo: END; DO THIS ACTION: MonsterAttack; SET1: &Dog"
+        "column 0: Frozen in slavepast (never read); NPC SAY: Lying DOGS!; Replycode: SR3A2A; CHECK1: TRUE; " +
+        "PC REPLY: Wait.; GoTo: END; DO THIS ACTION: MonsterAttack; SET1: &Dog"
     ];
 
-    private static readonly string[] FlagTalkLabels = ["TF1A11", ""];
+    private static readonly string[] FlagTalkLabels = ["Check this flag.", ""];
 
     private static readonly string[] FlagTalkValues =
     [
-        "NPC SAY: Check this flag.; Replycode: TF1A1A; PC REPLY: &PCFemale : PC is female; GoTo: TF1A11; " +
-        "SET1: &PCFemale",
-        "Replycode: TF1A1B; PC REPLY: &PCMale : PC is male; GoTo: TF1A11; SET1: &PCMale"
+        "column 0: TF1A11 (never read); NPC SAY: TF1A1A; CHECK3: &PCFemale : PC is female; PC REPLY: TF1A11; " +
+        "DO THIS ACTION: &PCFemale",
+        "NPC SAY: TF1A1B; CHECK3: &PCMale : PC is male; PC REPLY: TF1A11; DO THIS ACTION: &PCMale"
     ];
+
+    private static readonly string[] StartNames =
+        ["talkcheck &Dog", "talktable First", "talktable Second", "talktable Third", "talktable Fourth +"];
+
+    private static readonly string[] StartValues =
+        ["SR3A21", "SR3A11", "SR3A99: no line of the table holds it", "SR3A11", "SR3A11"];
+
+    private static readonly string[] TalkUserNames = ["SR3B_TXT", "L5"];
+
+    private static readonly string[] TalkUserValues = ["Talk starts", "FLAD 32 (seducer)"];
+
+    private static readonly uint?[] TalkUserLinks = [0x21000004, Level5];
 
     private static readonly string[] ItemNames = ["\u201Cof the Typos Sophia\u201D", "of Lord Methats"];
 
@@ -160,6 +175,11 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         "\t\t\tSR3A1B\t&JacielName\t\t\tLook.\tEND\tPCTeam\t&Buddy\t\t\r\n" +
         "\t\t\t\t\t\t\t\t\t\t\t\t\r\n" +
         "Frozen in slavepast\tSR3A21\tLying DOGS!\tSR3A2A\tTRUE\t\t\tWait.\tEND\tMonsterAttack\t&Dog\t\t\r\n";
+
+    private const string SeducerCheck =
+        "\tRandom Talk Tables\t\t\r\n\t\t\t\r\n\ttalkcheck\t\t\r\n\t&Dog\tSR3A21\t\r\n\t\t\t\r\n" +
+        "\ttalktable\t\t\r\n\tFirst\tSR3A11\t\r\n\tSecond\tSR3A99\t\r\n\tThird\tSR3A11\t\r\n" +
+        "\tFourth +\tSR3A11\t\r\n";
 
     private const string FlagTalk =
         "\tTest flags\t\tfile TF1T.xls\r\n" +
@@ -208,7 +228,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(MeshIds, Ids(records, BattlespireRecordSource.MeshRecordType));
         Assert.Equal(ImageIds, Ids(records, BattlespireRecordSource.ImageRecordType));
         Assert.Equal(LevelIds, Ids(records, BattlespireRecordSource.LevelRecordType));
-        Assert.Equal(4, Ids(records, BattlespireRecordSource.TextRecordType).Count);
+        Assert.Equal(TextIds, Ids(records, BattlespireRecordSource.TextRecordType));
         Assert.Equal(records.GenericRecords.Count, records.GenericRecords.Select(r => r.FormId).Distinct().Count());
     }
 
@@ -370,13 +390,15 @@ public sealed class BattlespireRecordViewsTests : IDisposable
     }
 
     /// <summary>
-    ///     A talk table's rows show their stored cells under the header's words, labeled by the Saycode (empty on a
-    ///     reply row), a cell under no named column as "column 1"; the title and the note above them, the header in
-    ///     Advanced. A table whose header holds Saycode in the first column (TF1T.TXT's shape, as GH2T.TXT's) labels
-    ///     its rows by that column. An item table's items show each stored key, the name's bytes 0x93 and 0x94 read as
-    ///     Windows-1252 quotes. Near misses: the reply row's Replycode read as its Saycode, the verse cell dropped, the
-    ///     Saycode taken from a fixed second column (TF1T's rows labeled "Check this flag." and ""), the item's id
-    ///     missing, the quotes read as Latin-1 C1 controls (U+0093, U+0094).
+    ///     A talk table's rows show their cells by the column numbers GAME.EXE reads, labeled by column 1 (the Saycode;
+    ///     empty on a reply row), column 0 marked as never read; the title as the game draws it and the note above
+    ///     them, the header in Advanced, and the records that open the table (its talkcheck file, the level whose talker
+    ///     names sr3), linked. TF1T.TXT's header puts Saycode in column 0, but the game reads column 1, so its rows are
+    ///     labeled "Check this flag." and "". An item table's items show each stored key, the name's bytes 0x93 and
+    ///     0x94 read as Windows-1252 quotes. Near misses: the old title (the title line's cells joined, "Seducer Oathkin;
+    ///     file SR3T.xls; Good Seducer Talk"), the header's words deciding the columns (TF1T's rows labeled TF1A11), the
+    ///     verse cell dropped, the reply row's Replycode read as its Saycode, the item's id missing, the quotes read as
+    ///     Latin-1 C1 controls (U+0093, U+0094).
     /// </summary>
     [Fact]
     public void ATextRecord_ShowsTalkRowsAndItemsAsStored()
@@ -384,14 +406,19 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         var records = Load();
         var talk = Rows(records, 0x21000000);
 
-        Assert.Equal("Seducer Oathkin; file SR3T.xls; Good Seducer Talk", Row(talk, "Title").Value);
-        Assert.StartsWith("The cells as the table stores them.", Row(talk, "Note").Value, StringComparison.Ordinal);
+        Assert.Equal("Seducer Oathkin", Row(talk, "Title").Value);
+        Assert.StartsWith("Columns by the number GAME.EXE reads", Row(talk, "Note").Value, StringComparison.Ordinal);
         var rows = Row(talk, "Rows");
         Assert.Equal(3, rows.TotalCount);
         Assert.Equal(TalkLabels, rows.SubItems!.Select(item => item.Name));
         Assert.Equal(TalkValues, rows.SubItems!.Select(item => item.Value));
         Assert.StartsWith("Saycode | NPC SAY | Replycode", Row(talk, "Columns", true).Value, StringComparison.Ordinal);
         Assert.DoesNotContain(talk, row => row.Category == "Fields");
+
+        var users = Row(talk, "Talkers").SubItems!;
+        Assert.Equal(TalkUserNames, users.Select(item => item.Name));
+        Assert.Equal(TalkUserValues, users.Select(item => item.Value));
+        Assert.Equal(TalkUserLinks, users.Select(item => item.LinkedFormId));
 
         var flagRows = Row(Rows(records, 0x21000003), "Rows").SubItems!;
         Assert.Equal(FlagTalkLabels, flagRows.Select(item => item.Name));
@@ -401,6 +428,31 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(ItemNames, items.SubItems!.Select(item => item.Name));
         Assert.Equal(ItemValues, items.SubItems!.Select(item => item.Value));
         Assert.DoesNotContain(Rows(records, 0x21000001), row => row.Category == "Fields");
+    }
+
+    /// <summary>
+    ///     A talkcheck file's view: its table linked, the names its lines declare, its starts in the game's order, each
+    ///     labeled by its section and stored label, its value the code or, for a code no line of the table holds, that it
+    ///     holds none; the level's talker links the table. Near misses: the starts in another order, the missing code
+    ///     shown as a conversation, the talker unlinked.
+    /// </summary>
+    [Fact]
+    public void ATalkcheckFile_ShowsItsStartsAndALevelItsTalkers()
+    {
+        var records = Load();
+        var check = Rows(records, 0x21000004);
+
+        var table = Row(check, "Talk table");
+        Assert.Equal(("SR3T.TXT", (uint?)0x21000000), (table.Value, table.LinkedFormId));
+        Assert.Equal("Dog", Row(check, "Local flags").Value);
+        var starts = Row(check, "Talk starts").SubItems!;
+        Assert.Equal(StartNames, starts.Select(item => item.Name));
+        Assert.Equal(StartValues, starts.Select(item => item.Value));
+        Assert.DoesNotContain(check, row => row.Category == "Fields");
+
+        var talker = Assert.Single(Row(Rows(records, Level5), "Talkers").SubItems!);
+        Assert.Equal(("sr3", "FLAD 32 (seducer)", (uint?)0x21000000),
+            (talker.Name, talker.Value, talker.LinkedFormId));
     }
 
     /// <summary>
@@ -485,7 +537,8 @@ public sealed class BattlespireRecordViewsTests : IDisposable
             ("SR3T.TXT", Encoding.Latin1.GetBytes(SeducerTalk)),
             ("MG2_SPC.TXT", Encoding.Latin1.GetBytes(TwoItems)),
             ("PROSE.TXT", Encoding.Latin1.GetBytes("Where the waters rise.\r\n")),
-            ("TF1T.TXT", Encoding.Latin1.GetBytes(FlagTalk))));
+            ("TF1T.TXT", Encoding.Latin1.GetBytes(FlagTalk)),
+            ("SR3B.TXT", Encoding.Latin1.GetBytes(SeducerCheck))));
 
         var records = new RecordCollection { Game = BethesdaGame.Battlespire };
         BattlespireRecordSource.Populate(data, records, TestContext.Current.CancellationToken);
@@ -531,7 +584,8 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         level.AddMesh("anvil");
         level.AddObject(1, 0, (0, 0, 0), (0, 0, 0))
             .AddFlat(30, "start", (0, 0, 0))
-            .AddFlatWithStruct(31, "user", (333, -23, 20828), Bs6StartMarker.RecordKind, Bs6TestLevelBuilder.Value(0));
+            .AddFlatWithStruct(31, "user", (333, -23, 20828), Bs6StartMarker.RecordKind, Bs6TestLevelBuilder.Value(0))
+            .AddFlatWithStruct(32, "seducer", (1, 2, 3), BattlespireTalkInstall.TalkerKind, "sr3\0"u8.ToArray());
         return level.Build();
     }
 
