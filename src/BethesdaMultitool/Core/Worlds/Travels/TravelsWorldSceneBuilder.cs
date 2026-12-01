@@ -80,7 +80,9 @@ internal sealed record TravelsWorldSceneResult(
 ///         follows a switch between the views.
 ///     </para>
 ///     <para>
-///         <b>Start.</b> The first that applies, each only when its cell is walkable: the hub's new-game cell (Dawnstar
+///         <b>Start.</b> The first that applies, each only when the game lets the player stand on its cell (no rock,
+///         person or monster: <see cref="TravelsGridCollision.IsGameStandable" />, not the free walk's rock-only rule):
+///         the hub's new-game cell (Dawnstar
 ///         (9, 9) facing north, Stormhold (9, 10) facing north: the placement the game takes when a new game starts, S4
 ///         1.6 and 2.6, seen in both running games on 2026-11-15); a dungeon's return doorway cell on its edge, facing
 ///         inward, where the game's step across that edge puts a player coming from the hub's side (S5 2.1: the crossed
@@ -281,7 +283,7 @@ internal static class TravelsWorldSceneBuilder
     /// <param name="game">Stormhold or Dawnstar.</param>
     /// <param name="map">The placed map.</param>
     /// <param name="layout">The placed layout.</param>
-    /// <param name="collision">The map's collision, which says which cells are walkable.</param>
+    /// <param name="collision">The map's collision, which says where the game lets the player stand.</param>
     /// <returns>The start.</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Another game.</exception>
@@ -301,7 +303,7 @@ internal static class TravelsWorldSceneBuilder
         if (map.IsHub)
         {
             var hub = HubStart(game);
-            if (collision.IsWalkable(hub.X, hub.Y))
+            if (collision.IsGameStandable(hub.X, hub.Y))
             {
                 return hub;
             }
@@ -401,7 +403,7 @@ internal static class TravelsWorldSceneBuilder
             TravelsEdge.West => (0, middle, East),
             _ => throw new ArgumentOutOfRangeException(nameof(layout), doorway.Edge, "A doorway's edge is 1 to 4.")
         };
-        if (!collision.IsWalkable(x, y))
+        if (!collision.IsGameStandable(x, y))
         {
             return null;
         }
@@ -438,7 +440,7 @@ internal static class TravelsWorldSceneBuilder
         {
             for (var x = 0; x < map.Size; x++)
             {
-                if (!collision.IsWalkable(x, y))
+                if (!collision.IsGameStandable(x, y))
                 {
                     continue;
                 }

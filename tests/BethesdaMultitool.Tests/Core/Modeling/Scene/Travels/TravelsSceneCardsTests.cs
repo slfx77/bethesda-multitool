@@ -39,8 +39,8 @@ public sealed class TravelsSceneCardsTests
         "that object two cells ahead (its middle slots 4 to 6), one unit a pixel, standing on the floor at the " +
         "middle of its cell and turned to the camera, as the game draws its object pictures flat to the screen; the " +
         "size and the standing point are DERIVED from the scale of the face two cells ahead. No card was compared " +
-        "with the running games: the cards are this app's presentation. The 3D view's walk passes through the " +
-        "monster and chest cards; a person's cell blocks it.";
+        "with the running games: the cards are this app's presentation. The 3D view's walk passes through every " +
+        "card; only rock blocks it.";
 
     private const string MarkersLabel = "Object cards";
 
@@ -558,11 +558,11 @@ public sealed class TravelsSceneCardsTests
     /// <summary>
     ///     The cards diagnostic stays within Shared's 2,048-character bound, past which the convert summary omits the
     ///     row whole: 20 type-2 bandits at (10 + i mod 5, 10 + i div 5) whose picture did not read, each named with a
-    ///     300-character reason (385 characters an entry), give the first sentence (157) and the derivation (517),
+    ///     300-character reason (385 characters an entry), give the first sentence (157) and the derivation (494),
     ///     "Not carded: ", the first three entries, ". " and "17 more stand without a card; the payload's
-    ///     objects.notCarded names every one.": 1,925 characters; the payload's <c>objects.notCarded</c> keeps all 20.
+    ///     objects.notCarded names every one.": 1,902 characters; the payload's <c>objects.notCarded</c> keeps all 20.
     ///     Two such bandits are both named with no count sentence. A refusal of 401 characters is left to the payload.
-    ///     Controls that must fail: the unbounded text is 8,425 characters; listing a fourth entry or counting 16 more.
+    ///     Controls that must fail: the unbounded text is 8,402 characters; listing a fourth entry or counting 16 more.
     /// </summary>
     [Fact]
     public void DiagnosticText_StaysWithinSharedsBound()
@@ -576,7 +576,7 @@ public sealed class TravelsSceneCardsTests
         var text = TravelsSceneCards.DiagnosticText(cards);
 
         Assert.True(text.Length <= 2048, text.Length.ToString(CultureInfo.InvariantCulture));
-        Assert.Equal(1925, text.Length);
+        Assert.Equal(1902, text.Length);
         Assert.Contains("; " + BanditNotCarded(12, 10) + ". 17 more stand without a card; ", text,
             StringComparison.Ordinal);
         Assert.EndsWith("17 more stand without a card; the payload's objects.notCarded names every one.", text,

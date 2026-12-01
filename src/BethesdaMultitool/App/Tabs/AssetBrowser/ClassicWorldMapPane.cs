@@ -81,7 +81,8 @@ namespace BethesdaMultitool;
 ///         (<see cref="ClassicGameScreenPanel" />): one panel reused for every entry, cleared when the source closes.
 ///     </para>
 ///     <para>
-///         <b>Faithful / 3D.</b> For the same entries the Settings also show a choice, Faithful or 3D
+///         <b>Original Art / 3D</b> (shown as Original Art since 2026-11-30; the code keeps the name Faithful). For the
+///         same entries the Settings also show a choice, Faithful or 3D
 ///         (<see cref="ClassicTravelsViewChoice" />, 3D first). Faithful covers the 3D view with the game's screen as
 ///         its written rules draw it, for a walk moved one cell or a quarter turn at a time by the games' step rules
 ///         (<see cref="ClassicFaithfulWalkView" />, <see cref="TravelsFaithfulWalk" />). The host shows the view as
@@ -160,7 +161,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// </summary>
     private const bool FaithfulFirst = false;
 
-    /// <summary>The 3D view's Object cards layer set: while it is shown, monsters and people block the walk.</summary>
+    /// <summary>
+    ///     The 3D view's Object cards layer set: while it is shown, monsters and people block Original Art's walk (never
+    ///     the 3D walk, where only rock blocks).
+    /// </summary>
     private static readonly string MarkersSet = SceneLayerKinds.LayerId(SceneLayerKinds.Markers);
 
     /// <summary>The native presenter whose camera the walk moves; its state changes apply a pending pose.</summary>
@@ -198,6 +202,14 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     reopens the install (<see cref="ReopenForLensAsync" />). Off by default: free roam with a true perspective.
     /// </summary>
     private bool _gameLens;
+
+    /// <summary>The user's Fog choice when the Game lens was turned on, restored when it goes off; null otherwise.</summary>
+    private bool? _fogBeforeLens;
+
+    /// <summary>
+    ///     The user's Game's frame choice when the Game lens was turned on, restored when it goes off; null otherwise.
+    /// </summary>
+    private bool? _frameBeforeLens;
 
     /// <summary>The attached session, kept so that the Game lens switch can open its install again.</summary>
     private AssetBrowseSession? _session;
@@ -989,7 +1001,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     ///     spot the game puts the player (a cell's middle, level, facing a side). While the switch is on, the Fog and Game's
     ///     frame switches are on and cannot be changed: the scale draws through the fog's faded copy only
     ///     (<c>TravelsGameLens</c>; <c>render classic-world</c> refuses <c>--game-lens</c> with <c>--no-fog</c>), and the
-    ///     game's background is the 176 x 156 view, which only the frame shows in its own shape.
+    ///     game's background is the 176 x 156 view, which only the frame shows in its own shape. Turning the lens on
+    ///     records the user's own Fog and frame choices before forcing them; turning it off restores them through the
+    ///     same switches: this app's reading of the owner's "just a toggle" (2026-11-30; design d20 D10).
     /// </summary>
     /// <param name="lens">Whether the switch is on.</param>
     private void LensChosen(bool lens)
@@ -1002,6 +1016,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _gameLens = lens;
         if (lens)
         {
+            _fogBeforeLens = _fogged;
+            _frameBeforeLens = _framed;
             if (!_fogged)
             {
                 FogChosen(true);
@@ -1011,6 +1027,21 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             {
                 FrameChosen(true);
             }
+        }
+        else
+        {
+            if (_fogBeforeLens is { } fogged && fogged != _fogged)
+            {
+                FogChosen(fogged);
+            }
+
+            if (_frameBeforeLens is { } framed && framed != _framed)
+            {
+                FrameChosen(framed);
+            }
+
+            _fogBeforeLens = null;
+            _frameBeforeLens = null;
         }
 
         _viewChoice?.SetFogged(_fogged);

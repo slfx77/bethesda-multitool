@@ -53,7 +53,7 @@ internal sealed record TravelsScreenFrame(ReadOnlyMemory<byte> Rgba, ImmutableAr
 internal sealed class TravelsScreenWorld
 {
     /// <summary>The rule a matched pose of the Faithful walk names (<see cref="ScenePose" />).</summary>
-    public const string WalkRule = "the Faithful walk's cell and facing";
+    public const string WalkRule = "the Original Art walk's cell and facing";
 
     private readonly Dictionary<int, TravelsSceneArt> _art = new();
     private readonly TravelsWorldInteriors _interiors;

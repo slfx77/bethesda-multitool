@@ -90,7 +90,8 @@ public sealed class TravelsLensSwitchSourceContractTests
     ///     source left shows the floor and ceiling again (the lens source hid them: <c>TravelsGameBackground.ReplacedLayerSets</c>,
     ///     whose rule is tested for real in <c>TravelsGameLensLayerSetsTests</c>). Controls that must fail: the lens
     ///     turned on with the fog left off; the switches left enabled under the lens; the floor and ceiling never shown
-    ///     again after the lens is turned off.
+    ///     again after the lens is turned off; the user's own Fog and frame choices not recorded when the lens turns on,
+    ///     or not restored when it turns off (this app's reading of the owner's "just a toggle", 2026-11-30).
     /// </summary>
     [Fact]
     public void LensSwitch_LocksFogAndFrameAndRestoresTheFloor()
@@ -102,9 +103,12 @@ public sealed class TravelsLensSwitchSourceContractTests
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
-            "_gameLens = lens;", "if (lens)", "if (!_fogged)", "FogChosen(true);", "if (!_framed)",
-            "FrameChosen(true);", "_viewChoice?.SetFogged(_fogged);", "_viewChoice?.SetFramed(_framed);",
-            "_viewChoice?.SetLens(lens);", "_ = ReopenForLensAsync();");
+            "_gameLens = lens;", "if (lens)", "_fogBeforeLens = _fogged;", "_frameBeforeLens = _framed;",
+            "if (!_fogged)", "FogChosen(true);", "if (!_framed)", "FrameChosen(true);", "else",
+            "if (_fogBeforeLens is { } fogged && fogged != _fogged)", "FogChosen(fogged);",
+            "if (_frameBeforeLens is { } framed && framed != _framed)", "FrameChosen(framed);",
+            "_fogBeforeLens = null;", "_frameBeforeLens = null;", "_viewChoice?.SetFogged(_fogged);",
+            "_viewChoice?.SetFramed(_framed);", "_viewChoice?.SetLens(lens);", "_ = ReopenForLensAsync();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n"),
             "_ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));",

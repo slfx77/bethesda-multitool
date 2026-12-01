@@ -156,7 +156,7 @@ internal static class TravelsSceneCards
         "one unit a pixel, standing on the floor at the middle of its cell and turned to the camera, as the game " +
         "draws its object pictures flat to the screen; the size and the standing point are DERIVED from the scale " +
         "of the face two cells ahead. No card was compared with the running games: the cards are this app's " +
-        "presentation. The 3D view's walk passes through the monster and chest cards; a person's cell blocks it. ";
+        "presentation. The 3D view's walk passes through every card; only rock blocks it. ";
 
     private const int MaximumQuotedRefusal = 400;
 

@@ -241,7 +241,7 @@ render keeps the old one).
   41 captured positions, where no object stood; it passed in the Mobile session's own build copy, in the run named in
   the "Compared:" bullet (not the integrator's run).
 - The player's cell of `classic screen export` is read from the grid with the object bits: a cell where a monster
-  stands at the start is refused, with or without `--no-objects` (the Faithful walk of Explore > Maps reads the grid
+  stands at the start is refused, with or without `--no-objects` (the Original Art walk of Explore > Maps reads the grid
   it draws from, so without the Object cards it stands on a monster's or a person's cell). No object stands on a gate
   cell (rooms lie in 3 to
   31), so the gates are unchanged.
@@ -252,19 +252,19 @@ render keeps the old one).
   by the name the game offers, `chestmidclosed.png`; Stormhold its families' mid `.cus` pictures, `wardenmid.cus`,
   `chestmidclosed.cus`. One unit a pixel (a Dawnstar monster card is 96 units high, the wall 138), the bottom on the
   floor, turned about +Y to the camera as Arena's flats; masked where the picture is transparent, point-sampled, and
-  unlit but for the fog of the 3D view (`645c3f08c`: while the fog is on a card fades by depth from the eye
-  with the rest of the scene; section "Stormhold and Dawnstar: the 3D view").
-  DERIVED: the size and the standing point. ⚠ Dawnstar's trolls, ice warriors and champions get cards of the pictures
-  its drawing code names, though its view may not draw them (its picture loader is not settled); the diagnostic counts
-  them. ⚠ Stormhold's camp people get no card (the game draws them only when straight ahead, composed of parts). An
-  object whose picture the install lacks or does not read gets no card. The diagnostic `bmt.travels.object-cards` names
-  each object without a card while its text stays within 2,048 characters, then counts the rest (the payload's
-  `objects.notCarded` names every one); a map has it whenever the install's object tables read or a card stands, and
-  without either the model is the walls-only one. The walk passes through the monster and chest cards; a person's cell
-  blocks it. No card was compared with anything: the cards are this app's presentation. The integrator viewed one
-  native capture with a Dawnstar card in view and its control of the same pose with `scene.markers` hidden, in its
-  words: "56814 changed pixels only within the figure's bounds. Both were viewed; the card faces the camera with
-  transparent edges and disappears when scene.markers is hidden" and "derived scale/placement remain approximate".
+  unlit but for the fog of the 3D view (`645c3f08c`: while the fog is on a card fades by depth from the eye with the
+  rest of the scene; section "Stormhold and Dawnstar: the 3D view"). DERIVED: the size and the standing point. ⚠
+  Dawnstar's trolls, ice warriors and champions get cards of the pictures its drawing code names, though its view may
+  not draw them (its picture loader is not settled); the diagnostic counts them. ⚠ Stormhold's camp people get no card
+  (the game draws them only when straight ahead, composed of parts). An object whose picture the install lacks or does
+  not read gets no card. The diagnostic `bmt.travels.object-cards` names each object without a card while its text stays
+  within 2,048 characters, then counts the rest (the payload's `objects.notCarded` names every one); a map has it
+  whenever the install's object tables read or a card stands, and without either the model is the walls-only one. The 3D
+  walk passes through every card; only rock blocks it (since 2026-11-30). No card was compared with anything: the cards
+  are this app's presentation. The integrator viewed one native capture with a Dawnstar card in view and its control of
+  the same pose with `scene.markers` hidden, in its words: "56814 changed pixels only within the figure's bounds. Both
+  were viewed; the card faces the camera with transparent edges and disappears when scene.markers is hidden" and
+  "derived scale/placement remain approximate".
 
 ## Stormhold and Dawnstar: the actors' pictures
 
@@ -386,15 +386,15 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   The image's reason, the geometry text, the `bmt.travels.flattened-wall` diagnostic and the payload's `wallFace`
   (`draws`: `edges` or `brick-lines`, and `edges` with the edge tile's numbers) name the tile drawn. The two bullets
   below describe the faces of before (rule /1): the strip two cells ahead, and Dawnstar's far wall.
-- Walls before `92d4b7f3d`: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead, `wallsi.png`
-  x 0-35, the town's `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 times across a face in both games
-  (`15f240509`; DERIVED, rules bmt.travels.wall-repeat/1 and bmt.travels.wall-face/1, approximate). The games draw no
-  one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws one
+- Walls before `92d4b7f3d`: Dawnstar its far wall (the next bullet; until `afedc86d9` the face two cells ahead,
+  `wallsi.png` x 0-35, the town's `wallsr.png`), Stormhold `newwallsnok.png` x 18-35, repeated 4 times across a face in
+  both games (`15f240509`; DERIVED, rules bmt.travels.wall-repeat/1 and bmt.travels.wall-face/1, approximate). The games
+  draw no one width: one to four cells ahead a front face fills 10, 8, 6 and 4 columns of 18 pixels. Stormhold draws one
   18-pixel strip a distance (four strips of `newwallsnok.png`); Dawnstar draws its 36-pixel tile one half a column one
-  and two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four cells ahead.
-  4 is the count of columns both fill four cells ahead; before `15f240509` Stormhold's strip repeated 8 times, the
-  count two cells ahead, which drew tall thin bricks. Point-sampled, transparent pixels kept, faded by depth while the
-  fog is on (below). A person's cell (32) and the special cell (8) are floor; people block the walk.
+  and two cells ahead (5 and 4 times), another 36-pixel tile three cells ahead and an 18-pixel strip four cells ahead. 4
+  is the count of columns both fill four cells ahead; before `15f240509` Stormhold's strip repeated 8 times, the count
+  two cells ahead, which drew tall thin bricks. Point-sampled, transparent pixels kept, faded by depth while the fog is
+  on (below). A person's cell (32) and the special cell (8) are floor; only rock blocks the 3D walk (since 2026-11-30).
 - ⚠ **Dawnstar's wall faces draw the game's far wall** (`afedc86d9`, `TravelsSceneArt.WallFace`; DERIVED,
   rule bmt.travels.wall-face/1; the owner's review of November 16, point 1): the picture the game draws for a front
   face four cells ahead (piece 3), its 18 sheet columns in the rows every one of them fills, taken where more than
@@ -527,13 +527,13 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   model's fog diagnostic (`bmt.travels.distance-fade`) and payload (`fog`) state the curve; the scene's Inspection gains
   a Fog row.
 - **The Fog switch** (`38de625dc`): Explore > Maps' side panel (Settings) shows "Fog" under "Game's
-  frame", on by default and shown exactly when that switch is (3D chosen; hidden in Faithful), its tooltip "A fade to
-  black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded." Off shows the
+  frame", on by default and shown exactly when that switch is (3D chosen; hidden in Original Art), its tooltip "A fade
+  to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded." Off shows the
   plain copy and hides the faded one (two layer set calls, the camera kept, nothing read again); the state lasts for
   the app's run. The Inspection panel's Fog row gives the sheet's curve, "(derived, bmt.travels.distance-fade/1; not
   the game's: it has no fog)", and ends "the Fog switch under Game's frame turns it off". `render classic-world
-  --no-fog` draws the plain copy (render-and-capture.md). The Faithful mode is untouched. ⚠ No fog in `scene info`,
-  `scene convert` or `classic screen export`: their sources open without a palette light environment.
+  --no-fog` draws the plain copy (render-and-capture.md). The Original Art mode is untouched. ⚠ No fog in `scene
+  info`, `scene convert` or `classic screen export`: their sources open without a palette light environment.
 - **The Game lens switch** (`92d4b7f3d`; the owner's ruling of November 20: the switch is enough, no per-frame blend):
   Explore > Maps' side panel (Settings) shows "Game lens" under "Fog", off by default, shown exactly when Fog is. On,
   the install is opened again with the game's own depth scale at full strength (`TravelsGameLens`, rule
@@ -544,10 +544,11 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   ceiling, whose layer sets the world source then turns off itself (`TravelsGameBackground.ReplacedLayerSets`, in
   `ClassicWorldSource.HiddenLayerSets`), for Explore > Maps and `render classic-world` alike; turning the lens off shows
   them again. While the lens is on, Fog and Game's frame are on and cannot be changed (the scale draws through the fog's
-  faded copy only, and the background is the game's 176 x 156 view). The Inspection panel gains a Game lens row, and
-  under the lens its Camera row gives the game's level view and its Floor and ceiling row the game's background. `render
-  classic-world --game-lens <strength>` (above 0, at most 1) draws the same headless; it refuses `--no-fog`,
-  `--fill-view` and any other game (render-and-capture.md). The GUI switch is fixed at strength 1.
+  faded copy only, and the background is the game's 176 x 156 view); turning the lens off gives back the user's own Fog
+  and frame choices (since 2026-11-30, this app's reading of the owner's "just a toggle"). The Inspection panel gains a
+  Game lens row, and under the lens its Camera row gives the game's level view and its Floor and ceiling row the game's
+  background. `render classic-world --game-lens <strength>` (above 0, at most 1) draws the same headless; it refuses
+  `--no-fog`, `--fill-view` and any other game (render-and-capture.md). The GUI switch is fixed at strength 1.
 - ⚠ **The lens's side art** (recipe bmt.travels.lens-side-art/1, `TravelsSceneLensArt`, `TravelsGameLensArt`; the owner,
   November 29, of Dawnstar: "Yes, follow the game", and of Stormhold under the lens: "The seam in Stormhold still
   noticably loses saturation, and the top and bottom seems to be skewed slightly as the dark brown border doesn't run
@@ -627,11 +628,12 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   from that run and checked against an independent hash of the same picture rectangles. The fog package was built on
   them (at `7144e2501`, Shared `c1853e94`, the same profile, 0 errors): the two Travels namespaces 289 tests, 0
   failed, 40 opt-in skipped; with `RUN_BUCKET_B=1` 289 of 289 passed.
-- Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running
-  games started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward
-  one. The camera walks freely (the game steps a cell and turns a quarter); rock and people block. In a dungeon's
-  scene the walk crosses into a map beyond a passage whose edge leads back, where the step would, and stops at that
-  map's other edges; in the town's or camp's scene the map edge blocks (its neighbors overlap at their corners).
+- Start: the hub's new-game cell (Dawnstar (9, 9) facing north, Stormhold (9, 10) facing north, where both running games
+  started a new game on 2026-11-15); a dungeon's return doorway cell on the edge facing in, else the onward one. The
+  camera walks freely (the game steps a cell and turns a quarter); only rock blocks it (the owner's rule of 2026-11-30:
+  people never do), while the scene's start stands only where the game lets the player stand. In a dungeon's scene the
+  walk crosses into a map beyond a passage whose edge leads back, where the step would, and stops at that map's other
+  edges; in the town's or camp's scene the map edge blocks (its neighbors overlap at their corners).
 - Objects (`384650045`): the monsters, chests and people stand as upright cards on their cells, in `scene.markers`
   relabeled "Object cards" since `056ee2b80` (section "Stormhold and Dawnstar: objects"). Not in the model: bags and
   items; the neighbor maps stand beside it in the 3D view only (above). An install whose view pictures do not read
@@ -645,41 +647,41 @@ pictures. No file of either game holds 3D data: the mesh is not evidence that th
   changes, and shows the export's own refusal where the game lets no player stand (rock, a person, a monster).
   `classic screen export` computes through the same Core type (`TravelsScreenWorld`), its output unchanged. Nobody
   has looked at the panel: no window or capture of it has been run.
-- Faithful / 3D (`f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`, `ClassicFaithfulWalkView`): for a Stormhold or
-  Dawnstar map in 3D, Explore > Maps' side panel (Settings; the panel starts collapsed, so it is expanded first)
-  offers View: Faithful or 3D (3D first). Faithful covers the 3D view with the picture `classic screen export` writes,
-  the game's screen as its written rules draw it (section "Stormhold and Dawnstar: the game's screen": its walls,
-  floor and gates equal the running games at 41 positions of the town or camp and map 2; the objects it draws were
-  not compared; the status panel, the overlays and the in-game maps are not drawn), enlarged by the largest whole
-  factor that fits, point-sampled, for a walk moved by the games' step rules (TRAVELS-3D S5 2.1, 2.3, S7): W or Up
-  forward, S or Down back, A or Left and D or Right a quarter turn, and Shift with A or Left (D or Right) a sidestep
-  left (right), the owner's keys of 2026-11-30 (Shift does not change W, S, Up or Down; Q and E are not taken, as they
-  already act in the engine games' 3D view, nor are the games' digit keys), and six buttons. A held key does not
+- Original Art / 3D (named Faithful until 2026-11-30; `f3efe96ab`, `TravelsWalker`, `TravelsFaithfulWalk`,
+  `ClassicFaithfulWalkView`): for a Stormhold or Dawnstar map in 3D, Explore > Maps' side panel (Settings; the panel
+  starts collapsed, so it is expanded first) offers View: Original Art or 3D (3D first). Original Art covers the 3D view
+  with the picture `classic screen export` writes, the game's screen as its written rules draw it (section "Stormhold
+  and Dawnstar: the game's screen": its walls, floor and gates equal the running games at 41 positions of the town or
+  camp and map 2; the objects it draws were not compared; the status panel, the overlays and the in-game maps are not
+  drawn), enlarged by the largest whole factor that fits, point-sampled, for a walk moved by the games' step rules
+  (TRAVELS-3D S5 2.1, 2.3, S7): W or Up forward, S or Down back, A or Left and D or Right a quarter turn, and Shift with
+  A or Left (D or Right) a sidestep left (right), the owner's keys of 2026-11-30 (Shift does not change W, S, Up or
+  Down; Q and E are not taken, for the owner's reason, quoted: "I think q and e already have functionality in the
+  NetImmerse / GameBryo / Creation Engine games."; nor are the games' digit keys), and six buttons. A held key does not
   repeat, as in the games (S7 1.3: neither game overrides the repeat handler, Read; that the platform's own does
-  nothing, Inferred). A step across an edge enters the map the row names, the facing kept, the cross coordinate
-  moved by 8 between the hub and a dungeon; a forward or back step onto the special cell sends the walk to the hub
-  (Dawnstar (13, 6) facing west, Stormhold (12, 14) facing north; a sidestep
-  onto it ends there facing west in Dawnstar and turned back in Stormhold, S7 1.2 finding K1, Inferred). ⚠ Where the
-  game would fail (an edge whose row names no map, a cross coordinate outside the map beyond) the app refuses the
-  step. Rock always refuses a step; people and monsters only while the Object cards are shown (the game always tests
-  them; the 3D view's walk always blocks a person). Not simulated: stamina, fights, chests and bags, the crystal,
-  talk and the way back, messages and map names, the roaming monster, Stormhold's boss healing, the game's 250 ms
-  pass and its busy flag (the app keeps one pending press, the last), and Dawnstar's stale sidestep flag after a way
-  back. The walk starts in the 3D eye's cell and nearest facing, or where the scene starts; the 3D camera follows it,
-  so the 2D map's focus does too, and back in 3D the camera stands in the walk's cell by the camera's start rule, in
-  walk mode, in the walk's own map's entry. The game screen panel leaves the Settings in Faithful mode. Shared's
-  viewer shows the Faithful view over the 3D view, which keeps drawing under it; native captures and exports contain
-  the scene, not the Faithful view (its picture is `classic screen export`). This choice is none of the app's
-  three other uses of "Faithful": the Faithful preset of the Performance card (the game on its best settings), the
-  viewer's faithful texture filtering, and `render classic-world --faithful` (textures point sampled at full
-  resolution). Nobody has looked at it: no window or capture of it has been run. Built and tested in the Mobile
-  session's own build copy (a separate clone at `c2e917c98` with the Shared pin `0a7c7b7d`, the package and its thirty
-  Resources.resw entries applied; build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors). Its final text,
-  one test corrected, was built only together with a later package stacked on it (the game's frame of the 3D picture,
-  not committed; 0 errors) and tested so: of the classes it named 2,378 tests, 2,017 passed, 360 opt-in skipped and 1
-  failed, a source pin on another file that `28c7da68e` corrected since; with `RUN_BUCKET_B=1` the Travels and classic
-  capture classes 1,602, 1,601 passed, 0 failed, 1 skipped. The Full analyzer profile and the whole default suite were
-  not run, and no other build of `f3efe96ab` is recorded.
+  nothing, Inferred). A step across an edge enters the map the row names, the facing kept, the cross coordinate moved by
+  8 between the hub and a dungeon; a forward or back step onto the special cell sends the walk to the hub (Dawnstar (13,
+  6) facing west, Stormhold (12, 14) facing north; a sidestep onto it ends there facing west in Dawnstar and turned back
+  in Stormhold, S7 1.2 finding K1, Inferred). ⚠ Where the game would fail (an edge whose row names no map, a cross
+  coordinate outside the map beyond) the app refuses the step. Rock always refuses a step; people and monsters only
+  while the Object cards are shown (the game always tests them; since 2026-11-30 the 3D view's walk blocks neither). Not
+  simulated: stamina, fights, chests and bags, the crystal, talk and the way back, messages and map names, the roaming
+  monster, Stormhold's boss healing, the game's 250 ms pass and its busy flag (the app keeps one pending press, the
+  last), and Dawnstar's stale sidestep flag after a way back. The walk starts in the 3D eye's cell and nearest facing,
+  or where the scene starts; the 3D camera follows it, so the 2D map's focus does too, and back in 3D the camera stands
+  in the walk's cell by the camera's start rule, in walk mode, in the walk's own map's entry. The game screen panel
+  leaves the Settings in Original Art mode. Shared's viewer shows the Original Art view over the 3D view, which keeps
+  drawing under it; native captures and exports contain the scene, not the Original Art view (its picture is `classic
+  screen export`). Its former name Faithful was none of the app's three other uses of "Faithful": the Faithful preset of
+  the Performance card (the game on its best settings), the viewer's faithful texture filtering, and `render
+  classic-world --faithful` (textures point sampled at full resolution). Nobody has looked at it: no window or capture
+  of it has been run. Built and tested in the Mobile session's own build copy (a separate clone at `c2e917c98` with the
+  Shared pin `0a7c7b7d`, the package and its thirty Resources.resw entries applied; build.ps1 -Full -AnalyzerProfile
+  Development, both targets, 0 errors). Its final text, one test corrected, was built only together with a later package
+  stacked on it (the game's frame of the 3D picture, not committed; 0 errors) and tested so: of the classes it named
+  2,378 tests, 2,017 passed, 360 opt-in skipped and 1 failed, a source pin on another file that `28c7da68e` corrected
+  since; with `RUN_BUCKET_B=1` the Travels and classic capture classes 1,602, 1,601 passed, 0 failed, 1 skipped. The
+  Full analyzer profile and the whole default suite were not run, and no other build of `f3efe96ab` is recorded.
 - Looked at: two windowless captures of `render classic-world` by the integrator (2026-11-15, at `4a4c1df3a`),
   Stormhold's camp (travels/dungeon/1) and Dawnstar's map 2 (travels/dungeon/2), each from its start pose. The
   integrator's words: "generated approximate geometry with source wall textures and derived flat ceiling/floor
