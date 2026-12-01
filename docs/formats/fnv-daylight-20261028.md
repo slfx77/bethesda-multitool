@@ -67,7 +67,8 @@ Images:
 - GMSTs (C17): fSunXExtreme / fSunYExtreme / fSunZExtreme compile to -400 / 25 / -100 (X360 .data 0x8323CB68/74/80; PC
   0x0104F34C / 0x010181E8 / 0x01024100, initializer 0x00F590D0); GMSTs 0xA16 / 0xA17 / 0xA18 = 800 / -100 / -100 are in
   FalloutNV.esm only (live 800 / -100 / -100 in both dumps and the PC image). Fallout3.esm carries the same three values
-  and no Fallout 3 DLC overrides them (Measured, designer census D2); Fallout3.exe is unread.
+  and no Fallout 3 DLC overrides them (Measured, designer census D2); Fallout3_PC.exe runs the same Sun::Update
+  (section 4).
 
 ### 1.3 The constants (C7, C8 partial, C9, C11, C12 partial, C14)
 
@@ -117,7 +118,8 @@ walls at ambient where the engine lights them (up to 140.2/255), and its visibil
   consumers (A-1). Without an authored NAM0 Sunlight row the placeholder palette keeps the daylight fade (A-12).
 - New Vegas NAM0 colors (all ten types; type 9 by inference from C1) sample over the 0.5 h widened windows; the cloud
   layers' colors and opacities stay on the authored windows (AtmosphereProfile.CloudColorUsesExtendedWindows; no read
-  covers Clouds::Update), and the fog distance day fraction keeps the plain factor (Sky::UpdateFog not read).
+  covers Clouds::Update), and the fog distance day fraction keeps the plain factor (FNV-DAYLIGHT did not read
+  Sky::UpdateFog; FO3-SUN reports the widened windows there, not adopted).
 - The b3 lane SunDirIntensity.xyz carries L to reference.frag.hlsl and terrain_textured.frag.hlsl (Lighting30 draws, c18:
   Read); the ADT tangent-space sun, grass and the sun shadow take the same lane (Inferred); the FNV water shaders' sun
   vector is unread and follows L (Open, owner call 7.2); the 2D hillshade follows the 3D light. No shader changed: BMT
@@ -126,8 +128,8 @@ walls at ambient where the engine lights them (up to 140.2/255), and its visibil
 - New Vegas exterior cells take PlacedLightFrameBudget.ExteriorCellCap = the 64-light frame budget instead of 16 a cell.
 - `render world` and `render world-terrain` take `--hour` (and `--weather`) for Fallout 3 and New Vegas and upload the
   same b3 constants the 3D view packs (AtmosphereConstants12, WorldAtmosphereCaptureContext).
-- Fallout 3 keeps its rules (the disc as its light, the faded color, the authored windows) until Fallout3.exe's
-  Sun::Update, FillColorBlend and light negation are read (C16, owner call 7.1).
+- Fallout 3 takes the same rules since FO3-SUN (2026-12-01, section 4): AtmosphereProfile.Fallout3 spells out New
+  Vegas's values (the light vector, the unscaled color, the widened NAM0 windows, the clouds and fog unchanged).
 
 ## 3. Stated approximations and Open items
 
@@ -156,9 +158,9 @@ Approximations:
   the 3D view's material route in that state (lighting on, no projected sun shadow, fog off, no placed lights): the
   capture sets the reference renderer's active ADT gate as the viewer does each frame, so ordinary New Vegas
   materials draw on the SLS2000 route, not the "lighting-disabled" fallback.
-- A-12: a New Vegas weather without an authored NAM0 Sunlight row keeps BMT's placeholder palette and its daylight fade;
-  the engine's mode-0 defaults (sun 0.95 / 0.85 / 0.85, ambient 0.35 / 0.35 / 0.43) belong to a sky mode BMT does not
-  model.
+- A-12: a New Vegas or Fallout 3 weather without an authored NAM0 Sunlight row keeps BMT's placeholder palette and its
+  daylight fade; the engine's mode-0 defaults (sun 0.95 / 0.85 / 0.85, ambient 0.35 / 0.35 / 0.43) belong to a sky
+  mode BMT does not model.
 
 Open:
 
@@ -169,9 +171,75 @@ Open:
 - O-4: which point lights survive when more than 19 reach one geometry, and whether the rest are dropped or drawn in
   another pass. A Bucket-B census of how often more than 19 reach one reference's bound should come first.
 - O-5: the FNV water shaders' sun vector (lane FNV-WATER).
-- O-6: Fallout 3's Sun::Update light vector, FillColorBlend extension and constant negation (Fallout3.exe, FO3-IDENTITY).
+- O-6: closed 2026-12-01 by FO3-SUN (section 4): Fallout 3's Sun::Update light vector, FillColorBlend extension and
+  constant negation are New Vegas's.
 - O-7: the night light was never exercised by a dump.
 - O-8: whether New Vegas's cloud colors take FillColorBlend's widened weights (Clouds::Update and the sky shader's cloud
-  color are unread); BMT keeps them on the authored windows.
+  color are unread); BMT keeps them on the authored windows. FO3-SUN (section 4) reports the widened windows in both
+  games (not re-verified, not adopted).
 - O-9: whether Sky::UpdateHDRValues' IMAD band weights use the widened windows; BMT's classic weather grade keeps the
-  authored windows, so with one `--hour` the colors and the grade can disagree by up to 0.5 h at dusk.
+  authored windows, so with one `--hour` the colors and the grade (both games) can disagree by up to 0.5 h at dusk.
+  FO3-SUN (section 4) reports the widened windows in both games (not re-verified, not adopted).
+
+## 4. Fallout 3 (FO3-SUN, 2026-12-01)
+
+Image: Sample/ReverseEngineering/Fallout 3 (PC)/Fallout3_PC.exe 1.7.0.4 (plain x86, base 0x400000, the identity sweep's
+image). Evidence: TestOutput/matrix-plan-20261116/FO3-SUN (the read's read/READ.md; the package's own re-read of the
+Sun::Update, FillColorBlend and Lighting30 ranges, measure/v01 to v03, and its float32 model, measure/m02). All Read
+unless labeled.
+
+- Sun::Update (Sun vtable slot 3, 0x6C92D0): the day leg runs from b = (SRE + SRB) / 2 - T / 2 to
+  e = T / 2 + (SSE + SSB) / 2 (0x6C9708..0x6C97C5); x = (1 - 2 (h - b) / (e - b)) X inside it, and the night legs are
+  x = (2 (h - e) / (24 - (e - b)) - 1) X after it and (2 (24 - e + h) / (24 - (e - b)) - 1) X before it
+  (0x6C99BE..0x6C9A42). The disc and glare nodes take (x, Y, |X| - |x|) (0x6C9A80..0x6C9A98); the light's local
+  rotation column 0 takes normalize(-x, Y, Z) (xorps 0x6C9A71, normalize 0x5969C0 called at 0x6C9AB8), which
+  NiDirectionalLight::UpdateWorldData 0xCA73C0 copies into m_kWorldDir (+0xF0). Settings: the Setting objects
+  fSunXExtreme / fSunYExtreme / fSunZExtreme at 0x01105034 / 40 / 4C (values at +4: 0x01105038 / 44 / 50, compiled
+  -400 / 25 / -100; Fallout3.esm's GMSTs 0xA16..0xA18 are 800 / -100 / -100), fSunAlphaTransTime at 0x01105028 (value
+  0x0110502C = 2.0).
+- Colors: SkyColor[3] (Sky+0x60), SkyColor[4] (Sky+0x6C) and the sun specular (Sky+0xC0) are copied into the light's
+  m_kAmb (+0xC8), m_kDiff (+0xD4) and m_kSpec (+0xE0) unscaled (0x6C9B03..0x6C9B60); the disc alpha reaches only the
+  disc and glare properties (0x6C990D, 0x6C9975).
+- Sky::FillColorBlend 0x6C2DD0: begin = max(0, SRB - e) (GetBeginSunriseColors 0x6C3130), end = min(23.99, SSE + e)
+  (GetEndSunsetColors 0x6C31A0), e = fDaytimeColorExtension (Setting object 0x01104EC0, value 0x01104EC4 = 0.5; no
+  Fallout 3 master authors the GMST, Measured); New Vegas's sunrise and sunset legs, midpoints and weights;
+  SRE <= h <= SSB is day alone. Four slots a type (weather + 0xE0 + (4 type + slot) x 4), no high noon and no
+  data-error Warning. Sky::UpdateColors 0x6C5CE0 runs one FillColorBlend for all ten types (0x6C5F27..0x6C5FE4), and
+  Sky::SetColor 0x6C5260 sums the weighted bytes and multiplies by 0.003921569.
+- Stated approximation: the Setting is a GameSetting (vtable 0xF3C25C, the class of the sun GMSTs Fallout3.esm
+  overrides), so a plugin GMST would change Fallout 3's width; BMT keeps 0.5 h, as for New Vegas (no Fallout 3 master
+  authors it).
+- Lighting30's lights setup 0xBDA820 negates each component (xorps 0xBDAABC / 0xBDAACA / 0xBDAADD), calls
+  D3DXVec3TransformNormal (thunk 0xD7AC2D, d3dx9_42) and D3DXVec3Normalize (thunk 0xD7AC21), then normalizes inline
+  (0xBDAB07..0xBDAB74). So a surface is lit from L = normalize(x, -fSunYExtreme, -fSunZExtreme), as in New Vegas.
+- The one difference: Fallout 3 has no high-noon slot. Every retail Fallout 3 weather stores four bands (45 of 45 NAM0
+  are 160 bytes over the six masters, Measured), and BMT's sampler pivots on 12:00 only for an authored HighNoon band,
+  so it gives Fallout 3's result.
+- The Xbox 360 master (2008-8-22) stores WastelandClear's NAM0 with each color word byte-reversed, and the same TNAM
+  and GMSTs (Measured). Its executable is not read: the Xbox 360 rule is Inferred from this read and New Vegas's
+  Xbox 360 read.
+- BMT: AtmosphereProfile.Fallout3 spells out New Vegas's values; SunPathModel.FnvTriangleWave and
+  AtmosphereState.FnvSunPathDirection are gone. Pinned by Fallout3SunLightTests (synthetic, against the float32
+  model) and Fallout3DaylightRetailTests (opt-in: the PC master against the model, the Xbox 360 master against the PC
+  master, and the 45-weather census).
+
+WastelandClear 0x00064609 under WastelandClimate 0x00017907 (5 / 9 / 16 / 20 h, color windows 4.5 to 20.5; the model,
+HDR off), and the largest change from BMT's former Fallout 3 rules in 1/255:
+
+| hour | ambient (c1) | sun (c3) | engine L | change: ambient, sun |
+|---|---|---|---|---|
+| 05:15 | 0.261438 0.394771 0.427451 | 0.448366 0.354248 0.219608 | (0.979687, 0.141797, 0.141797) | 6.7, 114.3 |
+| 06:00 | 0.244444 0.436601 0.427451 | 0.724183 0.414379 0.109804 | (0.984732, 0.123091, 0.123091) | 5.3, 184.7 |
+| 12:00 | 0.254902 0.529412 0.619608 | 1.0 0.807843 0.666667 | (0.399004, 0.648381, 0.648381) | 0, 0 |
+| 16:30 | 0.259259 0.498039 0.578649 | 0.970370 0.722440 0.548148 | (-0.961130, 0.195230, 0.195230) | 1.3, 3.8 |
+| 18:00 | 0.272331 0.403922 0.455773 | 0.881482 0.466231 0.192593 | (-0.978866, 0.144605, 0.144605) | 5.2, 114.3 |
+| 19:30 | 0.276688 0.368627 0.430937 | 0.481046 0.351634 0.242266 | (-0.981614, 0.134972, 0.134972) | 1.8, 122.7 |
+| 20:15 | 0.277996 0.356863 0.428322 | 0.249673 0.308497 0.307625 | (-0.974817, 0.157691, 0.157691) | 1.0, 78.7 |
+| 02:00 | 0.278431 0.352941 0.427451 | 0.172549 0.294118 0.329412 | (0.839140, 0.384606, 0.384606) | 0, 84.0 |
+
+BMT's former light was the disc's direction by day and (0, 0, -1) at night: at 12:00 it differs from L by 0.78 in its
+largest component.
+
+Not adopted here, for both games (the read reports each; an owner or foundation call): the star alpha, the cloud
+colors, the fog day weight and the image-space band weights over the widened windows; the 64-light frame budget for
+Fallout 3 exteriors (Fallout 3 caps point lights at 19 as New Vegas does); the night light stays O-7.

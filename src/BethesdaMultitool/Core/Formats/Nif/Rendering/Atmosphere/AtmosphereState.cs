@@ -38,8 +38,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 ///         </list>
 ///         The directional-light direction follows each game's recovered Sun::Update path
 ///         (<see cref="AtmosphereProfile.SunPath" />): the FO4 continuous path with its shadow floor, the
-///         Skyrim and TES4 triangle waves, Fallout 3's triangle position, and New Vegas's own light vector
-///         (<see cref="FalloutNewVegasSunLight" />), which differs from its sun disc
+///         Skyrim and TES4 triangle waves, and the light vector Fallout 3 and New Vegas share
+///         (<see cref="FalloutNewVegasSunLight" />), which differs from their sun disc
 ///         (<see cref="Resolved.SunBillboardDirection" />). Games without a recovered path keep the analytic
 ///         east-to-west arc. Lives in Core (not GUI-gated) so it is unit-testable.
 ///     </para>
@@ -454,7 +454,8 @@ public static class AtmosphereState
         // is Inferred from the code path (no dump runs at night; O-7). Without an authored NAM0 Sunlight row the
         // placeholder palette keeps the daylight fade (its night slot is the day sun): stated approximation
         // A-12 (design review DR-03). SunIntensity stays the disc visibility for its other consumers (A-1).
-        // Fallout 3 (no DALC) keeps the faded color until Fallout3.exe is read (C16).
+        // Fallout 3 runs the same Sun::Update, FillColorBlend and Lighting30 code (Fallout3_PC.exe 0x6C92D0,
+        // 0x6C2DD0, 0xBDA820; FO3-SUN), so it takes the same path through AtmosphereProfile.Fallout3.
         Vector3 sunColor;
         var sunIntensity = lightingEnabled ? day : 0f;
         var atmosphere = AtmosphereProfile.ForGame(game);
@@ -467,17 +468,13 @@ public static class AtmosphereState
         }
         else
         {
-            // FNV/FO3: the engine's triangle-wave sun arc with the FNV GMST constants (noon apex ≈ 83°,
-            // slight −Y/south offset) replaces the fitted 50° analytic arc. Other non-DALC games keep the
-            // analytic arc until their constants are extracted (SunPathModel.AnalyticArc).
+            // FO3/FNV: Sun::Update's own light vector with the Fallout GMST constants, normalize(x, 100, 100)
+            // under the masters' 800 / -100 / -100, at every hour; the disc keeps the triangle position
+            // (sunBillboardDir). Other non-DALC games keep the analytic arc until their constants are extracted
+            // (SunPathModel.AnalyticArc).
             if (atmosphere.SunPath == SunPathModel.SkyrimTriangleWave)
             {
                 sunDir = SkyrimSunPathDirection(
-                    hour, srB, srE, ssB, ssE, sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
-            }
-            else if (atmosphere.SunPath == SunPathModel.FnvTriangleWave)
-            {
-                sunDir = FnvSunPathDirection(
                     hour, srB, srE, ssB, ssE, sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
             }
             else if (atmosphere.SunPath == SunPathModel.FalloutNewVegasLight)
@@ -780,8 +777,8 @@ public static class AtmosphereState
         BethesdaGame game, ClimateTiming? timing, float sunriseBegin, float sunsetEnd)
     {
         // FO76/Starfield retain the modern eight-band record layout, but this timing offset has only
-        // been recovered from Skyrim, FO4, New Vegas and Oblivion binaries. Keep unproven families on authored
-        // CLMT bounds (AtmosphereProfile.ExtendsWeatherColorWindow).
+        // been recovered from Skyrim, FO4, New Vegas, Fallout 3 and Oblivion binaries. Keep unproven families on
+        // authored CLMT bounds (AtmosphereProfile.ExtendsWeatherColorWindow).
         var profile = AtmosphereProfile.ForGame(game);
         if (!profile.ExtendsWeatherColorWindow)
         {
@@ -801,9 +798,9 @@ public static class AtmosphereState
             MathF.Min(23.99f, sunsetEnd + daytimeColorExtension));
     }
 
-    // Cloud-layer PNAM colors and JNAM opacities widen only where AtmosphereProfile says so. New Vegas's NAM0
-    // extension is read; its cloud colors are not (FNV-DAYLIGHT design review DR-02), so its clouds stay on
-    // the authored windows while Skyrim and FO4 keep their extended ones.
+    // Cloud-layer PNAM colors and JNAM opacities widen only where AtmosphereProfile says so. New Vegas's and
+    // Fallout 3's NAM0 extension is read; their cloud colors are not adopted (FNV-DAYLIGHT design review DR-02),
+    // so their clouds stay on the authored windows while Skyrim and FO4 keep their extended ones.
     private static (float sunriseBegin, float sunsetEnd) ExtendCloudColorWindow(
         BethesdaGame game, ClimateTiming? timing, float sunriseBegin, float sunsetEnd)
     {
@@ -974,13 +971,8 @@ public static class AtmosphereState
         return Vector3.Normalize(dir);
     }
 
-    // Retail FO3 and FNV GMSTs are byte-identical: fSunXExtreme=800, fSunYExtreme=-100 -> the sun DISC's
-    // noon apex atan(800/100) near 83 degrees with the disc slightly on the -Y (south) side. Verified directly in
-    // Fallout3.esm and FalloutNV.esm (each GMST DATA float is 0x44480000 / 0xC2C80000); fSunZExtreme = -100 in
-    // both (designer census 2026-10-28). The disc's apex is not New Vegas's LIGHT apex: its light vector is
-    // normalize(x, 100, 100), 45 degrees at x = 0 (FalloutNewVegasSunLight). No z floor: FNV has no
-    // shadow-min-angle clamp (FO4-only). Fallout 3's disc-as-light path leaves the night leg unused (its night
-    // return keeps the (0,0,-1) convention); New Vegas's light runs it (FalloutNewVegasSunLight).
+    // FO4-only z floor below: Fallout 3 and New Vegas have no shadow-min-angle clamp (their light vector and its
+    // GMSTs are documented at FalloutNewVegasSunLight and SkySunProfile's Fallout profile).
     internal static Vector3 Fo4SunPathDirection(
         float hour, float srB, float srE, float ssB, float ssE,
         float? sunXExtreme = null, float? sunYExtreme = null, float? sunAlphaTransitionHours = null)
@@ -1028,7 +1020,7 @@ public static class AtmosphereState
     ///     TES4 (Oblivion) daytime sun direction: the recovered original triangle wave (symbolized
     ///     Remaster Sun::Update + retail Setting defaults 400/25/2h; day leg padded around the raw
     ///     climate sunrise-begin/sunset-end). Noon apex ≈ 86° — near-zenith. Only the day leg is
-    ///     served; night keeps the analytic (0,0,−1) convention like the FNV path.
+    ///     served; night keeps the analytic (0,0,−1) convention like the Skyrim path.
     /// </summary>
     internal static Vector3 Tes4SunPathDirection(
         float hour, float srB, float srE, float ssB, float ssE,
@@ -1040,28 +1032,6 @@ public static class AtmosphereState
         }
 
         var p = SkySunProfile.ForGame(BethesdaGame.Oblivion).ResolveTrianglePosition(
-            hour, new ClimateTiming(srB, srE, ssB, ssE),
-            sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
-        return p.LengthSquared() > 1e-6f ? Vector3.Normalize(p) : Vector3.UnitZ;
-    }
-
-    /// <summary>
-    ///     Fallout 3 daytime sun direction: the disc's triangle position with the shared Fallout GMST constants,
-    ///     used as the light. New Vegas no longer takes this path (it reads <see cref="FalloutNewVegasSunLight" />);
-    ///     Fallout 3 keeps it until Fallout3.exe's Sun::Update is read (FNV-DAYLIGHT C16). Only the day leg is
-    ///     served (night keeps the analytic path's (0,0,-1)); callers pass the same climate windows as
-    ///     <see cref="SunDirection" />.
-    /// </summary>
-    internal static Vector3 FnvSunPathDirection(
-        float hour, float srB, float srE, float ssB, float ssE,
-        float? sunXExtreme = null, float? sunYExtreme = null, float? sunAlphaTransitionHours = null)
-    {
-        if (hour <= srB || hour >= ssE)
-        {
-            return new Vector3(0f, 0f, -1f); // night: below the horizon (directional colour fades to 0)
-        }
-
-        var p = SkySunProfile.ForGame(BethesdaGame.FalloutNewVegas).ResolveTrianglePosition(
             hour, new ClimateTiming(srB, srE, ssB, ssE),
             sunXExtreme, sunYExtreme, sunAlphaTransitionHours);
         return p.LengthSquared() > 1e-6f ? Vector3.Normalize(p) : Vector3.UnitZ;
@@ -1306,8 +1276,9 @@ public static class AtmosphereState
     ///     as <c>Sky::FillColorBlend</c>. External-emittance REGN sources use this for category 9
     ///     (<see cref="WeatherColorType.EffectLighting" />), while atmosphere callers use the same private
     ///     interpolation path through <c>BandOr</c>. For New Vegas the widened windows apply to every NAM0
-    ///     row, category 9 by inference from Sky::UpdateColors filling SkyColor[0..9] (FNV-DAYLIGHT C1); the
-    ///     external-emittance resolver never samples New Vegas's row 9.
+    ///     row, category 9 by inference from Sky::UpdateColors filling SkyColor[0..9] (FNV-DAYLIGHT C1), and for
+    ///     Fallout 3, whose Sky::UpdateColors runs one FillColorBlend for all ten types (Fallout3_PC.exe
+    ///     0x6C5F27..0x6C5FE4; FO3-SUN); the external-emittance resolver never samples either game's row 9.
     /// </summary>
     public static Vector3 SampleWeatherColor(
         WeatherColor color,
