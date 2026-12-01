@@ -33,24 +33,26 @@ internal static class TerrainCellCpuBuilder
         Dictionary<(int gx, int gy), CellRecord>? cells,
         global::BethesdaMultitool.Core.WorldData.WorldRenderCache? renderCache,
         int gridSize,
+        TerrainTriangleTopology topology,
         int generation)
     {
-        var vertices = new TerrainVertex[TerrainMeshBuilder.VertexCountFor(gridSize)];
-        if (!TerrainMeshBuilder.TryBuildVertices(cell, vertices, renderCache, out var grid))
+        var vertexCount = TerrainMeshBuilder.VertexCountFor(gridSize, topology);
+        var vertices = new TerrainVertex[vertexCount];
+        if (!TerrainMeshBuilder.TryBuildVertices(cell, vertices, renderCache, topology, out var grid))
         {
             return BuiltCellCpuData.Failed(generation);
         }
 
         var textureSet = renderCache is not null
-            ? renderCache.GetOrBuildTerrainTextureSet(cell, () => BuildCellTextureSet(key, cell, cells, gridSize))
-            : BuildCellTextureSet(key, cell, cells, gridSize);
+            ? renderCache.GetOrBuildTerrainTextureSet(cell,
+                () => BuildCellTextureSet(key, cell, cells, gridSize, topology))
+            : BuildCellTextureSet(key, cell, cells, gridSize, topology);
 
         // Only the quads this cell's slot count reaches. A cell painted with 3 land textures carries
         // 8 bytes of weights a vertex, not 32 — exact, because slots past ActiveSlotCount are zero
         // at every vertex of the cell (the slot -> LTEX map is cell-wide).
         var blendQuadCount = TerrainBlendWeightPacking.QuadCountFor(textureSet?.ActiveSlotCount ?? 0);
-        var blendWeights = new ushort[
-            TerrainMeshBuilder.VertexCountFor(gridSize) * blendQuadCount * TerrainBlendWeightPacking.SlotsPerQuad];
+        var blendWeights = new ushort[vertexCount * blendQuadCount * TerrainBlendWeightPacking.SlotsPerQuad];
         PopulateBlendWeights(textureSet, blendWeights, gridSize, blendQuadCount);
         return new BuiltCellCpuData(
             vertices,
@@ -78,13 +80,24 @@ internal static class TerrainCellCpuBuilder
         (int gx, int gy) key,
         CellRecord cell,
         Dictionary<(int gx, int gy), CellRecord>? cells,
-        int gridSize)
+        int gridSize,
+        TerrainTriangleTopology topology)
     {
-        // Morrowind: paint the flat 16×16 land-texture grid per vertex (shaped via shader bilinear
-        // interp), not the lossy 4-quadrant collapse. The north/east edge vertices belong to the
-        // NEIGHBOR cell's first texture square (the land grid is continuous across cells), so the
-        // border quads blend cross-cell exactly like interior square boundaries — without the
-        // neighbor grids the edge clamps solid and every cell boundary renders as a hard seam.
+        // Morrowind: every 512-unit texture square is its own mesh with one base and at most one partner texture,
+        // blended toward its north, west and north-west neighbours (MorrowindLandTexturing, read from Morrowind.exe).
+        // Only a 65-grid cell has the 16 x 16 squares VTEX names; any other grid under this topology is untextured.
+        if (TerrainMeshBuilder.UsesTextureSquares(gridSize, topology))
+        {
+            return MorrowindLandSquareMesh.SquaresPerEdge(gridSize) == MorrowindLandTexturing.SquaresPerEdge
+                ? CellTerrainTextureSet.FromMorrowindSquares(MorrowindLandTexturing.Build(key, cell, cells))
+                : null;
+        }
+
+        // A 16×16 land-texture grid outside Morrowind (Fallout 76's BTD terrain): painted per vertex (shaped via shader
+        // bilinear interp), not the lossy 4-quadrant collapse. The north/east edge vertices belong to the NEIGHBOR
+        // cell's first texture square (the land grid is continuous across cells), so the border quads blend cross-cell
+        // exactly like interior square boundaries — without the neighbor grids the edge clamps solid and every cell
+        // boundary renders as a hard seam.
         if (cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtexGrid)
         {
             return CellTerrainTextureSet.Project(
@@ -181,23 +194,40 @@ internal static class TerrainCellCpuBuilder
         const int vectors = CellTerrainTextureSet.SlotVectors;
         var quads = Math.Clamp(blendQuadCount, 0, vectors);
         var stride = quads * TerrainBlendWeightPacking.SlotsPerQuad;
+        if (set.InMeshVertexOrder)
+        {
+            // Morrowind's square meshes: the set is already in the mesh's vertex order.
+            var count = Math.Min(set.CellVertexCount, stride == 0 ? 0 : dest.Length / stride);
+            for (var vertex = 0; vertex < count; vertex++)
+            {
+                PackVertex(set, vertex, dest, vertex, quads, stride);
+            }
+
+            return;
+        }
+
         for (var j = 0; j < gridSize; j++)
         {
             var cellVy = gridSize - 1 - j;
             for (var i = 0; i < gridSize; i++)
             {
-                var meshIdx = j * gridSize + i;
-                var tableIdx = cellVy * gridSize + i;
-                for (var k = 0; k < quads; k++)
-                {
-                    var w = set.VertexWeights[tableIdx * vectors + k];
-                    var o = meshIdx * stride + k * TerrainBlendWeightPacking.SlotsPerQuad;
-                    dest[o + 0] = TerrainBlendWeightPacking.Pack(w.X);
-                    dest[o + 1] = TerrainBlendWeightPacking.Pack(w.Y);
-                    dest[o + 2] = TerrainBlendWeightPacking.Pack(w.Z);
-                    dest[o + 3] = TerrainBlendWeightPacking.Pack(w.W);
-                }
+                PackVertex(set, cellVy * gridSize + i, dest, j * gridSize + i, quads, stride);
             }
+        }
+    }
+
+    private static void PackVertex(
+        CellTerrainTextureSet set, int tableIdx, ushort[] dest, int meshIdx, int quads, int stride)
+    {
+        const int vectors = CellTerrainTextureSet.SlotVectors;
+        for (var k = 0; k < quads; k++)
+        {
+            var w = set.VertexWeights[tableIdx * vectors + k];
+            var o = meshIdx * stride + k * TerrainBlendWeightPacking.SlotsPerQuad;
+            dest[o + 0] = TerrainBlendWeightPacking.Pack(w.X);
+            dest[o + 1] = TerrainBlendWeightPacking.Pack(w.Y);
+            dest[o + 2] = TerrainBlendWeightPacking.Pack(w.Z);
+            dest[o + 3] = TerrainBlendWeightPacking.Pack(w.W);
         }
     }
 }

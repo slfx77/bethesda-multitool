@@ -19,6 +19,16 @@ internal sealed class Tes3LandDraft
     public float[,]? Heights { get; set; } // [Size, Size], absolute world Z
     public ushort[]? TextureIndices { get; set; } // 16×16 = 256 land-texture indices (0 = default)
     public byte[]? VertexColors { get; set; } // 65×65×3 RGB
+
+    /// <summary>
+    ///     The LAND DATA flags, null without a DATA subrecord. Bit 0x04 says the land's textures count:
+    ///     Morrowind.exe reads VTEX only when it is set (0x4cac10, at 0x4cad3b) and draws no texture pass on the land
+    ///     without it (morrowind-engine.md, "Morrowind land texture blending").
+    /// </summary>
+    public uint? DataFlags { get; set; }
+
+    /// <summary>LAND DATA's texture flag.</summary>
+    public const uint TexturesFlag = 0x04;
 }
 
 /// <summary>
@@ -39,6 +49,9 @@ internal static class Tes3LandParser
             var span = data.AsSpan(sub.DataOffset, sub.DataLength);
             switch (sub.Signature)
             {
+                case "DATA" when span.Length >= 4:
+                    draft.DataFlags = BinaryPrimitives.ReadUInt32LittleEndian(span);
+                    break;
                 case "INTV" when span.Length >= 8:
                     draft.GridX = BinaryPrimitives.ReadInt32LittleEndian(span);
                     draft.GridY = BinaryPrimitives.ReadInt32LittleEndian(span[4..]);

@@ -118,8 +118,10 @@ collision leaves the drawn surface, were not measured separately; by ev-16 their
 
 ## 6. BMT
 
-`TerrainSurfaceTopology.ForGame` returns the checkerboard for all four games (Morrowind, Fallout 4, Fallout 76 and
-Starfield are unread and keep the fixed diagonal). `TerrainSurfaceTopology.ForRenderCache` hands it to the 3D renderer
+`TerrainSurfaceTopology.ForGame` returns the checkerboard for all four games (Fallout 4, Fallout 76 and Starfield are
+unread and keep the fixed diagonal). Morrowind, read on 2026-12-01, splits by the same parity, drawn one 512-unit
+texture square at a time (`MorrowindTextureSquares`; reference/morrowind-engine.md, "Morrowind land texture
+blending"). `TerrainSurfaceTopology.ForRenderCache` hands it to the 3D renderer
 (`TerrainRenderer12`: drawing, shadows, reflections, scene captures, the 2D map's rendered-models depth pre-pass, the
 World tab export, both profilers) and to picking (`TerrainRaycaster`) from the render cache's game. The windowless
 `render world-terrain` and `render world` captures pass `ForGame` of their game and so draw every game as the live view

@@ -419,7 +419,12 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
     // blending). Both terrain renderers prefer the resolved 16×16 FormId grid
     // (VtexTextureFormIds). The four per-quadrant dominant Base layers remain a compatibility
     // fallback for callers or records that lack a complete resolved grid.
-    private static LandVisualData? BuildLandVisualData(Tes3LandDraft land, Dictionary<int, uint> ltexIndexToFormId)
+    // The grid follows LAND DATA's texture flag as Morrowind.exe reads it (0x4cad3b): with the flag it is always
+    // 256 entries, all 0 (the default) when the record stores no VTEX (86 LANDs in the Steam masters), and the
+    // land's squares still blend toward textured neighbours; without the flag it is null and any VTEX is ignored
+    // (none in the masters), since the engine runs no texture pass on that land. A LAND without DATA keeps the
+    // VTEX it stores. TextureIndices keeps the stored VTEX either way.
+    internal static LandVisualData? BuildLandVisualData(Tes3LandDraft land, Dictionary<int, uint> ltexIndexToFormId)
     {
         // Native 65×65×3 vertex colors (no downsample) so they line up 1:1 with the native heightmap
         // grid the 3D viewer builds; the per-vertex VertexColor read indexes j*65+i.
@@ -429,11 +434,17 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
         var layers = new List<LandTextureLayer>(4);
         uint[]? vtexFormIds = null;
 
-        if (land.TextureIndices is { Length: Tes3LandDraft.VtexSize * Tes3LandDraft.VtexSize } vtex)
+        var texturesCount = land.DataFlags is { } dataFlags
+            ? (dataFlags & Tes3LandDraft.TexturesFlag) != 0
+            : land.TextureIndices is not null;
+        if (texturesCount)
         {
             // Resolve the full 16×16 grid to LTEX FormIds (0 = engine-default land texture) for the
             // shared 2D/3D terrain-texture paths.
             vtexFormIds = new uint[Tes3LandDraft.VtexSize * Tes3LandDraft.VtexSize];
+            ushort[] vtex = land.TextureIndices is { Length: Tes3LandDraft.VtexSize * Tes3LandDraft.VtexSize } stored
+                ? stored
+                : [];
             for (var k = 0; k < vtex.Length; k++)
             {
                 var v = vtex[k];
@@ -476,7 +487,9 @@ internal sealed class Tes3RecordParser(RecordParserContext context)
             }
         }
 
-        if (colors == null && layers.Count == 0 && vtexFormIds == null)
+        // A stored VTEX keeps the record's visual data even without the texture flag, so a plugin's LAND still
+        // replaces the master's in a merge (its grid then null: no texture pass) instead of inheriting its textures.
+        if (colors == null && layers.Count == 0 && vtexFormIds == null && land.TextureIndices == null)
         {
             return null;
         }

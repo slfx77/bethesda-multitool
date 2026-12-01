@@ -8,12 +8,19 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 ///     Triangle topology used to turn a LAND height grid into a renderable surface.
 ///     The legacy/default path keeps one south-east-to-north-west diagonal in every quad;
 ///     Fallout 3, New Vegas, Skyrim and Oblivion draw the engines' alternating checkerboard
-///     (docs/formats/landscape-triangulation-20261027.md).
+///     (docs/formats/landscape-triangulation-20261027.md), and Morrowind draws the same checkerboard as one mesh per
+///     texture square.
 /// </summary>
 internal enum TerrainTriangleTopology
 {
     FixedSouthEastNorthWest,
-    AlternatingCheckerboard
+    AlternatingCheckerboard,
+
+    /// <summary>
+    ///     Morrowind: the alternating checkerboard, drawn as one 5 x 5 mesh per 512-unit texture square with its own
+    ///     vertices (<see cref="MorrowindLandSquareMesh" />), each square blended by <see cref="MorrowindLandTexturing" />.
+    /// </summary>
+    MorrowindTextureSquares
 }
 
 /// <summary>
@@ -63,7 +70,12 @@ internal static class TerrainSurfaceTopology
             // every build read.
             BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Oblivion =>
                 TerrainTriangleTopology.AlternatingCheckerboard,
-            // Morrowind, Fallout 4, Fallout 76 and Starfield: unread.
+            // Morrowind.exe (Steam, SHA-256 eac72e1b…f5) builds one 25-vertex, 32-triangle NiTriShape per 512-unit
+            // texture square (0x412bf0) from one shared triangle table whose quad (row r, column c) is split
+            // south-west to north-east when r + c is even (DAT_007caf2c, built at 0x4ca3c0). Squares start on
+            // multiples of 4, so square, cell and world parity agree.
+            BethesdaGame.Morrowind => TerrainTriangleTopology.MorrowindTextureSquares,
+            // Fallout 4, Fallout 76 and Starfield: unread.
             _ => TerrainTriangleTopology.FixedSouthEastNorthWest
         };
     }
@@ -86,7 +98,7 @@ internal static class TerrainSurfaceTopology
         int quadX,
         int quadY)
     {
-        return topology == TerrainTriangleTopology.AlternatingCheckerboard &&
+        return topology != TerrainTriangleTopology.FixedSouthEastNorthWest &&
                ((quadX + quadY) & 1) == 0;
     }
 

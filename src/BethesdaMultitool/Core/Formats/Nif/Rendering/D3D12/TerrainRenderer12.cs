@@ -99,13 +99,21 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// </summary>
     private const float DiffuseTileRepeatsPerCell = 8f;
 
-    /// <summary>Texture-space scale for the active game's cell size (see <see cref="DiffuseTileRepeatsPerCell" />).</summary>
+    /// <summary>
+    ///     Texture-space scale for the active game's cell size (see <see cref="DiffuseTileRepeatsPerCell" />). Morrowind
+    ///     repeats each land texture once per 512-unit texture square, 16 times a cell: its square mesh's UVs run 0 to 1
+    ///     across the square (u = column / 4, v = row / 4, the table built at 0x4ca3c0), and squares start on multiples
+    ///     of 512, so world X and Y over 512 give the same coordinates.
+    /// </summary>
     private float DiffuseUvScale
     {
         get
         {
             var cellSize = _textureResolver.CellWorldSize;
-            return cellSize > 0f ? DiffuseTileRepeatsPerCell / cellSize : DefaultDiffuseUvScale;
+            var repeatsPerCell = _triangleTopology == TerrainTriangleTopology.MorrowindTextureSquares
+                ? MorrowindLandTexturing.SquaresPerEdge
+                : DiffuseTileRepeatsPerCell;
+            return cellSize > 0f ? repeatsPerCell / cellSize : DefaultDiffuseUvScale;
         }
     }
 
@@ -551,7 +559,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         // the worldspace's cell count, which on Appalachia makes ~90 GiB of terrain eligible.
         _cellByteBudget = _gpu.TryQueryLocalVideoMemoryMb(out _, out var vramBudgetMb) && vramBudgetMb > 0
             ? TerrainCellResidencyPolicy.PlanBudgetBytes(
-                vramBudgetMb * 1024L * 1024L, _gridSize, cells.Count, PlanRetainRadiusCells)
+                vramBudgetMb * 1024L * 1024L, _gridSize, _triangleTopology, cells.Count, PlanRetainRadiusCells)
             : 0;
         if (_cellByteBudget > 0)
         {
@@ -582,13 +590,14 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         // for a 5000-cell worldspace), folded into the existing ~1–2 s worldspace load.
         // Only when the resulting resident set fits the budget — see TerrainTextureSetWarmPolicy;
         // a 129-grid worldspace the size of Appalachia would want ~42 GB of it.
-        if (_renderCache is not null && !TerrainTextureSetWarmPolicy.ShouldWarm(_gridSize, cells.Count))
+        if (_renderCache is not null &&
+            !TerrainTextureSetWarmPolicy.ShouldWarm(_gridSize, _triangleTopology, cells.Count))
         {
             Log.Info(
                 "TerrainRenderer12: texture-set warm skipped for {0:N0} cells at grid {1} " +
                 "({2:N0} MB > {3:N0} MB budget) — sets build on demand.",
                 cells.Count, _gridSize,
-                TerrainTextureSetWarmPolicy.EstimateWarmBytes(_gridSize, cells.Count) / (1024 * 1024),
+                TerrainTextureSetWarmPolicy.EstimateWarmBytes(_gridSize, _triangleTopology, cells.Count) / (1024 * 1024),
                 TerrainTextureSetWarmPolicy.MaxWarmBytes / (1024 * 1024));
         }
         else if (_renderCache is not null)
@@ -610,7 +619,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                         _renderCache.GetOrBuildTerrainTextureSet(
                             captured.Value,
                             () => TerrainCellCpuBuilder.BuildCellTextureSet(
-                                captured.Key, captured.Value, cells, gridSize));
+                                captured.Key, captured.Value, cells, gridSize, topology));
                     });
             }
             else
@@ -620,7 +629,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                     var captured = pair;
                     _renderCache.GetOrBuildTerrainTextureSet(
                         captured.Value,
-                        () => TerrainCellCpuBuilder.BuildCellTextureSet(captured.Key, captured.Value, cells, _gridSize));
+                        () => TerrainCellCpuBuilder.BuildCellTextureSet(
+                            captured.Key, captured.Value, cells, _gridSize, _triangleTopology));
                 }
             }
         }
@@ -645,7 +655,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
 
         var gridChanged = gridSize != _gridSize;
-        if (!gridChanged && topology == _triangleTopology)
+        var topologyChanged = topology != _triangleTopology;
+        if (!gridChanged && !topologyChanged)
         {
             return;
         }
@@ -665,9 +676,10 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _sharedIndexFootprint = null;
         }
 
-        if (gridChanged)
+        // Morrowind's square-by-square layout has more vertices than its grid, so the topology sizes the scratch too.
+        var vertexCount = TerrainMeshBuilder.VertexCountFor(gridSize, topology);
+        if (vertexCount != _vertexScratch.Length)
         {
-            var vertexCount = TerrainMeshBuilder.VertexCountFor(gridSize);
             _vertexScratch = new TerrainVertex[vertexCount];
             _blendWeightScratch = new ushort[vertexCount * CellTerrainTextureSet.MaxSlots];
         }
@@ -1695,6 +1707,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         var cells = _cells;
         var renderCache = _renderCache;
         var gridSize = _gridSize;
+        var topology = _triangleTopology;
         int generation;
         lock (_buildResultsLock)
         {
@@ -1706,7 +1719,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             try
             {
-                var built = TerrainCellCpuBuilder.BuildCellCpu(key, cell, cells, renderCache, gridSize, generation);
+                var built = TerrainCellCpuBuilder.BuildCellCpu(
+                    key, cell, cells, renderCache, gridSize, topology, generation);
                 if (!built.Unusable)
                 {
                     // Warm the bytecode for this cell's blend width here, off the render thread. The
@@ -1904,15 +1918,16 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? candidate = null;
         try
         {
-            if (!TerrainMeshBuilder.TryBuildVertices(cell, _vertexScratch, _renderCache, out var grid))
+            if (!TerrainMeshBuilder.TryBuildVertices(cell, _vertexScratch, _renderCache, _triangleTopology, out var grid))
             {
                 _knownUnusableCells.Add(key);
                 return null;
             }
 
             var textureSet = _renderCache is not null
-                ? _renderCache.GetOrBuildTerrainTextureSet(cell, () => TerrainCellCpuBuilder.BuildCellTextureSet(key, cell, _cells, _gridSize))
-                : TerrainCellCpuBuilder.BuildCellTextureSet(key, cell, _cells, _gridSize);
+                ? _renderCache.GetOrBuildTerrainTextureSet(cell,
+                    () => TerrainCellCpuBuilder.BuildCellTextureSet(key, cell, _cells, _gridSize, _triangleTopology))
+                : TerrainCellCpuBuilder.BuildCellTextureSet(key, cell, _cells, _gridSize, _triangleTopology);
             // The scratch array is sized for the widest cell; this cell uploads only the prefix its
             // own quad count occupies, so the tail from a previously-built wider cell is not sent.
             var blendQuadCount = TerrainBlendWeightPacking.QuadCountFor(textureSet?.ActiveSlotCount ?? 0);

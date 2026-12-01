@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.WorldData;
 
@@ -31,6 +32,9 @@ internal static class WorldMapTextureBlitter
     ///     jarring. With a normal install the engine-default sample is used instead.
     /// </summary>
     private const byte DefaultTerrainR = 145, DefaultTerrainG = 122, DefaultTerrainB = 90;
+
+    /// <summary>The last-ditch terrain color above, for the other texture-layer blitters.</summary>
+    internal static (byte R, byte G, byte B) FallbackTerrainColor => (DefaultTerrainR, DefaultTerrainG, DefaultTerrainB);
 
     /// <summary>
     ///     Per-worker scratch <see cref="CellLayerWeightTable" /> reused across the streaming
@@ -87,10 +91,15 @@ internal static class WorldMapTextureBlitter
         int pixelsPerCell,
         IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid = null,
         WaterColorPalette? waterPalette = null,
-        TerrainShadingOptions shading = default)
+        TerrainShadingOptions shading = default,
+        IReadOnlyDictionary<(int gx, int gy), CellRecord>? squareNeighbours = null)
     {
         if (!cell.GridX.HasValue || !cell.GridY.HasValue) return null;
 
+        // Morrowind: the engine's own blend, one base and at most one partner texture per 512-unit square
+        // (MorrowindLandTexturing, read from Morrowind.exe), as the 3D view draws it.
+        var morrowindSquares =
+            TerrainSurfaceTopology.ForRenderCache(cache) == TerrainTriangleTopology.MorrowindTextureSquares;
         var layers = cell.LandVisualData?.TextureLayers;
 
         // Cross-cell blend: with a (gx,gy)→CellRecord lookup, feed each direction's neighbor
@@ -122,13 +131,14 @@ internal static class WorldMapTextureBlitter
                                                      || IsRealLayerList(northN) || IsRealLayerList(southN);
 
         CellLayerWeightTable? table = null;
-        // Morrowind (TES3) ground texturing is the flat 16×16 VTEX grid (resolved to LTEX FormIds),
-        // the same source the 3D terrain builder uses. Prefer it whenever present so the 2D textured
-        // layer matches the 3D viewer at full per-vertex fidelity. The parser ALSO emits a coarse
-        // 4-quadrant TextureLayers fallback (so hasOwnLayers is true for TES3), so this must be checked
-        // FIRST — otherwise the fine grid is dead code and Morrowind renders 4 dominant-texture blocks.
+        // A flat 16×16 VTEX grid (resolved to LTEX FormIds) outside Morrowind's own path — Fallout 76's BTD terrain,
+        // or Morrowind without a render cache to name its game — the same source the 3D terrain builder uses. Prefer
+        // it whenever present so the 2D textured layer matches the 3D viewer at full per-vertex fidelity. The TES3
+        // parser ALSO emits a coarse 4-quadrant TextureLayers fallback (so hasOwnLayers is true for TES3), so this must
+        // be checked FIRST — otherwise the fine grid is dead code and Morrowind renders 4 dominant-texture blocks.
         // Fallout/Oblivion/Skyrim have no VtexTextureFormIds and fall through to the quadrant path.
-        if (cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)
+        // Morrowind's squares are drawn below without a weight table.
+        if (!morrowindSquares && cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)
         {
             table = VtexCellWeightTableBuilder.Build(
                 HmGridSize,
@@ -136,7 +146,7 @@ internal static class WorldMapTextureBlitter
                 vtex,
                 cellByGrid);
         }
-        else if (hasOwnLayers || hasRealNeighbor)
+        else if (!morrowindSquares && (hasOwnLayers || hasRealNeighbor))
         {
             var srcLayers = hasOwnLayers ? layers! : s_engineDefaultSyntheticLayers;
             // Reuse the per-worker scratch table across cells. BuildInto resets the vertex
@@ -151,8 +161,19 @@ internal static class WorldMapTextureBlitter
 
         var cellWorldSize = cell.CellWorldSize > 0 ? cell.CellWorldSize : WorldGridConstants.CellSize;
         var rgba = new byte[pixelsPerCell * pixelsPerCell * 4];
-        BlitTerrainTexturesBlended(rgba, pixelsPerCell, pixelsPerCell, table, palette,
-            cell.GridX.Value, cell.GridY.Value, imgCellX: 0, imgCellY: 0, cellWorldSize);
+        if (morrowindSquares)
+        {
+            // squareNeighbours: a single-cell view's neighbours for the squares alone, its shading staying unbordered.
+            var key = (cell.GridX.Value, cell.GridY.Value);
+            var neighbours = squareNeighbours ?? cellByGrid;
+            WorldMapMorrowindSquareBlitter.Blit(rgba, pixelsPerCell, MorrowindLandTexturing.Build(key, cell, neighbours),
+                palette, key.Item1, key.Item2, cellWorldSize);
+        }
+        else
+        {
+            BlitTerrainTexturesBlended(rgba, pixelsPerCell, pixelsPerCell, table, palette,
+                cell.GridX.Value, cell.GridY.Value, imgCellX: 0, imgCellY: 0, cellWorldSize);
+        }
         // Modulate the diffuse by VCLR or hillshade BEFORE the water overlay so water stays unshaded.
         if (shading.IsActive)
         {
@@ -466,7 +487,7 @@ internal static class WorldMapTextureBlitter
     ///     essentially unreachable on a healthy install — kept defensive for the case where
     ///     even the engine-default texture is absent.
     /// </summary>
-    private static (byte R, byte G, byte B)? SampleLayer(
+    internal static (byte R, byte G, byte B)? SampleLayer(
         LandscapeTexturePalette palette, uint formId, float tileFracX, float tileFracY, int mipLevel)
     {
         if (formId == CellLayerWeightTable.EngineDefaultSentinelFormId)

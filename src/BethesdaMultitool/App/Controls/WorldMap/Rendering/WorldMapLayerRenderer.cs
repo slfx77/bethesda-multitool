@@ -960,7 +960,8 @@ internal static class WorldMapLayerRenderer
         float? defaultWaterHeight, bool showWater,
         WorldRenderCache? cache = null,
         int pixelsPerCell = TexturePixelsPerCell,
-        TerrainShadingOptions shading = default)
+        TerrainShadingOptions shading = default,
+        IReadOnlyDictionary<(int gx, int gy), CellRecord>? textureNeighbours = null)
     {
         if (palette is null)
         {
@@ -969,12 +970,16 @@ internal static class WorldMapLayerRenderer
 
         if (!cell.GridX.HasValue || !cell.GridY.HasValue) return null;
 
-        // Single-cell detail render (no cross-cell neighbour blend): the shared overview path with a
-        // null grid index produces this cell's own blended diffuse, then applies VCLR/hillshade shading.
+        // Single-cell detail render: the shared overview path produces this cell's own blended diffuse, then applies
+        // VCLR/hillshade shading. No cross-cell neighbour blend (a null grid index), except Morrowind's texture
+        // squares, which take their north, west and north-west neighbours as the engine always does
+        // (WorldMapMorrowindSquareBlitter.NeighbourIndex is null for every other game); the shading stays unbordered,
+        // as the Slope layer's.
         palette.Preload([cell]);
         return WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
             cell, palette, defaultWaterHeight, showWater, cache,
-            NormalizeTexturePixelsPerCell(pixelsPerCell), cellByGrid: null, waterPalette: null, shading);
+            NormalizeTexturePixelsPerCell(pixelsPerCell), cellByGrid: null, waterPalette: null, shading,
+            squareNeighbours: textureNeighbours);
     }
 
     internal static byte[]? RenderSlopeForCell(

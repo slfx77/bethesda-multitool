@@ -65,10 +65,75 @@ public sealed class CellTerrainTextureSet
     /// <summary>
     ///     Per-vertex blend weights into the <see cref="MaxSlots" /> slots, packed as
     ///     <see cref="SlotVectors" /> Vector4s per vertex. Layout: index = (vy * gridSize + vx) *
-    ///     SlotVectors + k, where k selects the 4-slot group (slots 4k..4k+3). Weights sum to ~1
+    ///     SlotVectors + k, where k selects the 4-slot group (slots 4k..4k+3), vy = 0 being the north row; in the
+    ///     mesh's own vertex order instead when <see cref="InMeshVertexOrder" /> is set. Weights sum to ~1
     ///     at vertices with any contribution; 0 at empty vertices.
     /// </summary>
     public Vector4[] VertexWeights { get; }
+
+    /// <summary>
+    ///     True when <see cref="VertexWeights" /> follow the drawn mesh's vertex order rather than the weight table's
+    ///     north-first rows: Morrowind's square-by-square mesh (<see cref="FromMorrowindSquares" />).
+    /// </summary>
+    public bool InMeshVertexOrder { get; private init; }
+
+    /// <summary>
+    ///     The set for Morrowind's texture squares: each square vertex weighs its square's base texture by
+    ///     <c>1 - alpha</c> and its partner by <c>alpha</c> (alpha / 255), which the shader's weighted sum turns into the
+    ///     engine's decal blend <c>lerp(base, partner, alpha)</c>. Vertices are in
+    ///     <see cref="Terrain.MorrowindLandSquareMesh" /> order. Null when the whole cell is the default texture with
+    ///     no partner, which the shader's default fallback draws the same.
+    /// </summary>
+    internal static CellTerrainTextureSet? FromMorrowindSquares(Terrain.MorrowindLandTexturing texturing)
+    {
+        if (!texturing.HasAuthoredTexture) return null;
+
+        const int squares = Terrain.MorrowindLandTexturing.SquareCount;
+        const int perSquare = Terrain.MorrowindLandTexturing.VerticesPerSquare;
+        var totals = new Dictionary<uint, float>();
+        for (var square = 0; square < squares; square++)
+        {
+            var alphas = texturing.AlphasOf(square);
+            var partnerWeight = 0f;
+            for (var k = 0; k < perSquare; k++) partnerWeight += alphas[k] / 255f;
+            AddOrIncrement(totals, texturing.BaseOf(square), perSquare - partnerWeight);
+            if (texturing.TryGetPartner(square, out var partner)) AddOrIncrement(totals, partner, partnerWeight);
+        }
+
+        var sorted = new List<KeyValuePair<uint, float>>(totals);
+        sorted.Sort(static (a, b) =>
+        {
+            var byWeight = b.Value.CompareTo(a.Value);
+            return byWeight != 0 ? byWeight : a.Key.CompareTo(b.Key);
+        });
+
+        var set = new CellTerrainTextureSet(squares * perSquare) { InMeshVertexOrder = true };
+        var slotCount = Math.Min(MaxSlots, sorted.Count);
+        set.ActiveSlotCount = slotCount;
+        var formIdToSlot = new Dictionary<uint, int>(slotCount);
+        for (var s = 0; s < slotCount; s++)
+        {
+            set.SlotFormIds[s] = sorted[s].Key;
+            formIdToSlot[sorted[s].Key] = s;
+        }
+
+        Span<float> w = stackalloc float[MaxSlots];
+        for (var square = 0; square < squares; square++)
+        {
+            var alphas = texturing.AlphasOf(square);
+            var hasPartner = texturing.TryGetPartner(square, out var partner);
+            for (var k = 0; k < perSquare; k++)
+            {
+                w.Clear();
+                var alpha = hasPartner ? alphas[k] / 255f : 0f;
+                AddIfSlotted(formIdToSlot, new LayerWeight(texturing.BaseOf(square), 1f - alpha), w);
+                if (hasPartner) AddIfSlotted(formIdToSlot, new LayerWeight(partner, alpha), w);
+                StoreNormalized(set, square * perSquare + k, w);
+            }
+        }
+
+        return set;
+    }
 
     /// <summary>
     ///     Project a <see cref="CellLayerWeightTable" /> onto the fixed-slot representation.
@@ -130,22 +195,28 @@ public sealed class CellTerrainTextureSet
                 for (var k = 0; k < n; k++) AddIfSlotted(formIdToSlot, v.Overflow[k], w);
             }
 
-            var total = 0f;
-            for (var s = 0; s < MaxSlots; s++) total += w[s];
-            if (total > 0f && MathF.Abs(total - 1f) > 1e-4f)
-            {
-                var inv = 1f / total;
-                for (var s = 0; s < MaxSlots; s++) w[s] *= inv;
-            }
-
-            for (var k = 0; k < SlotVectors; k++)
-            {
-                set.VertexWeights[i * SlotVectors + k] = new Vector4(
-                    w[k * 4 + 0], w[k * 4 + 1], w[k * 4 + 2], w[k * 4 + 3]);
-            }
+            StoreNormalized(set, i, w);
         }
 
         return set;
+    }
+
+    /// <summary>Renormalizes one vertex's slot weights to sum to 1 (when any) and packs them into the set.</summary>
+    private static void StoreNormalized(CellTerrainTextureSet set, int vertex, Span<float> w)
+    {
+        var total = 0f;
+        for (var s = 0; s < MaxSlots; s++) total += w[s];
+        if (total > 0f && MathF.Abs(total - 1f) > 1e-4f)
+        {
+            var inv = 1f / total;
+            for (var s = 0; s < MaxSlots; s++) w[s] *= inv;
+        }
+
+        for (var k = 0; k < SlotVectors; k++)
+        {
+            set.VertexWeights[vertex * SlotVectors + k] = new Vector4(
+                w[k * 4 + 0], w[k * 4 + 1], w[k * 4 + 2], w[k * 4 + 3]);
+        }
     }
 
     private static void AddOrIncrement(Dictionary<uint, float> totals, uint formId, float weight)

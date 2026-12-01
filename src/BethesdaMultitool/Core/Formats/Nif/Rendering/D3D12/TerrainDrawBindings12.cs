@@ -27,7 +27,8 @@ internal static class TerrainDrawBindings12
             BitConverter.SingleToUInt32Bits(entry.Grid.OriginX),
             BitConverter.SingleToUInt32Bits(entry.Grid.OriginY),
             BitConverter.SingleToUInt32Bits(entry.Grid.Spacing),
-            (uint)entry.Grid.GridSize
+            (uint)entry.Grid.GridSize,
+            (uint)entry.Grid.SquareQuads
         ];
         cmd.SetGraphicsRoot32BitConstants(GpuRootSignature12.Slots.TerrainCellGridConstants, constants, 0);
     }

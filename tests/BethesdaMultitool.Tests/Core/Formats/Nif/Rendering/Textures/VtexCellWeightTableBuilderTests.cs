@@ -16,10 +16,14 @@ public sealed class VtexCellWeightTableBuilderTests
             "WorldMapTextureBlitter.cs");
         var vtexBranch = SourceContract.Extract(
             source,
-            "if (cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)",
-            "else if (hasOwnLayers || hasRealNeighbor)");
+            "if (!morrowindSquares && cell.LandVisualData?.VtexTextureFormIds is { Length: > 0 } vtex)",
+            "else if (!morrowindSquares && (hasOwnLayers || hasRealNeighbor))");
 
         Assert.Contains("VtexCellWeightTableBuilder.Build(", vtexBranch, StringComparison.Ordinal);
+        // Morrowind draws its own squares instead (MorrowindLandTexturing), with the same neighbour index.
+        Assert.Contains(
+            "WorldMapMorrowindSquareBlitter.Blit(rgba, pixelsPerCell, MorrowindLandTexturing.Build(key, cell, neighbours),",
+            source, StringComparison.Ordinal);
         Assert.Contains("cellByGrid);", vtexBranch, StringComparison.Ordinal);
         Assert.DoesNotContain("CellLayerWeightTable.BuildFromVtexGrid", vtexBranch, StringComparison.Ordinal);
     }

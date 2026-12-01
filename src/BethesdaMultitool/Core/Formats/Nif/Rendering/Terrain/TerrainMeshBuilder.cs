@@ -83,7 +83,30 @@ internal static class TerrainMeshBuilder
         return gridSize * gridSize;
     }
 
-    /// <summary>Index count for an <paramref name="gridSize" />×<paramref name="gridSize" /> cell mesh.</summary>
+    /// <summary>
+    ///     Vertex count for a <paramref name="gridSize" /> cell drawn with <paramref name="topology" />: the grid, or
+    ///     Morrowind's repeated square-edge vertices (<see cref="MorrowindLandSquareMesh" />).
+    /// </summary>
+    internal static int VertexCountFor(int gridSize, TerrainTriangleTopology topology)
+    {
+        return UsesTextureSquares(gridSize, topology)
+            ? MorrowindLandSquareMesh.VertexCountFor(gridSize)
+            : VertexCountFor(gridSize);
+    }
+
+    /// <summary>
+    ///     Whether a <paramref name="gridSize" /> cell drawn with <paramref name="topology" /> is built square by square
+    ///     (Morrowind's topology on a grid of whole texture squares).
+    /// </summary>
+    internal static bool UsesTextureSquares(int gridSize, TerrainTriangleTopology topology)
+    {
+        return topology == TerrainTriangleTopology.MorrowindTextureSquares && MorrowindLandSquareMesh.Supports(gridSize);
+    }
+
+    /// <summary>
+    ///     Index count for an <paramref name="gridSize" />×<paramref name="gridSize" /> cell mesh. The same for the
+    ///     square-by-square layout: it draws the same two triangles per quad.
+    /// </summary>
     public static int IndexCountFor(int gridSize)
     {
         return (gridSize - 1) * (gridSize - 1) * 6;
@@ -141,7 +164,15 @@ internal static class TerrainMeshBuilder
         TerrainTriangleTopology topology)
     {
         var indices = new ushort[IndexCountFor(gridSize)];
-        FillIndices(indices, gridSize, topology);
+        if (UsesTextureSquares(gridSize, topology))
+        {
+            MorrowindLandSquareMesh.FillIndices(indices, gridSize, topology);
+        }
+        else
+        {
+            FillIndices(indices, gridSize, topology);
+        }
+
         return indices;
     }
 
@@ -180,6 +211,53 @@ internal static class TerrainMeshBuilder
     ///     </para>
     /// </summary>
     public static bool TryBuildVertices(
+        CellRecord cell,
+        Span<TerrainVertex> vertices,
+        WorldRenderCache? cache,
+        out TerrainCellGrid grid)
+    {
+        return TryBuildGridVertices(cell, vertices, cache, out grid);
+    }
+
+    /// <summary>
+    ///     Builds the cell's vertices for <paramref name="topology" />: the grid as
+    ///     <see cref="TryBuildVertices(CellRecord, Span{TerrainVertex}, WorldRenderCache?, out TerrainCellGrid)" />
+    ///     does, then, for Morrowind's texture squares, each square's 25 vertices out of it
+    ///     (<see cref="MorrowindLandSquareMesh.ExpandVertices" />), with the layout recorded on
+    ///     <paramref name="grid" />. <paramref name="vertices" /> must hold <see cref="VertexCountFor(int, TerrainTriangleTopology)" />.
+    /// </summary>
+    internal static bool TryBuildVertices(
+        CellRecord cell,
+        Span<TerrainVertex> vertices,
+        WorldRenderCache? cache,
+        TerrainTriangleTopology topology,
+        out TerrainCellGrid grid)
+    {
+        var gridSize = ResolveGridSize(cell);
+        if (!UsesTextureSquares(gridSize, topology))
+        {
+            return TryBuildGridVertices(cell, vertices, cache, out grid);
+        }
+
+        var gridVertices = System.Buffers.ArrayPool<TerrainVertex>.Shared.Rent(VertexCountFor(gridSize));
+        try
+        {
+            if (!TryBuildGridVertices(cell, gridVertices, cache, out grid))
+            {
+                return false;
+            }
+
+            MorrowindLandSquareMesh.ExpandVertices(gridVertices, grid.GridSize, vertices);
+            grid = grid with { TextureSquares = true };
+            return true;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<TerrainVertex>.Shared.Return(gridVertices);
+        }
+    }
+
+    private static bool TryBuildGridVertices(
         CellRecord cell,
         Span<TerrainVertex> vertices,
         WorldRenderCache? cache,

@@ -103,12 +103,22 @@ internal static class TerrainCellResidencyPolicy
     /// </summary>
     public static long EstimateCellGpuBytes(int gridSize, int blendQuadCount)
     {
+        return EstimateCellGpuBytes(gridSize, blendQuadCount, TerrainTriangleTopology.FixedSouthEastNorthWest);
+    }
+
+    /// <summary>
+    ///     <see cref="EstimateCellGpuBytes(int, int)" /> for a cell drawn with <paramref name="topology" />: Morrowind's
+    ///     square-by-square mesh repeats every square-edge vertex (6,400 vertices for its 65 grid, not 4,225), and an
+    ///     estimate from the grid alone would put the budget's floor below the ring it must hold.
+    /// </summary>
+    public static long EstimateCellGpuBytes(int gridSize, int blendQuadCount, TerrainTriangleTopology topology)
+    {
         if (gridSize <= 0)
         {
             return 0;
         }
 
-        var vertices = (long)gridSize * gridSize;
+        var vertices = (long)TerrainMeshBuilder.VertexCountFor(gridSize, topology);
         return GpuResourceFootprint.ArenaSubAllocationBytes(
             vertices * VertexStreamBytesPerVertex,
             vertices * TerrainBlendWeightPacking.BytesPerVertexFor(blendQuadCount));
@@ -142,12 +152,20 @@ internal static class TerrainCellResidencyPolicy
     /// </summary>
     public static long PlanBudgetBytes(long localBudgetBytes, int gridSize, int cellCount, int retainRadiusCells)
     {
+        return PlanBudgetBytes(localBudgetBytes, gridSize, TerrainTriangleTopology.FixedSouthEastNorthWest, cellCount,
+            retainRadiusCells);
+    }
+
+    /// <summary><see cref="PlanBudgetBytes(long, int, int, int)" /> with cells drawn in <paramref name="topology" />.</summary>
+    public static long PlanBudgetBytes(
+        long localBudgetBytes, int gridSize, TerrainTriangleTopology topology, int cellCount, int retainRadiusCells)
+    {
         if (localBudgetBytes <= 0 || gridSize <= 0 || cellCount <= 0)
         {
             return 0;
         }
 
-        var perCell = EstimateCellGpuBytes(gridSize);
+        var perCell = EstimateCellGpuBytes(gridSize, TerrainBlendWeightPacking.MaxQuadCount, topology);
         var wholeWorldspace = perCell * cellCount;
         var floor = perCell * Math.Min(MinimumResidentCells(retainRadiusCells), cellCount);
         var share = (long)(localBudgetBytes * TerrainShare);
