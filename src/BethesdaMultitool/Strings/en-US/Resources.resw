@@ -1238,6 +1238,36 @@
   <data name="ClassicRecord_WorldPixelId" xml:space="preserve"><value>World pixel ID</value></data>
   <data name="ClassicRecord_WorldSize" xml:space="preserve"><value>World size</value></data>
   <data name="ClassicRecord_Yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="TacticsRecord_Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="TacticsRecord_ActorTemplate" xml:space="preserve"><value>Actor template</value></data>
+  <data name="TacticsRecord_Byte1" xml:space="preserve"><value>Stored byte 1</value></data>
+  <data name="TacticsRecord_Byte2" xml:space="preserve"><value>Stored byte 2</value></data>
+  <data name="TacticsRecord_CharacterFile" xml:space="preserve"><value>Character file</value></data>
+  <data name="TacticsRecord_CharacterFlag" xml:space="preserve"><value>Character flag</value></data>
+  <data name="TacticsRecord_Class" xml:space="preserve"><value>Class</value></data>
+  <data name="TacticsRecord_Conditions" xml:space="preserve"><value>Conditions</value></data>
+  <data name="TacticsRecord_EntitiesValue" xml:space="preserve"><value>{0} entities</value></data>
+  <data name="TacticsRecord_EntityTemplate" xml:space="preserve"><value>Entity template</value></data>
+  <data name="TacticsRecord_EntityValue" xml:space="preserve"><value>1 entity</value></data>
+  <data name="TacticsRecord_IdCollidesWith" xml:space="preserve"><value>Form ID stepped past</value></data>
+  <data name="TacticsRecord_Layer" xml:space="preserve"><value>Read from</value></data>
+  <data name="TacticsRecord_Mission" xml:space="preserve"><value>Mission</value></data>
+  <data name="TacticsRecord_Name" xml:space="preserve"><value>Name</value></data>
+  <data name="TacticsRecord_Note" xml:space="preserve"><value>Note</value></data>
+  <data name="TacticsRecord_Nothing" xml:space="preserve"><value>nothing</value></data>
+  <data name="TacticsRecord_Order" xml:space="preserve"><value>Position in the mission</value></data>
+  <data name="TacticsRecord_Overrides" xml:space="preserve"><value>Overrides</value></data>
+  <data name="TacticsRecord_Path" xml:space="preserve"><value>Path</value></data>
+  <data name="TacticsRecord_Properties" xml:space="preserve"><value>Properties</value></data>
+  <data name="TacticsRecord_RawValue" xml:space="preserve"><value>type {0}: {1}</value></data>
+  <data name="TacticsRecord_Template" xml:space="preserve"><value>Template</value></data>
+  <data name="TacticsRecord_TemplateValue" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="TacticsRecord_Templates" xml:space="preserve"><value>Templates</value></data>
+  <data name="TacticsRecord_Trigger" xml:space="preserve"><value>Trigger</value></data>
+  <data name="TacticsRecord_TriggerValue" xml:space="preserve"><value>If {0}, then {1}</value></data>
+  <data name="TacticsRecord_Triggers" xml:space="preserve"><value>Triggers</value></data>
+  <data name="TacticsRecord_Word1" xml:space="preserve"><value>Stored word 1</value></data>
+  <data name="TacticsRecord_Word2" xml:space="preserve"><value>Stored word 2</value></data>
   <data name="Dialogue_Tes3KeywordTopics" xml:space="preserve"><value>Topics named in this line:</value></data>
   <data name="Dialogue_Tes3KeywordTopics_Note" xml:space="preserve"><value>The game links a name only where this speaker has a response to it; this list holds every name it marks that has a response, also those it shows as plain text here.</value></data>
   <data name="Dialogue_StaleStep" xml:space="preserve"><value>This step is no longer in the loaded file.</value></data>

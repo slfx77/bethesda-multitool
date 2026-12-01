@@ -116,6 +116,14 @@ internal sealed class TacticsWorldEntity
     public string? SpritePath => Text("Sprite");
 
     /// <summary>
+    ///     The <c>EntPath</c> property: the template file (<c>entities/...ent</c>) the entity was made from, which
+    ///     <c>FUN_005e5bf0</c> opens when the path starts with <c>entities</c> (after cutting a lead it compares with
+    ///     <c>:/bos/core/</c>, a rule not settled); null when the entity has none. 21,813 of the 29,060 entities of the
+    ///     116 mounted missions carry one, and 21,721 of those name a template the mount holds as stored.
+    /// </summary>
+    public string? TemplatePath => Text("EntPath");
+
+    /// <summary>
     ///     The entity's position in TILE UNITS (the <c>frame</c> translation times
     ///     <see cref="UnitsPerFrameUnit" />), or null when the entity is not placed.
     /// </summary>
@@ -188,8 +196,44 @@ internal sealed class TacticsWorldEntity
 /// <param name="Flag">The trailing byte a v2 zone carries. 1 on 405 and 0 on 283 retail zones.</param>
 internal readonly record struct TacticsWorldZone(string Name, Vector3 Colour, Vector3 Minimum, Vector3 Maximum, byte Flag);
 
-/// <summary>A <c>&lt;Trigger&gt;</c> v4: its name and the class names of its conditions and actions (<c>FUN_00679830</c>).</summary>
-internal sealed record TacticsWorldTrigger(string Name, IReadOnlyList<string> Conditions, IReadOnlyList<string> Actions);
+/// <summary>One condition or action of a trigger: its class name and its <c>&lt;esh&gt;</c> bag (<c>FUN_00678a80</c>).</summary>
+/// <param name="ClassName">The class the game looks up by name, e.g. <c>Quantity - Player</c> or <c>Set Variable</c>.</param>
+/// <param name="Properties">The bag, in stored order.</param>
+internal sealed record TacticsScriptObject(string ClassName, IReadOnlyList<TacticsProperty> Properties);
+
+/// <summary>
+///     A <c>&lt;Trigger&gt;</c> (<c>FUN_00679830</c>, written by <c>FUN_00679a60</c>): its name, the stored fields
+///     between the name and the lists, and its two lists of script objects.
+///     <para>
+///         ⛔ <b>The FIRST stored list is the ACTIONS, the second the CONDITIONS</b> (TAC-RECORDS-2, 2026-11-30; the
+///         reader before it named them the other way round). The writer writes the list at +0x11 first and the one at
+///         +0x1d second; +0x1d is the list <c>FUN_00679c50</c> requires every member of to hold (each one's +0x20) and
+///         <c>FUN_00679c90</c> fills with an object whose +0x14 answers false, so it is the conditions. The reader
+///         itself sorts each object by that +0x14 answer whichever list it came from. The retail data agrees: over
+///         the 116 mounted missions the first lists hold 3,495 objects of 50 classes, all deeds (<c>Set Variable</c>,
+///         <c>End Mission</c>, <c>Play Bink Movie</c>), the second 1,669 of 16 classes, all states (<c>Always</c>,
+///         <c>Never</c>, <c>Variable</c>, <c>Timer</c>, <c>Can See</c>), and no class is in both.
+///     </para>
+/// </summary>
+/// <param name="Name">The trigger's name (<c>Exit Grid On</c>; 1,331 over the mounted missions, not unique).</param>
+/// <param name="Version">The chunk's version: 4 on every retail trigger.</param>
+/// <param name="Word1">The dword at +4. 0x3F800000 on 1,292 retail triggers and 0x40000000 on 39; not read further.</param>
+/// <param name="Word2">The dword at +8. 0 on every retail trigger.</param>
+/// <param name="Byte1">The byte at +0x25. 0 on every retail trigger.</param>
+/// <param name="Byte2">The byte at +0xC, read on version &gt; 1. 0 on 1,233 retail triggers and 1 on 98.</param>
+/// <param name="Note">The string a version 3 trigger carries; empty otherwise (no retail trigger is version 3).</param>
+/// <param name="Actions">The first stored list.</param>
+/// <param name="Conditions">The second stored list.</param>
+internal sealed record TacticsWorldTrigger(
+    string Name,
+    int Version,
+    uint Word1,
+    uint Word2,
+    byte Byte1,
+    byte Byte2,
+    string Note,
+    IReadOnlyList<TacticsScriptObject> Actions,
+    IReadOnlyList<TacticsScriptObject> Conditions);
 
 /// <summary>
 ///     The inflated interior of a Fallout Tactics mission — everything after the container
@@ -923,39 +967,34 @@ internal sealed class TacticsMissionWorld
             var chunk = r.Tag("Trigger");
             var version = ParseVersion(r, chunk);
             var name = r.String();
-            r.U32();
-            r.U32();
-            r.U8();
-            if (version > 1)
-            {
-                r.U8();
-            }
+            var word1 = r.U32();
+            var word2 = r.U32();
+            var byte1 = r.U8();
+            var byte2 = version > 1 ? r.U8() : (byte)0;
+            var note = version == 3 ? r.String() : string.Empty;
 
-            if (version == 3)
-            {
-                r.String();
-            }
-
-            var conditions = ScriptObjects(r, "condition");
+            // The writer's first list is the actions, its second the conditions (TacticsWorldTrigger).
             var actions = ScriptObjects(r, "action");
-            triggers.Add(new TacticsWorldTrigger(name, conditions, actions));
+            var conditions = ScriptObjects(r, "condition");
+            triggers.Add(new TacticsWorldTrigger(name, version, word1, word2, byte1, byte2, note, actions,
+                conditions));
         }
 
         Triggers = triggers;
     }
 
     /// <summary>A u32-counted list of (class name + <c>&lt;esh&gt;</c> bag), as <c>FUN_00678a80</c> reads a script object.</summary>
-    private static List<string> ScriptObjects(TacticsCursor r, string what)
+    private static List<TacticsScriptObject> ScriptObjects(TacticsCursor r, string what)
     {
         var count = r.Count(MaximumCount, what);
-        var names = new List<string>(count);
+        var objects = new List<TacticsScriptObject>(count);
         for (var i = 0; i < count; i++)
         {
-            names.Add(r.String());
-            r.Properties();
+            var className = r.String();
+            objects.Add(new TacticsScriptObject(className, r.Properties()));
         }
 
-        return names;
+        return objects;
     }
 
     /// <summary><c>FUN_004dd0b0</c>, transcribed read for read.</summary>

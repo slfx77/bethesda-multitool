@@ -17,9 +17,13 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             know (Daggerfall's creatures, <c>DCRT</c>) takes the fields list.
 ///         </item>
 ///         <item>
-///             Battlespire, Redguard, Fallout and Fallout 2, Fallout Tactics, Brotherhood of Steel and Van Buren: the
-///             fields list (<see cref="Generic" />), every stored field under its spaced name and a numbered run as
-///             one list, for any record no view the presenter asks before this one builds, until views of their own.
+///             Fallout Tactics: its missions, triggers and templates (<see cref="TacticsRecordViews" />); a type that
+///             view does not know takes the fields list.
+///         </item>
+///         <item>
+///             Battlespire, Redguard, Fallout and Fallout 2, Brotherhood of Steel and Van Buren: the fields list
+///             (<see cref="Generic" />), every stored field under its spaced name and a numbered run as one list, for
+///             any record no view the presenter asks before this one builds, until views of their own.
 ///         </item>
 ///     </list>
 ///     Every view keeps the record's form ID, editor ID and signature, once each, for the Advanced area, and nothing
@@ -51,9 +55,9 @@ internal static class ClassicRecordViews
             BethesdaGame.Arena => ArenaRecordViews.Build(record, ClassicRecordLinks.For(records)) ?? Generic(record),
             BethesdaGame.Daggerfall => DaggerfallRecordViews.Build(record, ClassicRecordLinks.For(records)) ??
                                        Generic(record),
+            BethesdaGame.FalloutTactics => TacticsRecordViews.Build(record, records) ?? Generic(record),
             BethesdaGame.Battlespire or BethesdaGame.Redguard or BethesdaGame.Fallout1 or BethesdaGame.Fallout2
-                or BethesdaGame.FalloutTactics or BethesdaGame.FalloutBrotherhoodOfSteel
-                or BethesdaGame.VanBuren => Generic(record),
+                or BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.VanBuren => Generic(record),
             _ => null
         };
         return model is not null;
@@ -73,9 +77,10 @@ internal static class ClassicRecordViews
 
     /// <summary>
     ///     The resource key of the kind of a record of <paramref name="signature" /> in <paramref name="game" /> (the
-    ///     panel's kind line, RecordKindNames.For): Arena's and Daggerfall's synthesized types. Daggerfall's follow
-    ///     the record tree's labels (DaggerfallRecordCategories) in the singular but for DMUS, a "Song" under the
-    ///     label "Music"; Arena's are named after what the source reads. Null for any other.
+    ///     panel's kind line, RecordKindNames.For): Arena's, Daggerfall's and Fallout Tactics' synthesized types.
+    ///     Daggerfall's follow the record tree's labels (DaggerfallRecordCategories) in the singular but for DMUS, a
+    ///     "Song" under the label "Music"; Arena's are named after what the source reads; Tactics' follow its tree's
+    ///     labels in the singular (<see cref="TacticsRecordViews.KindKey" />). Null for any other.
     /// </summary>
     /// <param name="signature">The record's signature.</param>
     /// <param name="game">The game of its collection.</param>
@@ -107,6 +112,7 @@ internal static class ClassicRecordViews
                 DaggerfallRecordSource.CreatureRecordType => ClassicRecordWords.Creature,
                 _ => null
             },
+            BethesdaGame.FalloutTactics => TacticsRecordViews.KindKey(signature),
             _ => null
         };
     }

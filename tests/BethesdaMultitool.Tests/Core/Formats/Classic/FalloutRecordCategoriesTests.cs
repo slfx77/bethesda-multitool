@@ -35,7 +35,9 @@ public sealed class FalloutRecordCategoriesTests
     public void NoOtherFalloutGameTakesTheTable(BethesdaGame game)
     {
         // Near miss: an arm keyed on the games' names ("Fallout") would give Tactics' and New Vegas's loads the table.
-        Assert.Empty(ClassicRecordCategories.RowsFor(new RecordCollection { Game = game }));
+        // Tactics has a table of its own since TAC-RECORDS-2 (TacticsRecordCategories), none of whose types is these.
+        Assert.DoesNotContain(ClassicRecordCategories.RowsFor(new RecordCollection { Game = game }),
+            row => row.RecordType is "FSCR" or "FMSG" or "FPRO");
     }
 
     [Fact]
