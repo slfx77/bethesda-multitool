@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
@@ -19,6 +20,10 @@ public sealed class TacticsRecordViewsTests
 {
     private const string KeyPrefix = "TacticsRecord_";
 
+    private const string MissionTeams = "BOS, Tribals (T), Raiders (R), Sentries (B), Hostages, Brahmin";
+
+    private const string MissionSpeechFile = "locale/missions/mission01/MIS_01_Speech.txt";
+
     private static readonly string[] TemplateRows = ["Class", "Path", "Read from"];
 
     private static readonly string[] RaiderPropertyRows = ["Display Name", "XP Reward", "Is RecruitMaster", "Hair", "Hand1"];
@@ -28,15 +33,19 @@ public sealed class TacticsRecordViewsTests
     private static readonly string[] TriggerRows = ["Name", "Mission", "Position in the mission"];
 
     private static readonly string[] TriggerAdvanced =
-        ["Form ID", "Editor ID", "Record Type", "Version", "Stored word 1", "Stored word 2", "Stored byte 1", "Stored byte 2"];
+        ["Form ID", "Editor ID", "Record Type", "Version", "Check interval", "Next check at", "Stored byte 1", "Stored byte 2"];
 
     private static readonly string[] MissionTriggerNames = ["Exit Grid On", "Exit Grid On", "before_first_tick"];
+
+    private static readonly string[] AttachedItems = ["nextEngineThink", "Last Think"];
 
     /// <summary>
     ///     A template shows its class, path and layer, then its properties under their own names: an embedded entity
     ///     as its class and template, linked to that template's record; a stored byte that is no flag as its number;
-    ///     code 6 as its code and bytes; each nested block and embedded entity as a list under its path. Near misses: a
-    ///     "Fields" section of raw keys ("Attributes / Stats / luck" as a row); Hand1 without a link; 229 as "Yes".
+    ///     code 6 said to be not decoded, with its code and bytes (look 114, T1: the retail data is no 8-bit color);
+    ///     each nested block and embedded entity as a list under its path. Near misses: a "Fields" section of raw keys
+    ///     ("Attributes / Stats / luck" as a row); Hand1 without a link; 229 as "Yes"; Hair as a color or as five
+    ///     numbers.
     /// </summary>
     [Fact]
     public void ATemplate_ShowsItsPropertiesAndLinksTheTemplatesItHolds()
@@ -56,7 +65,8 @@ public sealed class TacticsRecordViewsTests
         Assert.Equal("CORE_raider", Named(rows, "Display Name").Value);
         Assert.Equal("40", Named(rows, "XP Reward").Value);
         Assert.Equal("229", Named(rows, "Is RecruitMaster").Value);
-        Assert.Equal("type 6: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 3F 00 00 80 3F", Named(rows, "Hair").Value);
+        Assert.Equal("Not decoded (type 6): 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 3F 00 00 80 3F",
+            Named(rows, "Hair").Value);
         var hand = Assert.Single(rows, row => row.Name == "Hand1" && row.SubItems is null);
         Assert.Equal(pistol.FormId, hand.LinkedFormId);
 
@@ -92,8 +102,9 @@ public sealed class TacticsRecordViewsTests
 
     /// <summary>
     ///     A trigger shows its name, its mission (linked) and place; its conditions and actions as lists, each item its
-    ///     class with its properties; the stored words and bytes for Advanced. Near misses: <c>Always</c> under Actions;
-    ///     a raw "Action1 / Variable" row.
+    ///     class with its properties; for Advanced its check interval and next check time as the floats the game keeps
+    ///     (FUN_00679050 adds the word at +4 to the clock; 0x3F800000 is 1.0, 0x40000000 is 2.0) and the stored bytes.
+    ///     Near misses: <c>Always</c> under Actions; a raw "Action1 / Variable" row; the word as hex (look 114, T12).
     /// </summary>
     [Fact]
     public void ATrigger_ShowsItsConditionsAndActions()
@@ -109,7 +120,8 @@ public sealed class TacticsRecordViewsTests
         Assert.Equal(TriggerAdvanced, rows.Where(row => row.IsAdvanced).Select(row => row.Name));
         Assert.Equal(mission.FormId, Named(rows, "Mission").LinkedFormId);
         Assert.Equal("1", Named(rows, "Position in the mission").Value);
-        Assert.Equal("0x3F800000", Named(rows, "Stored word 1").Value);
+        Assert.Equal("1", Named(rows, "Check interval").Value);
+        Assert.Equal("0", Named(rows, "Next check at").Value);
         var condition = Assert.Single(Named(rows, "Conditions").SubItems!);
         Assert.Equal("Always", condition.Name);
         Assert.Equal(string.Empty, condition.Value);
@@ -117,12 +129,42 @@ public sealed class TacticsRecordViewsTests
         Assert.Equal("Set Variable", action.Name);
         Assert.Equal("Variable: CVAR_M01_DONE; Value: TRUE", action.Value);
         Assert.DoesNotContain(rows, row => row.Category == "Fields");
+
+        var last = records.GenericRecords.Last(record => record.RecordType == TacticsTriggerRecords.RecordType);
+        Assert.Equal("before_first_tick", last.FullName);
+        Assert.Equal("2", Named(Rows(last, records), "Check interval").Value);
+    }
+
+    /// <summary>
+    ///     A stored word is written as the float its bits hold, to three places at most; one that is no finite float,
+    ///     or a nonzero word those places would write as 0 (the denormal 5, -0), stays hex, and a value that is no word
+    ///     is written as any other. Near misses: "0x3F800000" (look 114, T12); 1065353216, the word read as an integer;
+    ///     "NaN"; "0" for a word that is not 0; "-0".
+    /// </summary>
+    [Fact]
+    public void AStoredWord_IsTheFloatItHolds()
+    {
+        Assert.Equal("1", TacticsRecordViews.FloatWordText(0x3F80_0000u));
+        Assert.Equal("2", TacticsRecordViews.FloatWordText(0x4000_0000u));
+        Assert.Equal("0", TacticsRecordViews.FloatWordText(0u));
+        Assert.Equal("0.1", TacticsRecordViews.FloatWordText(0x3DCC_CCCDu));
+        Assert.Equal("0x7FC00000", TacticsRecordViews.FloatWordText(0x7FC0_0000u));
+        Assert.Equal("0x7F800000", TacticsRecordViews.FloatWordText(0x7F80_0000u));
+        Assert.Equal("0x00000005", TacticsRecordViews.FloatWordText(5u));
+        Assert.Equal("0x80000000", TacticsRecordViews.FloatWordText(0x8000_0000u));
+        Assert.Equal("0.001", TacticsRecordViews.FloatWordText(0x3A83_126Fu));
+        Assert.Equal("5", TacticsRecordViews.FloatWordText(5));
+        Assert.Null(TacticsRecordViews.FloatWordText(null));
     }
 
     /// <summary>
     ///     A mission lists its triggers (each linked, with what it tests and does) and the templates its entities were
-    ///     made from (linked when the mount holds one); the rest of its fields stay the fields list. Near misses: the
-    ///     missing template linked to something; "1 entities".
+    ///     made from (linked when the mount holds one), each list with its count beside its heading (look 114, T6: 3
+    ///     triggers and 2 templates, the raider's two spellings being one); the rest of its fields stay the fields
+    ///     list, the bounds as two corners and stored lists of numbers spaced (T7; the world writer's bounds
+    ///     0, 0, 0, 512, 256, 256, team ids 1 and 2, extents 228, 128, 228, 804, 128, 804, and its region grid 2 by 1).
+    ///     Near misses: the missing template linked to something; "1 entities"; a list with no count, or a count row
+    ///     of its own beside it; "0,0,0,512,256,256"; "2x1".
     /// </summary>
     [Fact]
     public void AMission_ListsItsTriggersAndTemplates()
@@ -135,12 +177,16 @@ public sealed class TacticsRecordViewsTests
         var rows = Rows(mission, records);
 
         var triggers = Named(rows, "Triggers");
+        Assert.Equal(3, triggers.TotalCount);
+        Assert.True(PropertySectionLayout.ShowsCount(triggers));
         Assert.Equal(MissionTriggerNames, triggers.SubItems!.Select(item => item.Name));
         Assert.Equal("If Always, then Set Variable", triggers.SubItems![0].Value);
         Assert.Equal("If nothing, then nothing", triggers.SubItems![2].Value);
         Assert.All(triggers.SubItems!, item => Assert.NotNull(item.LinkedFormId));
 
         var templates = Named(rows, "Templates");
+        Assert.Equal(2, templates.TotalCount);
+        Assert.True(PropertySectionLayout.ShowsCount(templates));
         Assert.Equal(TacticsRecordFixture.Raider, templates.SubItems![0].Name);
         Assert.Equal("2 entities", templates.SubItems![0].Value);
         Assert.Equal(raider.FormId, templates.SubItems![0].LinkedFormId);
@@ -149,6 +195,73 @@ public sealed class TacticsRecordViewsTests
         Assert.Null(templates.SubItems![1].LinkedFormId);
         Assert.DoesNotContain(rows, row => row.Name.StartsWith("Template0", StringComparison.Ordinal));
         Assert.Contains(rows, row => row.Category == "Fields" && row.Name == "Tile Instances");
+        Assert.Equal("from (0, 0, 0) to (512, 256, 256)", Named(rows, "Bounds").Value);
+        Assert.Equal("1, 2", Named(rows, "Team Ids").Value);
+        Assert.Equal("228, 128, 228, 804, 128, 804", Named(rows, "Extents").Value);
+        Assert.Equal("2 x 1", Named(rows, "Regions").Value);
+        Assert.Equal("0, 0", Named(rows, "Region Origin").Value);
+    }
+
+    /// <summary>
+    ///     A mission's stored fields as look 114 read mission01's (05-trigger-back.png), written as T7 asks: the bounds
+    ///     as two corners, the lists of numbers spaced, the region grid spaced, counts grouped by thousands; names,
+    ///     paths and flags as before. Near misses: five bounds read as corners; a name list split at its commas; "69"
+    ///     written any other way.
+    /// </summary>
+    [Fact]
+    public void MissionFields_AreWrittenForReading()
+    {
+        Assert.Equal("from (0, 0, 0) to (1024, 256, 1024)",
+            TacticsRecordViews.MissionFieldText("Bounds", "0,0,0,1024,256,1024"));
+        Assert.Equal("0, 0, 0, 1024, 256", TacticsRecordViews.MissionFieldText("Bounds", "0,0,0,1024,256"));
+        Assert.Equal("228, 128, 228, 804, 128, 804",
+            TacticsRecordViews.MissionFieldText("Extents", "228,128,228,804,128,804"));
+        Assert.Equal("1, 2, 3, 5, 6, 7", TacticsRecordViews.MissionFieldText("TeamIds", "1,2,3,5,6,7"));
+        Assert.Equal("0, 0", TacticsRecordViews.MissionFieldText("RegionOrigin", "0,0"));
+        Assert.Equal("4 x 4", TacticsRecordViews.MissionFieldText("Regions", "4x4"));
+        Assert.Equal("17,671", TacticsRecordViews.MissionFieldText("TileInstances", 17_671));
+        Assert.Equal("12,950", TacticsRecordViews.MissionFieldText("FloorTiles", 12_950));
+        Assert.Equal("69", TacticsRecordViews.MissionFieldText("Version", 69));
+        Assert.Equal("Yes", TacticsRecordViews.MissionFieldText("HasMinimap", true));
+        Assert.Equal(MissionTeams, TacticsRecordViews.MissionFieldText("Teams", MissionTeams));
+        Assert.Equal(MissionSpeechFile, TacticsRecordViews.MissionFieldText("SpeechFile", MissionSpeechFile));
+        Assert.Equal("BOS", TacticsRecordViews.MissionFieldText("Squad", "BOS"));
+    }
+
+    /// <summary>
+    ///     An embedded entity's property with an empty value is left out of its list, as a row with none is (look 114,
+    ///     T3: jimGrimm's Attached BaseAI showed a blank "Item Type"; the values are that picture's). Near miss: a
+    ///     blank "Item Type" item.
+    /// </summary>
+    [Fact]
+    public void AListItemWithNoValue_IsLeftOut()
+    {
+        var records = new RecordCollection { Game = BethesdaGame.FalloutTactics };
+        var template = new GenericEsmRecord
+        {
+            FormId = 0x5900_0001,
+            RecordType = TacticsTemplateRecords.ActorRecordType,
+            EditorId = "jimGrimm",
+            Fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["Path"] = "entities\\recruits\\jimGrimm.ent",
+                ["Class"] = "Actor",
+                ["Item Type"] = string.Empty,
+                ["Attached"] = new TacticsEntityReference("BaseAI"),
+                ["Attached / Item Type"] = string.Empty,
+                ["Attached / nextEngineThink"] = 1.5f,
+                ["Attached / Last Think"] = 0
+            }
+        };
+        records.GenericRecords.Add(template);
+
+        var rows = Rows(template, records);
+
+        Assert.Equal("BaseAI", Assert.Single(rows, row => row.Name == "Attached" && row.SubItems is null).Value);
+        var attached = Assert.Single(rows, row => row.Name == "Attached" && row.SubItems is not null);
+        Assert.Equal(AttachedItems, attached.SubItems!.Select(item => item.Name));
+        Assert.Equal("1.5", attached.SubItems![0].Value);
+        Assert.DoesNotContain(rows, row => row.Name == "Item Type");
     }
 
     /// <summary>
@@ -196,7 +309,7 @@ public sealed class TacticsRecordViewsTests
         }
 
         Assert.Equal("3 entities", ClassicRecordWords.Format(TacticsRecordWords.EntitiesValue, "3"));
-        Assert.Equal("type 6: 00", ClassicRecordWords.Format(TacticsRecordWords.RawValue, "6", "00"));
+        Assert.Equal("Not decoded (type 6): 00", ClassicRecordWords.Format(TacticsRecordWords.NotDecoded, "6", "00"));
         Assert.Equal("Weapon: a.ent", ClassicRecordWords.Format(TacticsRecordWords.TemplateValue, "Weapon", "a.ent"));
         Assert.Equal("If Always, then Wait", ClassicRecordWords.Format(TacticsRecordWords.TriggerValue, "Always", "Wait"));
     }
