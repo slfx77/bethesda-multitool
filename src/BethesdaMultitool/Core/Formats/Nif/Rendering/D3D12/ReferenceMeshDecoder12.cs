@@ -29,8 +29,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 /// <summary>
 ///     Off-render-thread CPU decode for <see cref="ReferenceMeshCache12" />: extracts a model path
 ///     from the mesh archives and turns it into a <see cref="DecodedNifMesh12" /> (NIF parse/convert
-///     /geometry-extract, or procedural SpeedTree generation), plus the decoded-mesh sizing and
-///     persistent-payload conversion the cache layers on top. Holds no GPU state — pure data in/out —
+///     /geometry-extract, or procedural SpeedTree generation), plus the decoded-mesh sizing the cache
+///     layers on top. Holds no GPU state — pure data in/out —
 ///     so multiple decode tasks run it concurrently (the archive extract is lock-free; the
 ///     missing/skinned tallies are interlocked).
 /// </summary>
@@ -115,7 +115,7 @@ internal sealed class ReferenceMeshDecoder12
     ///     from <see cref="TotalMissingModelPaths" /> (an archive miss): the two have opposite causes
     ///     and opposite fixes, and conflating them hid the fact that 100% of Starfield's meshes were
     ///     failing at the header rather than being absent. A null parse is otherwise invisible — it is
-    ///     not logged and IS persisted as a negative to the on-disk decoded-mesh cache.
+    ///     not logged and IS stored as a negative in the decoded-mesh cache.
     /// </summary>
     public int TotalParseFailedModelPaths => Volatile.Read(ref _totalParseFailedModelPaths);
 
@@ -131,7 +131,7 @@ internal sealed class ReferenceMeshDecoder12
     ///     decoded to zero triangles). The third failure class beside
     ///     <see cref="TotalMissingGeometryBlobs" /> (archive miss) and
     ///     <see cref="TotalParseFailedModelPaths" /> (NIF header failure) — without it a corrupt blob
-    ///     drops silently and the empty model persists to the decoded-mesh disk cache as a negative.
+    ///     drops silently and the empty model is stored in the decoded-mesh cache as a negative.
     /// </summary>
     public int TotalDecodeFailedGeometryBlobs => Volatile.Read(ref _totalDecodeFailedGeometryBlobs);
 
@@ -310,8 +310,7 @@ internal sealed class ReferenceMeshDecoder12
 
                 if (isBigEndian)
                 {
-                    // Packed vertex colors read in the order of the install that holds the serving archive; the
-                    // persistent store keys a PS3 mesh apart (ReferenceDecodedMeshDiskCache12.BuildKeyText).
+                    // Packed vertex colors read in the order of the install that holds the serving archive.
                     var converted = NifConverter.Convert(nifData, NifPackedPlatformSources.ForSource(sourceArchive));
                     if (!converted.Success || converted.OutputData is null)
                     {
@@ -630,205 +629,11 @@ internal sealed class ReferenceMeshDecoder12
         }
     }
 
-    /// <summary>Maps persistable mesh fields to cache records without copying geometry or playback buffers.</summary>
-    /// <param name="decoded">The decoded mesh supplying the borrowed payload buffers and descriptors.</param>
-    /// <returns>New cache records and a submesh list that share the input's persistable data.</returns>
-    /// <remarks>Live-only runtime data is omitted. Work and new record storage are linear in submesh count.</remarks>
-    public static ReferenceDecodedMeshPayload12 ToPersistentPayload(DecodedNifMesh12 decoded)
-    {
-        var submeshes = new List<ReferenceDecodedSubmeshPayload12>(decoded.Submeshes.Count);
-        foreach (var sub in decoded.Submeshes)
-        {
-            submeshes.Add(new ReferenceDecodedSubmeshPayload12(
-                sub.Vertices,
-                sub.Indices,
-                sub.DiffuseTexturePath,
-                sub.NormalMapTexturePath,
-                sub.HasBump,
-                sub.AlphaRenderMode,
-                sub.AlphaBlend,
-                sub.AlphaTest,
-                sub.AlphaTestThreshold,
-                sub.AlphaTestFunction,
-                sub.SrcBlendMode,
-                sub.DstBlendMode,
-                sub.MaterialAlpha,
-                sub.DoubleSided,
-                sub.IsEmissive,
-                sub.LocalBoundsCenter,
-                sub.LocalBoundsRadius,
-                sub.IsBillboard,
-                sub.SpecularColor,
-                sub.Glossiness,
-                sub.SpecularEnabled,
-                sub.IsLeafBillboard,
-                sub.DepthWritingBlend,
-                sub.SpecularMapTexturePath,
-                sub.GradientMapTexturePath,
-                sub.GradientMapV,
-                sub.IsDecal,
-                sub.EffectTint,
-                sub.EffectFalloffParams,
-                sub.HasEffectFalloff,
-                sub.EnvironmentMapTexturePath,
-                sub.EnvironmentMapScale,
-                sub.EnvironmentMapSmoothness,
-                sub.UvScrollVelocity,
-                sub.IsSpeedTreeBranch,
-                sub.SpeedTreeWindSpeeds,
-                sub.Skin,
-                sub.ClampTextureU,
-                sub.ClampTextureV,
-                sub.IsParticleCloud,
-                sub.SoftParticleFalloffDepth,
-                sub.MaterialAlphaController,
-                sub.PhysicsLiteSway,
-                sub.IsLighting30,
-                sub.Lighting30GlowMapTexturePath,
-                sub.Lighting30EmissionColor,
-                sub.Lighting30EmissionMultiplier,
-                sub.IsTallGrass,
-                sub.ClassicEnvironmentMapTexturePath,
-                sub.ClassicEnvironmentMaskTexturePath,
-                sub.ClassicEnvironmentMapScale,
-                sub.ClassicEnvironmentMapUsesWindowReflection,
-                sub.ClassicParallaxHeightMapTexturePath,
-                sub.ClassicBasicShaderMode,
-                sub.SourceBlockIndex,
-                sub.BillboardMode,
-                sub.EngineZWriteOff,
-                sub.DepthTestOff,
-                sub.MaterialDiffuse,
-                RigidNodeAnimation: sub.RigidNodeAnimation,
-                ClassicEnvironmentMapIsSphereMap: sub.ClassicEnvironmentMapIsSphereMap,
-                StarfieldMaterialColor: sub.StarfieldMaterialColor,
-                StarfieldMaterialAlpha: sub.StarfieldMaterialAlpha,
-                BgsmGlowMapTexturePath: sub.BgsmGlowMapTexturePath,
-                BgsmEmissionColor: sub.BgsmEmissionColor,
-                UsesExternalEmittance: sub.UsesExternalEmittance,
-                ExternalEmittanceInfluence: sub.ExternalEmittanceInfluence,
-                IsTreeAnimation: sub.IsTreeAnimation,
-                UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
-                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
-                BillboardNodeFrame: sub.BillboardNodeFrame,
-                IsNoLightingShader: sub.IsNoLightingShader,
-                Flipbook: sub.Flipbook,
-                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
-                Fallout4Lighting: sub.Fallout4Lighting,
-                StarfieldLayers: sub.StarfieldLayers,
-                StarfieldLayerRefusal: sub.StarfieldLayerRefusal));
-        }
-
-        return new ReferenceDecodedMeshPayload12(
-            submeshes, decoded.CollisionPositions, decoded.CollisionTriangles,
-            decoded.CollisionProvenance, decoded.Animation, decoded.ContainsParticleSource);
-    }
-
-    /// <summary>Wraps cached mesh fields in runtime descriptors without recopying payload buffers.</summary>
-    /// <param name="payload">The cache payload supplying the borrowed geometry and playback data.</param>
-    /// <returns>New runtime records and a submesh list sharing the cached data, with live-only fields unset.</returns>
-    /// <remarks>Work and new record storage are linear in submesh count; this is not a deep copy.</remarks>
-    public static DecodedNifMesh12 FromPersistentPayload(ReferenceDecodedMeshPayload12 payload)
-    {
-        var submeshes = new List<DecodedSubmesh12>(payload.Submeshes.Count);
-        foreach (var sub in payload.Submeshes)
-        {
-            submeshes.Add(new DecodedSubmesh12(
-                sub.Vertices,
-                sub.Indices,
-                sub.DiffuseTexturePath,
-                sub.NormalMapTexturePath,
-                sub.HasBump,
-                sub.AlphaRenderMode,
-                sub.AlphaBlend,
-                sub.AlphaTest,
-                sub.AlphaTestThreshold,
-                sub.AlphaTestFunction,
-                sub.SrcBlendMode,
-                sub.DstBlendMode,
-                sub.MaterialAlpha,
-                sub.DoubleSided,
-                sub.IsEmissive,
-                sub.LocalBoundsCenter,
-                sub.LocalBoundsRadius,
-                sub.IsBillboard,
-                sub.SpecularColor,
-                sub.Glossiness,
-                sub.SpecularEnabled,
-                sub.IsLeafBillboard,
-                sub.DepthWritingBlend,
-                sub.SpecularMapTexturePath,
-                sub.GradientMapTexturePath,
-                sub.GradientMapV,
-                sub.IsDecal,
-                sub.EffectTint,
-                sub.EffectFalloffParams,
-                sub.HasEffectFalloff,
-                sub.EnvironmentMapTexturePath,
-                sub.EnvironmentMapScale,
-                sub.EnvironmentMapSmoothness,
-                sub.UvScrollVelocity,
-                sub.Skin,
-                sub.IsSpeedTreeBranch,
-                sub.SpeedTreeWindSpeeds,
-                sub.ClampTextureU,
-                sub.ClampTextureV,
-                sub.IsParticleCloud,
-                sub.SoftParticleFalloffDepth,
-                sub.MaterialAlphaController,
-                sub.PhysicsLiteSway,
-                IsLighting30: sub.IsLighting30,
-                Lighting30GlowMapTexturePath: sub.Lighting30GlowMapTexturePath,
-                Lighting30EmissionColor: sub.Lighting30EmissionColor,
-                Lighting30EmissionMultiplier: sub.Lighting30EmissionMultiplier,
-                IsTallGrass: sub.IsTallGrass,
-                ClassicEnvironmentMapTexturePath: sub.ClassicEnvironmentMapTexturePath,
-                ClassicEnvironmentMaskTexturePath: sub.ClassicEnvironmentMaskTexturePath,
-                ClassicEnvironmentMapScale: sub.ClassicEnvironmentMapScale,
-                ClassicEnvironmentMapUsesWindowReflection:
-                    sub.ClassicEnvironmentMapUsesWindowReflection,
-                ClassicEnvironmentMapIsSphereMap: sub.ClassicEnvironmentMapIsSphereMap,
-                ClassicParallaxHeightMapTexturePath:
-                    sub.ClassicParallaxHeightMapTexturePath,
-                ClassicBasicShaderMode:
-                    sub.ClassicBasicShaderMode,
-                SourceBlockIndex:
-                    sub.SourceBlockIndex,
-                BillboardMode:
-                    sub.BillboardMode,
-                EngineZWriteOff: sub.EngineZWriteOff,
-                DepthTestOff: sub.DepthTestOff,
-                MaterialDiffuse: sub.MaterialDiffuse,
-                RigidNodeAnimation: sub.RigidNodeAnimation,
-                StarfieldMaterialColor: sub.StarfieldMaterialColor,
-                StarfieldMaterialAlpha: sub.StarfieldMaterialAlpha,
-                BgsmGlowMapTexturePath: sub.BgsmGlowMapTexturePath,
-                BgsmEmissionColor: sub.BgsmEmissionColor,
-                UsesExternalEmittance: sub.UsesExternalEmittance,
-                ExternalEmittanceInfluence: sub.ExternalEmittanceInfluence,
-                IsTreeAnimation: sub.IsTreeAnimation,
-                UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
-                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
-                BillboardNodeFrame: sub.BillboardNodeFrame,
-                IsNoLightingShader: sub.IsNoLightingShader,
-                Flipbook: sub.Flipbook,
-                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
-                Fallout4Lighting: sub.Fallout4Lighting,
-                StarfieldLayers: sub.StarfieldLayers,
-                StarfieldLayerRefusal: sub.StarfieldLayerRefusal));
-        }
-
-        return new DecodedNifMesh12(
-            submeshes, payload.CollisionPositions, payload.CollisionTriangles,
-            payload.CollisionProvenance, payload.Animation, payload.ContainsParticleSource);
-    }
-
     /// <summary>Estimates retained decoded-mesh bytes for the CPU cache admission budget.</summary>
     /// <param name="decoded">The decoded mesh whose retained geometry and playback data are counted.</param>
     /// <returns>A conservative charge for the accounted payloads, including flipbook path characters.</returns>
     /// <remarks>
-    ///     Flipbook strings are charged per occurrence even when a live snapshot shares them: disk-cache reads
-    ///     allocate independent strings. The same accounting therefore admits fresh and warm payloads consistently.
+    ///     Flipbook strings are charged per occurrence even when a live snapshot shares them.
     /// </remarks>
     public static long EstimateDecodedMeshBytes(DecodedNifMesh12 decoded)
     {

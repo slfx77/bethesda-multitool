@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
 ///     Pins the bounded Starfield constant- and vertex-Lerp operations across extraction,
-///     persistence, GPU constants, and both specialized and fallback shaders without widening the
+///     GPU constants, and both specialized and fallback shaders without widening the
 ///     shared opaque-draw ABI.
 /// </summary>
 public sealed class StarfieldConstantLerpRenderPathSourceContractTests
@@ -37,11 +37,7 @@ public sealed class StarfieldConstantLerpRenderPathSourceContractTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Geometry",
             "NifSubmeshExtractor.cs");
         var decoded = D3D12Source("ReferenceDecodedMesh12.cs");
-        var decoder = D3D12Source("ReferenceMeshDecoder12.cs");
         var submeshDecoder = D3D12Source("ReferenceSubmeshDecoder12.cs");
-        var disk = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12",
-            "ReferenceDecodedMeshDiskCache12.cs");
         var cached = D3D12Source("CachedSubmesh12.cs");
         var cache = D3D12Source("ReferenceMeshCache12.cs");
 
@@ -56,17 +52,6 @@ public sealed class StarfieldConstantLerpRenderPathSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("StarfieldMaterialColor: submesh.StarfieldMaterialColor", submeshDecoder,
             StringComparison.Ordinal);
-        Assert.True(SourceContract.CountOccurrences(
-            decoder, "StarfieldMaterialColor: sub.StarfieldMaterialColor") >= 2);
-        SourceContract.AssertOrder(
-            disk,
-            "internal const int DecoderVersion = ",
-            "writer.Write(submesh.ClassicEnvironmentMapIsSphereMap);",
-            "WriteStarfieldMaterialColor(writer, submesh.StarfieldMaterialColor);",
-            "WriteStarfieldMaterialAlpha(writer, submesh.StarfieldMaterialAlpha);");
-        Assert.True(BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.ReferenceDecodedMeshDiskCache12
-            .DecoderVersion >= 95);
-        Assert.Contains("ReadStarfieldMaterialColor(reader)", disk, StringComparison.Ordinal);
         Assert.Contains("StarfieldMaterialColorRenderState StarfieldMaterialColor", cached,
             StringComparison.Ordinal);
         Assert.Contains("StarfieldMaterialColor = sub.StarfieldMaterialColor", cache,

@@ -3,7 +3,6 @@ using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
-using System.Threading.Channels;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -53,10 +52,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // Cold NIF conversion allocates heavily and competes with the UI/render thread, so the default
     // scales with cores but stays GC-guarded: HALF the logical processors, clamped to [2, 12]. This
     // leaves headroom for the render + UI + GC threads (full-core saturation caused the GC pauses the
-    // old conservative default of 2 was guarding against). The ceiling rose 8→12 when disk-cache
-    // persists moved off the decode workers onto the background persist writer — a decode slot is now
-    // pure CPU decode, so high-core machines (24+ threads) get the extra workers a cold Commonwealth
-    // load can use. Env override for profiling specific machines.
+    // old conservative default of 2 was guarding against). A decode slot is pure CPU decode, so
+    // high-core machines (24+ threads) get the extra workers (ceiling 12) a cold Commonwealth load
+    // can use. Env override for profiling specific machines.
     // Sized as this workload's SHARE of the machine rather than from ProcessorCount in isolation:
     // three pools each doing the latter summed to 25 workers on a 20-core box with no reserve for
     // the UI or render threads. See CpuBudget.
@@ -142,23 +140,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // plain-path -> resident variant owner and its recovery state, so an independently evicted
     // collision entry can be rebuilt from the exact decoded variant without another GPU upload.
     private readonly CollisionRecoveryRegistry _collisionRecovery = new();
-    private readonly ReferenceDecodedMeshDiskCache12? _persistentDecodedCache;
-    private readonly string? _starfieldMaterialDatabaseCacheIdentity;
     // Oblivion's flame table identity (OblivionFlameForms.Identity over the mounted flame NIFs), or null outside
-    // Oblivion. Folded into every persistent decoded-mesh key so a changed flame record or flame NIF re-decodes the
-    // hosts; the in-memory keys need no flame component because the table is fixed for one cache instance.
+    // Oblivion. Non-null means flames can detach; the in-memory keys need no flame component because the table is
+    // fixed for one cache instance.
     private readonly string? _flameIdentity;
     // Fallout 4 precombined art (FO4-PRECOMBINE 3.22): the '* - Geometry.csg' files beside the mounted mesh sources,
     // enumerated on first use (the bake's art source or a precombined decode), never at construction: this cache is
     // built for every game. Disposed after the decode workers stop, and only when it was created.
     private readonly Lazy<CombinedSharedGeometrySet?> _combinedGeometry;
-    // Disk-persist handoff: decode workers enqueue (path, mesh) and free their slot immediately;
-    // payload serialization + the atomic file write run on the single background writer below
-    // instead of inside the decode task (cold loads were spending decode-worker time on disk I/O).
-    // Bounded: when the writer falls behind, TryWrite fails and the decode worker writes
-    // synchronously — natural backpressure, never a dropped persist.
-    private readonly Channel<(string DecodePath, string? VariantKey, DecodedNifMesh12? Decoded)>? _persistQueue;
-    private readonly Task? _persistWriterTask;
     private readonly object _decodedCacheLock = new();
     private int _activeDecodeTasks;
     private FrameByteBudget _frameUploadByteBudget;
@@ -200,7 +189,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <param name="recorder">Command owner supplying publication and retirement outcomes.</param>
     /// <param name="capacity">Initial positive LRU entry ceiling.</param>
     /// <param name="decodedCacheByteBudget">Maximum retained decoded CPU geometry bytes.</param>
-    /// <param name="persistentDecodedCache">Optional persistent decoded cache; null uses environment configuration.</param>
     /// <param name="autoSizeMeshCapacity">Whether world loading may resize the LRU entry ceiling.</param>
     /// <param name="speedTreeLeafTextures">Optional source-specific tree leaf texture bindings.</param>
     /// <param name="speedTreeDimming">Optional source-specific tree dimming values.</param>
@@ -218,7 +206,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         GpuCommandRecorder12 recorder,
         int capacity,
         long decodedCacheByteBudget = DefaultDecodedMeshCacheByteBudget,
-        ReferenceDecodedMeshDiskCache12? persistentDecodedCache = null,
         bool autoSizeMeshCapacity = true,
         IReadOnlyDictionary<string, string>? speedTreeLeafTextures = null,
         IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null,
@@ -236,7 +223,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _meshArchives = meshArchives;
         _flameIdentity = flameForms?.Identity(meshArchives.GetCacheIdentity);
         _actorScenes = actorScenes;
-        _starfieldMaterialDatabaseCacheIdentity = textureResolver.StarfieldMaterialDatabaseCacheIdentity;
         // speedTreeHeights: null — the engine renders .spt geometry at its natural world scale; the old
         // TREE-OBND rescale oversized shrubs (param retained on the decoder until its file frees up).
         _decoder = new ReferenceMeshDecoder12(meshArchives, textureResolver, speedTreeHeights: null,
@@ -274,13 +260,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _geometryArena = new GpuGeometryArena12(gpu, backingMode: geometryBackingMode,
                 maximumBackingBytes: geometryBackingByteBudget ?? geometryResidencyByteBudget)
             .RegisterWith(Core.Diagnostics.ResourceRegistry.Instance, "reference");
-        _persistentDecodedCache = persistentDecodedCache ?? ReferenceDecodedMeshDiskCache12.CreateFromEnvironment();
-        if (_persistentDecodedCache is not null)
-        {
-            _persistQueue = Channel.CreateBounded<(string, string?, DecodedNifMesh12?)>(
-                new BoundedChannelOptions(64) { SingleReader = true });
-            _persistWriterTask = Task.Run(ProcessPersistQueueAsync);
-        }
 
         Capacity = capacity;
         _meshEntryCapacity = capacity;
@@ -380,7 +359,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <summary>
     ///     Collision cold/recovery path. A never-seen plain model follows the collision-only resolver;
     ///     an independently evicted collision entry instead republishes from its exact resident
-    ///     variant's decoded LRU/disk/source payload without uploading its GPU mesh again. The caller
+    ///     variant's decoded LRU/source payload without uploading its GPU mesh again. The caller
     ///     bounds how many unique paths it offers per frame.
     /// </summary>
     public CollisionMeshResolution GetOrWarmCollisionMesh(
@@ -1279,7 +1258,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 cacheKey, existing, commandList, collisionOnly, ref uploadBudget);
             // An unresolved node with no in-memory payload, no running decode, and no negative
             // verdict needs (re-)queueing: either its payload was evicted from the decoded LRU
-            // after its decode/disk-load completed, or it's still waiting in the queue (the call
+            // after its decode completed, or it's still waiting in the queue (the call
             // then just re-offers the current distance for the decrease-key promotion).
             if (resolved is null && !existing.ResolvedNull && !existing.DecodedCacheAvailable &&
                 existing.DecodeTask is null)
@@ -1303,7 +1282,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             GradientMapVOverride = alternateTextures?.GradientMapVOverride,
             ExternalEmittanceColor = alternateTextures?.ExternalEmittanceColor,
             HasVariant = alternateTextures is not null,
-            VariantKey = alternateTextures?.VariantKey,
             FlamesOff = detachFlames,
             CombinedGeometryOrigin = combinedGeometryOrigin
         };
@@ -1334,7 +1312,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // Build the complete release graph before publication so admission failure leaves every
             // original field available. Equal-stage caches are independent after producer shutdown.
             var shutdown = new RetiredResourceDisposal();
-            shutdown.Add(StopDecodeWorkForDispose, "mesh decode and persistence workers");
+            shutdown.Add(StopDecodeWorkForDispose, "mesh decode workers");
             if (_actorScenes is not null) shutdown.Add(_actorScenes, "actor composition sources", 1);
             shutdown.Add(_decodeCancellation, "mesh decode cancellation", 1);
             shutdown.Add(_meshLru, "resident mesh LRU", 1);
@@ -1365,7 +1343,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
     }
 
-    /// <summary>Resolves pending publications and drains decode/persistence producers without pumping the UI thread.</summary>
+    /// <summary>Resolves pending publications and drains decode producers without pumping the UI thread.</summary>
     private void StopDecodeWorkForDispose()
     {
         // An active list can still contain uploads. The host must resolve it and prove idle before
@@ -1375,41 +1353,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
         _decodeCancellation.Cancel();
         DrainDecodeTasksForDispose();
-
-        // Producers are drained; let the persist writer flush the queued disk writes before the stats
-        // log. Bounded wait — an abandoned tail write just means those meshes re-decode next session.
-        //
-        // MUST be a NON-PUMPING wait (same reason as DrainDecodeTasksForDispose above): Dispose runs
-        // on the STA UI thread during a worldspace switch, and a managed Task.Wait there becomes a COM
-        // pumping wait that can dispatch input back into XAML mid-callback — CXcpDispatcher::
-        // CheckReentrancy then fail-fasts the process with a stowed 0xc000027b / E_UNEXPECTED. That
-        // was the crash: three WER reports (2026-08-07, and two on 08-11) share fault bucket
-        // StackHash12_f74 at Microsoft.UI.Xaml.dll+0x3ace5d, and both 08-11 per-process logs end with
-        // a COMPLETED worldspace switch and no following "building cell grid" line — i.e. the process
-        // died in the NEXT switch's teardown, here. NonPumpingWait never throws on a faulted task, so
-        // the fault is observed explicitly below.
-        if (_persistQueue is not null)
-        {
-            _persistQueue.Writer.TryComplete();
-            if (_persistWriterTask is { } persistWriterTask)
-            {
-                if (!Core.Orchestration.NonPumpingWait.Wait(persistWriterTask, TimeSpan.FromSeconds(30)))
-                {
-                    Log.Warn("ReferenceMeshCache12: persist writer did not flush within 30s during " +
-                             "dispose; abandoning the tail write (those meshes re-decode next session).");
-                }
-                else if (persistWriterTask.Exception is { } persistWriterFault)
-                {
-                    Log.Warn("ReferenceMeshCache12: persist writer faulted during dispose: {0}",
-                        persistWriterFault.GetBaseException().Message);
-                }
-            }
-        }
-
-        _persistentDecodedCache?.LogStatistics();
     }
 
-    /// <summary>Releases decoded entries under their existing lock after decode and persistence workers stop.</summary>
+    /// <summary>Releases decoded entries under their existing lock after the decode workers stop.</summary>
     private void DisposeDecodedLru()
     {
         lock (_decodedCacheLock)
@@ -1516,8 +1462,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
 
         StoreDecodedCache(cacheKey, decoded);
-        // The decode above also persisted to disk, so if the decoded-LRU entry is later evicted the
-        // node may probe the on-disk cache once more (and hit) instead of re-decoding.
         node.DecodedCacheAvailable = true;
         node.DecodedCacheMissRecorded = false;
         if (node.CollisionRecoveryRequested)
@@ -1546,11 +1490,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         mesh = null;
         if (!TryGetDecodedCache(modelPath, out var decoded))
         {
-            // NO disk I/O on this path — it runs every frame for every visible unresolved mesh, and
-            // a disk-cache load (probe + read + deserialize) is milliseconds. The DECODE WORKER
-            // checks the on-disk cache before decoding (StartDecodeTask), so returning false routes
-            // the node through the decode queue and the load happens off-thread at the same
-            // nearest-first priority as decodes. The predecessors of this design both collapsed
+            // NO archive I/O on this path — it runs every frame for every visible unresolved mesh.
+            // Returning false routes the node through the decode queue, so the read and decode happen
+            // off-thread at nearest-first priority (StartDecodeTask). The predecessors of this design both collapsed
             // dense areas: per-frame inline probes cost 7-17 s/frame (57k file opens), and the
             // budget-gated inline load that replaced them drip-fed downtown at a handful of meshes
             // per frame ("assets stream in very slowly"). The flag below re-arms whenever a fresh
@@ -2059,17 +2001,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private Task<DecodedNifMesh12?> StartDecodeTask(string cacheKey, Node node)
     {
         // Decode from the plain archive path with the node's MODS overrides (if any) baked into the
-        // submesh texture paths; cache the result under the composite cacheKey. Disk persistence
-        // keys on the plain path's archive identity + the variant discriminator, so re-skinned
-        // variants warm-load like the default mesh.
+        // submesh texture paths; cache the result under the composite cacheKey.
         var decodePath = node.DecodePath;
-        var variantKey = node.VariantKey;
         var overrides = node.Overrides;
         var materialSwaps = node.MaterialSwaps;
         var gradientMapVOverride = node.GradientMapVOverride;
         var externalEmittanceColor = node.ExternalEmittanceColor;
         var flameMode = node.FlamesOff ? OblivionFlameMode.Detach : OblivionFlameMode.Attach;
-        var persistentVariantKey = BuildPersistentVariantKey(variantKey, node.FlamesOff);
         var combinedGeometryOrigin = node.CombinedGeometryOrigin;
         Interlocked.Increment(ref _activeDecodeTasks);
         var task = Task.Run(() =>
@@ -2102,12 +2040,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                             ["warnings"] = provenance.Warnings, ["pose"] = "assembled-static"
                         });
                     }
-                    // Synthetic keys never enter the persistent archive-NIF cache.
                     return actorMesh;
                 }
-                // A Fallout 4 precombined mesh (FO4-PRECOMBINE 3.22) never enters the persistent cache either: its
-                // geometry is unique to one cell and key, and its inputs are the .csg pages, which the disk key does not
-                // name. It decodes about its mesh origin from the mounted geometry set.
+                // A Fallout 4 precombined mesh (FO4-PRECOMBINE 3.22) decodes about its mesh origin from the mounted
+                // geometry set.
                 if (combinedGeometryOrigin is { } combinedOrigin)
                 {
                     var combinedMesh = _decoder.DecodeMesh(
@@ -2116,20 +2052,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     StoreDecodedCache(cacheKey, combinedMesh);
                     return combinedMesh;
                 }
-                // Warm path first: the on-disk decoded cache. Loading here (worker thread, decode-
-                // queue priority) instead of inline in the render loop's resolve is what lets a
-                // dense warm area stream in at full disk speed without costing frame time. The
-                // load already stores into the in-memory decoded LRU; returning its mesh matches
-                // the decode contract (null = negative entry ⇒ ResolvedNull downstream).
-                if (TryLoadPersistentDecodedCache(decodePath, persistentVariantKey, cacheKey, out var cached))
-                {
-                    return cached.IsNegative ? null : cached.Mesh;
-                }
 
                 var decoded = _decoder.DecodeMesh(
                     decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode);
                 StoreDecodedCache(cacheKey, decoded);
-                StorePersistentDecodedCache(decodePath, persistentVariantKey, decoded);
                 return decoded;
             }
             finally
@@ -2143,18 +2069,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _decodeTasks.Add(task);
 
         return task;
-    }
-
-    /// <summary>
-    ///     The persistent discriminator of a decode: the MODS/MSWP variant, plus, with an Oblivion flame table, the
-    ///     table's identity and the detach mode (design OB-FIRE2), so attached, detached and pre-flame entries never
-    ///     share a file.
-    /// </summary>
-    private string? BuildPersistentVariantKey(string? variantKey, bool flamesOff)
-    {
-        return _flameIdentity is null
-            ? variantKey
-            : (variantKey ?? string.Empty) + "|tes4-flames:" + _flameIdentity + (flamesOff ? ":off" : string.Empty);
     }
 
     private void PruneCompletedDecodeTasks()
@@ -2171,56 +2085,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
     }
 
-    private bool TryLoadPersistentDecodedCache(
-        string decodePath,
-        string? variantKey,
-        string storeKey,
-        out DecodedCacheValue value)
-    {
-        value = default;
-        if (_persistentDecodedCache is null || _meshArchives.RequiresActualReadReceipt)
-        {
-            return false;
-        }
-
-        // SpeedTree geometry is generated procedurally (cheap, and the algorithm is still being
-        // tuned). Never serve it from the on-disk cache, or generator changes / live option tweaks
-        // would be masked by a stale entry keyed on the unchanged .spt bytes.
-        if (SpeedTreeModelPath.IsSpt(decodePath))
-        {
-            return false;
-        }
-
-        var metadata = _meshArchives.GetLookupMetadata(decodePath);
-
-        if (!_persistentDecodedCache.TryLoad(
-                metadata,
-                variantKey,
-                _starfieldMaterialDatabaseCacheIdentity,
-                out var cached))
-        {
-            return false;
-        }
-
-        // Live particle definitions contain the parsed modifier/controller graph and resolved emitter mesh,
-        // which the static payload deliberately does not serialize. Reject particle-source (and negative,
-        // which could represent a quiet particle-only NIF) warm entries in opt-in mode so those paths source-
-        // decode. The mesh-level provenance remains true when a mixed NIF's time-zero bake emitted no cloud.
-        // Ordinary positive meshes still get the established high-throughput warm cache.
-        var containsParticleSource = cached.Mesh?.ContainsParticleSource == true;
-        if (!ParticleLiveSettings.UsePersistentDecodedMeshCache(
-                ParticleLiveSettings.Enabled, cached.IsNegative, containsParticleSource))
-        {
-            return false;
-        }
-
-        var decoded = cached.IsNegative || cached.Mesh is null
-            ? null
-            : ReferenceMeshDecoder12.FromPersistentPayload(cached.Mesh);
-        StoreDecodedCache(storeKey, decoded);
-        return TryGetDecodedCache(storeKey, out value);
-    }
-
     private void StoreDecodedCache(string modelPath, DecodedNifMesh12? decoded)
     {
         var byteSize = decoded is null
@@ -2235,58 +2099,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // prevents a decode→store→self-evict→re-decode livelock for any mesh whose estimate
             // exceeds a (diagnostically) tiny budget.
             _decodedLru.Set(modelPath, value);
-        }
-    }
-
-    private void StorePersistentDecodedCache(string decodePath, string? variantKey, DecodedNifMesh12? decoded)
-    {
-        if (_persistentDecodedCache is null || _meshArchives.RequiresActualReadReceipt)
-        {
-            return;
-        }
-
-        // SpeedTree geometry is regenerated each session (see TryLoadPersistentDecodedCache) — never
-        // persist it.
-        if (SpeedTreeModelPath.IsSpt(decodePath))
-        {
-            return;
-        }
-
-        // Hand off to the background persist writer so the decode worker's slot frees for the next
-        // mesh. TryWrite fails when the queue is full (writer behind) or completed (disposing) — the
-        // caller then pays for the write itself, which is exactly the pre-queue behavior.
-        if (_persistQueue is not null && _persistQueue.Writer.TryWrite((decodePath, variantKey, decoded)))
-        {
-            return;
-        }
-
-        PersistDecodedCacheEntry(decodePath, variantKey, decoded);
-    }
-
-    private async Task ProcessPersistQueueAsync()
-    {
-        await foreach (var (decodePath, variantKey, decoded) in
-                       _persistQueue!.Reader.ReadAllAsync().ConfigureAwait(false))
-        {
-            PersistDecodedCacheEntry(decodePath, variantKey, decoded);
-        }
-    }
-
-    private void PersistDecodedCacheEntry(string decodePath, string? variantKey, DecodedNifMesh12? decoded)
-    {
-        try
-        {
-            var metadata = _meshArchives.GetLookupMetadata(decodePath);
-
-            _persistentDecodedCache!.Store(
-                metadata,
-                variantKey,
-                _starfieldMaterialDatabaseCacheIdentity,
-                decoded is null ? null : ReferenceMeshDecoder12.ToPersistentPayload(decoded));
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("ReferenceMeshCache12: decoded mesh disk cache write skipped for '{0}': {1}", decodePath, ex.Message);
         }
     }
 
@@ -2597,8 +2409,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     // Material-less shapes keep the legacy WhitePixel path byte-identical.
                     // The decoded Fallout4Lighting marker exists only for BS130 BSLighting surfaces. Its
                     // empty slot zero is the Diffuse engine default (R12-R15); a named image that fails to load
-                    // follows the ordinary nonempty-path branch below. The persisted payload already holds both
-                    // fields, so warm decoded meshes receive the correction without a cache format change.
+                    // follows the ordinary nonempty-path branch below.
                     if (sub.Fallout4Lighting is not null)
                     {
                         diffuse = resources.AcquireTexture(() => textureCache.GetOrCreateSynthetic(
@@ -2650,10 +2461,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     }
                 }
                 // Starfield stores both albedo and normal behind one .mat name; decoded meshes carry
-                // that name only in the diffuse lane. Derive the role-qualified normal request here
-                // (after the persistent decoded-mesh cache) so warm payloads gain slot 1 without a
-                // DecoderVersion bump/cold-cache rebuild. This does not admit skipped no-albedo
-                // shapes or add a draw — it only changes the normal bound to an existing submesh.
+                // that name only in the diffuse lane. Derive the role-qualified normal request here,
+                // after decode. This does not admit skipped no-albedo shapes or add a draw — it only
+                // changes the normal bound to an existing submesh.
                 var starfieldMaterialPath =
                     sub.DiffuseTexturePath is { } materialPath &&
                     MaterialTexturePathResolver.IsStarfieldMaterialPath(materialPath)
@@ -3107,7 +2917,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _collisionLru.Set(normalizedPath, entry);
         // Preserve the exact variant that produced the plain-path entry. If collision geometry is
         // evicted while this mesh node remains resident, recovery reuses this key's bounded decoded
-        // LRU/disk/source payload and republishes without a second GPU upload.
+        // LRU/source payload and republishes without a second GPU upload.
         _collisionRecovery.Publish(normalizedPath, cacheKey, entry);
     }
 
@@ -3244,7 +3054,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         public Task<DecodedNifMesh12?>? DecodeTask { get; set; } = DecodeTask;
         public bool ResolvedNull { get; set; } = ResolvedNull;
         /// <summary>
-        ///     A collision-LRU miss requested an exact-variant disk/source refresh. This may coexist
+        ///     A collision-LRU miss requested an exact-variant source refresh. This may coexist
         ///     with a resident GPU mesh or render-null node; completion republishes collision only.
         /// </summary>
         public bool CollisionRecoveryRequested { get; set; }
@@ -3258,8 +3068,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         public long LiveHeldRangeBytes { get; set; }
         public ResourceResidencyEntry<string, GpuMeshResources12>? Residency { get; set; }
 
-        /// <summary>Plain normalized archive path (no '#variant' suffix), used for archive decode and
-        /// on-disk metadata. Collision also keys on this today, but visual-fallback material admission
+        /// <summary>Plain normalized archive path (no '#variant' suffix), used for archive decode.
+        /// Collision also keys on this today, but visual-fallback material admission
         /// can be variant-dependent; see the active collision backlog.</summary>
         public string DecodePath { get; init; } = "";
 
@@ -3283,22 +3093,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         /// <summary>True when this node is a MODS re-skin variant.</summary>
         public bool HasVariant { get; init; }
 
-        /// <summary>The re-skin's <see cref="AlternateTextureSet.VariantKey" /> (a content hash of
-        /// the override + swap pairs), or null for the default variant. Folded into the on-disk cache
-        /// key so each variant persists its own decode — without it, variants had to skip disk
-        /// persistence entirely and re-decoded from scratch EVERY session; on FO4 (where base-record
-        /// MODS makes swapped placements ubiquitous) that erased most of the warm-load win.</summary>
-        public string? VariantKey { get; init; }
-
         /// <summary>
         ///     True when this node decodes an Oblivion host with its flames detached (REFR header bit 7 set and a flame
-        ///     table present); its cache key carries "#flames-off" and its persistent key the ":off" discriminator.
+        ///     table present); its cache key carries "#flames-off".
         /// </summary>
         public bool FlamesOff { get; init; }
 
         /// <summary>
         ///     The Fallout 4 precombined mesh origin (FO4-PRECOMBINE R8), or null for every other node. Its cache key
-        ///     carries "#combined-origin:x,y,z", and it never reads or writes the persistent decoded cache.
+        ///     carries "#combined-origin:x,y,z".
         /// </summary>
         public Vector3? CombinedGeometryOrigin { get; init; }
     }

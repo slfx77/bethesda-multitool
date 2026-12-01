@@ -1261,7 +1261,7 @@ internal static class NifSubmeshExtractor
         {
             // Blob FOUND but undecodable/empty — a different failure class from an archive miss (the
             // loader already counted that). Without this signal the drop is silent AND the resulting
-            // empty model is persisted to the decoded-mesh disk cache: the same invisible-negative
+            // empty model is cached as a negative: the same invisible-negative
             // pattern TotalParseFailedModelPaths was added to expose one level up.
             onExternalMeshDecodeFailure?.Invoke(meshPath);
             return null;

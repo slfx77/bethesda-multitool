@@ -109,7 +109,6 @@ internal sealed record RendererProfilerOptions
     internal double StallThresholdMilliseconds { get; init; } = 50;
     internal bool ForceGpuTimestamps { get; init; }
     internal bool ShowFrameStats { get; init; } = true;
-    internal bool EnablePersistentMeshCache { get; init; }
     internal bool Verbose { get; init; }
     internal int WindowWidth { get; init; } = 1450;
     internal int WindowHeight { get; init; } = 900;
@@ -505,7 +504,6 @@ internal sealed record RendererProfilerOptions
           --stall-threshold-ms <n>    Emit per-frame stall events at/above this time. Default: 50; 0 disables.
           --gpu-timestamps            Collect D3D12 GPU timestamps from the first rendered frame.
           --no-frame-stats            Do not set FALLOUT_VIEWER_FRAME_STATS=1.
-          --persistent-mesh-cache     Enables the opt-in persistent decoded mesh cache.
           --verbose                   Enables debug logging.
           --width <px>                Window width. Default: 1450.
           --height <px>               Window height. Default: 900.
@@ -619,7 +617,6 @@ internal sealed record RendererProfilerOptions
         var stallThresholdMs = 50d;
         var forceGpuTimestamps = false;
         var showFrameStats = true;
-        var persistentMeshCache = false;
         var verbose = false;
         var width = 1450;
         var height = 900;
@@ -877,10 +874,6 @@ internal sealed record RendererProfilerOptions
 
                 case "--no-frame-stats":
                     showFrameStats = false;
-                    break;
-
-                case "--persistent-mesh-cache":
-                    persistentMeshCache = true;
                     break;
 
                 case "--verbose":
@@ -1681,7 +1674,6 @@ internal sealed record RendererProfilerOptions
             StallThresholdMilliseconds = stallThresholdMs,
             ForceGpuTimestamps = forceGpuTimestamps,
             ShowFrameStats = showFrameStats,
-            EnablePersistentMeshCache = persistentMeshCache,
             Verbose = verbose,
             WindowWidth = Math.Max(width, 640),
             WindowHeight = Math.Max(height, 480),

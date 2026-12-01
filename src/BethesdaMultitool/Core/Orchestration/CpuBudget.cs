@@ -139,8 +139,7 @@ internal readonly record struct CpuBudget
     ///     Relative weight and hard ceiling per workload.
     ///     <para>
     ///         Decode and terrain build are weighted above texture resolve because both are the
-    ///         measured binding constraint on a cold worldspace fill, while texture resolve is
-    ///         partly served from the persistent disk cache. The ceilings (16/12/16) are exactly the
+    ///         measured binding constraint on a cold worldspace fill. The ceilings (16/12/16) are exactly the
     ///         maxima the previous per-pool constants used, so a large machine keeps the behaviour
     ///         those were tuned against; the change is entirely to what SMALL and mid-size machines
     ///         get, which is where the oversubscription actually bit.

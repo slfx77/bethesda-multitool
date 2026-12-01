@@ -7,8 +7,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 
 /// <summary>
 ///     The GPU texture resolver sets <see cref="GpuTexturePayload.StoredSrgb" /> from the DX10 header of the file it
-///     decodes, never from the name (SF-LAYERS Part B, test 46), and scopes only a Starfield source set's
-///     persistent-cache identity to the stored-sRGB revision.
+///     decodes, never from the name (SF-LAYERS Part B, test 46).
 /// </summary>
 public sealed class NifGpuTextureResolverStoredSrgbTests
 {
@@ -61,58 +60,6 @@ public sealed class NifGpuTextureResolverStoredSrgbTests
         finally
         {
             Directory.Delete(root, recursive: true);
-        }
-    }
-
-    /// <summary>
-    ///     A source set that holds the Starfield material database gains <c>|sf-srgb-v1</c>; any other keeps its
-    ///     identity exactly. Near miss: a revision applied to every source set changes the non-Starfield identity (and
-    ///     throws away every warm entry of the other games).
-    /// </summary>
-    [Fact]
-    public void ScopeStarfieldSrgbRevision_AppendsOnlyForAStarfieldSourceSet()
-    {
-        const string identity = "decoder=7\nc:\\games\\starfield\\data\\starfield - textures01.ba2|1234|5678\n";
-
-        var starfield = NifGpuTextureResolver.ScopeStarfieldSrgbRevision(identity, true);
-        var other = NifGpuTextureResolver.ScopeStarfieldSrgbRevision(identity, false);
-
-        Assert.EndsWith("|sf-srgb-v1", starfield, StringComparison.Ordinal);
-        Assert.Equal(identity + "|sf-srgb-v1", starfield);
-        Assert.Equal(identity, other);
-    }
-
-    /// <summary>
-    ///     The path-list constructor decides the scope itself: a loose root holding <c>materials\materialsbeta.cdb</c>
-    ///     gains <c>|sf-srgb-v1</c>; a root holding only <c>materials\materialsbeta2.cdb</c> beside textures does not.
-    ///     Near misses: a constructor that passes true for every source set, or probes another path, fails one row.
-    /// </summary>
-    [Fact]
-    public void PathListConstructor_ScopesOnlyASourceSetHoldingTheMaterialDatabase()
-    {
-        var starfieldRoot = Directory.CreateTempSubdirectory("bmt-texture-sf-scope-").FullName;
-        var otherRoot = Directory.CreateTempSubdirectory("bmt-texture-other-scope-").FullName;
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(starfieldRoot, "materials"));
-            File.WriteAllBytes(Path.Combine(starfieldRoot, "materials", "materialsbeta.cdb"), [0x42]);
-            Directory.CreateDirectory(Path.Combine(otherRoot, "materials"));
-            Directory.CreateDirectory(Path.Combine(otherRoot, "textures"));
-            File.WriteAllBytes(Path.Combine(otherRoot, "materials", "materialsbeta2.cdb"), [0x42]);
-            File.WriteAllBytes(Path.Combine(otherRoot, "textures", "plain.dds"), Dx10Bc1Dds(71));
-
-            using var starfield = new NifGpuTextureResolver(starfieldRoot);
-            using var other = new NifGpuTextureResolver(otherRoot);
-
-            Assert.EndsWith("|sf-srgb-v1", starfield.SourceSetIdentity, StringComparison.Ordinal);
-            Assert.Contains(starfieldRoot, starfield.SourceSetIdentity, StringComparison.Ordinal);
-            Assert.DoesNotContain("sf-srgb", other.SourceSetIdentity, StringComparison.Ordinal);
-            Assert.Contains(otherRoot, other.SourceSetIdentity, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Directory.Delete(starfieldRoot, recursive: true);
-            Directory.Delete(otherRoot, recursive: true);
         }
     }
 

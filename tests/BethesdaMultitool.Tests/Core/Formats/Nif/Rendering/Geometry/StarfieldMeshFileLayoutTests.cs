@@ -227,8 +227,7 @@ public class StarfieldMeshFileLayoutTests
         var mesh = StarfieldMeshFile.Parse(StarfieldMeshTestBuilder.Quad().Build());
 
         Assert.NotNull(mesh);
-        // Pinned from the numpy float32 route (q * (scale / 32767f), v / 511.5f - 1f); the renderer's disk cache holds
-        // these values, so a change here needs a DecoderVersion bump.
+        // Pinned from the numpy float32 route (q * (scale / 32767f), v / 511.5f - 1f).
         Assert.Equal(0xBF9C4138u, BitConverter.SingleToUInt32Bits(mesh.Positions[0])); // q = -10000
         Assert.Equal(0xBF9C4138u, BitConverter.SingleToUInt32Bits(mesh.Positions[1]));
         Assert.Equal(0u, BitConverter.SingleToUInt32Bits(mesh.Positions[2]));

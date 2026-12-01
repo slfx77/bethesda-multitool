@@ -100,9 +100,6 @@ public sealed class OblivionHairLayerShaderTests
         Assert.Contains("_resources = resources;", mesh, StringComparison.Ordinal);
         SourceContract.AssertOrder(mesh, "public void Dispose()", "_deletionQueue.EnqueueDispose(_resources);",
             "_retirementQueued = true;");
-        var mapper = ReadRenderingSource("D3D12/ReferenceMeshDecoder12.cs");
-        Assert.Equal(2,
-            SourceContract.CountOccurrences(mapper, "OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath"));
     }
 
     private static Vector4 RecoveredLayer(Vector4 baseSample, Vector4 layer)

@@ -94,55 +94,6 @@ public sealed class XboxNormalSpecularPairTests
         Assert.False(companionRequested);
     }
 
-    [Fact]
-    public void CacheRevision_ExactDdsDoesNotHideAUsablePairedDdxFallback()
-    {
-        const string requested = @"textures\clutter\billboards\fancylads_n.dds";
-        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            requested,
-            @"textures\clutter\billboards\fancylads_n.ddx",
-            @"textures\clutter\billboards\fancylads_s.ddx"
-        };
-        var probes = new List<string>();
-
-        var needsRevision = NifGpuTextureResolver.CanDecodePairedXboxNormal(
-            requested,
-            path =>
-            {
-                probes.Add(path);
-                return present.Contains(path);
-            });
-
-        Assert.True(needsRevision);
-        Assert.DoesNotContain(
-            probes,
-            path => string.Equals(path, requested, StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(
-            [
-                @"textures\clutter\billboards\fancylads_n.ddx",
-                @"textures\clutter\billboards\fancylads_s.ddx"
-            ],
-            probes);
-    }
-
-    [Fact]
-    public void CacheRevision_ModernDdsWithoutExactDdxPair_IsNotInvalidated()
-    {
-        const string requested = @"textures\architecture\walls_n.dds";
-        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            requested,
-            @"textures\architecture\walls_s.dds"
-        };
-
-        var needsRevision = NifGpuTextureResolver.CanDecodePairedXboxNormal(
-            requested,
-            present.Contains);
-
-        Assert.False(needsRevision);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

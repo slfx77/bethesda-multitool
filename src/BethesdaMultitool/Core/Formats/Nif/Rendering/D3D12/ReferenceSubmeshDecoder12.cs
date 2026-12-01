@@ -217,7 +217,7 @@ internal static class ReferenceSubmeshDecoder12
             OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath),
             OriginalSkyrimSkin: skinMaterial,
             UsesModelSpaceNormals: options.UseModelSpaceNormals && hasBump,
-            // Only a billboard of a node-frame mode carries the frame, the invariant the disk cache enforces.
+            // Only a billboard of a node-frame mode carries the frame.
             BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
                 ? submesh.BillboardNodeFrame
                 : null,

@@ -1,8 +1,6 @@
-using System.Text;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Dds;
-using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Resources;
@@ -23,40 +21,10 @@ internal sealed class NifGpuTextureResolver : IDisposable
     ///     atlases whose shipped mips average leaf color with the atlas background — see
     ///     <see cref="AlphaWeightedMipChainBuilder" />). Appended to the texture path by the consumer
     ///     (e.g. <c>"textures\trees\leaves\x.dds" + LeafAtlasMipsSuffix</c>) so the variant keys its own
-    ///     cache entries end-to-end (resolver cache, persistent disk cache, GPU texture cache); the
-    ///     suffix is stripped here before the archive lookup.
+    ///     cache entries end-to-end (resolver cache, GPU texture cache); the suffix is stripped here
+    ///     before the archive lookup.
     /// </summary>
     internal const string LeafAtlasMipsSuffix = "|leafmips";
-
-    // Persistent-cache revision scoped to the normal maps whose Xbox 360 `_s.ddx` companion is
-    // now folded into DXT5 alpha. A global DecoderVersion bump would throw away every warm diffuse,
-    // sky, water, and material texture even though their decoded bytes are unchanged.
-    private const string XboxNormalSpecularCacheRevision = "|x360-normal-spec-v1";
-
-    // Older opacity-role entries may cache a miss from an unnormalized Data\Textures path.
-    // Invalidate only that role; diffuse, normal and other texture payloads keep their keys.
-    private const string StarfieldOpacityPathCacheRevision = "|sf-opacity-path-v1";
-
-    // Persistent-cache revision scoped to the requests that can resolve through a `.ddx` entry (a `.ddx` request, or a
-    // `.dds` request with its `.ddx` spelling in a source). Until PS3-3PZO a New Vegas PS3 3PZO container there
-    // decoded to nothing and the negative was stored. The key is formed before any byte is read, so the Xbox 360
-    // `.ddx` entries (bytes and decode unchanged) are decoded once more too; every request with no `.ddx` spelling in
-    // its source set keeps its key and its warm entry.
-    internal const string DdxSpellingCacheRevision = "|ddx-3pzo-v1";
-
-    // Persistent-cache revision scoped to the requests named .tga or .bmp whose stored file exists in a source. Until
-    // CS-TGA-TEXTURES such a request whose .dds spelling was missing decoded to nothing (a TGA or BMP is not a DDS) and
-    // the negative was stored; it now decodes the stored image (DecodeAuthoredImage). Every request with no stored TGA
-    // or BMP in its source set (retail Morrowind's archives hold only the .dds spellings) keeps its key and its entry.
-    internal const string AuthoredImageCacheRevision = "|tga-bmp-v1";
-
-    // Persistent-cache revision appended after AuthoredImageCacheRevision to the requests named .tga whose stored file
-    // exists in a source. Until TGA-IDFIELD a TGA with an image ID field decoded with the field read as pixels (see
-    // WithoutTgaImageId in StandardImageDecoder), so a stored payload of one of the Construction Set's 75 such files
-    // holds the wrong colors. The key is formed before any byte is read, so every stored TGA's entry is decoded once
-    // more (those without an ID field decode as before). A .bmp request keeps its key and its warm entry: a BMP
-    // decodes as it did, since the change reaches only the bytes StandardImageDecoder hands ImageMagick for a TGA.
-    internal const string TgaImageIdCacheRevision = "|tga-id-v1";
 
     /// <summary>
     ///     RGBA fallback decodes that produce more than this many bytes (mip 0 + chain) are
@@ -72,9 +40,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
     private readonly ConcurrentLazyCache<string, GpuTexturePayload> _cache;
     private readonly IReadOnlyDictionary<string, DecodedTexture>? _generatedTextures;
     private readonly Func<string, GpuTexturePayload?>? _loadTextureOverride;
-    private readonly ReferenceDecodedTextureDiskCache12? _persistentCache;
     private readonly List<INifTextureSource> _sources;
-    private readonly string _sourceSetIdentity;
     internal AssetSelectionSession? AssetSelection { get; }
     private readonly AssetDependencyCache _dependencies = new();
     private int _unstatedReads;
@@ -87,10 +53,6 @@ internal sealed class NifGpuTextureResolver : IDisposable
         var source = new SelectedAssetTextureSource(plan);
         AssetSelection = source.Selection;
         _sources = [source];
-        _sourceSetIdentity = plan.Identity;
-        // This contract records actual read/fallback provenance. The existing persistent cache
-        // stores only pixels, so keep its per-session bounded cache until receipts are persisted too.
-        _persistentCache = null;
         _cache = CreateCache().RegisterWith(ResourceRegistry.Instance);
     }
 
@@ -100,17 +62,13 @@ internal sealed class NifGpuTextureResolver : IDisposable
     public NifGpuTextureResolver(params string[] textureSourcePaths)
     {
         _sources = NifTextureArchiveSourceFactory.Create(textureSourcePaths);
-        _sourceSetIdentity = ScopeStarfieldSrgbRevision(BuildSourceSetIdentity(textureSourcePaths),
-            ExistsExactlyInAnySource(@"materials\materialsbeta.cdb"));
-        _persistentCache = ReferenceDecodedTextureDiskCache12.CreateFromEnvironment();
         _cache = CreateCache().RegisterWith(ResourceRegistry.Instance);
     }
 
     /// <summary>
     ///     Creates a resolver for a native viewer scene. Scene-generated RGBA textures (FaceGen/EGT
-    ///     composites) take precedence over archives and deliberately bypass the persistent decoded
-    ///     cache, while all authored material and texture paths continue through the normal source
-    ///     set and cache pipeline.
+    ///     composites) take precedence over archives, while all authored material and texture paths
+    ///     continue through the normal source set and cache pipeline.
     /// </summary>
     internal NifGpuTextureResolver(
         IReadOnlyList<string> textureSourcePaths,
@@ -124,8 +82,6 @@ internal sealed class NifGpuTextureResolver : IDisposable
     internal NifGpuTextureResolver(Func<string, GpuTexturePayload?> loadTexture)
     {
         _sources = [];
-        _sourceSetIdentity = "test";
-        _persistentCache = null;
         _loadTextureOverride = loadTexture ?? throw new ArgumentNullException(nameof(loadTexture));
         _cache = CreateCache(); // test instances stay out of the global registry
     }
@@ -135,70 +91,13 @@ internal sealed class NifGpuTextureResolver : IDisposable
     public int CacheMisses => (int)_cache.Misses;
     internal int CacheEntryCount => _cache.Count;
 
-    /// <summary>The source-set identity that keys persistent entries (tests read the stored-sRGB scope).</summary>
-    internal string SourceSetIdentity => _sourceSetIdentity;
-
     public void Dispose()
     {
         _cache.Dispose();
-        _persistentCache?.LogStatistics();
         foreach (var source in _sources)
         {
             source.Dispose();
         }
-    }
-
-    /// <summary>
-    ///     Stable identity for the texture source set — each source path plus its length and
-    ///     last-write time (for files) so the persistent texture cache invalidates wholesale when any
-    ///     BSA/loose source changes. Combined with the requested path to key a cached decode.
-    /// </summary>
-    private static string BuildSourceSetIdentity(string[] textureSourcePaths)
-    {
-        var builder = new StringBuilder(256);
-        builder.Append("decoder=").Append(ReferenceDecodedTextureDiskCache12.DecoderVersion).Append('\n');
-        foreach (var path in textureSourcePaths)
-        {
-            builder.Append(path).Append('|');
-            try
-            {
-                if (File.Exists(path))
-                {
-                    var info = new FileInfo(path);
-                    builder.Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks);
-                }
-                else if (Directory.Exists(path))
-                {
-                    builder.Append("dir|").Append(new DirectoryInfo(path).LastWriteTimeUtc.Ticks);
-                }
-                else
-                {
-                    builder.Append("missing");
-                }
-            }
-            catch
-            {
-                builder.Append("err");
-            }
-
-            builder.Append('\n');
-        }
-
-        return builder.ToString();
-    }
-
-    /// <summary>
-    ///     Scopes a source-set identity to the stored-sRGB payload revision (SF-LAYERS Part B, B23): a Starfield
-    ///     source set (one that holds <c>materials\materialsbeta.cdb</c>) appends <c>|sf-srgb-v1</c>, so no persistent
-    ///     entry written before <see cref="GpuTexturePayload.StoredSrgb" /> existed is read for it; every other source
-    ///     set keeps its identity and its warm entries.
-    /// </summary>
-    /// <param name="identity">The source-set identity.</param>
-    /// <param name="holdsStarfieldMaterialDatabase">Whether a source holds the Starfield material database.</param>
-    /// <returns>The identity, with the revision appended when the set is Starfield's.</returns>
-    internal static string ScopeStarfieldSrgbRevision(string identity, bool holdsStarfieldMaterialDatabase)
-    {
-        return holdsStarfieldMaterialDatabase ? string.Concat(identity, "|sf-srgb-v1") : identity;
     }
 
     /// <summary>
@@ -340,138 +239,6 @@ internal sealed class NifGpuTextureResolver : IDisposable
         return false;
     }
 
-    private bool ExistsExactlyInAnySource(string normalizedPath)
-    {
-        foreach (var source in _sources)
-        {
-            // Unlike INifTextureSource.Exists, metadata lookup never performs the loose-directory
-            // `.dds` <-> `.ddx` convenience fallback. Pair detection needs the spelling that will
-            // actually reach DecodeRawTexture so its scoped cache revision agrees with the decode.
-            if (source.TryGetAssetMetadata(normalizedPath, out _))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private string BuildPersistentCacheKey(string cachePath, string sourcePath)
-    {
-        if (SplitVariantKey(cachePath).StarfieldOpacityMap)
-        {
-            return string.Concat(_sourceSetIdentity, "|", cachePath, StarfieldOpacityPathCacheRevision);
-        }
-
-        var key = CanDecodePairedXboxNormal(sourcePath, ExistsExactlyInAnySource)
-            ? string.Concat(_sourceSetIdentity, "|", cachePath, XboxNormalSpecularCacheRevision)
-            : string.Concat(_sourceSetIdentity, "|", cachePath);
-        return ScopeAuthoredImageRevision(ScopeDdxSpellingRevision(key, sourcePath, ExistsExactlyInAnySource),
-            sourcePath, ExistsExactlyInAnySource);
-    }
-
-    /// <summary>
-    ///     Appends <see cref="AuthoredImageCacheRevision" /> to a persistent key when the request is named .tga or .bmp
-    ///     (<see cref="NifTexturePathUtility.TrySwapTes3TextureExtension" />) and that stored spelling exists exactly
-    ///     in a source (metadata only): every request whose result changed when the stored image began to decode has
-    ///     one. Such a .tga request (any letter case) also takes <see cref="TgaImageIdCacheRevision" />: its result
-    ///     changed again when a TGA's image ID field stopped being read as pixels. Any other key comes back unchanged.
-    /// </summary>
-    /// <param name="key">The key built so far.</param>
-    /// <param name="sourcePath">The request's archive path, its variant markers stripped.</param>
-    /// <param name="existsExactly">Whether a path exists exactly in a source (no extension fallback).</param>
-    /// <returns>The key, with the revision when a stored TGA or BMP exists (a TGA's also the image ID one).</returns>
-    internal static string ScopeAuthoredImageRevision(string key, string sourcePath, Func<string, bool> existsExactly)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(sourcePath);
-        ArgumentNullException.ThrowIfNull(existsExactly);
-        if (!NifTexturePathUtility.TrySwapTes3TextureExtension(sourcePath, out _) || !existsExactly(sourcePath))
-        {
-            return key;
-        }
-
-        return sourcePath.EndsWith(".tga", StringComparison.OrdinalIgnoreCase)
-            ? string.Concat(key, AuthoredImageCacheRevision, TgaImageIdCacheRevision)
-            : string.Concat(key, AuthoredImageCacheRevision);
-    }
-
-    /// <summary>
-    ///     Appends <see cref="DdxSpellingCacheRevision" /> to a persistent key when the request can resolve through a
-    ///     <c>.ddx</c> entry: a <c>.ddx</c> request, or a <c>.dds</c> request whose <c>.ddx</c> spelling exists
-    ///     exactly in a source (metadata only; the spelling <see cref="LoadTextureUncached" /> falls back to). Any
-    ///     other key comes back unchanged.
-    /// </summary>
-    /// <param name="key">The key built so far.</param>
-    /// <param name="sourcePath">The request's archive path, its variant markers stripped.</param>
-    /// <param name="existsExactly">Whether a path exists exactly in a source (no extension fallback).</param>
-    /// <returns>The key, with the revision when a <c>.ddx</c> spelling exists.</returns>
-    internal static string ScopeDdxSpellingRevision(string key, string sourcePath, Func<string, bool> existsExactly)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(sourcePath);
-        ArgumentNullException.ThrowIfNull(existsExactly);
-        string ddxPath;
-        if (sourcePath.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
-        {
-            ddxPath = sourcePath;
-        }
-        else if (sourcePath.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
-        {
-            ddxPath = string.Concat(sourcePath.AsSpan(0, sourcePath.Length - 4), ".ddx");
-        }
-        else
-        {
-            return key;
-        }
-
-        return existsExactly(ddxPath) ? string.Concat(key, DdxSpellingCacheRevision) : key;
-    }
-
-    /// <summary>
-    ///     True when the uncached loader can select an Xbox normal plus its separately-stored
-    ///     specular companion. A <c>.dds</c> request always probes its <c>.ddx</c> fallback even when
-    ///     an exact <c>.dds</c> entry exists: that primary entry can be present but undecodable, in
-    ///     which case <see cref="LoadTextureUncached" /> continues to the paired DDX. Giving every
-    ///     possible paired result the scoped revision prevents a stale pre-pair payload from being
-    ///     returned or stored under the old key. The probes use metadata only; they do not extract
-    ///     or decode any texture.
-    /// </summary>
-    internal static bool CanDecodePairedXboxNormal(
-        string sourcePath,
-        Func<string, bool> existsExactly)
-    {
-        ArgumentNullException.ThrowIfNull(sourcePath);
-        ArgumentNullException.ThrowIfNull(existsExactly);
-
-        if (!NormalMapMerge.IsNormalMapPath(sourcePath))
-        {
-            return false;
-        }
-
-        string resolvedNormalPath;
-        if (sourcePath.EndsWith(".ddx", StringComparison.OrdinalIgnoreCase))
-        {
-            resolvedNormalPath = sourcePath;
-        }
-        else if (sourcePath.EndsWith(".dds", StringComparison.OrdinalIgnoreCase))
-        {
-            resolvedNormalPath = string.Concat(sourcePath.AsSpan(0, sourcePath.Length - 4), ".ddx");
-        }
-        else
-        {
-            return false;
-        }
-
-        if (!existsExactly(resolvedNormalPath))
-        {
-            return false;
-        }
-
-        var specularPath = NormalMapMerge.ComputeSpecularPath(resolvedNormalPath);
-        return specularPath is not null && existsExactly(specularPath);
-    }
-
     /// <summary>
     ///     Drops the cached decoded payload for <paramref name="texturePath" /> once it has been
     ///     uploaded to the GPU. The CPU-side mip <c>byte[]</c>s are dead weight after upload — the
@@ -509,20 +276,18 @@ internal sealed class NifGpuTextureResolver : IDisposable
         path = AssetCacheIdentity.PathOf(path);
         if (string.Equals(path, OblivionEyeCubePayload.RequestPath, StringComparison.OrdinalIgnoreCase))
         {
-            // Resolve the original through the usual archive/cache path, but keep the cube under
-            // a separate in-memory key. This avoids changing ordinary 2D users or stale disk entries.
+            // Resolve the original through the usual archive path, but keep the cube under a
+            // separate in-memory key. This avoids changing ordinary 2D users.
             return OblivionEyeCubePayload.Create(LoadTexture(OblivionEyeCubePayload.SourcePath));
         }
 
-        // Variant markers are part of the cache key (distinct resolver/disk/GPU entries) but not of
-        // the archive/material path. The Starfield marker also selects CDB slot 1 rather than slot 0.
+        // Variant markers are part of the cache key (distinct resolver/GPU entries) but not of the
+        // archive/material path. The Starfield marker also selects CDB slot 1 rather than slot 0.
         var variants = SplitVariantKey(path);
         var sourcePath = variants.SourcePath;
 
-        // Runtime-composited actor textures are authoritative for their canonical path. They must
-        // be checked before the disk cache: a previous actor can legitimately use the same logical
-        // FaceGen key with different pixels, and persisting either payload would cross-contaminate
-        // later viewer scenes.
+        // Runtime-composited actor textures are authoritative for their canonical path, so they are
+        // checked before any source is read.
         if (_generatedTextures is not null &&
             _generatedTextures.TryGetValue(NifTexturePathUtility.Normalize(sourcePath), out var generated))
         {
@@ -532,27 +297,6 @@ internal sealed class NifGpuTextureResolver : IDisposable
         if (_loadTextureOverride is not null)
         {
             return _loadTextureOverride(sourcePath);
-        }
-
-        // Persistent disk cache (default on): on warm runs this returns the already-transcoded
-        // payload (DDX→DDS LZX + untile + parse skipped entirely). Negatives are cached too, so a
-        // missing texture isn't re-searched across the BSAs each session. The marker-inclusive key
-        // keeps rebuilt mips and Starfield diffuse/normal roles in separate persistent entries.
-        if (_persistentCache is not null)
-        {
-            var keyText = BuildPersistentCacheKey(path, sourcePath);
-            if (_persistentCache.TryLoad(keyText, out var cachedPayload, out _))
-            {
-                return cachedPayload;
-            }
-
-            var loaded = LoadTextureUncached(
-                sourcePath,
-                variants.LeafAtlasMips,
-                variants.StarfieldNormalMap,
-                variants.StarfieldOpacityMap);
-            _persistentCache.Store(keyText, loaded);
-            return loaded;
         }
 
         return LoadTextureUncached(

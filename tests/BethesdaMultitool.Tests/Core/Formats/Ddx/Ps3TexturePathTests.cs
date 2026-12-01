@@ -484,35 +484,6 @@ public sealed class Ps3TexturePathTests
         Assert.False(File.Exists(ddx));
     }
 
-    /// <summary>
-    ///     The GPU resolver's persistent key gains <see cref="NifGpuTextureResolver.DdxSpellingCacheRevision" /> for a
-    ///     request that can resolve through a <c>.ddx</c> entry, so a negative an earlier build stored for a PS3
-    ///     texture is never served again; a request with no <c>.ddx</c> spelling keeps its key. The keys before this
-    ///     package are pinned from the clone's BuildPersistentCacheKey: the source-set identity, "|" and the request
-    ///     path, with "|x360-normal-spec-v1" after it for a paired Xbox 360 normal map.
-    /// </summary>
-    [Fact]
-    public void GpuPersistentKey_ChangesOnlyForADdxSpelling()
-    {
-        const string identity = "decoder=7\nFALLOUT - TEXTURES.BSA|1|2\n";
-        var chalk = identity + "|" + @"textures\clutter\chalk.dds";
-        var paired = identity + "|" + @"textures\t\wall_n.dds" + "|x360-normal-spec-v1";
-        var plain = identity + "|" + @"textures\clutter\plain.dds";
-        Func<string, bool> holdsDdx = path => path is @"textures\clutter\chalk.ddx" or @"textures\t\wall_n.ddx"
-            or @"textures\clutter\plain.ddx" or @"textures\clutter\icon.ddx";
-
-        Assert.Equal(chalk + "|ddx-3pzo-v1",
-            NifGpuTextureResolver.ScopeDdxSpellingRevision(chalk, @"textures\clutter\chalk.dds", holdsDdx));
-        Assert.Equal(paired + "|ddx-3pzo-v1",
-            NifGpuTextureResolver.ScopeDdxSpellingRevision(paired, @"textures\t\wall_n.dds", holdsDdx));
-        Assert.Equal(identity + "|icon|ddx-3pzo-v1",
-            NifGpuTextureResolver.ScopeDdxSpellingRevision(identity + "|icon", @"textures\clutter\icon.ddx", holdsDdx));
-        Assert.Equal(plain, NifGpuTextureResolver.ScopeDdxSpellingRevision(plain, @"textures\clutter\plain.dds",
-            _ => false));
-        Assert.Equal(identity + "|t", NifGpuTextureResolver.ScopeDdxSpellingRevision(identity + "|t",
-            @"textures\clutter\plain.tga", holdsDdx));
-    }
-
     /// <summary>The gallery and extraction strings exist, are plain, and take exactly their arguments.</summary>
     [Theory]
     [InlineData(AssetTextureDecoding.Ps3RefusedKey, 1)]

@@ -12,8 +12,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Geometry;
 
 /// <summary>
 ///     Bucket-B pin of the inline BSTriShape decode refactor (FO4-PRECOMBINE design 3.10, 3.14 and 4.2 B8; N-1, R4R-03,
-///     R4R-04). The refactor keeps <c>DecoderVersion</c> 105 on the claim that the inline decode's output did not change,
-///     and the stored decodes of every Fallout 4, Skyrim Special Edition and Fallout 76 inline BSTriShape come from that
+///     R4R-04). The refactor rests on the claim that the inline decode's output did not change,
+///     and the decodes of every Fallout 4, Skyrim Special Edition and Fallout 76 inline BSTriShape come from that
 ///     loop. This file holds a private copy of HEAD's vertex loop (<see cref="HeadInlineDecode" />, transcribed once from
 ///     f68ef0d42) and compares, on every BSTriShape-family block of six retail models, its positions, normals,
 ///     tangents, bitangents, UVs and colors with <see cref="BsVertexDataDecoder.Decode" /> bit for bit, and the stored

@@ -489,7 +489,7 @@ internal sealed class TopDownBatchCapture(
         // and an early pass is empty simply because nothing has streamed in yet.
         //
         // A single settled-but-blank pass is NOT trusted: quiescence can report true before the
-        // first decode request has been issued (observed once on a warm disk cache — the same
+        // first decode request has been issued (observed once when meshes came from the former on-disk cache — the same
         // subject drew 724 refs on the next run), so an empty verdict takes a second, independent
         // settle to confirm. Costs a fraction of a second per genuinely-empty subject.
         if (coverage <= 0d)

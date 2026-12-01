@@ -24,7 +24,7 @@ internal sealed class NifRenderableModel
 
     /// <summary>
     ///     True when the source NIF contains a particle-system block, independent of whether that system
-    ///     emitted any particles in the static time-zero bake. The persistent decoded-mesh cache retains
+    ///     emitted any particles in the static time-zero bake. The decoded mesh retains
     ///     this provenance so opt-in live playback can source-decode quiet systems and recover their
     ///     controller/modifier graph.
     /// </summary>

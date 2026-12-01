@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Tests.Helpers;
@@ -86,33 +85,6 @@ public sealed class NifMaterialDiffusePolicyTests
         Assert.Equal(
             new byte[] { 255, 128, 0, 255 },
             NifMaterialDiffusePolicy.ToRgbaPixel(new Vector3(1f, 0.502f, 0f)));
-    }
-
-    [Fact]
-    public void DiskCache_DecoderVersion_WasBumpedForMaterialDiffuse()
-    {
-        // The decoded-mesh disk cache serializes positionally and is consulted BEFORE decoding;
-        // without the v72 bump this fix was a silent no-op for every warm-cached mesh. The current
-        // version may advance for later payload/decoder changes, but the v72 history must remain documented.
-        var source = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12",
-            "ReferenceDecodedMeshDiskCache12.cs");
-
-        // Assert the INVARIANT the comment above states, not the incidental current number. Pinning
-        // the exact value made every unrelated payload bump fail this test — which is how it broke
-        // on the v80 vertex-colour change, a change with nothing to do with material diffuse.
-        const string marker = "internal const int DecoderVersion = ";
-        var start = source.IndexOf(marker, StringComparison.Ordinal);
-        Assert.True(start >= 0, "DecoderVersion declaration not found");
-        var end = source.IndexOf(';', start);
-        var version = int.Parse(
-            source[(start + marker.Length)..end].Trim(),
-            CultureInfo.InvariantCulture);
-
-        Assert.True(version >= 72,
-            $"DecoderVersion is {version}; the v72 material-diffuse bump must not be reverted");
-        Assert.Contains("v72: untextured legacy (BsVersion < 26)", source, StringComparison.Ordinal);
-        Assert.Contains("MaterialDiffuse", source, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -117,11 +117,6 @@ public static class Program
             EnvironmentVariables.Set(EnvironmentVariables.Viewer.Worldspace, options.WorldspaceName);
         }
 
-        if (options.EnablePersistentMeshCache)
-        {
-            EnvironmentVariables.Set(EnvironmentVariables.Viewer.PersistentMeshCache, EnvironmentVariables.Enabled);
-        }
-
         if (options.ForceGpuTimestamps)
         {
             EnvironmentVariables.Set(EnvironmentVariables.Viewer.GpuTimestamps, EnvironmentVariables.Enabled);
