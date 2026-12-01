@@ -83,6 +83,11 @@ public sealed class RowAccessibleNameRatchetTests
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ShadowkeySlots", "ShadowkeyModelPackEntry",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/Formats/Travels/Shadowkey/ShadowkeyModelPack.cs",
             "RowAccessibleName.Columns(Index.ToString(CultureInfo.InvariantCulture), FileName)", RowTemplate.Xaml),
+        // F12-TEXT: a Fallout .MSG message file's table (number, speech file, text), tested for real in
+        // FalloutMessageLineTests.TheRowIsNamedByWhatItShows.
+        new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "FalloutMessagesList", "FalloutMessageLine",
+            RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/Formats/Classic/FalloutMessageLine.cs",
+            "RowAccessibleName.Columns(Number, Speech, Text)", RowTemplate.Xaml),
         new("Tabs/BatchModeTab.xaml", "DumpFilesListView", "DumpFileEntry", RowNameMeans.ToStringHelper,
             "DumpFileEntry.cs", "RowAccessibleName.Columns(FileName, SizeFormatted, Status)", RowTemplate.Xaml),
         new("Tabs/BsaExtractorTab.xaml", "FilesListView", "BsaFileEntry", RowNameMeans.ToStringHelper,

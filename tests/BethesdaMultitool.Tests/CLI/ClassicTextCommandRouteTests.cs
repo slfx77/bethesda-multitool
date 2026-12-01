@@ -101,8 +101,8 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
             foreach (var text in new[] { jarText, directoryText })
             {
                 Assert.Contains($"'classic text' does not read {game} yet", text, StringComparison.Ordinal);
-                Assert.Contains("Arena, Daggerfall, Redguard and Oblivion PSP are supported today.", text,
-                    StringComparison.Ordinal);
+                Assert.Contains("Arena, Daggerfall, Redguard, Oblivion PSP, Fallout and Fallout 2 are supported today.",
+                    text, StringComparison.Ordinal);
             }
 
             Assert.Equal(ErrorLine(directoryText), ErrorLine(jarText));
@@ -112,15 +112,17 @@ public sealed class ClassicTextCommandRouteTests : IDisposable
     }
 
     /// <summary>
-    ///     An archive whose entries carry the install markers of Arena, Daggerfall or Redguard is told to pass the
-    ///     directory: those three are read from loose files. Near miss: a guard that names fewer games, which lets the
-    ///     archive path into that game's directory reader (for Daggerfall and Redguard the header, then
-    ///     <c>0 entries shown.</c> with exit 0; for Arena the same or an IO error).
+    ///     An archive whose entries carry the install markers of Arena, Daggerfall, Redguard or Fallout 2 is told to pass
+    ///     the directory: those games are read from an install directory (Fallout 2 through the mount of its root's
+    ///     DATs). Near miss: a guard that names fewer games, which lets the archive path into that game's directory
+    ///     reader (for Daggerfall and Redguard the header, then <c>0 entries shown.</c> with exit 0; for Arena and
+    ///     Fallout 2 the same or an IO error).
     /// </summary>
     [Theory]
     [InlineData("Arena", new[] { "GLOBAL.BSA", "TEMPLATE.DAT" })]
     [InlineData("Daggerfall", new[] { "ARENA2/ARCH3D.BSA", "ARENA2/MAPS.BSA" })]
     [InlineData("Redguard", new[] { "WORLD.INI", "ENGLISH.RTX" })]
+    [InlineData("Fallout2", new[] { "master.dat", "critter.dat", "FALLOUT2.EXE" })]
     public async Task AnArchiveOfAGameReadFromItsDirectory_IsToldToPassTheDirectory(string game, string[] markers)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);

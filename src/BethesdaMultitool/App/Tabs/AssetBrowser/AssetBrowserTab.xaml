@@ -411,6 +411,79 @@
                                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                   AutomationProperties.AutomationId="Assets.Quest" />
 
+                  <!--  A Fallout .MSG message file (FalloutMessagePreviewSource): its entries as a table, number, speech
+                        file and text, in file order, every copy of a repeated number included. "Filter lines" keeps the
+                        rows whose number, speech file or text holds what is typed; the count beside it says how many
+                        rows are shown. The box is emptied for each file shown.  -->
+                  <Grid x:Name="FalloutMessagesPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8"
+                        AutomationProperties.AutomationId="Assets.Messages">
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" ColumnSpacing="12">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name="FalloutMessagesFilter" Grid.Column="0"
+                               live:RuntimeLocalization.Uid="AssetPreview_Messages_Filter"
+                               TextChanged="FalloutMessagesFilter_TextChanged"
+                               AutomationProperties.AutomationId="Assets.Messages.Filter" />
+                      <TextBlock x:Name="FalloutMessagesCount" Grid.Column="1" VerticalAlignment="Bottom"
+                                 Margin="0,0,0,6" Style="{StaticResource TabSubtitleStyle}"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 AutomationProperties.AutomationId="Assets.Messages.Count" />
+                    </Grid>
+                    <Grid Grid.Row="1" Style="{StaticResource ColumnHeaderGridStyle}" Margin="0" Padding="16,4,12,4"
+                          ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="88" />
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Number" />
+                      <TextBlock Grid.Column="1" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Speech" />
+                      <TextBlock Grid.Column="2" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Text" />
+                    </Grid>
+                    <ListView x:Name="FalloutMessagesList" Grid.Row="2" SelectionMode="None"
+                              live:RuntimeLocalization.Uid="AssetPreview_Messages_List"
+                              AutomationProperties.AutomationId="Assets.Messages.List">
+                      <ListView.ItemTemplate>
+                        <DataTemplate>
+                          <Grid ColumnSpacing="8" Padding="0,4">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="88" />
+                              <ColumnDefinition Width="80" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding Number}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Speech}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True" />
+                          </Grid>
+                        </DataTemplate>
+                      </ListView.ItemTemplate>
+                    </ListView>
+                  </Grid>
+
+                  <!--  A Fallout .INT script (FalloutScriptPreviewSource): its statement listing as export scripts writes
+                        it, written with the game of the install the source is or lies in, and cut at 2,000 lines. A
+                        Fallout script with no install around it is not listed; the placeholder says that the file does
+                        not say its game. In the app's code face (AppCodeFontFamily).  -->
+                  <TextBox x:Name="FalloutScriptListingText" Grid.Row="0" Visibility="Collapsed"
+                           IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False"
+                           FontFamily="{StaticResource AppCodeFontFamily}" FontSize="12"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           live:RuntimeLocalization.Uid="AssetPreview_ScriptListing"
+                           AutomationProperties.AutomationId="Assets.ScriptListing" />
+
                   <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
                         own zoom row is the toggle.  -->
                   <images:ImagePreviewControl x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed"

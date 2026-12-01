@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Fallout;
+using BethesdaMultitool.Core.Formats.Fallout.Scripts;
 using BethesdaMultitool.Core.Formats.Granny;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Tactics;
@@ -3237,8 +3238,10 @@ public static class ClassicCommand
         AnsiConsole.MarkupLine("[bold cyan]{0}[/] — [grey]{1}[/]", profile.Game, Markup.Escape(root));
         AnsiConsole.WriteLine();
 
-        // The three games read below are read from loose files: an archive of one of them cannot take their route.
-        if (isFile && (profile.Game is BethesdaGame.Arena or BethesdaGame.Daggerfall or BethesdaGame.Redguard))
+        // The games read below from an install directory (Arena, Daggerfall and Redguard from its loose files, Fallout
+        // and Fallout 2 through the mount of the install root's DATs) cannot take their route from an archive of it.
+        if (isFile && (profile.Game is BethesdaGame.Arena or BethesdaGame.Daggerfall or BethesdaGame.Redguard
+                or BethesdaGame.Fallout1 or BethesdaGame.Fallout2))
         {
             throw new NotSupportedException(
                 $"'classic text' reads {profile.Game} from its install directory, and '{Path.GetFileName(input)}' " +
@@ -3275,10 +3278,18 @@ public static class ClassicCommand
                 }
 
                 break;
+            case BethesdaGame.Fallout1 or BethesdaGame.Fallout2:
+                // The install's message files are its text: every source that takes text prints them.
+                if (source is "all" or "text")
+                {
+                    RunFalloutText(profile.Game, root, filter, limit, ref printed);
+                }
+
+                break;
             default:
                 throw new NotSupportedException(
-                    $"'classic text' does not read {profile.Game} yet — its text formats land with its game vertical. " +
-                    "Arena, Daggerfall, Redguard and Oblivion PSP are supported today.");
+                    $"'classic text' does not read {profile.Game} yet: its text formats land with its game vertical. " +
+                    "Arena, Daggerfall, Redguard, Oblivion PSP, Fallout and Fallout 2 are supported today.");
         }
 
         WriteFooter(printed);
@@ -3321,10 +3332,10 @@ public static class ClassicCommand
         return ClassicGameLocator.DetectFromArchive(file) ??
                throw new NotSupportedException(
                    $"'classic text' does not read '{Path.GetFileName(file)}'. It reads a classic install directory " +
-                   "(Arena, Daggerfall, Redguard, Oblivion PSP), an Oblivion PSP UMD image (.iso, .chd), a single " +
-                   "TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, an Oblivion PSP GR.ARC, " +
-                   ".sdb or String.db, or a Redguard .RTX text database (found by its content under any name). " +
-                   "An Arena string table is read under those two names only.");
+                   "(Arena, Daggerfall, Redguard, Oblivion PSP, Fallout, Fallout 2), an Oblivion PSP UMD image " +
+                   "(.iso, .chd), a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, " +
+                   "an Oblivion PSP GR.ARC, .sdb or String.db, or a Redguard .RTX text database (found by its " +
+                   "content under any name). An Arena string table is read under those two names only.");
     }
 
     /// <summary>
@@ -3559,6 +3570,81 @@ public static class ClassicCommand
             else
             {
                 AnsiConsole.MarkupLine("[cyan]{0}[/] {1}: {2}", key, Markup.Escape(name), text);
+            }
+
+            printed++;
+        }
+    }
+
+    /// <summary>
+    ///     Prints the message files of a Fallout or Fallout 2 install (<see cref="FalloutTextDump" />: every
+    ///     <c>.MSG</c> of a folder under <c>TEXT\ENGLISH</c>, the winning copy through the install's mount, in path
+    ///     order). For each file its path, how many entries it holds and the layer its copy comes from; then one line
+    ///     per entry: its label (the number, a repeated number's later copies <c>100 (2nd)</c>, and an entry's speech
+    ///     field beside it, <c>101, speech tw_101</c>), two spaces and its text, the text's further stored lines
+    ///     indented beneath it. <c>--filter</c> prints every entry of a file whose path holds it, else the entries
+    ///     whose label, speech field or text holds it, ignoring case; a file with no entry printed prints nothing. A
+    ///     file no layer reads prints its path and says so, and counts as no entry.
+    /// </summary>
+    private static void RunFalloutText(BethesdaGame game, string root, string? filter, int limit, ref int printed)
+    {
+        using var install = FalloutScriptInstall.Open(game, root);
+        foreach (var file in FalloutTextDump.Files(install, CancellationToken.None))
+        {
+            if (limit > 0 && printed >= limit)
+            {
+                break;
+            }
+
+            PrintFalloutMessages(file, filter, limit, ref printed);
+        }
+    }
+
+    /// <summary>One message file of a Fallout install, as <see cref="RunFalloutText" /> prints it.</summary>
+    private static void PrintFalloutMessages(FalloutTextDumpFile file, string? filter, int limit, ref int printed)
+    {
+        // The filter the entries are matched by: none when there is none or the file's path holds it.
+        var lineFilter = filter is not null && !file.PathMatches(filter) ? filter : null;
+        if (file.Lines is not { } lines)
+        {
+            if (lineFilter is null)
+            {
+                AnsiConsole.MarkupLine("[bold]{0}[/]  [grey]{1}[/]", Markup.Escape(file.Path),
+                    Markup.Escape(CliText.Get("Cli_ClassicText_FalloutNotRead")));
+            }
+
+            return;
+        }
+
+        var wroteHeader = false;
+        foreach (var line in lines)
+        {
+            if (limit > 0 && printed >= limit)
+            {
+                return;
+            }
+
+            if (lineFilter is not null && !line.Matches(lineFilter))
+            {
+                continue;
+            }
+
+            if (!wroteHeader)
+            {
+                AnsiConsole.MarkupLine("[bold]{0}[/]  [grey]{1}[/]", Markup.Escape(file.Path),
+                    Markup.Escape(CliText.Format("Cli_ClassicText_FalloutFile", lines.Count, file.Layer)));
+                wroteHeader = true;
+            }
+
+            var label = line.Speech.Length > 0
+                ? CliText.Format("Cli_ClassicText_FalloutSpeech", line.Number, line.Speech)
+                : line.Number;
+            var stored = line.Text.Split('\n');
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]  {1}", Markup.Escape(label),
+                Markup.Escape(stored[0].TrimEnd('\r')));
+            foreach (var more in stored.Skip(1))
+            {
+                AnsiConsole.MarkupLine("    {0}", Markup.Escape(more.TrimEnd('\r')));
             }
 
             printed++;

@@ -510,6 +510,90 @@ public sealed class AssetPreviewRoutingTests
             unclassified.FileSystem.ReadCount + arena.FileSystem.ReadCount + daggerfall.FileSystem.ReadCount);
     }
 
+    /// <summary>
+    ///     A Fallout install's .MSG files are their table and its .INT scripts their listing (F12-TEXT), at any depth and
+    ///     in any case, decided without a read and before the Text and probe fallbacks their kinds would take.
+    /// </summary>
+    /// <param name="game">The install's game.</param>
+    /// <param name="path">The leaf.</param>
+    /// <param name="kind">The leaf's kind by its name.</param>
+    /// <param name="expected">Its surface.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout1, "TEXT\\ENGLISH\\DIALOG\\KILLIAN.MSG", AssetNodeKind.Text,
+        AssetPreviewSurface.Messages)]
+    [InlineData(BethesdaGame.Fallout2, "text\\english\\game\\combatai.msg", AssetNodeKind.Text,
+        AssetPreviewSurface.Messages)]
+    [InlineData(BethesdaGame.Fallout1, "SCRIPTS\\KILLIAN.INT", AssetNodeKind.Raw, AssetPreviewSurface.ScriptListing)]
+    [InlineData(BethesdaGame.Fallout2, "scripts\\acnagor.int", AssetNodeKind.Raw, AssetPreviewSurface.ScriptListing)]
+    internal async Task FalloutTextFilesRouteToTheirSurfaces(BethesdaGame game, string path, AssetNodeKind kind,
+        AssetPreviewSurface expected)
+    {
+        await using var mounted = await MountAsync(GameProfiles.For(game), path);
+        var node = mounted.Leaf(path);
+        Assert.Equal(kind, node.Kind);
+
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, node, nativeDocumentAvailable: true));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     A source opened without a classic profile (a plain folder, an archive opened by itself, a modern Data folder; a
+    ///     Fallout install's loose DATA folder opens that way) routes both extensions to the surfaces too, byte-free; the
+    ///     surfaces decide after their read (FalloutTextPreviewSourceTests): the install around the source's path, a file
+    ///     of another kind under the name.
+    /// </summary>
+    [Fact]
+    public async Task FalloutTextFilesOfASourceWithNoGameTakeTheirSurfaces()
+    {
+        await using var mounted = await MountAsync(null, "KILLIAN.MSG", "SCRIPTS\\KILLIAN.INT");
+
+        Assert.Equal(AssetPreviewSurface.Messages, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("KILLIAN.MSG"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ScriptListing, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("SCRIPTS\\KILLIAN.INT"), nativeDocumentAvailable: true));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     The same extensions keep their routes in another game's source and with no source opening (a .MSG the Text
+    ///     fallback, a .INT the probes), and so do a bare ".MSG" with no stem and a longer extension; a folder named like
+    ///     one is no candidate of either surface (Select returns None for every folder before asking them, so the
+    ///     candidates are asked directly). Rivals: claiming another game's files, matching an extension by its start, or a
+    ///     folder taken for a file.
+    /// </summary>
+    [Fact]
+    public async Task FalloutTextExtensionsElsewhereKeepTheirRoutes()
+    {
+        await using var daggerfall = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), "X.MSG", "X.INT");
+        await using var fallout = await MountAsync(GameProfiles.For(BethesdaGame.Fallout2), "X.MSG\\inner.txt",
+            "X.INT\\inner.txt", "TEXT\\.MSG", "SCRIPTS\\X.INTX", "readme.txt");
+        var messageFolder = fallout.Leaf("X.MSG\\inner.txt").Parent!;
+        var scriptFolder = fallout.Leaf("X.INT\\inner.txt").Parent!;
+        var message = daggerfall.Leaf("X.MSG");
+        var script = daggerfall.Leaf("X.INT");
+
+        Assert.Equal(AssetPreviewSurface.None,
+            AssetPreviewRouting.Select(daggerfall.Snapshot, message, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(daggerfall.Snapshot, script, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None,
+            AssetPreviewRouting.Select(null, message, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(null, script, nativeDocumentAvailable: true));
+        Assert.Equal(AssetNodeKind.Folder, messageFolder.Kind);
+        Assert.False(FalloutMessagePreviewSource.IsCandidate(fallout.Snapshot, messageFolder));
+        Assert.False(FalloutScriptPreviewSource.IsCandidate(fallout.Snapshot, scriptFolder));
+        Assert.True(FalloutMessagePreviewSource.TakesSource(fallout.Snapshot));
+        Assert.Equal(AssetPreviewSurface.None,
+            AssetPreviewRouting.Select(fallout.Snapshot, fallout.Leaf("TEXT\\.MSG"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(fallout.Snapshot,
+            fallout.Leaf("SCRIPTS\\X.INTX"), nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.None,
+            AssetPreviewRouting.Select(fallout.Snapshot, fallout.Leaf("readme.txt"), nativeDocumentAvailable: true));
+        Assert.Equal(0, daggerfall.FileSystem.ReadCount + fallout.FileSystem.ReadCount);
+    }
+
     /// <summary>A null node is rejected before any predicate runs.</summary>
     [Fact]
     public void NullNodeIsRejected()

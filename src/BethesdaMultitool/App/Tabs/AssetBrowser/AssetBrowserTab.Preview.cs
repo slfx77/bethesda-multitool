@@ -45,6 +45,12 @@ namespace BethesdaMultitool;
 ///         (<see cref="DaggerfallQuestPageHost" />), prepared through Explore's quest preview service; its record links
 ///         are display-only here, so an Assets page never starts the records analysis.
 ///     </para>
+///     <para>
+///         A Fallout .MSG message file (<see cref="AssetPreviewSurface.Messages" />) shows its table with the "Filter
+///         lines" box, and a Fallout .INT script (<see cref="AssetPreviewSurface.ScriptListing" />) its statement
+///         listing, or with no install around it the sentence that the file does not say its game
+///         (AssetBrowserTab.FalloutText.cs).
+///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -99,6 +105,7 @@ public sealed partial class AssetBrowserTab
         if (surface == AssetPreviewSurface.Image) ShowImage(node);
         else HideImage();
         ShowQuest(node, surface);
+        ShowFalloutText(node, surface);
         if (surface == AssetPreviewSurface.None) ShowNoPreview(node);
     }
 
@@ -928,6 +935,7 @@ public sealed partial class AssetBrowserTab
         AssetMapCard.Visibility = Visibility.Collapsed;
         AssetPreviewOpenInMapsButton.Visibility = Visibility.Collapsed;
         HideImage();
+        HideFalloutText();
         AssetPreviewPlaceholder.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_Empty.Text");
         SetPreviewStatus(string.Empty);
