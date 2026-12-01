@@ -120,6 +120,31 @@ public sealed partial class WorldView3DControl
                 _terrainClipmap?.StatsFor(new Vector2(_camera.Position.X, _camera.Position.Y))));
 
     /// <summary>
+    ///     The scene-ready flag: true while the rendered scene holds the capture gate's fixpoint (nothing loading, the
+    ///     census unchanged for about a second), false from the first frame something starts loading or the demand
+    ///     moves. Watch it, or <see cref="_sceneSettlement" /> for the terms still loading, in a debugger.
+    /// </summary>
+    internal bool IsSceneSettled => _sceneSettlement.IsSettled;
+
+    // Sampled after every live frame at the capture gate's cadence (SceneSettlementMonitor.SampleInterval).
+    private readonly SceneSettlementMonitor _sceneSettlement = new();
+
+    /// <summary>Samples the scene-ready flag after a live frame, when a sample is due (four times a second).</summary>
+    private void ObserveSceneSettlement()
+    {
+        var timestamp = Stopwatch.GetTimestamp();
+        if (!_sceneSettlement.IsSampleDue(timestamp))
+        {
+            return;
+        }
+
+        _sceneSettlement.Observe(
+            Profiler_CaptureSceneCensus,
+            _showReferences ? _references?.LastStats.ReferenceBatchBuildTrigger ?? 0 : 0,
+            timestamp);
+    }
+
+    /// <summary>
     ///     EditorID of the worldspace picker entry at <paramref name="selectionIndex" /> ("(unlinked
     ///     exterior)" for the tail entry); null in interior mode, without data or for no selection. The
     ///     capture's scenario snapshot passes the index its <see cref="FrameWorldContext" /> resolved, so the

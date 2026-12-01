@@ -1,15 +1,14 @@
 using BethesdaMultitool.Core.WorldData;
-using BethesdaRendererProfiler;
 using Xunit;
 
-namespace BethesdaMultitool.Tests.Profiler;
+namespace BethesdaMultitool.Tests.Core.WorldData;
 
-public sealed class ProfileSceneSettlementTrackerTests
+public sealed class SceneSettlementTrackerTests
 {
     [Fact]
     public void Observe_DefaultRequirement_AdmitsAfterFourCleanStableComparisons()
     {
-        var tracker = new ProfileSceneSettlementTracker();
+        var tracker = new SceneSettlementTracker();
         var clean = Census();
 
         Assert.False(tracker.Observe(clean)); // baseline
@@ -25,7 +24,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_DirtyCensus_ResetsConsecutiveAndNamesPendingWork()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var clean = Census();
         var dirty = Census(queuedDecodes: 3);
 
@@ -44,7 +43,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [InlineData(true)]
     public void Observe_RepeatedActiveTextureResolve_NeverAdmits(bool terrainResolve)
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var active = Census(activeReferenceTextureResolves: terrainResolve ? 0 : 1,
             activeTerrainTextureResolves: terrainResolve ? 1 : 0);
 
@@ -62,7 +61,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_CleanDemandSetChange_ResetsConsecutiveAndNamesMovement()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var before = Census(100);
         var after = Census(101);
 
@@ -79,7 +78,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_ZeroUploadGapWithPendingTerrain_NeverSettlesThenRequiresFreshCleanStreak()
     {
-        var tracker = new ProfileSceneSettlementTracker();
+        var tracker = new SceneSettlementTracker();
         var pending = Census() with { TerrainCellsPending = 12 };
 
         // Stable drawn counts and no uploads can repeat while CPU work or byte admission waits.
@@ -101,7 +100,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_IncompleteReplacementDemand_InvalidatesAnEarlierCleanStreak()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var clean = Census();
         Assert.False(tracker.Observe(clean));
         Assert.False(tracker.Observe(clean));
@@ -121,7 +120,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_RecoveryRetainsLastNonEmptyDirtUntilAdmission()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var dirty = Census(queuedDecodes: 1);
         var clean = Census();
 
@@ -139,7 +138,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void ObserveForCapture_NormalizesOnlyFrameCeilingMaintenanceAcrossStableDemand()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var clean = Census();
         var maintenance = Census(referenceBatchBuildInProgress: true);
         var trigger = CaptureSceneCensus.FrameCeilingBatchBuildTriggerCode;
@@ -155,7 +154,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void ObserveForCapture_FrameCeilingNeverExcusesOtherPendingWork()
     {
-        var tracker = new ProfileSceneSettlementTracker(2);
+        var tracker = new SceneSettlementTracker(2);
         var dirty = Census(
             activeReferenceTextureResolves: 1,
             referenceBatchBuildInProgress: true);
@@ -173,7 +172,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [Fact]
     public void Observe_StrictProfileGateStillRejectsFrameCeilingMaintenance()
     {
-        var tracker = new ProfileSceneSettlementTracker(1);
+        var tracker = new SceneSettlementTracker(1);
         var maintenance = Census(referenceBatchBuildInProgress: true);
 
         Assert.False(tracker.Observe(maintenance));
@@ -188,7 +187,7 @@ public sealed class ProfileSceneSettlementTrackerTests
     [InlineData(-1)]
     public void Constructor_RejectsNonPositiveRequirement(int requiredConsecutive)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ProfileSceneSettlementTracker(requiredConsecutive));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SceneSettlementTracker(requiredConsecutive));
     }
 
     private static CaptureSceneCensus Census(
