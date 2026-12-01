@@ -3253,8 +3253,8 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Fallout_Carrier_More" xml:space="preserve"><value>and {0} more</value></data>
   <data name="Dialogue_Battlespire_Action_Cell" xml:space="preserve"><value>"{0}", line {1}</value></data>
   <data name="Dialogue_Battlespire_Action_Moved" xml:space="preserve"><value>the game reads it from line {0}: column 9 counted from the SET1 cell's line, not the reply's own cell</value></data>
+  <data name="Dialogue_Battlespire_Action_NeverRun" xml:space="preserve"><value>"{0}": the game's chain stops before it, so it never runs: no AND is left in front of it (the verb before it reads the word after its argument as its second number, even when that word is AND)</value></data>
   <data name="Dialogue_Battlespire_Action_None" xml:space="preserve"><value>nothing</value></data>
-  <data name="Dialogue_Battlespire_Action_NotRun" xml:space="preserve"><value>"{0}": the game's chain stops before it (no AND follows the last verb it ran), so it never runs</value></data>
   <data name="Dialogue_Battlespire_Action_PastFile" xml:space="preserve"><value>not known: the game reads it from past the end of the table</value></data>
   <data name="Dialogue_Battlespire_Arg_Leftover" xml:space="preserve"><value>whatever an earlier call left</value></data>
   <data name="Dialogue_Battlespire_Arg_PastFile" xml:space="preserve"><value>a value read from past the end of the table</value></data>

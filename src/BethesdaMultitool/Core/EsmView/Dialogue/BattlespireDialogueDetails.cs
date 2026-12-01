@@ -480,12 +480,12 @@ internal static class BattlespireDialogueDetails
                 VerbWords(Shown(call, runVerbs), strings)));
         }
 
-        // The rest of the cell where the chain stopped with no AND: a verb a one-word argument swallowed stands here
-        // (Teleport_0 AND Summon VM_2 never summons; doc 6.4).
+        // The rest of the cell where the chain stopped: a verb a one-word argument swallowed stands here, the verb
+        // before it having read the AND as its second number (Teleport_0 AND Summon VM_2 never summons; doc 6.4).
         if (action.NotRun.Length > 0)
         {
             rows.Add(new DetailRow(strings.GetString("Dialogue_Battlespire_Detail_NotRun"),
-                strings.Format("Dialogue_Battlespire_Action_NotRun", action.NotRun)));
+                strings.Format("Dialogue_Battlespire_Action_NeverRun", action.NotRun)));
         }
     }
 

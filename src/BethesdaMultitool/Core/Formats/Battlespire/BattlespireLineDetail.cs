@@ -107,4 +107,12 @@ public sealed class BattlespireLineDetail : ClassicDialogueLine
 
     /// <inheritdoc />
     internal override string? OrderNote(IStringCatalog strings) => BattlespireDialoguePane.OrderNote(Kind, strings);
+
+    /// <summary>
+    ///     False: a start holds one condition line (its talkcheck line, its talktable counter or its range) and a
+    ///     random entry one (its range), in words, since Battlespire has no scripts; so the short form chooses among no
+    ///     lines and drops none, and the rule would say what is not so (look 119, T1). The order note says how each
+    ///     row is read.
+    /// </summary>
+    internal override bool ShortFormRuleApplies => false;
 }

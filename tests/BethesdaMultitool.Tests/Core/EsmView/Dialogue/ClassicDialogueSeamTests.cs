@@ -13,8 +13,9 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 /// <summary>
 ///     The classic seam (BS-TALK-VIEW-2: ClassicDialogueLine, ClassicDialogueTopic, IClassicDialogueView) on the
 ///     Fallout fixture install, at the calls the App makes, which no pane test reached before the seam: a row's end
-///     line, a choice button's words, the browse word, the tab's view, and the record's own Fallout name. Each expected
-///     value is the one the App's Fallout call gave before the seam, read off FalloutDialoguePane by hand
+///     line, a choice button's words, the browse word, the tab's view, the record's own Fallout name, and the short
+///     form's rule in the Info note (BS-TALK-NOTES; Battlespire's lists leave it: BattlespireDialogueViewTests). Each
+///     expected value is the one the App's Fallout call gave before the seam, read off FalloutDialoguePane by hand
 ///     (FalloutDialoguePaneTests pins the same words on the Fallout routines themselves). The panes' shared calls keep
 ///     their pins in FalloutDialogueArmsTests, FalloutDialogueDetailsTests, FalloutResponseWhenTests,
 ///     FalloutDialogueViewTests and FalloutDialoguePanesCharacterizationTests, unchanged.
@@ -133,5 +134,29 @@ public sealed class ClassicDialogueSeamTests
             ResponseRowPlan.OrderNote(1, ResponseOrderSource.ScriptWalk, F.Strings, row.Classic),
             StringComparison.Ordinal);
         Assert.Null(ResponseRowPlan.OrderNote(1, ResponseOrderSource.ScriptWalk, F.Strings));
+    }
+
+    /// <summary>
+    ///     The short form's rule stays in a Fallout list's Info note (ClassicDialogueLine.ShortFormRuleApplies, false
+    ///     only for Battlespire): the Start step's two rows, the first with a condition line, give the static
+    ///     reading's note, then Dialogue_Short_Note, as before the Battlespire rows left the rule (look 106's control).
+    ///     Near miss: the rule dropped for every classic view, the order note alone.
+    /// </summary>
+    [Fact]
+    public void AFalloutListWithAConditionKeepsTheShortFormsRule()
+    {
+        var view = F.View();
+        var rows = F.Step(view, "TEST", "talk_p_proc").InfoChain.Select(static node => node.Info).ToList();
+        var first = rows[0];
+        var intelligence = new ResponseWhen([new ConditionLine([new PhrasePart("Intelligence 4+")], null)], null, null,
+            null, null, null);
+
+        var plan = ResponseRowPlan.Build(rows, ResponseOrderSource.ScriptWalk, _ => "Villager",
+            info => ReferenceEquals(info, first) ? intelligence : ResponseWhen.None, null, F.Strings,
+            game: BethesdaGame.Fallout2);
+
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(FalloutDialoguePane.OrderNote(F.Strings) + " " + F.Strings.GetString("Dialogue_Short_Note"),
+            plan.InfoNote);
     }
 }
