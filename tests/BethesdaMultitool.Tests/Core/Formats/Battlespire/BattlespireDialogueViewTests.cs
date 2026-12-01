@@ -48,6 +48,12 @@ public sealed class BattlespireDialogueViewTests
         "\tSK1A11\tHello.\tSK1A1A\tTRUE\t\t\tYes.\tEND\tDROPREADYWEAPON\t\t\t\r\n" +
         "\t\t\t\tTRUE\t\t\tLost reply.\tEND\tDROPREADYWEAPON\t\t\t\r\n";
 
+    /// <summary>A table whose SK1A11 offers SK1A1A when cogpage is set, which the level's object 450 sets.</summary>
+    private const string CogpageTable =
+        "\t\tTester\t\r\n" +
+        "\tSaycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
+        "\tSK1A11\tHello.\tSK1A1A\t&cogpage\t\t\tYes.\tEND\tDROPREADYWEAPON\t\t\t\r\n";
+
     private static readonly Dictionary<uint, bool> SkelServeFixed =
         new() { [BattlespireTalkText.Hash("SkelServe")] = false };
 
@@ -289,8 +295,9 @@ public sealed class BattlespireDialogueViewTests
     /// <summary>
     ///     A step's Details: its table, Saycode and line, voice and replies (SK1A11); SK1A21's line break losing
     ///     SK1A2B, which the table's rows hold under it; SK1A31's walk that never ends; the start list's files, local
-    ///     flags and placed talker; a missing start's line in the talkcheck file and what it opens. Near misses: SK1A2B
-    ///     offered, a lost reply for SK1A11, the missing start given a step.
+    ///     flags and placed talker, the flat by its IDNB as Records names it ("flat 579", BS-TALK-WORDS); a missing
+    ///     start's line in the talkcheck file and what it opens. Near misses: SK1A2B offered, a lost reply for SK1A11,
+    ///     the missing start given a step, the level file's chunk tag ("L1.BS6 FLAD 579 (scamp)").
     /// </summary>
     [Fact]
     public void AStepsDetailsSayWhatTheGameReadsAndWhatItLoses()
@@ -315,7 +322,7 @@ public sealed class BattlespireDialogueViewTests
         Assert.Equal(WalkHang, Value(hang, "As the game reads it"));
         Assert.Equal("SK1B.TXT", Value(list, "Talkcheck file"));
         Assert.StartsWith("SKNoTalk, Mad, NOT, Calm: each is local", Value(list, "Local flags"), StringComparison.Ordinal);
-        Assert.Equal("L1.BS6 FLAD 579 (scamp)", Value(list, "Placed talkers"));
+        Assert.Equal("L1.BS6 flat 579 (scamp)", Value(list, "Placed talkers"));
         Assert.Equal(MissingStartLabels, missing.Select(static detail => detail.Label));
         Assert.Equal("talktable row Third, line 10 of SK1B.TXT", Value(missing, "Start"));
         Assert.Equal("SK1A99: no line of the table holds it", Value(missing, "Opens"));
@@ -425,6 +432,27 @@ public sealed class BattlespireDialogueViewTests
         Assert.Equal("line 4, \"Lost reply.\": a reply with no Replycode; the game never offers it, and its walk for " +
                      "replies stops there", Value(rows, "Never offered"));
         Assert.DoesNotContain(fixtureRows, static row => row.Label == "Never offered");
+    }
+
+    /// <summary>
+    ///     A flag a level object sets names the object by its IDNB, as Records names it (BS-TALK-WORDS): SK1A1A's
+    ///     CHECK1 reads cogpage, which the fixture level's object 450 sets when used. Near miss: the level file's
+    ///     chunk tag ("set by using OBJD 450 on L1.BS6").
+    /// </summary>
+    [Fact]
+    public void AFlagALevelObjectSetsNamesTheObjectByItsNumber()
+    {
+        List<(string Name, byte[] Bytes)> texts =
+        [
+            ("SK1B.TXT", BattlespireTalkText.Bytes(OneLineCheck)),
+            ("SK1T.TXT", BattlespireTalkText.Bytes(CogpageTable))
+        ];
+        var view = BattlespireDialogueView.Build(texts, [B.Level()], B.Strings, TestContext.Current.CancellationToken);
+        var row = B.Step(view, "SK1A11").InfoChain[0];
+
+        var rows = DialogueRecordDetailBuilder.BuildTopicDetailRows(B.Reply(view, "SK1A1A"), row, _ => "");
+
+        Assert.Equal("cogpage: set by using object 450 on L1.BS6", Value(rows, "Flag"));
     }
 
     /// <summary>

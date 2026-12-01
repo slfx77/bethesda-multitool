@@ -54,8 +54,13 @@ internal enum BattlespireTalkFlagSourceKind
 /// <summary>One writer of a flag.</summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="File">The table (a reply) or the level (an object); empty for a built-in.</param>
-/// <param name="Name">The reply's Replycode, the object ("OBJD 450"), or the built-in's name.</param>
-internal sealed record BattlespireTalkFlagSource(BattlespireTalkFlagSourceKind Kind, string File, string Name);
+/// <param name="Name">The reply's Replycode, the object's chunk tag ("OBJD" or "FLAD"), or the built-in's name.</param>
+/// <param name="Id">A level object's IDNB (L1's cogpage object, 450); 0 for any other writer.</param>
+internal sealed record BattlespireTalkFlagSource(
+    BattlespireTalkFlagSourceKind Kind,
+    string File,
+    string Name,
+    int Id = 0);
 
 /// <summary>A talk flag: every spelling of its hash, what tests it and what writes it.</summary>
 internal sealed class BattlespireTalkFlag
@@ -452,7 +457,7 @@ internal sealed class BattlespireTalkInstall
         {
             AddSource(FlagOf(flags, objectFlag.Hash, objectFlag.Flag),
                 new BattlespireTalkFlagSource(BattlespireTalkFlagSourceKind.LevelObject, objectFlag.Level,
-                    objectFlag.Owner + " " + objectFlag.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    objectFlag.Owner, objectFlag.Id));
         }
 
         foreach (var builtIn in BuiltIns)
