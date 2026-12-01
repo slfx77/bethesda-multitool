@@ -283,17 +283,29 @@ labeled rows, every record it names linked, the form ID, editor ID and signature
 under "Fields". The words are ours (ClassicRecord_* resources); a talk or item table's own header words are shown as
 stored.
 
+- Categories (BS-RECORDS-POLISH, BattlespireRecordCategories, look 114 ticket B1): the record tree and `stats` place
+  BTXT under Quests & Dialogue ("Texts"), BLVL and BMSH under World Objects ("Levels", "Meshes"; `stats`: World) and
+  BIMG under Graphics ("Images"; `stats`: Graphics & Audio), as Daggerfall's table places its text and meshes; before,
+  all four stood under "Other Records" by signature. A text record's name (BattlespireRecordSource.NameOf, tickets B3
+  and N5): a talk table's is the title GAME.EXE draws, its Title row's text (72 of 76: SR3T "Seducer Oathkin"); the 4
+  that draw none (GH2T, GH3T, TA1T, TF1T) and every other text take their first line's cells joined by "; " ("Random
+  Talk Tables; file SM1M.xls"), an item table's two first cells as a key and its value ("Name: " and the first item's
+  name), never a stored tab. 167 of 254 names change from 33682e8a3's: the 76 talk tables, 81 talkcheck files, the 4
+  item tables, MAGIC, STUFF, SIGILS and 3 developer logs (the package's measure/m4_titles.py and m6_fixpass.py); the
+  game draws no title for any but the talk tables.
 - Links are form IDs the source stores (BattlespireRecordSource.LinkTargets: every `...Image` and `...Record` field
   holding a uint), never names the view looks up; a target the load lacks stays text. ClassicRecordLinks.UsersOf lists
   each target's users (an image's meshes and levels, a mesh's levels).
 - BIMG, domain 0x23, one per BSI.BSA entry that reads as at least one image (BsiFile.ReadHeaders; nothing decoded),
   numbered by its position: 2,599 entries, 2,591 records, 2,621 images; ADR.TXT, TMP.LST, CEL, SMP_BAK.BAT, CW.ERR,
-  ARCH3.EXE, CHECK.TXT and BIP.BSI (8 bytes, no DATA) are none. The view: the decoded size (577 entries are LZSS, so
-  not the stored size), image size, frames, the frame period (BHDR +0x10) only when the image has more than one frame,
-  the draw scale (BHDR +22, Advanced), several images as a list under the same period rule (SPMENU 11, SPMENU00 10,
-  RACEPICK 7, PANEL 6, all 34 stills; the package's tools/bs_fixpass.py), and its users. Reading BSI.BSA extracts
-  every entry once per records load, 103,691,614 bytes once decoded (the largest, RACEPICK.BSI, is 463,184); each
-  entry is bounded at 16 MiB. The load time was not measured.
+  ARCH3.EXE, CHECK.TXT and BIP.BSI (8 bytes, no DATA) are none. The view: the file size, said to be the whole .BSI file
+  as BSI.BSA unpacks it, headers and palettes included (577 entries are LZSS, so not the stored size; FIRE10's 22,054
+  bytes hold IFHD, BHDR, HICL 256, HTBL 8,192, CMAP 768 and a 12,712-byte DATA for 12 frames of 32 x 64 at compression
+  word 6: no count of pixels), image size, frames, the frame period (BHDR +0x10) only when the image has more than one
+  frame, the draw scale (BHDR +22, Advanced), several images as a list under the same period rule (SPMENU 11, SPMENU00
+  10, RACEPICK 7, PANEL 6, all 34 stills; the package's tools/bs_fixpass.py), and its users. Reading BSI.BSA extracts
+  every entry once per records load, 103,691,614 bytes once decoded (the largest, RACEPICK.BSI, is 463,184); each entry
+  is bounded at 16 MiB. The load time was not measured.
 - BMSH textures: each plane key in first-use order with its plane count. A named key's stem takes the BSI.BSA entry
   GAME.EXE's findfirst takes (BattlespireBsiLookup, the mesh-texture paragraph above): retail Steam 8,573 texture rows
   over 2,640 meshes, 8,445 exact, 16 by a longer name (gold, kepent, keyhol, post, presto, strut0, wwheel), 8 matched by
@@ -308,37 +320,60 @@ stored.
   placements outside a list; the CD lists it (in no source).
 - BLVL LEVELS.TXT: each line naming the level (DMKK lines 12 and 13), its code, name, far, flags, the sky sheet linked
   to its BIMG by the six-character key (sky1, l2sky, l5sky, l6sky), haze, ambient, the water plane and the line as
-  stored. The water is on, at the level's WATR, when BattlespireWaterPlane.IsOn holds for the line and the WATR is not
-  10,000 (BattlespireWaterPlane.Level's rule): on retail, lines 3 to 6 (l2 at 303, l4 at 0, l5 at 91, l6 at 354); every
-  other line is off, and no retail level holds 10,000 (the package's tools/bs_fixpass.py). The CD's LEVELS.TXT is
-  Steam's lines 1 to 14, the same text; Steam adds 15 to 17 for the loose DMOG, DMKA and DMZR, which are no BLVL. 32 of
-  45 levels have no line.
+  stored. Columns 8 to 11 are items too (BS-RECORDS-POLISH, ticket B6): column 10 as "Collision cell size" (the walk
+  doc's section 5: sub_3de15's cells), 8, 9 and 11 by number ("Column 8" nodes.l1, a GAMEDATA file); sub_69311 stores 9
+  to 11 at record +0x34/+0x38/+0x3C; what reads 8, 9 and 11 is not traced. The water is on, at the level's WATR, when
+  BattlespireWaterPlane.IsOn holds for the line and the WATR is not 10,000 (BattlespireWaterPlane.Level's rule): on
+  retail, lines 3 to 6 (l2 at 303, l4 at 0, l5 at 91, l6 at 354); every other line is off, and no retail level holds
+  10,000 (the package's tools/bs_fixpass.py). The CD's LEVELS.TXT is Steam's lines 1 to 14, the same text; Steam adds 15
+  to 17 for the loose DMOG, DMKA and DMZR, which are no BLVL. 32 of 45 levels have no line.
 - BLVL start (Bs6StartMarker): 34 levels have one. L5's is the user marker IDNB 635, chosen by a STRU record of kind
   0x65 holding 0; L8OLD, FIXIT and L6 hold such a record too, naming their first start marker, which the view then names
   as the record's choice; the other 30 take their first start marker. 11 have none: DMNN, DMKK, DMSC, L9, L10, L11,
-  BACKUP, JULIAN, INSHIP, L4NEW and L12.
+  BACKUP, JULIAN, INSHIP, L4NEW and L12. Since BS-RECORDS-POLISH a flat is named by its IDNB as "flat 561" in the start
+  marker, the drawn flats, the markers and the talkers, and an OBJD as "object 450" in the talk flags (ticket B5: no
+  "IDNB", FLAD or OBJD in a value). The Flats section's note says what a marker is and what start, restart, rstart and
+  bstart do (the walk doc's section 1: multiplayer spawns at restart, rstart/bstart on team levels); the other kinds'
+  effects are not read.
 - BLVL flats by Bs6FlatRules: 90 drawn, each linked to the BIMG of its FILN's six-character key, first match (all 90 are
   their own FILN.BSI on retail, the name the drawing readers ask for); 2,182 markers by kind.
+- BLVL radius and bounds (BS-RECORDS-POLISH m1_bounds.py and m6_fixpass.py, ticket B7): GNRL's RADI is one little-endian
+  i32, the half-diagonal of GNRL's BBOX (two corners of three i32) within 1 on all 43 levels that store the three, and
+  CENT the box's midpoint, truncated; JULIAN and 1ROOM store none. L1's 393233 (11 00 06 00) is not two 16-bit numbers.
+  The box is the level's as stored (who computed it is not read) and bounds the placements neither way: on all 43 levels
+  one face lies more than 10,000 units past every OBJD, LITD and FLAD position (L1's y to -784814 around placements
+  within y -1549 to 2772; DMNN's x from -395,460 to 304,706 around placements within -3,290 to 3,196), and on 15 some
+  OBJDs lie outside it (L1's 24 by up to 1,314, L4NEW's by 3,426, L8's by 3,415); no FLAD or LITD lies outside any box,
+  and many faces equal a FLAD or LITD extreme, none an OBJD's. The view shows both as stored and says the radius is half
+  the box's diagonal only where the level's own numbers hold that. Whether GAME.EXE reads RADI, BBOX or CENT is not
+  read.
 - BTXT talk tables, read as GAME.EXE reads them since BS-TALK-VIEW (docs/formats/battlespire-game-exe-talk-20261201.md,
   two reads of GAME.EXE and a third model): a talk table (`XXnT.TXT`, 76) by the game's fixed column numbers (1 Saycode
   to 10 SET1; the header, column 0, SET2 and SET3 are never read, so GH2T's and TF1T's Saycodes in column 0 read as NPC
   text), 1,500 rows from 1,520 lines (20 lines continue a cell holding a line break, folded into their row: WR1T 5, KA1T
   5, VM1T 3, SK2T 3, SK3T 3, ZN1T 1), each row with what a click reads where it differs from its own cells (10 rows run
   another line's action, 4 set another line's first word: DN1T's ten-tab rows; ZZ1T's ZZ1B1A, whose SET1 lies past the
-  end of the file, says the game reads it and its action from past the loaded buffer), SET1's further names never set,
-  and the levels and talkcheck files that open it; a talkcheck file (`XXnB/M/F.TXT`, 84) its starts in the game's order with
-  their outcomes (conversation, status message, missing code) linked to its table, ZN1M and ZN1F never read (ZN1B is
-  later in the directory). A BLVL lists its talkers (478 STRU 0x6C records over the levels, 471 linked to a table) and
-  the objects that set talk flags (7 STRU 0x77). The model (BattlespireTalkText, ...Check, ...Action, ...Step,
-  ...Conversation, ...Install) carries every defect the reads found as data: the reply group by code characters 3 and
-  4 (counted from 0: the fourth and fifth, A1 for SK1A11), the walk cut by a line break, five steps whose drawing never ends (one, MA6B61, reachable in play), the action
-  read from the SET1 cell's line, a verb swallowed after a one-word argument (`Teleport_0 AND Summon VM_2`), VM3B's
-  11-20 dead end, bare-word CHECKs, SkelServe 0. Item tables: each item its stored keys (ID#, Item,
-  Spell, App, Adv, Uses, Level). Text is read as Windows-1252 since BS-RECORD-VIEWS (EsmStringUtils.DecodeGameText;
-  Latin-1 before): the only bytes from 0x80 in the 34 .TXT entries that hold any are its punctuation and one letter
-  (0x85 110 times, 0x92 28, 0x93 62, 0x94 62, 0x96 18, 0xE9 4), which Latin-1 showed as C1 control characters; a talk
-  table shows 0x92 as the quote GAME.EXE's loader makes of it. The archive also holds TALKCHK.EXE (43,906 bytes), by its
-  name a talk-table checker, not opened.
+  end of the file, says the game reads it and its action from past the loaded buffer), said since BS-RECORDS-POLISH as
+  what a click runs or sets, after the file lines the row spans ("its cells span lines 11 to 16 of the file; a click
+  reads "TRUE" from line 17 instead of this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", 5 of
+  the 10 moved actions running no verb; "a click sets a flag named DN1A9B, read from line 22 past this row's empty SET1
+  cell"; tickets N1, N2), SET1's further names never set, and the levels and talkcheck files that open it; a talkcheck
+  file (`XXnB/M/F.TXT`, 84) its starts in the game's order with their outcomes (conversation, status message, missing
+  code), a talkcheck line no flag can make true said to never fire (the talk doc's 7.2: 8 lines, all bare names the game
+  skips, SK1M's SKNoTalk first; ticket N3; a line an operand makes false names no skipped word), and a range row that
+  shares a number with an earlier row saying where it goes (SK1M's and SK1F's 63-76: "63 goes to 51-63, the first row
+  that holds it"; ticket N7), linked to its table, ZN1M and ZN1F never read (ZN1B is later in the directory). A BLVL
+  lists its talkers (478 STRU 0x6C records over the levels, 471 linked to a table) and the objects that set talk flags
+  (7 STRU 0x77). The model (BattlespireTalkText, ...Check, ...Action, ...Step, ...Conversation, ...Install) carries
+  every defect the reads found as data: the reply group by code characters 3 and 4 (counted from 0: the fourth and
+  fifth, A1 for SK1A11), the walk cut by a line break, five steps whose drawing never ends (one, MA6B61, reachable in
+  play), the action read from the SET1 cell's line, a verb swallowed after a one-word argument
+  (`Teleport_0 AND Summon VM_2`), VM3B's 11-20 dead end, bare-word CHECKs, SkelServe 0. Item tables: each item its
+  stored keys (ID#, Item, Spell, App, Adv, Uses, Level). Text is read as Windows-1252 since BS-RECORD-VIEWS
+  (EsmStringUtils.DecodeGameText; Latin-1 before): the only bytes from 0x80 in the 34 .TXT entries that hold any are its
+  punctuation and one letter (0x85 110 times, 0x92 28, 0x93 62, 0x94 62, 0x96 18, 0xE9 4), which Latin-1 showed as C1
+  control characters; a talk table shows 0x92 as the quote GAME.EXE's loader makes of it. The archive also holds
+  TALKCHK.EXE (43,906 bytes), by its name a talk-table checker, not opened.
 - Form IDs across builds (the package's tools/bs_dirs.py): 3D.BSA, 3D.BS6, BSI.BSA and TXT.BSA are byte-identical on
   Steam and the CD, and BS6.BSA lists the same 47 names at the same positions (DMSC and BACKUP differ in content), so
   every BMSH of 3D.BSA, every BTXT, BLVL and BIMG keeps its form ID across the two; only Steam's 245 loose meshes

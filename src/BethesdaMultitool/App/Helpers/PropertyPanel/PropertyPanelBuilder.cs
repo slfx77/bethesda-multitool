@@ -123,8 +123,9 @@ internal static class PropertyPanelBuilder
         var content = new StackPanel { Spacing = 8 };
         if (rows.Count > 0)
         {
-            // Three columns: a spacer and the label column sized after layout to the panel's own glyph and name
-            // columns (AlignAdvancedColumns), so Advanced's labels line up with every other row's labels; the value.
+            // Three columns: a spacer sized after layout to the panel's own glyph column, so Advanced's labels line up
+            // with every other row's labels; the label column, at least the panel's name column (AlignAdvancedColumns)
+            // and never narrower than its own longest label; the value.
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -198,7 +199,10 @@ internal static class PropertyPanelBuilder
     /// <summary>
     ///     Sizes the Advanced grid's spacer and label columns after layout so its labels start where the panel's names
     ///     start (after the glyph column 0) and its values where the panel's values start (after the name column 1),
-    ///     whatever the Expander's own content padding is. Runs while both grids are in the tree.
+    ///     whatever the Expander's own content padding is. Runs while both grids are in the tree. The label column
+    ///     stays Auto with the name column's width as its minimum, so a label longer than every name above it ("Record
+    ///     Type" under a text record's "Size" and "Note") widens it instead of breaking mid-word (looks 114 and 118,
+    ///     tickets B2 and N4: "Reco / rd / Type"); its values then start further right than the panel's.
     /// </summary>
     private static void AlignAdvancedColumns(Grid mainGrid, Grid advancedGrid)
     {
@@ -216,9 +220,9 @@ internal static class PropertyPanelBuilder
             advancedGrid.ColumnDefinitions[0].Width = new GridLength(spacer);
         }
 
-        if (label > 0 && Math.Abs(advancedGrid.ColumnDefinitions[1].Width.Value - label) > 0.5)
+        if (label > 0 && Math.Abs(advancedGrid.ColumnDefinitions[1].MinWidth - label) > 0.5)
         {
-            advancedGrid.ColumnDefinitions[1].Width = new GridLength(label);
+            advancedGrid.ColumnDefinitions[1].MinWidth = label;
         }
     }
 

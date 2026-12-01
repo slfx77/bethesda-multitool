@@ -106,8 +106,30 @@ internal static class BattlespireRecordSource
 
     private const string TextArchiveName = "TXT.BSA";
 
+    /// <summary>What joins the cells of a text record's first line in its name (<see cref="TitleOf" />).</summary>
+    private const string TitleSeparator = "; ";
+
+    /// <summary>What joins an item table's first key and its value in its name (<see cref="TitleOf" />).</summary>
+    private const string KeySeparator = ": ";
+
+    /// <summary>
+    ///     What joins the parts of a stored talk start's list: the words a never-firing line skips, the runs of a
+    ///     random start's shared numbers ("63, 65-67") and the earlier rows that hold them.
+    /// </summary>
+    private const string RunSeparator = ", ";
+
     /// <summary>What separates the words of a talk table's SET1 cell (a space or a line end).</summary>
     private static readonly char[] WordBreaks = [' ', '\r', '\n'];
+
+    /// <summary>
+    ///     The flag every refresh forces to 0 (<see cref="BattlespireTalkInstall.ForcedOffFlag" />), held so when a
+    ///     talkcheck line's verdict is read.
+    /// </summary>
+    private static readonly Dictionary<uint, bool> ForcedOff = new()
+    {
+        [BattlespireTalkText.Hash(BattlespireTalkInstall.ForcedOffFlag)] = false
+    };
+
     private const string LevelArchiveName = "BS6.BSA";
 
     /// <summary>
@@ -328,7 +350,8 @@ internal static class BattlespireRecordSource
     ///     (<see cref="Bs6StartMarker" />), each mesh-list name with its placements and its BMSH, each light, and each
     ///     flat with its marker kind (<see cref="Bs6FlatRules" />) or, drawn, the BIMG of its sprite. Its talkers and
     ///     the objects that set talk flags are stored too (<see cref="AddTalkers" />), each talker linked to the BTXT of
-    ///     the talk table its prefix opens when <paramref name="talkFiles" /> (TXT.BSA's names) is given.
+    ///     the talk table its prefix opens when <paramref name="talkFiles" /> (TXT.BSA's names) is given. A level whose
+    ///     RADI is half its BBOX's diagonal also stores <c>RadiusHalfDiagonal</c> (<see cref="IsHalfDiagonal" />).
     /// </summary>
     public static GenericEsmRecord BuildLevelRecord(int index, Bs6File level, BattlespireLevelContext? context = null,
         IReadOnlyList<string>? talkFiles = null)
@@ -357,6 +380,10 @@ internal static class BattlespireRecordSource
         {
             fields["BoundsMin"] = PositionText(box.Min);
             fields["BoundsMax"] = PositionText(box.Max);
+            if (IsHalfDiagonal(level.Radius, box.Min, box.Max))
+            {
+                fields["RadiusHalfDiagonal"] = true;
+            }
         }
 
         if (level.TextureDirectory is { Length: > 0 } directory)
@@ -380,6 +407,20 @@ internal static class BattlespireRecordSource
             FullName = null,
             Fields = fields
         };
+    }
+
+    /// <summary>
+    ///     Whether a level's RADI is half the diagonal of its BBOX, within 1, as it is on all 43 retail levels that
+    ///     store both (L1's 393233 against 393233.15; measure/m1_bounds.py of package BS-RECORDS-POLISH). The view
+    ///     says so only where the level's own numbers hold it, so a level that breaks the relation is never told it
+    ///     holds.
+    /// </summary>
+    private static bool IsHalfDiagonal(int radius, Bs6Vector min, Bs6Vector max)
+    {
+        var x = (double)max.X - min.X;
+        var y = (double)max.Y - min.Y;
+        var z = (double)max.Z - min.Z;
+        return Math.Abs((Math.Sqrt((x * x) + (y * y) + (z * z)) / 2) - radius) <= 1;
     }
 
     /// <summary>
@@ -726,11 +767,13 @@ internal static class BattlespireRecordSource
 
     /// <summary>
     ///     Builds the record form of one TXT.BSA entry, read as Windows-1252. The entries are tab-indented plain text,
-    ///     so the first non-empty line becomes the display name and every line is surfaced. An item table also stores
-    ///     each item's keys (<see cref="BattlespireItemTable" />). A talk table (<c>XXnT.TXT</c>) stores its rows as
-    ///     GAME.EXE reads them (<see cref="AddTalk" />); a talkcheck file (<c>XXnB</c>, <c>M</c>, <c>F</c>) its starts
-    ///     in the game's order, each with what the game does with its code, and the BTXT of the table it is read with
-    ///     (<see cref="AddStarts" />), when <paramref name="archive" /> (TXT.BSA's entries in directory order) is given.
+    ///     so every line is surfaced; a talk table is named by the title GAME.EXE draws, any other entry by its first
+    ///     non-empty line (<see cref="NameOf" />). An item table also stores each item's keys
+    ///     (<see cref="BattlespireItemTable" />). A talk table (<c>XXnT.TXT</c>) stores its rows as GAME.EXE reads
+    ///     them (<see cref="AddTalk" />); a talkcheck file
+    ///     (<c>XXnB</c>, <c>M</c>, <c>F</c>) its starts in the game's order, each with what the game does with its
+    ///     code, and the BTXT of the table it is read with (<see cref="AddStarts" />), when
+    ///     <paramref name="archive" /> (TXT.BSA's entries in directory order) is given.
     /// </summary>
     public static GenericEsmRecord BuildTextRecord(int index, string name, byte[]? bytes,
         IReadOnlyList<(string Name, byte[] Bytes)>? archive = null)
@@ -756,14 +799,17 @@ internal static class BattlespireRecordSource
         // developer log, so those get their records parsed into fields instead of only lines.
         // ⚠ The gate is the item KEYS, not the presence of tabs: nine entries are dev logs whose
         // keys are dates, and gating on tabs would surface changelog lines as game data.
-        if (BattlespireItemTable.LooksLikeItemTable(text))
+        var itemTable = BattlespireItemTable.LooksLikeItemTable(text);
+        if (itemTable)
         {
             AddItems(fields, BattlespireItemTable.Parse(text));
         }
 
+        string? drawnTitle = null;
         if (bytes is not null && BattlespireTalkTable.TryRead(name, bytes) is { } talk)
         {
             AddTalk(fields, talk);
+            drawnTitle = talk.Title;
         }
         else if (bytes is not null && archive is not null && BattlespireTalkTable.IsCheckName(name))
         {
@@ -780,9 +826,44 @@ internal static class BattlespireRecordSource
             FormId = ClassicFormIdScheme.Compose(TextDomain, (uint)index),
             RecordType = TextRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(name.ToUpperInvariant()),
-            FullName = lines.Count > 0 ? ClassicRecordNaming.Summarize(lines[0]) : null,
+            FullName = NameOf(drawnTitle, itemTable, lines),
             Fields = fields
         };
+    }
+
+    /// <summary>
+    ///     A text record's display name. A talk table is named by the title GAME.EXE draws (line 1's column 2,
+    ///     <see cref="BattlespireTalkTable.Title" />; talk doc 6.1), as its Title row and the Dialogue tab name it:
+    ///     SR3T.TXT is "Seducer Oathkin" (72 of the 76 retail tables). Every other entry, and the four tables that draw
+    ///     no title (GH2T, GH3T, TA1T, TF1T), by its first line (<see cref="TitleOf" />): the game draws no title for
+    ///     them (measure/m6_fixpass.py of package BS-RECORDS-POLISH).
+    /// </summary>
+    private static string? NameOf(string? drawnTitle, bool itemTable, List<string> lines)
+    {
+        if (!string.IsNullOrWhiteSpace(drawnTitle))
+        {
+            return ClassicRecordNaming.Summarize(drawnTitle);
+        }
+
+        return lines.Count > 0 ? TitleOf(lines[0], itemTable) : null;
+    }
+
+    /// <summary>
+    ///     A display name from a text's first non-empty line: the line's tab-separated cells, each trimmed, the empty
+    ///     ones dropped, joined by "; " (SM1M.TXT's "Random Talk Tables; file SM1M.xls"), then summarized. An item
+    ///     table's first line is its first item's Name key and that item's name, so a line of those two cells reads
+    ///     as a key and its value (MG2_SPC.TXT's "Name: " and the item's name), never as two title cells. A stored tab
+    ///     is a column break of the designers' spreadsheet, never text: kept, the header drew it as a wide gap, or as
+    ///     nothing where it fell on a tab stop (look 118 ticket N5, DN1T's "Rathine TALKstandard"). Retail: 167 of the
+    ///     254 first lines hold a tab (measure/m4_titles.py of package BS-RECORDS-POLISH).
+    /// </summary>
+    private static string TitleOf(string line, bool itemTable)
+    {
+        var cells = line.Split('\t', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var joined = itemTable && cells.Length == 2
+            ? cells[0] + KeySeparator + cells[1]
+            : string.Join(TitleSeparator, cells);
+        return ClassicRecordNaming.Summarize(joined);
     }
 
     /// <summary>
@@ -866,6 +947,10 @@ internal static class BattlespireRecordSource
             {
                 fields[key + "Action"] = reply.Action.Cell.Trim();
                 fields[key + "ActionLine"] = reply.Action.CellLine;
+                if (RunsNoVerb(reply.Action))
+                {
+                    fields[key + "ActionNoVerb"] = true;
+                }
             }
 
             var set = reply.Set?.Flag ?? string.Empty;
@@ -875,6 +960,18 @@ internal static class BattlespireRecordSource
                 fields[key + "SetLine"] = reply.Set?.FlagLine ?? row.Line;
             }
         }
+    }
+
+    /// <summary>
+    ///     Whether a click's action holds words but no verb the game's dispatch takes, so nothing happens: every call
+    ///     of the chain matches no verb, and no stale buffer could make one (VERIFY 2.2: WR1A2D's "TRUE" matches none
+    ///     of the 24 verbs). Retail: 5 of the 10 replies whose click reads another line's action (WR1A2D, ZN1A5A,
+    ///     VM1A2D, SK3A1D, SK2A1D; measure/m6_fixpass.py of package BS-RECORDS-POLISH).
+    /// </summary>
+    private static bool RunsNoVerb(BattlespireTalkAction action)
+    {
+        return !action.ReadsPastFile && action.Calls.Count > 0 &&
+               action.Calls.All(static call => call.Verb is null && call.StaleVerb is null);
     }
 
     /// <summary>A SET1 cell's first word without its leading <c>&amp;</c>, as sub_595ac hashes it; empty for none.</summary>
@@ -896,8 +993,12 @@ internal static class BattlespireRecordSource
     ///     (the names its talkcheck lines declare), <c>TalkStarts</c>, then per start <c>TalkStartNNN</c> (its label as
     ///     stored), <c>TalkStartNNNKind</c> (talkcheck, talktable or random), <c>TalkStartNNNCode</c>,
     ///     <c>TalkStartNNNLine</c>, <c>TalkStartNNNOutcome</c> (conversation, status or missing) and, for a status line,
-    ///     <c>TalkStartNNNStatus</c>. A file the game never opens, because a later entry of the directory takes its
-    ///     place (ZN1M and ZN1F before ZN1B), stores only <c>TalkNeverRead</c>, the file read instead.
+    ///     <c>TalkStartNNNStatus</c>; for a talkcheck line no flag can make true (SkelServe held at 0),
+    ///     <c>TalkStartNNNNever</c> (the words the game skips in it, joined, when it holds no operand; else empty), and
+    ///     for a range row that shares numbers with an earlier row, <see cref="AddShared" />'s fields. A file the game
+    ///     never opens, because
+    ///     a later entry of the directory takes its place (ZN1M and ZN1F before ZN1B), stores only
+    ///     <c>TalkNeverRead</c>, the file read instead.
     /// </summary>
     private static void AddStarts(Dictionary<string, object?> fields, string name, byte[] bytes,
         IReadOnlyList<(string Name, byte[] Bytes)> archive)
@@ -927,6 +1028,7 @@ internal static class BattlespireRecordSource
         }
 
         fields["TalkStarts"] = conversation.Starts.Count;
+        var taken = new Dictionary<(int Order, int Number), string>();
         for (var i = 0; i < conversation.Starts.Count; i++)
         {
             var start = conversation.Starts[i];
@@ -950,7 +1052,84 @@ internal static class BattlespireRecordSource
             {
                 fields[key + "Status"] = status;
             }
+
+            // A talkcheck line no flag can make true never chooses (talk doc 7.1, 7.2): retail's eight are bare names
+            // the game skips (SK1M's and SK1F's "SKNoTalk" and "ScampMad", MA3B's "FayEnemy", MA5B's and MA6B's
+            // "FayvEnemy", XM1B's "XivAlly"; measure/m3_starts.py of package BS-RECORDS-POLISH). The skipped words
+            // are why only when the cell holds no operand (no &name, no TRUE): the result starts false and nothing
+            // sets it. A cell an operand makes false ("&SkelServe Foo", SkelServe held at 0) names none.
+            if (start.Condition is { } condition && condition.Verdict(ForcedOff) == BattlespireTalkVerdict.Never)
+            {
+                fields[key + "Never"] = condition.Tokens.Any(static token =>
+                    token.Kind is BattlespireTalkTokenKind.Flag or BattlespireTalkTokenKind.True)
+                    ? string.Empty
+                    : string.Join(RunSeparator, condition.SkippedWords);
+            }
+
+            if (start.Range is { } range)
+            {
+                AddShared(fields, key, start.Order, range, taken);
+            }
         }
+    }
+
+    /// <summary>
+    ///     A random start whose range holds numbers an earlier row of the same table holds: sub_59168's walk takes the
+    ///     first row holding r, so they go to that row. Stores <c>TalkStartNNNShared</c> (the numbers, as runs in the
+    ///     table's own notation, "63" or "63-65") and <c>TalkStartNNNSharedWith</c> (the earlier rows' ranges as
+    ///     stored). Retail: SK1M's and SK1F's 63-76, whose 63 goes to 51-63 (look 118 ticket N7; measure/m3_starts.py).
+    /// </summary>
+    /// <param name="fields">The record's fields.</param>
+    /// <param name="key">The start's field name.</param>
+    /// <param name="order">The talktable row whose GotoRandom led to the table.</param>
+    /// <param name="range">The start's range.</param>
+    /// <param name="taken">The numbers the table's earlier rows hold, with the range of the row holding each.</param>
+    private static void AddShared(Dictionary<string, object?> fields, string key, int order,
+        BattlespireTalkRandomEntry range, Dictionary<(int Order, int Number), string> taken)
+    {
+        var shared = new List<int>();
+        var holders = new List<string>();
+        for (var r = Math.Max(range.Low, 1); r <= Math.Min(range.High, 100); r++)
+        {
+            if (!taken.TryGetValue((order, r), out var holder))
+            {
+                taken[(order, r)] = range.Range;
+                continue;
+            }
+
+            shared.Add(r);
+            if (!holders.Contains(holder))
+            {
+                holders.Add(holder);
+            }
+        }
+
+        if (shared.Count == 0)
+        {
+            return;
+        }
+
+        var runs = new List<string>();
+        var first = shared[0];
+        for (var k = 1; k <= shared.Count; k++)
+        {
+            if (k < shared.Count && shared[k] == shared[k - 1] + 1)
+            {
+                continue;
+            }
+
+            var last = shared[k - 1];
+            runs.Add(first == last
+                ? first.ToString(CultureInfo.InvariantCulture)
+                : string.Create(CultureInfo.InvariantCulture, $"{first}-{last}"));
+            if (k < shared.Count)
+            {
+                first = shared[k];
+            }
+        }
+
+        fields[key + "Shared"] = string.Join(RunSeparator, runs);
+        fields[key + "SharedWith"] = string.Join(RunSeparator, holders);
     }
 
     /// <summary>

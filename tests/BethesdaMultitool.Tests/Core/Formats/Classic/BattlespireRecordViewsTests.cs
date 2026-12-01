@@ -88,14 +88,14 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly string[] LineOneSettings =
     [
-        "Line", "Code", "Name", "Far distance", "Flags", "Sky sheet", "Haze table", "Ambient light", "Water",
-        "As stored"
+        "Line", "Code", "Name", "Far distance", "Flags", "Sky sheet", "Haze table", "Ambient light", "Column 8",
+        "Column 9", "Collision cell size", "Column 11", "Water", "As stored"
     ];
 
     private static readonly string[] LineOneValues =
     [
-        "1", "Lv1", "The Weir Gate", "1336", "NNF", "none (xxxx)", "555", "1024", "off",
-        "l1.bs6 | Lv1 | 1336 | NNF | xxxx | 555 | 1024 | nodes.l1 | 1500 | 4096 | 80 | The Weir Gate"
+        "1", "Lv1", "The Weir Gate", "1336", "NNF", "none (xxxx)", "555", "1024", "nodes.l1", "1500", "4096", "80",
+        "off", "l1.bs6 | Lv1 | 1336 | NNF | xxxx | 555 | 1024 | nodes.l1 | 1500 | 4096 | 80 | The Weir Gate"
     ];
 
     private static readonly string[] MarkerKinds = ["start", "restart", "monster1"];
@@ -104,8 +104,8 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly string[] MarkerValues =
     [
-        "start, IDNB 20, at (-11, -61, -507)", "monster1, IDNB 21, at (1, 1, 1)", "MONSTER1, IDNB 22, at (2, 2, 2)",
-        "restarX, IDNB 24, at (5, 5, 5)", "start, IDNB 25, at (9, 9, 9)"
+        "start, flat 20, at (-11, -61, -507)", "monster1, flat 21, at (1, 1, 1)", "MONSTER1, flat 22, at (2, 2, 2)",
+        "restarX, flat 24, at (5, 5, 5)", "start, flat 25, at (9, 9, 9)"
     ];
 
     private static readonly string[] LightValues =
@@ -113,7 +113,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly string[] DrawnFlatNames = ["clarentv", "clarena"];
 
-    private static readonly string[] DrawnFlatValues = ["IDNB 23, at (2112, -43, 2687)", "IDNB 26, at (7, 7, 7)"];
+    private static readonly string[] DrawnFlatValues = ["flat 23, at (2112, -43, 2687)", "flat 26, at (7, 7, 7)"];
 
     private static readonly uint?[] DrawnFlatLinks = [Clarena, Clarena];
 
@@ -144,7 +144,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     private static readonly string[] TalkUserNames = ["SR3B_TXT", "L5"];
 
-    private static readonly string[] TalkUserValues = ["Talk starts", "FLAD 32 (seducer)"];
+    private static readonly string[] TalkUserValues = ["Talk starts", "flat 32 (seducer)"];
 
     private static readonly uint?[] TalkUserLinks = [0x21000004, Level5];
 
@@ -168,6 +168,41 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         "2 x 2, frames: 3, frame period: 100 ms, draw scale: 128"
     ];
 
+    private static readonly string[] TextTitles =
+    [
+        "Seducer Oathkin", "Name: \u201Cof the Typos Sophia\u201D", "Where the waters rise.",
+        "Test flags; file TF1T.xls", "Random Talk Tables"
+    ];
+
+    private static readonly string[] WraithLabels = ["WR9A21", "", "WR9A31", ""];
+
+    private static readonly string[] WraithValues =
+    [
+        "NPC SAY: Recite it.; Replycode: WR9A2A; CHECK1: TRUE; PC REPLY: No.; GoTo: END",
+        "Replycode: WR9A2D; CHECK1: &RestBook; PC REPLY: From fifty Fathers / Frozen in slavepast / Hold firm; " +
+        "GoTo: END; DO THIS ACTION: Kill AND WraithMeltSFX; its cells span lines 4 to 6 of the file; " +
+        "a click reads \"TRUE\" from line 7 instead of this row's DO THIS ACTION cell: no verb the game knows, so " +
+        "nothing happens",
+        "NPC SAY: Who goes?; Replycode: WR9A3A; CHECK1: TRUE; PC REPLY: A friend.; GoTo: END; " +
+        "a click runs \"MONSTERWANDER_120\" from line 8 instead of this row's DO THIS ACTION cell; " +
+        "a click sets a flag named WR9A3B, read from line 8 past this row's empty SET1 cell",
+        "Replycode: WR9A3B; CHECK1: TRUE; PC REPLY: An enemy.; GoTo: END; DO THIS ACTION: MONSTERWANDER_120; " +
+        "SET1: &Angry"
+    ];
+
+    private static readonly string[] WraithStartNames =
+    [
+        "talkcheck WraithNoTalk", "talkcheck &RestBook", "talktable First", "talktable Second", "talktable Third",
+        "random 01-50", "random 51-63", "random 63-00"
+    ];
+
+    private static readonly string[] WraithStartValues =
+    [
+        "never fires: the game skips WraithNoTalk, written without the ampersand a flag needs; it names WR9A31",
+        "WR9A21", "WR9A21", "WR9A31", "WR9A21", "WR9A21", "WR9A31",
+        "WR9A21; 63 goes to 51-63, the first row that holds it"
+    ];
+
     private const string SeducerTalk =
         "\t\tSeducer Oathkin\t\t\t\t\tfile SR3T.xls\t\t\tGood Seducer Talk\t\t\r\n" +
         "\tSaycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
@@ -186,6 +221,33 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         "Saycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
         "TF1A11\tCheck this flag.\tTF1A1A\t\t\t\t&PCFemale : PC is female\tTF1A11\t\t&PCFemale\t\t\r\n" +
         "\t\tTF1A1B\t\t\t\t&PCMale : PC is male\tTF1A11\t\t&PCMale\t\t\r\n";
+
+    /// <summary>
+    ///     A talk table shaped as WR1T.TXT and DN1T.TXT store theirs, by line: 1 title, 2 header, 3 WR9A21 with its
+    ///     reply WR9A2A, 4 to 6 the reply WR9A2D whose PC REPLY holds two line breaks (WR1A2D's verse), 7 WR9A31 with
+    ///     its reply WR9A3A on a row of ten tabs (DN1A91's), 8 the reply WR9A3B.
+    /// </summary>
+    private const string WraithTalk =
+        "\t\tWraith Nine\t\t\t\tfile WR9T.xls\t\tTest talk\t\t\r\n" +
+        "\tSaycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
+        "\tWR9A21\tRecite it.\tWR9A2A\tTRUE\t\t\tNo.\tEND\t\t\t\t\r\n" +
+        "\t\t\tWR9A2D\t&RestBook\t\t\tFrom fifty Fathers\r\n" +
+        "Frozen in slavepast\r\n" +
+        "Hold firm\tEND\tKill AND WraithMeltSFX\t\t\t\r\n" +
+        "\tWR9A31\tWho goes?\tWR9A3A\tTRUE\t\t\tA friend.\tEND\t\t\r\n" +
+        "\t\t\tWR9A3B\tTRUE\t\t\tAn enemy.\tEND\tMONSTERWANDER_120\t&Angry\t\t\r\n";
+
+    /// <summary>
+    ///     WR9T's talkcheck file, shaped as SK1M.TXT: a talkcheck line of a bare name ("SKNoTalk"'s shape) and one of a
+    ///     flag, the talktable rows, Fourth + reading GotoRandom, and a random table whose 51-63 and 63-00 share 63
+    ///     (SK1M's 51-63 and 63-76).
+    /// </summary>
+    private const string WraithCheck =
+        "\tRandom Talk Tables\t\tfile WR9b.xls\r\n\t\t\t\r\n\ttalkcheck\t\t\r\n" +
+        "Wraith\tWraithNoTalk\tWR9A31\tlocal\r\n\t&RestBook\tWR9A21\t\r\n\t\t\t\r\n" +
+        "\ttalktable\t\t\r\n\tFirst\tWR9A21\tglobal\r\n\tSecond\tWR9A31\t\r\n\tThird\tWR9A21\t\r\n" +
+        "\tFourth +\tGotoRandom\t\r\n\t\t\t\r\n\tRandom\tMale PC\t\r\n\t\tTalkGroup\tNotes\r\n" +
+        "\t01-50\tWR9A21\t\r\n\t51-63\tWR9A31\t\r\n\t63-00\tWR9A21\t\r\n";
 
     private const string TwoItems =
         "Name\t\u0093of the Typos Sophia\u0094\r\nID#\t1010\r\nItem\t1\r\nSpell\t-1, 16, -1, 4, 0\r\n" +
@@ -285,14 +347,16 @@ public sealed class BattlespireRecordViewsTests : IDisposable
 
     /// <summary>
     ///     A level's view: each LEVELS.TXT line naming it a list (l1's lines 1 and 4; the absent l3's line 2 none),
-    ///     with its settings and the line as stored, the water off on both (flags NNF and CNC) although the level holds
-    ///     a WATR (50); its start marker and what chose it; its mesh list, each name linked to the BMSH of the first
-    ///     source holding it (3D.BSA's anvil, not the loose one), a 3D.BS6 name and a name no source holds unlinked;
-    ///     its lights; its two drawn flats linked to the image GAME.EXE's six-character key takes (clarentv and clarena
-    ///     both CLARENA.BSI, the first CLAREN*.BSI); its markers by kind in the loader's test order, MONSTER1 a
-    ///     monster1 and restarX a restart. Near misses: the water on whenever a WATR is stored ("on, at 50"), the loose
-    ///     anvil (last source wins), CLARENTV.BSI (the FILN's own name), a case-sensitive marker test (MONSTER1 drawn),
-    ///     the Placements-outside row missing.
+    ///     with its settings, columns 8 to 11 labeled (column 10 the collision cell size) and the line as stored, the
+    ///     water off on both (flags NNF and CNC) although the level holds a WATR (50); its start marker named by its
+    ///     flat's number and what chose it; its radius as stored (no box: no word on the box); its mesh list under its
+    ///     own heading, each name linked to the BMSH of the first source holding it (3D.BSA's anvil, not the loose
+    ///     one), a 3D.BS6 name and a name no source holds unlinked; its lights; its two drawn flats linked to the image
+    ///     GAME.EXE's six-character key takes (clarentv and clarena both CLARENA.BSI, the first CLAREN*.BSI); the note
+    ///     on markers and its markers by kind in the loader's test order, MONSTER1 a monster1 and restarX a restart.
+    ///     Near misses: the water on whenever a WATR is stored ("on, at 50"), the loose anvil (last source wins),
+    ///     CLARENTV.BSI (the FILN's own name), a case-sensitive marker test (MONSTER1 drawn), the Placements-outside
+    ///     row missing, "IDNB 20" (look 114, ticket B5), the four columns only in "As stored" (B6), "Mesh list" (B8).
     /// </summary>
     [Fact]
     public void ALevel_ShowsItsTableLinesStartMeshesLightsAndFlats()
@@ -311,11 +375,15 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal("Castle flag capture (foggy)", lines[1].SubItems![2].Value);
         Assert.Equal("off", Assert.Single(lines[1].SubItems!, item => item.Name == "Water").Value);
 
-        Assert.Equal("start, IDNB 20, at (-11, -61, -507)", Row(rows, "Start marker").Value);
+        Assert.Equal("start, flat 20, at (-11, -61, -507)", Row(rows, "Start marker").Value);
         Assert.Equal("the level's first start marker", Row(rows, "Chosen by").Value);
         Assert.Equal("0", Row(rows, "Flat ordinal", true).Value);
+        Assert.Equal("4096", Row(rows, "Radius").Value);
+        Assert.DoesNotContain(rows, row => row.Name == "Bounds");
 
-        var meshes = Row(rows, "Mesh list");
+        var meshes = Row(rows, "Meshes");
+        Assert.Equal("Meshes", meshes.Category);
+        Assert.DoesNotContain(rows, row => row.Name == "Mesh list");
         Assert.Equal(5, meshes.TotalCount);
         Assert.Equal(MeshListNames, meshes.SubItems!.Select(item => item.Name));
         Assert.Equal(MeshListValues, meshes.SubItems!.Select(item => item.Value));
@@ -330,6 +398,13 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(MarkerKinds, kinds.Select(item => item.Name));
         Assert.Equal(MarkerKindCounts, kinds.Select(item => item.Value));
         Assert.Equal(MarkerValues, Row(rows, "Markers").SubItems!.Select(item => item.Value));
+        var note = Row(rows, "Note");
+        Assert.Equal("Flats", note.Category);
+        Assert.StartsWith("A marker is a flat GAME.EXE never draws: its loader makes a marker of every flat whose " +
+                          "name begins with start, rstart, bstart, restar (a restart marker),", note.Value,
+            StringComparison.Ordinal);
+        Assert.EndsWith("What the game does with the other kinds has not been read from GAME.EXE.", note.Value,
+            StringComparison.Ordinal);
         Assert.DoesNotContain(rows, row => row.Category == "Fields");
     }
 
@@ -351,7 +426,7 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(("sky1.bsi", (uint?)Sky1), (sky.Value, sky.LinkedFormId));
         Assert.Equal("on, at 91", Assert.Single(line, item => item.Name == "Water").Value);
         Assert.Equal("91", Row(rows, "Water level").Value);
-        Assert.Equal("user, IDNB 31, at (333, -23, 20828)", Row(rows, "Start marker").Value);
+        Assert.Equal("user, flat 31, at (333, -23, 20828)", Row(rows, "Start marker").Value);
         Assert.Equal("a STRU record of kind 0x65 holding 0", Row(rows, "Chosen by").Value);
     }
 
@@ -451,16 +526,18 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.DoesNotContain(check, row => row.Category == "Fields");
 
         var talker = Assert.Single(Row(Rows(records, Level5), "Talkers").SubItems!);
-        Assert.Equal(("sr3", "FLAD 32 (seducer)", (uint?)0x21000000),
+        Assert.Equal(("sr3", "flat 32 (seducer)", (uint?)0x21000000),
             (talker.Name, talker.Value, talker.LinkedFormId));
     }
 
     /// <summary>
-    ///     An image's view: its decoded size, its size, frames and frame period (only for an animated image, alone or
-    ///     in a list), its draw scale in Advanced, several images as a list, and what uses it: meshes with their
-    ///     planes, levels by their sky sheet or drawn flats, each user once (L1 draws CLARENA.BSI on two flats).
-    ///     GOLD.BSI, which no first match takes, has no user. Near misses: a frame period on a still image (WALL35, or
-    ///     PANEL's first image in its list), L1 listed twice under CLARENA, GOLD.BSI used by ANVIL.
+    ///     An image's view: its file size, said to be the whole .BSI file (WALL35's 58 bytes: a 34-byte BHDR chunk, a
+    ///     16-byte DATA chunk of 4 x 2 texels and an 8-byte END), its size, frames and frame period (only for an
+    ///     animated image, alone or in a list), its draw scale in Advanced, several images as a list, and what uses it:
+    ///     meshes with their planes, levels by their sky sheet or drawn flats, each user once (L1 draws CLARENA.BSI on
+    ///     two flats). GOLD.BSI, which no first match takes, has no user. Near misses: "Decoded size" with no word on
+    ///     what it counts (look 114, ticket B9), a frame period on a still image (WALL35, or PANEL's first image in its
+    ///     list), L1 listed twice under CLARENA, GOLD.BSI used by ANVIL.
     /// </summary>
     [Fact]
     public void AnImage_ShowsItsImagesAndTheRecordsThatUseIt()
@@ -468,7 +545,9 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         var records = Load();
 
         var wall = Rows(records, Wall35);
-        Assert.Equal("58 bytes", Row(wall, "Decoded size").Value);
+        Assert.Equal("58 bytes: the .BSI file as BSI.BSA unpacks it, its headers and palettes included",
+            Row(wall, "File size").Value);
+        Assert.DoesNotContain(wall, row => row.Name == "Decoded size");
         Assert.Equal("4 x 2", Row(wall, "Image size").Value);
         Assert.DoesNotContain(wall, row => row.Name == "Frame period");
         Assert.Equal("256", Row(wall, "Draw scale", true).Value);
@@ -491,6 +570,130 @@ public sealed class BattlespireRecordViewsTests : IDisposable
         Assert.Equal(2, images.TotalCount);
         Assert.Equal(PanelImages, images.SubItems!.Select(item => item.Value));
         Assert.DoesNotContain(panel, row => row.Category == "Fields");
+    }
+
+    /// <summary>
+    ///     A text record's name (look 114 ticket B3, look 118 ticket N5, review M1): a talk table takes the title
+    ///     GAME.EXE draws, its Title row's text (SR3T's "Seducer Oathkin", the cell after its line 1's second tab);
+    ///     TF1T's line 1 draws none ("\tTest flags\t\tfile TF1T.xls": a tab follows the second), so it is named, as
+    ///     every other text is, by its first line's cells joined by "; "; an item table's first line, a key and its
+    ///     value, as "Name: ..." (MG2_SPC); PROSE's untabbed line and SR3B's one cell as stored. A stored tab never
+    ///     reaches a name: the panel header drew it as a wide gap or, on a tab stop, as nothing. Near misses: the tabs
+    ///     kept ("Seducer Oathkin\t\t\t\t\tfile SR3T.xls..."), a talk table's cells joined ("Seducer Oathkin; file
+    ///     SR3T.xls; Good Seducer Talk", the name before review M1), TF1T left unnamed, "Name; ..." (a key and its
+    ///     value as two title cells).
+    /// </summary>
+    [Fact]
+    public void ATextRecord_IsNamedByItsDrawnTitle_ElseByItsFirstLinesCells()
+    {
+        var records = Load();
+
+        Assert.Equal(TextTitles, TextIds.Select(id => records.GenericRecords.Single(record => record.FormId == id))
+            .Select(record => record.FullName ?? string.Empty));
+        var seducer = records.GenericRecords.Single(record => record.FormId == 0x21000000);
+        Assert.True(ClassicRecordViews.TryBuild(seducer, records, out var model));
+        Assert.Equal("Seducer Oathkin", model!.DisplayName);
+    }
+
+    /// <summary>
+    ///     A talk row says what a click runs where the game reads another line (look 118, tickets N1 and N2), after the
+    ///     file lines its cells span: WR9A2D's PC REPLY holds two line breaks, so its cells span lines 4 to 6 and a
+    ///     click reads line 7's column 9, "TRUE", which no verb takes, so nothing happens (WR1T's WR1A2D, VERIFY 2.2);
+    ///     WR9A31's row holds ten tabs, so a click sets a flag named by line 8's first word, WR9A3B, and runs line 8's
+    ///     MONSTERWANDER_120, a verb (DN1T's DN1A91, VERIFY 2.3); WR9A3B reads its own cells and says nothing more.
+    ///     Values cross-checked by BS-TALK-VIEW's Python model (measure/m5_fixture.py and m6_fixpass.py of package
+    ///     BS-RECORDS-POLISH). Near misses: HEAD's words ("the game reads its action from line 7", "the game sets
+    ///     WR9A3B (line 8)", a bare "lines 4 to 6" after the click), "a click runs "TRUE"" (review nit: no verb runs),
+    ///     MONSTERWANDER_120 said to do nothing, a note on WR9A3B.
+    /// </summary>
+    [Fact]
+    public void ATalkRow_SaysWhatAClickRuns_AfterTheLinesItsCellsSpan()
+    {
+        var record = BattlespireRecordSource.BuildTextRecord(0, "WR9T.TXT", Encoding.Latin1.GetBytes(WraithTalk));
+
+        var rows = Row(Convert(record, new RecordCollection { Game = BethesdaGame.Battlespire }), "Rows").SubItems!;
+
+        Assert.Equal(WraithLabels, rows.Select(item => item.Name));
+        Assert.Equal(WraithValues, rows.Select(item => item.Value));
+    }
+
+    /// <summary>
+    ///     A talkcheck file's starts say what the game's reading adds (look 118, tickets N3 and N7): the line
+    ///     "WraithNoTalk", a bare name the game skips, never fires (SK1M's "SKNoTalk", talk doc 7.1 and 7.2), while
+    ///     "&amp;RestBook" depends on its flag and says nothing; the range row 63-00 shares 63 with 51-63, which the
+    ///     game gives to the first row holding the number (SK1M's 63-76). Cross-checked by measure/m5_fixture.py. Near
+    ///     misses: the bare line shown as a working start, a never-fires note on "&amp;RestBook", 63 left to 63-00 or
+    ///     no word on it.
+    /// </summary>
+    [Fact]
+    public void ATalkcheckFile_SaysWhichLinesNeverFire_AndWhereASharedNumberGoes()
+    {
+        var table = Encoding.Latin1.GetBytes(WraithTalk);
+        var check = Encoding.Latin1.GetBytes(WraithCheck);
+        var record = BattlespireRecordSource.BuildTextRecord(1, "WR9B.TXT", check,
+            [("WR9T.TXT", table), ("WR9B.TXT", check)]);
+
+        var rows = Convert(record, new RecordCollection { Game = BethesdaGame.Battlespire });
+        var starts = Row(rows, "Talk starts").SubItems!;
+
+        Assert.Equal(WraithStartNames, starts.Select(item => item.Name));
+        Assert.Equal(WraithStartValues, starts.Select(item => item.Value));
+        Assert.Equal("WraithNoTalk, RestBook", Row(rows, "Local flags").Value);
+        Assert.DoesNotContain(rows, row => row.Category == "Fields");
+    }
+
+    /// <summary>
+    ///     A talkcheck line an operand makes false names no skipped word as its cause (review m3): in WR9B's file with
+    ///     its bare-name line made "&amp;SkelServe Foo", the line never fires because the game holds SkelServe at 0,
+    ///     though it also skips Foo, so it says only that its condition never reads true. Near miss: "the game skips
+    ///     Foo, ...", which only a cell of no operand says (WraithNoTalk in
+    ///     ATalkcheckFile_SaysWhichLinesNeverFire_AndWhereASharedNumberGoes).
+    /// </summary>
+    [Fact]
+    public void ATalkcheckLineAnOperandMakesFalse_NamesNoSkippedWord()
+    {
+        var table = Encoding.Latin1.GetBytes(WraithTalk);
+        var check = Encoding.Latin1.GetBytes(WraithCheck.Replace("Wraith\tWraithNoTalk\t", "\t&SkelServe Foo\t",
+            StringComparison.Ordinal));
+        var record = BattlespireRecordSource.BuildTextRecord(1, "WR9B.TXT", check,
+            [("WR9T.TXT", table), ("WR9B.TXT", check)]);
+
+        var starts = Row(Convert(record, new RecordCollection { Game = BethesdaGame.Battlespire }), "Talk starts")
+            .SubItems!;
+
+        Assert.Equal(("talkcheck &SkelServe Foo", "never fires: its condition never reads true; it names WR9A31"),
+            Pair(starts[0]));
+    }
+
+    /// <summary>
+    ///     A level that stores a box says its radius is half the box's diagonal only where its own numbers hold that
+    ///     (within 1), as RADI does on all 43 retail levels with both (measure/m1_bounds.py of package
+    ///     BS-RECORDS-POLISH): L1's own values, RADI 393233 (0x00060011, one 32-bit number, not 6 and 17) and BBOX from
+    ///     (-5728, -784814, -6995) to (5266, 1458, 6596), whose half-diagonal is 393233.15, so 393234 holds too; the
+    ///     same box with RADI 393232 or 393235 (1.15 and 1.85 off) or the builder's 4096 shows the radius bare. The box
+    ///     is shown as stored in every case (look 114, ticket B7; review m2). The level with no box says nothing of
+    ///     one ("4096" in ALevel_ShowsItsTableLinesStartMeshesLightsAndFlats). Near misses: the words for any stored
+    ///     box, a looser tolerance, the radius split into two 16-bit halves, the box rescaled.
+    /// </summary>
+    [Theory]
+    [InlineData(393233, "393233, half the diagonal of the bounds")]
+    [InlineData(393234, "393234, half the diagonal of the bounds")]
+    [InlineData(393232, "393232")]
+    [InlineData(393235, "393235")]
+    [InlineData(4096, "4096")]
+    public void ALevelWithABox_SaysItsRadiusIsHalfTheBoxsDiagonal_OnlyWhereItIs(int radius, string expected)
+    {
+        var builder = new Bs6TestLevelBuilder { Radius = radius };
+        builder.AddMesh("1blok1");
+        builder.AddObject(1, 0, (0, 0, 0), (0, 0, 0));
+        var level = Bs6File.Parse(WithBox(builder.Build(), (-5728, -784814, -6995), (5266, 1458, 6596)), "L1.BS6");
+
+        var rows = Convert(BattlespireRecordSource.BuildLevelRecord(0, level),
+            new RecordCollection { Game = BethesdaGame.Battlespire });
+
+        Assert.Equal(expected, Row(rows, "Radius").Value);
+        Assert.Equal("from (-5728, -784814, -6995) to (5266, 1458, 6596)", Row(rows, "Bounds").Value);
+        Assert.DoesNotContain(rows, row => row.Category == "Fields");
     }
 
     /// <summary>
@@ -587,6 +790,30 @@ public sealed class BattlespireRecordViewsTests : IDisposable
             .AddFlatWithStruct(31, "user", (333, -23, 20828), Bs6StartMarker.RecordKind, Bs6TestLevelBuilder.Value(0))
             .AddFlatWithStruct(32, "seducer", (1, 2, 3), BattlespireTalkInstall.TalkerKind, "sr3\0"u8.ToArray());
         return level.Build();
+    }
+
+    /// <summary>
+    ///     A level the builder wrote with a GNRL BBOX leaf of two corners appended, six little-endian i32s (retail GNRL
+    ///     holds BITS, BBOX, OFST, RADI, CENT, WATR; the reader takes a leaf anywhere in GNRL). The builder's file is
+    ///     one GNRL chunk, so the leaf goes at the end and GNRL's length grows by it.
+    /// </summary>
+    private static byte[] WithBox(byte[] level, (int X, int Y, int Z) min, (int X, int Y, int Z) max)
+    {
+        var leaf = new byte[8 + 24];
+        Encoding.ASCII.GetBytes("BBOX").CopyTo(leaf, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(leaf.AsSpan(4), 24);
+        int[] corners = [min.X, min.Y, min.Z, max.X, max.Y, max.Z];
+        for (var i = 0; i < corners.Length; i++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(leaf.AsSpan(8 + (4 * i)), corners[i]);
+        }
+
+        var grown = new byte[level.Length + leaf.Length];
+        level.CopyTo(grown, 0);
+        leaf.CopyTo(grown, level.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(grown.AsSpan(4),
+            BinaryPrimitives.ReadUInt32LittleEndian(level.AsSpan(4)) + (uint)leaf.Length);
+        return grown;
     }
 
     /// <summary>A Battlespire mesh of one triangle per key over four points, in the order given.</summary>
