@@ -27,6 +27,14 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         byte-free Daggerfall route before the Text fallback, so the same extensions in any other source still show
 ///         nothing, and before the map card, as the file's own preview.
 ///     </para>
+///     <para>
+///         A Fallout <c>.MSG</c> message file is its table (<see cref="AssetPreviewSurface.Messages" />) and a Fallout
+///         <c>.INT</c> script its statement listing (<see cref="AssetPreviewSurface.ScriptListing" />), decided by
+///         <see cref="FalloutMessagePreviewSource.IsCandidate" /> and <see cref="FalloutScriptPreviewSource.IsCandidate" />
+///         from the name and the source's profile (a Fallout or Fallout 2 install, or a source opened without a classic
+///         profile, whose surface decides after its read): two more byte-free routes beside the quest's, so another
+///         game's install keeps its routes for the same extensions.
+///     </para>
 /// </summary>
 internal static class AssetPreviewRouting
 {
@@ -84,6 +92,17 @@ internal static class AssetPreviewRouting
         if (DaggerfallQuestPreviewSource.IsCandidate(snapshot, node))
         {
             return AssetPreviewSurface.Quest;
+        }
+
+        // A Fallout message file is its table and a Fallout script its listing; another game's keep the routes below.
+        if (FalloutMessagePreviewSource.IsCandidate(snapshot, node))
+        {
+            return AssetPreviewSurface.Messages;
+        }
+
+        if (FalloutScriptPreviewSource.IsCandidate(snapshot, node))
+        {
+            return AssetPreviewSurface.ScriptListing;
         }
 
         var surface = node.Kind switch

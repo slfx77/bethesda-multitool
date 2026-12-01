@@ -2172,6 +2172,18 @@ Type: {2}
   <data name="AssetGallery_Bink2NoDecoder" xml:space="preserve"><value>No poster frame: this build has no Bink 2 decoder.</value></data>
   <data name="AssetPreview_ImageFormatApproximate" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; approximate: {2}</value></data>
   <data name="AssetPreview_Bink2NoDecoder" xml:space="preserve"><value>{0}: no preview; this build has no Bink 2 decoder.</value></data>
+  <data name="AssetPreview_Messages_Filter.Header" xml:space="preserve"><value>Filter lines</value></data>
+  <data name="AssetPreview_Messages_Filter.PlaceholderText" xml:space="preserve"><value>Number, speech file or text</value></data>
+  <data name="AssetPreview_Messages_Filter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Filter lines</value></data>
+  <data name="AssetPreview_Messages_Number.Text" xml:space="preserve"><value>Number</value></data>
+  <data name="AssetPreview_Messages_Speech.Text" xml:space="preserve"><value>Speech file</value></data>
+  <data name="AssetPreview_Messages_Text.Text" xml:space="preserve"><value>Text</value></data>
+  <data name="AssetPreview_Messages_List.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Lines of the message file</value></data>
+  <data name="AssetPreview_Messages_Count" xml:space="preserve"><value>Lines: {0:N0}</value></data>
+  <data name="AssetPreview_Messages_CountFiltered" xml:space="preserve"><value>Lines: {0:N0} of {1:N0}</value></data>
+  <data name="AssetPreview_ScriptListing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Statement listing of the script</value></data>
+  <data name="AssetPreview_ScriptListing_NoGame" xml:space="preserve"><value>This file does not say its game. Open it inside its install.</value></data>
+  <data name="AssetPreview_FalloutTextUnread" xml:space="preserve"><value>{0}: no layer of this source holds a readable copy within {1:N0} bytes</value></data>
   <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Name</value></data>
   <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by name</value></data>
@@ -3008,6 +3020,9 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicMap_FalloutScriptUnnamed" xml:space="preserve"><value>SCRIPTS.LST line {0} (list {1}; {2})</value></data>
   <data name="Cli_ClassicMap_FalloutScriptNoInstall" xml:space="preserve"><value>not inside a Fallout install, so not named</value></data>
   <data name="Cli_ClassicMap_FalloutScriptNoLine" xml:space="preserve"><value>the install's SCRIPTS.LST has no such line</value></data>
+  <data name="Cli_ClassicText_FalloutFile" xml:space="preserve"><value>entries: {0}; from {1}</value></data>
+  <data name="Cli_ClassicText_FalloutSpeech" xml:space="preserve"><value>{0}, speech {1}</value></data>
+  <data name="Cli_ClassicText_FalloutNotRead" xml:space="preserve"><value>not read: no layer holds a readable copy</value></data>
   <data name="Cli_ClassicCommand_CreateMapExportCommand_command_Help" xml:space="preserve"><value>Render a map to PNG: an Arena map's textured top view or the game's own automap (one image per level); a Brotherhood of Steel level's top view, vertex lighting, height or automap; the voxel layers (one image per layer); or with --world-entry a Daggerfall exterior's, wilderness's or dungeon's textured top view (a dungeon also one image per storey); or an Oblivion PSP zone's textured top view or stored-color map; or an Oblivion mobile level's tile art (floor, overlay, and the two composed into one picture) and passability</value></data>
   <data name="Cli_ClassicCommand_CreateMapExportCommand_inputArg_Help" xml:space="preserve"><value>A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location; the Daggerfall install, the directory holding ARENA2, with --world-entry); or a Brotherhood of Steel install, disc image or level .DDF; an Oblivion PSP tree or disc image with --world-entry; an Oblivion mobile JAR or the folder it was unpacked into with --world-entry</value></data>
   <data name="Cli_ClassicCommand_CreateMapExportCommand_entryOption_Help" xml:space="preserve"><value>Virtual path of the map inside an archive input; for Brotherhood of Steel the level's identity, directory code or long name, ignoring case</value></data>
@@ -3034,10 +3049,10 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_inputArg_Help" xml:space="preserve"><value>A Redguard, Daggerfall, Fallout or Fallout 2 install folder, or a Stormhold, Dawnstar or Oblivion mobile JAR or unpacked folder</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_outputOption_Help" xml:space="preserve"><value>Output directory for the PNG files, the texts and actors.txt</value></data>
   <data name="Cli_ClassicActorsCommand_CreateExportCommand_entryOption_Help" xml:space="preserve"><value>Only the actor with this EditorID, such as MONSTER_Sickly_Bandit, PERSON_4 or Template10</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; Oblivion PSP: the string database, one line per key; a single .QBN prints its decoded quest program)</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; Oblivion PSP: the string database, one line per key; Fallout and Fallout 2: every message file's entries; a single .QBN prints its decoded quest program)</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, or a Redguard .RTX (found by its content), or an Oblivion PSP build folder, UMD image (.iso, .chd), GR.ARC, .sdb or String.db</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive)</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall; text also prints an Oblivion PSP string database), or all</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive; Fallout: also every entry of a message file whose path contains it)</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall; text also prints an Oblivion PSP string database and a Fallout install's message files), or all</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_limitOption_Help" xml:space="preserve"><value>Maximum entries to print (0 = no limit)</value></data>
   <data name="Cli_ConvertDdxCommand_Create_command_Help" xml:space="preserve"><value>Convert Xbox 360 DDX texture files to DDS format</value></data>
   <data name="Cli_ConvertDdxCommand_Create_inputArgument_Help" xml:space="preserve"><value>Path to DDX file or directory containing DDX files</value></data>

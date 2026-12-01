@@ -251,7 +251,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   format and both opcode tables were read in FALLOUTW (the 1997 CD) and FALLOUT2 (the 1998 CD) and checked by a second
 #   reader on 2026-11-20 (TestOutput/matrix-plan-20261116/F12-INT, REPORT.md and VERIFY.md); no implementation of the
 #   format was opened. A count of 273,738 published with the format reading is not reproduced by that reading's own
-#   reader (198 apart, cause not found). Nothing in the GUI changes.
+#   reader (198 apart, cause not found). Nothing in the GUI changed with it; Explore > Assets lists a script since
+#   F12-TEXT (the last section, "Notes on Fallout 1 and 2 text").
 #   ⛔⛔ THE GAME DECIDES THE OPCODE TABLE AND THE FILE DOES NOT SAY WHICH GAME IT IS: no magic, no version. 7 of the 340
 #     values (80B2, 80CF, 80E1, 80E2, 80E5, 80E6, 8109) name another function in each game, and the Fallout 2 table over
 #     Fallout scripts is SILENT: 18 call sites change names (barter_offer becomes wm_area_set_pos, barter_asking
@@ -495,4 +496,58 @@ another reference file (the table in CLAUDE.md lists them).
 #   NOT DONE: placed objects as a script's carriers (the Dialogue tab names them; the maps are read there, not at load);
 #     the map inspector's Script row by name; which copy of a repeated message number the game takes (BMT takes the
 #     last; the view lists every copy).
+```
+
+## Notes on Fallout 1 and 2 text: `classic text` and the Assets previews
+
+```text
+#   Fallout 1 AND 2 text (package F12-TEXT): `classic text "<install or its DATA folder>"` prints every message file of
+#   a folder under TEXT\ENGLISH (DIALOG and GAME in the shipped builds; FalloutTextDump, the message-file records' rule:
+#   a path of exactly four parts ending in .MSG, so DIALOG\SUB\x.MSG and DIALOG\x.TXT are not message files), the
+#   winning copy through the install's mount (the loose DATA / data folder first, then the DATs in the profile's order:
+#   Fallout's CRITTER.DAT, MASTER.DAT; Fallout 2's f2_res.dat, patch*.dat, critter.dat, master.dat), in path order
+#   ignoring case. Each file: its path, "entries: N; from <layer>", then one line per entry in file order, its label
+#   (the number; a repeated number's later copies "113 (2nd)", the records' keys; a speech field beside the number,
+#   "101, speech tw_101", never in the text) and its text, a text's further stored lines indented beneath it.
+#   -f prints every entry of a file whose path holds the filter, else the entries whose label, speech field or text
+#   holds it, ignoring case (a file with none prints nothing); -l counts entries; -s text or all prints them, any other
+#   source nothing ("0 entries shown."). Before, the game switch's default arm refused both games ("does not read
+#   Fallout2 yet", exit 1); an archive of a Fallout install (a PKZIP holding its markers) is told to pass the
+#   directory. A single .MSG is NOT read by name (refused with the list of what is read): pass the install. The
+#   command's help texts still name only the other games (changing an existing resource value was not staged).
+#   Explore > Assets routes a .MSG and a .INT, by name and the source's profile with no byte read, from a Fallout or
+#   Fallout 2 install AND from any source opened without a classic profile: a plain folder, an archive opened by itself
+#   and a modern game's Data folder all open with none (AssetBrowseSession.OpenFolder and OpenArchive,
+#   BethesdaBrowseSource's Data folders), and so does a Fallout install's loose DATA folder, which Explore's planner
+#   opens as a plain folder.
+#   (A DAT that lies inside its install is opened by the planner as that whole install: ClassicSourceProbe places it.)
+#   Whether such a source belongs to a Fallout install is a disk question, so the surface answers it after its read,
+#   off the window's thread:
+#     A .MSG is a TABLE (AssetPreviewSurface.Messages, FalloutMessagePreviewSource): Number, Speech file and Text
+#     columns, every entry in file order with every copy of a repeated number, a "Filter lines" box (label, speech field
+#     or text, ignoring case, trimmed) and the count beside it, "Lines: 243" or "Lines: 23 of 243"; the box is emptied
+#     for each file. In a source without a profile a file of which no entry reads (an Outlook .msg) shows the
+#     no-preview line as before.
+#     A .INT is its STATEMENT LISTING (AssetPreviewSurface.ScriptListing, FalloutScriptPreviewSource), export scripts'
+#     listing written with an INSTALL's game: the source's profile (the source's mount gives SCRIPTS.LST and the message
+#     files), else the Fallout install found around the source's path (FalloutScriptInstall.TryLocate: a loose DATA
+#     folder, a file inside the install; that install's own mount, opened for the one listing, gives the context), with
+#     message texts by the list rule, cut at 2,000 lines with a last line counting the rest, as the record view cuts it.
+#     With no install around it a Fallout script (its tables locate and its 42-byte bootstrap is the standard one, both
+#     game-free) is NOT listed: the pane says "This file does not say its game. Open it inside its install." (the game
+#     decides the opcode table, above); any other file under the name shows the no-preview line as before.
+#     Another game's install keeps its routes for both extensions. A .MSG and a script are read within 1 MiB (the
+#     largest shipped: COMBATAI.MSG 172,423 bytes, BHRNDDST.INT 485,492).
+#   Census (TestOutput/matrix-plan-20261116/F12-TEXT/measure/m1_msg_census.py, a read-only Python reading with its own
+#     DAT readers, 2026-12-01), Fallout CD / Steam, Fallout 2 CD / Steam: DIALOG 621 / 621 / 802 / 802 files and 23,126
+#     / 23,126 / 49,883 / 49,886 entries (DESIGN-F12's R9 on the CDs reproduced); GAME 27 / 28 / 31 / 32 files and
+#     13,064 / 13,281 / 19,236 / 19,328 entries; the installed Steam games (modded) count as the corpus's Steam builds.
+#     KILLIAN.MSG (from MASTER.DAT on every Fallout build): 243 entries, 23 holding "Gizmo" (106 to 1123); `classic text
+#     -f Gizmo` prints 261 entries in 33 files on each Fallout build and 6 in 5 on each Fallout 2 build. Pinned by the
+#     opt-in ClassicTextFalloutRetailTests; default-suite tests on synthetic installs (FalloutMessageLineTests,
+#     FalloutTextDumpTests, FalloutTextPreviewSourceTests, ClassicTextFalloutTests, the routing in
+#     AssetPreviewRoutingTests). Not yet looked at in the app window.
+#   NOT KNOWN: which copy of a repeated number the game takes (every copy is shown, as in the records); whether the game
+#     reflows a text's stored line ends (they are shown as stored); other languages' TEXT folders (none in the installs
+#     here; only folders under TEXT\ENGLISH are read).
 ```

@@ -1173,6 +1173,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         try { _imageLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
+        try { _falloutTextLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
         try { DisposeTypeFilter(); }
         catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;

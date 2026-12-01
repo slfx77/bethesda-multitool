@@ -44,5 +44,19 @@ internal enum AssetPreviewSurface
     ///     (<see cref="DaggerfallQuestPreviewSource.IsCandidate" />): the quest page, prepared from both halves through
     ///     the source's own file system. A same-extension file of any other source keeps the Text fallback.
     /// </summary>
-    Quest
+    Quest,
+
+    /// <summary>
+    ///     A Fallout <c>.MSG</c> message file of a Fallout install or of a source opened without a classic profile
+    ///     (<see cref="FalloutMessagePreviewSource.IsCandidate" />): a table of its entries with a filter.
+    /// </summary>
+    Messages,
+
+    /// <summary>
+    ///     A Fallout compiled script (<c>.INT</c>) of a Fallout install or of a source opened without a classic profile
+    ///     (<see cref="FalloutScriptPreviewSource.IsCandidate" />): its statement listing, written with the game of the
+    ///     install the source is or lies in; a Fallout script with no install around it says that the file does not
+    ///     say its game.
+    /// </summary>
+    ScriptListing
 }

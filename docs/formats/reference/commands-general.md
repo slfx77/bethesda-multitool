@@ -98,8 +98,8 @@ load stay as they were; the record holds no Windows run.
 #     .jar printed its compressed bytes under that heading, exit 0); a renamed TEMPLATE.DAT is refused too. A file
 #     that IS an install (a J2ME JAR, ClassicGameLocator.DetectFromArchive) takes its unpacked directory's route:
 #     "does not read <Game> yet", exit 1, for Stormhold, Dawnstar and Oblivion mobile; an archive of Arena,
-#     Daggerfall or Redguard is told to pass the directory. An Oblivion PSP UMD image (.iso, .chd) is read as its
-#     install (below); no other disc image has a route. A Redguard install directory reads
+#     Daggerfall, Redguard, Fallout or Fallout 2 is told to pass the directory. An Oblivion PSP UMD image
+#     (.iso, .chd) is read as its install (below); no other disc image has a route. A Redguard install directory reads
 #     its ENGLISH.RTX again (`a3b6e358e`): since bd387aa39 the empty loose root was joined as "\ENGLISH.RTX", which
 #     Windows takes as the drive root, so the directory printed 0 entries with exit 0 (Read: the old exe was not
 #     run on a Redguard directory). It reads the database its SYSTEM.INI names (ENGLISH.RTX when none), as the
@@ -116,6 +116,13 @@ load stay as they were; the record holds no Windows run.
 #     that does not open with the version word 2 (Fallout: Brotherhood of Steel's .SDB files open with 1499). A run
 #     on a tree or an image reads the whole pack and the boot file once for the names, a run on a GR.ARC the whole
 #     pack (13 to 216 MB a pack); a loose .sdb or String.db reads only itself.
+#   Fallout 1 and 2 (F12-TEXT; fallout-classic.md, "Notes on Fallout 1 and 2 text"): an install directory or its
+#     DATA folder prints every message file of a folder under TEXT\ENGLISH, the winning copy through the install's
+#     mount, in path order: the file's path, "entries: N; from <layer>", then each entry's label (its number, a
+#     repeated number's later copies "113 (2nd)", a speech field beside it: "101, speech tw_101") and its text.
+#     -s all or text prints them, any other source nothing; -f matches a file's path (then every entry of it
+#     prints) or an entry's label, speech field or text; -l counts entries. A single .MSG is not read by name.
+#     Before, the default arm refused both games ("does not read Fallout2 yet", exit 1).
 ```
 
 ## Notes that followed `classic map` in the command list
