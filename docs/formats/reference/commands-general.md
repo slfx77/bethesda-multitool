@@ -128,8 +128,10 @@ load stay as they were; the record holds no Windows run.
 
 The record panel shows a classic install's synthesized records through views of ours (CLASSIC-RECORD-VIEWS:
 ClassicRecordViews, reached through RecordDetailPresenter.TryBuildForRecord, the GUI's record panel only; `show`, `list`
-and `stats` are unchanged). Arena and Daggerfall records take labeled rows per type (Daggerfall's rules: daggerfall.md).
-Battlespire, Redguard, Fallout 1 and 2, Tactics, Brotherhood of Steel and Van Buren take the fields list, for any record
+and `stats` are unchanged). Arena, Daggerfall and Fallout Tactics records take labeled rows per type (Daggerfall's
+rules: daggerfall.md; Tactics' missions, triggers and templates, with their links: fallout-tactics.md, "Records:
+templates, property types and triggers"; a Tactics type its views do not know takes the fields list). Battlespire,
+Redguard, Fallout 1 and 2, Brotherhood of Steel and Van Buren take the fields list, for any record
 no view the presenter asks earlier builds: each stored field a row under its name in spaced words ("SecondDescriptionId"
 is "Second Description Id"), a uint written as a form ID ("0x00000960"), and a NUMBERED RUN, two or more fields whose
 names differ only in one run of digits (Line000 to Line4673, or Item000Id and Item001Id), one list in number order where

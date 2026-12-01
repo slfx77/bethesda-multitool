@@ -166,3 +166,61 @@ another reference file (the table in CLAUDE.md lists them).
 #     27 locations + 30 special encounters as <esh> bags, 109 '<random_force>' v2, 232 stock rows,
 #     66 recruits. ⚠ 'varTableHeader' NUL '1' NUL is a BRACKETLESS tag — match it literally.
 ```
+
+## Records: templates, property types and triggers (TAC-RECORDS-2, 2026-11-30)
+
+Measured on the Steam install's layered mount (loose `core\` first, then `core\*.bos` by name) with the read-only
+scripts of `TestOutput/matrix-plan-20261116/TAC-RECORDS-2/tools` (m01 to m12). Records: `TacticsRecordSource`,
+`TacticsTemplateRecords`, `TacticsTriggerRecords`, `TacticsRecordViews`; the decode: `TacticsPropertyValues`.
+
+- Population: 1,644 template files (1,498 archived `.ent`, 39 `.chr`, 107 loose `.ent` of the 1.27 patch) are 1,537
+  mounted paths, the 107 loose copies winning; 128 missions are 116 paths; the 116 hold 1,331 triggers. Records: 116
+  `TMIS`, 1,331 `TTRG`, 531 `TACR` (class `Actor`), 39 `TCHR` (`<character>` files), 967 `TENT`. FormIDs are the 24-bit
+  name hash of the mounted path (templates, domain 0x59; missions 0x58) or of path + name + occurrence of that name
+  (triggers, 0x5A): no collision on retail; a collision steps to the next free index and the record says so in its
+  last field (`IdCollidesWith`).
+- ⚠ An actor template is `TACR`, never `TACT`: `TACT` is the plugin games' Talking Activator (Fallout 3 to Starfield),
+  and tables keyed by the signature alone (the record tree's Talking Activators, `RecordKindNames`) would take a Tactics
+  actor template for one. No Tactics signature is a plugin game's.
+- ⚠ Editor IDs are the file stems and repeat: 172 of the 1,537 template records share one of 78 editor IDs ignoring
+  case (`fire_steady_orange` five times, `cave` four). `show` by editor ID takes the first; the FormID names one.
+- ⚠ Each record is drafted while its file is read and given its FormID once every key of its domain is known
+  (`TacticsRecordIds.Stamp`); a draft holds copies only. Keeping the parsed worlds until then held all 116 inflated
+  worlds at once: 207.8 MB, the largest 8.2 MB (mission23; m12).
+- ⚠ A `.chr` is `<character>` v1, ONE FLAG BYTE (0 on 39 of 39; `FUN_005e92a0` takes the entity branch on 0), then a
+  whole `<entity>` v2. Reading a type name straight after the `<character>` tag reads the flag as a length.
+- ⚠⚠ The type name and the property NAMES follow the bit-31 string rule too. The 1.27 patch's loose
+  `entities\items\Enhancers\{doctorsBag,fieldMedicKit,firstAidKit,paramedicsBag}.ent` write their type name
+  (`SkillConsumable`) and the name `esbin` WIDE: an ASCII-only walk refuses exactly the four copies the game loads.
+- ⚑ Codes 1 to 4 and 8 are the registration helpers' own arguments (base entity `FUN_005e3450`, light
+  `FUN_0059c1c0`): flag `FUN_005f4760` passes 1, float `FUN_005f6010` 2, integer `FUN_005f7890` 3, string
+  `FUN_005ed2d0` the code it is given (4 `Display Name`, `Item Type`, `Tag Name`, `EntPath`; 8 `Sprite`). The data fits
+  each rule on every payload: 1 one byte, 2 and 3 four, 5 twelve (`Color1`/`Color2`, the color helper `FUN_0059d6d0`
+  copies a three-dword default; three floats), 13 forty-eight (`frame`, by its size), 14 sixteen (`ImageRect`, the rect
+  helper `FUN_005e8a20` copies a four-dword default; left <= right and top <= bottom on 1,470 of 1,470). Codes 9, 19,
+  21 and 26 are length-prefixed text by the data alone. 18 is the qualified number `FUN_005ec730` tests (mode byte 0
+  less than, 1 more than, 2 equal, then two shorts it draws a number between; 409 of 409 have mode 0 to 2 and equal
+  shorts); 20 is two texts (549 of 549). 11 is a u32 length and a body: an `<esh>` block (41,919, all tiling; 4,325
+  and 3,831 at the first two levels of the templates' own bags), nothing (34,333 empty bodies), or the binary `esbin`
+  state (`<actor>` v1 to v4), kept raw. Code 6 (20 bytes: `Hair`, `Team`, `Base`, `Skin`; 790), 17 (2 bytes,
+  `Player`) and 22 (5 bytes, an unnamed `Set Timer` property) are not read.
+- ⚠ A flag byte is not always 0 or 1: `Is RecruitMaster` stores 229 and `Is QuarterMaster` 255 on 17 templates each
+  (11 other bytes elsewhere). How the game tests such a byte is not read: the record keeps the number.
+- ⚑ A code 4 text can be a WHOLE ENTITY FILE: `Inventory`, `Attached`, `Hand1`, `Hand2`, `Armour`,
+  `unarmedSlot1`/`2` and an inventory's `ILink0`..`ILinkN` hold `<entity>` + class + `<esh>` (3,464 in the templates,
+  all tiling; 2,232 carry their own `EntPath`, 2,226 naming a template of the mount). Nesting reaches four levels.
+- ⚑ `EntPath` names a placed entity's template: 21,813 of the 29,060 entities of the 116 mounted missions carry one,
+  21,721 name a template of the mount; of the 92 others, 47 name `entities/special/random/z27/z27_bunny.ent`, which no
+  layer holds, and 6 an `f:/bos/core/...` path. ⚠ `FUN_005e5bf0` compares part of the path with `:/bos/core/`
+  (0x898240) and cuts a lead off before it checks for `entities`, so the game may well open those six; which
+  characters it compares and cuts is not settled (read the disassembly at 0x5e5c7a), and the records resolve a path
+  only as stored.
+- ⛔⛔ A TRIGGER'S FIRST STORED LIST IS ITS ACTIONS, the second its CONDITIONS. The writer `FUN_00679a60` writes the
+  list at +0x11 first and +0x1d second; +0x1d is the list `FUN_00679c50` requires every member of to hold and
+  `FUN_00679c90` fills with objects whose +0x14 answers false. The reader before TAC-RECORDS-2 had the names the
+  other way round. Retail: first lists 3,495 objects of 50 classes (`Set Variable`, `End Mission`), second 1,669 of
+  16 (`Always`, `Never`, `Variable`, `Can See`), no class in both, 143 triggers with neither. The stored fields between
+  the name and the lists: the dword at +4 is 0x3F800000 on 1,292 and 0x40000000 on 39, +8 is 0, the byte at +0x25 is 0,
+  the byte at +0xC is 1 on 98; the Edit Trigger menu names "Preserve" and "Blocking", not tied to a byte here.
+- `Display Name` holds the key of the game's text tables, not the name shown: `name_doctorsBag` in
+  `locale\game\items.txt` is "Doctor's Bag" (the game prefixes `name_` and `desc_`). The records do not look it up yet.

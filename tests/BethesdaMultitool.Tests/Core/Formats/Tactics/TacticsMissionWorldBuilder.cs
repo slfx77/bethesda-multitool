@@ -28,6 +28,15 @@ internal static class TacticsMissionWorldBuilder
         /// <summary>Placed entities: (class, frame translation in quarter units, display name).</summary>
         public IReadOnlyList<(string Class, float X, float Y, float Z, string Name)> Entities { get; init; } = [];
 
+        /// <summary>
+        ///     The <c>EntPath</c> of each of <see cref="Entities" />, in the same order; a missing or null entry writes
+        ///     no <c>EntPath</c> property.
+        /// </summary>
+        public IReadOnlyList<string?> EntityTemplatePaths { get; init; } = [];
+
+        /// <summary>The triggers, in stored order; the default is one, with one action and one condition.</summary>
+        public IReadOnlyList<TriggerEntry> Triggers { get; init; } = [DefaultTrigger];
+
         /// <summary>Tile table entries after the empty entry 0: (path, bbox, foot, size, type).</summary>
         public IReadOnlyList<TileEntry> Tiles { get; init; } =
         [
@@ -46,6 +55,34 @@ internal static class TacticsMissionWorldBuilder
         /// <summary>The six bounds dwords; the region grid derives from them.</summary>
         public uint[] Bounds { get; init; } = [0, 0, 0, 512, 256, 256];
     }
+
+    /// <summary>
+    ///     One <c>&lt;Trigger&gt;</c> v4 as the writer <c>FUN_00679a60</c> lays it out: the name, the dwords at +4 and +8,
+    ///     the bytes at +0x25 and +0xC, then the ACTIONS (the list at +0x11) and then the CONDITIONS (+0x1d), each a class
+    ///     name and an <c>&lt;esh&gt;</c> bag.
+    /// </summary>
+    public sealed record TriggerEntry(
+        string Name,
+        uint Word1,
+        uint Word2,
+        byte Byte1,
+        byte Byte2,
+        IReadOnlyList<(string Class, byte[] Bag)> Actions,
+        IReadOnlyList<(string Class, byte[] Bag)> Conditions);
+
+    /// <summary>
+    ///     The default trigger: <c>Exit Grid On</c>, +4 holding 1.0's bits, the byte at +0xC set; one action,
+    ///     <c>Set Variable</c> (<c>Variable</c> = <c>CVAR_M01_DONE</c>, <c>Value</c> = <c>TRUE</c>), and one condition,
+    ///     <c>Always</c> with an empty bag, as the retail missions hold their deeds first and their tests second.
+    /// </summary>
+    public static TriggerEntry DefaultTrigger { get; } = new(
+        "Exit Grid On",
+        0x3F80_0000,
+        0,
+        0,
+        1,
+        [("Set Variable", TacticsSyntheticBytes.TextBag(("Variable", "CVAR_M01_DONE"), ("Value", "TRUE")))],
+        [("Always", TacticsSyntheticBytes.TextBag())]);
 
     /// <summary>One tile table entry.</summary>
     public sealed record TileEntry(
@@ -147,10 +184,12 @@ internal static class TacticsMissionWorldBuilder
         parts.Add(U16(207));
         parts.Add(TacticsSyntheticBytes.Concat(U16(0), U16(5), U16(0xFFFF)));
         var classes = new[] { "Actor", "Light", "Weapon" };
-        foreach (var (className, x, y, z, name) in options.Entities)
+        for (var i = 0; i < options.Entities.Count; i++)
         {
+            var (className, x, y, z, name) = options.Entities[i];
             parts.Add(TacticsSyntheticBytes.Concat(U16(0), U16(7), U16((ushort)Array.IndexOf(classes, className))));
-            parts.Add(EntityBag(x, y, z, name));
+            parts.Add(EntityBag(x, y, z, name,
+                i < options.EntityTemplatePaths.Count ? options.EntityTemplatePaths[i] : null));
         }
 
         // Zones (FUN_004fff80), players (FUN_004dee80), nine teams (FUN_004ddcb0)
@@ -192,16 +231,12 @@ internal static class TacticsMissionWorldBuilder
         parts.Add(new byte[0x51]);
         parts.Add(TacticsSyntheticBytes.U32(0));
         parts.Add(TacticsSyntheticBytes.Tag("TriggerManager", "1"));
-        parts.Add(TacticsSyntheticBytes.U32(1));
-        parts.Add(TacticsSyntheticBytes.Tag("Trigger", "4"));
-        parts.Add(TacticsSyntheticBytes.Ascii("Exit Grid On"));
-        parts.Add(TacticsSyntheticBytes.F32(1));
-        parts.Add(TacticsSyntheticBytes.U32(0));
-        parts.Add([1, 0]);
-        parts.Add(TacticsSyntheticBytes.U32(1));
-        parts.Add(TacticsSyntheticBytes.Ascii("Always"));
-        parts.Add(TacticsSyntheticBytes.TextBag(("Active", "1")));
-        parts.Add(TacticsSyntheticBytes.U32(0));
+        parts.Add(TacticsSyntheticBytes.U32((uint)options.Triggers.Count));
+        foreach (var trigger in options.Triggers)
+        {
+            parts.Add(Trigger(trigger));
+        }
+
         parts.Add([0]);
         parts.Add(TacticsSyntheticBytes.U32(0));
         parts.Add(TacticsSyntheticBytes.U32(0));
@@ -243,8 +278,11 @@ internal static class TacticsMissionWorldBuilder
         return record;
     }
 
-    /// <summary>An <c>&lt;esh&gt;</c> bag with a 48-byte <c>frame</c> (identity rotation + translation) and a display name.</summary>
-    public static byte[] EntityBag(float x, float y, float z, string name)
+    /// <summary>
+    ///     An <c>&lt;esh&gt;</c> bag with a 48-byte <c>frame</c> (identity rotation + translation) and a display name,
+    ///     and a third, text property <c>EntPath</c> when <paramref name="templatePath" /> is given.
+    /// </summary>
+    public static byte[] EntityBag(float x, float y, float z, string name, string? templatePath = null)
     {
         var frame = new byte[48];
         var values = new[] { 1f, 0, 0, 0, 1f, 0, 0, 0, 1f, x, y, z };
@@ -253,9 +291,10 @@ internal static class TacticsMissionWorldBuilder
             BinaryPrimitives.WriteSingleLittleEndian(frame.AsSpan(i * 4), values[i]);
         }
 
-        return TacticsSyntheticBytes.Concat(
+        var parts = new List<byte[]>
+        {
             TacticsSyntheticBytes.Tag("esh", "1"),
-            TacticsSyntheticBytes.U32(2),
+            TacticsSyntheticBytes.U32(templatePath is null ? 2u : 3u),
             TacticsSyntheticBytes.Ascii("frame"),
             TacticsSyntheticBytes.U32(13),
             TacticsSyntheticBytes.U32(48),
@@ -263,7 +302,46 @@ internal static class TacticsMissionWorldBuilder
             TacticsSyntheticBytes.Ascii("Display Name"),
             TacticsSyntheticBytes.U32(4),
             TacticsSyntheticBytes.U32((uint)(4 + name.Length)),
-            TacticsSyntheticBytes.Ascii(name));
+            TacticsSyntheticBytes.Ascii(name)
+        };
+        if (templatePath is not null)
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii("EntPath"));
+            parts.Add(TacticsSyntheticBytes.U32(4));
+            parts.Add(TacticsSyntheticBytes.U32((uint)(4 + templatePath.Length)));
+            parts.Add(TacticsSyntheticBytes.Ascii(templatePath));
+        }
+
+        return TacticsSyntheticBytes.Concat([.. parts]);
+    }
+
+    /// <summary>One <c>&lt;Trigger&gt;</c> v4 chunk (<see cref="TriggerEntry" />).</summary>
+    public static byte[] Trigger(TriggerEntry trigger)
+    {
+        ArgumentNullException.ThrowIfNull(trigger);
+        var parts = new List<byte[]>
+        {
+            TacticsSyntheticBytes.Tag("Trigger", "4"),
+            TacticsSyntheticBytes.Ascii(trigger.Name),
+            TacticsSyntheticBytes.U32(trigger.Word1),
+            TacticsSyntheticBytes.U32(trigger.Word2),
+            new[] { trigger.Byte1, trigger.Byte2 },
+            TacticsSyntheticBytes.U32((uint)trigger.Actions.Count)
+        };
+        foreach (var (className, bag) in trigger.Actions)
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii(className));
+            parts.Add(bag);
+        }
+
+        parts.Add(TacticsSyntheticBytes.U32((uint)trigger.Conditions.Count));
+        foreach (var (className, bag) in trigger.Conditions)
+        {
+            parts.Add(TacticsSyntheticBytes.Ascii(className));
+            parts.Add(bag);
+        }
+
+        return TacticsSyntheticBytes.Concat([.. parts]);
     }
 
     private static byte[] Strings(params string[] values)
