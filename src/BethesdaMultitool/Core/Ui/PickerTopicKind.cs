@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
 namespace BethesdaMultitool.Core.Ui;
@@ -8,9 +7,10 @@ namespace BethesdaMultitool.Core.Ui;
 ///     R2-4, which removed the kind's glyph so the WORD is the one place the kind is shown). Under a quest row or the
 ///     unassigned topics every kind but the plain "Topic" (type 0) is drawn as the row's detail ("Combat"); type 0 is
 ///     only said (the row's accessible name), so the name takes the room; under a speaker's kind row (NPC mode)
-///     neither, as that row's own name says it. A row without a topic record says nothing. A Fallout or Fallout 2 step
-///     draws "Start" or its procedure's name ("Killian01") under its script and under its speaker alike (a speaker's
-///     row expands to its steps, with no kind row: F12-DIALOGUE-GUI section 6).
+///     neither, as that row's own name says it. A row without a topic record says nothing. A classic view topic draws
+///     its own detail under its quest node and under its speaker alike (ClassicDialogueTopic.PickerDetail; a speaker's
+///     row expands to its steps, with no kind row: F12-DIALOGUE-GUI section 6): a Fallout or Fallout 2 step "Start" or
+///     its procedure's name ("Killian01"), a Battlespire step its Saycode.
 /// </summary>
 /// <param name="Detail">The kind drawn beside the name, or null.</param>
 /// <param name="Spoken">The kind only said, or null.</param>
@@ -21,9 +21,9 @@ internal readonly record struct PickerTopicKind(string? Detail, string? Spoken)
     /// <param name="underSpeaker">True under a speaker's kind row (the picker browses by NPC).</param>
     internal static PickerTopicKind For(DialogTopicRecord? topic, bool underSpeaker)
     {
-        if (topic?.Fallout is { } fallout)
+        if (topic?.Classic is { } classic)
         {
-            return new PickerTopicKind(FalloutDialoguePane.PickerDetail(fallout), null);
+            return new PickerTopicKind(classic.PickerDetail(), null);
         }
 
         var kind = underSpeaker ? null : topic?.TopicTypeName;

@@ -34,8 +34,13 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 ///         most <see cref="MaximumHeld" /> scripts decoded before it is built are held until it is). The CLI's
 ///         <c>dialogue tree</c> and <c>dialogue stats</c> keep their own loop and take none of them.
 ///     </para>
+///     <para>
+///         The tab holds it as its <see cref="IClassicDialogueView" /> (BS-TALK-VIEW-2), as it holds Battlespire's;
+///         its rows and topics answer the Dialogue panes through the classic seam (<see cref="FalloutLineDetail" />,
+///         <see cref="FalloutTopicDetail" />).
+///     </para>
 /// </summary>
-internal sealed class FalloutDialogueView
+internal sealed class FalloutDialogueView : IClassicDialogueView
 {
     private readonly IReadOnlyList<TopicDialogueNode> _choiceSteps;
     private readonly Dictionary<uint, TopicDialogueNode> _scriptLinks;

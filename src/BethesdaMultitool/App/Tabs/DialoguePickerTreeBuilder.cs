@@ -75,8 +75,8 @@ internal static class DialoguePickerTreeBuilder
 
     /// <summary>
     ///     Builds NPC-grouped root nodes for the dialogue picker tree; <paramref name="detail" /> gives a speaker row's
-    ///     second text (a Fallout script's SCRIPTS.LST comment, which tells apart speakers that share a label), or
-    ///     null.
+    ///     second text (a Fallout script's SCRIPTS.LST comment, which tells apart speakers that share a label; a
+    ///     Battlespire talker's prefix and the player's sex), or null.
     /// </summary>
     public static List<TreeViewNode> BuildNpcPickerNodes(
         Dictionary<uint, List<TopicDialogueNode>> topicsBySpeaker,
@@ -129,11 +129,11 @@ internal static class DialoguePickerTreeBuilder
             return;
         }
 
-        // NPC mode: speaker root → category sub-nodes (Topic, Conversation, Combat, etc.); a Fallout speaker's steps
-        // directly, in their script's order (a step has no topic type, so a kind row would only say "Topic").
+        // NPC mode: speaker root → category sub-nodes (Topic, Conversation, Combat, etc.); a classic view speaker's
+        // steps directly, in their order (a step has no topic type, so a kind row would only say "Topic").
         if (node.DataObject is SpeakerPickerData speakerData)
         {
-            if (speakerData.Topics.TrueForAll(static topic => topic.Topic?.Fallout is not null))
+            if (speakerData.Topics.TrueForAll(static topic => topic.Topic?.Classic is not null))
             {
                 ExpandTopicRows(args.Node, speakerData.Topics.Select(topic => (topic, topic.InfoChain.Count)),
                     speakerData.SpeakerFormId, null, showEditorIds);

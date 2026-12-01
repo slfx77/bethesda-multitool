@@ -343,7 +343,45 @@ public sealed partial class SingleFileTab
                 }
             }
 
-            var shownTree = fallout?.Tree ?? result?.DialogueTree;
+            // A Battlespire install: its talkers' conversations as GAME.EXE reads them (BS-TALK-VIEW-2), read from
+            // TXT.BSA and BS6.BSA on this first open, off the UI thread.
+            Core.Formats.Battlespire.BattlespireDialogueView? battlespire = null;
+            if (_session.FileType == AnalysisFileType.ClassicGameData &&
+                result is { Game: BethesdaGame.Battlespire } &&
+                _session.FilePath is { Length: > 0 } battlespirePath)
+            {
+                RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_ReadingBattlespireConversations");
+                var battlespireStrings = DialogueStrings;
+                try
+                {
+                    battlespire = await Task.Run(
+                        () => Core.Formats.Battlespire.BattlespireDialogueView.Read(battlespirePath, battlespireStrings,
+                            cancellationToken),
+                        cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // As Fallout's: the failure is stated, the status leaves "Reading...", the next open tries again.
+                    Core.Diagnostics.Logger.Instance.Warn(
+                        "[Dialogue] Reading the Battlespire conversations failed: {0}", exception);
+                    ShowDialogueError(DialogueStrings.Format("Dialogue_Battlespire_ReadFailed", exception.Message));
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (battlespire.Counts.Conversations == 0)
+                {
+                    // No talker opens a talk table: as a plugin with no dialogue, not an empty picker.
+                    RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
+                    return;
+                }
+            }
+
+            // The classic install's view the tab shows (one at a time): its rows and topics answer every pane
+            // through the classic seam (ClassicDialogueLine, ClassicDialogueTopic).
+            IClassicDialogueView? classic = (IClassicDialogueView?)fallout ?? battlespire;
+            var shownTree = classic?.Tree ?? result?.DialogueTree;
             if (result is null || shownTree is null)
             {
                 RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_NoDialogueData");
@@ -384,15 +422,16 @@ public sealed partial class SingleFileTab
                 }
             }
 
-            // The browse mode's first word for this game ("Script" for Fallout), set while no tree is shown.
+            // The browse mode's first word for this game ("Script" for Fallout, "Talker" for Battlespire), set while
+            // no tree is shown.
             SetDialogueBrowseWord(result.Game);
             _session.DialogueTes3 = tes3;
-            _session.DialogueFallout = fallout;
+            _session.DialogueClassic = classic;
             _session.DialogueResolver = null;
-            if (fallout is not null)
+            if (classic is not null)
             {
                 var sessionNames = _session.EffectiveResolver ?? Core.Formats.Esm.Export.Support.FormIdResolver.Empty;
-                _session.DialogueResolver = fallout.Names.MergeWith(sessionNames);
+                _session.DialogueResolver = classic.Names.MergeWith(sessionNames);
             }
 
             _session.DialogueTree = tes3?.Dialogue.Tree ?? shownTree;
@@ -422,8 +461,9 @@ public sealed partial class SingleFileTab
                 }
             }
 
-            // Fallout: Back and Forward restore a Choice step, an option and a candidate, as Morrowind's Choice steps.
-            fallout?.AddTo(_session.DialogueFormIdIndex);
+            // A classic view: Back and Forward restore what no list holds (Fallout's Choice steps, options and
+            // candidates; Battlespire's replies), as Morrowind's Choice steps.
+            classic?.AddTo(_session.DialogueFormIdIndex);
 
             _session.DialogueQuestTopics = DialogueQuestTopicIndex.Build(_session.DialogueTree, result.Game);
 
@@ -491,7 +531,7 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The names the tab resolves: a Fallout install's view ids over the session's resolver while its
+    ///     The names the tab resolves: a classic install's view ids over the session's resolver while its
     ///     conversations are shown, else the session's resolver.
     /// </summary>
     private Core.Formats.Esm.Export.Support.FormIdResolver? DialogueNames =>
@@ -536,7 +576,7 @@ public sealed partial class SingleFileTab
                 _session.TopicsBySpeaker,
                 _dialogueShowEditorIds ? ResolveEditorId : ResolveFormName,
                 searchQuery,
-                _session.DialogueFallout is { } fallout ? fallout.SpeakerDetail : null);
+                _session.DialogueClassic is { } classic ? classic.SpeakerDetail : null);
         }
         else
         {
@@ -938,7 +978,8 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     Where the step's order comes from (M5), read by the rows' plan and by the end line of a step without rows
     ///     (DialogueEmptyStepLine: a dump's says the dump holds none): Morrowind's merged dialogue or one Morrowind
-    ///     plugin, else a Fallout install's conversations, else a dump, else a plugin.
+    ///     plugin, else a classic install's conversations (Fallout, Fallout 2, Battlespire), else a dump, else a
+    ///     plugin.
     /// </summary>
     private ResponseOrderSource DialogueOrderSource()
     {
@@ -950,9 +991,9 @@ public sealed partial class SingleFileTab
                 : ResponseOrderSource.PluginChain;
         }
 
-        if (_session.DialogueFallout is not null)
+        if (_session.DialogueClassic is not null)
         {
-            // A Fallout step: its walk's order, numbered by moment; its count line and note are the conversation's.
+            // A classic view: its own order and numbers; its count line and note are the view's (ClassicDialogueLine).
             return ResponseOrderSource.ScriptWalk;
         }
 
@@ -1802,15 +1843,15 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     The end line of a row without replies (2.5 item 4): the Goodbye flag, a result script, the parent topic's
-    ///     replies (our reading) with their buttons, or the return to the topic list (our reading). A Fallout row says
-    ///     what its step's walk says (FalloutDialoguePane.EndLine: "Line 2 follows.", "No choice is offered after this
-    ///     line."); a "No reply follows." row says it itself.
+    ///     replies (our reading) with their buttons, or the return to the topic list (our reading). A classic view row
+    ///     says its own end line (ClassicDialogueLine.EndLine: Fallout's "Line 2 follows.", "No choice is offered after
+    ///     this line."; Battlespire's "No reply is offered here."), or nothing where its note says it.
     /// </summary>
     private void AddEndLine(StackPanel panel, InfoDialogueNode node, TopicDialogueNode topic, IStringCatalog strings)
     {
-        if (node.Info.Fallout is { } fallout)
+        if (node.Info.Classic is { } classic)
         {
-            if (FalloutDialoguePane.EndLine(fallout.Step, fallout.Row, strings) is { } end)
+            if (classic.EndLine(strings) is { } end)
             {
                 panel.Children.Add(DialogueTreeRenderer.CreateEndOfDialogueLabel(end));
             }
@@ -1850,14 +1891,15 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The parent topic's replies the conversation goes back to (our reading; not for Morrowind, and not for
-    ///     Fallout, whose steps say what follows them themselves: no loop-back list is a reading of that game).
+    ///     The parent topic's replies the conversation goes back to (our reading; not for Morrowind, and not for a
+    ///     classic view, whose steps say what follows them themselves: no loop-back list is a reading of those
+    ///     games).
     /// </summary>
     private (TopicDialogueNode? Parent,
         Dictionary<uint, (TopicDialogueNode Topic, InfoDialogueNode SourceInfo)> Choices) ParentReplies(
             TopicDialogueNode topic)
     {
-        if (_session.DialogueTes3 is not null || _session.DialogueFallout is not null || _session.DialogueTree is null)
+        if (_session.DialogueTes3 is not null || _session.DialogueClassic is not null || _session.DialogueTree is null)
         {
             return (null, new());
         }
@@ -1954,19 +1996,19 @@ public sealed partial class SingleFileTab
         bool hasReplies;
         bool endsHere;
 
-        // A Fallout step ends with the return link, never the loop-back list (no reading of that game).
-        var fallout = _session.DialogueFallout is not null;
+        // A classic view's step ends with the return link, never the loop-back list (no reading of those games).
+        var classicView = _session.DialogueClassic is not null;
         if (selected is not null)
         {
             var selectedGoodbye = FlagsOf(selected.Info).IsGoodbye;
             hasReplies = !selectedGoodbye &&
                          DialogueViewerHelper.CollectLinkedTopics([selected], topic.TopicFormId).Count > 0;
-            endsHere = fallout || selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
+            endsHere = classicView || selectedGoodbye || selected.Info.HasResultScript || ParentReplyCount(topic) > 0;
         }
         else
         {
             hasReplies = ChainHasReplies(chain, topic);
-            endsHere = fallout || chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) ||
+            endsHere = classicView || chain.TrueForAll(i => FlagsOf(i.Info).IsGoodbye) ||
                        chain.Exists(i => i.Info.HasResultScript) || ParentReplyCount(topic) > 0;
         }
 
@@ -2260,7 +2302,7 @@ public sealed partial class SingleFileTab
             linkedTopic, sourceInfo, _visitedTopicFormIds,
             (t, prompt) => EnterStepFromButton(entry, t, prompt, sourceInfo.Info),
             DialogueGame, DialogueStrings, _dialogueShowEditorIds,
-            FalloutDialoguePane.ChoiceWords(linkedTopic, sourceInfo, DialogueStrings));
+            ClassicDialogueTopic.ChoiceWordsOf(linkedTopic, sourceInfo, DialogueStrings));
 
     private string ResolveSpeakerName(uint? formId)
     {
@@ -2464,8 +2506,9 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The browse mode's first word for the shown game (FalloutDialoguePane.BrowseWord: "Script" for Fallout and
-    ///     Fallout 2, "Quest" for every other), set while no tree is shown (the box's SelectionChanged then builds
+    ///     The browse mode's first word for the shown game (ClassicDialogueTopic.BrowseWord: "Script" for Fallout and
+    ///     Fallout 2, "Talker" for Battlespire, "Quest" for every other), set while no tree is shown (the box's
+    ///     SelectionChanged then builds
     ///     nothing); the box selects its item again so its closed face shows the new word.
     /// </summary>
     private void SetDialogueBrowseWord(BethesdaGame game)
@@ -2475,7 +2518,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var word = FalloutDialoguePane.BrowseWord(game, DialogueStrings);
+        var word = ClassicDialogueTopic.BrowseWord(game, DialogueStrings);
         if (string.Equals(first.Content as string, word, StringComparison.Ordinal))
         {
             return;

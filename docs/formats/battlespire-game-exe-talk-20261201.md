@@ -263,7 +263,8 @@ Confidence: High.
   (sub_597db: a line breaks at a space past the width or at `$`).
 - **Reply group** (0x59361..0x59409): the reply rows offered are the contiguous run of lines around the found line
   whose **column 3 has, at characters 3 and 4, the same two bytes as the current code's characters 3 and 4**
-  (SK1A11: characters 3 and 4 are `A1`, so replies SK1A1A, SK1A1B, ...): walk up while the line above matches, then down while each line matches. Only those two
+  (counted from 0, as the code's offsets +3 and +4: in plain words the fourth and fifth characters; SK1A11: characters
+  3 and 4 are `A1`, so replies SK1A1A, SK1A1B, ...): walk up while the line above matches, then down while each line matches. Only those two
   bytes are compared: the prefix and the code's last character are not.
   ```
   00059395: mov eax, dword ptr [0x4026dc]          ; the current code
@@ -673,4 +674,11 @@ forth (sub_5ac93, sub_5acc0). Confidence: High (read), Low (what `+0x2DA` does).
 - Records (Explore > Data > Records): a BTXT talk table's rows by these column numbers with what a click reads where it
   differs; a talkcheck file's starts in the game's order with their outcomes; a BLVL's talkers linked to their tables
   and its STRU 0x77 objects (reference/battlespire.md, "Record views and links").
-- Not yet: the Dialogue tab and `dialogue tree` (package BS-TALK-VIEW-2, designed in BS-TALK-VIEW/design/DESIGN.md).
+- Explore > Data > Dialogue and `dialogue tree` / `dialogue stats` (package BS-TALK-VIEW-2): BattlespireDialogueView
+  projects BattlespireTalkInstall onto the Dialogue tab (a node per conversation, its starts in section 5's order, its
+  steps in walk order, a reply topic per reply line), the defects of 6.3 and 6.4 shown as the game behaves: a start
+  whose code no line holds and a step whose drawing never ends as notes; in a step's Details, the replies a line break
+  loses and a reply row with no Replycode, never offered; in a reply's Details, the action read from the SET1 cell's
+  line and the rest of a cell whose chain stopped ("Summon VM_2" of `Teleport_0 AND Summon VM_2`: it never runs). A
+  flag of 7.3 that nothing writes reads 0, as SkelServe does: CV1A2C and CV1A2D are never shown ("nothing sets
+  Journal").

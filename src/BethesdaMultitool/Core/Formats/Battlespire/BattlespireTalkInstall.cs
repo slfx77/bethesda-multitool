@@ -199,6 +199,21 @@ internal sealed class BattlespireTalkInstall
     /// <returns>The talk of the install.</returns>
     public static BattlespireTalkInstall Read(string dataRoot, CancellationToken cancellationToken = default)
     {
+        var (texts, levels) = ReadArchives(dataRoot, cancellationToken);
+        return Build(texts, levels, cancellationToken);
+    }
+
+    /// <summary>
+    ///     What <see cref="Read" /> reads of an install's GAMEDATA: TXT.BSA's entries in directory order and BS6.BSA's
+    ///     levels in archive order (an absent archive reads as empty; an entry that is no level is left out). The
+    ///     Dialogue view reads them so it keeps the tables' bytes beside the talk (BattlespireDialogueView).
+    /// </summary>
+    /// <param name="dataRoot">The GAMEDATA folder.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The texts and the levels.</returns>
+    public static (List<(string Name, byte[] Bytes)> Texts, List<Bs6File> Levels) ReadArchives(string dataRoot,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(dataRoot);
         var texts = new List<(string Name, byte[] Bytes)>();
         if (HostPath.TryResolveExisting(dataRoot, "TXT.BSA") is { } textPath && File.Exists(textPath))
@@ -234,7 +249,7 @@ internal sealed class BattlespireTalkInstall
             }
         }
 
-        return Build(texts, levels, cancellationToken);
+        return (texts, levels);
     }
 
     /// <summary>The talk of TXT.BSA's entries and BS6.BSA's levels.</summary>

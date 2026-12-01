@@ -261,7 +261,7 @@ public sealed partial class SingleFileTab
         _session.DialogueFormIdIndex = null;
         _session.DialogueQuestTopics = null;
         _session.DialogueTes3 = null;
-        _session.DialogueFallout = null;
+        _session.DialogueClassic = null;
         _session.DialogueResolver = null;
 
         // Reset reports so they regenerate with new resolver

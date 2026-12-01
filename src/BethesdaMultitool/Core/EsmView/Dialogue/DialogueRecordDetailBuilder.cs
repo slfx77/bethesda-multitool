@@ -42,8 +42,8 @@ internal static class DialogueRecordDetailBuilder
     /// <param name="tes3">
     ///     The Morrowind context of the displayed records: a TES3 INFO (one with <see cref="DialogueRecord.Tes3" />)
     ///     then shows its Morrowind view (<see cref="Tes3DialogueRecordViews.BuildInfo" />) instead of these rows.
-    ///     A Fallout or Fallout 2 row (<see cref="DialogueRecord.Fallout" />) shows its own rows instead
-    ///     (<see cref="FalloutDialogueDetails.Row" />): it is a view row, with no stored fields.
+    ///     A classic view row (<see cref="DialogueRecord.Classic" />: Fallout, Fallout 2, Battlespire) shows its own
+    ///     rows instead (<see cref="ClassicDialogueLine.Details" />): it is a view row, with no stored fields.
     /// </param>
     public static List<DetailRow> BuildRecordDetailRows(
         DialogueRecord info,
@@ -57,9 +57,9 @@ internal static class DialogueRecordDetailBuilder
         uint? topicQuestFormId = null,
         Tes3DialogueContext? tes3 = null)
     {
-        if (info.Fallout is { } fallout)
+        if (info.Classic is { } classic)
         {
-            return FalloutDialogueDetails.Row(fallout);
+            return classic.Details();
         }
 
         if (info.Tes3 is not null && tes3 is not null)
@@ -296,10 +296,10 @@ internal static class DialogueRecordDetailBuilder
         Func<uint, string>? resolveEditorId = null,
         BethesdaGame game = GameProfiles.DefaultGame)
     {
-        // A Fallout or Fallout 2 choice is a view topic: an option's or a candidate's own rows, as its row reads it.
-        if (linkedTopic.Topic?.Fallout is { } fallout)
+        // A classic view choice (a Fallout option or candidate, a Battlespire reply): its own rows, as its row reads it.
+        if (linkedTopic.Topic?.Classic is { } classic)
         {
-            return FalloutDialogueDetails.Choice(fallout, sourceInfo.Info.Fallout);
+            return classic.ChoiceDetails(sourceInfo.Info.Classic);
         }
 
         // A Morrowind Choice step is a synthetic topic (ours): no stored topic rows (its FormID, a Fallout type).
@@ -373,16 +373,16 @@ internal static class DialogueRecordDetailBuilder
     /// <summary>
     ///     Builds detail rows for a DIAL topic record itself (used when no INFO records are available), its Quest row
     ///     by <see cref="TopicQuestRow" /> under the step's quest (<paramref name="stepQuest" />, null for none). A
-    ///     Fallout or Fallout 2 view topic gives its step's, option's or candidate's own rows
-    ///     (<see cref="FalloutDialogueDetails.Step" />).
+    ///     classic view topic (Fallout, Fallout 2, Battlespire) gives its own rows as a step
+    ///     (<see cref="ClassicDialogueTopic.StepDetails" />).
     /// </summary>
     public static List<DetailRow> BuildDialTopicDetailRows(
         DialogTopicRecord topic, Func<uint, string> resolveFormName, uint? stepQuest = null)
     {
         ArgumentNullException.ThrowIfNull(topic);
-        if (topic.Fallout is { } fallout)
+        if (topic.Classic is { } classic)
         {
-            return FalloutDialogueDetails.Step(fallout);
+            return classic.StepDetails();
         }
 
         var rows = new List<DetailRow>();

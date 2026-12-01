@@ -256,10 +256,22 @@ public record DialogueRecord : IReflectedEsmModel
     public Fallout4InfoData? Fallout4 { get; init; }
 
     /// <summary>
-    ///     The Fallout or Fallout 2 conversation row this record stands for in the Dialogue tab (a view row of
-    ///     FalloutDialogueView, never a stored record: it is in no record collection); null for every other game.
+    ///     The classic install's conversation row this record stands for in the Dialogue tab (a view row, never a stored
+    ///     record: it is in no record collection): a Fallout or Fallout 2 row of FalloutDialogueView or a Battlespire row
+    ///     of BattlespireDialogueView; null for every other game. Every Dialogue pane reads a view row through it
+    ///     (BS-TALK-VIEW-2).
     /// </summary>
-    public FalloutLineDetail? Fallout { get; init; }
+    public BethesdaMultitool.Core.EsmView.Dialogue.ClassicDialogueLine? Classic { get; init; }
+
+    /// <summary>
+    ///     <see cref="Classic" /> as a Fallout or Fallout 2 row, or null: the Fallout view's own name for it, which its
+    ///     builder and its tests read and write. Internal, so the reflective walkers see <see cref="Classic" /> only.
+    /// </summary>
+    internal FalloutLineDetail? Fallout
+    {
+        get => Classic as FalloutLineDetail;
+        init => Classic = value;
+    }
 
     /// <summary>Whether this INFO was already said by the player (runtime bSaidOnce — DMP only).</summary>
     public bool SaidOnce { get; init; }
