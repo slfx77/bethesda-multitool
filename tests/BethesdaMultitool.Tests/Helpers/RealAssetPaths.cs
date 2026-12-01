@@ -398,6 +398,17 @@ internal static class RealAssetPaths
                 @"Builds\An Elder Scrolls Legend - Battlespire (1997-11-13, PC - Final)\videos");
         }
 
+        /// <summary>
+        ///     The Battlespire retail CD's game folder, <c>batspire</c>: <c>GAME.EXE</c> beside <c>GameData</c>
+        ///     (spelled so on the disc, with a lower-case <c>bsi.bsa</c>), the install root the classic locator
+        ///     detects. It holds no loose <c>.3D</c> file and no loose level, unlike the Steam install.
+        /// </summary>
+        public static string? BattlespireCd()
+        {
+            return SampleDirectory(
+                @"Builds\An Elder Scrolls Legend - Battlespire (1997-11-13, PC - Final)\batspire");
+        }
+
         /// <summary>Fallout's install root: loose <c>DATA\</c> overrides the DAT archives.</summary>
         public static string? Fallout1()
         {

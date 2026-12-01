@@ -1,0 +1,655 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Worlds.Battlespire;
+
+namespace BethesdaMultitool.Core.Formats.Classic;
+
+/// <summary>
+///     The record panel's views of Battlespire's synthesized record types (<see cref="BattlespireRecordSource" />),
+///     each field the source stores under a label, in a value format, and every record it names linked by the form ID
+///     the source stored (<see cref="BattlespireRecordSource.LinkTargets" />), never by a name:
+///     <list type="bullet">
+///         <item>
+///             <c>BMSH</c>: its source, version, point, plane and triangle counts, radius and size; its textures, each
+///             its stem linked to the <c>BIMG</c> of the BSI.BSA entry GAME.EXE's first-match rule takes, with the
+///             planes that draw it (a longer entry name, a stem no entry matches and a solid color plane each said as
+///             such); the levels that place it; its texture keys (Advanced).
+///         </item>
+///         <item>
+///             <c>BLVL</c>: its counts, bounds and water level; each LEVELS.TXT line naming it (code, name, far
+///             distance, flags, the sky sheet linked to its <c>BIMG</c>, haze table, ambient light, the water plane it
+///             turns on, the line as stored); its start marker and what chose it; its mesh list, each name linked to
+///             its <c>BMSH</c> with its placements and source; its lights; its drawn flats linked to their sprite's
+///             <c>BIMG</c>, and its markers by kind (<see cref="Bs6FlatRules" />).
+///         </item>
+///         <item>
+///             <c>BTXT</c>: its size and lines; an item table's items as rows (each its stored keys); a talk table's
+///             title and rows, each row its stored cells under the header's words, with a note that what they do is not
+///             read yet.
+///         </item>
+///         <item>
+///             <c>BIMG</c>: its decoded size and its images (size, frames, the frame period of an animated one, draw
+///             scale), and the meshes and levels that use it.
+///         </item>
+///     </list>
+///     The presentation and the words are ours (the stored header words of a talk or item table excepted): no
+///     Battlespire program shows these records.
+/// </summary>
+internal static class BattlespireRecordViews
+{
+    /// <summary>
+    ///     The key an item table stores an item's id under (BattlespireItemTable); the source keeps it as
+    ///     <c>ItemNNNId</c>.
+    /// </summary>
+    private const string ItemIdKey = "ID#";
+
+    /// <summary>What joins the parts of one list item's value.</summary>
+    private const string PartSeparator = "; ";
+
+    /// <summary>What joins a LEVELS.TXT line's fields when it is shown as stored.</summary>
+    private const string FieldSeparator = " | ";
+
+    /// <summary>The view of a Battlespire record, or null for a type this class does not know.</summary>
+    /// <param name="record">The record.</param>
+    /// <param name="links">The links of the record's collection.</param>
+    /// <returns>The view, or null.</returns>
+    internal static RecordDetailModel? Build(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(links);
+        var domain = ClassicFormIdScheme.DomainOf(record.FormId);
+        return record.RecordType switch
+        {
+            BattlespireRecordSource.MeshRecordType when domain == BattlespireRecordSource.MeshDomain
+                => Mesh(record, links),
+            BattlespireRecordSource.LevelRecordType when domain == BattlespireRecordSource.LevelDomain
+                => Level(record, links),
+            BattlespireRecordSource.TextRecordType when domain == BattlespireRecordSource.TextDomain => Text(record),
+            BattlespireRecordSource.ImageRecordType when domain == BattlespireRecordSource.ImageDomain
+                => Image(record, links),
+            _ => null
+        };
+    }
+
+    private static RecordDetailModel Mesh(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Mesh);
+        var source = view.Read("Source");
+        view.Row(ClassicRecordWords.Source, source is BattlespireRecordSource.LooseSource
+            ? ClassicRecordWords.Get(ClassicRecordWords.LooseFile)
+            : ClassicRecordViewBuilder.ValueText(source));
+        view.Text(ClassicRecordWords.Version, "Version");
+        view.Count(ClassicRecordWords.Points, "Points");
+        view.Count(ClassicRecordWords.Planes, "Planes");
+        view.Count(ClassicRecordWords.Triangles, "Triangles");
+        view.Text(ClassicRecordWords.Radius, "Radius");
+        view.Triple(ClassicRecordWords.Size, ClassicRecordWords.Size3Value, "SizeX", "SizeY", "SizeZ");
+
+        view.Section(ClassicRecordWords.Textures);
+        view.ListCount(ClassicRecordWords.Textures, "Textures");
+        var imagesRead = view.Read("ImagesRead") is true;
+        var textures = new List<RecordDetailListItem>();
+        var keys = new List<string>();
+        foreach (var number in Numbers(record, "Texture"))
+        {
+            var prefix = Prefix("Texture", number, 3);
+            var keyValue = view.Read(prefix + "Key");
+            var planes = ClassicRecordViewBuilder.CountText(view.Read(prefix + "Planes")) ?? "0";
+            var stem = view.Read(prefix) as string;
+            var entry = view.Read(prefix + "Entry") as string;
+            var image = view.Read(prefix + BattlespireRecordSource.ImageSuffix) as uint?;
+            if (keyValue is uint key)
+            {
+                keys.Add(ClassicRecordViewBuilder.Hex(key));
+            }
+
+            textures.Add(TextureItem(keyValue as uint?, stem, entry, Linked(links, image), planes, imagesRead));
+        }
+
+        view.List(ClassicRecordWords.Textures, textures);
+        view.Row(ClassicRecordWords.TextureKeys, keys.Count == 0 ? null : string.Join(", ", keys), true);
+
+        view.Section(ClassicRecordWords.ListedIn);
+        view.List(ClassicRecordWords.Levels, links.UsersOf(record.FormId)
+            .Where(static user => user.RecordType == BattlespireRecordSource.LevelRecordType)
+            .Select(level => ClassicRecordViewBuilder.Item(level.EditorId ?? string.Empty,
+                ClassicRecordWords.Format(ClassicRecordWords.PlacedValue,
+                    PlacementsOf(level, record.FormId).ToString("N0", CultureInfo.InvariantCulture)),
+                level.FormId))
+            .ToList());
+        return view.Build();
+    }
+
+    /// <summary>
+    ///     One texture of a mesh: a named key by its stem, linked to its BIMG when the load holds it; its entry, or why
+    ///     it has none; and the planes that draw it. A solid color plane by the x555 channels GAME.EXE draws, each 0
+    ///     to 31 (its fill word shifted right one: <see cref="BattlespireTextureName.SolidColor" />), a key that
+    ///     decodes to no name by its hex.
+    /// </summary>
+    private static RecordDetailListItem TextureItem(uint? key, string? stem, string? entry, uint? image,
+        string planes, bool imagesRead)
+    {
+        if (stem is null)
+        {
+            if (key is { } solid && BattlespireTextureName.IsSolidColor(solid))
+            {
+                // The game's five-bit channels, not BMT's 8-bit widening of them (bit replication, Assumed:
+                // BsiDisplayPalette.Widen5), whose top five bits are the channel itself.
+                var (red, green, blue) = BattlespireTextureName.SolidColor(solid);
+                return ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(ClassicRecordWords.SolidColor),
+                    ClassicRecordWords.Format(ClassicRecordWords.SolidColorValue, red >> 3, green >> 3, blue >> 3,
+                        planes));
+            }
+
+            return ClassicRecordViewBuilder.Item(key is { } other ? ClassicRecordViewBuilder.Hex(other) : string.Empty,
+                ClassicRecordWords.Format(ClassicRecordWords.NoTextureNameValue, planes));
+        }
+
+        if (!imagesRead)
+        {
+            return ClassicRecordViewBuilder.Item(stem,
+                ClassicRecordWords.Format(ClassicRecordWords.TextureNotReadValue, planes));
+        }
+
+        if (entry is null)
+        {
+            return ClassicRecordViewBuilder.Item(stem, ClassicRecordWords.Format(
+                ClassicRecordWords.TextureUnresolvedValue, BattlespireBsiLookup.PatternFor(stem), planes));
+        }
+
+        var value = BattlespireBsiLookup.Classify(stem, entry) == BattlespireBsiMatch.Exact
+            ? ClassicRecordWords.Format(ClassicRecordWords.TextureEntryValue, entry, planes)
+            : ClassicRecordWords.Format(ClassicRecordWords.TexturePrefixValue, entry,
+                BattlespireBsiLookup.PatternFor(stem), planes);
+        return ClassicRecordViewBuilder.Item(stem, value, image);
+    }
+
+    /// <summary>
+    ///     How many placements a level's record stores for the mesh of <paramref name="mesh" />, over its mesh list.
+    /// </summary>
+    private static long PlacementsOf(GenericEsmRecord level, uint mesh)
+    {
+        long placed = 0;
+        foreach (var number in Numbers(level, "Mesh"))
+        {
+            var prefix = Prefix("Mesh", number, 3);
+            if (level.Fields.GetValueOrDefault(prefix + BattlespireRecordSource.RecordSuffix) is uint target &&
+                target == mesh &&
+                ClassicRecordViewBuilder.TryInteger(level.Fields.GetValueOrDefault(prefix + "Placed"), out var count))
+            {
+                placed += count;
+            }
+        }
+
+        return placed;
+    }
+
+    private static RecordDetailModel Level(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Level);
+        view.Count(ClassicRecordWords.MeshList, "MeshesListed");
+        view.Count(ClassicRecordWords.Placements, "MeshesPlaced");
+        view.Count(ClassicRecordWords.Unlisted, "Unlisted");
+        view.ListCount(ClassicRecordWords.Lights, "Lights");
+        view.Count(ClassicRecordWords.Flats, "Flats");
+        view.ListCount(ClassicRecordWords.DrawnFlats, "DrawnFlats");
+        view.ListCount(ClassicRecordWords.Markers, "Markers");
+        view.Number(ClassicRecordWords.Radius, "Radius");
+        var min = ClassicRecordViewBuilder.ValueText(view.Read("BoundsMin"));
+        var max = ClassicRecordViewBuilder.ValueText(view.Read("BoundsMax"));
+        view.Row(ClassicRecordWords.Bounds, min is null || max is null
+            ? null
+            : ClassicRecordWords.Format(ClassicRecordWords.BoundsValue, min, max));
+        view.Number(ClassicRecordWords.WaterLevel, "WaterLevel");
+        view.Text(ClassicRecordWords.AuthoredIn, "AuthoredIn");
+        view.Count(ClassicRecordWords.Views, "Views", true);
+        view.Count(ClassicRecordWords.SnapGrids, "SnapGrids", true);
+        view.Text(ClassicRecordWords.Bits, "Bits", true);
+
+        view.Section(ClassicRecordWords.LevelsTable);
+        AddTableLines(view, record, links);
+
+        view.Section(ClassicRecordWords.Start);
+        AddStart(view);
+
+        view.Section(ClassicRecordWords.Meshes);
+        view.List(ClassicRecordWords.MeshList, Numbers(record, "Mesh")
+            .Select(number => MeshItem(view, Prefix("Mesh", number, 3), links))
+            .ToList());
+
+        view.Section(ClassicRecordWords.Lights);
+        view.List(ClassicRecordWords.Lights, Numbers(record, "Light")
+            .Select(number => LightItem(view, Prefix("Light", number, 3)))
+            .ToList());
+
+        view.Section(ClassicRecordWords.Flats);
+        var drawn = new List<RecordDetailListItem>();
+        var markers = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "Flat"))
+        {
+            var prefix = Prefix("Flat", number, 3);
+            var name = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+            var id = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Id")) ?? string.Empty;
+            var position = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Position")) ?? string.Empty;
+            var image = view.Read(prefix + BattlespireRecordSource.ImageSuffix) as uint?;
+            if (view.Read(prefix + "Kind") is string kind)
+            {
+                markers.Add(ClassicRecordViewBuilder.Item(kind,
+                    ClassicRecordWords.Format(ClassicRecordWords.MarkerValue, name, id, position)));
+                continue;
+            }
+
+            drawn.Add(ClassicRecordViewBuilder.Item(name,
+                ClassicRecordWords.Format(ClassicRecordWords.FlatValue, id, position), Linked(links, image)));
+        }
+
+        view.List(ClassicRecordWords.DrawnFlats, drawn);
+        view.List(ClassicRecordWords.ByKind, ClassicRecordViewBuilder.Pairs(view.Read("MarkerKinds"))
+            .Select(pair => ClassicRecordViewBuilder.Item(pair.Name, pair.Value))
+            .ToList());
+        view.List(ClassicRecordWords.Markers, markers);
+        return view.Build();
+    }
+
+    /// <summary>
+    ///     Each LEVELS.TXT line naming the level as a list of its settings (<see cref="BattlespireLevelRow" />, rebuilt
+    ///     from the stored fields): code, name, far distance, flags, sky sheet (linked), haze table, ambient light, the
+    ///     water plane and the line as stored; "No line names this level" when the table was read and names none;
+    ///     nothing when no table was read. The water is on, at the level's WATR, exactly when GAME.EXE's rule holds
+    ///     (<see cref="BattlespireWaterPlane.Level" />): the line turns it on
+    ///     (<see cref="BattlespireWaterPlane.IsOn" />) and the level holds a WATR other than
+    ///     <see cref="BattlespireWaterPlane.NoWater" />.
+    /// </summary>
+    private static void AddTableLines(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var stored = view.Read("TableLines");
+        if (!ClassicRecordViewBuilder.TryInteger(stored, out var count))
+        {
+            return;
+        }
+
+        if (count == 0)
+        {
+            view.Row(ClassicRecordWords.LevelsTable, ClassicRecordWords.Get(ClassicRecordWords.NoTableLine));
+            return;
+        }
+
+        var water = ClassicRecordViewBuilder.TryInteger(record.Fields.GetValueOrDefault("WaterLevel"), out var level)
+            ? level
+            : (long?)null;
+        foreach (var number in Numbers(record, "TableLine"))
+        {
+            var prefix = Prefix("TableLine", number, 1);
+            if (!ClassicRecordViewBuilder.TryInteger(view.Read(prefix), out var line) ||
+                view.Read(prefix + "Fields") is not string text)
+            {
+                continue;
+            }
+
+            var image = view.Read(prefix + BattlespireRecordSource.ImageSuffix) as uint?;
+            var row = new BattlespireLevelRow((int)line, text.Split('\t'));
+            var items = new List<RecordDetailListItem>
+            {
+                Setting(ClassicRecordWords.LineNumber, line.ToString(CultureInfo.InvariantCulture)),
+                Setting(ClassicRecordWords.Code, row.Column(2)),
+                Setting(ClassicRecordWords.Name, row.Name),
+                Setting(ClassicRecordWords.Far, row.Column(BattlespireLevelRow.FarColumn)),
+                Setting(ClassicRecordWords.Flags, row.Column(BattlespireLevelRow.FlagsColumn)),
+                row.SkySheet is { } sky
+                    ? ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(ClassicRecordWords.SkySheet), sky,
+                        Linked(links, image))
+                    : Setting(ClassicRecordWords.SkySheet, row.Column(BattlespireLevelRow.SkyColumn) is { } none
+                        ? ClassicRecordWords.Format(ClassicRecordWords.NoSkySheetValue, none)
+                        : null),
+                Setting(ClassicRecordWords.Haze, row.Column(BattlespireLevelRow.HazeColumn)),
+                Setting(ClassicRecordWords.Ambient, row.Column(BattlespireLevelRow.AmbientColumn)),
+                Setting(ClassicRecordWords.Water,
+                    BattlespireWaterPlane.IsOn(row) && water is { } on && on != BattlespireWaterPlane.NoWater
+                        ? ClassicRecordWords.Format(ClassicRecordWords.WaterOnValue,
+                            on.ToString(CultureInfo.InvariantCulture))
+                        : ClassicRecordWords.Get(ClassicRecordWords.WaterOffValue)),
+                Setting(ClassicRecordWords.AsStored, string.Join(FieldSeparator, row.Fields))
+            };
+            view.List(ClassicRecordWords.TableLine, items.Where(static item => item.Value.Length > 0).ToList());
+        }
+    }
+
+    /// <summary>
+    ///     The start marker GAME.EXE's LoadMap takes (<see cref="Bs6StartMarker" />): its FILN, IDNB and position, and
+    ///     whether the level's first <c>start</c> marker or a STRU record chose it; "None" when the source stored none.
+    /// </summary>
+    private static void AddStart(ClassicRecordViewBuilder view)
+    {
+        var name = ClassicRecordViewBuilder.ValueText(view.Read("StartName"));
+        var id = ClassicRecordViewBuilder.NumberText(view.Read("StartId"));
+        var position = ClassicRecordViewBuilder.ValueText(view.Read("StartPosition"));
+        var chosen = view.Read("StartRecord");
+        var ordinal = ClassicRecordViewBuilder.NumberText(view.Read("StartFlat"));
+        if (name is null || id is null || position is null)
+        {
+            view.Row(ClassicRecordWords.StartMarker, ClassicRecordWords.Get(ClassicRecordWords.None));
+            return;
+        }
+
+        view.Row(ClassicRecordWords.StartMarker,
+            ClassicRecordWords.Format(ClassicRecordWords.MarkerValue, name, id, position));
+        view.Row(ClassicRecordWords.ChosenBy, ClassicRecordViewBuilder.NumberText(chosen) is { } value
+            ? ClassicRecordWords.Format(ClassicRecordWords.StartRecordValue, value)
+            : ClassicRecordWords.Get(ClassicRecordWords.FirstStart));
+        view.Row(ClassicRecordWords.FlatOrdinal, ordinal, true);
+    }
+
+    /// <summary>A mesh-list name: its placements and source, linked to its BMSH when the load holds it.</summary>
+    private static RecordDetailListItem MeshItem(ClassicRecordViewBuilder view, string prefix, ClassicRecordLinks links)
+    {
+        var name = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+        var placed = ClassicRecordViewBuilder.CountText(view.Read(prefix + "Placed")) ?? "0";
+        var source = view.Read(prefix + "Source") as string;
+        var record = view.Read(prefix + BattlespireRecordSource.RecordSuffix) as uint?;
+        var value = source is null
+            ? ClassicRecordWords.Format(ClassicRecordWords.PlacedNowhereValue, placed)
+            : ClassicRecordWords.Format(ClassicRecordWords.PlacedFromValue, placed,
+                source == BattlespireRecordSource.LooseSource
+                    ? ClassicRecordWords.Get(ClassicRecordWords.LooseFile)
+                    : source);
+        return ClassicRecordViewBuilder.Item(name, value, Linked(links, record));
+    }
+
+    /// <summary>A light: its IDNB, then its position, brightness and radius as stored.</summary>
+    private static RecordDetailListItem LightItem(ClassicRecordViewBuilder view, string prefix)
+    {
+        var id = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Id")) ?? string.Empty;
+        return ClassicRecordViewBuilder.Item(id, ClassicRecordWords.Format(ClassicRecordWords.LightValue,
+            ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Position")) ?? string.Empty,
+            ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Brightness")) ?? string.Empty,
+            ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Radius")) ?? string.Empty));
+    }
+
+    private static RecordDetailModel Text(GenericEsmRecord record)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Text);
+        view.Bytes(ClassicRecordWords.Size, "Bytes");
+        view.ListCount(ClassicRecordWords.Lines, "Lines");
+
+        view.Section(ClassicRecordWords.Items);
+        view.ListCount(ClassicRecordWords.Items, "Items");
+        var itemKeys = ItemKeys(record);
+        view.List(ClassicRecordWords.Items, Numbers(record, "Item")
+            .Select(number => ItemRow(view, number, itemKeys))
+            .ToList());
+
+        view.Section(ClassicRecordWords.TalkTable);
+        AddTalk(view, record);
+
+        view.Section(ClassicRecordWords.Lines);
+        view.List(ClassicRecordWords.Lines, view.ReadNumbered("Line")
+            .Select(line => ClassicRecordViewBuilder.Item((line.Number + 1).ToString(CultureInfo.InvariantCulture),
+                line.Text))
+            .ToList());
+        return view.Build();
+    }
+
+    /// <summary>
+    ///     The keys each item of an item table stores besides its Name (<c>ItemNNN</c>) and ID# (<c>ItemNNNId</c>), by
+    ///     item number: each field's name and its key word (<c>Item000Spell</c>, <c>Spell</c>), in stored order. One
+    ///     pass over the record's fields, not one per item (MG2_SPC holds 232 items).
+    /// </summary>
+    private static Dictionary<int, List<(string Field, string Key)>> ItemKeys(GenericEsmRecord record)
+    {
+        var keys = new Dictionary<int, List<(string Field, string Key)>>();
+        foreach (var field in record.Fields.Keys)
+        {
+            if (!ClassicRecordViewBuilder.TrySplitNumbered(field, out var stem, out var number, out var key) ||
+                stem != "Item" || key.Length == 0 || key == "Id")
+            {
+                continue;
+            }
+
+            if (!keys.TryGetValue(number, out var item))
+            {
+                item = [];
+                keys[number] = item;
+            }
+
+            item.Add((field, key));
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    ///     One item of an item table: its Name, then its ID# and each other key it stores (<see cref="ItemKeys" />), in
+    ///     stored order, each "key: value" with the table's own key word.
+    /// </summary>
+    private static RecordDetailListItem ItemRow(ClassicRecordViewBuilder view, int number,
+        Dictionary<int, List<(string Field, string Key)>> itemKeys)
+    {
+        var prefix = Prefix("Item", number, 3);
+        var name = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+        var parts = new List<string>();
+        if (ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Id")) is { } id)
+        {
+            parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, ItemIdKey, id));
+        }
+
+        if (itemKeys.TryGetValue(number, out var keys))
+        {
+            foreach (var (field, key) in keys)
+            {
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, key,
+                    ClassicRecordViewBuilder.ValueText(view.Read(field)) ?? string.Empty));
+            }
+        }
+
+        return ClassicRecordViewBuilder.Item(name, string.Join(PartSeparator, parts));
+    }
+
+    /// <summary>
+    ///     A talk table's title, the note that its cells are shown as stored, and its rows: each labeled by its Saycode
+    ///     cell (empty on a row that adds a reply to the line above), its value every other non-empty cell under the
+    ///     header's word for its column ("column 4" where the header leaves the cell empty). The header's cells as
+    ///     stored go to the Advanced area.
+    /// </summary>
+    private static void AddTalk(ClassicRecordViewBuilder view, GenericEsmRecord record)
+    {
+        if (view.Read("TalkColumns") is not string header)
+        {
+            return;
+        }
+
+        var columns = header.Split('\t');
+        var saycode = Array.IndexOf(columns, BattlespireTalkTable.SaycodeColumn);
+        view.Text(ClassicRecordWords.Title, "TalkTitle");
+        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkNote));
+        view.ListCount(ClassicRecordWords.Rows, "TalkRows");
+        view.Row(ClassicRecordWords.Columns,
+            string.Join(FieldSeparator, columns.Where(static column => column.Length > 0)), true);
+        var rows = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "TalkRow"))
+        {
+            if (view.Read(Prefix("TalkRow", number, 4)) is not string stored)
+            {
+                continue;
+            }
+
+            var cells = stored.Split('\t');
+            var parts = new List<string>();
+            for (var c = 0; c < cells.Length; c++)
+            {
+                if (c == saycode || cells[c].Length == 0)
+                {
+                    continue;
+                }
+
+                var word = c < columns.Length && columns[c].Length > 0
+                    ? columns[c]
+                    : ClassicRecordWords.Format(ClassicRecordWords.ColumnValue,
+                        (c + 1).ToString(CultureInfo.InvariantCulture));
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, word, cells[c]));
+            }
+
+            var label = saycode >= 0 && saycode < cells.Length ? cells[saycode] : string.Empty;
+            rows.Add(ClassicRecordViewBuilder.Item(label, string.Join(PartSeparator, parts)));
+        }
+
+        view.List(ClassicRecordWords.Rows, rows);
+    }
+
+    private static RecordDetailModel Image(GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var view = new ClassicRecordViewBuilder(record);
+        view.Section(ClassicRecordWords.Image);
+        view.Text(ClassicRecordWords.Source, "Source");
+        view.Bytes(ClassicRecordWords.DecodedSize, "Bytes");
+        var numbers = Numbers(record, "Image");
+        if (numbers.Count == 1)
+        {
+            var prefix = Prefix("Image", numbers[0], 2);
+            view.Read("Images");
+            view.Pair(ClassicRecordWords.ImageSize, ClassicRecordWords.SizeValue, prefix + "Width", prefix + "Height");
+            var frames = view.Read(prefix + "Frames");
+            view.Row(ClassicRecordWords.Frames, ClassicRecordViewBuilder.CountText(frames));
+            var period = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Period"));
+            view.Row(ClassicRecordWords.FramePeriod, IsAnimated(frames) && period is not null
+                ? ClassicRecordWords.Format(ClassicRecordWords.PeriodValue, period)
+                : null);
+            view.Number(ClassicRecordWords.DrawScale, prefix + "DrawScale", true);
+        }
+        else
+        {
+            view.ListCount(ClassicRecordWords.Images, "Images");
+            view.List(ClassicRecordWords.Images, numbers.Select(number => ImageItem(view, number)).ToList());
+        }
+
+        view.Section(ClassicRecordWords.UsedBy);
+        var users = links.UsersOf(record.FormId);
+        view.List(ClassicRecordWords.Meshes, users
+            .Where(static user => user.RecordType == BattlespireRecordSource.MeshRecordType)
+            .Select(mesh => ClassicRecordViewBuilder.Item(mesh.EditorId ?? string.Empty,
+                ClassicRecordWords.Format(ClassicRecordWords.PlanesOnValue,
+                    PlanesOf(mesh, record.FormId).ToString("N0", CultureInfo.InvariantCulture)),
+                mesh.FormId))
+            .ToList());
+        view.List(ClassicRecordWords.Levels, users
+            .Where(static user => user.RecordType == BattlespireRecordSource.LevelRecordType)
+            .Select(level => ClassicRecordViewBuilder.Item(level.EditorId ?? string.Empty,
+                LevelUse(level, record.FormId), level.FormId))
+            .ToList());
+        return view.Build();
+    }
+
+    /// <summary>
+    ///     One image of an entry that holds several: its size, frames and draw scale, and its frame period only when it
+    ///     has more than one frame, as the single image's view shows it (a still shows its one frame whatever its
+    ///     period; retail: the 34 images of SPMENU, SPMENU00, RACEPICK and PANEL are all stills).
+    /// </summary>
+    private static RecordDetailListItem ImageItem(ClassicRecordViewBuilder view, int number)
+    {
+        var prefix = Prefix("Image", number, 2);
+        var width = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Width")) ?? string.Empty;
+        var height = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Height")) ?? string.Empty;
+        var frames = view.Read(prefix + "Frames");
+        var framesText = ClassicRecordViewBuilder.CountText(frames) ?? string.Empty;
+        var period = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Period"));
+        var scale = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "DrawScale")) ?? string.Empty;
+        var value = IsAnimated(frames) && period is not null
+            ? ClassicRecordWords.Format(ClassicRecordWords.ImageValue, width, height, framesText, period, scale)
+            : ClassicRecordWords.Format(ClassicRecordWords.ImageStillValue, width, height, framesText, scale);
+        return ClassicRecordViewBuilder.Item((number + 1).ToString(CultureInfo.InvariantCulture), value);
+    }
+
+    /// <summary>Whether a stored frame count is more than one frame.</summary>
+    private static bool IsAnimated(object? frames)
+    {
+        return ClassicRecordViewBuilder.TryInteger(frames, out var count) && count > 1;
+    }
+
+    /// <summary>
+    ///     How many of a mesh's planes draw the image of <paramref name="image" />, over its stored textures.
+    /// </summary>
+    private static long PlanesOf(GenericEsmRecord mesh, uint image)
+    {
+        long planes = 0;
+        foreach (var number in Numbers(mesh, "Texture"))
+        {
+            var prefix = Prefix("Texture", number, 3);
+            if (mesh.Fields.GetValueOrDefault(prefix + BattlespireRecordSource.ImageSuffix) is uint target &&
+                target == image &&
+                ClassicRecordViewBuilder.TryInteger(mesh.Fields.GetValueOrDefault(prefix + "Planes"), out var count))
+            {
+                planes += count;
+            }
+        }
+
+        return planes;
+    }
+
+    /// <summary>What a level draws with an image: its sky sheet, and how many of its flats.</summary>
+    private static string LevelUse(GenericEsmRecord level, uint image)
+    {
+        var parts = new List<string>();
+        if (Numbers(level, "TableLine").Any(number =>
+                level.Fields.GetValueOrDefault(Prefix("TableLine", number, 1) + BattlespireRecordSource.ImageSuffix)
+                    is uint target && target == image))
+        {
+            parts.Add(ClassicRecordWords.Get(ClassicRecordWords.SkySheet));
+        }
+
+        var flats = Numbers(level, "Flat").Count(number => level.Fields.GetValueOrDefault(
+            Prefix("Flat", number, 3) + BattlespireRecordSource.ImageSuffix) is uint target && target == image);
+        if (flats > 0)
+        {
+            parts.Add(ClassicRecordWords.Format(ClassicRecordWords.FlatsDrawnValue,
+                flats.ToString("N0", CultureInfo.InvariantCulture)));
+        }
+
+        return string.Join(PartSeparator, parts);
+    }
+
+    /// <summary>A setting of a LEVELS.TXT line; an absent value leaves an empty item, which the list drops.</summary>
+    private static RecordDetailListItem Setting(string labelKey, string? value)
+    {
+        return ClassicRecordViewBuilder.Item(ClassicRecordWords.Get(labelKey), value ?? string.Empty);
+    }
+
+    /// <summary>A target the load holds, else null (a link to a record the load lacks stays text).</summary>
+    private static uint? Linked(ClassicRecordLinks links, uint? target)
+    {
+        return target is { } formId && links.Contains(formId) ? formId : null;
+    }
+
+    /// <summary>
+    ///     The numbers of a record's fields named <paramref name="prefix" />, then digits, then any suffix
+    ///     (<c>Texture000Key</c>, <c>Light004Id</c>, <c>TableLine1</c>), each once, ascending: the entries a numbered
+    ///     run of the source stores, whichever of their fields each entry holds (a solid color texture stores no
+    ///     <c>TextureNNN</c>).
+    /// </summary>
+    private static List<int> Numbers(GenericEsmRecord record, string prefix)
+    {
+        var numbers = new SortedSet<int>();
+        foreach (var key in record.Fields.Keys)
+        {
+            if (ClassicRecordViewBuilder.TrySplitNumbered(key, out var name, out var number, out _) && name == prefix)
+            {
+                numbers.Add(number);
+            }
+        }
+
+        return [.. numbers];
+    }
+
+    /// <summary>
+    ///     A numbered field's name as the source writes it: the prefix and the number in <paramref name="digits" />
+    ///     digits.
+    /// </summary>
+    private static string Prefix(string prefix, int number, int digits)
+    {
+        return prefix + number.ToString("D" + digits.ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture);
+    }
+}

@@ -270,4 +270,71 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   Battlespire (pass the install root or GAMEDATA) synthesizes BMSH (2,640 meshes: 3D.BSA minus
 #   its 5 non-mesh strays, plus 245 loose .3D), BTXT (254 TXT.BSA entries) and BLVL (45 BS6 levels:
 #   mesh list/placement/light/flat counts, bounds, most-placed meshes) — 2,939 records.
+#   Since BS-RECORD-VIEWS also BIMG, one per BSI.BSA entry that holds an image (2,591 of the 2,599
+#   entries, 2,621 images): 5,530 records on Steam, 5,285 on the 1997 CD (2,395 BMSH: the CD ships no
+#   loose .3D); a level stores its whole mesh list, not the ten most placed.
 ```
+
+## Record views and links (BS-RECORD-VIEWS, 2026-11-30)
+
+Explore > Data > Records shows a Battlespire record through BattlespireRecordViews (Core/Formats/Classic), reached
+through ClassicRecordViews like Arena's and Daggerfall's views (commands-general.md, the record panel paragraph):
+labeled rows, every record it names linked, the form ID, editor ID and signature in Advanced, and no stored field left
+under "Fields". The words are ours (ClassicRecord_* resources); a talk or item table's own header words are shown as
+stored.
+
+- Links are form IDs the source stores (BattlespireRecordSource.LinkTargets: every `...Image` and `...Record` field
+  holding a uint), never names the view looks up; a target the load lacks stays text. ClassicRecordLinks.UsersOf lists
+  each target's users (an image's meshes and levels, a mesh's levels).
+- BIMG, domain 0x23, one per BSI.BSA entry that reads as at least one image (BsiFile.ReadHeaders; nothing decoded),
+  numbered by its position: 2,599 entries, 2,591 records, 2,621 images; ADR.TXT, TMP.LST, CEL, SMP_BAK.BAT, CW.ERR,
+  ARCH3.EXE, CHECK.TXT and BIP.BSI (8 bytes, no DATA) are none. The view: the decoded size (577 entries are LZSS, so
+  not the stored size), image size, frames, the frame period (BHDR +0x10) only when the image has more than one frame,
+  the draw scale (BHDR +22, Advanced), several images as a list under the same period rule (SPMENU 11, SPMENU00 10,
+  RACEPICK 7, PANEL 6, all 34 stills; the package's tools/bs_fixpass.py), and its users. Reading BSI.BSA extracts
+  every entry once per records load, 103,691,614 bytes once decoded (the largest, RACEPICK.BSI, is 463,184); each
+  entry is bounded at 16 MiB. The load time was not measured.
+- BMSH textures: each plane key in first-use order with its plane count. A named key's stem takes the BSI.BSA entry
+  GAME.EXE's findfirst takes (BattlespireBsiLookup, the mesh-texture paragraph above): retail Steam 8,573 texture rows
+  over 2,640 meshes, 8,445 exact, 16 by a longer name (gold, kepent, keyhol, post, presto, strut0, wwheel), 8 matched by
+  no entry (EPUNCH's hand keys, shown "so it draws white"), 104 solid planes (shown as the x555 channels of
+  low >> 1, each 0 to 31: the game's values, not BMT's bit-replicated 8-bit widening); the CD 7,990 rows: 7,875, 15,
+  8, 92. 693 distinct stems over BMSH, 685 resolving to 684 entries (post and post00 both take POST00.BSI, by the
+  package review's recount).
+- BLVL mesh list: each LFIL name with its placements, resolved as the level readers draw it (3D.BSA, then 3D.BS6, then a
+  loose .3D; BattlespireLevelContext). Retail: all 3,456 resolving names are 3D.BSA entries that parse, so every placed
+  retail mesh links its BMSH (ANVIL.3D in 3D.BSA, never the loose copy); 44 names (161 placements) resolve nowhere on
+  Steam, 46 (163) on the CD. Steam's DMSC and BACKUP drop scgrate from their lists while an OBJD still indexes it, the 2
+  placements outside a list; the CD lists it (in no source).
+- BLVL LEVELS.TXT: each line naming the level (DMKK lines 12 and 13), its code, name, far, flags, the sky sheet linked
+  to its BIMG by the six-character key (sky1, l2sky, l5sky, l6sky), haze, ambient, the water plane and the line as
+  stored. The water is on, at the level's WATR, when BattlespireWaterPlane.IsOn holds for the line and the WATR is not
+  10,000 (BattlespireWaterPlane.Level's rule): on retail, lines 3 to 6 (l2 at 303, l4 at 0, l5 at 91, l6 at 354); every
+  other line is off, and no retail level holds 10,000 (the package's tools/bs_fixpass.py). The CD's LEVELS.TXT is
+  Steam's lines 1 to 14, the same text; Steam adds 15 to 17 for the loose DMOG, DMKA and DMZR, which are no BLVL. 32 of
+  45 levels have no line.
+- BLVL start (Bs6StartMarker): 34 levels have one. L5's is the user marker IDNB 635, chosen by a STRU record of kind
+  0x65 holding 0; L8OLD, FIXIT and L6 hold such a record too, naming their first start marker, which the view then names
+  as the record's choice; the other 30 take their first start marker. 11 have none: DMNN, DMKK, DMSC, L9, L10, L11,
+  BACKUP, JULIAN, INSHIP, L4NEW and L12.
+- BLVL flats by Bs6FlatRules: 90 drawn, each linked to the BIMG of its FILN's six-character key, first match (all 90 are
+  their own FILN.BSI on retail, the name the drawing readers ask for); 2,182 markers by kind.
+- BTXT talk tables (BattlespireTalkTable, Core/Formats/Battlespire): 76 entries, one table each, 1,520 rows, each its
+  stored cells under the header's words, labeled by its Saycode cell (the second column on 74 headers, the first on
+  GH2T and TF1T); the note says what a Saycode, check, GoTo, action or SET does waits for a read of GAME.EXE
+  (BS-TALK-READ). The reader's grammar is ours and PROVISIONAL: it came before that read, and BS-TALK-VIEW checks it
+  against the read before a conversation is built on it. Item tables: each item its stored keys (ID#, Item, Spell, App,
+  Adv, Uses, Level). Text is read as Windows-1252 since this package (EsmStringUtils.DecodeGameText; Latin-1 before):
+  the only bytes from 0x80 in the 34 .TXT entries that hold any are its punctuation and one letter (0x85 110 times, 0x92
+  28, 0x93 62, 0x94 62, 0x96 18, 0xE9 4; the package's tools/bs_txt_bytes.py), which Latin-1 showed as C1 control
+  characters. The archive also holds an executable, TALKCHK.EXE (43,906 bytes), a record of unreadable lines; by its
+  name a talk-table checker, worth a look for BS-TALK-READ (Inferred from the name only).
+- Form IDs across builds (the package's tools/bs_dirs.py): 3D.BSA, 3D.BS6, BSI.BSA and TXT.BSA are byte-identical on
+  Steam and the CD, and BS6.BSA lists the same 47 names at the same positions (DMSC and BACKUP differ in content), so
+  every BMSH of 3D.BSA, every BTXT, BLVL and BIMG keeps its form ID across the two; only Steam's 245 loose meshes
+  (0x20000960 on) are Steam's alone. The CD's GameData is spelled so, with a lower-case bsi.bsa: the source finds every
+  file through HostPath, so a case-sensitive host reads it too.
+- Not done: a talk row's meaning (the BS-TALK-READ program read), the Dialogue tab (BS-TALK-VIEW), links from a record
+  to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail level resolves a name there), the loose
+  levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests and BattlespireTalkTableTests (default
+  suite), BattlespireRecordViewsRetailTests (opt-in, Steam and the staged CD). Not yet looked at in the app window.

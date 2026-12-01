@@ -21,7 +21,11 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             view does not know takes the fields list.
 ///         </item>
 ///         <item>
-///             Battlespire, Redguard, Fallout and Fallout 2, Brotherhood of Steel and Van Buren: the fields list
+///             Battlespire: labeled, formatted fields per record type, each record it names linked by the form ID its
+///             source stored (<see cref="BattlespireRecordViews" />); a type those do not know, the fields list.
+///         </item>
+///         <item>
+///             Redguard, Fallout and Fallout 2, Brotherhood of Steel and Van Buren: the fields list
 ///             (<see cref="Generic" />), every stored field under its spaced name and a numbered run as one list, for
 ///             any record no view the presenter asks before this one builds, until views of their own.
 ///         </item>
@@ -56,7 +60,9 @@ internal static class ClassicRecordViews
             BethesdaGame.Daggerfall => DaggerfallRecordViews.Build(record, ClassicRecordLinks.For(records)) ??
                                        Generic(record),
             BethesdaGame.FalloutTactics => TacticsRecordViews.Build(record, records) ?? Generic(record),
-            BethesdaGame.Battlespire or BethesdaGame.Redguard or BethesdaGame.Fallout1 or BethesdaGame.Fallout2
+            BethesdaGame.Battlespire => BattlespireRecordViews.Build(record, ClassicRecordLinks.For(records)) ??
+                                        Generic(record),
+            BethesdaGame.Redguard or BethesdaGame.Fallout1 or BethesdaGame.Fallout2
                 or BethesdaGame.FalloutBrotherhoodOfSteel or BethesdaGame.VanBuren => Generic(record),
             _ => null
         };
@@ -77,10 +83,11 @@ internal static class ClassicRecordViews
 
     /// <summary>
     ///     The resource key of the kind of a record of <paramref name="signature" /> in <paramref name="game" /> (the
-    ///     panel's kind line, RecordKindNames.For): Arena's, Daggerfall's and Fallout Tactics' synthesized types.
-    ///     Daggerfall's follow the record tree's labels (DaggerfallRecordCategories) in the singular but for DMUS, a
-    ///     "Song" under the label "Music"; Arena's are named after what the source reads; Tactics' follow its tree's
-    ///     labels in the singular (<see cref="TacticsRecordViews.KindKey" />). Null for any other.
+    ///     panel's kind line, RecordKindNames.For): Arena's, Daggerfall's, Battlespire's and Fallout Tactics'
+    ///     synthesized types. Daggerfall's follow the record tree's labels (DaggerfallRecordCategories) in the singular
+    ///     but for DMUS, a "Song" under the label "Music"; Arena's and Battlespire's are named after what the source
+    ///     reads (a BIMG is an "Image"); Tactics' follow its tree's labels in the singular
+    ///     (<see cref="TacticsRecordViews.KindKey" />). Null for any other.
     /// </summary>
     /// <param name="signature">The record's signature.</param>
     /// <param name="game">The game of its collection.</param>
@@ -110,6 +117,14 @@ internal static class ClassicRecordViews
                 DaggerfallRecordSource.MusicRecordType => ClassicRecordWords.Song,
                 DaggerfallRecordSource.VideoRecordType => ClassicRecordWords.Movie,
                 DaggerfallRecordSource.CreatureRecordType => ClassicRecordWords.Creature,
+                _ => null
+            },
+            BethesdaGame.Battlespire => signature switch
+            {
+                BattlespireRecordSource.MeshRecordType => ClassicRecordWords.Mesh,
+                BattlespireRecordSource.TextRecordType => ClassicRecordWords.Text,
+                BattlespireRecordSource.LevelRecordType => ClassicRecordWords.Level,
+                BattlespireRecordSource.ImageRecordType => ClassicRecordWords.Image,
                 _ => null
             },
             BethesdaGame.FalloutTactics => TacticsRecordViews.KindKey(signature),

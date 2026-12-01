@@ -51,7 +51,11 @@ public sealed class ClassicRecordViewsTests
     private static readonly string[] GenericValues =
         ["Weapons9mm_Autoloader.WEA", "0", "0x00000960", "0x0000014F", "EEOV GENT", "Yes", "3 bytes"];
 
-    private static readonly string[] TextRows = ["Bytes", "Lines", "Items", "Item", "Item Id", "Line"];
+    private static readonly string[] TextRows =
+    [
+        "Bytes", "Lines", "Items", "Item", "Item Id", "Item Item", "Item Spell", "Item App", "Item Adv", "Item Uses",
+        "Item Level", "Line"
+    ];
 
     private static readonly string[] ItemNames = ["of the Typos Sophia", "of Lord Methats"];
 
@@ -110,14 +114,16 @@ public sealed class ClassicRecordViewsTests
 
     /// <summary>
     ///     A numbered run of fields no view reads is one list where its first field stands, never a row per field (the
-    ///     review's measure: Steam's MEMLOG.TXT stores 4,674 lines, 4,676 rows before): a Battlespire text built by
-    ///     its source (BattlespireRecordSource.BuildTextRecord), an item table of two items and 1,200 more lines, shows
-    ///     its Line000 to Line1215 as one "Line" list of 1,216 items in number order, collapsed (more than 8), and its
-    ///     Item000, Item001 and Item000Id, Item001Id as the lists "Item" and "Item Id". In a record written by hand a
-    ///     number alone (Unknown1) and a name of two numbers (Map1X2) stay rows, and a run stored out of order lists
-    ///     in number order. Near misses: 1,223 rows (a row per field); "Item" and "Item Id" as one list; item 1,000
-    ///     named "1000" only by number order (a text order puts "Line1000" after "Line100"); the stored order "10",
-    ///     "2", "1"; a list of one item.
+    ///     review's measure: Steam's MEMLOG.TXT stores 4,674 lines, 4,676 rows before): the fields of a Battlespire
+    ///     text built by its source (BattlespireRecordSource.BuildTextRecord), an item table of two items and 1,200
+    ///     more lines, under a signature no view reads (a BTXT itself takes its own view since BS-RECORD-VIEWS:
+    ///     BattlespireRecordViewsTests), show its Line000 to Line1215 as one "Line" list of 1,216 items in number
+    ///     order, collapsed (more than 8), its Item000, Item001 and Item000Id, Item001Id as the lists "Item" and "Item
+    ///     Id", and each other stored item key (Item000Spell, Item001Spell) as a list of its own. In a record written
+    ///     by hand a number alone (Unknown1) and a name of two numbers (Map1X2) stay rows, and a run stored out of
+    ///     order lists in number order. Near misses: 1,235 rows (a row per field); "Item" and "Item Id" as one list;
+    ///     item 1,000 named "1000" only by number order (a text order puts "Line1000" after "Line100"); the stored
+    ///     order "10", "2", "1"; a list of one item.
     /// </summary>
     [Fact]
     public void ANumberedRunOfFields_IsOneList()
@@ -128,8 +134,8 @@ public sealed class ClassicRecordViewsTests
             text.Append("Line ").Append(i).Append('\n');
         }
 
-        var record = BattlespireRecordSource.BuildTextRecord(0, "MEMLOG.TXT",
-            Encoding.Latin1.GetBytes(text.ToString()));
+        var bytes = Encoding.Latin1.GetBytes(text.ToString());
+        var record = BattlespireRecordSource.BuildTextRecord(0, "MEMLOG.TXT", bytes) with { RecordType = "ZTXT" };
         var battlespire = new RecordCollection { Game = BethesdaGame.Battlespire };
 
         Assert.True(ClassicRecordViews.TryBuild(record, battlespire, out var model));
@@ -140,9 +146,9 @@ public sealed class ClassicRecordViewsTests
         Assert.Equal("1216", rows[1].Value);
         Assert.Equal(ItemNames, rows[3].SubItems!.Select(item => item.Value));
         Assert.Equal(ItemIds, rows[4].SubItems!.Select(item => item.Value));
-        Assert.True(rows[5].IsExpandable);
-        Assert.False(rows[5].IsExpandedByDefault);
-        var lines = rows[5].SubItems!;
+        Assert.True(rows[^1].IsExpandable);
+        Assert.False(rows[^1].IsExpandedByDefault);
+        var lines = rows[^1].SubItems!;
         Assert.Equal(1216, lines.Count);
         Assert.Equal("0", lines[0].Name);
         Assert.Equal("Name\tof the Typos Sophia", lines[0].Value);
@@ -188,9 +194,10 @@ public sealed class ClassicRecordViewsTests
     }
 
     /// <summary>
-    ///     The games the views cover: Arena and Daggerfall typed (a type they do not know, the fields list), and the
-    ///     other classic games of this session's lane the fields list; every other collection, a missing one, a
-    ///     Travels game (another session's) and a Morrowind record none. Near miss: a view for every generic record.
+    ///     The games the views cover: Arena, Daggerfall and Battlespire typed (a type they do not know, the fields
+    ///     list), and the other classic games of this session's lane the fields list; every other collection, a missing
+    ///     one, a Travels game (another session's) and a Morrowind record none. Near miss: a view for every generic
+    ///     record.
     /// </summary>
     [Fact]
     public void Views_CoverTheClassicGamesOfThisLane_Only()

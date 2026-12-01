@@ -1089,11 +1089,17 @@
   <data name="Records_ViewInWorld.Content" xml:space="preserve"><value>View in World</value></data>
   <data name="Records_ViewInWorld.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>View this record's placement on the World Map</value></data>
   <data name="ClassicRecord_Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="ClassicRecord_Ambient" xml:space="preserve"><value>Ambient light</value></data>
+  <data name="ClassicRecord_AsStored" xml:space="preserve"><value>As stored</value></data>
   <data name="ClassicRecord_AudioLength" xml:space="preserve"><value>Audio length</value></data>
   <data name="ClassicRecord_Author" xml:space="preserve"><value>Author</value></data>
+  <data name="ClassicRecord_AuthoredIn" xml:space="preserve"><value>Authored in</value></data>
+  <data name="ClassicRecord_Bits" xml:space="preserve"><value>BITS word</value></data>
   <data name="ClassicRecord_Block" xml:space="preserve"><value>Block</value></data>
   <data name="ClassicRecord_Blocks" xml:space="preserve"><value>Blocks</value></data>
   <data name="ClassicRecord_Book" xml:space="preserve"><value>Book</value></data>
+  <data name="ClassicRecord_Bounds" xml:space="preserve"><value>Bounds</value></data>
+  <data name="ClassicRecord_BoundsValue" xml:space="preserve"><value>from {0} to {1}</value></data>
   <data name="ClassicRecord_BoxScales" xml:space="preserve"><value>Box scales</value></data>
   <data name="ClassicRecord_BpmValue" xml:space="preserve"><value>{0} BPM</value></data>
   <data name="ClassicRecord_Buildings" xml:space="preserve"><value>Buildings</value></data>
@@ -1102,16 +1108,23 @@
   <data name="ClassicRecord_BytesValue" xml:space="preserve"><value>{0} bytes</value></data>
   <data name="ClassicRecord_Ceiling" xml:space="preserve"><value>Ceiling</value></data>
   <data name="ClassicRecord_CeilingLines" xml:space="preserve"><value>*CEILING lines</value></data>
+  <data name="ClassicRecord_ChosenBy" xml:space="preserve"><value>Chosen by</value></data>
   <data name="ClassicRecord_Clocks" xml:space="preserve"><value>Clocks</value></data>
+  <data name="ClassicRecord_Code" xml:space="preserve"><value>Code</value></data>
   <data name="ClassicRecord_Codes" xml:space="preserve"><value>% codes</value></data>
+  <data name="ClassicRecord_ColumnValue" xml:space="preserve"><value>column {0}</value></data>
+  <data name="ClassicRecord_Columns" xml:space="preserve"><value>Columns</value></data>
   <data name="ClassicRecord_Creature" xml:space="preserve"><value>Creature</value></data>
   <data name="ClassicRecord_DeclaredFrames" xml:space="preserve"><value>Declared frames</value></data>
+  <data name="ClassicRecord_DecodedSize" xml:space="preserve"><value>Decoded size</value></data>
   <data name="ClassicRecord_DelayValue" xml:space="preserve"><value>{0} x 185 samples</value></data>
   <data name="ClassicRecord_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
   <data name="ClassicRecord_Discovered" xml:space="preserve"><value>Known at the start</value></data>
   <data name="ClassicRecord_DistinctModels" xml:space="preserve"><value>Distinct models</value></data>
   <data name="ClassicRecord_DoorKeys" xml:space="preserve"><value>Door keys</value></data>
   <data name="ClassicRecord_Doors" xml:space="preserve"><value>Doors</value></data>
+  <data name="ClassicRecord_DrawScale" xml:space="preserve"><value>Draw scale</value></data>
+  <data name="ClassicRecord_DrawnFlats" xml:space="preserve"><value>Drawn flats</value></data>
   <data name="ClassicRecord_Dungeon" xml:space="preserve"><value>Dungeon</value></data>
   <data name="ClassicRecord_DungeonType" xml:space="preserve"><value>Dungeon type</value></data>
   <data name="ClassicRecord_Dungeons" xml:space="preserve"><value>Dungeons</value></data>
@@ -1120,21 +1133,34 @@
   <data name="ClassicRecord_EndTick" xml:space="preserve"><value>End tick</value></data>
   <data name="ClassicRecord_Exterior" xml:space="preserve"><value>Exterior</value></data>
   <data name="ClassicRecord_ExteriorFlags" xml:space="preserve"><value>Exterior flags</value></data>
+  <data name="ClassicRecord_Far" xml:space="preserve"><value>Far distance</value></data>
   <data name="ClassicRecord_Fields" xml:space="preserve"><value>Fields</value></data>
+  <data name="ClassicRecord_FirstStart" xml:space="preserve"><value>the level's first start marker</value></data>
+  <data name="ClassicRecord_Flags" xml:space="preserve"><value>Flags</value></data>
+  <data name="ClassicRecord_FlatOrdinal" xml:space="preserve"><value>Flat ordinal</value></data>
+  <data name="ClassicRecord_FlatValue" xml:space="preserve"><value>IDNB {0}, at {1}</value></data>
   <data name="ClassicRecord_Flats" xml:space="preserve"><value>Flats</value></data>
+  <data name="ClassicRecord_FlatsDrawnValue" xml:space="preserve"><value>drawn flats: {0}</value></data>
   <data name="ClassicRecord_FlatsNoShow" xml:space="preserve"><value>Flats marked NOSHOW</value></data>
   <data name="ClassicRecord_FloorTextures" xml:space="preserve"><value>Floor textures</value></data>
   <data name="ClassicRecord_Foes" xml:space="preserve"><value>Foes</value></data>
   <data name="ClassicRecord_FogInterior" xml:space="preserve"><value>Fog interior</value></data>
   <data name="ClassicRecord_FormId" xml:space="preserve"><value>Form ID</value></data>
+  <data name="ClassicRecord_FramePeriod" xml:space="preserve"><value>Frame period</value></data>
   <data name="ClassicRecord_FrameSize" xml:space="preserve"><value>Frame size</value></data>
   <data name="ClassicRecord_Frames" xml:space="preserve"><value>Frames</value></data>
   <data name="ClassicRecord_GroundTextures" xml:space="preserve"><value>Ground textures</value></data>
+  <data name="ClassicRecord_Haze" xml:space="preserve"><value>Haze table</value></data>
   <data name="ClassicRecord_HeaderDelay" xml:space="preserve"><value>Header delay</value></data>
   <data name="ClassicRecord_HeaderWords" xml:space="preserve"><value>Header words</value></data>
   <data name="ClassicRecord_Height" xml:space="preserve"><value>Height</value></data>
   <data name="ClassicRecord_Id" xml:space="preserve"><value>ID</value></data>
   <data name="ClassicRecord_Identity" xml:space="preserve"><value>Identity</value></data>
+  <data name="ClassicRecord_Image" xml:space="preserve"><value>Image</value></data>
+  <data name="ClassicRecord_ImageSize" xml:space="preserve"><value>Image size</value></data>
+  <data name="ClassicRecord_ImageStillValue" xml:space="preserve"><value>{0} x {1}, frames: {2}, draw scale: {3}</value></data>
+  <data name="ClassicRecord_ImageValue" xml:space="preserve"><value>{0} x {1}, frames: {2}, frame period: {3} ms, draw scale: {4}</value></data>
+  <data name="ClassicRecord_Images" xml:space="preserve"><value>Images</value></data>
   <data name="ClassicRecord_Index" xml:space="preserve"><value>Index</value></data>
   <data name="ClassicRecord_InputCursor" xml:space="preserve"><value>Input cursor</value></data>
   <data name="ClassicRecord_Items" xml:space="preserve"><value>Items</value></data>
@@ -1145,7 +1171,13 @@
   <data name="ClassicRecord_Latitude" xml:space="preserve"><value>Latitude</value></data>
   <data name="ClassicRecord_Length" xml:space="preserve"><value>Length</value></data>
   <data name="ClassicRecord_Level" xml:space="preserve"><value>Level</value></data>
+  <data name="ClassicRecord_Levels" xml:space="preserve"><value>Levels</value></data>
+  <data name="ClassicRecord_LevelsTable" xml:space="preserve"><value>LEVELS.TXT</value></data>
+  <data name="ClassicRecord_LightValue" xml:space="preserve"><value>at {0}, brightness {1}, radius {2}</value></data>
   <data name="ClassicRecord_Lights" xml:space="preserve"><value>Lights</value></data>
+  <data name="ClassicRecord_LineNumber" xml:space="preserve"><value>Line</value></data>
+  <data name="ClassicRecord_Lines" xml:space="preserve"><value>Lines</value></data>
+  <data name="ClassicRecord_ListedIn" xml:space="preserve"><value>Listed in</value></data>
   <data name="ClassicRecord_Listing" xml:space="preserve"><value>Listing</value></data>
   <data name="ClassicRecord_Location" xml:space="preserve"><value>Location</value></data>
   <data name="ClassicRecord_LocationId" xml:space="preserve"><value>Location ID</value></data>
@@ -1157,15 +1189,25 @@
   <data name="ClassicRecord_Map" xml:space="preserve"><value>Map</value></data>
   <data name="ClassicRecord_MapPixel" xml:space="preserve"><value>Map pixel</value></data>
   <data name="ClassicRecord_MapTableKey" xml:space="preserve"><value>Map table key</value></data>
+  <data name="ClassicRecord_MarkerValue" xml:space="preserve"><value>{0}, IDNB {1}, at {2}</value></data>
+  <data name="ClassicRecord_Markers" xml:space="preserve"><value>Markers</value></data>
   <data name="ClassicRecord_MenuIds" xml:space="preserve"><value>Menu IDs</value></data>
   <data name="ClassicRecord_Mesh" xml:space="preserve"><value>Mesh</value></data>
+  <data name="ClassicRecord_MeshList" xml:space="preserve"><value>Mesh list</value></data>
+  <data name="ClassicRecord_Meshes" xml:space="preserve"><value>Meshes</value></data>
   <data name="ClassicRecord_MessageRecords" xml:space="preserve"><value>Message records</value></data>
   <data name="ClassicRecord_Messages" xml:space="preserve"><value>Messages</value></data>
   <data name="ClassicRecord_Models" xml:space="preserve"><value>Models</value></data>
   <data name="ClassicRecord_Movie" xml:space="preserve"><value>Movie</value></data>
+  <data name="ClassicRecord_Name" xml:space="preserve"><value>Name</value></data>
   <data name="ClassicRecord_Naughty" xml:space="preserve"><value>Marked naughty</value></data>
   <data name="ClassicRecord_No" xml:space="preserve"><value>No</value></data>
+  <data name="ClassicRecord_NoSkySheetValue" xml:space="preserve"><value>none ({0})</value></data>
+  <data name="ClassicRecord_NoTableLine" xml:space="preserve"><value>No line names this level</value></data>
+  <data name="ClassicRecord_NoTextureNameValue" xml:space="preserve"><value>no texture name, on {0} of the planes</value></data>
+  <data name="ClassicRecord_None" xml:space="preserve"><value>None</value></data>
   <data name="ClassicRecord_NotDecoded" xml:space="preserve"><value>Not decoded</value></data>
+  <data name="ClassicRecord_Note" xml:space="preserve"><value>Note</value></data>
   <data name="ClassicRecord_NoteOns" xml:space="preserve"><value>Note-ons</value></data>
   <data name="ClassicRecord_Npcs" xml:space="preserve"><value>NPCs</value></data>
   <data name="ClassicRecord_ObjectData" xml:space="preserve"><value>Object data entries</value></data>
@@ -1175,9 +1217,16 @@
   <data name="ClassicRecord_Objects" xml:space="preserve"><value>Objects</value></data>
   <data name="ClassicRecord_Opcodes" xml:space="preserve"><value>Opcodes</value></data>
   <data name="ClassicRecord_Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="ClassicRecord_PairValue" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="ClassicRecord_People" xml:space="preserve"><value>People</value></data>
+  <data name="ClassicRecord_PeriodValue" xml:space="preserve"><value>{0} ms a frame</value></data>
+  <data name="ClassicRecord_PlacedFromValue" xml:space="preserve"><value>{0} placed ({1})</value></data>
+  <data name="ClassicRecord_PlacedNowhereValue" xml:space="preserve"><value>{0} placed (in no mesh source)</value></data>
+  <data name="ClassicRecord_PlacedValue" xml:space="preserve"><value>{0} placed</value></data>
+  <data name="ClassicRecord_Placements" xml:space="preserve"><value>Placements</value></data>
   <data name="ClassicRecord_Places" xml:space="preserve"><value>Places</value></data>
   <data name="ClassicRecord_Planes" xml:space="preserve"><value>Planes</value></data>
+  <data name="ClassicRecord_PlanesOnValue" xml:space="preserve"><value>on {0} of the planes</value></data>
   <data name="ClassicRecord_PointValue" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="ClassicRecord_Points" xml:space="preserve"><value>Points</value></data>
   <data name="ClassicRecord_ProbableText" xml:space="preserve"><value>Probable text</value></data>
@@ -1191,6 +1240,7 @@
   <data name="ClassicRecord_References" xml:space="preserve"><value>References</value></data>
   <data name="ClassicRecord_Region" xml:space="preserve"><value>Region</value></data>
   <data name="ClassicRecord_Riddles" xml:space="preserve"><value>Riddles</value></data>
+  <data name="ClassicRecord_Rows" xml:space="preserve"><value>Rows</value></data>
   <data name="ClassicRecord_SampleFormat" xml:space="preserve"><value>Format</value></data>
   <data name="ClassicRecord_Samples" xml:space="preserve"><value>Samples</value></data>
   <data name="ClassicRecord_ScatteredTasks" xml:space="preserve"><value>Scattered tasks</value></data>
@@ -1202,37 +1252,60 @@
   <data name="ClassicRecord_Size3Value" xml:space="preserve"><value>{0} x {1} x {2}</value></data>
   <data name="ClassicRecord_SizeInBlocks" xml:space="preserve"><value>Size in blocks</value></data>
   <data name="ClassicRecord_SizeValue" xml:space="preserve"><value>{0} x {1}</value></data>
+  <data name="ClassicRecord_SkySheet" xml:space="preserve"><value>Sky sheet</value></data>
   <data name="ClassicRecord_Slot" xml:space="preserve"><value>Slot</value></data>
+  <data name="ClassicRecord_SnapGrids" xml:space="preserve"><value>SNAP records</value></data>
+  <data name="ClassicRecord_SolidColor" xml:space="preserve"><value>Solid color</value></data>
+  <data name="ClassicRecord_SolidColorValue" xml:space="preserve"><value>red {0}/31, green {1}/31, blue {2}/31, on {3} of the planes</value></data>
   <data name="ClassicRecord_Song" xml:space="preserve"><value>Song</value></data>
   <data name="ClassicRecord_Sound" xml:space="preserve"><value>Sound</value></data>
   <data name="ClassicRecord_SoundId" xml:space="preserve"><value>Sound ID</value></data>
   <data name="ClassicRecord_Sounds" xml:space="preserve"><value>Sounds</value></data>
   <data name="ClassicRecord_Source" xml:space="preserve"><value>Source</value></data>
   <data name="ClassicRecord_SourceName" xml:space="preserve"><value>Source name</value></data>
+  <data name="ClassicRecord_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="ClassicRecord_StartMarker" xml:space="preserve"><value>Start marker</value></data>
+  <data name="ClassicRecord_StartRecordValue" xml:space="preserve"><value>a STRU record of kind 0x65 holding {0}</value></data>
   <data name="ClassicRecord_States" xml:space="preserve"><value>States</value></data>
   <data name="ClassicRecord_StoredPrice" xml:space="preserve"><value>Stored price</value></data>
   <data name="ClassicRecord_Strings" xml:space="preserve"><value>Strings</value></data>
   <data name="ClassicRecord_SubBlocks" xml:space="preserve"><value>Sub-blocks</value></data>
   <data name="ClassicRecord_Symbols" xml:space="preserve"><value>Symbols</value></data>
+  <data name="ClassicRecord_TableLine" xml:space="preserve"><value>LEVELS.TXT line</value></data>
   <data name="ClassicRecord_Tag" xml:space="preserve"><value>Tag</value></data>
+  <data name="ClassicRecord_TalkNote" xml:space="preserve"><value>The cells as the table stores them. What a Saycode, a check, a GoTo, an action or a SET does is GAME.EXE's, and its talk-table reader is not read yet.</value></data>
+  <data name="ClassicRecord_TalkTable" xml:space="preserve"><value>Talk table</value></data>
   <data name="ClassicRecord_Tasks" xml:space="preserve"><value>Tasks</value></data>
   <data name="ClassicRecord_TemplateEntry" xml:space="preserve"><value>TEMPLATE.DAT entry</value></data>
   <data name="ClassicRecord_Tempo" xml:space="preserve"><value>Tempo</value></data>
   <data name="ClassicRecord_Text" xml:space="preserve"><value>Text</value></data>
   <data name="ClassicRecord_TextEntries" xml:space="preserve"><value>Text entries</value></data>
   <data name="ClassicRecord_Texts" xml:space="preserve"><value>Texts</value></data>
+  <data name="ClassicRecord_TextureEntryValue" xml:space="preserve"><value>{0}, on {1} of the planes</value></data>
   <data name="ClassicRecord_TextureFileValue" xml:space="preserve"><value>TEXTURE.{0}</value></data>
+  <data name="ClassicRecord_TextureKeys" xml:space="preserve"><value>Texture keys</value></data>
+  <data name="ClassicRecord_TextureNotReadValue" xml:space="preserve"><value>BSI.BSA was not read; on {0} of the planes</value></data>
+  <data name="ClassicRecord_TexturePrefixValue" xml:space="preserve"><value>{0}, the first entry {1} matches, on {2} of the planes</value></data>
   <data name="ClassicRecord_TextureRecordValue" xml:space="preserve"><value>record {0}</value></data>
+  <data name="ClassicRecord_TextureUnresolvedValue" xml:space="preserve"><value>no BSI.BSA entry matches {0}, so it draws white; on {1} of the planes</value></data>
   <data name="ClassicRecord_Textures" xml:space="preserve"><value>Textures</value></data>
   <data name="ClassicRecord_TilesetCopy" xml:space="preserve"><value>Tileset copy</value></data>
+  <data name="ClassicRecord_Title" xml:space="preserve"><value>Title</value></data>
   <data name="ClassicRecord_Tracks" xml:space="preserve"><value>Tracks</value></data>
   <data name="ClassicRecord_Triangles" xml:space="preserve"><value>Triangles</value></data>
   <data name="ClassicRecord_Type" xml:space="preserve"><value>Type</value></data>
   <data name="ClassicRecord_UnknownWord" xml:space="preserve"><value>Unknown header word</value></data>
+  <data name="ClassicRecord_Unlisted" xml:space="preserve"><value>Placements outside the list</value></data>
+  <data name="ClassicRecord_UsedBy" xml:space="preserve"><value>Used by</value></data>
   <data name="ClassicRecord_Variant" xml:space="preserve"><value>Variant</value></data>
   <data name="ClassicRecord_Variants" xml:space="preserve"><value>Variants</value></data>
   <data name="ClassicRecord_Version" xml:space="preserve"><value>Version</value></data>
+  <data name="ClassicRecord_Views" xml:space="preserve"><value>VIEW records</value></data>
   <data name="ClassicRecord_WallTextures" xml:space="preserve"><value>Wall textures</value></data>
+  <data name="ClassicRecord_Water" xml:space="preserve"><value>Water</value></data>
+  <data name="ClassicRecord_WaterLevel" xml:space="preserve"><value>Water level</value></data>
+  <data name="ClassicRecord_WaterOffValue" xml:space="preserve"><value>off</value></data>
+  <data name="ClassicRecord_WaterOnValue" xml:space="preserve"><value>on, at {0}</value></data>
   <data name="ClassicRecord_WorldMapPosition" xml:space="preserve"><value>World map position</value></data>
   <data name="ClassicRecord_WorldMapSize" xml:space="preserve"><value>World map size</value></data>
   <data name="ClassicRecord_WorldPixelId" xml:space="preserve"><value>World pixel ID</value></data>
