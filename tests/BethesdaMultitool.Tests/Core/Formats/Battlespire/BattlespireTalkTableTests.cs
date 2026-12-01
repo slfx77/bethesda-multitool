@@ -4,9 +4,9 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Battlespire;
 
 /// <summary>
-///     The talk-table reader (BattlespireTalkTable) over tables written as TXT.BSA's spreadsheet exports write them: a
-///     title line, a header of column names, rows whose cells keep their column through empty cells, empty lines
-///     between rows.
+///     The Records view's reading of a talk table (BattlespireTalkTable): GAME.EXE's fixed column numbers, never the
+///     header's words, and the stored rows with a line break inside a cell kept in its row
+///     (docs/formats/battlespire-game-exe-talk-20261201.md section 4).
 /// </summary>
 public sealed class BattlespireTalkTableTests
 {
@@ -20,74 +20,102 @@ public sealed class BattlespireTalkTableTests
         "Frozen in slavepast\tSR3A21\t\"Lying DOGS!\tSR3A2A\t TRUE \t\t\tWait.\tEND\tMonsterAttack\t&Dog\t\t\r\n" +
         "\t\t\t\t\t\t\t\t\t\t\t\t\r\n";
 
-    private static readonly string[] Title = ["Seducer Oathkin", "file SR3T.xls", "Good Seducer Talk"];
+    private static readonly int[] RowLines = [3, 4, 7];
 
     private static readonly string[] SecondRow =
         ["", "", "", "SR3A1B", "&JacielName", "", "", "Look.", "END", "PCTeam", "&Buddy"];
 
-    private static readonly int[] RowLines = [3, 4, 7];
-
     /// <summary>
-    ///     A table as SR3T.TXT stores it: the title's non-empty cells, the header on line 2 naming each column by its
-    ///     position (Saycode in the second column, after the empty first), three rows on lines 3, 4 and 7. A row that
-    ///     adds a reply keeps its cells in their columns (Replycode in the fourth), the cell under the header's empty
-    ///     first column stays at position 0, a cell is trimmed, a quote that opens a cell is kept as stored, trailing
-    ///     empty cells go, and the two empty lines between rows are skipped, not the end of the table. Near misses:
-    ///     splitting on runs of tabs (the second row's Replycode in the second column), stopping at the first empty
-    ///     line (two rows), dropping the verse cell, stripping the quote.
+    ///     A table as SR3T.TXT stores it: the title as the game draws it (the text after the second NUL), the header kept
+    ///     as stored, three rows on lines 3, 4 and 7 (the blank lines skipped, not the table's end); cells by column
+    ///     number from 0, untrimmed (" TRUE "), a quote kept, trailing empty cells dropped; a row with a Replycode reads
+    ///     as the game's click reads it. Near misses: splitting on runs of tabs (SR3A1B in column 1), trimming, a title
+    ///     from the third cell.
     /// </summary>
     [Fact]
     public void ARetailShapedTable_KeepsEveryCellInItsColumn()
     {
-        var table = BattlespireTalkTable.TryParse(SeducerTalk);
+        var table = BattlespireTalkTable.TryRead("SR3T.TXT", BattlespireTalkText.Bytes(SeducerTalk));
 
         Assert.NotNull(table);
-        Assert.Equal(Title, table.Title);
-        Assert.Equal(2, table.HeaderLine);
-        Assert.Equal(1, table.ColumnOf(BattlespireTalkTable.SaycodeColumn));
-        Assert.Equal(3, table.ColumnOf("Replycode"));
-        Assert.Equal(8, table.ColumnOf(BattlespireTalkTable.GoToColumn));
-        Assert.Equal(-1, table.ColumnOf("saycode"));
+        Assert.Equal("Seducer Oathkin", table.Title);
+        Assert.Equal("Saycode", table.Header[1]);
         Assert.Equal(RowLines, table.Rows.Select(row => row.Line));
         Assert.Equal("SR3A11", table.Rows[0].Cell(1));
         Assert.Equal(SecondRow, table.Rows[1].Cells);
-        Assert.Equal(string.Empty, table.Rows[1].Cell(1));
         Assert.Equal("Frozen in slavepast", table.Rows[2].Cell(0));
         Assert.Equal("\"Lying DOGS!", table.Rows[2].Cell(2));
-        Assert.Equal("TRUE", table.Rows[2].Cell(4));
+        Assert.Equal(" TRUE ", table.Rows[2].Cell(4));
         Assert.Equal(string.Empty, table.Rows[2].Cell(40));
+        Assert.Equal("Buddy", table.ReplyOf(table.Rows[1])!.Set!.Flag);
+        Assert.Equal(BattlespireTalkVerb.PcTeam, Assert.Single(table.ReplyOf(table.Rows[1])!.Action.Calls).Verb);
     }
 
     /// <summary>
-    ///     The header is found by its two words, wherever it stands: TF1T.TXT's opens in the first column, so Saycode
-    ///     is column 0 there and the rows read from column 0. Near miss: a fixed second column (every row read one
-    ///     column off).
+    ///     A cell holding a line break stays in its row: the row starts on line 3 and ends on line 5, its PC REPLY is the
+    ///     three lines, its GoTo the next cell (VERIFY's 20 such lines in six tables are folded the same way). A short row
+    ///     followed by a line that starts with a tab is a row of its own (DN1T's ten-tab rows). Near misses: three rows
+    ///     (one per line), the next row folded into the short one.
     /// </summary>
     [Fact]
-    public void AHeaderInTheFirstColumn_NamesColumnsFromZero()
+    public void ALineBreakInACell_KeepsTheCellInItsRow()
     {
-        var table = BattlespireTalkTable.TryParse(
+        var table = BattlespireTalkTable.TryRead("WR1T.TXT", BattlespireTalkText.Bytes(
+            "\t\tWraith\r\n" +
+            "\tSaycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2\tSET3\r\n" +
+            "\t\t\tWR1A2D\t&RestBook\t\t\tFrom fifty Fathers\r\n" +
+            "Frozen in slavepast\r\n" +
+            "Hold firm\tEND\tKill\t\t\t\r\n" +
+            "\tWR1A31\tShort.\tWR1A3A\tTRUE\t\t\tYes.\tEND\t\t\r\n" +
+            "\t\t\tWR1A3B\tTRUE\t\t\tNo.\tEND\t\t\t\t\r\n"));
+
+        Assert.NotNull(table);
+        Assert.Equal(3, table.Rows.Count);
+        Assert.Equal((3, 5), (table.Rows[0].Line, table.Rows[0].LastLine));
+        Assert.Equal("From fifty Fathers\r\nFrozen in slavepast\r\nHold firm", table.Rows[0].Cell(7));
+        Assert.Equal("END", table.Rows[0].Cell(8));
+        Assert.Equal((6, 6), (table.Rows[1].Line, table.Rows[1].LastLine));
+        Assert.Equal("WR1A3B", table.Rows[2].Cell(3));
+    }
+
+    /// <summary>
+    ///     The game's columns are fixed numbers: TF1T.TXT's header puts Saycode in column 0, but the game reads column 1,
+    ///     so its rows' Saycode is "Check this flag." (the game never reads that table: no level asks for TF1). Near miss:
+    ///     the column found by the header word (TF1A11).
+    /// </summary>
+    [Fact]
+    public void AHeaderInTheFirstColumn_DoesNotMoveTheColumns()
+    {
+        var table = BattlespireTalkTable.TryRead("TF1T.TXT", BattlespireTalkText.Bytes(
             "Test Flags\t\t\t\t\t\tfile tf1t.xls 0710\r\n" +
             "Saycode\tNPC SAY\tReplycode\tCHECK1\tCHECK2\tCHECK3\tPC REPLY\tGoTo\tDO THIS ACTION\tSET1\tSET2" +
             "\tSET3\r\n" +
-            "TF1A11\tCheck this flag.\tTF1A1A\t\t\t\t&PCFemale\tTF1A11\t\t&PCFemale\t\t\r\n");
+            "TF1A11\tCheck this flag.\tTF1A1A\t\t\t\t&PCFemale\tTF1A11\t\t&PCFemale\t\t\r\n"));
 
         Assert.NotNull(table);
-        Assert.Equal(0, table.ColumnOf(BattlespireTalkTable.SaycodeColumn));
-        Assert.Equal("TF1A11", Assert.Single(table.Rows).Cell(0));
-        Assert.Equal("&PCFemale", table.Rows[0].Cell(9));
+        var row = Assert.Single(table.Rows);
+        Assert.Equal("Check this flag.", row.Cell(1));
+        Assert.Equal("TF1A11", row.Cell(0));
+        Assert.Null(table.ReplyOf(row));
     }
 
     /// <summary>
-    ///     Text with no header line is no talk table: prose, an item table, and a line naming Saycode without GoTo.
-    ///     Near miss: a gate on the word Saycode alone, or on tabs.
+    ///     Only a talk table's name is read as one (XXnT.TXT, any case); talkcheck names are B, M or F; an item table,
+    ///     prose and other names are none. Near misses: a gate on the header's words (an item table with a "Saycode"
+    ///     line), MG2_SPC.TXT taken for a talk name.
     /// </summary>
     [Theory]
-    [InlineData("Where the waters rise.\r\nNothing here.\r\n")]
-    [InlineData("Name\tof Lord Methats\r\nID#\t1011\r\nItem\t0\r\n")]
-    [InlineData("\tSaycode\tNPC SAY\tReplycode\r\n\tSR3A11\tHello.\tSR3A1A\r\n")]
-    public void TextWithoutAHeader_IsNoTalkTable(string text)
+    [InlineData("SR3T.TXT", true, false)]
+    [InlineData("sr3t.txt", true, false)]
+    [InlineData("SK1B.TXT", false, true)]
+    [InlineData("ZN1F.TXT", false, true)]
+    [InlineData("MG2_SPC.TXT", false, false)]
+    [InlineData("TALKCHK.EXE", false, false)]
+    [InlineData("SR3X.TXT", false, false)]
+    public void TheNames_DecideTheKind(string name, bool table, bool check)
     {
-        Assert.Null(BattlespireTalkTable.TryParse(text));
+        Assert.Equal(table, BattlespireTalkTable.IsTableName(name));
+        Assert.Equal(check, BattlespireTalkTable.IsCheckName(name));
+        Assert.Equal(table, BattlespireTalkTable.TryRead(name, "\tSaycode\tGoTo\r\n"u8.ToArray()) is not null);
     }
 }

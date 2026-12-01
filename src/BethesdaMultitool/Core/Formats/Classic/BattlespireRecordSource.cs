@@ -105,6 +105,9 @@ internal static class BattlespireRecordSource
     };
 
     private const string TextArchiveName = "TXT.BSA";
+
+    /// <summary>What separates the words of a talk table's SET1 cell (a space or a line end).</summary>
+    private static readonly char[] WordBreaks = [' ', '\r', '\n'];
     private const string LevelArchiveName = "BS6.BSA";
 
     /// <summary>
@@ -120,8 +123,9 @@ internal static class BattlespireRecordSource
         var images = ReadImages(dataRoot, cancellationToken);
         var context = new BattlespireLevelContext(images.Directory, ReadLevelTable(dataRoot));
         PopulateMeshes(dataRoot, records, context, cancellationToken);
-        PopulateText(dataRoot, records, cancellationToken);
-        PopulateLevels(dataRoot, records, context, cancellationToken);
+        var texts = ReadTexts(dataRoot, cancellationToken);
+        PopulateText(texts, records, cancellationToken);
+        PopulateLevels(dataRoot, records, context, [.. texts.Select(static text => text.Name)], cancellationToken);
         records.GenericRecords.AddRange(images.Records);
     }
 
@@ -284,7 +288,7 @@ internal static class BattlespireRecordSource
     }
 
     private static void PopulateLevels(string dataRoot, RecordCollection records, BattlespireLevelContext context,
-        CancellationToken cancellationToken)
+        IReadOnlyList<string> talkFiles, CancellationToken cancellationToken)
     {
         var path = Find(dataRoot, LevelArchiveName);
         if (path is null)
@@ -306,7 +310,8 @@ internal static class BattlespireRecordSource
 
             try
             {
-                records.GenericRecords.Add(BuildLevelRecord(index, Bs6File.Parse(bytes, entry.Name), context));
+                records.GenericRecords.Add(BuildLevelRecord(index, Bs6File.Parse(bytes, entry.Name), context,
+                    talkFiles));
             }
             catch (InvalidDataException)
             {
@@ -321,9 +326,12 @@ internal static class BattlespireRecordSource
     ///     Builds the record form of one level. Identity is its position in the archive. With a context it also stores
     ///     its LEVELS.TXT lines (each the line's fields and the BIMG of its sky sheet), its start marker
     ///     (<see cref="Bs6StartMarker" />), each mesh-list name with its placements and its BMSH, each light, and each
-    ///     flat with its marker kind (<see cref="Bs6FlatRules" />) or, drawn, the BIMG of its sprite.
+    ///     flat with its marker kind (<see cref="Bs6FlatRules" />) or, drawn, the BIMG of its sprite. Its talkers and
+    ///     the objects that set talk flags are stored too (<see cref="AddTalkers" />), each talker linked to the BTXT of
+    ///     the talk table its prefix opens when <paramref name="talkFiles" /> (TXT.BSA's names) is given.
     /// </summary>
-    public static GenericEsmRecord BuildLevelRecord(int index, Bs6File level, BattlespireLevelContext? context = null)
+    public static GenericEsmRecord BuildLevelRecord(int index, Bs6File level, BattlespireLevelContext? context = null,
+        IReadOnlyList<string>? talkFiles = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         context ??= new BattlespireLevelContext();
@@ -362,6 +370,7 @@ internal static class BattlespireRecordSource
         AddMeshes(fields, level, context);
         AddLights(fields, level);
         AddFlats(fields, level, context.Images);
+        AddTalkers(fields, level, talkFiles);
 
         return new GenericEsmRecord
         {
@@ -607,20 +616,33 @@ internal static class BattlespireRecordSource
         }
     }
 
-    private static void PopulateText(string dataRoot, RecordCollection records, CancellationToken cancellationToken)
+    /// <summary>TXT.BSA's entries in directory order (an unreadable entry as no bytes); none without the archive.</summary>
+    private static List<(string Name, byte[] Bytes)> ReadTexts(string dataRoot, CancellationToken cancellationToken)
     {
+        var texts = new List<(string Name, byte[] Bytes)>();
         var path = Find(dataRoot, TextArchiveName);
         if (path is null)
         {
-            return;
+            return texts;
         }
 
         using var archive = ArchiveReader.Open(path);
-        var index = 0;
         foreach (var entry in archive.ListFiles())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            records.GenericRecords.Add(BuildTextRecord(index++, entry.Name, archive.ReadFile(entry.FullPath)));
+            texts.Add((entry.Name, archive.ReadFile(entry.FullPath) ?? []));
+        }
+
+        return texts;
+    }
+
+    private static void PopulateText(List<(string Name, byte[] Bytes)> texts, RecordCollection records,
+        CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < texts.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            records.GenericRecords.Add(BuildTextRecord(index, texts[index].Name, texts[index].Bytes, texts));
         }
     }
 
@@ -705,11 +727,13 @@ internal static class BattlespireRecordSource
     /// <summary>
     ///     Builds the record form of one TXT.BSA entry, read as Windows-1252. The entries are tab-indented plain text,
     ///     so the first non-empty line becomes the display name and every line is surfaced. An item table also stores
-    ///     each item's keys (<see cref="BattlespireItemTable" />), a talk table its title, header and rows as stored
-    ///     (<see cref="BattlespireTalkTable" />, provisional until BS-TALK-READ): <c>TalkTitle</c>,
-    ///     <c>TalkColumns</c> and each <c>TalkRowNNNN</c> as cells joined by tabs, at their column positions.
+    ///     each item's keys (<see cref="BattlespireItemTable" />). A talk table (<c>XXnT.TXT</c>) stores its rows as
+    ///     GAME.EXE reads them (<see cref="AddTalk" />); a talkcheck file (<c>XXnB</c>, <c>M</c>, <c>F</c>) its starts
+    ///     in the game's order, each with what the game does with its code, and the BTXT of the table it is read with
+    ///     (<see cref="AddStarts" />), when <paramref name="archive" /> (TXT.BSA's entries in directory order) is given.
     /// </summary>
-    public static GenericEsmRecord BuildTextRecord(int index, string name, byte[]? bytes)
+    public static GenericEsmRecord BuildTextRecord(int index, string name, byte[]? bytes,
+        IReadOnlyList<(string Name, byte[] Bytes)>? archive = null)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -737,9 +761,13 @@ internal static class BattlespireRecordSource
             AddItems(fields, BattlespireItemTable.Parse(text));
         }
 
-        if (BattlespireTalkTable.TryParse(text) is { } talk)
+        if (bytes is not null && BattlespireTalkTable.TryRead(name, bytes) is { } talk)
         {
             AddTalk(fields, talk);
+        }
+        else if (bytes is not null && archive is not null && BattlespireTalkTable.IsCheckName(name))
+        {
+            AddStarts(fields, name, bytes, archive);
         }
 
         for (var i = 0; i < lines.Count; i++)
@@ -791,20 +819,198 @@ internal static class BattlespireRecordSource
         }
     }
 
-    /// <summary>A talk table's title, header and rows as stored (see <see cref="BuildTextRecord" />).</summary>
+    /// <summary>
+    ///     A talk table's rows as the game reads them (<see cref="BattlespireTalkTable" />): <c>TalkTitle</c> (the title
+    ///     the game draws), <c>TalkColumns</c> (the header's cells as stored, joined by tabs), <c>TalkRows</c>, then per
+    ///     row <c>TalkRowNNNN</c> (its cells from column 0, joined by tabs, a cell's line break kept),
+    ///     <c>TalkRowNNNNLine</c> and, for a row over several lines, <c>TalkRowNNNNLastLine</c>. A row with a Replycode
+    ///     also stores what a click on it reads where that differs from its own cells: <c>TalkRowNNNNAction</c> and
+    ///     <c>TalkRowNNNNActionLine</c> (the action is column 9 counted from the SET1 cell's line), and
+    ///     <c>TalkRowNNNNSet</c> and <c>TalkRowNNNNSetLine</c> (the flag set is SET1's first word, read past a short
+    ///     line's end); a row whose SET1 lies past the end of the file stores only <c>TalkRowNNNNPastFile</c>.
+    /// </summary>
     private static void AddTalk(Dictionary<string, object?> fields, BattlespireTalkTable talk)
     {
-        if (talk.Title.Count > 0)
+        if (talk.Title.Length > 0)
         {
-            fields["TalkTitle"] = string.Join("; ", talk.Title);
+            fields["TalkTitle"] = talk.Title;
         }
 
-        fields["TalkColumns"] = string.Join('\t', talk.Columns);
+        fields["TalkColumns"] = string.Join('\t', talk.Header);
         fields["TalkRows"] = talk.Rows.Count;
         for (var r = 0; r < talk.Rows.Count; r++)
         {
+            var row = talk.Rows[r];
             var key = string.Create(CultureInfo.InvariantCulture, $"TalkRow{r:D4}");
-            fields[key] = string.Join('\t', talk.Rows[r].Cells);
+            fields[key] = string.Join('\t', row.Cells);
+            fields[key + "Line"] = row.Line;
+            if (row.LastLine != row.Line)
+            {
+                fields[key + "LastLine"] = row.LastLine;
+            }
+
+            if (talk.ReplyOf(row) is not { } reply)
+            {
+                continue;
+            }
+
+            if (reply.SetPastFile)
+            {
+                // ZZ1T's last row ends the file before its SET1: the click reads SET1 and the action from memory past
+                // the loaded buffer (VERIFY 2.4), so nothing of it is known; it is no other line's action.
+                fields[key + "PastFile"] = true;
+                continue;
+            }
+
+            if (!string.Equals(reply.Action.Cell.Trim(), row.Cell(9).Trim(), StringComparison.Ordinal))
+            {
+                fields[key + "Action"] = reply.Action.Cell.Trim();
+                fields[key + "ActionLine"] = reply.Action.CellLine;
+            }
+
+            var set = reply.Set?.Flag ?? string.Empty;
+            if (!string.Equals(set, FirstFlag(row.Cell(10)), StringComparison.Ordinal))
+            {
+                fields[key + "Set"] = set;
+                fields[key + "SetLine"] = reply.Set?.FlagLine ?? row.Line;
+            }
         }
+    }
+
+    /// <summary>A SET1 cell's first word without its leading <c>&amp;</c>, as sub_595ac hashes it; empty for none.</summary>
+    private static string FirstFlag(string cell)
+    {
+        var words = cell.Split(WordBreaks, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return words[0].StartsWith('&') ? words[0][1..] : words[0];
+    }
+
+    /// <summary>
+    ///     A talkcheck file's starts as the game reads them with the table its own prefix and sex letter open
+    ///     (<see cref="BattlespireTalkFiles.Choose" />): <c>TalkTable</c> and <c>TalkTableRecord</c> (that table's name
+    ///     and BTXT), <c>TalkLocals</c>
+    ///     (the names its talkcheck lines declare), <c>TalkStarts</c>, then per start <c>TalkStartNNN</c> (its label as
+    ///     stored), <c>TalkStartNNNKind</c> (talkcheck, talktable or random), <c>TalkStartNNNCode</c>,
+    ///     <c>TalkStartNNNLine</c>, <c>TalkStartNNNOutcome</c> (conversation, status or missing) and, for a status line,
+    ///     <c>TalkStartNNNStatus</c>. A file the game never opens, because a later entry of the directory takes its
+    ///     place (ZN1M and ZN1F before ZN1B), stores only <c>TalkNeverRead</c>, the file read instead.
+    /// </summary>
+    private static void AddStarts(Dictionary<string, object?> fields, string name, byte[] bytes,
+        IReadOnlyList<(string Name, byte[] Bytes)> archive)
+    {
+        var names = archive.Select(static entry => entry.Name).ToList();
+        var sex = char.ToUpperInvariant(name[3]) == 'F' ? 'F' : 'M';
+        var files = BattlespireTalkFiles.Choose(names, name[..3], sex);
+        if (!string.Equals(files.Check, name, StringComparison.Ordinal))
+        {
+            fields["TalkNeverRead"] = files.Check ?? string.Empty;
+            return;
+        }
+
+        if (files.Table is not { } table)
+        {
+            return;
+        }
+
+        var tableIndex = names.IndexOf(table);
+        fields["TalkTable"] = table;
+        fields["TalkTableRecord"] = ClassicFormIdScheme.Compose(TextDomain, (uint)tableIndex);
+        var conversation = BattlespireTalkConversation.Read(new BattlespireTalkText(name, bytes),
+            new BattlespireTalkText(table, archive[tableIndex].Bytes));
+        if (conversation.Declared.Count > 0)
+        {
+            fields["TalkLocals"] = string.Join(", ", conversation.Declared);
+        }
+
+        fields["TalkStarts"] = conversation.Starts.Count;
+        for (var i = 0; i < conversation.Starts.Count; i++)
+        {
+            var start = conversation.Starts[i];
+            var key = string.Create(CultureInfo.InvariantCulture, $"TalkStart{i:D3}");
+            fields[key] = start.Label;
+            fields[key + "Kind"] = start.Kind switch
+            {
+                BattlespireTalkStartKind.Talkcheck => "talkcheck",
+                BattlespireTalkStartKind.TalkTable => "talktable",
+                _ => "random"
+            };
+            fields[key + "Code"] = start.Code;
+            fields[key + "Line"] = start.Line;
+            fields[key + "Outcome"] = start.Outcome switch
+            {
+                BattlespireTalkStartOutcome.Conversation => "conversation",
+                BattlespireTalkStartOutcome.StatusLine => "status",
+                _ => "missing"
+            };
+            if (start.Status is { } status)
+            {
+                fields[key + "Status"] = status;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A level's talkers (STRU 0x6C under an OBJD or a FLAD, <see cref="BattlespireTalkInstall.RecordsOf" />):
+    ///     <c>Talkers</c>, then per talker <c>TalkerNNN</c> (its prefix as stored), <c>TalkerNNNOwner</c>,
+    ///     <c>TalkerNNNId</c>, a FLAD's <c>TalkerNNNSprite</c> and <c>TalkerNNNRecord</c>, the BTXT of the table its
+    ///     prefix opens (<see cref="BattlespireTalkFiles.Choose" />, the male choice: the table is the same for both);
+    ///     and the objects that set a talk flag when used (STRU 0x77): <c>TalkFlags</c>, then <c>TalkFlagNNN</c>,
+    ///     <c>TalkFlagNNNOwner</c> and <c>TalkFlagNNNId</c>.
+    /// </summary>
+    private static void AddTalkers(Dictionary<string, object?> fields, Bs6File level, IReadOnlyList<string>? talkFiles)
+    {
+        var (talkers, flags) = BattlespireTalkInstall.RecordsOf(level);
+        if (talkers.Count > 0)
+        {
+            fields["Talkers"] = talkers.Count;
+        }
+
+        for (var i = 0; i < talkers.Count; i++)
+        {
+            var talker = talkers[i];
+            var key = string.Create(CultureInfo.InvariantCulture, $"Talker{i:D3}");
+            fields[key] = talker.Prefix;
+            fields[key + "Owner"] = talker.Owner;
+            fields[key + "Id"] = talker.Id;
+            if (talker.Sprite is { Length: > 0 } sprite)
+            {
+                fields[key + "Sprite"] = sprite;
+            }
+
+            if (talkFiles is not null && BattlespireTalkFiles.Choose(talkFiles, talker.Prefix, 'M').Table is { } table)
+            {
+                fields[key + RecordSuffix] = ClassicFormIdScheme.Compose(TextDomain, (uint)IndexOf(talkFiles, table));
+            }
+        }
+
+        if (flags.Count > 0)
+        {
+            fields["TalkFlags"] = flags.Count;
+        }
+
+        for (var i = 0; i < flags.Count; i++)
+        {
+            var key = string.Create(CultureInfo.InvariantCulture, $"TalkFlag{i:D3}");
+            fields[key] = flags[i].Flag;
+            fields[key + "Owner"] = flags[i].Owner;
+            fields[key + "Id"] = flags[i].Id;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<string> names, string name)
+    {
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (string.Equals(names[i], name, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 }

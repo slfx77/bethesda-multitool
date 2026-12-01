@@ -164,8 +164,7 @@ public sealed class BattlespireRecordViewsRetailTests
         Assert.Equal(18, Row(talk, "Rows").TotalCount);
         Assert.Equal("SR3A11", Row(talk, "Rows").SubItems![0].Name);
         Assert.Equal(76, records.GenericRecords.Count(record => record.Fields.ContainsKey("TalkColumns")));
-        Assert.Equal(1520,
-            records.GenericRecords.Sum(record => record.Fields.GetValueOrDefault("TalkRows") as int? ?? 0));
+        AssertTalk(records);
         var items = Row(Rows(records, MagicItems), "Items");
         Assert.Equal(232, items.TotalCount);
         Assert.Equal("\u201Cof the Typos Sophia\u201D", items.SubItems![0].Name);
@@ -188,6 +187,45 @@ public sealed class BattlespireRecordViewsRetailTests
         Assert.Equal(34, lists.Sum(images => images.Count));
         Assert.DoesNotContain(lists.SelectMany(images => images),
             item => item.Value.Contains("frame period", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     The talk tables as GAME.EXE reads them (BS-TALK-VIEW, measured before the code by its own Python model:
+    ///     measure/m5_rows.py, m7_records.py): 1,500 rows from 1,520 lines (20 continue a cell), 10 reply rows whose
+    ///     click reads another action than their own cell, 4 whose SET1 is read past a short line (DN1T's, DN1A9A setting
+    ///     DN1A9B and running MONSTERWANDER_120 from line 22, VERIFY 2.3), 1 whose SET1 lies past the end of the file
+    ///     (ZZ1T's ZZ1B1A, VERIFY 2.4: no action note for it), 82 talkcheck files read with a table and 2 the game never
+    ///     reads (ZN1F, ZN1M), 478 level talkers, 471 linked to a table (031, CF5 and DM3 open none). Near misses: 1,520
+    ///     rows (a row per line), ZN1M read, DN1A9A's SET1 empty, an 11th action note for ZZ1B1A ("line 0").
+    /// </summary>
+    private static void AssertTalk(RecordCollection records)
+    {
+        var texts = records.GenericRecords.Where(record => record.RecordType == BattlespireRecordSource.TextRecordType)
+            .ToList();
+        Assert.Equal(1500, texts.Sum(record => record.Fields.GetValueOrDefault("TalkRows") as int? ?? 0));
+        Assert.Equal(10, texts.Sum(record => record.Fields.Keys.Count(key =>
+            key.StartsWith("TalkRow", StringComparison.Ordinal) && key.EndsWith("Action", StringComparison.Ordinal))));
+        Assert.Equal(4, texts.Sum(record => record.Fields.Keys.Count(key =>
+            key.StartsWith("TalkRow", StringComparison.Ordinal) && key.EndsWith("Set", StringComparison.Ordinal))));
+        var pastFile = texts.Single(record => record.Fields.Keys.Any(key =>
+            key.StartsWith("TalkRow", StringComparison.Ordinal) && key.EndsWith("PastFile", StringComparison.Ordinal)));
+        Assert.Equal("ZZ1T_TXT", pastFile.EditorId);
+        Assert.Single(pastFile.Fields.Keys, key => key.EndsWith("PastFile", StringComparison.Ordinal));
+        Assert.Equal(82, texts.Count(record => record.Fields.ContainsKey("TalkStarts")));
+        Assert.Equal(2, texts.Count(record => record.Fields.ContainsKey("TalkNeverRead")));
+
+        var dagon = texts.Single(record => record.EditorId == "DN1T_TXT");
+        var row = Row(Rows(records, dagon.FormId), "Rows").SubItems!.Single(item => item.Name == "DN1A91");
+        Assert.Contains("the game sets DN1A9B (line 22)", row.Value, StringComparison.Ordinal);
+        Assert.Contains("the game reads its action from line 22: \"MONSTERWANDER_120\"", row.Value,
+            StringComparison.Ordinal);
+
+        var levels = records.GenericRecords.Where(record => record.RecordType == BattlespireRecordSource.LevelRecordType)
+            .ToList();
+        Assert.Equal(478, levels.Sum(record => record.Fields.GetValueOrDefault("Talkers") as int? ?? 0));
+        Assert.Equal(471, levels.Sum(record => record.Fields.Count(pair =>
+            pair.Key.StartsWith("Talker", StringComparison.Ordinal) &&
+            pair.Key.EndsWith(BattlespireRecordSource.RecordSuffix, StringComparison.Ordinal))));
     }
 
     private static string RequireSteam()

@@ -22,12 +22,16 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             distance, flags, the sky sheet linked to its <c>BIMG</c>, haze table, ambient light, the water plane it
 ///             turns on, the line as stored); its start marker and what chose it; its mesh list, each name linked to
 ///             its <c>BMSH</c> with its placements and source; its lights; its drawn flats linked to their sprite's
-///             <c>BIMG</c>, and its markers by kind (<see cref="Bs6FlatRules" />).
+///             <c>BIMG</c>, and its markers by kind (<see cref="Bs6FlatRules" />); its talkers, each prefix linked to the
+///             <c>BTXT</c> of the talk table it opens, and the objects that set talk flags.
 ///         </item>
 ///         <item>
 ///             <c>BTXT</c>: its size and lines; an item table's items as rows (each its stored keys); a talk table's
-///             title and rows, each row its stored cells under the header's words, with a note that what they do is not
-///             read yet.
+///             title and rows by the column numbers GAME.EXE reads (<see cref="BattlespireTalkTable" />), each row's
+///             cells with what a click on it reads where that differs (the action and the flag set from another line,
+///             SET1's further names never set, SET2 and SET3 never read), and the levels whose talkers open it; a
+///             talkcheck file's starts in the game's order, each with what the game does with its code, linked to its
+///             table.
 ///         </item>
 ///         <item>
 ///             <c>BIMG</c>: its decoded size and its images (size, frames, the frame period of an animated one, draw
@@ -51,6 +55,12 @@ internal static class BattlespireRecordViews
     /// <summary>What joins a LEVELS.TXT line's fields when it is shown as stored.</summary>
     private const string FieldSeparator = " | ";
 
+    /// <summary>What a line break inside a talk table's cell is shown as.</summary>
+    private const string LineBreak = " / ";
+
+    /// <summary>What separates the words of a SET1 cell (a space or a line end).</summary>
+    private static readonly char[] WordBreaks = [' ', '\r', '\n'];
+
     /// <summary>The view of a Battlespire record, or null for a type this class does not know.</summary>
     /// <param name="record">The record.</param>
     /// <param name="links">The links of the record's collection.</param>
@@ -66,7 +76,8 @@ internal static class BattlespireRecordViews
                 => Mesh(record, links),
             BattlespireRecordSource.LevelRecordType when domain == BattlespireRecordSource.LevelDomain
                 => Level(record, links),
-            BattlespireRecordSource.TextRecordType when domain == BattlespireRecordSource.TextDomain => Text(record),
+            BattlespireRecordSource.TextRecordType when domain == BattlespireRecordSource.TextDomain
+                => Text(record, links),
             BattlespireRecordSource.ImageRecordType when domain == BattlespireRecordSource.ImageDomain
                 => Image(record, links),
             _ => null
@@ -252,6 +263,9 @@ internal static class BattlespireRecordViews
             .Select(pair => ClassicRecordViewBuilder.Item(pair.Name, pair.Value))
             .ToList());
         view.List(ClassicRecordWords.Markers, markers);
+
+        view.Section(ClassicRecordWords.Talkers);
+        AddTalkers(view, record, links);
         return view.Build();
     }
 
@@ -369,7 +383,7 @@ internal static class BattlespireRecordViews
             ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Radius")) ?? string.Empty));
     }
 
-    private static RecordDetailModel Text(GenericEsmRecord record)
+    private static RecordDetailModel Text(GenericEsmRecord record, ClassicRecordLinks links)
     {
         var view = new ClassicRecordViewBuilder(record);
         view.Section(ClassicRecordWords.Text);
@@ -385,6 +399,10 @@ internal static class BattlespireRecordViews
 
         view.Section(ClassicRecordWords.TalkTable);
         AddTalk(view, record);
+        AddTalkUsers(view, record, links);
+
+        view.Section(ClassicRecordWords.TalkStarts);
+        AddStarts(view, record, links);
 
         view.Section(ClassicRecordWords.Lines);
         view.List(ClassicRecordWords.Lines, view.ReadNumbered("Line")
@@ -450,10 +468,12 @@ internal static class BattlespireRecordViews
     }
 
     /// <summary>
-    ///     A talk table's title, the note that its cells are shown as stored, and its rows: each labeled by its Saycode
-    ///     cell (empty on a row that adds a reply to the line above), its value every other non-empty cell under the
-    ///     header's word for its column ("column 4" where the header leaves the cell empty). The header's cells as
-    ///     stored go to the Advanced area.
+    ///     A talk table's title (as the game draws it), the note on how the game reads it, and its rows by the game's
+    ///     column numbers (<see cref="BattlespireTalkTable.ColumnNames" />): each labeled by its Saycode (empty on a row
+    ///     that only adds a reply), its value every other non-empty cell under its column's word (a line break inside a
+    ///     cell as " / "), column 0 and SET2 and SET3 marked as never read, then what a click on it reads where that
+    ///     differs from its cells (the action and the flag set from another line), the SET1 names after the first
+    ///     (never set) and the lines a row spans. The header's cells as stored go to the Advanced area.
     /// </summary>
     private static void AddTalk(ClassicRecordViewBuilder view, GenericEsmRecord record)
     {
@@ -462,17 +482,16 @@ internal static class BattlespireRecordViews
             return;
         }
 
-        var columns = header.Split('\t');
-        var saycode = Array.IndexOf(columns, BattlespireTalkTable.SaycodeColumn);
         view.Text(ClassicRecordWords.Title, "TalkTitle");
-        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkNote));
+        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkReadNote));
         view.ListCount(ClassicRecordWords.Rows, "TalkRows");
         view.Row(ClassicRecordWords.Columns,
-            string.Join(FieldSeparator, columns.Where(static column => column.Length > 0)), true);
+            string.Join(FieldSeparator, header.Split('\t').Where(static column => column.Length > 0)), true);
         var rows = new List<RecordDetailListItem>();
         foreach (var number in Numbers(record, "TalkRow"))
         {
-            if (view.Read(Prefix("TalkRow", number, 4)) is not string stored)
+            var prefix = Prefix("TalkRow", number, 4);
+            if (view.Read(prefix) is not string stored)
             {
                 continue;
             }
@@ -481,23 +500,184 @@ internal static class BattlespireRecordViews
             var parts = new List<string>();
             for (var c = 0; c < cells.Length; c++)
             {
-                if (c == saycode || cells[c].Length == 0)
+                if (c == 1 || cells[c].Length == 0)
                 {
                     continue;
                 }
 
-                var word = c < columns.Length && columns[c].Length > 0
-                    ? columns[c]
+                var shown = cells[c].Replace("\r\n", LineBreak, StringComparison.Ordinal);
+                var word = c < BattlespireTalkTable.ColumnNames.Count && c > 0
+                    ? BattlespireTalkTable.ColumnNames[c]
                     : ClassicRecordWords.Format(ClassicRecordWords.ColumnValue,
-                        (c + 1).ToString(CultureInfo.InvariantCulture));
-                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, word, cells[c]));
+                        c.ToString(CultureInfo.InvariantCulture));
+                var value = c is 0 or > BattlespireTalkTable.LastColumnRead
+                    ? ClassicRecordWords.Format(ClassicRecordWords.NeverReadValue, shown)
+                    : shown;
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, word, value));
             }
 
-            var label = saycode >= 0 && saycode < cells.Length ? cells[saycode] : string.Empty;
-            rows.Add(ClassicRecordViewBuilder.Item(label, string.Join(PartSeparator, parts)));
+            AddClickParts(view, prefix, cells, parts);
+            var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Line"));
+            if (ClassicRecordViewBuilder.NumberText(view.Read(prefix + "LastLine")) is { } last && line is not null)
+            {
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkLinesValue, line, last));
+            }
+
+            rows.Add(ClassicRecordViewBuilder.Item(cells.Length > 1 ? cells[1] : string.Empty,
+                string.Join(PartSeparator, parts)));
         }
 
         view.List(ClassicRecordWords.Rows, rows);
+    }
+
+    /// <summary>What a click on a reply row reads where it differs from the row's own cells.</summary>
+    private static void AddClickParts(ClassicRecordViewBuilder view, string prefix, string[] cells, List<string> parts)
+    {
+        if (view.Read(prefix + "PastFile") is true)
+        {
+            parts.Add(ClassicRecordWords.Get(ClassicRecordWords.TalkPastFileValue));
+        }
+
+        if (view.Read(prefix + "Action") is string action)
+        {
+            var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "ActionLine")) ?? string.Empty;
+            parts.Add(action.Length > 0
+                ? ClassicRecordWords.Format(ClassicRecordWords.TalkActionValue, line, action)
+                : ClassicRecordWords.Format(ClassicRecordWords.TalkNoActionValue, line));
+        }
+
+        if (view.Read(prefix + "Set") is string set)
+        {
+            var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "SetLine")) ?? string.Empty;
+            parts.Add(set.Length > 0
+                ? ClassicRecordWords.Format(ClassicRecordWords.TalkSetValue, set, line)
+                : ClassicRecordWords.Get(ClassicRecordWords.TalkNoSetValue));
+        }
+
+        var setCell = cells.Length > BattlespireTalkTable.LastColumnRead ? cells[BattlespireTalkTable.LastColumnRead] : string.Empty;
+        var ignored = setCell.Split(WordBreaks, StringSplitOptions.RemoveEmptyEntries)
+            .Skip(1)
+            .Where(static word => word.StartsWith('&'))
+            .Select(static word => word[1..])
+            .ToList();
+        if (ignored.Count > 0)
+        {
+            parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkIgnoredValue, string.Join(", ", ignored)));
+        }
+    }
+
+    /// <summary>
+    ///     The records that open a talk table: each level whose talkers' prefixes open it (its talkers as "FLAD 579
+    ///     (scamp)") and each talkcheck file read with it, linked.
+    /// </summary>
+    private static void AddTalkUsers(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        var items = new List<RecordDetailListItem>();
+        foreach (var user in links.UsersOf(record.FormId))
+        {
+            if (user.RecordType == BattlespireRecordSource.TextRecordType)
+            {
+                items.Add(ClassicRecordViewBuilder.Item(user.EditorId ?? string.Empty,
+                    ClassicRecordWords.Get(ClassicRecordWords.TalkStarts), user.FormId));
+                continue;
+            }
+
+            var talkers = Numbers(user, "Talker")
+                .Where(number => user.Fields.GetValueOrDefault(Prefix("Talker", number, 3) +
+                                                               BattlespireRecordSource.RecordSuffix) is uint target &&
+                                 target == record.FormId)
+                .Select(number => TalkerText(user.Fields, Prefix("Talker", number, 3)))
+                .ToList();
+            items.Add(ClassicRecordViewBuilder.Item(user.EditorId ?? string.Empty, string.Join(PartSeparator, talkers),
+                user.FormId));
+        }
+
+        view.List(ClassicRecordWords.Talkers, items);
+    }
+
+    /// <summary>
+    ///     A talkcheck file's starts in the game's order (each labeled by its section word and its stored label: the
+    ///     condition, the row's word or the range; its value the code, or what the game does instead), the note on how
+    ///     the game chooses, the names it declares local, and its table, linked. A file the game never reads says so.
+    /// </summary>
+    private static void AddStarts(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        if (view.Read("TalkNeverRead") is string other)
+        {
+            view.Row(ClassicRecordWords.Note,
+                ClassicRecordWords.Format(ClassicRecordWords.TalkNeverReadValue, other));
+            return;
+        }
+
+        if (view.Read("TalkStarts") is null)
+        {
+            return;
+        }
+
+        view.Link(ClassicRecordWords.TalkTable, "TalkTable", Linked(links, view.Read("TalkTableRecord") as uint?));
+        view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.TalkStartsNote));
+        view.Text(ClassicRecordWords.TalkLocals, "TalkLocals");
+        var items = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "TalkStart"))
+        {
+            var prefix = Prefix("TalkStart", number, 3);
+            var label = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+            var kind = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Kind")) ?? string.Empty;
+            var code = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Code")) ?? string.Empty;
+            _ = view.Read(prefix + "Line");
+            var status = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Status")) ?? string.Empty;
+            var value = (view.Read(prefix + "Outcome") as string) switch
+            {
+                "status" => ClassicRecordWords.Format(ClassicRecordWords.TalkStatusValue, code, status),
+                "missing" => ClassicRecordWords.Format(ClassicRecordWords.TalkMissingValue, code),
+                _ => code
+            };
+            items.Add(ClassicRecordViewBuilder.Item(kind + " " + label, value));
+        }
+
+        view.List(ClassicRecordWords.TalkStarts, items);
+    }
+
+    /// <summary>A level's talkers, each prefix linked to its table's BTXT, then the objects that set talk flags.</summary>
+    private static void AddTalkers(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
+    {
+        view.ListCount(ClassicRecordWords.Talkers, "Talkers");
+        var talkers = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "Talker"))
+        {
+            var prefix = Prefix("Talker", number, 3);
+            var name = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+            _ = view.Read(prefix + "Owner");
+            _ = view.Read(prefix + "Id");
+            _ = view.Read(prefix + "Sprite");
+            var target = view.Read(prefix + BattlespireRecordSource.RecordSuffix) as uint?;
+            talkers.Add(ClassicRecordViewBuilder.Item(name, TalkerText(record.Fields, prefix), Linked(links, target)));
+        }
+
+        view.List(ClassicRecordWords.Talkers, talkers);
+        view.ListCount(ClassicRecordWords.TalkFlags, "TalkFlags");
+        var flags = new List<RecordDetailListItem>();
+        foreach (var number in Numbers(record, "TalkFlag"))
+        {
+            var prefix = Prefix("TalkFlag", number, 3);
+            var flag = ClassicRecordViewBuilder.ValueText(view.Read(prefix)) ?? string.Empty;
+            var owner = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Owner")) ?? string.Empty;
+            var id = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Id")) ?? string.Empty;
+            flags.Add(ClassicRecordViewBuilder.Item(flag,
+                ClassicRecordWords.Format(ClassicRecordWords.TalkFlagValue, owner, id)));
+        }
+
+        view.List(ClassicRecordWords.TalkFlags, flags);
+    }
+
+    /// <summary>A talker as "FLAD 579 (scamp)", or "OBJD 13" with no sprite, from a level's stored fields.</summary>
+    private static string TalkerText(IReadOnlyDictionary<string, object?> fields, string prefix)
+    {
+        var owner = ClassicRecordViewBuilder.ValueText(fields.GetValueOrDefault(prefix + "Owner")) ?? string.Empty;
+        var id = ClassicRecordViewBuilder.NumberText(fields.GetValueOrDefault(prefix + "Id")) ?? string.Empty;
+        return ClassicRecordViewBuilder.ValueText(fields.GetValueOrDefault(prefix + "Sprite")) is { } sprite
+            ? ClassicRecordWords.Format(ClassicRecordWords.TalkerSpriteValue, owner, id, sprite)
+            : ClassicRecordWords.Format(ClassicRecordWords.TalkerValue, owner, id);
     }
 
     private static RecordDetailModel Image(GenericEsmRecord record, ClassicRecordLinks links)

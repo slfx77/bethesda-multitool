@@ -319,22 +319,35 @@ stored.
   BACKUP, JULIAN, INSHIP, L4NEW and L12.
 - BLVL flats by Bs6FlatRules: 90 drawn, each linked to the BIMG of its FILN's six-character key, first match (all 90 are
   their own FILN.BSI on retail, the name the drawing readers ask for); 2,182 markers by kind.
-- BTXT talk tables (BattlespireTalkTable, Core/Formats/Battlespire): 76 entries, one table each, 1,520 rows, each its
-  stored cells under the header's words, labeled by its Saycode cell (the second column on 74 headers, the first on
-  GH2T and TF1T); the note says what a Saycode, check, GoTo, action or SET does waits for a read of GAME.EXE
-  (BS-TALK-READ). The reader's grammar is ours and PROVISIONAL: it came before that read, and BS-TALK-VIEW checks it
-  against the read before a conversation is built on it. Item tables: each item its stored keys (ID#, Item, Spell, App,
-  Adv, Uses, Level). Text is read as Windows-1252 since this package (EsmStringUtils.DecodeGameText; Latin-1 before):
-  the only bytes from 0x80 in the 34 .TXT entries that hold any are its punctuation and one letter (0x85 110 times, 0x92
-  28, 0x93 62, 0x94 62, 0x96 18, 0xE9 4; the package's tools/bs_txt_bytes.py), which Latin-1 showed as C1 control
-  characters. The archive also holds an executable, TALKCHK.EXE (43,906 bytes), a record of unreadable lines; by its
-  name a talk-table checker, worth a look for BS-TALK-READ (Inferred from the name only).
+- BTXT talk tables, read as GAME.EXE reads them since BS-TALK-VIEW (docs/formats/battlespire-game-exe-talk-20261201.md,
+  two reads of GAME.EXE and a third model): a talk table (`XXnT.TXT`, 76) by the game's fixed column numbers (1 Saycode
+  to 10 SET1; the header, column 0, SET2 and SET3 are never read, so GH2T's and TF1T's Saycodes in column 0 read as NPC
+  text), 1,500 rows from 1,520 lines (20 lines continue a cell holding a line break, folded into their row: WR1T 5, KA1T
+  5, VM1T 3, SK2T 3, SK3T 3, ZN1T 1), each row with what a click reads where it differs from its own cells (10 rows run
+  another line's action, 4 set another line's first word: DN1T's ten-tab rows; ZZ1T's ZZ1B1A, whose SET1 lies past the
+  end of the file, says the game reads it and its action from past the loaded buffer), SET1's further names never set,
+  and the levels and talkcheck files that open it; a talkcheck file (`XXnB/M/F.TXT`, 84) its starts in the game's order with
+  their outcomes (conversation, status message, missing code) linked to its table, ZN1M and ZN1F never read (ZN1B is
+  later in the directory). A BLVL lists its talkers (478 STRU 0x6C records over the levels, 471 linked to a table) and
+  the objects that set talk flags (7 STRU 0x77). The model (BattlespireTalkText, ...Check, ...Action, ...Step,
+  ...Conversation, ...Install) carries every defect the reads found as data: the reply group by code characters 3 and
+  4, the walk cut by a line break, five steps whose drawing never ends (one, MA6B61, reachable in play), the action
+  read from the SET1 cell's line, a verb swallowed after a one-word argument (`Teleport_0 AND Summon VM_2`), VM3B's
+  11-20 dead end, bare-word CHECKs, SkelServe 0. Item tables: each item its stored keys (ID#, Item,
+  Spell, App, Adv, Uses, Level). Text is read as Windows-1252 since BS-RECORD-VIEWS (EsmStringUtils.DecodeGameText;
+  Latin-1 before): the only bytes from 0x80 in the 34 .TXT entries that hold any are its punctuation and one letter
+  (0x85 110 times, 0x92 28, 0x93 62, 0x94 62, 0x96 18, 0xE9 4), which Latin-1 showed as C1 control characters; a talk
+  table shows 0x92 as the quote GAME.EXE's loader makes of it. The archive also holds TALKCHK.EXE (43,906 bytes), by its
+  name a talk-table checker, not opened.
 - Form IDs across builds (the package's tools/bs_dirs.py): 3D.BSA, 3D.BS6, BSI.BSA and TXT.BSA are byte-identical on
   Steam and the CD, and BS6.BSA lists the same 47 names at the same positions (DMSC and BACKUP differ in content), so
   every BMSH of 3D.BSA, every BTXT, BLVL and BIMG keeps its form ID across the two; only Steam's 245 loose meshes
   (0x20000960 on) are Steam's alone. The CD's GameData is spelled so, with a lower-case bsi.bsa: the source finds every
   file through HostPath, so a case-sensitive host reads it too.
-- Not done: a talk row's meaning (the BS-TALK-READ program read), the Dialogue tab (BS-TALK-VIEW), links from a record
+- Not done: the Dialogue tab and `dialogue tree` (BS-TALK-VIEW-2, designed in package BS-TALK-VIEW), links from a record
   to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail level resolves a name there), the loose
-  levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests and BattlespireTalkTableTests (default
-  suite), BattlespireRecordViewsRetailTests (opt-in, Steam and the staged CD). Not yet looked at in the app window.
+  levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests, BattlespireTalkTableTests,
+  BattlespireTalkReaderTests and BattlespireTalkConversationTests (default suite), BattlespireRecordViewsRetailTests and
+  BattlespireTalkRetailTests (opt-in). Not yet looked at in the app window.
+- Talk (who talks, which files, starts, steps, CHECK, SET, actions, GoTo, flags, voice, animation), read in GAME.EXE:
+  docs/formats/battlespire-game-exe-talk-20261201.md.
