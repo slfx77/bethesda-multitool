@@ -12,7 +12,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     province in its high bits and the slot in its low 8 (<see cref="ArenaRecordSource.BuildLocationRecord" />), the
 ///     province's id is its index + 1. A Daggerfall location (<c>DLOC</c>) belongs to its region (<c>DREG</c>):
 ///     region in the bits above 16, table index below (<see cref="DaggerfallRecordSource.LocationIndex" />), the
-///     region's id its index + 1. Built once per collection on the first view and kept while the collection lives.
+///     region's id its index + 1. A Battlespire record names the records it uses by the form IDs its source stored
+///     (<see cref="BattlespireRecordSource.LinkTargets" />: a mesh its textures' BIMG, a level its meshes' BMSH, its
+///     drawn flats' and sky sheets' BIMG), so each target also lists its users (<see cref="UsersOf" />). Built once per
+///     collection on the first view and kept while the collection lives.
 /// </summary>
 internal sealed class ClassicRecordLinks
 {
@@ -20,6 +23,7 @@ internal sealed class ClassicRecordLinks
 
     private readonly Dictionary<uint, GenericEsmRecord> _byFormId;
     private readonly Dictionary<uint, List<GenericEsmRecord>> _children = [];
+    private readonly Dictionary<uint, List<GenericEsmRecord>> _users = [];
 
     private ClassicRecordLinks(RecordCollection records)
     {
@@ -27,6 +31,11 @@ internal sealed class ClassicRecordLinks
         foreach (var record in records.GenericRecords)
         {
             _byFormId.TryAdd(record.FormId, record);
+            if (records.Game == BethesdaGame.Battlespire)
+            {
+                AddUser(record);
+            }
+
             if (ParentOf(records.Game, record) is not { } parent)
             {
                 continue;
@@ -44,6 +53,11 @@ internal sealed class ClassicRecordLinks
         foreach (var children in _children.Values)
         {
             children.Sort(static (left, right) => left.FormId.CompareTo(right.FormId));
+        }
+
+        foreach (var users in _users.Values)
+        {
+            users.Sort(static (left, right) => left.FormId.CompareTo(right.FormId));
         }
     }
 
@@ -66,6 +80,38 @@ internal sealed class ClassicRecordLinks
     internal IReadOnlyList<GenericEsmRecord> ChildrenOf(uint formId)
     {
         return _children.TryGetValue(formId, out var children) ? children : [];
+    }
+
+    /// <summary>
+    ///     The Battlespire records that name the record of <paramref name="formId" /> in a stored link field, each
+    ///     once, in form ID order: a texture's meshes and levels, a mesh's levels. Empty for every other game.
+    /// </summary>
+    internal IReadOnlyList<GenericEsmRecord> UsersOf(uint formId)
+    {
+        return _users.TryGetValue(formId, out var users) ? users : [];
+    }
+
+    /// <summary>
+    ///     Lists <paramref name="record" /> under each distinct record its link fields name, other than itself.
+    /// </summary>
+    private void AddUser(GenericEsmRecord record)
+    {
+        var named = new HashSet<uint>();
+        foreach (var (_, target) in BattlespireRecordSource.LinkTargets(record))
+        {
+            if (target == record.FormId || !named.Add(target))
+            {
+                continue;
+            }
+
+            if (!_users.TryGetValue(target, out var users))
+            {
+                users = [];
+                _users[target] = users;
+            }
+
+            users.Add(record);
+        }
     }
 
     /// <summary>

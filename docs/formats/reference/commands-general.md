@@ -128,10 +128,11 @@ load stay as they were; the record holds no Windows run.
 
 The record panel shows a classic install's synthesized records through views of ours (CLASSIC-RECORD-VIEWS:
 ClassicRecordViews, reached through RecordDetailPresenter.TryBuildForRecord, the GUI's record panel only; `show`, `list`
-and `stats` are unchanged). Arena, Daggerfall and Fallout Tactics records take labeled rows per type (Daggerfall's
-rules: daggerfall.md; Tactics' missions, triggers and templates, with their links: fallout-tactics.md, "Records:
-templates, property types and triggers"; a Tactics type its views do not know takes the fields list). Battlespire,
-Redguard, Fallout 1 and 2, Brotherhood of Steel and Van Buren take the fields list, for any record
+and `stats` are unchanged). Arena, Daggerfall, (since BS-RECORD-VIEWS) Battlespire and Fallout Tactics records take
+labeled rows per type (Daggerfall's rules: daggerfall.md; Battlespire's views and links: battlespire.md, "Record views
+and links"; Tactics' missions, triggers and templates, with their links: fallout-tactics.md, "Records: templates,
+property types and triggers"; a Tactics type its views do not know takes the fields list). Redguard, Fallout 1 and 2,
+Brotherhood of Steel and Van Buren take the fields list, for any record
 no view the presenter asks earlier builds: each stored field a row under its name in spaced words ("SecondDescriptionId"
 is "Second Description Id"), a uint written as a form ID ("0x00000960"), and a NUMBERED RUN, two or more fields whose
 names differ only in one run of digits (Line000 to Line4673, or Item000Id and Item001Id), one list in number order where
@@ -182,10 +183,10 @@ side the resolver refuses prints its sentence ("File not found", "Unsupported an
 before anything is analyzed; a malformed `--formid` is parsed after both sides and prints "Error: <message>" with exit
 1. Before, `diff` refused every folder with "File not found". What is compared is unchanged (records by FormID;
 EditorID, FULL name and type). Some classic record sources number a type by its POSITION (an archive listing or a file
-order), not by an identity the game keeps: Daggerfall's DVID, DMUS, DBLK and DMSH, Battlespire's BLVL, BMSH and BTXT,
-and Brotherhood of Steel's BOSD (each source's PositionNumberedTypes, read by game through ClassicPositionalIds). Across
-two builds those pair by position: one entry added moves every later id, and the later records read Changed. `diff` then
-prints one line before the summary,
+order), not by an identity the game keeps: Daggerfall's DVID, DMUS, DBLK and DMSH, Battlespire's BLVL, BMSH, BTXT and
+BIMG, and Brotherhood of Steel's BOSD (each source's PositionNumberedTypes, read by game through ClassicPositionalIds).
+Across two builds those pair by position: one entry added moves every later id, and the later records read Changed.
+`diff` then prints one line before the summary,
 "<types> records are numbered by their position in the archive: across builds they pair by position, not by identity."
 (Cli_DiffCommand_PositionalIds, the union of both sides' types), unless both sides are the same loaded source (the same
 FilePath); the exit code is unchanged and the records are not re-paired. Every other classic type (Arena, Redguard,
