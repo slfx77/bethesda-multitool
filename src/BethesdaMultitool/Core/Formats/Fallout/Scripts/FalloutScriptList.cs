@@ -21,6 +21,13 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Scripts;
 ///         The <c>local_vars=</c> tag is read with spaces allowed inside it: 959 of 960 Fallout lines carry it where
 ///         a search for the exact text <c>local_vars=</c> finds 957, because two lines spell it <c>local_ vars=</c>.
 ///     </para>
+///     <para>
+///         A line is read as Latin-1, one character per byte, so its name, stem and tags stay as stored (they are
+///         keys); its comment, the one part a person reads (the Dialogue view's quest names, the script listing's
+///         header), is trimmed of ASCII white space and decoded as the games' font draws text
+///         (<see cref="FalloutText" />). No line of either game's list holds a byte from 0x80 or a tab in the six
+///         installs measured (F12-TEXT-GLYPHS measure/g7), so every shipped comment reads as it did.
+///     </para>
 /// </summary>
 internal sealed class FalloutScriptList
 {
@@ -29,6 +36,9 @@ internal sealed class FalloutScriptList
 
     /// <summary>Where a list's message file lives.</summary>
     public const string DialogDirectory = @"TEXT\ENGLISH\DIALOG";
+
+    /// <summary>The white space a comment is trimmed of: ASCII's (0x85 and 0xA0 are not white space here).</summary>
+    private static readonly char[] AsciiWhiteSpace = [' ', '\t', '\n', '\v', '\f', '\r'];
 
     private readonly Dictionary<string, List<FalloutScriptListEntry>> _byStem;
 
@@ -143,7 +153,7 @@ internal sealed class FalloutScriptList
         var name = (semicolon < 0 ? line : line[..semicolon]).Trim();
         var rest = semicolon < 0 ? string.Empty : line[(semicolon + 1)..];
         var hash = rest.IndexOf('#', StringComparison.Ordinal);
-        var comment = (hash < 0 ? rest : rest[..hash]).Trim();
+        var comment = FalloutText.DecodeLatin1((hash < 0 ? rest : rest[..hash]).Trim(AsciiWhiteSpace));
         var tags = hash < 0 ? string.Empty : rest[hash..];
         var localVariables = ReadLocalVariables(tags);
         var dot = name.LastIndexOf('.');

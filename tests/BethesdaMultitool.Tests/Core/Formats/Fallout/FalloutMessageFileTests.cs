@@ -97,7 +97,8 @@ public sealed class FalloutMessageFileTests
     [Fact]
     public void Parse_ReadsHighByteCharacters()
     {
-        // DOS code page 437 text round-trips through Latin-1 byte-for-byte.
+        // The games' text font (FONT1.AAF) draws an e with an acute accent at 0xE9, Windows-1252's own; code page 437
+        // would read the byte as a Greek theta. FalloutTextTests pins the rest of the font's table.
         var msg = FalloutMessageFile.Parse([.. "{1}{}{caf"u8, 0xE9, .. "}"u8], "T.MSG");
 
         Assert.Equal("café", msg.Find(1));

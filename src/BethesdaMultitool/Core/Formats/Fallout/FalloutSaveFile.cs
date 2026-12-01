@@ -334,12 +334,18 @@ internal sealed class FalloutSaveFile
     ///         carrying bytes after its terminator — which is exactly the observation that would
     ///         settle the question, so if one is ever seen, decide it then instead of assuming.
     ///     </para>
+    ///     <para>
+    ///         This reads the player name and the save name, which the player typed and the game draws in its own font,
+    ///         so they decode as its message text does (<see cref="FalloutText" />); under ASCII a byte from 0x80 read
+    ///         as '?' and a control byte below 0x20 passed through. The map name (<see cref="ReadCString" />), a file
+    ///         name, stays ASCII.
+    ///     </para>
     /// </summary>
     private static string ReadFixed(ReadOnlySpan<byte> bytes, int offset, int length)
     {
         var field = bytes.Slice(offset, length);
         var end = field.IndexOf((byte)0);
-        return Encoding.ASCII.GetString(end < 0 ? field : field[..end]);
+        return FalloutText.Decode(end < 0 ? field : field[..end]);
     }
 
     /// <summary>Reads a NUL-terminated string.</summary>

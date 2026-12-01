@@ -548,6 +548,57 @@ another reference file (the table in CLAUDE.md lists them).
 #     FalloutTextDumpTests, FalloutTextPreviewSourceTests, ClassicTextFalloutTests, the routing in
 #     AssetPreviewRoutingTests). Not yet looked at in the app window.
 #   NOT KNOWN: which copy of a repeated number the game takes (every copy is shown, as in the records); whether the game
-#     reflows a text's stored line ends (they are shown as stored); other languages' TEXT folders (none in the installs
-#     here; only folders under TEXT\ENGLISH are read).
+#     reflows a text's stored line ends (they are shown as stored).
+#   Other languages: classic text and the records read only folders under TEXT\ENGLISH, but Explore > Assets shows ANY
+#     .MSG of the install as its table, so also the Fallout Steam build's TEXT\FRENCH and TEXT\SPANISH (649 and 653 .MSG
+#     files) and the one SCRNSET.MSG that Fallout 2 Steam's f2_res.dat holds under each of TEXT\CHT, FRENCH, GERMAN,
+#     ITALIAN and SPANISH (F12-TEXT-GLYPHS measure/g10). Since F12-TEXT-GLYPHS these read through FalloutText as well:
+#     French 0x9C (50 times) is œ (U+0153) where it was U+009C; the one French 0x80 (SCRIPT.MSG 22, "C'est bon. \x80a
+#     marche!") reads \x80, FONT1 having no glyph there; 4 French and 4 Spanish texts get back the ellipsis the trim
+#     cut; and TEXT\CHT's SCRNSET.MSG, another encoding and not FONT1 text, shows FONT1's characters with \xAD and \xB8
+#     among them (measure/g12).
+```
+
+## Notes on Fallout 1 and 2 text: the font's glyphs
+
+```text
+#   ⚠⚠ Fallout 1 AND 2 text is NOT a code page (package F12-TEXT-GLYPHS, FalloutText): the games draw it with their own
+#   fonts at the DAT root, named by the executables' "font%d.aaf" and "font%d.fon". FONT0-4.AAF: "AAFF", four BIG-endian
+#   u16 (the first is the cell height), 256 descriptors (u16 width, u16 height, u32 offset), then one byte per pixel (0
+#   to 8), each glyph BOTTOM-aligned in its cell. FONT0-3.FON and FONT5.FON: little-endian, 128 slots, so NOTHING above
+#   0x7F, 1 bit per pixel. Both layouts tile every file exactly (measure/g2; read from the bytes, no other reader).
+#   All six installs (both CDs, both corpus Steam builds, both installed Steam games) ship ONE FONT1.AAF (12,844 bytes,
+#   SHA-256 fc731999d879d1cba4e33d70afc7771a5acd571687d7d8e0ec5a99b26aecba54), the 9-row font that draws above 0x7E
+#   (FONT0.AAF, also 9 rows, draws nothing there); FONT2-4.AAF (16 to 24 rows; the Fallout Steam build's FONT3 and FONT4
+#   differ from the CDs') draw only letters and a few marks there.
+#   FONT1.AAF's slots follow PRE-1998 Windows-1252: its empty slots (width 0) are exactly 1252's unassigned 81 8D 8F 90
+#   9D, plus 80 8E 9E (the euro sign and the z-carons, added to 1252 later), A0 and FF; every other slot from 0x82 but
+#   8A, AD and B8 (below) draws its 1252 character (sheet: measure/g3b_glyph_sheet.out.txt). ⚠ 0x85 is the ELLIPSIS,
+#   three of the font's own '.' a pixel apart. Read as Latin-1 it was U+0085 NEXT LINE: a line break in mid-sentence
+#   (look b74, NCPROSTI.MSG 150 "You see a" / "lady of the evening") and .NET white space, so the trim cut it off 42
+#   Fallout and 916 Fallout 2 text ends (four Fallout 2 texts, the ellipsis alone, read as empty). Code page 437, which
+#   the readers' old comments named, would make it an accented a. The English .MSG texts hold only 85 (106 in 86 Fallout
+#   texts, 3,003 in 2,350 Fallout 2 texts), 91, 92, 95 to 97, BD, E7, E9 and EF; B0 and B1 sit in comment banners only;
+#   93 and 94 occur in no file (measure/g4, g5, g8).
+#   NOT SETTLED, written "\xNN" (two upper-case hex digits; ShadowkeySimkinLines' form for a control character): bytes
+#   below 0x20 but TAB, CR and LF (kept as stored: CR and LF the stored line breaks, TAB as the Latin-1 read kept it; no
+#   field of any shipped .MSG, in any language, holds an inner TAB or other control byte, measure/g12); 7F; the ten
+#   empty slots; and three slots drawn as ANOTHER character: 8A (bit for bit 9A's lowercase s with caron), AD (bit for
+#   bit 96's dash, where 1252's soft hyphen draws nothing) and B8 (bit for bit the comma). Shared drawings that fit
+#   their character keep it (82 is the comma's drawing for the low quote; CC to CE are EC to EE's; D8 is the slashed
+#   zero; 'I' is 'l'). The C0 slots 13 to 15 draw a box and 18, 19 arrows, written \xNN all the same. No English text of
+#   the six installs holds an unsettled byte.
+#   ONE DECODER: FalloutMessageFile.ReadEntries (every .MSG reader: the records, prototype names and descriptions, the
+#   Dialogue view, script listings, classic text, the Assets table, MAP.MSG), which reads the grammar on the bytes with
+#   ASCII white space only; FalloutScriptTable (identifiers and strings: no byte from 0x80 in any script, 156 line feeds
+#   in Fallout 2 strings); SCRIPTS.LST comments; a save's player and save names. Three of these are keys as well: a .MSG
+#   speech field (a speech file's name), the .INT identifiers (procedure and variable names, which string literals are
+#   matched against) and Fallout's MAP.MSG map file names. They are decoded with the rest of their tables, and every
+#   shipped byte there is printable ASCII, where the decoder is the identity, so nothing changes (measure/g5, g7). Not
+#   decoded, kept byte for byte: the .LST file names, the DAT entry names, map and .SAV names, the GAM variables,
+#   MAPS.TXT and CITY.TXT (none holds a byte from 0x80; measure/g7). No Fallout reader reads the CUTS .SVE subtitles,
+#   CREDITS.TXT or the speech .TXT transcripts (unchanged here).
+#   NOT KNOWN: which font the dialogue window selects (not read in the executables; FONT1.AAF is the only one that draws
+#   the message files' bytes, and the Steam Fallout's French and Spanish texts need its accented letters); what advance
+#   the game gives a width-0 glyph.
 ```

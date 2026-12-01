@@ -48,8 +48,9 @@ internal sealed class FalloutProList
     /// <summary>Parses a list file. Blank lines are dropped; a <c>;</c> comment is trimmed off.</summary>
     public static FalloutProList Parse(ReadOnlySpan<byte> bytes, string name)
     {
-        // The DOS-era text is code page 437; Latin-1 round-trips the byte values the few accented
-        // names use, and nothing here depends on their glyphs.
+        // File names, not text the game draws: Latin-1 keeps each stored byte as one character, and a name is only a
+        // key into the install's files. No line of the 22 PROTO and ART lists holds a byte from 0x80 in any of the six
+        // installs measured (F12-TEXT-GLYPHS measure/g7); the games' text is decoded by FalloutText.
         var text = Encoding.Latin1.GetString(bytes);
         var names = new List<string>();
         foreach (var rawLine in text.Split('\n'))
