@@ -391,6 +391,7 @@
   <data name="Status_ReadingFalloutConversations" xml:space="preserve">
     <value>Reading the conversations of this install's scripts, prototypes and maps...</value>
   </data>
+  <data name="Status_ReadingBattlespireConversations" xml:space="preserve"><value>Reading the conversations of this install's talk tables and levels...</value></data>
   <data name="Empty_RunAnalysisForDialogues" xml:space="preserve">
     <value>Run analysis on an ESM or DMP file to view dialogues</value>
   </data>
@@ -3131,11 +3132,11 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_12" xml:space="preserve"><value>Directory for speech-frames.json and one PNG per sample; omitted writes the JSON to standard output</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_13" xml:space="preserve"><value>The square PNG edge in pixels, 32 to 4096 (default 512)</value></data>
   <data name="Cli_DialogueStatsCommand_CreateStatsCommand_command_Help" xml:space="preserve"><value>Show dialogue parse statistics and what the GUI's Quest picker reaches (quests, shared topics and lines under a quest node)</value></data>
-  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or a Fallout or Fallout 2 install or its data folder (the counts of its scripts' conversations)</value></data>
+  <data name="Cli_DialogueStatsCommand_CreateStatsCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or a Fallout or Fallout 2 install or its data folder (the counts of its scripts' conversations), or a Battlespire install or its GAMEDATA folder (the counts of its talk tables' conversations)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_command_Help" xml:space="preserve"><value>Show dialogue tree hierarchy</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, Morrowind's Data Files folder, or a Fallout or Fallout 2 install or its data folder (its scripts' conversations)</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, Morrowind's Data Files folder, or a Fallout or Fallout 2 install or its data folder (its scripts' conversations), or a Battlespire install or its GAMEDATA folder (its talk tables' conversations)</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_limitOpt_Help" xml:space="preserve"><value>Limit number of quests shown</value></data>
-  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before. For a Fallout or Fallout 2 install: one script by its file name (KILLIAN), with each row's whole condition</value></data>
+  <data name="Cli_DialogueTreeCommand_CreateTreeCommand_questOpt_Help" xml:space="preserve"><value>Filter by quest FormID (hex, e.g. 0x12345): the quest as the Quest picker lists it, in the picker's order, each topic (shared ones included) with that quest's lines only, also under Links to; a linked topic the quest does not list prints in full, as before. For a Fallout or Fallout 2 install: one script by its file name (KILLIAN), with each row's whole condition. For a Battlespire install: one talker by its prefix (SK1).</value></data>
   <data name="Cli_DialogueTreeCommand_CreateTreeCommand_outputOpt_Help" xml:space="preserve"><value>Output file path</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_command_Help" xml:space="preserve"><value>Browse dialogue by NPC</value></data>
   <data name="Cli_DialogueTreeCommand_CreateNpcCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file, or Morrowind's Data Files folder</value></data>
@@ -3239,6 +3240,150 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Fallout_Carrier_Placed" xml:space="preserve"><value>{0} in {1}</value></data>
   <data name="Dialogue_Fallout_Carrier_PlacedMany" xml:space="preserve"><value>{0} in {1} ({2} objects)</value></data>
   <data name="Dialogue_Fallout_Carrier_More" xml:space="preserve"><value>and {0} more</value></data>
+  <data name="Dialogue_Battlespire_Action_Cell" xml:space="preserve"><value>"{0}", line {1}</value></data>
+  <data name="Dialogue_Battlespire_Action_Moved" xml:space="preserve"><value>the game reads it from line {0}: column 9 counted from the SET1 cell's line, not the reply's own cell</value></data>
+  <data name="Dialogue_Battlespire_Action_None" xml:space="preserve"><value>nothing</value></data>
+  <data name="Dialogue_Battlespire_Action_NotRun" xml:space="preserve"><value>"{0}": the game's chain stops before it (no AND follows the last verb it ran), so it never runs</value></data>
+  <data name="Dialogue_Battlespire_Action_PastFile" xml:space="preserve"><value>not known: the game reads it from past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_Arg_Leftover" xml:space="preserve"><value>whatever an earlier call left</value></data>
+  <data name="Dialogue_Battlespire_Arg_PastFile" xml:space="preserve"><value>a value read from past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_Browse_Talker" xml:space="preserve"><value>Talker</value></data>
+  <data name="Dialogue_Battlespire_CheckValue" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_Battlespire_Count_Line" xml:space="preserve"><value>1 line</value></data>
+  <data name="Dialogue_Battlespire_Count_Random" xml:space="preserve"><value>{0} lines, one chosen at random</value></data>
+  <data name="Dialogue_Battlespire_Count_StartOne" xml:space="preserve"><value>1 way to start</value></data>
+  <data name="Dialogue_Battlespire_Count_Starts" xml:space="preserve"><value>{0} ways to start</value></data>
+  <data name="Dialogue_Battlespire_Detail_Action" xml:space="preserve"><value>DO THIS ACTION</value></data>
+  <data name="Dialogue_Battlespire_Detail_Check" xml:space="preserve"><value>Talkcheck file</value></data>
+  <data name="Dialogue_Battlespire_Detail_CheckN" xml:space="preserve"><value>CHECK{0}</value></data>
+  <data name="Dialogue_Battlespire_Detail_Condition" xml:space="preserve"><value>Condition</value></data>
+  <data name="Dialogue_Battlespire_Detail_Flag" xml:space="preserve"><value>Flag</value></data>
+  <data name="Dialogue_Battlespire_Detail_GoTo" xml:space="preserve"><value>GoTo</value></data>
+  <data name="Dialogue_Battlespire_Detail_Locals" xml:space="preserve"><value>Local flags</value></data>
+  <data name="Dialogue_Battlespire_Detail_Lost" xml:space="preserve"><value>Never offered</value></data>
+  <data name="Dialogue_Battlespire_Detail_NotRun" xml:space="preserve"><value>Never run</value></data>
+  <data name="Dialogue_Battlespire_Detail_Opens" xml:space="preserve"><value>Opens</value></data>
+  <data name="Dialogue_Battlespire_Detail_Range" xml:space="preserve"><value>Random entry</value></data>
+  <data name="Dialogue_Battlespire_Detail_Reading" xml:space="preserve"><value>How the game reads a condition</value></data>
+  <data name="Dialogue_Battlespire_Detail_Replies" xml:space="preserve"><value>Replies offered</value></data>
+  <data name="Dialogue_Battlespire_Detail_Reply" xml:space="preserve"><value>Reply</value></data>
+  <data name="Dialogue_Battlespire_Detail_Saycode" xml:space="preserve"><value>Saycode</value></data>
+  <data name="Dialogue_Battlespire_Detail_Set" xml:space="preserve"><value>SET1</value></data>
+  <data name="Dialogue_Battlespire_Detail_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Dialogue_Battlespire_Detail_Table" xml:space="preserve"><value>Talk table</value></data>
+  <data name="Dialogue_Battlespire_Detail_Talker" xml:space="preserve"><value>Talker</value></data>
+  <data name="Dialogue_Battlespire_Detail_Talkers" xml:space="preserve"><value>Placed talkers</value></data>
+  <data name="Dialogue_Battlespire_Detail_Unread" xml:space="preserve"><value>Never read</value></data>
+  <data name="Dialogue_Battlespire_Detail_Verb" xml:space="preserve"><value>Verb</value></data>
+  <data name="Dialogue_Battlespire_Detail_Voice" xml:space="preserve"><value>Voice</value></data>
+  <data name="Dialogue_Battlespire_Detail_Walk" xml:space="preserve"><value>As the game reads it</value></data>
+  <data name="Dialogue_Battlespire_Effect_CommandAll" xml:space="preserve"><value>monsters of one kind take an AI state (kind {0}, state {1})</value></data>
+  <data name="Dialogue_Battlespire_Effect_DialogLink" xml:space="preserve"><value>each object linked with the call's value gets the call the game makes before a talk starts (value {0}; what that call does is not read)</value></data>
+  <data name="Dialogue_Battlespire_Effect_Drop" xml:space="preserve"><value>an item is created and dropped at the talker's place (type {0}, id {1})</value></data>
+  <data name="Dialogue_Battlespire_Effect_DropReadyWeapon" xml:space="preserve"><value>the player's ready weapon, if any, is dropped</value></data>
+  <data name="Dialogue_Battlespire_Effect_EndFrame" xml:space="preserve"><value>the conversation ends and chop2.smk plays</value></data>
+  <data name="Dialogue_Battlespire_Effect_HealthHalf" xml:space="preserve"><value>the player's health is halved</value></data>
+  <data name="Dialogue_Battlespire_Effect_Kill" xml:space="preserve"><value>the talker is hidden when the conversation ends</value></data>
+  <data name="Dialogue_Battlespire_Effect_PcTeam" xml:space="preserve"><value>the talker joins the player's team</value></data>
+  <data name="Dialogue_Battlespire_Effect_PcTeamAll" xml:space="preserve"><value>never reached: PCTEAM's four-letter test takes it first</value></data>
+  <data name="Dialogue_Battlespire_Effect_Put" xml:space="preserve"><value>an item is created and dropped to the floor (type {0}, id {1})</value></data>
+  <data name="Dialogue_Battlespire_Effect_Rally" xml:space="preserve"><value>4 monsters of the talker's kind are created</value></data>
+  <data name="Dialogue_Battlespire_Effect_State" xml:space="preserve"><value>the talker's AI state becomes {0}</value></data>
+  <data name="Dialogue_Battlespire_Effect_Summon" xml:space="preserve"><value>monsters are created (kind {0}, count {1})</value></data>
+  <data name="Dialogue_Battlespire_Effect_Take" xml:space="preserve"><value>the player's first item of a type and id is taken away (type {0}, id {1})</value></data>
+  <data name="Dialogue_Battlespire_Effect_Teleport" xml:space="preserve"><value>the talker is hidden</value></data>
+  <data name="Dialogue_Battlespire_Effect_TeleportBack" xml:space="preserve"><value>the talker is hidden and comes back after {0} seconds</value></data>
+  <data name="Dialogue_Battlespire_Effect_TeleportUnknown" xml:space="preserve"><value>the talker is hidden; whether it comes back depends on its argument ({0})</value></data>
+  <data name="Dialogue_Battlespire_End_NoReply" xml:space="preserve"><value>No reply is offered here.</value></data>
+  <data name="Dialogue_Battlespire_End_PastFile" xml:space="preserve"><value>The game reads past the end of the table here, so whether a reply follows is not known.</value></data>
+  <data name="Dialogue_Battlespire_Flag_Local" xml:space="preserve"><value>{0}; local to this talker when not yet a global flag at its first conversation</value></data>
+  <data name="Dialogue_Battlespire_Flag_Value" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_Battlespire_FoundValue" xml:space="preserve"><value>{0}: found as {1}, line {2}</value></data>
+  <data name="Dialogue_Battlespire_GoTo_End" xml:space="preserve"><value>END: the conversation ends</value></data>
+  <data name="Dialogue_Battlespire_GoTo_EndShort" xml:space="preserve"><value>ends the conversation</value></data>
+  <data name="Dialogue_Battlespire_GoTo_Entry" xml:space="preserve"><value>{0}: {1} ({2} in 100)</value></data>
+  <data name="Dialogue_Battlespire_GoTo_NoLine" xml:space="preserve"><value>{0}: no line of the table holds it; the game's search runs past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_GoTo_NoLineShort" xml:space="preserve"><value>leads to no line</value></data>
+  <data name="Dialogue_Battlespire_GoTo_RandomShort" xml:space="preserve"><value>leads to one of {0} lines at random</value></data>
+  <data name="Dialogue_Battlespire_GoTo_Uncovered" xml:space="preserve"><value>for {0} values of the random number no entry holds, the game reads on past the list</value></data>
+  <data name="Dialogue_Battlespire_Joined" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="Dialogue_Battlespire_LineValue" xml:space="preserve"><value>{0}, line {1}</value></data>
+  <data name="Dialogue_Battlespire_Locals_Value" xml:space="preserve"><value>{0}: each is local to this talker when it is not yet a global flag at the talker's first conversation; every talk flag is reset when the level is left</value></data>
+  <data name="Dialogue_Battlespire_Lost" xml:space="preserve"><value>{0}: the table's rows hold them here, but a cell above them holds a line break and the game's walk for replies stops there</value></data>
+  <data name="Dialogue_Battlespire_Lost_NoCode" xml:space="preserve"><value>line {1}, "{0}": a reply with no Replycode; the game never offers it, and its walk for replies stops there</value></data>
+  <data name="Dialogue_Battlespire_NeverShown" xml:space="preserve"><value>Never shown ({0})</value></data>
+  <data name="Dialogue_Battlespire_NoLine" xml:space="preserve"><value>No line holds {0}</value></data>
+  <data name="Dialogue_Battlespire_Note_End" xml:space="preserve"><value>The conversation ends: the game shows "Conversation is done. Click exit to continue."</value></data>
+  <data name="Dialogue_Battlespire_Note_Hang" xml:space="preserve"><value>The game never finishes drawing this step: the line above it is empty, so its walk for replies returns to this line forever.</value></data>
+  <data name="Dialogue_Battlespire_Note_Missing" xml:space="preserve"><value>No line of the table holds {0}: the game's search runs past the end of the table.</value></data>
+  <data name="Dialogue_Battlespire_Note_Narration" xml:space="preserve"><value>Narration: the game plays no voice for it.</value></data>
+  <data name="Dialogue_Battlespire_Note_Status" xml:space="preserve"><value>A status message: the game shows it and opens no conversation.</value></data>
+  <data name="Dialogue_Battlespire_Order_Random" xml:space="preserve"><value>The game picks a number from 1 to 100 and takes the first entry whose range holds it.</value></data>
+  <data name="Dialogue_Battlespire_Order_Starts" xml:space="preserve"><value>In the game's order. The first talkcheck line whose condition is true chooses; else the talktable row of the talker kind's counter (First, Second, Third, Fourth +; always First for a talker that is no monster), counted per monster kind and reset when the level is left; a row reading GotoRandom takes the range row that holds a random number from 1 to 100. A start whose line opens with [ shows a status message and opens no conversation.</value></data>
+  <data name="Dialogue_Battlespire_Order_Step" xml:space="preserve"><value>As GAME.EXE draws a step: its NPC line, then as replies the lines around it whose Replycode has the code's fourth and fifth characters (A1 for SK1A11), in table order. A reply is offered when its three checks are true; its Details say what a click on it does.</value></data>
+  <data name="Dialogue_Battlespire_ReadFailed" xml:space="preserve"><value>The conversations could not be read from TXT.BSA and BS6.BSA: {0}</value></data>
+  <data name="Dialogue_Battlespire_Reading" xml:space="preserve"><value>Left to right with no precedence; an operand is &amp;name or TRUE, an operator AND, OR or NOT (each matched by its first letters); NOT negates the next operand; any other word is skipped; an empty cell is true.</value></data>
+  <data name="Dialogue_Battlespire_Reason_False" xml:space="preserve"><value>its condition is always false</value></data>
+  <data name="Dialogue_Battlespire_Reason_NoFlag" xml:space="preserve"><value>the game reads no flag in "{0}"</value></data>
+  <data name="Dialogue_Battlespire_Reason_NoWriter" xml:space="preserve"><value>nothing sets {0}</value></data>
+  <data name="Dialogue_Battlespire_Reason_SkelServe" xml:space="preserve"><value>the game keeps SkelServe at 0</value></data>
+  <data name="Dialogue_Battlespire_Set_Flag" xml:space="preserve"><value>sets {0}</value></data>
+  <data name="Dialogue_Battlespire_Set_Ignored" xml:space="preserve"><value>never set: {0}</value></data>
+  <data name="Dialogue_Battlespire_Set_None" xml:space="preserve"><value>sets no flag</value></data>
+  <data name="Dialogue_Battlespire_Set_Other" xml:space="preserve"><value>sets {0}, the first word of line {1}</value></data>
+  <data name="Dialogue_Battlespire_Set_PastFile" xml:space="preserve"><value>not known: the game reads SET1 and the action from past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_Start_Conversation" xml:space="preserve"><value>opens {0}</value></data>
+  <data name="Dialogue_Battlespire_Start_Missing" xml:space="preserve"><value>{0}: no line of the table holds it</value></data>
+  <data name="Dialogue_Battlespire_Start_Random" xml:space="preserve"><value>random row {0}, line {1} of {2}</value></data>
+  <data name="Dialogue_Battlespire_Start_Status" xml:space="preserve"><value>the status message "{0}", no conversation</value></data>
+  <data name="Dialogue_Battlespire_Start_TalkTable" xml:space="preserve"><value>talktable row {0}, line {1} of {2}</value></data>
+  <data name="Dialogue_Battlespire_Start_Talkcheck" xml:space="preserve"><value>talkcheck line {0}, line {1} of {2}</value></data>
+  <data name="Dialogue_Battlespire_Starts" xml:space="preserve"><value>Conversation starts</value></data>
+  <data name="Dialogue_Battlespire_Talker" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="Dialogue_Battlespire_Talker_Female" xml:space="preserve"><value>{0}, female player</value></data>
+  <data name="Dialogue_Battlespire_Talker_Male" xml:space="preserve"><value>{0}, male player</value></data>
+  <data name="Dialogue_Battlespire_Talker_More" xml:space="preserve"><value>and {0} more</value></data>
+  <data name="Dialogue_Battlespire_Talker_Placed" xml:space="preserve"><value>{0} {1} {2}</value></data>
+  <data name="Dialogue_Battlespire_Talker_PlacedSprite" xml:space="preserve"><value>{0} {1} {2} ({3})</value></data>
+  <data name="Dialogue_Battlespire_Unread_Value" xml:space="preserve"><value>{0} (the game never reads SET2 or SET3)</value></data>
+  <data name="Dialogue_Battlespire_Verb_Later" xml:space="preserve"><value>{0} (run from line {1}, text after the action cell)</value></data>
+  <data name="Dialogue_Battlespire_Verb_Nothing" xml:space="preserve"><value>does nothing</value></data>
+  <data name="Dialogue_Battlespire_Verb_Stale" xml:space="preserve"><value>{0} (if the game's verb buffer still holds {1} from an earlier call, {1} runs instead)</value></data>
+  <data name="Dialogue_Battlespire_Verb_Unknown" xml:space="preserve"><value>{0}: no verb the game knows, so nothing happens</value></data>
+  <data name="Dialogue_Battlespire_Verb_Value" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Dialogue_Battlespire_Voice_Narration" xml:space="preserve"><value>none: narration</value></data>
+  <data name="Dialogue_Battlespire_Voice_None" xml:space="preserve"><value>none</value></data>
+  <data name="Dialogue_Battlespire_Voice_Silent" xml:space="preserve"><value>none: the game never voices this code</value></data>
+  <data name="Dialogue_Battlespire_Walk_Hang" xml:space="preserve"><value>The line above this step is empty: the walk for its replies steps back onto this line forever, so the game hangs on its first draw and offers nothing.</value></data>
+  <data name="Dialogue_Battlespire_Walk_Missing" xml:space="preserve"><value>No line's first column starts with this code; the game's search has no end test and runs past the table.</value></data>
+  <data name="Dialogue_Battlespire_Walk_NoTalkcheck" xml:space="preserve"><value>The talkcheck file holds no talkcheck line: the game's search for it runs past the file.</value></data>
+  <data name="Dialogue_Battlespire_Walk_PastFile" xml:space="preserve"><value>The walk for its replies reads past the end of the table; what it finds there is not in the file, so the view stops the replies here.</value></data>
+  <data name="Dialogue_Battlespire_When_Always" xml:space="preserve"><value>always</value></data>
+  <data name="Dialogue_Battlespire_When_And" xml:space="preserve"><value>{0} and {1}</value></data>
+  <data name="Dialogue_Battlespire_When_First" xml:space="preserve"><value>first talk with a monster of this kind on this level, or any talk with a talker that is no monster</value></data>
+  <data name="Dialogue_Battlespire_When_FirstShort" xml:space="preserve"><value>first talk</value></data>
+  <data name="Dialogue_Battlespire_When_Flags" xml:space="preserve"><value>{0} flags</value></data>
+  <data name="Dialogue_Battlespire_When_Fourth" xml:space="preserve"><value>fourth talk or later with a monster of this kind on this level</value></data>
+  <data name="Dialogue_Battlespire_When_FourthShort" xml:space="preserve"><value>fourth talk or later</value></data>
+  <data name="Dialogue_Battlespire_When_Never" xml:space="preserve"><value>never ({0})</value></data>
+  <data name="Dialogue_Battlespire_When_NotSet" xml:space="preserve"><value>{0} is not set</value></data>
+  <data name="Dialogue_Battlespire_When_Or" xml:space="preserve"><value>{0} or {1}</value></data>
+  <data name="Dialogue_Battlespire_When_PastFile" xml:space="preserve"><value>not known: read past the end of the table</value></data>
+  <data name="Dialogue_Battlespire_When_Random" xml:space="preserve"><value>{0}, random {1} ({2} in 100)</value></data>
+  <data name="Dialogue_Battlespire_When_RandomShort" xml:space="preserve"><value>random {0} ({1} in 100)</value></data>
+  <data name="Dialogue_Battlespire_When_Second" xml:space="preserve"><value>second talk with a monster of this kind on this level</value></data>
+  <data name="Dialogue_Battlespire_When_SecondShort" xml:space="preserve"><value>second talk</value></data>
+  <data name="Dialogue_Battlespire_When_Set" xml:space="preserve"><value>{0} is set</value></data>
+  <data name="Dialogue_Battlespire_When_TalkTable" xml:space="preserve"><value>talktable {0}: {1}</value></data>
+  <data name="Dialogue_Battlespire_When_TalkcheckLine" xml:space="preserve"><value>talkcheck line {0}: {1}</value></data>
+  <data name="Dialogue_Battlespire_When_Third" xml:space="preserve"><value>third talk with a monster of this kind on this level</value></data>
+  <data name="Dialogue_Battlespire_When_ThirdShort" xml:space="preserve"><value>third talk</value></data>
+  <data name="Dialogue_Battlespire_Writer_BuiltIn" xml:space="preserve"><value>kept by the game from what the player carries or is</value></data>
+  <data name="Dialogue_Battlespire_Writer_ForcedOff" xml:space="preserve"><value>kept at 0 by the game</value></data>
+  <data name="Dialogue_Battlespire_Writer_None" xml:space="preserve"><value>nothing sets it, so it reads 0</value></data>
+  <data name="Dialogue_Battlespire_Writer_Object" xml:space="preserve"><value>set by using {0} on {1}</value></data>
+  <data name="Dialogue_Battlespire_Writer_Reply" xml:space="preserve"><value>set by {0} ({1})</value></data>
+  <data name="Dialogue_Battlespire_Writer_Unoffered" xml:space="preserve"><value>set by {0} ({1}), a line no step offers</value></data>
   <data name="Cli_FalloutDialogue_Game1" xml:space="preserve"><value>Fallout</value></data>
   <data name="Cli_FalloutDialogue_Game2" xml:space="preserve"><value>Fallout 2</value></data>
   <data name="Cli_FalloutDialogue_ScriptListed" xml:space="preserve"><value>Script {0}  list {1}  {2}  ({3})</value></data>
@@ -3275,6 +3420,19 @@ Creature type: {3}</value></data>
   <data name="Cli_FalloutDialogue_StatsMoments" xml:space="preserve"><value>Steps with a line (the steps and the option targets): {0:N0}: one line {1:N0}; alternatives of one moment {2:N0}; a sequence {3:N0} (two of the procedure's own lines on one path {4:N0}; a line of a called procedure {5:N0})</value></data>
   <data name="Cli_FalloutDialogue_StatsOptions" xml:space="preserve"><value>Options of reached procedures: {0:N0}: to a step with a line {1:N0}; no new line but options {2:N0}; a run-time call {3:N0} (scripts: {4:N0}); a float only {5:N0}; no reply {6:N0}; no procedure {7:N0}</value></data>
   <data name="Cli_FalloutDialogue_StatsFloats" xml:space="preserve"><value>float_msg: {0:N0}: over the speaker {1:N0}, the player {2:N0}, another object {3:N0}; display_msg (said by no one): {4:N0}; scripts with floats and no reply or option call: {5:N0}</value></data>
+  <data name="Cli_BattlespireDialogue_NoTalker" xml:space="preserve"><value>No talker with prefix {0} in this install (a prefix such as SK1, ignoring case); nothing was written.</value></data>
+  <data name="Cli_BattlespireDialogue_OutputExists" xml:space="preserve"><value>Output already exists: {0}; nothing was written.</value></data>
+  <data name="Cli_BattlespireDialogue_Reading" xml:space="preserve"><value>Reading the talk tables and levels of Battlespire at {0}...</value></data>
+  <data name="Cli_BattlespireDialogue_Reply" xml:space="preserve"><value>&gt; {0}</value></data>
+  <data name="Cli_BattlespireDialogue_ReplyWords" xml:space="preserve"><value>&gt; {0}  ({1})</value></data>
+  <data name="Cli_BattlespireDialogue_Start" xml:space="preserve"><value>{0}. {1}: {2}</value></data>
+  <data name="Cli_BattlespireDialogue_StatsFlags" xml:space="preserve"><value>Flags the conversations test: {0:N0}; with no writer, so always 0: {1:N0}</value></data>
+  <data name="Cli_BattlespireDialogue_StatsHeader" xml:space="preserve"><value>Battlespire at {0}: talkers placed on levels: {1:N0}; prefixes asked for: {2:N0}; conversations: {3:N0}</value></data>
+  <data name="Cli_BattlespireDialogue_StatsStarts" xml:space="preserve"><value>Starts: {0:N0}: open a conversation {1:N0}; show a status message {2:N0}; name a code no line holds {3:N0}</value></data>
+  <data name="Cli_BattlespireDialogue_StatsSteps" xml:space="preserve"><value>Steps: {0:N0}; replies offered: {1:N0} ({2:N0} reply lines); steps whose drawing never ends: {3:N0}; steps whose reply walk reads past the table: {4:N0}</value></data>
+  <data name="Cli_BattlespireDialogue_Step" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Cli_BattlespireDialogue_Talker" xml:space="preserve"><value>{0}: {1} and {2}</value></data>
+  <data name="Cli_BattlespireDialogue_Written" xml:space="preserve"><value>Dialogue tree written to: {0}</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_command_Help" xml:space="preserve"><value>Analyze dialogue lines with no speaker attribution</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_inputArg_Help" xml:space="preserve"><value>Path to ESM or DMP file</value></data>
   <data name="Cli_DialogueUnattributedCommand_CreateUnattributedCommand_limitOpt_Help" xml:space="preserve"><value>Max sample lines to show</value></data>

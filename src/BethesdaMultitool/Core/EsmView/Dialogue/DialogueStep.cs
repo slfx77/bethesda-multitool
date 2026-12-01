@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
-using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
@@ -215,9 +214,10 @@ internal static class DialogueStepRules
     ///     Whether the player says the topic's prompt, by the kind field each game's reader fills; null where it is
     ///     not read. Morrowind: a Choice step, else the DIAL type (a Regular Topic only). Oblivion, Fallout 3, New
     ///     Vegas: DATA byte 0 (0 Topic: yes; 2, 4, 5, 6, 7: no; 1 Conversation and 3 Persuasion not read; a GREETING
-    ///     topic never). Skyrim: not by kind (Draw keeps its authored-wording rule). Fallout and Fallout 2: an option
-    ///     topic is the player's chosen line; a step (Start, Node, Choice) and a run-time candidate never draw a player
-    ///     line (F12-DIALOGUE-GUI section 3). Fallout 4, Fallout 76, Starfield and the others: not read.
+    ///     topic never). Skyrim: not by kind (Draw keeps its authored-wording rule). Fallout, Fallout 2 and
+    ///     Battlespire: the view topic says it (ClassicDialogueTopic.PlayerSpeaks): a Fallout option and a Battlespire
+    ///     reply are the player's chosen line; a step, a start list and a run-time candidate never draw a player line
+    ///     (F12-DIALOGUE-GUI section 3, BS-TALK-VIEW-2). Fallout 4, Fallout 76, Starfield and the others: not read.
     /// </summary>
     internal static bool? PlayerSpeaks(TopicDialogueNode topic, BethesdaGame game)
     {
@@ -227,7 +227,8 @@ internal static class DialogueStepRules
             BethesdaGame.Morrowind => Tes3PlayerSpeaks(topic),
             BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
                 Tes4PlayerSpeaks(topic.Topic),
-            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => topic.Topic?.Fallout?.Kind == FalloutTopicKind.Option,
+            BethesdaGame.Fallout1 or BethesdaGame.Fallout2 or BethesdaGame.Battlespire =>
+                topic.Topic?.Classic?.PlayerSpeaks == true,
             _ => null
         };
     }
@@ -286,8 +287,9 @@ internal static class DialogueStepRules
     ///     topic's first INFO before any filter, which for a topic several quests or speakers share is another
     ///     quest's line (look 42: New Vegas's GREETING under Hard Luck Blues showed INFO 0x000A471E of Chris
     ///     Haversam's Dialog, the first of GREETING's 5,300). The player's line keeps the same rule
-    ///     (<see cref="DialogueViewerHelper.ResolvePlayerPromptText" />). A Fallout or Fallout 2 topic has none: its
-    ///     "This step" is the step or option itself, never its first row or the row that offered it.
+    ///     (<see cref="DialogueViewerHelper.ResolvePlayerPromptText" />). A classic view topic (Fallout, Fallout 2,
+    ///     Battlespire) has none: its "This step" is the step or choice itself, never its first row or the row that
+    ///     offered it.
     /// </summary>
     /// <param name="source">The step's source INFO, resolved (<see cref="DialogueStepResolution.Source" />).</param>
     /// <param name="sourceTopic">The source's topic (<see cref="DialogueStepResolution.SourceTopic" />).</param>
@@ -297,7 +299,7 @@ internal static class DialogueStepRules
         TopicDialogueNode? topic, IReadOnlyList<InfoDialogueNode> shown)
     {
         ArgumentNullException.ThrowIfNull(shown);
-        if (source is null || topic?.Topic?.Fallout is not null)
+        if (source is null || topic?.Topic?.Classic is not null)
         {
             return null;
         }

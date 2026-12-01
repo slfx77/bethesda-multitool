@@ -69,7 +69,10 @@ internal enum BattlespireTalkVerb
     /// <summary>The player's first item of type arg1, id arg2 is taken away.</summary>
     Take,
 
-    /// <summary>Every object a STRU 0x68 record links with value arg1 is told to talk (as the talk starts do).</summary>
+    /// <summary>
+    ///     Every object a STRU 0x68 record links with value arg1 gets the call the talk starts make before talking
+    ///     (sub_4aba1(object, 0x10), doc 9.2; what that call does is not read, doc 15).
+    /// </summary>
     DialogLink,
 
     /// <summary>The conversation ends and chop2.smk plays.</summary>
@@ -295,12 +298,13 @@ internal static class BattlespireTalkVerbs
 internal sealed class BattlespireTalkAction
 {
     private BattlespireTalkAction(string cell, int cellLine, List<BattlespireTalkVerbCall> calls,
-        bool readsPastFile)
+        bool readsPastFile, string notRun = "")
     {
         Cell = cell;
         CellLine = cellLine;
         Calls = calls;
         ReadsPastFile = readsPastFile;
+        NotRun = notRun;
     }
 
     /// <summary>The action of a reply whose SET1 cell lies past the loaded file: nothing about it is known.</summary>
@@ -317,6 +321,13 @@ internal sealed class BattlespireTalkAction
 
     /// <summary>Whether a read left the loaded file (the chain's end there is not known).</summary>
     public bool ReadsPastFile { get; }
+
+    /// <summary>
+    ///     The rest of the action cell the game never runs: the text from where the chain stopped (no "and" there) to
+    ///     the cell's end, when the chain stopped inside the cell; empty otherwise. A verb a one-word argument swallowed
+    ///     stands here ("Summon VM_2" of <c>Teleport_0 AND Summon VM_2</c>; BS-TALK-VIEW-2).
+    /// </summary>
+    public string NotRun { get; }
 
     /// <summary>The action a click reads from a reply's SET1 pointer (column 10 of its PC REPLY pointer).</summary>
     /// <param name="text">The table.</param>
@@ -352,7 +363,8 @@ internal sealed class BattlespireTalkAction
 
             if (!and.Value)
             {
-                return new BattlespireTalkAction(stored, text.LineOf(cell), calls, false);
+                var rest = next < cellEnd ? text.Text(next, cellEnd) : string.Empty;
+                return new BattlespireTalkAction(stored, text.LineOf(cell), calls, false, rest);
             }
 
             p = text.SkipSpace(next + 4) is { } verb ? parser.One(verb) : null;

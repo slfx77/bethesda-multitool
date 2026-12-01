@@ -78,10 +78,22 @@ public record DialogTopicRecord : IReflectedEsmModel
     public byte? TopicFlags { get; init; }
 
     /// <summary>
-    ///     The Fallout or Fallout 2 step, option or candidate this topic stands for in the Dialogue tab (a view topic
-    ///     of FalloutDialogueView, never a stored record); null for every other game.
+    ///     The classic install's view topic this topic stands for in the Dialogue tab (never a stored record): a Fallout
+    ///     or Fallout 2 step, option or candidate of FalloutDialogueView, or a Battlespire start list, step or reply of
+    ///     BattlespireDialogueView; null for every other game. Every Dialogue pane reads a view topic through it
+    ///     (BS-TALK-VIEW-2).
     /// </summary>
-    public FalloutTopicDetail? Fallout { get; init; }
+    public BethesdaMultitool.Core.EsmView.Dialogue.ClassicDialogueTopic? Classic { get; init; }
+
+    /// <summary>
+    ///     <see cref="Classic" /> as a Fallout or Fallout 2 topic, or null: the Fallout view's own name for it, which its
+    ///     builder and its tests read and write. Internal, so the reflective walkers see <see cref="Classic" /> only.
+    /// </summary>
+    internal FalloutTopicDetail? Fallout
+    {
+        get => Classic as FalloutTopicDetail;
+        init => Classic = value;
+    }
 
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }

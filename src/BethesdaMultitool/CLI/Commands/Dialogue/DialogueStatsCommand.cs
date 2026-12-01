@@ -28,8 +28,10 @@ internal static class DialogueStatsCommand
 
     private static async Task RunStatsAsync(string input, CancellationToken cancellationToken)
     {
-        // A Fallout or Fallout 2 install directory takes its own route; every other input keeps the route below.
-        if (await FalloutDialogueRoute.TryRunStatsAsync(input, cancellationToken))
+        // A Fallout or Fallout 2 install directory takes its own route, as does a Battlespire install directory;
+        // every other input keeps the route below.
+        if (await FalloutDialogueRoute.TryRunStatsAsync(input, cancellationToken)
+            || await BattlespireDialogueRoute.TryRunStatsAsync(input, cancellationToken))
         {
             return;
         }

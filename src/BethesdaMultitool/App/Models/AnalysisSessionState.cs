@@ -10,7 +10,6 @@ using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
-using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Subtitles;
 using BethesdaMultitool.Core.RuntimeBuffer;
@@ -69,14 +68,15 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     internal Tes3DialogueContext? DialogueTes3 { get; set; }
 
     /// <summary>
-    ///     The Fallout or Fallout 2 install's conversations the Dialogue tab shows, read on its first populate; null
-    ///     for every other source.
+    ///     The classic install's conversations the Dialogue tab shows (Fallout and Fallout 2: FalloutDialogueView;
+    ///     Battlespire: BattlespireDialogueView), read on its first populate; null for every other source.
     /// </summary>
-    internal FalloutDialogueView? DialogueFallout { get; set; }
+    internal IClassicDialogueView? DialogueClassic { get; set; }
 
     /// <summary>
-    ///     The names the Dialogue tab resolves while <see cref="DialogueFallout" /> is set: its scripts' and speakers'
-    ///     view ids over the session's resolver; null otherwise (the tab reads <see cref="EffectiveResolver" />).
+    ///     The names the Dialogue tab resolves while <see cref="DialogueClassic" /> is set: its quest nodes' and
+    ///     speakers' view ids over the session's resolver; null otherwise (the tab reads
+    ///     <see cref="EffectiveResolver" />).
     /// </summary>
     internal FormIdResolver? DialogueResolver { get; set; }
 
@@ -276,7 +276,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         DialogueFormIdIndex = null;
         DialogueQuestTopics = null;
         DialogueTes3 = null;
-        DialogueFallout = null;
+        DialogueClassic = null;
         DialogueResolver = null;
         DialogueLoadOrderGeneration++;
         DialogueViewerPopulated = false;

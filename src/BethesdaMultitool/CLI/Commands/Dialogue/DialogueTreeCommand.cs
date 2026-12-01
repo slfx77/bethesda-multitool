@@ -80,10 +80,17 @@ internal static class DialogueTreeCommand
     private static async Task RunTreeAsync(string input, int? limit, string? questFilter, string? output, string[]? loadOrder, bool allowMissing,
         CancellationToken cancellationToken)
     {
-        // A Fallout or Fallout 2 install directory takes its own route (-q names a script there); every other input,
-        // and any explicit load order, keeps the route below.
+        // A Fallout or Fallout 2 install directory takes its own route (-q names a script there), as does a
+        // Battlespire install directory (-q names a talker's prefix); every other input, and any explicit load
+        // order, keeps the route below.
         if (FalloutDialogueRoute.TakesTree(input, loadOrder)
             && await FalloutDialogueRoute.TryRunTreeAsync(input, limit, questFilter, output, cancellationToken))
+        {
+            return;
+        }
+
+        if (BattlespireDialogueRoute.TakesTree(input, loadOrder)
+            && await BattlespireDialogueRoute.TryRunTreeAsync(input, limit, questFilter, output, cancellationToken))
         {
             return;
         }

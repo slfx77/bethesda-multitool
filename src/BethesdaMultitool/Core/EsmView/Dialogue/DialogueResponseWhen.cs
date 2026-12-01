@@ -41,7 +41,8 @@ internal static class DialogueResponseWhen
     /// <summary>
     ///     The lines and the mark of one INFO. A Morrowind INFO (Tes3 set) gets its stored filters and conditions as
     ///     lines without a state when the context carries Morrowind's merged dialogue (the Dialogue tab), else none. A
-    ///     Fallout or Fallout 2 row (Fallout set) gets its guards as lines, no state and no mark (FalloutResponseWhen).
+    ///     classic view row (Classic set: a Fallout or Fallout 2 row's guards, FalloutResponseWhen; a Battlespire row's
+    ///     start condition or random range) gets its own lines, no state and no mark.
     ///     The mark's reason names the first group that is false, else the first group play decides, in the order
     ///     the lines show.
     /// </summary>
@@ -61,9 +62,9 @@ internal static class DialogueResponseWhen
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(context);
-        if (info.Fallout is { } fallout)
+        if (info.Classic is { } classic)
         {
-            return FalloutResponseWhen.Describe(fallout);
+            return classic.Conditions();
         }
 
         if (info.Tes3 is not null)

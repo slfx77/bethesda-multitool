@@ -1,6 +1,5 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
-using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
 using Slfx77.Multitool.Core.Localization;
@@ -9,8 +8,9 @@ namespace BethesdaMultitool.Core.EsmView.Dialogue;
 
 /// <summary>
 ///     Where a response list's order comes from (M5): one plugin's stored order, OUR merge of a Morrowind load order,
-///     the order a memory dump held, or a Fallout script's walk. The App chooses: Morrowind's merged dialogue, else a
-///     Fallout install's conversations, else a dump, else a plugin.
+///     the order a memory dump held, or a classic install's view (a Fallout script's walk, a Battlespire talk table as
+///     GAME.EXE draws it). The App chooses: Morrowind's merged dialogue, else a classic install's conversations, else a
+///     dump, else a plugin.
 /// </summary>
 internal enum ResponseOrderSource
 {
@@ -22,8 +22,9 @@ internal enum ResponseOrderSource
     PluginChain,
 
     /// <summary>
-    ///     A Fallout or Fallout 2 step: its rows in its walk's order, numbered by moment ("1b"); the count line and its
-    ///     note are the conversation's (FalloutDialoguePane).
+    ///     A classic install's view (its rows carry ClassicDialogueLine): its rows in the view's order, numbered by the
+    ///     view (a Fallout row by moment, "1b"); the count line and its note are the view's (ClassicDialogueLine's
+    ///     CountLine and OrderNote; FalloutDialoguePane's for Fallout and Fallout 2).
     /// </summary>
     ScriptWalk
 }
@@ -82,12 +83,12 @@ internal sealed record ResponseRow(
     /// <summary>The Details line's tooltip ("The order the file stores them in. How Oblivion ..."), or null.</summary>
     internal string? TestOrderTip { get; init; }
 
-    /// <summary>The number in the display culture; a Fallout row's moment label ("1b").</summary>
+    /// <summary>The number in the display culture; a classic view row's own label (a Fallout moment, "1b").</summary>
     internal string NumberText { get; init; } = "";
 
     /// <summary>
     ///     The <see cref="NumberText" /> of the earlier row with the same words ("Same words as 1p"), or null: the
-    ///     number of <see cref="SameWordsAs" /> for every game but Fallout and Fallout 2.
+    ///     number of <see cref="SameWordsAs" /> for every game but the classic views (Fallout, Fallout 2, Battlespire).
     /// </summary>
     internal string? SameWordsAsText { get; init; }
 
@@ -268,7 +269,7 @@ internal static class ResponseRowPlan
         }
 
         var sharedShort = ConditionShortForm.ForShared(shared, sharedMark, strings);
-        var orderNote = OrderNoteFor(shown.Count, order, story, strings);
+        var orderNote = OrderNoteFor(shown.Count, order, story, strings, ClassicDialogueLine.FirstOf(shown));
         // The short form's rule is said once when any shown row has a condition (R1: a row whose conditions are all in
         // script terms has no short line, and this note says so once).
         var shortNote = shared.Count > 0 || rows.Exists(row => row.When.Lines.Count > 0)
@@ -278,7 +279,7 @@ internal static class ResponseRowPlan
         var hasStates = shared.Any(line => line.Truth is not null) ||
                         rows.Exists(row => row.When.Lines.Any(line => line.Truth is not null));
         var countText = order == ResponseOrderSource.ScriptWalk
-            ? FalloutDialoguePane.CountLine(FalloutRows(shown), strings)
+            ? ClassicDialogueLine.CountLineOf(shown, strings)
             : CountText(shown.Count, strings);
         return new ResponseListPlan(rows, countText, orderNote, shared, sharedMark?.MarkText, hasStates)
         {
@@ -305,10 +306,10 @@ internal static class ResponseRowPlan
         ArgumentNullException.ThrowIfNull(strings);
         var culture = strings.Culture;
         string speaker;
-        if (info.Fallout is { } fallout)
+        if (info.Classic is { } classic)
         {
-            // A Fallout row: "The player" or "Another object" for a float over them, else the script's speaker.
-            speaker = FalloutDialoguePane.Speaker(fallout.Row, info.SpeakerFormId, speakerName, strings);
+            // A classic view row says its speaker (a Fallout float over the player: "The player").
+            speaker = classic.SpeakerWords(info.SpeakerFormId, speakerName, strings);
         }
         else if (info.SpeakerFormId is > 0)
         {
@@ -334,10 +335,11 @@ internal static class ResponseRowPlan
             .ToList();
 
         string? note = null;
-        if (info.Fallout is { } falloutRow)
+        if (info.Classic is { } classicRow)
         {
-            // A Fallout row's note: what a float is over, or the reader's words in place of a text that is no constant.
-            note = FalloutDialoguePane.Note(falloutRow.Row, strings);
+            // A classic view row's note: a Fallout float's object, or the reader's words in place of a text that is no
+            // constant; a Battlespire narration, status line, missing line or the game's hang.
+            note = classicRow.Note(strings);
         }
         else if (parts.Count == 0)
         {
@@ -378,9 +380,9 @@ internal static class ResponseRowPlan
         return new ResponseRow(number, info.FormId, speaker, parts, when, null, flags, showsMark,
             info.SharedInfoFormId is > 0 ? info.SharedInfoFormId : null)
         {
-            // A Fallout speaker is a view id, no record: nothing to link.
-            SpeakerFormId = info.Fallout is null && info.SpeakerFormId is > 0 ? info.SpeakerFormId : null,
-            NumberText = info.Fallout?.Row.Label ?? number.ToString(culture),
+            // A classic view's speaker is a view id, no record: nothing to link.
+            SpeakerFormId = info.Classic is null && info.SpeakerFormId is > 0 ? info.SpeakerFormId : null,
+            NumberText = info.Classic?.Label ?? number.ToString(culture),
             LineText = line,
             TextNote = note,
             MarkText = showsMark ? when.MarkText : null,
@@ -488,8 +490,8 @@ internal static class ResponseRowPlan
     }
 
     /// <summary>
-    ///     The row's fixed column fitting the plan's longest <see cref="ResponseRow.NumberText" /> (a Fallout label
-    ///     "1.27" is four characters); for every other game the digits of the row count, as
+    ///     The row's fixed column fitting the plan's longest <see cref="ResponseRow.NumberText" /> (a classic view's
+    ///     label: a Fallout "1.27" is four characters); for every other game the digits of the row count, as
     ///     <see cref="ColumnWidths(int, double)" /> gives.
     /// </summary>
     internal static ResponseRowColumns ColumnWidths(IReadOnlyList<ResponseRow> rows, double textScale)
@@ -541,10 +543,12 @@ internal static class ResponseRowPlan
     }
 
     /// <summary>
-    ///     The order's note where its words are ours or need saying (merged, dump); null for one plugin. A Fallout
-    ///     step's note (how its rows were read) is said for one row too.
+    ///     The order's note where its words are ours or need saying (merged, dump); null for one plugin. A classic
+    ///     view's note (how its rows were read: the OrderNote of <paramref name="classic" />, the first view row shown)
+    ///     is said for one row too; null without a view row.
     /// </summary>
-    internal static string? OrderNote(int count, ResponseOrderSource order, IStringCatalog strings)
+    internal static string? OrderNote(int count, ResponseOrderSource order, IStringCatalog strings,
+        ClassicDialogueLine? classic = null)
     {
         ArgumentNullException.ThrowIfNull(strings);
         if (count == 0 || (count < 2 && order != ResponseOrderSource.ScriptWalk))
@@ -557,7 +561,7 @@ internal static class ResponseRowPlan
             ResponseOrderSource.MergedLoadOrder => strings.GetString("Dialogue_Order_MergedNote"),
             ResponseOrderSource.MemoryDump => strings.GetString("Dialogue_Order_DumpNote"),
             ResponseOrderSource.PluginChain => strings.GetString("Dialogue_Order_FileOrderNote"),
-            ResponseOrderSource.ScriptWalk => FalloutDialoguePane.OrderNote(strings),
+            ResponseOrderSource.ScriptWalk => classic?.OrderNote(strings),
             _ => null
         };
     }
@@ -571,7 +575,7 @@ internal static class ResponseRowPlan
     ///     included.
     /// </summary>
     private static string? OrderNoteFor(int count, ResponseOrderSource order, DialogueStoryChain? story,
-        IStringCatalog strings)
+        IStringCatalog strings, ClassicDialogueLine? classic)
     {
         if (count < 2 && order != ResponseOrderSource.ScriptWalk)
         {
@@ -580,12 +584,14 @@ internal static class ResponseRowPlan
 
         if (story is not { Rule: { } rule })
         {
-            return OrderNote(count, order, strings);
+            return OrderNote(count, order, strings, classic);
         }
 
         if (!story.Arranged)
         {
-            return rule.NoKeyNoteKey is { } noKey ? strings.GetString(noKey) : OrderNote(count, order, strings);
+            return rule.NoKeyNoteKey is { } noKey
+                ? strings.GetString(noKey)
+                : OrderNote(count, order, strings, classic);
         }
 
         return strings.GetString(story.NotNamedKeyed ? rule.StagesOnlyNoteKey : rule.NoteKey);
@@ -635,10 +641,6 @@ internal static class ResponseRowPlan
     }
 
     private static string Joined(ResponseRow row) => string.Join(" ", row.Parts.Select(part => part.Text));
-
-    /// <summary>The Fallout rows the shown records stand for, in their order.</summary>
-    private static List<FalloutStepRow> FalloutRows(IReadOnlyList<DialogueRecord> shown) =>
-        [.. shown.Select(record => record.Fallout?.Row).OfType<FalloutStepRow>()];
 
     private static ResponseRowColumns Columns(int characters, double textScale)
     {

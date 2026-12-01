@@ -331,7 +331,7 @@ stored.
   later in the directory). A BLVL lists its talkers (478 STRU 0x6C records over the levels, 471 linked to a table) and
   the objects that set talk flags (7 STRU 0x77). The model (BattlespireTalkText, ...Check, ...Action, ...Step,
   ...Conversation, ...Install) carries every defect the reads found as data: the reply group by code characters 3 and
-  4, the walk cut by a line break, five steps whose drawing never ends (one, MA6B61, reachable in play), the action
+  4 (counted from 0: the fourth and fifth, A1 for SK1A11), the walk cut by a line break, five steps whose drawing never ends (one, MA6B61, reachable in play), the action
   read from the SET1 cell's line, a verb swallowed after a one-word argument (`Teleport_0 AND Summon VM_2`), VM3B's
   11-20 dead end, bare-word CHECKs, SkelServe 0. Item tables: each item its stored keys (ID#, Item,
   Spell, App, Adv, Uses, Level). Text is read as Windows-1252 since BS-RECORD-VIEWS (EsmStringUtils.DecodeGameText;
@@ -344,10 +344,32 @@ stored.
   every BMSH of 3D.BSA, every BTXT, BLVL and BIMG keeps its form ID across the two; only Steam's 245 loose meshes
   (0x20000960 on) are Steam's alone. The CD's GameData is spelled so, with a lower-case bsi.bsa: the source finds every
   file through HostPath, so a case-sensitive host reads it too.
-- Not done: the Dialogue tab and `dialogue tree` (BS-TALK-VIEW-2, designed in package BS-TALK-VIEW), links from a record
-  to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail level resolves a name there), the loose
-  levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests, BattlespireTalkTableTests,
-  BattlespireTalkReaderTests and BattlespireTalkConversationTests (default suite), BattlespireRecordViewsRetailTests and
-  BattlespireTalkRetailTests (opt-in). Not yet looked at in the app window.
+- Explore > Data > Dialogue (BS-TALK-VIEW-2, BattlespireDialogueView over BattlespireTalkInstall): one quest node per
+  conversation (75 on Steam: one per prefix with files, two where a prefix's M and F talkcheck files differ), named by
+  its table's title and prefix, with the player's sex where the M and F files differ ("Scamp Oathkin (SK1, male
+  player)" and "... (SK1, female player)"; a prefix whose B file serves both sexes, such as ZN1, takes the prefix
+  alone), browse word "Talker". Its topics: the start list first (every
+  start in the game's order, each row the line it opens, its condition in short words, a status message or a code no
+  line holds as a note: VM3B's 11-20 row), then each step in walk order, its NPC line its one row. One reply topic per
+  reply line, the button of every step offering it: its GoTo's step (that step's own rows), an end row ("Conversation
+  is done", the game's words), or one row per random entry. Up front only what changes play: a reply the game always
+  offers draws no words; "When: Mad is set", "Never shown (the game reads no flag in "PCFemale")", "ends the
+  conversation". A flag nothing writes (the 11 of the talk read's 7.3) reads 0, as SkelServe does: a condition that
+  needs one is never true ("Never shown (nothing sets Journal)" on CV1A2C and CV1A2D), and one it cannot decide drops
+  out of the short words. Details hold the rest: each CHECK as stored and read, each flag's writers and the local rule,
+  SET1 as a click reads it, the action verb by verb with its effect and the rest of a cell whose chain stopped ("Never
+  run": SUMMON in `Teleport_0 AND Summon VM_2`), the GoTo, SET2 and SET3 never read, a step's voice and the replies the
+  table's rows hold that the game never offers there (SK2A11 loses SK2A1E to SK2A1J; a reply row with no Replycode,
+  as after SK1A2D), the table and talkcheck file linked to their BTXT records. A step whose drawing never ends (MA6B61)
+  says so in its note. The panes read it through the classic seam they share with Fallout and Fallout 2
+  (ClassicDialogueLine, ClassicDialogueTopic, IClassicDialogueView), no Battlespire arm of their own. `dialogue tree`
+  and `dialogue stats` read a Battlespire install or its GAMEDATA folder in the same words (`-q SK1` one talker); a
+  cell's stored line end is kept, as classic text keeps one, its text after it on the next line two spaces further in.
+- Not done: a BTXT record's "Open in the Dialogue tab" link and the levels' BLVL links from a talker's node, the voice
+  played from WAVES.BSA, links from a record to Explore > Assets or Maps, 3D.BS6's 2,115 meshes as records (no retail
+  level resolves a name there), the loose levels DMKA, DMOG and DMZR as records. Tests: BattlespireRecordViewsTests,
+  BattlespireTalkTableTests, BattlespireTalkReaderTests, BattlespireTalkConversationTests, BattlespireDialogueViewTests
+  and BattlespireDialogueRouteTests (default suite), BattlespireRecordViewsRetailTests, BattlespireTalkRetailTests and
+  BattlespireDialogueViewRetailTests (opt-in). Not yet looked at in the app window.
 - Talk (who talks, which files, starts, steps, CHECK, SET, actions, GoTo, flags, voice, animation), read in GAME.EXE:
   docs/formats/battlespire-game-exe-talk-20261201.md.
