@@ -118,8 +118,9 @@ internal sealed class BosWorldLightPacket
 ///         ⚠ The float64 world-space formula (P = R (v + p) / 4 against the light's world position) is the same rule and
 ///         agrees on 99.08% of the verifier's slots, the rest within 1; over the 54 PS2 levels it gives another color on
 ///         933 of 16,799,441 pool vertices (S11 census_s11.py). The Xbox (builder 0x00074DE0, world.xvu) lights the same
-///         candidates differently: the four NEAREST, no A, colors / 255 and max(0, N.L); the scene applies this PS2 rule to
-///         the Xbox data (Assumed, bmt.bos.level.xbox-lighting/1).
+///         candidates differently: the four NEAREST, no A, colors / 255 and max(0, N.L); the Xbox scene draws that chain
+///         (<see cref="BosXboxWorldLighting" />, bmt.bos.level.xbox-lighting/2), and this PS2 rule over the Xbox data is
+///         only the retail census's control.
 ///     </para>
 /// </remarks>
 internal static class BosWorldLighting

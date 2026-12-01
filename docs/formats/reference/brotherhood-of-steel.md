@@ -195,8 +195,9 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #     .xiso, .chd) is a scene container by its own descriptor. ⚑ The Xbox loader's 1.3 saturation boost IS drawn
 #     (`9acda8df`, bmt.bos.level.xbox-saturation/2; read and emulated, both loops equal
 #     BosXboxTexture.BoostPaletteEntry on all 16,777,216 colors): every palette entry boosted BEFORE the vertex color and
-#     the alpha rule, never a lit palette; the rows keep the stored colors; the display gamma ramp is not applied (owner
-#     decision). The scene declares RightHanded (V-HAND basis; no coordinate change).
+#     the alpha rule, never a lit palette; the rows keep the stored colors; the display gamma ramp is a display transform
+#     of the picture since BOS-XBOX-LIGHT (below), never of a palette. The scene declares RightHanded (V-HAND basis; no
+#     coordinate change).
 #     S8 (`4b903a64`): `.CLP` is an archive family (above); bmt.bos.mesh.ps2 (BosPs2Mesh: 2,356 sections,
 #     the weight walk exact at n + 2 on 10,209 batches, shell normals iff flag 0x20) and bmt.bos.mesh.xbox (BosXboxMesh
 #     corrected to spec 15.3: N segments, the T table at +0xAC, two batches; ⛔ no LOD rows). Positions / 16 on BOTH
@@ -249,8 +250,8 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #     are lit (unlit false), so a GLB takes Shared's brightness-alpha BLEND fallback, material/alpha Degraded
 #     material.blend-rendering-unverified (Read in ModelGltfBlendPreparation at the unchanged Shared pin; no test pins
 #     the GLB route), until Shared request S-1 lands); PS2 185 of 1,496 documents no longer opaque; the Xbox class and
-#     blending from BosObjectAlphaTable (flags & 0x18 misses 12 tags); record +0x08 bit 4 (no depth write) is counted,
-#     not drawn.
+#     blending from BosObjectAlphaTable (flags & 0x18 misses 12 tags), now for the rows' bands only (the Xbox draws its
+#     own object alpha since BOS-XBOX-LIGHT, below); record +0x08 bit 4 (no depth write) is counted, not drawn.
 #     S11 (`abfa8d6c`; V-LIGHT investigator + verifier, docs/formats/bos-vertex-lighting-20261013.md):
 #     the world vertex color Cf = min(255, B + A + floor(sum C att)), att = clamp(1 - d^2 / r^2, 0, 1), bit-exact (VU1
 #     toward zero); B = BosLevelAmbient's start state, A = record +0xC0..+0xC2. ⚠ The FIRST THREE lights the grid lists,
@@ -258,7 +259,7 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #     class-6 effect children) plus LAB_4's start-up hides and DCKS_1's start light. ⛔ COLOR_0 cannot carry Cf (linear,
 #     capped at 1.0; 18.24% of PS2 pool vertices exceed 0x80), so it is BAKED: palettes exactly on 70,972 of 80,213 PS2
 #     elements, truecolor texel-center PNGs on the 9,241 varying ones (approximated); GLBs about 3.5% larger (estimated).
-#     The Xbox draws the PS2 rule (Assumed): its own chain, the four nearest lights x max(0, N.L), no A, is not drawn.
+#     The Xbox drew the PS2 rule until BOS-XBOX-LIGHT (below), which draws its own chain.
 #     Units (`9acda8df`): the BoS world unit is an Assumed INCH (0.0254 m; the drawn sizes fit
 #     people only at the inch, 10 of 10 size checks and 3 of 3 speeds; the gravity 32.1522 ft/s^2 x 24 is 1 g only at
 #     the half inch); every BoS GLB is in meters.
@@ -349,6 +350,35 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #     ⚑ Frame clear READ (spec 17.4): both consoles clear to black every frame, not the viewer's 0.04 gray (PS2
 #     0x0018C3D0, Xbox 0x00090070): BosLevelClearBackground (1 x 1, no clock; seeds a pane's sky counter at 0 if
 #     shown before any Redguard world, so that pane's first sky opens one drift step before its capture frame).
+#     ⚑ BOS-XBOX-LIGHT (2026-11-30; decided by rule on 2026-11-23: the Xbox level scene draws the Xbox's own lighting
+#     and blending; the PS2 build draws exactly as before, the control). (1) World vertex light (BosXboxWorldLighting,
+#     rule bmt.bos.level.xbox-lighting/2; builder 0x00074DE0, world.xvu): the four NEAREST listed lights by the element
+#     box's center, no A, V = B / 256 + sum C / 255 x clamp(1 - d^2 / r^2, 0, 1) x max(0, N.L) with the stored
+#     NORMSHORT3 normal, carried as the PS2-scale byte 256 V so the bake and the alpha rules read it as a Cf; float32 to
+#     nearest Assumed (xbox-lighting-precision/1). Measured (BOS-XBOX-LIGHT tools/m04_xbox_light_chain.py, a float64
+#     mirror whose PS2-rule control reproduces S11's Xbox census on 53 of 53 levels): 986 lights constructed, 977 kept,
+#     13 kept with an alpha (LAB_1 8, LAB_1b 4, RINS_2 1); 12,301 elements list a light, 3 list four and none more, so
+#     on retail the four nearest are every listed light (only the synthetic tests separate nearest from listed); the
+#     chain lights 690,127 of 15,445,840 pool vertices (the PS2 rule 1,343,216) and leaves 68,882 elements of one color
+#     (67,849); a light changes the vertex alpha on 2,432 vertices (3,973), none on DCKS_3, so S10's Xbox DCKS_3
+#     figures hold. GLB: 31 palette bakes become truecolor and 1,064 truecolor bakes palette, about -8 MB at S11's mean
+#     truecolor cost (an estimate, no GLB run). (2) Objects and actors (rule bmt.bos.level.object-xbox-alpha/2,
+#     default.xbe 0x00077EA0): a mesh whose +0x10 carries 0x88 draws ADDITIVE over min(255, 2 a') of the stored
+#     alpha, no depth write; a mesh with 0x10 and without 0x88 (reflect.xpu, the 110 environment-class tags) OPAQUE
+#     with no alpha test until reflect.xpu's alpha output is read (Unverified); every other mesh MASK under ALPHA_REF
+#     0x40 GREATER (a' 33 and up kept, 32 discarded), or OPAQUE when no uploaded texel is discarded; no Xbox object
+#     blends. Measured (tools/m02, m03, m05): 85 of 648 mesh tags carry 0x88, all through 0x08; 2,232 placements in 52
+#     levels draw additive (2,160 on a record with +0x08 bit 4); 266 of 866 textures hold a discarded texel; 88 of 542
+#     record pairs change mode against the PS2 look (Corona_19_IntDiner AB6318E2 ADDITIVE to MASK, FOG_smoke AB5864F1
+#     BLEND to ADDITIVE, every 0x29 OPAQUE to ADDITIVE, 16 0x09 MASK to OPAQUE); all 105 0x09 pairs draw OPAQUE, 29 of
+#     them holding a texel the 0x40 test would cut. (3) Display gamma (BosXboxDisplayGamma, rule
+#     bmt.bos.level.xbox-display-gamma/1): trunc(255 x (v/255)^1.44 + 0.5) on every display byte of the finished
+#     picture, after every blend and reduction, exactly once,
+#     never on a stored color (m01: the same 256 bytes in float32 or float64): the 2D textured top view
+#     (TopDownTileSource's display ramp) and its classic map export PNG; the lighting and height layers and every GLB
+#     stay unramped. ⚠ The 3D view and `render classic-world` captures are not ramped until Shared draws a scene's
+#     display ramp (requested by BOS-XBOX-LIGHT). Bucket B: BosLevelSceneLightingRetailTests,
+#     BosLevelSceneObjectAlphaRetailTests, BosLevelSceneAdditiveRetailTests.
 #     Next: LAB_1's texture budget (owner call) and PS2 LAB_2B's scene buffer budget (measure first), the
-#     environment reflection, the Xbox display gamma ramp (owner decision).
+#     environment reflection, the Xbox display gamma ramp in the 3D view and its captures (Shared).
 ```

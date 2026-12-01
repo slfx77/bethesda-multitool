@@ -25,7 +25,8 @@ internal enum TopDownPaint
 ///     A source paints the surfaces' colors or, with <see cref="TopDownPaint.Height" />, the heights through the ramp its
 ///     function computes once from the built set; two sources may share one build function, so one set feeds both.
 ///     A height source's look may change (<see cref="SetHeightLook" />); the generation then moves and the view discards
-///     every cached tile of the old look.
+///     every cached tile of the old look. A surface source may carry a display ramp (<see cref="TopDownDisplayRamp" />),
+///     a game's DAC transform applied to every finished tile after the render and its reductions, never to a surface.
 /// </remarks>
 internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSourceStatus, IDisposable, IAsyncDisposable
 {
@@ -46,6 +47,7 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     private readonly double _finestMinimumViewDensity;
     private readonly TopDownPaint _paint;
     private readonly Func<TopDownSurfaceSet, TopDownHeightRamp>? _ramp;
+    private readonly TopDownDisplayRamp? _display;
     private TopDownHeightRamp? _heightRamp;
     private TopDownHeightLook? _heightLook;
     private long _generation;
@@ -78,14 +80,19 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     ///     A height source's first look (<see cref="TopDownHeightLook" />), <see cref="TopDownHeightLook.Gray" /> when null;
     ///     a surface source takes none.
     /// </param>
+    /// <param name="display">
+    ///     A surface source's display ramp, applied to every finished tile (<see cref="TopDownDisplayRamp.ApplyPremultiplied" />),
+    ///     or null for none; a height source takes none (its codes are data, not a picture).
+    /// </param>
     /// <exception cref="ArgumentException">
-    ///     A height source has no ramp, a surface source has one, or a surface source is given a look.
+    ///     A height source has no ramp, a surface source has one, a surface source is given a look, or a height source is
+    ///     given a display ramp.
     /// </exception>
     public TopDownTileSource(TopDownLevelLadder ladder, Func<CancellationToken, Task<TopDownSurfaceSet>> build,
         long generation = 0, double finestMinimumViewDensity = 0, Func<IAsyncDisposable>? acquireSourceLease = null,
         CancellationToken entryLifetime = default, CancellationToken ownerLifetime = default,
         TopDownPaint paint = TopDownPaint.Surface, Func<TopDownSurfaceSet, TopDownHeightRamp>? ramp = null,
-        TopDownHeightLook? heightLook = null)
+        TopDownHeightLook? heightLook = null, TopDownDisplayRamp? display = null)
     {
         ArgumentNullException.ThrowIfNull(ladder);
         ArgumentNullException.ThrowIfNull(build);
@@ -106,8 +113,14 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
             throw new ArgumentException("Only a height top view takes a look.", nameof(heightLook));
         }
 
+        if (display is not null && paint != TopDownPaint.Surface)
+        {
+            throw new ArgumentException("Only a surface top view takes a display ramp.", nameof(display));
+        }
+
         _paint = paint;
         _ramp = ramp;
+        _display = display;
         _heightLook = paint == TopDownPaint.Height ? heightLook ?? TopDownHeightLook.Gray : null;
 
         _ladder = ladder;
@@ -141,6 +154,9 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
 
     /// <summary>What the tiles paint.</summary>
     public TopDownPaint Paint => _paint;
+
+    /// <summary>The display ramp every finished surface tile passes through, or null.</summary>
+    public TopDownDisplayRamp? Display => _display;
 
     /// <summary>A height source's current look; null for a surface source.</summary>
     public TopDownHeightLook? HeightLook => _paint == TopDownPaint.Height ? Volatile.Read(ref _heightLook) : null;
@@ -295,6 +311,7 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
                     else
                     {
                         TopDownRasterizer.RenderInto(set, index, left, top, width, height, pixels, renderToken);
+                        _display?.ApplyPremultiplied(pixels.Span);
                     }
 
                     for (var offset = 3; offset < pixels.Length; offset += 4)

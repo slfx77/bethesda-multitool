@@ -58,9 +58,10 @@ internal static class BosLevelSceneDiagnostics
     public const string Passes = "bmt.bos.level.passes";
 
     /// <summary>
-    ///     The world vertex lighting (slice S11, <see cref="BosLevelSceneFormat.VertexLightRuleId" />): the light set, the
-    ///     census, and the Assumed rules (<see cref="BosLevelSceneFormat.LightingRuleId" />; on the Xbox also
-    ///     <see cref="BosLevelSceneFormat.XboxLightingRuleId" /> and <see cref="BosLevelSceneFormat.XboxAlphaRuleId" />).
+    ///     The world vertex lighting (slice S11, <see cref="BosLevelSceneFormat.VertexLightRuleId" />; on the Xbox its own
+    ///     chain, <see cref="BosLevelSceneFormat.XboxLightingRuleId" />): the light set, the census, and the Assumed rules
+    ///     (<see cref="BosLevelSceneFormat.LightingRuleId" />; on the Xbox also
+    ///     <see cref="BosLevelSceneFormat.XboxLightingPrecisionRuleId" /> and <see cref="BosLevelSceneFormat.XboxAlphaRuleId" />).
     /// </summary>
     public const string Lighting = "bmt.bos.level.lighting";
 
@@ -251,9 +252,17 @@ internal static class BosLevelSceneDiagnostics
                 : string.Empty;
             diagnostics.Add(Create(Saturation, string.Create(CultureInfo.InvariantCulture,
                 $"{textures.SaturationBoosted} of {textures.Images.Count} image(s): Xbox saturation boost 1.3, before " +
-                $"vertex color and alpha processing{kept}. Source palette rows retain stored colors. Display gamma is not applied.")));
+                $"vertex color and alpha processing{kept}. " +
+                $"Source palette rows retain stored colors. {DisplayGammaNote}")));
         }
     }
+
+    /// <summary>The saturation note's last sentence: where the Xbox's display gamma ramp is drawn, and where not.</summary>
+    public const string DisplayGammaNote =
+        "Display gamma: the Xbox's ramp (g = 1.44 at the default Brightness, 128 shows as 95) is a display transform of " +
+        "the picture, drawn in the 2D top view and its export, not baked into any image (" +
+        BosLevelSceneFormat.XboxDisplayGammaRuleId + "); the 3D view and its captures draw it once Shared applies a " +
+        "scene's display ramp.";
 
     /// <summary>The alpha diagnostic's message: Af and its source, then each class's lowering and the texel totals.</summary>
     private static string AlphaMessage(BosLevelSceneAlphaSummary alpha, bool xbox)
@@ -353,13 +362,22 @@ internal static class BosLevelSceneDiagnostics
         var culture = CultureInfo.InvariantCulture;
         var set = lighting.Set;
         var ambient = world.Textures.Ambient;
+        var xboxChain = lighting.Chain == BosLevelSceneLightChain.Xbox;
+        var chain = xboxChain
+            ? string.Create(culture,
+                $"the Xbox's own chain (builder 0x00074DE0, world.xvu): the four nearest lights by the element box's " +
+                $"center, each x max(0, N.L), no ambient slot (the record's A = ({lighting.Ambient.Red}, " +
+                $"{lighting.Ambient.Green}, {lighting.Ambient.Blue}) unused), unlit color B, 0x80 = 1.0 (256 x the " +
+                $"Xbox's oD0, drawn x 2)")
+            : string.Create(culture,
+                $"A = ({lighting.Ambient.Red}, {lighting.Ambient.Green}, {lighting.Ambient.Blue}), unlit color " +
+                $"({lighting.Unlit.Red}, {lighting.Unlit.Green}, {lighting.Unlit.Blue}, 0x{lighting.Unlit.Alpha:X2}), " +
+                $"0x80 = 1.0");
         var text = new StringBuilder(string.Create(culture,
             $"Vertex lighting: B = ({lighting.Base.Red}, {lighting.Base.Green}, " +
             $"{lighting.Base.Blue}, 0x{lighting.Base.Alpha:X2}), the first-visit start-up state (this level's record " +
-            $"vertex color is ({ambient.Red}, {ambient.Green}, {ambient.Blue})), A = ({lighting.Ambient.Red}, " +
-            $"{lighting.Ambient.Green}, {lighting.Ambient.Blue}), unlit color " +
-            $"({lighting.Unlit.Red}, {lighting.Unlit.Green}, {lighting.Unlit.Blue}, 0x{lighting.Unlit.Alpha:X2}), " +
-            $"0x80 = 1.0; {set.Kept.Count} of {set.Lights.Count} constructed light(s) kept"));
+            $"vertex color is ({ambient.Red}, {ambient.Green}, {ambient.Blue})), {chain}; {set.Kept.Count} of " +
+            $"{set.Lights.Count} constructed light(s) kept"));
         foreach (var disposition in Enum.GetValues<BosWorldLightDisposition>())
         {
             var count = set.Lights.Count(light => light.Disposition == disposition);
@@ -376,11 +394,18 @@ internal static class BosLevelSceneDiagnostics
                 $"{start.GroundOffset})"));
         }
 
-        text.Append(string.Create(culture,
-            $"; {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
-            $"{lighting.Elements} element(s) ({lighting.CandidateElements} listed a light, {lighting.MoreThanThree} more " +
-            $"than three, whose fourth and later are unused), {lighting.AboveUnitVertices} above 0x80 on a channel, " +
-            $"{lighting.AlphaVertices} with a light's alpha; EE arithmetic {lighting.Arithmetic}"));
+        text.Append(xboxChain
+            ? string.Create(culture,
+                $"; {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
+                $"{lighting.Elements} element(s) ({lighting.CandidateElements} listed a light, {lighting.MoreThanFour} " +
+                $"more than four, whose fifth and later are unused), {lighting.AboveUnitVertices} above 0x80 on a " +
+                $"channel, {lighting.AlphaVertices} with a light's alpha; float32 to nearest (Assumed, " +
+                $"{BosLevelSceneFormat.XboxLightingPrecisionRuleId})")
+            : string.Create(culture,
+                $"; {lighting.LitVertices} of {lighting.PoolVertices} pool vertices lit in {lighting.LitElements} of " +
+                $"{lighting.Elements} element(s) ({lighting.CandidateElements} listed a light, {lighting.MoreThanThree} " +
+                $"more than three, whose fourth and later are unused), {lighting.AboveUnitVertices} above 0x80 on a " +
+                $"channel, {lighting.AlphaVertices} with a light's alpha; EE arithmetic {lighting.Arithmetic}"));
         if (lighting.EndedByNormalClamp > 0)
         {
             text.Append(string.Create(culture,
@@ -398,10 +423,16 @@ internal static class BosLevelSceneDiagnostics
                     "changes are not drawn. Alpha is tested per texel.");
         if (inputs.Level.Platform == BosPlatform.Xbox)
         {
-            text.Append(" Xbox preview uses PS2 lighting and alpha calculations on Xbox data.");
+            text.Append(" " + XboxWorldAlphaNote);
         }
+
         diagnostics.Add(Create(Lighting, text.ToString()));
     }
+
+    /// <summary>The Xbox lighting note's last sentence: the world alpha still follows the PS2 rules.</summary>
+    public const string XboxWorldAlphaNote =
+        "Xbox world alpha follows the PS2 rules on the read-back palette alpha (" + BosLevelSceneFormat.XboxAlphaRuleId +
+        ").";
 
     private static void AddLightBake(BosLevelSceneWorldResult world, List<SceneDiagnostic> diagnostics)
     {

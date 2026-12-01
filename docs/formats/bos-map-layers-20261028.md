@@ -128,7 +128,10 @@ pass, tv-16).
 Stated approximations: the sum runs in linear light where the GS adds display codes (never worse than the former Blend on
 the verifier's grid, equal over black; al-11 PARTIAL); the 44 Glowing Radscorpion placements the game draws with a depth
 write draw without one; the Xbox game blends 85 tags SRC_ALPHA / ONE at about twice the weight and draws Corona_19 as an
-alpha-tested card (al-7 CONFIRMED), and BMT draws the PS2 rule on both consoles (owner call O-6).
+alpha-tested card (al-7 CONFIRMED). BMT drew the PS2 rule on both consoles (owner call O-6) until BOS-XBOX-LIGHT
+(2026-11-30, decided by rule on 2026-11-23), which draws the Xbox's own on the Xbox (`bmt.bos.level.object-xbox-alpha/2`:
+the 85 tags additive over min(255, 2 a') without a depth write, Corona_19 an alpha-tested card, the environment class
+opaque until reflect.xpu's alpha output is read, every other object alpha tested at ALPHA_REF 0x40); the PS2 is unchanged.
 
 Exports (owner call O-2; the route is Read by the design review, D-3, in Shared at the pin, not verified: VERDICT al-13
 UNVERIFIED; checked at integration 4.A.7): BMT authors ONE material for the class, Additive and lit, and the view draws

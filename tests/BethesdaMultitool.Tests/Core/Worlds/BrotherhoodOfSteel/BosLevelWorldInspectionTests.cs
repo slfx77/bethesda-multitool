@@ -166,6 +166,45 @@ public sealed class BosLevelWorldInspectionTests
     }
 
     /// <summary>
+    ///     ⚑ On the Xbox the game's half comes from the mesh's render flags (default.xbe 0x00077EA0, BOS-XBOX-LIGHT): a 0x88
+    ///     mesh draws with DEPTH_MASK 0 whatever the record's +0x08 bit 4 says, so an Additive document of a bit-4-clear
+    ///     record is drawn as the game draws it; a mesh without 0x88 keeps the depth write (Assumed) and bit 4 is stated as
+    ///     not read; a document without a texture binding says its render flags are not carried. The PS2 row is unchanged.
+    ///     ⛔ Near misses: the PS2 reading of the same cases, which says the Additive document of a bit-4-clear record
+    ///     differs from the game (false on the Xbox for the 72 retail additive placements whose record lacks bit 4: 2,232
+    ///     less 2,160, BOS-XBOX-LIGHT m03) and that a bit-4 record drawn Mask is drawn by the game without a depth write.
+    /// </summary>
+    [Fact]
+    public void DepthWrite_OnTheXbox_TakesTheGamesHalfFromTheRenderFlags()
+    {
+        const ulong noDepthWrite = 0x10;
+        var additive = BosLevelWorldElementTable.DepthWriteText(BosPlatform.Xbox, 0x08, 0, BosObjectAlphaMode.Additive);
+        var card = BosLevelWorldElementTable.DepthWriteText(BosPlatform.Xbox, 0x00, noDepthWrite, BosObjectAlphaMode.Mask);
+        Assert.Equal("not written: the Additive material draws with no depth write; the game writes none (render flags " +
+                     "0x08 & 0x88: DEPTH_MASK 0, whatever +0x08 bit 4 says)", additive);
+        Assert.Equal("written: the Mask material writes depth; the game writes it (Assumed: render flags 0x00 without " +
+                     "0x88 leave the depth write on; +0x08 bit 4 set, not read on the Xbox)", card);
+        Assert.Equal("written: the Opaque material writes depth; the game's follows the mesh's render flags (& 0x88: " +
+                     "DEPTH_MASK 0), not carried for a document without a texture binding; +0x08 bit 4 clear, not read " +
+                     "on the Xbox",
+            BosLevelWorldElementTable.DepthWriteText(BosPlatform.Xbox, null, 0, BosObjectAlphaMode.Opaque));
+        Assert.Equal("written: the Opaque material writes depth; the game writes none (+0x08 bit 4 set); they differ, " +
+                     "and a material cannot carry the game's depth write",
+            BosLevelWorldElementTable.DepthWriteText(BosPlatform.Ps2, null, noDepthWrite, BosObjectAlphaMode.Opaque));
+
+        // ⛔ Near misses: the PS2 reading of the same two Xbox cases.
+        Assert.NotEqual(additive,
+            BosLevelWorldElementTable.DepthWriteText(BosPlatform.Ps2, 0x08, 0, BosObjectAlphaMode.Additive));
+        Assert.EndsWith("they differ, and a material cannot carry the game's depth write",
+            BosLevelWorldElementTable.DepthWriteText(BosPlatform.Ps2, 0x08, 0, BosObjectAlphaMode.Additive),
+            StringComparison.Ordinal);
+        Assert.Contains("the game writes none (+0x08 bit 4 set)",
+            BosLevelWorldElementTable.DepthWriteText(BosPlatform.Ps2, 0x00, noDepthWrite, BosObjectAlphaMode.Mask),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("they differ", card, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     The scene element identities round-trip (design 3.B.3): object, actor and weapon families with the placement index
     ///     (and the slot), the world and the ground; a start marker's family and an unknown one do not decode.
     /// </summary>

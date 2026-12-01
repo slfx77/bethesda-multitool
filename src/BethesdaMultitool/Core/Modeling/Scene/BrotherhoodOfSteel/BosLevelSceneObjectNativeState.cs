@@ -83,8 +83,10 @@ internal static class BosLevelSceneObjectNativeState
     /// <summary>The rows, or none when the level has no placement of a drawn-class record.</summary>
     /// <param name="objects">The placed objects.</param>
     /// <param name="composed">The composition (its maps give the composed indices).</param>
+    /// <param name="platform">The level's console: the documents row's alpha rule list and basis are its own.</param>
     /// <returns>The rows.</returns>
-    public static List<SceneNativeState> All(BosLevelSceneObjectsResult objects, ModelCompositionResult composed)
+    public static List<SceneNativeState> All(BosLevelSceneObjectsResult objects, ModelCompositionResult composed,
+        BosPlatform platform)
     {
         ArgumentNullException.ThrowIfNull(objects);
         ArgumentNullException.ThrowIfNull(composed);
@@ -137,9 +139,8 @@ internal static class BosLevelSceneObjectNativeState
                 $"the level's budgets ({BosLevelSceneFormat.MaximumVertices} vertices, " +
                 $"{BosLevelSceneFormat.MaximumTexels} texels)"),
             ["columns"] = Columns(DocumentColumns),
-            ["alphaRules"] = new JsonArray(BosLevelSceneFormat.ObjectAlphaRuleId,
-                BosLevelSceneFormat.ObjectXboxAlphaRuleId, BosLevelSceneFormat.ObjectAlphaStateRuleId),
-            ["alphaBasis"] = BosLevelSceneFormat.ObjectAlphaBasis,
+            ["alphaRules"] = new JsonArray(AlphaRules(platform).Select(static id => (JsonNode?)id).ToArray()),
+            ["alphaBasis"] = AlphaBasis(platform),
             ["alphaState"] = BosLevelSceneFormat.ObjectAlphaStateRule,
             ["documents"] = documents
         }));
@@ -149,6 +150,35 @@ internal static class BosLevelSceneObjectNativeState
         }
 
         return rows;
+    }
+
+    /// <summary>
+    ///     The documents row's alpha rule ids for a console. The PS2's list is the one it had before BOS-XBOX-LIGHT, byte for
+    ///     byte (it names the retired <see cref="BosLevelSceneFormat.ObjectXboxAlphaRetiredRuleId" />), so the PS2 output
+    ///     stays identical; the Xbox's names the Xbox's own draw, <see cref="BosLevelSceneFormat.ObjectXboxAlphaRuleId" />.
+    /// </summary>
+    /// <param name="platform">The console.</param>
+    /// <returns>The ids, in row order.</returns>
+    public static string[] AlphaRules(BosPlatform platform)
+    {
+        return
+        [
+            BosLevelSceneFormat.ObjectAlphaRuleId,
+            platform == BosPlatform.Xbox
+                ? BosLevelSceneFormat.ObjectXboxAlphaRuleId
+                : BosLevelSceneFormat.ObjectXboxAlphaRetiredRuleId,
+            BosLevelSceneFormat.ObjectAlphaStateRuleId
+        ];
+    }
+
+    /// <summary>The documents row's alpha basis for a console (the PS2's as before BOS-XBOX-LIGHT; the Xbox's own).</summary>
+    /// <param name="platform">The console.</param>
+    /// <returns>The basis text.</returns>
+    public static string AlphaBasis(BosPlatform platform)
+    {
+        return platform == BosPlatform.Xbox
+            ? BosLevelSceneFormat.ObjectXboxAlphaBasis
+            : BosLevelSceneFormat.ObjectAlphaBasis;
     }
 
     /// <summary>The composed helper node of a placed object (named after its identity), or null.</summary>
@@ -316,12 +346,28 @@ internal static class BosLevelSceneObjectNativeState
             counted?.Graded,
             counted?.Holes,
             alpha?.Mode.ToString(),
-            alpha is null ? null : BosLevelSceneFormat.ObjectAlphaRuleId,
-            context is null ? null : BosLevelSceneFormat.ObjectAlphaMeaning(context.Class),
+            alpha?.RuleId,
+            AlphaMeaning(alpha, context),
             document.NoDepthWritePlacements,
             document.AnimationTag == 0 ? null : Hex(document.AnimationTag),
             document.HighestBone,
             document.HardpointIndex);
+    }
+
+    /// <summary>
+    ///     What the bound texture's alpha means in the document's draw: the PS2 class's meaning, or on the Xbox the Xbox's
+    ///     own draw's (<see cref="BosLevelSceneFormat.ObjectXboxAlphaMeaning" />); null when untextured.
+    /// </summary>
+    private static string? AlphaMeaning(BosLevelSceneObjectAlpha? alpha, BosLevelSceneObjectAlphaContext? context)
+    {
+        if (alpha is null || context is null)
+        {
+            return null;
+        }
+
+        return alpha.XboxDiscarded is null
+            ? BosLevelSceneFormat.ObjectAlphaMeaning(context.Class)
+            : BosLevelSceneFormat.ObjectXboxAlphaMeaning(context.MeshFlags);
     }
 
     /// <summary>The actors' animation row (see the type summary).</summary>

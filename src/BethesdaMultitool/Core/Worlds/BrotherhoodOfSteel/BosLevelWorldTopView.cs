@@ -49,7 +49,10 @@ internal enum BosLevelWorldTopViewPaint
 ///         or MASK surface on a ramp over its corners' range, gray by default (<see cref="TopDownHeightLook" />), owner
 ///         calls O-3 and O-5; not the ground tables'
 ///         walkable height, which agrees with it within 0.5 on only 8% to 49% of covered texels, V-2) and the automap, all
-///         in <see cref="RasterGroupId" />. Actors and their held weapons are left out of the top view and shown as markers
+///         in <see cref="RasterGroupId" />. An Xbox level's textured top view is shown through the Xbox's display gamma
+///         ramp (<see cref="DisplayRamp" />, <see cref="BosXboxDisplayGamma" />): a display transform of the finished
+///         picture, never of a surface; the lighting and height layers are data and stay unramped, and the PS2 has none.
+///         Actors and their held weapons are left out of the top view and shown as markers
 ///         instead (bos-level-instances, owner call O-4, <see cref="ActorsNote" />): the scene places each as its own
 ///         instance, and <see cref="Scene" /> keeps the world, the ground and the placed objects (classes 1, 2, 3 and 13),
 ///         which stay in the picture.
@@ -62,6 +65,9 @@ internal static class BosLevelWorldTopView
 
     /// <summary>The textured top view layer's label.</summary>
     public const string TopLayerLabel = "Top view (textures and baked lighting)";
+
+    /// <summary>The textured top view layer's label on an Xbox level, which the map shows through the display gamma ramp.</summary>
+    public const string XboxTopLayerLabel = "Top view (textures and baked lighting, through the Xbox display gamma ramp)";
 
     /// <summary>The vertex lighting layer.</summary>
     public const string LightingLayerId = "bos.lighting";
@@ -96,10 +102,41 @@ internal static class BosLevelWorldTopView
         "actors and their held weapons are left out of it and shown as markers (the actors layer); the placed objects " +
         "(classes 1, 2, 3 and 13, the objects layer's markers) stay in the picture";
 
+    /// <summary>What an Xbox level's textured top view is shown through (the export's report and the rows).</summary>
+    public const string XboxDisplayNote =
+        "shown through the Xbox's display gamma ramp (g = 1.44 at the default Brightness; " +
+        BosLevelSceneFormat.XboxDisplayGammaRuleId + "), a display transform of the finished picture";
+
     /// <summary>What the lighting layer leaves out.</summary>
     public const string LightingNote =
         "the S11 vertex color Cf of the world elements alone (0x80, the unlit 1.0, as code 128; overbright above): " +
         "placed objects, actors and water carry no S11 color and are left out, and a cutout's holes are filled";
+
+    private static readonly TopDownDisplayRamp XboxDisplay =
+        new(BosXboxDisplayGamma.Default, BosLevelSceneFormat.XboxDisplayGammaRuleId);
+
+    /// <summary>
+    ///     The display ramp a level's textured top view is shown through: the Xbox's DAC gamma ramp at the default
+    ///     Brightness (<see cref="BosXboxDisplayGamma.Default" />), none on the PS2, whose brightness copy is the identity.
+    /// </summary>
+    /// <param name="platform">The level's console.</param>
+    /// <returns>The ramp, or null.</returns>
+    public static TopDownDisplayRamp? DisplayRamp(BosPlatform platform)
+    {
+        return platform == BosPlatform.Xbox ? XboxDisplay : null;
+    }
+
+    /// <summary>
+    ///     The textured top view layer's label in the map: an Xbox level's says the layer is shown through the display gamma
+    ///     ramp (<see cref="DisplayRamp" />), as the export's report does (<see cref="XboxDisplayNote" />); the PS2's is
+    ///     <see cref="TopLayerLabel" />.
+    /// </summary>
+    /// <param name="platform">The level's console.</param>
+    /// <returns>The label.</returns>
+    public static string TopLayerLabelFor(BosPlatform platform)
+    {
+        return platform == BosPlatform.Xbox ? XboxTopLayerLabel : TopLayerLabel;
+    }
 
     /// <summary>The ladder of a level: the automap's rectangle at <see cref="FinestPixelsPerUnit" />.</summary>
     /// <param name="placement">Where the automap lies.</param>

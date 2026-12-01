@@ -25,8 +25,12 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// </summary>
 public sealed class BosLevelSceneXboxBoostTests
 {
-    /// <summary>The vertex color under the S10 level record: min(255, B + A) = (40 + 0x80, 40 + 0x81, 60 + 0x82).</summary>
-    private static readonly int[] RecordCf = [Math.Min(255, 40 + 0x80), Math.Min(255, 40 + 0x81), Math.Min(255, 60 + 0x82)];
+    /// <summary>
+    ///     The vertex color under the test's level record: B = (168, 169, 190) with A = 0, so the Xbox chain's B and the PS2
+    ///     chain's min(255, B + A) agree (the S10 record's (40 + 0x80, 40 + 0x81, 60 + 0x82) before BOS-XBOX-LIGHT, when the
+    ///     Xbox drew the PS2 rule).
+    /// </summary>
+    private static readonly int[] RecordCf = [168, 169, 190];
 
     /// <summary>
     ///     ⚑ Every logical entry of an Xbox world texture is boosted FIRST, then modulated by the vertex color, then lowered
@@ -44,7 +48,7 @@ public sealed class BosLevelSceneXboxBoostTests
         var codec = new Spy();
         var files = Fixture.Files();
         files[Fixture.DataFilePath] = BosLevelFixture.DataFile(BosLevelFixture.Record(
-            BosLevelSceneAlphaFixture.LevelRecord(Fixture.LongName, 0)));
+            BosLevelSceneAlphaFixture.LevelRecord(Fixture.LongName, 0, (168, 169, 190), (0, 0, 0))));
         var document = Read(files, Fixture.DataFilePath, codec: codec).Document;
 
         var image = codec.WorldImages[0];
@@ -174,10 +178,12 @@ public sealed class BosLevelSceneXboxBoostTests
 
     /// <summary>
     ///     ⚑ An Xbox object texture's PLTE is the palette's RGB through the clump upload's boost and its tRNS comes from the
-    ///     STORED alpha (the object rule): a 2 x 2 texture of entries (10, 20, 30) at a' 254 (At 1), (200, 100, 50) at a' 128
-    ///     (At 64) and (0, 1, 13) at a' 0 (At 0x80, a hole) under a blended 0x01 mesh draws BLEND with PLTE (7, 20, 33),
-    ///     (225, 95, 30), (0, 0, 15) and tRNS 255, 128, 0; recipe 3, the details and the reason name the boost; the palette
-    ///     row keeps the stored colors. ⛔ Controls: the stored RGB, which the header's bit 0x08 keeps (same tRNS).
+    ///     STORED alpha (the Xbox's own draw, rule object-xbox-alpha/2): a 2 x 2 texture of entries (10, 20, 30) at a' 254,
+    ///     (200, 100, 50) at a' 128 and (0, 1, 13) at a' 0 under a mesh of flags 0 (no 0x88) draws MASK under ALPHA_REF 0x40
+    ///     (min(255, 2 a') &gt; 0x40 keeps 254 and 128, discards 0) with PLTE (7, 20, 33), (225, 95, 30), (0, 0, 15) and tRNS
+    ///     255, 255, 0; the recipe, the details and the reason name the boost; the palette row keeps the stored colors.
+    ///     ⛔ Controls: the stored RGB, which the header's bit 0x08 keeps (same tRNS); the PS2 look (/1) drew it BLEND with
+    ///     tRNS 255, 128, 0.
     /// </summary>
     [Fact]
     public void ObjectTexture_BindsTheBoostedPaletteOverTheStoredAlpha()
@@ -186,13 +192,14 @@ public sealed class BosLevelSceneXboxBoostTests
         var boosted = Bind(codec, ObjectTexture(0x4014));
         var kept = Bind(codec, ObjectTexture(0x4014 | BosXboxTexture.SaturationSuppressedFlag));
 
-        Assert.Equal(BosObjectAlphaMode.Blend, boosted.Alpha!.Mode);
+        Assert.Equal(BosObjectAlphaMode.Mask, boosted.Alpha!.Mode);
         var drawn = codec.Indexed[0];
         Assert.Equal((7, 20, 33), Entry(drawn.Rgb, 0));
         Assert.Equal((225, 95, 30), Entry(drawn.Rgb, 1));
         Assert.Equal((0, 0, 15), Entry(drawn.Rgb, 2));
-        byte[] alphas = [255, 128, 0];
+        byte[] alphas = [255, 255, 0];
         Assert.Equal(alphas, drawn.Transparency[..3]);
+        Assert.Equal(BosLevelSceneFormat.ObjectXboxAlphaRuleId, boosted.Alpha.RuleId);
         var derivation = boosted.Image!.Source!.Derivation!;
         Assert.Equal(BosLevelSceneObjectTextures.XboxRecipe, derivation.Recipe);
         Assert.Contains("\"saturationBoosted\":true", derivation.DetailsJson!, StringComparison.Ordinal);
@@ -207,6 +214,59 @@ public sealed class BosLevelSceneXboxBoostTests
         Assert.Equal(drawn.Transparency, stored.Transparency);
         Assert.Contains("\"saturationBoosted\":false", kept.Image!.Source!.Derivation!.DetailsJson!,
             StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     ⚑ The Xbox's own draw follows the mesh's +0x10 render flags (rule object-xbox-alpha/2, default.xbe 0x00077EA0):
+    ///     one texture of entries at a' 254, 100 and 20 under a mesh whose flags carry 0x08 draws ADDITIVE with tRNS
+    ///     min(255, 2 a') = 255, 200, 40 (SRC_ALPHA / ONE over twice the stored alpha, normal.xpu's x 2); under flags 0 it
+    ///     draws MASK with tRNS 255, 255, 0 (a' 20 gives 40, not above ALPHA_REF 0x40); a texture whose texels all keep (a'
+    ///     254, 100, 33) draws OPAQUE without a tRNS. The derivation's reason names the rule. Under flags 0x10 (reflect.xpu,
+    ///     the environment class, no 0x88) the texture with a' 20 draws OPAQUE without a tRNS: reflect.xpu's alpha output is
+    ///     not read, so no alpha test is drawn (Unverified), and the reason says so.
+    ///     ⛔ Controls: a' 32, whose 2 a' is exactly 0x40, is discarded and a' 33 kept (GREATER, not GEQUAL); flag 0x80
+    ///     alone also selects the additive draw, and 0x18 (0x10 with 0x08) stays additive; the PS2 look (rule /1) decides
+    ///     the same Translucent texture BLEND (its read-back alpha is graded); the same texture under flags 0 draws MASK,
+    ///     which testing normal.xpu's alpha on the environment mesh would give.
+    /// </summary>
+    [Fact]
+    public void ObjectTexture_DrawsByTheXboxRenderFlags()
+    {
+        var additiveCodec = new Spy();
+        var maskCodec = new Spy();
+        var opaqueCodec = new Spy();
+        var environmentCodec = new Spy();
+
+        var additive = Bind(additiveCodec, ObjectTexture(0x4014, 254, 100, 20), 0x08);
+        var mask = Bind(maskCodec, ObjectTexture(0x4014, 254, 100, 20), 0);
+        var opaque = Bind(opaqueCodec, ObjectTexture(0x4014, 254, 100, 33), 0);
+        var environment = Bind(environmentCodec, ObjectTexture(0x4014, 254, 100, 20), 0x10);
+
+        Assert.Equal(BosObjectAlphaMode.Additive, additive.Alpha!.Mode);
+        byte[] additiveAlphas = [255, 200, 40];
+        Assert.Equal(additiveAlphas, additiveCodec.Indexed[0].Transparency[..3]);
+        Assert.Contains(BosLevelSceneFormat.ObjectXboxAlphaRuleId, additive.Image!.Source!.Derivation!.Reason!,
+            StringComparison.Ordinal);
+        Assert.Equal(BosObjectAlphaMode.Mask, mask.Alpha!.Mode);
+        byte[] maskAlphas = [255, 255, 0];
+        Assert.Equal(maskAlphas, maskCodec.Indexed[0].Transparency[..3]);
+        Assert.Equal(BosObjectAlphaMode.Opaque, opaque.Alpha!.Mode);
+        Assert.Empty(opaqueCodec.Indexed[0].Transparency);
+        Assert.Equal(BosObjectAlphaMode.Opaque, environment.Alpha!.Mode);
+        Assert.Empty(environmentCodec.Indexed[0].Transparency);
+        Assert.Contains("an environment-mapped mesh drawn opaque without the 0x40 test",
+            environment.Image!.Source!.Derivation!.Reason!, StringComparison.Ordinal);
+
+        // ⛔ Controls: the test's boundary, flags 0x80 and 0x18, the PS2 look of the same texture, and the same texture
+        // under flags 0 (the alpha test the environment mesh does not draw).
+        Assert.False(BosObjectAlpha.XboxKeeps(32));
+        Assert.True(BosObjectAlpha.XboxKeeps(33));
+        Assert.Equal(BosObjectAlphaMode.Additive, BosObjectAlpha.XboxDecide(0x80, 0));
+        Assert.Equal(BosObjectAlphaMode.Additive, BosObjectAlpha.XboxDecide(0x18, 1));
+        Assert.Equal(BosObjectAlphaMode.Blend,
+            BosObjectAlpha.Decide(BosObjectAlphaClass.Translucent, false, mask.Alpha.Counts));
+        Assert.Equal(1, environment.Alpha.XboxDiscarded);
+        Assert.Equal(BosObjectAlphaMode.Mask, BosObjectAlpha.XboxDecide(0, environment.Alpha.XboxDiscarded!.Value));
     }
 
     /// <summary>
@@ -278,8 +338,11 @@ public sealed class BosLevelSceneXboxBoostTests
         return document.Images[material.Texture!.Value.ImageIndex].Source!;
     }
 
-    /// <summary>Binds one Xbox object texture (tag 0x12345678, no additive-only texture) under a blended 0x01 mesh.</summary>
-    private static BosLevelSceneObjectTexture Bind(Spy codec, byte[] section)
+    /// <summary>
+    ///     Binds one Xbox object texture (tag 0x12345678, no additive-only texture) under a blended 0x01 mesh with the given
+    ///     render flags.
+    /// </summary>
+    private static BosLevelSceneObjectTexture Bind(Spy codec, byte[] section, int meshFlags = 0)
     {
         var textures = new BosLevelSceneObjectTextures(BosPlatform.Xbox, ModelReadPurpose.Conversion, codec, 0,
             TestContext.Current.CancellationToken);
@@ -287,7 +350,7 @@ public sealed class BosLevelSceneXboxBoostTests
         {
             Class = BosObjectAlphaClass.Translucent,
             ClassSource = BosLevelSceneObjectAlphaContext.XboxFlagsClassSource,
-            MeshFlags = 0,
+            MeshFlags = meshFlags,
             Unblended = false
         };
         return textures.Bind(0x12345678, section, new BosLevelSceneObjectSource("test.clp", "#12345678", 0, null),
@@ -301,15 +364,21 @@ public sealed class BosLevelSceneXboxBoostTests
     /// </summary>
     private static byte[] ObjectTexture(uint flags)
     {
+        return ObjectTexture(flags, 254, 128, 0);
+    }
+
+    /// <summary>The same 2 x 2 texture with the three used entries' stored alpha a' given.</summary>
+    private static byte[] ObjectTexture(uint flags, int alpha0, int alpha1, int alpha2)
+    {
         var bytes = new byte[BosXboxTexture.StandardDataOffset + BosXboxTexture.PaletteLength + 4];
         BinaryPrimitives.WriteUInt16LittleEndian(bytes, 2);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 2);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), flags);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), BosXboxTexture.StandardDataOffset);
         var palette = bytes.AsSpan(BosXboxTexture.StandardDataOffset);
-        BinaryPrimitives.WriteUInt32LittleEndian(palette, Pack(10, 20, 30, 254));
-        BinaryPrimitives.WriteUInt32LittleEndian(palette[4..], Pack(200, 100, 50, 128));
-        BinaryPrimitives.WriteUInt32LittleEndian(palette[8..], Pack(0, 1, 13, 0));
+        BinaryPrimitives.WriteUInt32LittleEndian(palette, Pack(10, 20, 30, alpha0));
+        BinaryPrimitives.WriteUInt32LittleEndian(palette[4..], Pack(200, 100, 50, alpha1));
+        BinaryPrimitives.WriteUInt32LittleEndian(palette[8..], Pack(0, 1, 13, alpha2));
         var indices = bytes.AsSpan(BosXboxTexture.StandardDataOffset + BosXboxTexture.PaletteLength);
         indices[1] = 1;
         indices[2] = 2;

@@ -92,7 +92,10 @@ public sealed class BosLevelSceneLightingRetailTests
             ["WARE_B"] = (3, 75995, 554, 434)
         };
 
-    /// <summary>The Xbox census per level directory, under the PS2 rule (census_s11.py; the disc ships no LAB_2b world).</summary>
+    /// <summary>
+    ///     The Xbox census per level directory under the PS2 rule (census_s11.py; the disc ships no LAB_2b world): since
+    ///     BOS-XBOX-LIGHT the Xbox scene draws the Xbox's own chain, and this census is its control.
+    /// </summary>
     private static readonly Dictionary<string, (int Kept, long Pool, long Lit, int Constant)> XboxCensus =
         new(StringComparer.OrdinalIgnoreCase)
         {
@@ -398,28 +401,27 @@ public sealed class BosLevelSceneLightingRetailTests
     }
 
     /// <summary>
-    ///     ⚑ Every Xbox level lights by the PS2 rule (Assumed, the Xbox lighting rule) as the census: per level the kept
-    ///     lights, pool vertices (the mesh records' SHORT3 positions), lit pool vertices and elements of one color; in all
-    ///     77,106 drawn elements, 15,445,840 pool vertices, 1,343,216 lit, 67,849 of one color; the same 986 lights and 977
-    ///     kept as the PS2 (the records and the placements are the PS2's); the lighting row names the Xbox rule.
+    ///     ⛔ The control of the Xbox chain: every Xbox level relit by the PS2 rule (<see cref="BosLevelSceneLightChain.Ps2" />,
+    ///     the drawing before BOS-XBOX-LIGHT) reproduces the S11 census per level: the kept lights, pool vertices (the mesh
+    ///     records' SHORT3 positions), lit pool vertices and elements of one color; in all 77,106 drawn elements, 15,445,840
+    ///     pool vertices, 1,343,216 lit, 67,849 of one color; the same 986 lights and 977 kept as the PS2. The scene itself
+    ///     is lit by the Xbox chain on every level.
     ///     ⛔ Control: the PS2 disc's per-level figures differ on every level with a light (other meshes, other pools).
     /// </summary>
     [Fact]
-    public async Task EveryXboxLevel_LightsByThePs2Rule()
+    public async Task EveryXboxLevel_RelitByThePs2Rule_KeepsTheS11Census()
     {
         var root = RequireXboxTree();
         var census = new Census();
-        foreach (var level in new BosLevelLocator(root).Levels)
+        foreach (var level in XboxLevels(root))
         {
-            if (level.Code.Equals("LAB_2b", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             await WithWorldAsync(root, level.DataFilePath, (inputs, world) =>
             {
-                census.Add(level.Code, inputs, world, XboxCensus);
                 Assert.Equal(BosPlatform.Xbox, inputs.Level.Platform);
+                Assert.Equal(BosLevelSceneLightChain.Xbox, world.Lighting.Chain);
+                var (control, _) = Relight(inputs, world, BosGroundArithmetic.TowardZero, true,
+                    BosLevelSceneLightChain.Ps2);
+                census.AddLighting(level.Code, inputs, control, XboxCensus);
                 return true;
             });
         }
@@ -428,20 +430,188 @@ public sealed class BosLevelSceneLightingRetailTests
         Assert.Empty(census.Mismatches);
         Assert.Equal((77106, 15445840L, 1343216L, 67849), (census.Elements, census.Pool, census.Lit, census.Constant));
         Assert.Equal((986, 977), (census.Lights, census.Kept));
-        var document = await ReadDocumentAsync(root, "resx/c2/DCKS_3/DCKS_3.ddf", ModelReadPurpose.Inspection);
-        var rules = Rows(document, BosLevelSceneLightingNativeState.LightingKind).Single()["rules"]!.AsArray();
-        Assert.Contains(rules, static rule => rule!["id"]!.GetValue<string>() == BosLevelSceneFormat.XboxLightingRuleId);
 
         // ⛔ Control: the PS2 figures.
         Assert.All(XboxCensus.Where(static pair => pair.Value.Kept > 0),
             static pair => Assert.NotEqual(Ps2Census[pair.Key], pair.Value));
     }
 
+    /// <summary>
+    ///     ⚑ Every Xbox level is lit by the Xbox's own chain (rule xbox-lighting/2): the same lights and pool vertices as its
+    ///     PS2-rule control, the unlit color B (no A), and, over every element the query lists a light for on DOCKS_3 and
+    ///     LAB_3a (44 and 66 kept lights), every pool vertex within one code of an independent float64 mirror written here
+    ///     (the four nearest listed lights by the box's center in double, the light in the element's frame by the stored
+    ///     rotation code or cosine and sine, clamp(1 - d^2 / r^2, 0, 1) x max(0, N.L) with the stored NORMSHORT3 normal,
+    ///     256 x min(B / 256 + sum C / 255 x weight, 1) rounded half up), and equal to it on at least 99.5% of them; the
+    ///     lighting row names the Xbox rules. CRB_1a, which keeps no light, is B = (100, 100, 90, 128) on every pool vertex.
+    ///     Over the 53 levels the chain lights 690,127 pool vertices and leaves 68,882 elements of one color (BOS-XBOX-LIGHT
+    ///     tools/m04_xbox_light_chain.py, a float64 mirror whose PS2-rule control reproduces S11's census on 53 of 53
+    ///     levels; pinned within 0.1% and 25 elements for the float32 rounding of the code at its half-up boundary).
+    ///     ⛔ Controls: the PS2 rule's CRB_1a color is B + A = (120, 120, 100, 128); the PS2 rule lights 1,343,216 pool
+    ///     vertices and leaves 67,849 elements of one color on the same data (the V-LIGHT verifier: N.L &lt;= 0 for the
+    ///     strongest light on 47.7% of the vertices a light reaches); the mirror without the N.L term disagrees on DOCKS_3.
+    /// </summary>
+    [Fact]
+    public async Task EveryXboxLevel_LightsByItsOwnChain()
+    {
+        var root = RequireXboxTree();
+        long xboxLit = 0;
+        long ps2Lit = 0;
+        long xboxConstant = 0;
+        long ps2Constant = 0;
+        var compared = 0L;
+        var exact = 0L;
+        var withoutFacing = 0L;
+        foreach (var level in XboxLevels(root))
+        {
+            var mirrored = level.Code.Equals("DCKS_3", StringComparison.OrdinalIgnoreCase) ||
+                           level.Code.Equals("LAB_3a", StringComparison.OrdinalIgnoreCase);
+            await WithWorldAsync(root, level.DataFilePath, (inputs, world) =>
+            {
+                var lighting = world.Lighting;
+                var (control, _) = Relight(inputs, world, BosGroundArithmetic.TowardZero, true,
+                    BosLevelSceneLightChain.Ps2);
+                Assert.Equal(control.Set.Kept.Count, lighting.Set.Kept.Count);
+                Assert.Equal(control.PoolVertices, lighting.PoolVertices);
+                Assert.Equal(lighting.Base, lighting.Unlit);
+                xboxLit += lighting.LitVertices;
+                ps2Lit += control.LitVertices;
+                xboxConstant += lighting.ConstantElements;
+                ps2Constant += control.ConstantElements;
+                if (level.Code.Equals("CRB_1a", StringComparison.OrdinalIgnoreCase))
+                {
+                    var b = new BosWorldVertexColor(100, 100, 90, 128);
+                    Assert.Equal(b, lighting.Base);
+                    Assert.All(world.Elements.Where(static outcome => outcome.Light is not null),
+                        outcome => Assert.All(outcome.Light!.Colors, color => Assert.Equal(b, color)));
+                    Assert.Equal(new BosWorldVertexColor(120, 120, 100, 128), control.Unlit);
+                }
+
+                if (!mirrored)
+                {
+                    return true;
+                }
+
+                var elements = inputs.Level.World.Elements;
+                for (var i = 0; i < elements.Count; i++)
+                {
+                    if (world.Elements[i].Light is not { Candidates.Count: > 0 } light ||
+                        world.Elements[i].MeshRecord?.Mesh is not { } mesh)
+                    {
+                        continue;
+                    }
+
+                    for (var v = 0; v < mesh.Vertices.Count; v++)
+                    {
+                        var expected = Mirror(elements[i], light.Candidates, lighting.Grid.Lights, mesh.Vertices[v],
+                            lighting.Base, true);
+                        var actual = light.Colors[v];
+                        int[] got = [actual.Red, actual.Green, actual.Blue, actual.Alpha];
+                        Assert.All(Enumerable.Range(0, 4), c => Assert.InRange(got[c] - expected[c], -1, 1));
+                        compared++;
+                        exact += got.SequenceEqual(expected) ? 1 : 0;
+                        withoutFacing += got.SequenceEqual(Mirror(elements[i], light.Candidates, lighting.Grid.Lights,
+                            mesh.Vertices[v], lighting.Base, false)) ? 0 : 1;
+                    }
+                }
+
+                return true;
+            });
+        }
+
+        Assert.True(compared > 0);
+        Assert.True(exact * 1000 >= compared * 995, $"{exact} of {compared} pool vertices equal the mirror");
+        var document = await ReadDocumentAsync(root, "resx/c2/DCKS_3/DCKS_3.ddf", ModelReadPurpose.Inspection);
+        var rules = Rows(document, BosLevelSceneLightingNativeState.LightingKind).Single()["rules"]!.AsArray();
+        Assert.Contains(rules, static rule => rule!["id"]!.GetValue<string>() == BosLevelSceneFormat.XboxLightingRuleId);
+        Assert.DoesNotContain(rules,
+            static rule => rule!["id"]!.GetValue<string>() == BosLevelSceneFormat.VertexLightRuleId);
+
+        Assert.InRange(xboxLit, 689437L, 690817L);
+        Assert.InRange(xboxConstant, 68857L, 68907L);
+
+        // ⛔ Controls: the PS2 rule's census on the same data, and the facing term matters.
+        Assert.Equal((1343216L, 67849L), (ps2Lit, ps2Constant));
+        Assert.True(xboxLit < ps2Lit, $"Xbox {xboxLit} against the PS2 rule's {ps2Lit}");
+        Assert.True(withoutFacing > 0);
+    }
+
+    /// <summary>
+    ///     The Xbox chain written out in float64 (see <see cref="EveryXboxLevel_LightsByItsOwnChain" />): the PS2-scale codes
+    ///     of one mesh record vertex of one element.
+    /// </summary>
+    private static int[] Mirror(BosWorldElement element, IReadOnlyList<int> candidates, IReadOnlyList<BosWorldLight> lights,
+        BosXboxWorldVertex vertex, BosWorldVertexColor b, bool facing)
+    {
+        var cx = ((double)element.BoundsMin.X + element.BoundsMax.X) / 2;
+        var cy = ((double)element.BoundsMin.Y + element.BoundsMax.Y) / 2;
+        var cz = ((double)element.BoundsMin.Z + element.BoundsMax.Z) / 2;
+        var chosen = candidates.Select((index, order) => (Index: index, Order: order,
+                Distance: Square(lights[index].X - cx) + Square(lights[index].Y - cy) + Square(lights[index].Z - cz)))
+            .OrderBy(static entry => entry.Distance).ThenBy(static entry => entry.Order).Take(4).ToList();
+        double[] sum = [b.Red / 256d, b.Green / 256d, b.Blue / 256d, b.Alpha / 256d];
+        double px = vertex.Position.X + element.PositionX;
+        double py = vertex.Position.Y + element.PositionY;
+        double pz = vertex.Position.Z + element.PositionZ;
+        double nx = vertex.Normal.X / 32767d, ny = vertex.Normal.Y / 32767d, nz = vertex.Normal.Z / 32767d;
+        foreach (var (index, _, _) in chosen)
+        {
+            var light = lights[index];
+            var (fx, fy) = Frame(element, light.X, light.Y);
+            double dx = 4 * fx - px, dy = 4 * fy - py, dz = 4d * light.Z - pz;
+            var d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 <= 0)
+            {
+                continue;
+            }
+
+            var dot = facing ? Math.Max(0, (nx * dx + ny * dy + nz * dz) / Math.Sqrt(d2)) : 1;
+            var weight = Math.Clamp((1 - d2 / (16d * light.Radius * light.Radius)) * dot, 0, 1);
+            sum[0] += light.Red / 255d * weight;
+            sum[1] += light.Green / 255d * weight;
+            sum[2] += light.Blue / 255d * weight;
+            sum[3] += light.Alpha / 255d * weight;
+        }
+
+        return [.. sum.Select(static value => (int)Math.Min(255, Math.Floor(256 * Math.Min(value, 1) + 0.5)))];
+    }
+
+    /// <summary>R^-1 (x, y): the stored rotation code's swap and signs, or the stored cosine and sine x 0x38000100.</summary>
+    private static (double X, double Y) Frame(BosWorldElement element, double x, double y)
+    {
+        if (element.IsAxisAligned)
+        {
+            var code = element.RotationCode;
+            var swapped = (code & 4) != 0;
+            var first = swapped ? y : x;
+            var second = swapped ? x : y;
+            return ((code & 1) != 0 ? -first : first, (code & 2) != 0 ? -second : second);
+        }
+
+        double k = BitConverter.Int32BitsToSingle(0x38000100);
+        var c = element.Cosine * k;
+        var s = element.Sine * k;
+        return (c * x + s * y, -s * x + c * y);
+    }
+
+    private static double Square(double value)
+    {
+        return value * value;
+    }
+
+    /// <summary>The Xbox disc's levels but LAB_2b, which ships no world.</summary>
+    private static IEnumerable<BosLevelDirectory> XboxLevels(string root)
+    {
+        return new BosLevelLocator(root).Levels
+            .Where(static level => !level.Code.Equals("LAB_2b", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>A level's lighting rebuilt and every drawable element relit (the census controls).</summary>
     private static (BosLevelSceneLighting Lighting, long Lit) Relight(BosLevelSceneInputs inputs,
-        BosLevelSceneWorldResult world, BosGroundArithmetic arithmetic, bool startScripts)
+        BosLevelSceneWorldResult world, BosGroundArithmetic arithmetic, bool startScripts,
+        BosLevelSceneLightChain? chain = null)
     {
-        var lighting = BosLevelSceneLighting.Build(inputs, world.Textures.Ambient, arithmetic, startScripts);
+        var lighting = BosLevelSceneLighting.Build(inputs, world.Textures.Ambient, arithmetic, startScripts, chain);
         var elements = inputs.Level.World.Elements;
         for (var i = 0; i < elements.Count; i++)
         {
@@ -658,6 +828,25 @@ public sealed class BosLevelSceneLightingRetailTests
                         break;
                 }
             }
+        }
+
+        /// <summary>A relit level's census line and sums (the Xbox chain's PS2-rule control; no bake is counted).</summary>
+        public void AddLighting(string code, BosLevelSceneInputs inputs, BosLevelSceneLighting lighting,
+            Dictionary<string, (int Kept, long Pool, long Lit, int Constant)> expected)
+        {
+            Levels++;
+            var actual = (lighting.Set.Kept.Count, lighting.PoolVertices, lighting.LitVertices, lighting.ConstantElements);
+            if (!expected.TryGetValue(code, out var line) || line != actual)
+            {
+                Mismatches.Add(string.Create(CultureInfo.InvariantCulture, $"{code} ({inputs.Level.LongName}): {actual}"));
+            }
+
+            Elements += lighting.Elements;
+            Pool += lighting.PoolVertices;
+            Lit += lighting.LitVertices;
+            Constant += lighting.ConstantElements;
+            Lights += lighting.Set.Lights.Count;
+            Kept += lighting.Set.Kept.Count;
         }
 
         public string DispositionText()

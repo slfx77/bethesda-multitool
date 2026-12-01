@@ -31,6 +31,10 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
 
     private const string Cobweb = "0xF8275956";
 
+    private const string Corona19 = "0xAB6318E2";
+
+    private const string FogSmoke = "0xAB5864F1";
+
     /// <summary>
     ///     ⚑ Every PS2 level: 1,669 drawn object, actor and held-weapon documents (S9c: an actor's document is posed per
     ///     rest animation, 56 more than S9b's 1,496, and 110 weapon documents are new; bmt.bos.level.actor-weapon/3 adds
@@ -79,43 +83,37 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     }
 
     /// <summary>
-    ///     ⚑ Every Xbox level (LAB_2b refused, no world): 1,641 documents (S9c: 55 posed duplicates more than S9b's 1,471,
-    ///     and 108 held-weapon documents: 110 weapon (mesh, texture) keys less MILL_3 aa7f1451 and CRB_5 757e1869, which
-    ///     placed objects already make; 6 Environment and 102 Translucent by the PS2 twin's ALPHA_1; then the 7 left-hand
-    ///     weapon documents of bmt.bos.level.actor-weapon/3, 115 in all): 0x01 OPAQUE 1,279, MASK 21, BLEND 84; 0x09 OPAQUE
-    ///     45, MASK 13; 0x29 OPAQUE 128; 0x48 ADDITIVE 71 (BLEND before bos-map-layers); 11,247 placements (10,202 plus 1,045 held weapons, no weapon record
-    ///     setting +0x08 bit 4), 2,185 without a depth write. ⚠ ESTIMATES (bos-xbox-hardpoints-re-verify-20261013 section
-    ///     5): the class totals and the counts are CERTAIN increments over S9c's base, but which alpha MODE the 108 S9c
-    ///     weapon documents land in (all OPAQUE here: Environment Opaque 45, Translucent Opaque 1,272 before the left
-    ///     hands) and the 1,578 agreeing decisions before them are estimated; confirm both on the first RUN_BUCKET_B run
-    ///     and re-pin from it if they differ. The 7 left-hand documents are measured, not estimated
-    ///     (TestOutput/bos-actor-weapons-20261014/receipts/alpha_new.py: each Translucent OPAQUE, flags 0x20, every texel
-    ///     read back at most 1, as its PS2 twin), so they add 7 to Translucent Opaque and 7 agreements. Each stored a' is read
-    ///     back to the PS2 alpha and each class taken from the flags or the table: 1,585 of the 1,586 (1,578 of 1,579 before
-    ///     the left hands) decide as the PS2 document of the same level and tags, the one other BRDG_1's NPC_harold
-    ///     (348F4BD4 / 348F30A4: MASK on the PS2, whose texture cuts 1,024 texels, OPAQUE on the Xbox, whose texture is
-    ///     another image). Pins: CRB_5's gate MASK through the table's blending-off entry with the PS2 counts; WARE_1's
-    ///     cobwebs read a' / 2 and count as on the PS2.
-    ///     ⛔ Control: the cobweb texture read inverted ((256 - a') / 2) would not reproduce the PS2 counts.
+    ///     ⚑ Every Xbox level (LAB_2b refused, no world) draws the Xbox's OWN object alpha (rule
+    ///     <c>bmt.bos.level.object-xbox-alpha/2</c>, BOS-XBOX-LIGHT; default.xbe 0x00077EA0): for every placed textured
+    ///     document the mode is recomputed here from the bytes alone and equals the row's, under that rule's id: the row's
+    ///     mesh render flags (ADDITIVE when &amp; 0x88; OPAQUE when &amp; 0x10 without 0x88, the environment class kept
+    ///     opaque until reflect.xpu's alpha output is read), else the texture section read from its clump file by the row's
+    ///     offset and size, its P8 header and palette parsed here: MASK when a texel's stored a' gives min(255, 2 a') &lt;=
+    ///     0x40 (ALPHA_REF 0x40, GREATER), else OPAQUE. The certain totals stay: 1,641 documents, 11,247 placements, 2,185
+    ///     of them without a depth write on the PS2's reading of bit 4 (no mode moves them). Pins (BOS-XBOX-LIGHT tools/m02,
+    ///     m03 and m05): Corona_19_IntDiner AB6318E2 (0x48 on the PS2, flags 0) MASK; FOG_smoke AB5864F1 (0x01 on the PS2,
+    ///     flags 0x08) ADDITIVE; WARE_1's cobwebs F8275956 ADDITIVE, their PS2 bands (a' / 2) as before; CRB_5's Chain-Link
+    ///     Gate BF8FDF63 MASK, its bands as before.
+    ///     ⛔ Controls: the PS2 look (<see cref="BosObjectAlpha.Decide" /> over the row's class, blending and bands, the
+    ///     drawing of rule /1) decides another mode on documents of the four transitions the census is sure of: 0x29
+    ///     OPAQUE to ADDITIVE (1,468 placements), 0x01 BLEND to ADDITIVE (FOG_smoke's 240), 0x48 ADDITIVE to MASK
+    ///     (Corona_19's 5) and 0x09 MASK to OPAQUE (the PS2 look's 13 hole-cut environment documents); some environment
+    ///     document holds a texel the 0x40 test discards, so alpha testing normal.xpu's alpha there would draw it MASK; the
+    ///     cobweb texture read inverted ((256 - a') / 2) would not reproduce its PS2 counts.
     /// </summary>
     [Fact]
-    public async Task EveryXboxLevel_DrawsTheCensusModesAsItsPs2Twins()
+    public async Task EveryXboxLevel_DrawsTheXboxsOwnObjectAlpha()
     {
-        var ps2Root = RequirePs2Build();
-        var xboxRoot = RequireXboxTree();
-        var ps2 = new AlphaCensus();
-        foreach (var level in new BosLevelLocator(ps2Root).Levels)
-        {
-            ps2.Add(level.Code, (await ReadAsync(ps2Root, level.DataFilePath, ModelReadPurpose.Inspection)).Document);
-        }
-
+        var root = RequireXboxTree();
+        var clumps = Directory.EnumerateFiles(root, "*.clp", SearchOption.AllDirectories)
+            .ToDictionary(static path => Path.GetFileName(path), static path => path, StringComparer.OrdinalIgnoreCase);
         var xbox = new AlphaCensus();
         var refused = new List<string>();
-        foreach (var level in new BosLevelLocator(xboxRoot).Levels)
+        foreach (var level in new BosLevelLocator(root).Levels)
         {
             try
             {
-                xbox.Add(level.Code, (await ReadAsync(xboxRoot, level.DataFilePath, ModelReadPurpose.Inspection)).Document);
+                xbox.Add(level.Code, (await ReadAsync(root, level.DataFilePath, ModelReadPurpose.Inspection)).Document);
             }
             catch (NotSupportedException)
             {
@@ -124,26 +122,89 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         }
 
         Assert.Equal(["LAB_2b"], refused);
-        // ESTIMATE: Environment Opaque 45 and Translucent Opaque 1272 + 7 (the S9c weapon documents' mode; the 7 left
-        // hands are measured); see the summary.
-        Assert.Equal("Additive Additive 71, Environment Mask 13, Environment Opaque 45, FixedAdditive Opaque 128, " +
-                     "Translucent Blend 84, Translucent Mask 21, Translucent Opaque 1279", xbox.Modes());
         Assert.Equal((1641, 11247L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
+        var transitions = new HashSet<(string Class, string Ps2, string Xbox)>();
+        var environmentWithDiscards = 0;
+        foreach (var row in xbox.Rows)
+        {
+            var flags = row.Number("meshFlags");
+            var discarded = Discarded(clumps, row);
+            Assert.Equal(XboxMode(flags, discarded), row.Text("alphaMode"));
+            Assert.Equal(BosLevelSceneFormat.ObjectXboxAlphaRuleId, row.Text("alphaRule"));
+            environmentWithDiscards += (flags & 0x10) != 0 && (flags & 0x88) == 0 && discarded > 0 ? 1 : 0;
+            var ps2 = BosObjectAlpha.Decide(Enum.Parse<BosObjectAlphaClass>(row.Text("alphaClass")),
+                row.Flag("unblended"), new BosObjectAlphaCounts(row.Number("alphaTexels"), row.Number("alphaLow"),
+                    row.Number("alphaGraded"), row.Number("alphaHoles")));
+            transitions.Add((row.Text("alphaClass"), ps2.ToString(), row.Text("alphaMode")));
+        }
 
-        var disagree = xbox.Decisions.Where(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin != pair.Value)
-            .Select(static pair => pair.Key).ToList();
-        // ESTIMATE: 1,585 (1,470 plus the 108 S9c weapon keys, each expected to decide as its PS2 twin, plus the 7
-        // measured left-hand keys); see the summary.
-        Assert.Equal(1585, xbox.Decisions.Count(pair => ps2.Decisions.TryGetValue(pair.Key, out var twin) && twin == pair.Value));
-        Assert.Equal(("BRDG_1", "0x348F4BD4", "0x348F30A4"), Assert.Single(disagree));
-
+        Assert.All(xbox.Rows.Where(static row => row.Text("meshTag") == Corona19).ToList(),
+            static row => Assert.Equal("Mask", row.Text("alphaMode")));
+        Assert.Contains(xbox.Rows, static row => row.Text("meshTag") == Corona19);
+        Assert.All(xbox.Rows.Where(static row => row.Text("meshTag") == FogSmoke).ToList(),
+            static row => Assert.Equal("Additive", row.Text("alphaMode")));
+        Assert.Contains(xbox.Rows, static row => row.Text("meshTag") == FogSmoke);
         var gate = xbox.Find("CRB_5", ChainLinkGate);
         Assert.Equal(("Mask", true), (gate.Text("alphaMode"), gate.Flag("unblended")));
         Assert.Equal((262144, 81614, 30490, 150040), gate.Counts());
         var cobweb = xbox.FindByTexture("WARE_1", Cobweb)[0];
+        Assert.Equal("Additive", cobweb.Text("alphaMode"));
         Assert.True(cobweb.Flag("additiveTexture"));
         Assert.Equal((65536, 14772, 50764, 0), cobweb.Counts());
-        Assert.NotEqual((65536, 14772, 50764, 0), InvertedCobwebCounts(xboxRoot));
+
+        // ⛔ Controls: the PS2 look's transitions, the environment documents the alpha test would cut, and the cobweb
+        // read inverted.
+        Assert.Contains(("FixedAdditive", "Opaque", "Additive"), transitions);
+        Assert.Contains(("Translucent", "Blend", "Additive"), transitions);
+        Assert.Contains(("Additive", "Additive", "Mask"), transitions);
+        Assert.Contains(("Environment", "Mask", "Opaque"), transitions);
+        Assert.NotEqual(0, environmentWithDiscards);
+        Assert.NotEqual((65536, 14772, 50764, 0), InvertedCobwebCounts(root));
+    }
+
+    /// <summary>
+    ///     The Xbox's own mode, written out: 0x88 additive; 0x10 without 0x88 (reflect.xpu, its alpha output not read)
+    ///     OPAQUE; else MASK when a texel is discarded, else OPAQUE.
+    /// </summary>
+    private static string XboxMode(int renderFlags, int discarded)
+    {
+        if ((renderFlags & 0x88) != 0)
+        {
+            return "Additive";
+        }
+
+        if ((renderFlags & 0x10) != 0)
+        {
+            return "Opaque";
+        }
+
+        return discarded > 0 ? "Mask" : "Opaque";
+    }
+
+    /// <summary>
+    ///     The texels of the row's texture the Xbox's ALPHA_REF 0x40 GREATER test discards, read here from the clump file:
+    ///     u16 width and height, u32 flags (0x4000), u32 data offset, the 1,024-byte RGBA palette, then width x height
+    ///     indices; a texel is discarded when min(255, 2 a') of its entry's stored alpha is 0x40 or less.
+    /// </summary>
+    private static int Discarded(Dictionary<string, string> clumps, DocumentRow row)
+    {
+        var clump = clumps[Path.GetFileName(row.Text("textureClump").Replace('/', Path.DirectorySeparatorChar))];
+        using var stream = File.OpenRead(clump);
+        stream.Position = row.Number("textureOffset");
+        var bytes = new byte[row.Number("textureSize")];
+        stream.ReadExactly(bytes);
+        var width = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
+        var height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2));
+        Assert.NotEqual(0u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4)) & 0x4000);
+        var data = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(8));
+        Assert.Equal(bytes.Length, data + 1024 + width * height);
+        var discarded = 0;
+        foreach (var index in bytes.AsSpan(data + 1024, width * height))
+        {
+            discarded += Math.Min(255, 2 * bytes[data + 4 * index + 3]) <= 0x40 ? 1 : 0;
+        }
+
+        return discarded;
     }
 
     /// <summary>
@@ -321,14 +382,14 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         }
     }
 
-    /// <summary>The drawn documents of every level read: modes by class, placements, and each one's decision by key.</summary>
+    /// <summary>The drawn documents of every level read: modes by class, placements, and the rows themselves.</summary>
     private sealed class AlphaCensus
     {
         private readonly List<DocumentRow> _rows = [];
         private readonly SortedDictionary<string, int> _modes = new(StringComparer.Ordinal);
 
-        /// <summary>(level code upper case, mesh tag, texture tag) -> (class, mode).</summary>
-        public Dictionary<(string Level, string Mesh, string Texture), (string Class, string Mode)> Decisions { get; } = [];
+        /// <summary>Every placed textured document read, in read order.</summary>
+        public IReadOnlyList<DocumentRow> Rows => _rows;
 
         public int Documents { get; private set; }
 
@@ -354,8 +415,6 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
                 Documents++;
                 Placements += drawn.Number("placements");
                 NoDepth += drawn.Number("noDepthWritePlacements");
-                Decisions[(drawn.Level, drawn.Text("meshTag"), drawn.Text("textureTag"))] =
-                    (drawn.Text("alphaClass"), drawn.Text("alphaMode"));
             }
         }
 

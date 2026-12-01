@@ -2,9 +2,26 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
+/// <summary>Which console's world vertex light chain a level's elements are colored by.</summary>
+internal enum BosLevelSceneLightChain
+{
+    /// <summary>
+    ///     The PS2's (<see cref="BosWorldLighting" />, rule <c>bmt.bos.level.vertex-light/1</c>): B + A plus the first three
+    ///     lights the grid lists, no normal term, bit-exact.
+    /// </summary>
+    Ps2,
+
+    /// <summary>
+    ///     The Xbox's own (<see cref="BosXboxWorldLighting" />, rule <c>bmt.bos.level.xbox-lighting/2</c>): B plus the four
+    ///     nearest lights, each x max(0, N.L), no A.
+    /// </summary>
+    Xbox
+}
+
 /// <summary>
-///     One drawn element's vertex lighting (slice S11): the grid query's list, the light packet, and the color of every
-///     pool vertex (PS2: the batches' pool vertices in batch order; Xbox: the mesh record's vertices).
+///     One drawn element's vertex lighting (slice S11; the Xbox's own chain since BOS-XBOX-LIGHT): the grid query's list,
+///     the lights given a slot, and the color of every pool vertex (PS2: the batches' pool vertices in batch order; Xbox:
+///     the mesh record's vertices).
 /// </summary>
 internal sealed class BosLevelSceneElementLight
 {
@@ -32,8 +49,20 @@ internal sealed class BosLevelSceneElementLight
     /// <summary>The grid query's list, in list order (indices into the registered lights).</summary>
     public required IReadOnlyList<int> Candidates { get; init; }
 
-    /// <summary>The light packet the builder writes for the element.</summary>
-    public required BosWorldLightPacket Packet { get; init; }
+    /// <summary>
+    ///     The lights by slot from the highest slot down, null for an empty slot: PS2 slots 3, 2, 1 (the first three
+    ///     listed), Xbox slots 3 to 0 (the four nearest, the nearest first).
+    /// </summary>
+    public required IReadOnlyList<int?> Slots { get; init; }
+
+    /// <summary>The PS2 builder's packet (<see cref="BosLevelSceneLightChain.Ps2" />), or null under the Xbox chain.</summary>
+    public BosWorldLightPacket? Packet { get; init; }
+
+    /// <summary>The Xbox builder's packet (<see cref="BosLevelSceneLightChain.Xbox" />), or null under the PS2 chain.</summary>
+    public BosXboxLightPacket? XboxPacket { get; init; }
+
+    /// <summary>True when a listed light's <c>+0xDC</c> below 1 ended the PS2 selection (none on retail; never on the Xbox).</summary>
+    public bool EndedByNormalClamp => Packet?.EndedByNormalClamp ?? false;
 
     /// <summary>PS2: the first pool ordinal of each batch in <see cref="Colors" />; Xbox: [0].</summary>
     public required IReadOnlyList<int> BatchStarts { get; init; }
@@ -44,7 +73,7 @@ internal sealed class BosLevelSceneElementLight
     /// <summary>Cf per pool vertex.</summary>
     public BosWorldVertexColor[] Colors { get; }
 
-    /// <summary>The element's unlit color: min(255, B + A), alpha B_a.</summary>
+    /// <summary>The element's unlit color: PS2 chain min(255, B + A), alpha B_a; Xbox chain B itself (no slot A).</summary>
     public BosWorldVertexColor Unlit { get; }
 
     /// <summary>True when every pool vertex has one color (the palette bake is exact).</summary>
@@ -68,7 +97,7 @@ internal sealed class BosLevelSceneElementLight
     /// <summary>The per-channel maximum over the pool vertices.</summary>
     public BosWorldVertexColor Maximum { get; }
 
-    /// <summary>The lighting of an element whose pool vertices have <paramref name="colors" />.</summary>
+    /// <summary>The lighting of a PS2-chain element whose pool vertices have <paramref name="colors" />.</summary>
     /// <param name="candidates">The query's list.</param>
     /// <param name="packet">The light packet.</param>
     /// <param name="colors">Cf per pool vertex.</param>
@@ -79,12 +108,36 @@ internal sealed class BosLevelSceneElementLight
     public static BosLevelSceneElementLight Create(IReadOnlyList<int> candidates, BosWorldLightPacket packet,
         BosWorldVertexColor[] colors, IReadOnlyList<int> batchStarts, BosWorldVertexColor unlit, string? note = null)
     {
+        ArgumentNullException.ThrowIfNull(packet);
         ArgumentNullException.ThrowIfNull(colors);
         return new BosLevelSceneElementLight(colors, unlit)
         {
             Candidates = candidates,
+            Slots = [.. packet.Points.Reverse().Select(static slot => slot?.Light)],
             Packet = packet,
             BatchStarts = batchStarts,
+            Note = note
+        };
+    }
+
+    /// <summary>The lighting of an Xbox-chain element whose mesh record's vertices have <paramref name="colors" />.</summary>
+    /// <param name="candidates">The query's list.</param>
+    /// <param name="packet">The Xbox light packet.</param>
+    /// <param name="colors">Cf per mesh record vertex, on the PS2 scale.</param>
+    /// <param name="unlit">The unlit color (B).</param>
+    /// <param name="note">Why the rule does not light the element, or null.</param>
+    /// <returns>The element's lighting with its counts.</returns>
+    public static BosLevelSceneElementLight CreateXbox(IReadOnlyList<int> candidates, BosXboxLightPacket packet,
+        BosWorldVertexColor[] colors, BosWorldVertexColor unlit, string? note = null)
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+        ArgumentNullException.ThrowIfNull(colors);
+        return new BosLevelSceneElementLight(colors, unlit)
+        {
+            Candidates = candidates,
+            Slots = packet.BySlot,
+            XboxPacket = packet,
+            BatchStarts = [0],
             Note = note
         };
     }
@@ -108,9 +161,9 @@ internal sealed class BosLevelSceneElementLight
 }
 
 /// <summary>
-///     A level's world vertex lighting for the scene reader (slice S11; V-LIGHT verifier rules 1 to 3, binding): the static
-///     light set, its grid, the level's B and A, and per drawn element the colors of its pool vertices, with the census the
-///     rows and diagnostics report.
+///     A level's world vertex lighting for the scene reader (slice S11; V-LIGHT verifier rules 1 to 3, binding; the Xbox's
+///     own chain since BOS-XBOX-LIGHT): the static light set, its grid, the level's B and A, the console's chain, and per
+///     drawn element the colors of its pool vertices, with the census the rows and diagnostics report.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -123,10 +176,14 @@ internal sealed class BosLevelSceneElementLight
 ///     </para>
 ///     <para>
 ///         The PS2 positions are the batches' stored pool positions plus the element position (the VIF's offset mode with
-///         the element's STROW); the Xbox's the mesh record's SHORT3 positions plus the element position, so the PS2 rule
-///         applies to the Xbox data unchanged (Assumed, <see cref="BosLevelSceneFormat.XboxLightingRuleId" />). An element
-///         with flag 0x2000 (not drawn by the game) or 0x800 (drawn by another path, 0x001ACF58) is not lit by the rule and
-///         takes the unlit color; no retail element sets either.
+///         the element's STROW), lit by the PS2 chain. An Xbox level is lit by the Xbox's own chain
+///         (<see cref="BosXboxWorldLighting" />, <see cref="BosLevelSceneFormat.XboxLightingRuleId" />): the mesh record's
+///         SHORT3 positions plus the element position and its NORMSHORT3 normals, the four nearest lights, no A, B the
+///         same start state; its query and frame round to nearest (an x86 and the NV2A, Assumed,
+///         <see cref="BosLevelSceneFormat.XboxLightingPrecisionRuleId" />). <see cref="Build" /> takes the chain from the
+///         console unless told otherwise: the retail census lights the Xbox data by the PS2 chain as its control, never
+///         the scene. An element with flag 0x2000 (not drawn by the game) or 0x800 (drawn by another path, 0x001ACF58) is
+///         not lit by the rule and takes the unlit color; no retail element sets either.
 ///     </para>
 /// </remarks>
 internal sealed class BosLevelSceneLighting
@@ -141,13 +198,14 @@ internal sealed class BosLevelSceneLighting
     public const ushort OtherPathFlag = 0x0800;
 
     private BosLevelSceneLighting(BosWorldLightSet set, (byte Red, byte Green, byte Blue) ambient,
-        BosWorldVertexColor baseColor, BosGroundArithmetic arithmetic)
+        BosWorldVertexColor baseColor, BosGroundArithmetic arithmetic, BosLevelSceneLightChain chain)
     {
         Set = set;
         Grid = new BosWorldLightGrid(set.Kept);
         Ambient = ambient;
         Base = baseColor;
         Arithmetic = arithmetic;
+        Chain = chain;
     }
 
     /// <summary>The level's static light set.</summary>
@@ -156,17 +214,22 @@ internal sealed class BosLevelSceneLighting
     /// <summary>The grid of the kept lights.</summary>
     public BosWorldLightGrid Grid { get; }
 
-    /// <summary>A, the ambient slot's color.</summary>
+    /// <summary>A, the ambient slot's color (the record's; the Xbox chain has no ambient slot and never adds it).</summary>
     public (byte Red, byte Green, byte Blue) Ambient { get; }
+
+    /// <summary>The chain the elements are colored by.</summary>
+    public BosLevelSceneLightChain Chain { get; }
 
     /// <summary>B and Af: the level's first-visit start state.</summary>
     public BosWorldVertexColor Base { get; }
 
-    /// <summary>How the EE half is rounded.</summary>
+    /// <summary>How the EE half is rounded (PS2 chain); the Xbox chain's query and frame round to nearest.</summary>
     public BosGroundArithmetic Arithmetic { get; }
 
-    /// <summary>The unlit color, min(255, B + A), alpha B_a.</summary>
-    public BosWorldVertexColor Unlit => BosWorldLighting.Unlit(Ambient, Base);
+    /// <summary>The unlit color: PS2 min(255, B + A), alpha B_a; Xbox B itself.</summary>
+    public BosWorldVertexColor Unlit => Chain == BosLevelSceneLightChain.Xbox
+        ? BosXboxWorldLighting.Unlit(Base)
+        : BosWorldLighting.Unlit(Ambient, Base);
 
     /// <summary>Drawn elements lit by the rule.</summary>
     public int Elements { get; private set; }
@@ -192,8 +255,11 @@ internal sealed class BosLevelSceneLighting
     /// <summary>Elements whose pool vertices share one color.</summary>
     public int ConstantElements { get; private set; }
 
-    /// <summary>Elements the query lists more than three lights for (the fourth and later unused).</summary>
+    /// <summary>Elements the query lists more than three lights for (on the PS2 the fourth and later unused).</summary>
     public int MoreThanThree { get; private set; }
+
+    /// <summary>Elements the query lists more than four lights for (on the Xbox the fifth and later unused).</summary>
+    public int MoreThanFour { get; private set; }
 
     /// <summary>The longest list.</summary>
     public int MaximumCandidates { get; private set; }
@@ -212,9 +278,14 @@ internal sealed class BosLevelSceneLighting
     ///     False leaves out the start-up scripts' light entries (<see cref="BosWorldLightSet.StartLights" />,
     ///     <see cref="BosWorldLightSet.StartHides" />): the retail census's controls, never the scene's reading.
     /// </param>
+    /// <param name="chain">
+    ///     The chain; null takes the console's (the scene's reading). The PS2 chain over Xbox data is the retail census's
+    ///     control only.
+    /// </param>
     /// <returns>The lighting.</returns>
     public static BosLevelSceneLighting Build(BosLevelSceneInputs inputs, BosLevelAmbient ambient,
-        BosGroundArithmetic arithmetic = BosGroundArithmetic.TowardZero, bool startScripts = true)
+        BosGroundArithmetic arithmetic = BosGroundArithmetic.TowardZero, bool startScripts = true,
+        BosLevelSceneLightChain? chain = null)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(ambient);
@@ -223,9 +294,19 @@ internal sealed class BosLevelSceneLighting
         var set = BosWorldLightSet.Build(inputs.DataFile, inputs.DataFileBytes, inputs.Placements,
             startScripts ? record.Key : 0u, (x, y) => BosGroundQuery.Highest(world, x, y) is { } height ? height : 0f);
         var bytes = record.Fixed.Span;
+        var selected = chain ?? ChainOf(inputs.Level.Platform);
         return new BosLevelSceneLighting(set,
             (bytes[AmbientSlotOffset], bytes[AmbientSlotOffset + 1], bytes[AmbientSlotOffset + 2]),
-            new BosWorldVertexColor(ambient.StartRed, ambient.StartGreen, ambient.StartBlue, ambient.Alpha), arithmetic);
+            new BosWorldVertexColor(ambient.StartRed, ambient.StartGreen, ambient.StartBlue, ambient.Alpha),
+            selected == BosLevelSceneLightChain.Xbox ? BosGroundArithmetic.ToNearest : arithmetic, selected);
+    }
+
+    /// <summary>The chain a console's scene is lit by: its own.</summary>
+    /// <param name="platform">The console.</param>
+    /// <returns><see cref="BosLevelSceneLightChain.Xbox" /> for the Xbox, else the PS2's.</returns>
+    public static BosLevelSceneLightChain ChainOf(BosPlatform platform)
+    {
+        return platform == BosPlatform.Xbox ? BosLevelSceneLightChain.Xbox : BosLevelSceneLightChain.Ps2;
     }
 
     /// <summary>One drawable element's lighting, counted in the census.</summary>
@@ -237,6 +318,11 @@ internal sealed class BosLevelSceneLighting
         BosLevelSceneMeshRecord? record)
     {
         ArgumentNullException.ThrowIfNull(element);
+        if (Chain == BosLevelSceneLightChain.Xbox)
+        {
+            return LightXbox(element, record);
+        }
+
         var positions = new List<BosVifInt3>();
         var starts = new List<int>();
         if (packet is not null)
@@ -276,6 +362,33 @@ internal sealed class BosLevelSceneLighting
         return light;
     }
 
+    /// <summary>One element under the Xbox chain: the mesh record's vertices and normals, the four nearest lights.</summary>
+    private BosLevelSceneElementLight LightXbox(BosWorldElement element, BosLevelSceneMeshRecord? record)
+    {
+        var vertices = record?.Mesh?.Vertices ?? [];
+        var unlightable = (element.Flags & (HiddenFlag | OtherPathFlag)) != 0;
+        List<int> candidates = unlightable ? [] : Grid.Query(element.BoundsMin, element.BoundsMax, Arithmetic);
+        var packet = BosXboxWorldLighting.Packet(element, candidates, Grid.Lights);
+        var unlit = BosXboxWorldLighting.Unlit(Base);
+        var colors = new BosWorldVertexColor[vertices.Count];
+        for (var i = 0; i < colors.Length; i++)
+        {
+            var vertex = vertices[i];
+            colors[i] = packet.HasLights
+                ? BosXboxWorldLighting.Color(packet,
+                    new BosVifInt3(vertex.Position.X + element.PositionX, vertex.Position.Y + element.PositionY,
+                        vertex.Position.Z + element.PositionZ), vertex.Normal, Base)
+                : unlit;
+        }
+
+        var light = BosLevelSceneElementLight.CreateXbox(candidates, packet, colors, unlit,
+            unlightable
+                ? "flag 0x2000 or 0x0800: the element draw does not light the element; drawn with the unlit color"
+                : null);
+        Count(light, unlightable);
+        return light;
+    }
+
     private void Count(BosLevelSceneElementLight light, bool unlightable)
     {
         Elements++;
@@ -288,8 +401,9 @@ internal sealed class BosLevelSceneLighting
         LitElements += lit > 0 ? 1 : 0;
         ConstantElements += light.IsConstant ? 1 : 0;
         MoreThanThree += light.Candidates.Count > BosWorldLighting.PointSlots ? 1 : 0;
+        MoreThanFour += light.Candidates.Count > BosXboxWorldLighting.SlotCount ? 1 : 0;
         MaximumCandidates = Math.Max(MaximumCandidates, light.Candidates.Count);
-        EndedByNormalClamp += light.Packet.EndedByNormalClamp ? 1 : 0;
+        EndedByNormalClamp += light.EndedByNormalClamp ? 1 : 0;
         Unlightable += unlightable ? 1 : 0;
     }
 }

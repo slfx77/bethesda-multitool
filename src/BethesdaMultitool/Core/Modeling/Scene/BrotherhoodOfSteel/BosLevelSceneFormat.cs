@@ -181,8 +181,9 @@ internal static class BosLevelSceneFormat
         "so the scene boosts each logical entry first, then modulates it by the vertex color (" + LightBakeRuleId +
         ") and lowers it by its alpha rule, and never boosts an already lit or darkened palette (boosting after the " +
         "bake changes 63 to 98% of retail entries under a non-neutral light); the palette rows keep the stored RGBA; " +
-        "the PS2 has no boost; not applied: the display's gamma ramp (the Brightness option, g = 1.44 at its default " +
-        "0.5), a later stage on every displayed pixel";
+        "the PS2 has no boost; the display's gamma ramp (the Brightness option, g = 1.44 at its default 0.5) is a later " +
+        "stage on every displayed pixel, drawn as a display transform of the picture and never of a palette (" +
+        XboxDisplayGammaRuleId + ")";
 
     /// <summary>The marker rule.</summary>
     public const string MarkerRule =
@@ -453,21 +454,81 @@ internal static class BosLevelSceneFormat
         "TestOutput/bos-objalpha-impl-20261012/scratch). PS2 documents: 0x01 OPAQUE 1,140, MASK 22, BLEND 79; 0x09 OPAQUE " +
         "40, MASK 13; 0x29 OPAQUE 131; 0x48 ADDITIVE 71";
 
-    /// <summary>The Xbox object alpha rule (Assumed: the PS2 look drawn from the Xbox data).</summary>
-    public const string ObjectXboxAlphaRuleId = "bmt.bos.level.object-xbox-alpha/1";
+    /// <summary>
+    ///     The Xbox object alpha rule: the Xbox's own draw (default.xbe 0x00077EA0; decided by rule on 2026-11-23 to be
+    ///     drawn, BOS-XBOX-LIGHT), where /1 drew the PS2 look from the Xbox data.
+    /// </summary>
+    public const string ObjectXboxAlphaRuleId = "bmt.bos.level.object-xbox-alpha/2";
 
     /// <summary>The Xbox object alpha rule's text.</summary>
     public const string ObjectXboxAlphaRule =
-        "Assumed: an Xbox object palette stores a' = (256 - 2a) & 0xFF (82,640 of 82,640 used class-0x01 entries, 23,551 " +
-        "of 23,551 class-0x09, 3,342 of 3,342 class-0x29), or a' = 2a on the 9 textures bound only to ALPHA_1 0x48 meshes " +
-        "(1,771 of 1,771), and is read back as a = (256 - a') / 2, or a' / 2 on those 9 (BosObjectAlphaTable); the mesh's " +
-        "PS2 class is its +0x10 flags & 0x18 (0x10 -> 0x09, 0x18 -> 0x29, 0x08 -> 0x48, else 0x01: the PS2 twin's ALPHA_1 " +
-        "on 636 of 648 mesh tags), the other 12 and the three blending-off meshes from the measured table; then " +
-        ObjectAlphaRuleId + " applies (1,470 of the 1,471 Xbox documents decide as their PS2 twins; NPC_harold's texture " +
-        "differs between the consoles). The Xbox's own draw differs (default.xbe 0x00077EA0): no blending, ALPHA_REF " +
-        "0x40 GREATER keeping a PS2 At below 112, so its translucency is lost, and its flag-0x88 meshes (every 0x29, 26 " +
-        "of 27 0x48, and FOG_smoke, WIN_grg_win03b, the cult glass) drawn SRC_ALPHA / ONE without a depth write at about " +
-        "twice the PS2 weight; the scene draws the PS2 look on both consoles";
+        "an Xbox object or actor draws by its mesh's +0x10 render flags (default.xbe 0x00077EA0, read; OBJ-ALPHA " +
+        "investigator and verifier 2026-10-12): flags & 0x88 set, SRC_ALPHA / ONE / ADD with DEPTH_MASK 0 " +
+        "(0x0007814B..0x00078185) under the default alpha test GREATER 1 (0x0008FEED..0x0008FF3A), drawn ADDITIVE by " +
+        "Shared's Additive (SRC_ALPHA / ONE, no depth write) with alpha' = min(255, 2 a'); flags & 0x10 without 0x88 " +
+        "(reflect.xpu, R0 = T0 + (1 - T0.a) T1, then x V0 x 2, the environment class), drawn OPAQUE with no alpha test " +
+        "until reflect.xpu's alpha output is read (Unverified: the console tests that output against ALPHA_REF 0x40, and " +
+        "testing normal.xpu's alpha instead would cut the most reflective texels); any other mesh, blending off with " +
+        "ALPHA_REF 0x40 (0x00078103, restored to 1 at 0x000784E9) under GREATER, drawn MASK with coverage 255 where " +
+        "min(255, 2 a') > 0x40 (a' >= 33) and 0 elsewhere, or OPAQUE when no uploaded texel is discarded; a' is the STORED " +
+        "palette byte, the alpha normal.xpu draws as R0.a = T0.a x V0.a, output x 2, with V0.a = 1.0 (skin.xvu " +
+        "c[-88].w at 0x00074C10), the NV2A enums OpenGL's (0x204 GREATER). Measured (BOS-XBOX-LIGHT tools/m02, m03 and " +
+        "m05, the Xbox tree): 85 of the 648 mesh tags carry 0x88, all through 0x08 (every 0x29 mesh, 26 of the 27 0x48, " +
+        "and FOG_smoke AB5864F1, WIN_grg_win03b 45ACD7B7, the cult glass BE083FA1); 110 carry 0x10 without 0x88, exactly " +
+        "the PS2's 0x09 class; Corona_19_IntDiner AB6318E2 (0x48 on the PS2, flags 0) is an alpha-tested card; 2,232 " +
+        "placements in 52 levels draw additive (524 of the PS2's 0x48 placements less Corona_19's 5, 1,468 of the 0x29 " +
+        "and 245 of the 0x01), every one without a depth write; 266 of the 866 textures hold a texel the 0x40 test " +
+        "discards (1,168,819 of 18,881,498 texels, 7,652 of them at a' = 32, which a GEQUAL reading would keep); of the " +
+        "542 (mesh, texture) record pairs 88 change mode against the PS2 look (/1): 40 0x29 OPAQUE and 3 0x01 BLEND to " +
+        "ADDITIVE, 22 0x01 BLEND to MASK and 6 to OPAQUE, 16 0x09 MASK to OPAQUE, Corona_19 ADDITIVE to MASK; all 105 " +
+        "0x09 pairs draw OPAQUE (29 of them hold a texel the 0x40 test would discard on normal.xpu's alpha: 13 the PS2 " +
+        "look drew OPAQUE, 16 MASK); the class the rows name is still the PS2 twin's (flags & 0x18 and the measured " +
+        "table), the stored a' read back to the PS2 alpha only for the rows' counts. Assumed, beside the static object " +
+        "state of " + ObjectAlphaStateRuleId + ": the global 0x29A0D4 & 0x10 clear, no fade (BLEND_COLOR fade << 25 not " +
+        "drawn), the environment pass's color (reflect.xpu's T1, T1.a not read) not drawn, the 64 additive tags that " +
+        "also carry 0x10 drawn over normal.xpu's alpha (whether reflect.xpu binds for them is not read), the boundary " +
+        "rounding of the combiner's 2 a' (the test reads 0x40 against the 8-bit 2 a'), and whether the record's +0x08 " +
+        "bit 4 reaches the Xbox's depth write for a mesh without 0x88 (not read)";
+
+    /// <summary>What the Xbox's own draw makes an object texture's alpha mean (the rows' alphaMeaning on the Xbox).</summary>
+    /// <param name="renderFlags">The Xbox mesh's <c>+0x10</c> render flags.</param>
+    /// <returns>One phrase.</returns>
+    public static string ObjectXboxAlphaMeaning(int renderFlags)
+    {
+        if (BosObjectAlpha.IsXboxAdditive(renderFlags))
+        {
+            return "the Xbox's additive weight min(255, 2 a') (flags & 0x88: SRC_ALPHA / ONE, no depth write)";
+        }
+
+        return BosObjectAlpha.IsXboxEnvironment(renderFlags)
+            ? "the Xbox's environment draw (flags & 0x10, reflect.xpu): its alpha output is not read, so no alpha test " +
+              "is drawn (Unverified), blending off"
+            : "the Xbox's alpha test: kept where min(255, 2 a') > 0x40 (ALPHA_REF 0x40, GREATER), blending off";
+    }
+
+    /// <summary>One sentence: how an Xbox object image is lowered by the Xbox's own draw (the derivation's reason).</summary>
+    /// <param name="mode">The mode.</param>
+    /// <param name="renderFlags">The Xbox mesh's render flags.</param>
+    /// <returns>The sentence.</returns>
+    public static string ObjectXboxAlphaLowering(BosObjectAlphaMode mode, int renderFlags)
+    {
+        var meaning = ObjectXboxAlphaMeaning(renderFlags);
+        if (mode == BosObjectAlphaMode.Opaque && BosObjectAlpha.IsXboxEnvironment(renderFlags))
+        {
+            return "indices as decoded; no tRNS: an environment-mapped mesh drawn opaque without the 0x40 test (" +
+                   ObjectXboxAlphaRuleId + "); the alpha: " + meaning;
+        }
+
+        return mode switch
+        {
+            BosObjectAlphaMode.Additive => "indices as decoded; tRNS min(255, 2 a') of the stored alpha (" +
+                                           ObjectXboxAlphaRuleId + "); the alpha: " + meaning,
+            BosObjectAlphaMode.Mask => "indices as decoded; tRNS 255 where min(255, 2 a') > 0x40, else 0 (" +
+                                       ObjectXboxAlphaRuleId + "); the alpha: " + meaning,
+            _ => "indices as decoded; no tRNS: the 0x40 test discards no texel, drawn opaque (" + ObjectXboxAlphaRuleId +
+                 "); the alpha: " + meaning
+        };
+    }
 
     /// <summary>What the static object state leaves out (Assumed).</summary>
     public const string ObjectAlphaStateRuleId = "bmt.bos.level.object-alpha-state/1";
@@ -482,11 +543,24 @@ internal static class BosLevelSceneFormat
         "record +0x08 bit 4 no-depth-write state (0x00182550; 249 of 256 0x48 records, 178 of 182 0x29, 32 of 1,559 graded " +
         "0x01, 61 of 2,097 0x09, over fixed-up records) and the 0x09 environment pass";
 
-    /// <summary>The basis the object alpha decision reads (the rows' alphaBasis).</summary>
+    /// <summary>
+    ///     The Xbox object alpha rule before BOS-XBOX-LIGHT (the PS2 look drawn from the Xbox data), retired from the Xbox's
+    ///     drawing: named only by the PS2 documents row's alphaRules and <see cref="ObjectAlphaBasis" />, which keep the
+    ///     text they had so the PS2 output (the Blender package, <c>scene info --json</c>) stays byte-identical.
+    /// </summary>
+    public const string ObjectXboxAlphaRetiredRuleId = "bmt.bos.level.object-xbox-alpha/1";
+
+    /// <summary>The basis the PS2 object alpha decision reads (the PS2 rows' alphaBasis, as before BOS-XBOX-LIGHT).</summary>
     public const string ObjectAlphaBasis =
         "every texel the texture uploads, by PS2 alpha band (<= 1, 2..0x7E, >= 0x7F): PS2 the CLUT alpha of each index byte " +
-        "of its pixel transfers, Xbox each index's palette alpha read back (" + ObjectXboxAlphaRuleId + "); the same in " +
-        "every read purpose";
+        "of its pixel transfers, Xbox each index's palette alpha read back (" + ObjectXboxAlphaRetiredRuleId + "); the " +
+        "same in every read purpose";
+
+    /// <summary>The basis the Xbox's own object alpha decision reads (the Xbox rows' alphaBasis).</summary>
+    public const string ObjectXboxAlphaBasis =
+        "every texel the texture uploads: each index's stored palette alpha a', the texels the 0x40 test discards " +
+        "deciding a mesh without 0x88 or 0x10 (" + ObjectXboxAlphaRuleId + "; the PS2 bands, read back as a = (256 - a') " +
+        "/ 2 or a' / 2, are reported); the same in every read purpose";
 
     /// <summary>A class as the diagnostics name it.</summary>
     /// <param name="alphaClass">The class.</param>
@@ -784,18 +858,63 @@ internal static class BosLevelSceneFormat
         "binds is not established). The exact per-vertex Cf is not carried into the GLB (Shared's writer drops a " +
         "source attribute stream); the lighting rows hold each element's candidates, slots and color range";
 
-    /// <summary>The Xbox lighting rule (Assumed: the PS2 rule on the Xbox data).</summary>
-    public const string XboxLightingRuleId = "bmt.bos.level.xbox-lighting/1";
+    /// <summary>
+    ///     The Xbox lighting rule: the Xbox's own chain (decided by rule on 2026-11-23 to be drawn, BOS-XBOX-LIGHT), where /1
+    ///     drew the PS2 rule on the Xbox data.
+    /// </summary>
+    public const string XboxLightingRuleId = "bmt.bos.level.xbox-lighting/2";
 
     /// <summary>The Xbox lighting rule's text.</summary>
     public const string XboxLightingRule =
-        "Assumed: the Xbox lights the same candidates differently (builder 0x00074DE0 and world.xvu, read; its grid " +
-        "query 0x00073640 is the PS2's): the four NEAREST lights by box-center distance in four point slots, no A slot, " +
-        "colors x 1/255 and every light multiplied by max(0, N.L), oD0 = min(B / 256 + sum C / 255 att max(0, N.L), 1), " +
-        "drawn x 2; the scene applies the PS2 rule to the Xbox's own placements, records and mesh positions (SHORT3 " +
-        "quarter units plus the element position, as the PS2's v + p) for one look on both consoles. The investigator " +
-        "measured the Xbox chain more than 2 / 128 away from the PS2's on 1,351,633 of 1,402,120 lit PS2 vertices (not " +
-        "re-run by the verifier). Xbox (S11 census_s11.py, the PS2 rule): 1,343,216 of 15,445,840 pool vertices lit";
+        "every drawable Xbox world element's mesh record vertex is colored as the Xbox colors it (builder 0x00074DE0, run " +
+        "under unicorn by the V-LIGHT investigator, and world.xvu, read with the public NV2A layout; " +
+        "docs/formats/bos-vertex-lighting-20261013.md section 5): the same grid query as the PS2's (0x00073640: 0xDD4, " +
+        "0x102C, the grid 0x0027E9C0), then the FOUR NEAREST listed lights by the squared distance from the element box's " +
+        "center, ties by list order, the nearest in slot 3 (d^2 recomputed per light through 0x000FBE80, no hoisted key); " +
+        "NO ambient slot A (the record's +0xC0..+0xC2 never reaches an Xbox vertex; CRB_1a's (20, 20, 10) is the one " +
+        "retail A); the light's +0xDC goes to c[5], which world.xvu never reads, and orders the slots (section 5: +0xDC " +
+        ">= 1 fills slots 3 down to 0, below 1 from slot 0 up): the order for a light whose +0xDC is below 1 is NOT " +
+        "modeled, every light taking the >= 1 order, as every retail light (+0xDC 1.0) does; uploaded: colors x 1/255 " +
+        "(0x000E5FB0), positions x 4 (0x000E07E8), R^2 = r^2 x 16 (0x000E0C80), k = (1 / r^2) x -1/16 (0x000E617C), " +
+        "c[15] = B x 1/256 (0x0007533B..0x000753B4, B the start state of " + AmbientRuleId + "); per light att = " +
+        "clamp((d^2 - R^2) x k x " +
+        "max(N.L, 0), 0, 1), oD0 = min(c[15] + sum att x C / 255, 1) per channel and alpha, c[-87] = (0, 1, 0.001, 0.5) " +
+        "written only at 0x00073E6F; the combiners draw T0 x V0 x 2 (0x80 x 2 = 1.0), so the scene carries 256 x oD0 as " +
+        "the PS2-scale byte the bake modulates and lowers (" + LightBakeRuleId + "; 256 kept as 255), B itself where no " +
+        "light reaches. The V-LIGHT verifier measured N.L <= 0 for the strongest light on 47.7% of the vertices a light " +
+        "reaches (the investigator's 42 to 57% with the Xbox's own NORMSHORT3 normals). Control: the PS2 rule over the " +
+        "same Xbox data (" + VertexLightRuleId + ", the drawing before BOS-XBOX-LIGHT) lights 1,343,216 of 15,445,840 " +
+        "pool vertices (S11 census_s11.py)";
+
+    /// <summary>The Xbox lighting chain's precision (Assumed: what the reads do not establish).</summary>
+    public const string XboxLightingPrecisionRuleId = "bmt.bos.level.xbox-lighting-precision/1";
+
+    /// <summary>The Xbox lighting precision rule's text.</summary>
+    public const string XboxLightingPrecisionRule =
+        "Assumed: the Xbox chain in float32 rounding to nearest (the x86 builder and the NV2A vertex shader; neither's " +
+        "rounding traced), the grid query's p + r and p - r included; the sum c[15] then slots 0 to 3; the light in the " +
+        "element's unrotated frame through the PS2 builder's inverse rotation (exact for the axis-aligned codes, the " +
+        "cos/sin form through K = 0x38000100; frame-invariant in exact arithmetic), the vertex at its stored SHORT3 plus " +
+        "the element position; the normal the stored NORMSHORT3 over 32,767, not renormalized (5,463 retail vertices store " +
+        "a zero normal and light nothing); the direction to the light normalized (a vertex on the light lights nothing); " +
+        "the PS2-scale byte rounded half up from 256 V; the vertex color's 8-bit quantization and the combiner's " +
+        "precision not modeled";
+
+    /// <summary>The Xbox display gamma ramp (decided by rule on 2026-11-23 to be drawn, BOS-XBOX-LIGHT).</summary>
+    public const string XboxDisplayGammaRuleId = "bmt.bos.level.xbox-display-gamma/1";
+
+    /// <summary>The Xbox display gamma rule's text.</summary>
+    public const string XboxDisplayGammaRule =
+        "the Xbox shows every finished frame through a DAC gamma ramp the Brightness option b drives (default.xbe " +
+        "0x0008F330, read and emulated by V-BOOST 2026-10-14; spec 9.7): out = trunc(255 x (v / 255)^g + 0.5) per channel, " +
+        "g = ((1 - 0.8 b) x 2) x 1.2 = 1.44 at the default b = 0.5 (128 shows as 95; BosXboxDisplayGamma: float32 and " +
+        "float64 arithmetic give the same 256 bytes); drawn as a display transform of the PICTURE, " +
+        "after every blend and reduction and exactly once: the 2D top view's textured layer (bos.top) and its classic " +
+        "map export PNG; the 3D view and its captures only once Shared's renderer draws a scene's display ramp (a Shared " +
+        "change, requested; until then the 3D picture is not ramped); never baked into a palette, an " +
+        "image, a vertex color or a GLB (the document keeps the stored colors and the saturation boost's); the lighting " +
+        "and height layers are data, not the picture, and stay unramped; the PS2's brightness copy is the identity at its " +
+        "default (0x0018A950), so the PS2 has none";
 
     /// <summary>Where the light set, the rules and the per-element lighting are (slice S11).</summary>
     public const string LightingRowsNote =
@@ -946,6 +1065,10 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule(LightBakeRuleId,
                 "every drawn world element: how its vertex colors reach the document", LightBakeRule),
             new ModelStaticAdmissionRule(XboxLightingRuleId, "an Xbox level's world vertex colors", XboxLightingRule),
+            new ModelStaticAdmissionRule(XboxLightingPrecisionRuleId,
+                "an Xbox level's world vertex colors: what the reads leave open", XboxLightingPrecisionRule),
+            new ModelStaticAdmissionRule(XboxDisplayGammaRuleId, "an Xbox level's displayed picture",
+                XboxDisplayGammaRule),
             new ModelStaticAdmissionRule(LightingRuleId, "every world element: what the static state leaves out",
                 LightingRule),
             new ModelStaticAdmissionRule(XboxUvRuleId, "an Xbox world vertex's UV", XboxUvRule),

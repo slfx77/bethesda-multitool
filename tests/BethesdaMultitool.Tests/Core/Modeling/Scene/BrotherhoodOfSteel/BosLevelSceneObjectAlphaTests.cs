@@ -247,6 +247,36 @@ public sealed class BosLevelSceneObjectAlphaTests
     }
 
     /// <summary>
+    ///     ⚑ The PS2 documents row keeps the alpha rule list and basis it had before BOS-XBOX-LIGHT, byte for byte, so the PS2
+    ///     Blender package and <c>scene info --json</c> stay identical: object-alpha/2, object-xbox-alpha/1 (the list as it
+    ///     stood) and object-alpha-state/1, and the basis naming object-xbox-alpha/1. ⛔ Near miss: the Xbox's list names
+    ///     object-xbox-alpha/2 and its basis is the Xbox's own draw's, which a list shared by both consoles would put in the
+    ///     PS2 row.
+    /// </summary>
+    [Fact]
+    public void DocumentsRow_KeepsThePs2RuleListAndBasis()
+    {
+        var row = Row(Read(Objects.Files()).Document, BosLevelSceneObjectNativeState.DocumentsKind);
+
+        string[] ps2Rules =
+            ["bmt.bos.level.object-alpha/2", "bmt.bos.level.object-xbox-alpha/1", "bmt.bos.level.object-alpha-state/1"];
+        const string ps2Basis =
+            "every texel the texture uploads, by PS2 alpha band (<= 1, 2..0x7E, >= 0x7F): PS2 the CLUT alpha of each index " +
+            "byte of its pixel transfers, Xbox each index's palette alpha read back (bmt.bos.level.object-xbox-alpha/1); " +
+            "the same in every read purpose";
+        Assert.Equal(ps2Rules, row["alphaRules"]!.AsArray().Select(static rule => rule!.GetValue<string>()));
+        Assert.Equal(ps2Basis, row["alphaBasis"]!.GetValue<string>());
+
+        // ⛔ Near miss: the Xbox's list and basis.
+        string[] xboxRules =
+            ["bmt.bos.level.object-alpha/2", "bmt.bos.level.object-xbox-alpha/2", "bmt.bos.level.object-alpha-state/1"];
+        Assert.Equal(xboxRules, BosLevelSceneObjectNativeState.AlphaRules(BosPlatform.Xbox));
+        Assert.NotEqual(ps2Basis, BosLevelSceneObjectNativeState.AlphaBasis(BosPlatform.Xbox));
+        Assert.Contains("bmt.bos.level.object-xbox-alpha/2", BosLevelSceneObjectNativeState.AlphaBasis(BosPlatform.Xbox),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     A 16 x 16 PSMT8 <c>.tex</c> (spec 9 and BosTexture's layout): TEX0 low word 0x7664C2 (TFX 3, HIGHLIGHT2), flags
     ///     0x14, a CLUT transfer whose logical entry k (at its CSM1 slot) is (10 k, 255 - k, k ^ 0x5A) with alpha
     ///     <paramref name="bands" />[k].Alpha (the others 0x80), and one 8 x 8 PSMCT32 index transfer whose 256 bytes name
