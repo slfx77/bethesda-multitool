@@ -91,6 +91,23 @@ public sealed class FalloutSaveFileTests
     }
 
     [Fact]
+    public void Parse_DecodesTheNamesAsTheGameDrawsThem()
+    {
+        // The player and save names are typed text the game draws in its own font, so they decode as its message text
+        // does (FalloutText, FalloutTextTests): 0x85 the ellipsis, 0xE9 an e with an acute accent. Near miss: the old
+        // ASCII read, "Cyrus?" and "Cal1?". The map name, a file name, is not touched.
+        var b = Save("Cyrus", "Cal1");
+        b[FalloutSaveFile.PlayerNameOffset + 5] = 0x85;
+        b[FalloutSaveFile.SaveNameOffset + 4] = 0xE9;
+
+        var save = FalloutSaveFile.Parse(b, "T.DAT");
+
+        Assert.Equal("Cyrus\u2026", save.PlayerName);
+        Assert.Equal("Cal1\u00E9", save.SaveName);
+        Assert.Equal("ARVILLAG.sav", save.MapName);
+    }
+
+    [Fact]
     public void Parse_ReadsTheInGameDateMonthFirst()
     {
         // ⚠ The in-game date is MONTH then DAY, the reverse of the real-world date two fields

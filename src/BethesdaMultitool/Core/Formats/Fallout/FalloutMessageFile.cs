@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Fallout;
 
@@ -34,6 +33,17 @@ namespace BethesdaMultitool.Core.Formats.Fallout;
 ///         the Maltese Falcon." Since a prototype's description is its name's id plus one, 85401 is
 ///         the description of "Sign", and only the second entry reads as one. Taking the first would
 ///         put a stray name where the description belongs.
+///     </para>
+///     <para>
+///         ⚠ <b>The text is decoded as the games draw it</b> (<see cref="FalloutText" />: their own font, never a code
+///         page), after the grammar is read on the bytes. The white space between fields and trimmed from a field's
+///         ends is ASCII's (tab, line feed, vertical tab, form feed, carriage return, space). Bytes 0x85 and 0xA0 are
+///         NOT white space here: 0x85 is the ellipsis the font draws. Read as Latin-1, .NET took both for white space,
+///         so its trim cut the ellipsis off both ends of a text: 42 Fallout and 916 Fallout 2 texts lost it, four
+///         Fallout 2 texts ("…" alone) read as empty, and the entry counts were the same both ways on all six installs
+///         measured (F12-TEXT-GLYPHS measure/g5). A control byte inside a field other than TAB, CR and LF (which stay
+///         as stored) now reads as <c>\x</c> and its two hex digits, where the Latin-1 read kept the control
+///         character; no shipped message file holds one.
 ///     </para>
 /// </summary>
 internal sealed class FalloutMessageFile
@@ -89,12 +99,11 @@ internal sealed class FalloutMessageFile
     /// <returns>The entries; malformed lines are skipped rather than throwing.</returns>
     public static IReadOnlyList<FalloutMessageEntry> ReadEntries(ReadOnlySpan<byte> bytes)
     {
-        // DOS-era code page 437; Latin-1 round-trips the byte values and nothing here depends on
-        // the glyphs of the handful of accented characters.
-        var text = Encoding.Latin1.GetString(bytes);
+        // The grammar is read on the bytes (braces, digits and ASCII white space); each speech and text field is then
+        // decoded as the games' font draws it (FalloutText): 0x85 is the ellipsis, never a line break or white space.
         var entries = new List<FalloutMessageEntry>();
         var position = 0;
-        while (TryReadEntry(text, ref position, out var entry))
+        while (TryReadEntry(bytes, ref position, out var entry))
         {
             entries.Add(entry);
         }
@@ -122,52 +131,54 @@ internal sealed class FalloutMessageFile
     ///     <paramref name="position" />. Line structure is deliberately ignored — see the type
     ///     remarks on multi-line dialogue.
     /// </summary>
-    private static bool TryReadEntry(string text, ref int position, out FalloutMessageEntry entry)
+    private static bool TryReadEntry(ReadOnlySpan<byte> bytes, ref int position, out FalloutMessageEntry entry)
     {
         entry = null!;
+        Span<Range> fields = stackalloc Range[3];
 
-        while (position < text.Length)
+        while (position < bytes.Length)
         {
-            var open = text.IndexOf('{', position);
-            if (open < 0)
+            var found = bytes[position..].IndexOf((byte)'{');
+            if (found < 0)
             {
-                position = text.Length;
+                position = bytes.Length;
                 return false;
             }
 
+            var open = position + found;
             var cursor = open;
-            var fields = new string[3];
             var complete = true;
             for (var i = 0; i < 3; i++)
             {
-                if (cursor >= text.Length || text[cursor] != '{')
+                if (cursor >= bytes.Length || bytes[cursor] != (byte)'{')
                 {
                     complete = false;
                     break;
                 }
 
-                var close = text.IndexOf('}', cursor + 1);
+                var close = bytes[(cursor + 1)..].IndexOf((byte)'}');
                 if (close < 0)
                 {
                     complete = false;
                     break;
                 }
 
-                fields[i] = text[(cursor + 1)..close];
+                close += cursor + 1;
+                fields[i] = new Range(cursor + 1, close);
                 cursor = close + 1;
 
-                // The three fields may be separated by whitespace, including newlines.
-                while (i < 2 && cursor < text.Length && char.IsWhiteSpace(text[cursor]))
+                // The three fields may be separated by white space, including line ends.
+                while (i < 2 && cursor < bytes.Length && IsWhiteSpace(bytes[cursor]))
                 {
                     cursor++;
                 }
             }
 
             if (complete &&
-                int.TryParse(fields[0].Trim(), NumberStyles.None,
-                    CultureInfo.InvariantCulture, out var id))
+                int.TryParse(Trim(bytes[fields[0]]), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
-                entry = new FalloutMessageEntry(id, fields[1].Trim(), fields[2].Trim());
+                entry = new FalloutMessageEntry(id, FalloutText.Decode(Trim(bytes[fields[1]])),
+                    FalloutText.Decode(Trim(bytes[fields[2]])));
                 position = cursor;
                 return true;
             }
@@ -176,5 +187,29 @@ internal sealed class FalloutMessageFile
         }
 
         return false;
+    }
+
+    /// <summary>A field without the ASCII white space at its ends (0x85 and 0xA0 are not white space here).</summary>
+    private static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> field)
+    {
+        var start = 0;
+        var end = field.Length;
+        while (start < end && IsWhiteSpace(field[start]))
+        {
+            start++;
+        }
+
+        while (end > start && IsWhiteSpace(field[end - 1]))
+        {
+            end--;
+        }
+
+        return field[start..end];
+    }
+
+    /// <summary>ASCII white space: tab, line feed, vertical tab, form feed, carriage return and space.</summary>
+    private static bool IsWhiteSpace(byte value)
+    {
+        return value is (byte)' ' or >= 0x09 and <= 0x0D;
     }
 }

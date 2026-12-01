@@ -167,14 +167,14 @@ public sealed class FalloutDialogueRetailTests
     [
         "  Node Node007",
         "    1   Message 290 or 291, by a condition: \"Knew you'd be back, knew it! Didn't Jagged Jimmy J say" +
-            " that be the WAY? Keep 'em happy, and they'll never let you down. So my pilot friend what can Jagged" +
-            " Jimmy J can do for you today?\" / \"Well, well, if it ain't my pilot \"friend\" you comin' back round" +
+            " that be the WAY? Keep 'em happy, and they'll never let you down. So my pilot friend\u2026what can Jagged" +
+            " Jimmy J can do for you today?\" / \"Well, well, if it ain't my pilot \"friend\"\u2026you comin' back round" +
             " cause you NEED something from Jagged Jimmy?\"",
         "          Option \"Um...Me forgot what me goin' to say. Me go\" -> Node990   Intelligence 3 or less",
         "          Option \"Me forgot! Me finally had a thought and Me forgot!\" + [obj_name(dude_obj)] + \"KILL" +
             " YOU\" -> Node998   Intelligence 3 or less",
         "          Option \"We trad stuf? Me LIKE stuf\" -> Node989   Intelligence 3 or less",
-        "          Option \"You got Jet? Well then, let's deal .friend.\" -> Node989   Intelligence 4+",
+        "          Option \"You got Jet? Well then, let's deal\u2026.friend.\" -> Node989   Intelligence 4+",
         "          Option \"How you get that scar, Jimmy?\" -> Node988   Intelligence 4+   when a computed" +
             " condition",
         "          Option \"Where do you get your Jet, Jimmy?\" -> Node987   Intelligence 4+",

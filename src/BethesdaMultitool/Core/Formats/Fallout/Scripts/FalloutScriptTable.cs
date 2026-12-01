@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Fallout.Scripts;
 
@@ -14,6 +13,12 @@ namespace BethesdaMultitool.Core.Formats.Fallout.Scripts;
 ///         table's size word (S + 4, where S = T + 4 + the identifier table's size is the identifier terminator).
 ///         Read in FALLOUTW 0x45ba68 (T at prog+0x34, S at prog+0x2C) and the string getter 0x45bb0c (REPORT.md part 1;
 ///         VERIFY.md V1).
+///     </para>
+///     <para>
+///         An entry's text is decoded as the games' font draws text (<see cref="FalloutText" />), as a message file's
+///         is. No identifier or string of the 952 Fallout and 1,443 Fallout 2 scripts of the six installs measured
+///         holds a byte from 0x80, and the only control bytes are 156 line feeds in Fallout 2 strings, kept
+///         (F12-TEXT-GLYPHS measure/g7), so every shipped entry reads as it read as Latin-1.
 ///     </para>
 /// </summary>
 internal sealed class FalloutScriptTable
@@ -119,7 +124,7 @@ internal sealed class FalloutScriptTable
 
             var text = bytes.Slice(position + 2, length);
             var nul = text.IndexOf((byte)0);
-            entries[position + 2 - offset] = Encoding.Latin1.GetString(nul < 0 ? text : text[..nul]);
+            entries[position + 2 - offset] = FalloutText.Decode(nul < 0 ? text : text[..nul]);
             position += 2 + length;
         }
 
