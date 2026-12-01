@@ -183,7 +183,11 @@ scripts of `TestOutput/matrix-plan-20261116/TAC-RECORDS-2/tools` (m01 to m12). R
   and tables keyed by the signature alone (the record tree's Talking Activators, `RecordKindNames`) would take a Tactics
   actor template for one. No Tactics signature is a plugin game's.
 - ⚠ Editor IDs are the file stems and repeat: 172 of the 1,537 template records share one of 78 editor IDs ignoring
-  case (`fire_steady_orange` five times, `cave` four). `show` by editor ID takes the first; the FormID names one.
+  case (`fire_steady_orange` five times, `cave` four). `show` by editor ID takes the first; the FormID names one. In
+  the record tree 137 records in 62 groups repeat both the row's name (the `Display Name` key, or the editor ID when
+  there is none) and the editor ID, so their rows cannot be told apart (look 114, T10: two `CORE_bdc` `bdc_01`, from
+  `entities/actors/critters` and `entities/actors/dead`); in all 78 groups the last folder alone tells the paths apart
+  (`TestOutput/matrix-plan-20261116/RECORDS-POLISH-TAC/measure`, m03).
 - ⚠ Each record is drafted while its file is read and given its FormID once every key of its domain is known
   (`TacticsRecordIds.Stamp`); a draft holds copies only. Keeping the parsed worlds until then held all 116 inflated
   worlds at once: 207.8 MB, the largest 8.2 MB (mission23; m12).
@@ -203,12 +207,39 @@ scripts of `TestOutput/matrix-plan-20261116/TAC-RECORDS-2/tools` (m01 to m12). R
   shorts); 20 is two texts (549 of 549). 11 is a u32 length and a body: an `<esh>` block (41,919, all tiling; 4,325
   and 3,831 at the first two levels of the templates' own bags), nothing (34,333 empty bodies), or the binary `esbin`
   state (`<actor>` v1 to v4), kept raw. Code 6 (20 bytes: `Hair`, `Team`, `Base`, `Skin`; 790), 17 (2 bytes,
-  `Player`) and 22 (5 bytes, an unnamed `Set Timer` property) are not read.
+  `Player`) and 22 (5 bytes, an unnamed `Set Timer` property) are not read; a record shows such a payload as
+  "Not decoded (type 6): " and its bytes.
+- ⚠⚠ CODE 6 IS NOT AN 8-BIT RGB TRIPLE (look 114, T1; that folder's m01, m02, m04). The base entity (`FUN_005e3450`)
+  registers four 20-byte fields through `FUN_005e89f0`, 20 bytes apart, named at 0x898310 `Base`, 0x898308 `Skin`,
+  0x898300 `Hair` and 0x8A0028 `Team` (read off BOS.exe's .data: too short for the decompile's string list), after the
+  sprite's sequence and animation integers and before `gsid` (0x8A3A64); bags store them in that order. Each default
+  comes from `FUN_004695f0` (three dwords copied from 0x8BDE98..0x8BDEA0, then two zeros), and the property helper
+  `FUN_005fec00` reads five 4-byte words (`FUN_006f1ab0`) and writes 20 bytes, its compare returning without a write
+  when all five equal the default passed to it (17 retail payloads store five zeros, so whether that default is set at
+  run time is not settled). Over the 1,537 mounted templates: 790 payloads, all 20 bytes (Hair 232, Team 212, Base 207,
+  Skin 139; one in an embedded entity), 585 of them in Actor templates and 165 in Light ones. Read as five floats, every
+  dword is finite and dwords 3 and 4 lie in [0, 1] on all 790, but the first three are whole n/255 values on 418 only:
+  the 132 Light `Base` payloads hold (2.5, 2.5, 2.5, 0.40625, 0), others reach 4.898 or dip to -0.0098, and jimGrimm's
+  `Skin` is (0.24299, 0.384615, 0.196746, 0.671429, 0.5) (its `Hair` 150, 110, 50 and `Team` 0, 35, 140 out of 255 ARE
+  whole, which is what suggested an 8-bit color). Five spawn templates (`entities/misc/spawn*.ent`,
+  `singleplayerspawn.ent`) store the fifth dword as 0x004DC656 in `Skin`, `Hair` and `Team`. The names are the sprite's
+  four layer palettes (base, skin, hair, tcol; `FUN_0070b3a0`), so a per-layer recoloring (a float tint above 1
+  included) is likely, but where the game applies the five values is not read: the records keep the bytes, "Not
+  decoded".
 - ⚠ A flag byte is not always 0 or 1: `Is RecruitMaster` stores 229 and `Is QuarterMaster` 255 on 17 templates each
   (11 other bytes elsewhere). How the game tests such a byte is not read: the record keeps the number.
 - ⚑ A code 4 text can be a WHOLE ENTITY FILE: `Inventory`, `Attached`, `Hand1`, `Hand2`, `Armour`,
   `unarmedSlot1`/`2` and an inventory's `ILink0`..`ILinkN` hold `<entity>` + class + `<esh>` (3,464 in the templates,
   all tiling; 2,232 carry their own `EntPath`, 2,226 naming a template of the mount). Nesting reaches four levels.
+  An inventory's bag is `IListSz` (an integer) and, in one loop of `FUN_005b4fa0`, per item `ILink%d` (the embedded
+  entity) and `ILinkCnt%d` (an integer) before the item is added (`FUN_00421360`); that `ILinkCnt%d` is the item's
+  count is read from the names and the loop, not from its use.
+- The names stored are the registrations' own, so one record mixes spellings: the base entity registers
+  `Next Engine Think` (`FUN_005e3450`, 0x8A3A50) and the AI class registers `nextEngineThink` (`FUN_00513730`,
+  0x89EDCC), two properties of two classes that an `Attached` BaseAI puts in one actor's record (look 114, T2).
+- Text payloads of length 0: 4,265 in the templates at every level (`Impact Sound FX` 2,208, `Item Type` 1,652,
+  `Display Name` 256, `Impact Sound fx` 149), 769 of them in a bag's own properties. A record view leaves out a row or
+  a list item with no value (`TestOutput/matrix-plan-20261116/RECORDS-POLISH-TAC/measure`, m03).
 - ⚑ `EntPath` names a placed entity's template: 21,813 of the 29,060 entities of the 116 mounted missions carry one,
   21,721 name a template of the mount; of the 92 others, 47 name `entities/special/random/z27/z27_bunny.ent`, which no
   layer holds, and 6 an `f:/bos/core/...` path. ⚠ `FUN_005e5bf0` compares part of the path with `:/bos/core/`
@@ -222,5 +253,13 @@ scripts of `TestOutput/matrix-plan-20261116/TAC-RECORDS-2/tools` (m01 to m12). R
   16 (`Always`, `Never`, `Variable`, `Can See`), no class in both, 143 triggers with neither. The stored fields between
   the name and the lists: the dword at +4 is 0x3F800000 on 1,292 and 0x40000000 on 39, +8 is 0, the byte at +0x25 is 0,
   the byte at +0xC is 1 on 98; the Edit Trigger menu names "Preserve" and "Blocking", not tied to a byte here.
+- ⚑ +4 AND +8 ARE FLOATS (look 114, T12): the trigger's update `FUN_00679050`, when the runtime flag at +0x26 bit 0 is
+  set and +8 is below the game clock (the float at `DAT_008bc564` + 0x2F7), sets +8 to +4 plus the clock and then tests
+  the conditions; the reset `FUN_00679450` sets +4 to 1.0 and +8 to 0. So +4 is the interval between two checks of the
+  conditions (1.0 on 1,292, 2.0 on 39, in the clock's unit, not stated anywhere) and +8 the clock time of the next
+  check. The byte at +0xC: in `FUN_00679050` a trigger that has run (+0x2B above 0) with +0xC clear is not tested
+  again, and with it set `FUN_006791d0` clears +0x25 and the run count after the actions so it can fire again
+  (`FUN_00679250`/`FUN_00679260` get and set it). The record view shows +4 and +8 as "Check interval" and "Next check
+  at", the floats; the fields keep the words (`Word1`, `Word2`).
 - `Display Name` holds the key of the game's text tables, not the name shown: `name_doctorsBag` in
   `locale\game\items.txt` is "Doctor's Bag" (the game prefixes `name_` and `desc_`). The records do not look it up yet.

@@ -87,10 +87,11 @@ public sealed partial class SingleFileTab
     private int _navIndexGeneration;
 
     /// <summary>
-    ///     Suppresses <c>EsmSearchBox_TextChanged</c> during programmatic Text sets (the
-    ///     deep-target filter jump) so the debounced handler doesn't re-filter and stomp the selection.
+    ///     The search box's sets made by code (the deep-target filter jump, the occurrence list, a reveal clearing the
+    ///     filter) whose TextChanged has not been handled yet: WinUI raises it after the set returns, so
+    ///     <c>EsmSearchBox_TextChanged</c> asks this first and leaves the tree the set built (look 114, X1).
     /// </summary>
-    private bool _suppressSearchTextChanged;
+    private readonly SearchBoxTextSets _searchBoxSets = new();
 
     /// <summary>
     ///     Builds a lookup from FormID to EsmBrowserNode by walking the data model tree.
@@ -448,6 +449,19 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
+    ///     Puts <paramref name="text" /> in the search box from code, recorded first (<see cref="SearchBoxTextSets" />)
+    ///     so the TextChanged WinUI raises after this returns leaves the tree the caller builds. A box that already
+    ///     holds the text is not set (no TextChanged would follow).
+    /// </summary>
+    private void SetSearchTextFromCode(string text)
+    {
+        if (_searchBoxSets.Begin(EsmSearchBox.Text, text))
+        {
+            EsmSearchBox.Text = text;
+        }
+    }
+
+    /// <summary>
     ///     Lands on a record too deep in its type group to realize scroll context for: applies the
     ///     FormID as the search filter (so the tree shows just the target ± a handful of matches,
     ///     realized instantly) and selects it. The query stays visible in the search box — clearing
@@ -455,11 +469,9 @@ public sealed partial class SingleFileTab
     /// </summary>
     private void JumpToNodeViaFilter(EsmBrowserNode target, string formIdHex)
     {
-        // Programmatic Text set: suppress the TextChanged debounce so it doesn't re-filter (and
-        // stomp the selection) 250ms later.
-        _suppressSearchTextChanged = true;
-        EsmSearchBox.Text = formIdHex;
-        _suppressSearchTextChanged = false;
+        // A set made by code: its TextChanged, raised after this returns, must not re-filter (and stomp the
+        // selection) 250ms later.
+        SetSearchTextFromCode(formIdHex);
         _currentSearchQuery = formIdHex;
         FilterAndRebuildTreeView(formIdHex);
 
@@ -618,9 +630,7 @@ public sealed partial class SingleFileTab
         {
             // A FormID link cannot choose between physical occurrences. Present the existing
             // searchable list with source/offset labels instead of silently selecting the first.
-            tab._suppressSearchTextChanged = true;
-            tab.EsmSearchBox.Text = $"{formId:X8}";
-            tab._suppressSearchTextChanged = false;
+            tab.SetSearchTextFromCode($"{formId:X8}");
             tab._currentSearchQuery = tab.EsmSearchBox.Text;
             tab.FilterAndRebuildTreeView(tab._currentSearchQuery);
             tab._selectedBrowserNode = null;
@@ -648,11 +658,13 @@ public sealed partial class SingleFileTab
 
         public void ClearSearchFilter()
         {
-            // Clear any active search filter that might hide the target
+            // Clear any active search filter that might hide the target. The box's TextChanged comes after this
+            // returns, during the reveal's first wait: as a set made by code it leaves this tree, which the reveal is
+            // expanding, standing (look 114, X1).
             if (!string.IsNullOrEmpty(tab._currentSearchQuery))
             {
                 tab._currentSearchQuery = "";
-                tab.EsmSearchBox.Text = "";
+                tab.SetSearchTextFromCode("");
                 tab.RebuildTreeViewFromSource();
             }
         }

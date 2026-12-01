@@ -17,18 +17,21 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             layers it overrides; then its properties under their own names in stored order, an embedded entity as
 ///             its class and template, linked to that template's record when the mount holds it; each nested block or
 ///             embedded entity as a list under its path (<c>Attributes / Stats</c>), which the panel draws collapsed
-///             past eight items. A flag reads Yes or No (another stored byte stays a number); a payload no rule reads
-///             shows its type code and bytes.
+///             past eight items; an item with no value is left out, as a row with none is. A flag reads Yes or No
+///             (another stored byte stays a number); a payload no rule decodes says so, with its type code and
+///             bytes.
 ///         </item>
 ///         <item>
 ///             A trigger (<c>TTRG</c>): its name, its mission (linked), its place in the mission's list; its conditions
-///             and its actions, each one an item of its class with its properties; the stored words and bytes
-///             (Advanced).
+///             and its actions, each one an item of its class with its properties; for Advanced, the interval between
+///             two checks of its conditions and the time of the next check, the floats the game keeps at +4 and +8
+///             (<c>FUN_00679050</c>), and the stored bytes.
 ///         </item>
 ///         <item>
 ///             A mission (<c>TMIS</c>): its path; its triggers, each linked, with what it tests and does; the templates
-///             its entities were made from, each linked when the mount holds it, with how many entities name it; every
-///             other stored field under its spaced name.
+///             its entities were made from, each linked when the mount holds it, with how many entities name it; each
+///             of the two lists with its count; every other stored field under its spaced name, its bounds as two
+///             corners, a stored list of numbers spaced and a whole number grouped by thousands.
 ///         </item>
 ///     </list>
 ///     Every view keeps the record's form ID, editor ID and signature for the Advanced area. A type this class does not
@@ -77,22 +80,53 @@ internal static class TacticsRecordViews
     }
 
     /// <summary>
-    ///     A field's value as the views show it: a payload no rule reads as its code and bytes (a long one by its
-    ///     size); anything else as <see cref="ClassicRecordViewBuilder.ValueText" /> writes it.
+    ///     A field's value as the views show it: a payload no rule decodes says so in words, then gives its code and
+    ///     its bytes (a long one its size), "Not decoded (type 6): 00 00 80 3F ..." (the classic views' word for a value
+    ///     held but not interpreted); anything else as <see cref="ClassicRecordViewBuilder.ValueText" /> writes it.
     /// </summary>
+    /// <remarks>
+    ///     Code 6 (<c>Base</c>, <c>Skin</c>, <c>Hair</c>, <c>Team</c>) stays such a payload: its 20 bytes are five
+    ///     four-byte values the game reads and writes together; they do not read as an 8-bit color (look 114, T1: the
+    ///     first three are whole n/255 on 418 of the 790 retail payloads only; 132 lights hold 2.5, 2.5, 2.5, and
+    ///     values reach 4.898 and dip below 0; fallout-tactics.md). What the game makes of them is not read.
+    /// </remarks>
     /// <param name="value">The stored value.</param>
     /// <returns>The text, or null for none.</returns>
     internal static string? ValueText(object? value)
     {
         return value switch
         {
-            TacticsRawPayload raw => ClassicRecordWords.Format(TacticsRecordWords.RawValue,
+            TacticsRawPayload raw => ClassicRecordWords.Format(TacticsRecordWords.NotDecoded,
                 raw.Type.ToString(CultureInfo.InvariantCulture),
                 raw.Bytes.Length <= TacticsRawPayload.ShownBytes
                     ? raw.Hex
                     : ClassicRecordViewBuilder.BytesText(raw.Bytes.Length)),
             _ => ClassicRecordViewBuilder.ValueText(value)
         };
+    }
+
+    /// <summary>
+    ///     A stored word the game reads as a float (a trigger's <c>Word1</c> and <c>Word2</c>): the float to three
+    ///     places at most ("1" for 0x3F800000); a word that is no finite float, or a nonzero word that three places
+    ///     would write as 0 (a denormal, -0), as the word in hex; anything else as <see cref="ValueText" /> writes it.
+    /// </summary>
+    /// <param name="value">The stored value.</param>
+    /// <returns>The text, or null for none.</returns>
+    internal static string? FloatWordText(object? value)
+    {
+        if (value is not uint word)
+        {
+            return ValueText(value);
+        }
+
+        var number = BitConverter.UInt32BitsToSingle(word);
+        if (!float.IsFinite(number))
+        {
+            return ClassicRecordViewBuilder.Hex(word);
+        }
+
+        var text = number.ToString("0.###", CultureInfo.InvariantCulture);
+        return word != 0 && (text is "0" or "-0") ? ClassicRecordViewBuilder.Hex(word) : text;
     }
 
     private static Links LinksOf(RecordCollection records)
@@ -130,6 +164,13 @@ internal static class TacticsRecordViews
                 continue;
             }
 
+            // An item with no value is left out, as a row with none is (look 114, T3: an embedded entity's empty
+            // "Item Type" stood as a blank item; 3,496 of the retail templates' 4,265 empty texts sit in lists).
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
             if (!items.TryGetValue(container, out var list))
             {
                 list = [];
@@ -137,7 +178,7 @@ internal static class TacticsRecordViews
                 containers.Add(container);
             }
 
-            list.Add(ClassicRecordViewBuilder.Item(name, text ?? string.Empty, target));
+            list.Add(ClassicRecordViewBuilder.Item(name, text, target));
         }
 
         foreach (var container in containers)
@@ -160,8 +201,8 @@ internal static class TacticsRecordViews
         sheet.Row(TacticsRecordWords.Order, ClassicRecordViewBuilder.NumberText(sheet.Read(TacticsTriggerRecords.OrderField)));
         sheet.Row(TacticsRecordWords.Note, ValueText(sheet.Read("Note")));
         sheet.Row(ClassicRecordWords.Version, ClassicRecordViewBuilder.NumberText(sheet.Read("Version")), true);
-        sheet.Row(TacticsRecordWords.Word1, ValueText(sheet.Read("Word1")), true);
-        sheet.Row(TacticsRecordWords.Word2, ValueText(sheet.Read("Word2")), true);
+        sheet.Row(TacticsRecordWords.CheckInterval, FloatWordText(sheet.Read("Word1")), true);
+        sheet.Row(TacticsRecordWords.NextCheck, FloatWordText(sheet.Read("Word2")), true);
         sheet.Row(TacticsRecordWords.Byte1, ValueText(sheet.Read("Byte1")), true);
         sheet.Row(TacticsRecordWords.Byte2, ValueText(sheet.Read("Byte2")), true);
         sheet.Row(TacticsRecordWords.IdCollidesWith, ValueText(sheet.Read(TacticsRecordIds.CollisionField)), true);
@@ -180,11 +221,18 @@ internal static class TacticsRecordViews
         sheet.Row(TacticsRecordWords.Path, ValueText(sheet.Read("Path")));
         sheet.Row(TacticsRecordWords.IdCollidesWith, ValueText(sheet.Read(TacticsRecordIds.CollisionField)), true);
 
-        sheet.Read("Triggers");
+        // Each list's count is a row of the list's own name before it: the record panel folds it into the list's
+        // heading (PanelRowRules), as a trigger's Conditions and Actions show theirs (look 114, T6); `show` prints it.
+        var triggerCount = sheet.Read("Triggers");
         var triggers = links.TriggersOf(record.FormId)
             .Select(trigger => ClassicRecordViewBuilder.Item(
                 trigger.FullName ?? trigger.EditorId ?? string.Empty, TriggerSummary(trigger), trigger.FormId))
             .ToList();
+        if (triggers.Count > 0)
+        {
+            sheet.Row(TacticsRecordWords.Triggers, ClassicRecordViewBuilder.CountText(triggerCount));
+        }
+
         sheet.List(TacticsRecordWords.Triggers, triggers);
 
         var templates = new List<RecordDetailListItem>();
@@ -203,8 +251,66 @@ internal static class TacticsRecordViews
             templates.Add(ClassicRecordViewBuilder.Item(stored, text, links.Template(stored)));
         }
 
+        if (templates.Count > 0)
+        {
+            sheet.Row(TacticsRecordWords.Templates, ClassicRecordViewBuilder.CountText(templates.Count));
+        }
+
         sheet.List(TacticsRecordWords.Templates, templates);
-        return sheet.Build();
+        return sheet.Build(MissionFieldText);
+    }
+
+    /// <summary>
+    ///     A mission's other stored field as its Fields section writes it (look 114, T7): <c>Bounds</c>, the six
+    ///     dwords (minX, minY, minZ, maxX, maxY, maxZ; TacticsMissionWorld.Bounds), as its two corners, "from (0, 0, 0)
+    ///     to (1024, 256, 1024)"; any other stored list of whole numbers (<c>TeamIds</c>, <c>RegionOrigin</c>,
+    ///     <c>Extents</c>) with a space after each comma; the region grid <c>Regions</c> as "4 x 4"; a whole number
+    ///     with thousands separators ("17,671"); anything else as <see cref="ValueText" /> writes it.
+    /// </summary>
+    /// <param name="key">The stored field's key (<see cref="TacticsRecordSource.Draft" />).</param>
+    /// <param name="value">Its value.</param>
+    /// <returns>The text, or null for none.</returns>
+    internal static string? MissionFieldText(string key, object? value)
+    {
+        if (value is string text)
+        {
+            var numbers = WholeNumbers(text, ',');
+            if (string.Equals(key, "Bounds", StringComparison.Ordinal) && numbers is { Length: 6 })
+            {
+                return ClassicRecordWords.Format(ClassicRecordWords.BoundsValue,
+                    "(" + string.Join(", ", numbers[..3]) + ")", "(" + string.Join(", ", numbers[3..]) + ")");
+            }
+
+            if (numbers is { Length: > 1 })
+            {
+                return string.Join(", ", numbers);
+            }
+
+            if (string.Equals(key, "Regions", StringComparison.Ordinal) &&
+                WholeNumbers(text, 'x') is { Length: 2 } grid)
+            {
+                return grid[0] + " x " + grid[1];
+            }
+
+            return text;
+        }
+
+        return ClassicRecordViewBuilder.TryInteger(value, out _)
+            ? ClassicRecordViewBuilder.CountText(value)
+            : ValueText(value);
+    }
+
+    /// <summary>
+    ///     The parts of <paramref name="text" /> split at <paramref name="separator" /> when every one is a whole
+    ///     number, else null.
+    /// </summary>
+    private static string[]? WholeNumbers(string text, char separator)
+    {
+        var parts = text.Split(separator);
+        return parts.All(static part =>
+            long.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
+            ? parts
+            : null;
     }
 
     /// <summary>A property's text and the template it links: an embedded entity's class and its own <c>EntPath</c>.</summary>
@@ -415,7 +521,11 @@ internal static class TacticsRecordViews
             });
         }
 
-        internal RecordDetailModel Build()
+        /// <summary>
+        ///     The view: the rows and lists so far, then every field no row took under Fields, each value written by
+        ///     <paramref name="fieldText" /> (its key and value) or, without one, by <see cref="ValueText" />.
+        /// </summary>
+        internal RecordDetailModel Build(Func<string, object?, string?>? fieldText = null)
         {
             var unread = _record.Fields.Where(pair => !_taken.Contains(pair.Key)).ToList();
             if (unread.Count > 0)
@@ -423,7 +533,8 @@ internal static class TacticsRecordViews
                 Section(ClassicRecordWords.Fields);
                 foreach (var (key, value) in unread)
                 {
-                    Add(ClassicRecordViewBuilder.SpacedWords(key), ValueText(value), false, null);
+                    Add(ClassicRecordViewBuilder.SpacedWords(key),
+                        fieldText is null ? ValueText(value) : fieldText(key, value), false, null);
                 }
             }
 

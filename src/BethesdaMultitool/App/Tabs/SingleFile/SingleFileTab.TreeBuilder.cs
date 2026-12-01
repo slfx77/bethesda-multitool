@@ -409,8 +409,10 @@ public sealed partial class SingleFileTab
 
     private async void EsmSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_suppressSearchTextChanged) return; // programmatic set — JumpToNodeViaFilter filters itself
-
+        // A set made by code (SetSearchTextFromCode: the filter jump, the occurrence list, a reveal clearing the
+        // filter) built its tree itself; WinUI raises its TextChanged only after the set returned. Asked first, for
+        // every change, so a set's record is spent by its own change (SearchBoxTextSets).
+        var ownChange = _searchBoxSets.IsOwnChange(EsmSearchBox.Text);
         var query = EsmSearchBox.Text?.Trim() ?? "";
 
         // Every change of the box is a new request; an earlier one still awaiting is no longer wanted (M1).
@@ -437,6 +439,14 @@ public sealed partial class SingleFileTab
         _searchDebounceToken?.Dispose();
         _searchDebounceToken = new CancellationTokenSource();
         var token = _searchDebounceToken.Token;
+
+        // The set's own change: the searches still waiting are retired above, as for any change, and the tree the set
+        // built stands. Rebuilding it here threw away the expansion and selection a link's reveal had just made
+        // (look 114, X1).
+        if (ownChange)
+        {
+            return;
+        }
 
         if (string.IsNullOrEmpty(query))
         {
@@ -712,7 +722,19 @@ public sealed partial class SingleFileTab
         EsmTreeView.RootNodes.Clear();
         foreach (var node in _esmBrowserTree)
         {
-            var treeNode = new TreeViewNode { Content = node, HasUnrealizedChildren = node.HasUnrealizedChildren };
+            // A category whose type rows are already built still opens: EsmBrowserTreeBuilder.LoadCategoryChildren
+            // clears its flag, and a search builds every category's rows, so after a search was cleared every
+            // top-level row lost its chevron (look 114, X2). Built rows or rows still to build both give it one, as
+            // the populate gives every category; a row with neither (an empty save-tree group) still shows none.
+            // Both read under the collection's lock: the background index build fills the rows and clears the flag
+            // inside that one lock (LoadCategoryChildren), so a read between the two would see neither.
+            bool opens;
+            lock (node.Children)
+            {
+                opens = node.HasUnrealizedChildren || node.Children.Count > 0;
+            }
+
+            var treeNode = new TreeViewNode { Content = node, HasUnrealizedChildren = opens };
             EsmTreeView.RootNodes.Add(treeNode);
         }
     }
