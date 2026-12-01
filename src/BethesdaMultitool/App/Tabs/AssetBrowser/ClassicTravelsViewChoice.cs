@@ -9,7 +9,8 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     The "View" choice Explore &gt; Maps shows in the side panel's Settings for a Stormhold or Dawnstar map in 3D
-///     (<see cref="ClassicWorldMapPane" />): Faithful, the game's screen as its written rules draw it, walked by the
+///     (<see cref="ClassicWorldMapPane" />): Faithful (shown as Original Art since 2026-11-30), the game's screen as
+///     its written rules draw it, walked by the
 ///     games' own steps (<see cref="ClassicFaithfulWalkView" />), or 3D, this app's derived 3D view; and under it,
 ///     while 3D is selected, the "Game's frame" switch: the 3D picture framed in the game's 176 x 156 view shape with
 ///     black bars, or filling the view; the "Fog" switch: the fade to black with distance, or the pictures

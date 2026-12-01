@@ -6,15 +6,20 @@ using Slfx77.Multitool.Core.Presentation;
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
 /// <summary>
-///     The walk collision of one Stormhold or Dawnstar map's scene, from its cells: a body may stand only in a cell the
-///     game lets the player step into, the floor is at the map's floor and the ceiling at its wall height.
+///     The walk collision of one Stormhold or Dawnstar map's scene, from its cells: a body may stand in any cell of the
+///     grid that is not rock (walls block, people never do; the grid's own edge still blocks, see the remarks), the
+///     floor is at the map's floor and the ceiling at its wall height.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Which cells.</b> The game refuses a step into a cell with bit 1 (rock), 32 (a person) or 2 (a monster)
-///         (S5 2.1); bit 2 never occurs in a generated grid (S2 3.3), so here rock and the people block. The special
-///         cell (8) is walkable; the game warps the player there (S4 1.6; S7 3.3: Dawnstar to the town at (13, 6)
-///         facing west, Stormhold to the camp at (12, 14) facing north), the scene does not.
+///         <b>Which cells.</b> The owner's rule for the free 3D walk (2026-11-30): "wall (but not door) collision in walk
+///         mode": only rock (bit 1) blocks the body (<see cref="IsWalkable" />). People (32) and monsters (2) never do
+///         here, although the game refuses a step into them (S5 2.1; bit 2 never occurs in a generated grid, S2 3.3);
+///         that refusal stays with the game screen's walk (Original Art, <c>TravelsWalker</c>, which refuses people
+///         and monsters while the Object cards are shown) and the scene's start, which
+///         stands only where the game lets the player stand (<see cref="IsGameStandable" />), so every start pose is
+///         unchanged. The special cell (8) is walkable; the game warps the player there (S4 1.6; S7 3.3: Dawnstar to the
+///         town at (13, 6) facing west, Stormhold to the camp at (12, 14) facing north), the scene does not.
 ///     </para>
 ///     <para>
 ///         <b>Frame.</b> Every query is in WORLD coordinates: the map's scene instance stands at its layout offset
@@ -42,8 +47,11 @@ internal sealed class TravelsGridCollision : ICameraCollisionProvider
     /// </summary>
     public const float BodyRadius = 24f;
 
-    // S5 2.1: a step is refused on rock (1), a person (32) and a monster (2).
-    private const TravelsCellBits Blocking = TravelsCellBits.Rock | TravelsCellBits.Person | TravelsCellBits.Monster;
+    // The free 3D walk: only rock blocks (the owner's rule, see the type remarks).
+    private const TravelsCellBits WalkBlocking = TravelsCellBits.Rock;
+
+    // S5 2.1: the game refuses a step on rock (1), a person (32) and a monster (2).
+    private const TravelsCellBits GameRefusing = TravelsCellBits.Rock | TravelsCellBits.Person | TravelsCellBits.Monster;
 
     private readonly TravelsInteriorGrid _grid;
 
@@ -89,13 +97,25 @@ internal sealed class TravelsGridCollision : ICameraCollisionProvider
     /// <inheritdoc />
     public bool CanResolveHorizontal => true;
 
-    /// <summary>Whether the game lets the player step into a cell (see the type remarks).</summary>
+    /// <summary>Whether the free 3D walk's body may stand in a cell: inside the grid and not rock (the type remarks).</summary>
     /// <param name="x">The column, 0 the west; any value.</param>
     /// <param name="y">The row, 0 the north; any value.</param>
-    /// <returns>True for a cell inside the grid without the rock, person or monster bit.</returns>
+    /// <returns>True for a cell inside the grid without the rock bit.</returns>
     public bool IsWalkable(int x, int y)
     {
-        return Inside(x, y) && (_grid[x, y] & Blocking) == 0;
+        return Inside(x, y) && (_grid[x, y] & WalkBlocking) == 0;
+    }
+
+    /// <summary>
+    ///     Whether the game lets the player step into a cell: inside the grid, without the rock, person or monster bit
+    ///     (S5 2.1). The scene's start stands only on such a cell; the free walk does not ask (<see cref="IsWalkable" />).
+    /// </summary>
+    /// <param name="x">The column, 0 the west; any value.</param>
+    /// <param name="y">The row, 0 the north; any value.</param>
+    /// <returns>True for a cell the game lets the player stand on.</returns>
+    public bool IsGameStandable(int x, int y)
+    {
+        return Inside(x, y) && (_grid[x, y] & GameRefusing) == 0;
     }
 
     /// <summary>Whether a body centered at a world point stands in walkable cells only.</summary>

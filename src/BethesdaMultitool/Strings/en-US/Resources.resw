@@ -2298,8 +2298,8 @@ Creature type: {3}</value></data>
   <data name="ClassicMapGameScreen_West" xml:space="preserve"><value>west</value></data>
   <!-- ===== Explore > Maps, Stormhold and Dawnstar Faithful walk (ClassicTravelsViewChoice; ClassicFaithfulWalkView) ===== -->
   <data name="ClassicMapFaithful_Choice" xml:space="preserve"><value>View</value></data>
-  <data name="ClassicMapFaithful_ChoiceHelp" xml:space="preserve"><value>Faithful shows the game's screen as its written rules draw it and walks the map by the game's own steps. 3D is this app's derived 3D view, with fly, orbit and walk.</value></data>
-  <data name="ClassicMapFaithful_Faithful" xml:space="preserve"><value>Faithful</value></data>
+  <data name="ClassicMapFaithful_ChoiceHelp" xml:space="preserve"><value>Original Art shows the game's screen as its written rules draw it and walks the map by the game's own steps. 3D is this app's derived 3D view, with fly, orbit and walk.</value></data>
+  <data name="ClassicMapFaithful_Faithful" xml:space="preserve"><value>Original Art</value></data>
   <data name="ClassicMapFaithful_ThreeD" xml:space="preserve"><value>3D</value></data>
   <data name="ClassicMapFaithful_Moves" xml:space="preserve"><value>Moves</value></data>
   <data name="ClassicMapFaithful_Forward" xml:space="preserve"><value>Forward</value></data>
@@ -2325,7 +2325,7 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFaithful_ObjectsBlock" xml:space="preserve"><value>Monsters and people block steps: the object cards are shown.</value></data>
   <data name="ClassicMapFaithful_ObjectsPass" xml:space="preserve"><value>Monsters and people do not block steps: the object cards are hidden.</value></data>
   <data name="ClassicMapFaithful_About" xml:space="preserve"><value>The view area of the game's screen as its written rules draw it, without the game's status panel, maps, overlays or messages. Steps, turns, the crossings between maps and the special cell's warp follow the game's written step rules; at an edge the game cannot cross, this app refuses the step. Not simulated: stamina, fights, chests and bags, the crystal, talk, the way back, map names, the roaming monster and Stormhold's boss healing.</value></data>
-  <data name="ClassicMapFaithful_ViewName" xml:space="preserve"><value>Faithful walk</value></data>
+  <data name="ClassicMapFaithful_ViewName" xml:space="preserve"><value>Original Art</value></data>
   <data name="ClassicMapFaithful_PictureHelp" xml:space="preserve"><value>The game's view area for the walk's map, cell and facing, as its written rules draw it, enlarged by a whole factor</value></data>
   <data name="ClassicMapFrame_Toggle" xml:space="preserve"><value>Game's frame</value></data>
   <data name="ClassicMapFrame_Help" xml:space="preserve"><value>Shows the 3D picture in the game's 176 x 156 view shape, with black bars beside it or above and below. The picture inside is derived, not the game's.</value></data>

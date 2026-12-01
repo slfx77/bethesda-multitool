@@ -19,7 +19,8 @@ using Windows.UI.Core;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The Faithful view of Explore &gt; Maps for a Stormhold or Dawnstar map (<see cref="ClassicWorldMapPane" />): the
+///     The Faithful view of Explore &gt; Maps for a Stormhold or Dawnstar map, shown as Original Art since 2026-11-30
+///     (<see cref="ClassicWorldMapPane" />): the
 ///     view area of the game's screen as its written rules draw it, for the walk's map, cell and facing
 ///     (<see cref="TravelsFaithfulWalk" />), enlarged by the largest whole factor that fits and point-sampled, centered on
 ///     black, with the place line, the objects line, the last move's note, the about text and six move buttons. W and
@@ -610,7 +611,7 @@ internal sealed partial class ClassicFaithfulWalkView : UserControl, IDisposable
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
             // The walk returns its refusals as updates; what reaches here is a defect, logged, the picture kept.
-            Logger.Instance.Warn("[Maps] The Faithful walk could not be drawn: {0}", failure.Message);
+            Logger.Instance.Warn("[Maps] The Original Art walk could not be drawn: {0}", failure.Message);
         }
         finally
         {

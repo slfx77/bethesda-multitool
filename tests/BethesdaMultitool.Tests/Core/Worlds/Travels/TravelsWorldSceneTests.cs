@@ -66,14 +66,17 @@ public sealed class TravelsWorldSceneTests
 
     /// <summary>
     ///     Over fixture grid G (<see cref="TravelsSceneGeometryTests" />: open (0, 1) and (1, 0), a person at (1, 1), the
-    ///     special cell at (1, 2)) placed at world (1440, 0, -720) with walls 100 high: rock, a person, outside cells
-    ///     block; the special cell does not. The ground is 0 and the ceiling 100 over an open cell, none over rock or
-    ///     outside. A move is taken whole, else along X, else along Z, else not at all, the body's four corners
-    ///     24 units out each in a walkable cell. Control that must fail: the same grid at the world origin has no ground
-    ///     under the point that lies in (0, 1) at (1440, 0, -720), so a collision that ignored the origin is caught.
+    ///     special cell at (1, 2)) placed at world (1440, 0, -720) with walls 100 high: the free 3D walk is blocked by
+    ///     rock and outside cells only (the owner's "wall (but not door) collision", 2026-11-30): the person's cell and the
+    ///     special cell are walkable, while the game's own refusal (<see cref="TravelsGridCollision.IsGameStandable" />,
+    ///     the scene's start) still refuses the person. The ground is 0 and the ceiling 100 over an open cell, none over
+    ///     rock or outside. A move is taken whole, else along X, else along Z, else not at all, the body's four corners
+    ///     24 units out each in a walkable cell. Controls that must fail: a walk rule that kept the game's refusal blocks
+    ///     the move into the person's cell; the same grid at the world origin has no ground under the point that lies in
+    ///     (0, 1) at (1440, 0, -720), so a collision that ignored the origin is caught.
     /// </summary>
     [Fact]
-    public void Collision_BlocksRockPeopleAndTheEdge()
+    public void Collision_BlocksRockAndTheEdge_NeverPeople()
     {
         var token = TestContext.Current.CancellationToken;
         var collision = new TravelsGridCollision(TravelsSceneGeometryTests.FixtureGrid(), new Vector3(1440, 0, -720),
@@ -83,11 +86,16 @@ public sealed class TravelsWorldSceneTests
         Assert.Equal(new Vector3(1872, 100, -288), collision.Bounds.Maximum);
         Assert.True(collision.IsWalkable(0, 1));
         Assert.True(collision.IsWalkable(1, 0));
-        Assert.False(collision.IsWalkable(1, 1));
+        Assert.True(collision.IsWalkable(1, 1));
         Assert.True(collision.IsWalkable(1, 2));
         Assert.False(collision.IsWalkable(0, 0));
         Assert.False(collision.IsWalkable(-1, 1));
         Assert.False(collision.IsWalkable(3, 0));
+        Assert.True(collision.IsGameStandable(0, 1));
+        Assert.False(collision.IsGameStandable(1, 1));
+        Assert.True(collision.IsGameStandable(1, 2));
+        Assert.False(collision.IsGameStandable(0, 0));
+        Assert.False(collision.IsGameStandable(-1, 1));
 
         // (1512, -504) is the middle of (0, 1): x 1440 + 72, z -720 + 1.5 x 144.
         var middle = new Vector3(1512, 50, -504);
@@ -98,12 +106,13 @@ public sealed class TravelsWorldSceneTests
         // An eye above the ceiling has no ceiling above it.
         Assert.Null(collision.SampleCeiling(new Vector3(1512, 150, -504), Vector3.UnitY, token));
 
-        // +144 lands in the person's cell (1, 1); +30 keeps the corners at x 1518 to 1566, z -528 to -480, all in
-        // (0, 1); +60 puts the east corners at x 1596, in column 1, the person's cell again.
-        Assert.Equal(Vector3.Zero, collision.ResolveHorizontal(middle, new Vector3(144, 0, 0), Vector3.UnitY, token));
+        // +144 lands in the person's cell (1, 1), which the free walk takes; +30 keeps the corners at x 1518 to 1566,
+        // z -528 to -480, all in (0, 1); -144 along Z lands in the rock (0, 0), refused.
+        Assert.Equal(new Vector3(144, 0, 0),
+            collision.ResolveHorizontal(middle, new Vector3(144, 0, 0), Vector3.UnitY, token));
         Assert.Equal(new Vector3(30, 0, 0),
             collision.ResolveHorizontal(middle, new Vector3(30, 0, 0), Vector3.UnitY, token));
-        Assert.Equal(Vector3.Zero, collision.ResolveHorizontal(middle, new Vector3(60, 0, 0), Vector3.UnitY, token));
+        Assert.Equal(Vector3.Zero, collision.ResolveHorizontal(middle, new Vector3(0, 0, -144), Vector3.UnitY, token));
 
         // From the middle of (1, 0): +100 along X reaches the rock (2, 0), the 10 along Z stays in (1, 0); -100 along Z
         // leaves the map.
@@ -212,6 +221,38 @@ public sealed class TravelsWorldSceneTests
     }
 
     /// <summary>
+    ///     The scene's start stands only where the game lets the player stand, although the free 3D walk passes people
+    ///     (2026-11-30): a person (32) on the camp's new-game cell (9, 10) takes the fallback (9, 9) as rock does; a
+    ///     person on map 2's return doorway cell (17, 34), with the onward doorway (17, 0) open too, takes the onward
+    ///     doorway facing south; a person on (14, 17), the nearer of the tie, takes (20, 17). Control that must fail: a
+    ///     start that used the free walk's rock-only rule (<see cref="TravelsGridCollision.IsWalkable" />) stands on each
+    ///     person's cell, which is walkable to the 3D body.
+    /// </summary>
+    [Fact]
+    public void Start_NeverStandsOnAPerson()
+    {
+        var (layout, hub) = Map(1);
+        var stormholdHub = TravelsHubPattern.For(BethesdaGame.Stormhold).Grid;
+        Assert.NotNull(stormholdHub);
+        var camp = Build(hub, WithBits(stormholdHub, 9, 10, TravelsCellBits.Person), layout, StormholdArt(1));
+        Assert.Equal(new TravelsSceneStart(9, 9, TravelsWorldSceneBuilder.North,
+            TravelsWorldSceneBuilder.FallbackRule), camp.Start);
+
+        var (dungeonLayout, map) = Map(2);
+        var art = StormholdArt(2);
+        var doorways = WithBits(Grid(DungeonSize, [.. ReturnPassage, .. OnwardOnly]), 17, 34, TravelsCellBits.Person);
+        var onward = Build(map, doorways, dungeonLayout, art);
+        Assert.Equal((17, 0, TravelsWorldSceneBuilder.South), (onward.Start.X, onward.Start.Y, onward.Start.Facing));
+
+        var tie = Build(map, WithBits(Grid(DungeonSize, TieCells), 14, 17, TravelsCellBits.Person), dungeonLayout, art);
+        Assert.Equal((20, 17), (tie.Start.X, tie.Start.Y));
+
+        var collision = new TravelsGridCollision(doorways, Vector3.Zero, 100);
+        Assert.True(collision.IsWalkable(17, 34));
+        Assert.False(collision.IsGameStandable(17, 34));
+    }
+
+    /// <summary>
     ///     The scene of map 2: one instance with the map marker's identity (family 1, id 2), model key
     ///     <c>travels/dungeon/2</c>, translated to (0, 0, -5040) with model bounds (0, 0, 0) to (5040, 139, 5040), which
     ///     the transform carries onto the document's bounds (0, 0, -5040) to (5040, 139, 0); the layout's own frame
@@ -303,6 +344,14 @@ public sealed class TravelsWorldSceneTests
         }
 
         return new TravelsInteriorGrid(size, cells);
+    }
+
+    /// <summary>A copy of a grid with one cell's byte set to the given bits.</summary>
+    private static TravelsInteriorGrid WithBits(TravelsInteriorGrid grid, int x, int y, TravelsCellBits bits)
+    {
+        var cells = grid.Cells.ToArray();
+        cells[TravelsInteriorGrid.Offset(grid.Size, x, y)] = (byte)bits;
+        return new TravelsInteriorGrid(grid.Size, cells);
     }
 
     /// <summary>A copy of a grid with one cell made rock.</summary>

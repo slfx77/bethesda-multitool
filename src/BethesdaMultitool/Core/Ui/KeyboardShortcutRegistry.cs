@@ -42,10 +42,11 @@ public static class KeyboardShortcutRegistry
     public const string AssetBrowser3DGroup = "Asset Browser 3D Preview";
 
     /// <summary>
-    ///     Group heading for the Faithful walk of Explore &gt; Maps (Stormhold and Dawnstar): the direct KeyDown handling
+    ///     Group heading for Original Art, the game screen's walk of Explore &gt; Maps (Stormhold and Dawnstar; the
+    ///     identifiers keep the old name Faithful): the direct KeyDown handling
     ///     of the walk's view (ClassicFaithfulWalkView), through <c>TravelsWalkKeys</c>.
     /// </summary>
-    public const string FaithfulWalkGroup = "Maps: Faithful walk (Stormhold, Dawnstar)";
+    public const string FaithfulWalkGroup = "Maps: Original Art (Stormhold, Dawnstar)";
 
     /// <summary>
     ///     Group heading for the Records tab's record tree and the Dialogue tab's quest and topic tree, which share
