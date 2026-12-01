@@ -58,13 +58,17 @@ float3 DecodeOctNormal(float2 e)
     return normalize(n);
 }
 
-// Per-cell grid, as four VS-only root constants. Root constants rather than a per-cell CBV because
+// Per-cell grid, as five VS-only root constants. Root constants rather than a per-cell CBV because
 // the shadow and depth-only terrain passes deliberately bind no per-cell constant buffer.
+// uSquareQuads is 0 when the vertices are the row-major grid; otherwise every texture square of
+// uSquareQuads x uSquareQuads quads is its own mesh with its own (uSquareQuads + 1)^2 vertices, square
+// by square (Morrowind: 4, one 5 x 5 mesh per 512-unit square; MorrowindLandSquareMesh).
 cbuffer TerrainCellGrid : register(b4)
 {
     float2 uCellOriginXy;
     float  uVertexSpacing;
     uint   uGridSize;
+    uint   uSquareQuads;
 };
 
 struct VSInput
@@ -89,7 +93,8 @@ struct VSInput
     float4 aLayerWeights3 : TEXCOORD6;
 #endif
     // Not a vertex buffer: the index buffer value, which for the shared LAND index buffer IS
-    // j * gridSize + i. Every terrain draw is DrawIndexedInstanced with BaseVertexLocation 0.
+    // j * gridSize + i (square * 25 + row * 5 + column for Morrowind's square meshes). Every terrain
+    // draw is DrawIndexedInstanced with BaseVertexLocation 0.
     uint   aVertexId      : SV_VertexID;
 };
 
@@ -124,8 +129,25 @@ VSOutput main(VSInput input)
     // integer-valued floats well inside 2^24), but the guarantee is what keeps a cell's east column
     // and its neighbour's west column landing on the SAME float. One ULP of disagreement there is a
     // hairline crack along every cell boundary in the worldspace.
-    uint gridIndexX = input.aVertexId % uGridSize;
-    uint gridIndexY = input.aVertexId / uGridSize;
+    uint gridIndexX;
+    uint gridIndexY;
+    if (uSquareQuads == 0)
+    {
+        gridIndexX = input.aVertexId % uGridSize;
+        gridIndexY = input.aVertexId / uGridSize;
+    }
+    else
+    {
+        // A square-edge vertex repeated in each square that shares it lands on the same grid index,
+        // so the same exact float position.
+        uint squareEdge = uSquareQuads + 1;
+        uint squareVertices = squareEdge * squareEdge;
+        uint squaresPerEdge = (uGridSize - 1) / uSquareQuads;
+        uint square = input.aVertexId / squareVertices;
+        uint corner = input.aVertexId % squareVertices;
+        gridIndexX = (square % squaresPerEdge) * uSquareQuads + corner % squareEdge;
+        gridIndexY = (square / squaresPerEdge) * uSquareQuads + corner / squareEdge;
+    }
     precise float worldX = uCellOriginXy.x + (float)gridIndexX * uVertexSpacing;
     precise float worldY = uCellOriginXy.y + (float)gridIndexY * uVertexSpacing;
     float3 worldPos = float3(worldX, worldY, input.aHeight);

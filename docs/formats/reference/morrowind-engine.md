@@ -147,3 +147,54 @@ another reference file (the table in CLAUDE.md lists them).
   cell's object list (at its old and its new place, or not deleted), where the 3D view, one cell a grid, drew one
   file's copy before (the 2D overview drew every copy before too). The three masters hold none of them. The
   follow-up: keep FRMR on each reference and key references by (content file, index).
+- **Morrowind land texture blending** (2026-12-01; Morrowind.exe Steam, SHA-256
+  `eac72e1b3524ee0012d080d3c2e2e00e401464e41ee54f9afd6aaaadf2c221f5`, read with REA and Ghidra 12.1.4 by an investigator,
+  reconciled by a second reading, and the C# checked against the assembly instruction by instruction by a third,
+  independent reader; the pseudocode, assembly and an index are in
+  `Multitool.Shared/TestOutput/foundation-tools/morrowind-land-re/`). Each cell is a root with 16 block nodes of 16
+  NiTriShapes (0x412bf0), one per 512-unit texture square: 25 vertices (5 x 5 at 128 units, a square-edge vertex
+  repeated in each square), 32 triangles from one shared table whose quad (row r, column c) is split south-west to
+  north-east when r + c is even (DAT_007caf2c, built at 0x4ca3c0), and UVs `u = c / 4`, `v = r / 4`, so a land
+  texture repeats once per square, 16 times a cell, aligned to the square grid. Each square has one
+  NiTexturingProperty: its own LTEX as the base map and at most one partner as the decal (map slot 6), weighted by a
+  per-vertex alpha of 0, 127 or 255 written into the VCLR colour's alpha byte (0x6ed070). The rule, 0x4cd460: S is the
+  square's texture, N, W and NW the textures at P + (0, 512), P + (-512, 0) and P + (-512, 512), P being the square's
+  south-west corner + (1, 1) (in the neighbouring land on the north row and west column; for the north-west corner
+  square the diagonal land only when the north and west lands both exist, since the exterior pass 0x48e150 hands the
+  blend that land only then, and otherwise the point falls outside the land it is looked up in); 0 is the default
+  texture, an unavailable sample or a deleted LTEX (record flag 0x20; none in the masters). Case A (N, W, NW all 0): no property
+  when S is 0, else the partner is the default with v20-v24, v15, v16, v0, v5, v10 = 255 and v17-v19, v1, v6, v11 = 127.
+  Otherwise: N != S makes N the partner (v20-v24 = 255, v15-v19 = 127); then W != S makes W the partner when none was
+  found (v0, v5, v10, v15, v20 = 255; v1, v6, v11, v16, v21 = 127), adds the west edge when N == W, and leaves the west
+  edge hard when N != W (v15 = 0, v20 = 255, v16 = 127, v21 = 255); with W == S and no partner, NW != S makes NW the
+  partner of the corner alone (v20 = 255, v21 = v15 = 127, v16 = 0) and ends there; a corner step then rewrites v20,
+  v21, v15 and v16 by which of N, W and NW the partner equals (`MorrowindLandTexturing.BlendCorner`). A square never
+  blends toward its east or south neighbour: each texture shows a quarter square (128 units) east and south of its own
+  square, and transitions are 256 units wide. More than two textures per square is not supported: where N and W differ
+  from S and from each other the west edge is a hard seam, and the corner vertex v16 takes 0 or 127 where a bilinear
+  table gives a quarter. Cell borders, 0x4cbf10 (after a first pass, 0x4cc490, without neighbours): a north-row or
+  west-column square is blended again with its neighbour lands only when its N or NW (W or NW) sample across the
+  border is not the default, which changes nothing except at the north-west corner square, left to the north pass
+  whenever a north land exists: with a north land whose N and NW samples are the default, the corner keeps case A
+  even when its west neighbour is textured. LAND DATA bit 0x04 gates all of it: VTEX is read only under it (0x4cac10,
+  at 0x4cad3b) and neither pass runs on a land without it (0x4cc4d9; 0x4cbf10 on entry), so such a land draws the
+  default texture with no blend at all and its neighbours read it as the default; with the flag and no VTEX the grid
+  stays -1 (the default) and the passes still run. In the Steam masters 86 LANDs have the flag without a VTEX, 39 have
+  neither (heights or colours only) and none has a VTEX without the flag (measured on the stored bytes). BMT:
+  `MorrowindLandTexturing` (the rule and the border passes; "land exists" is read as the neighbour cell having a LAND:
+  heights, colours or the texture flag), the TES3 parser's `VtexTextureFormIds` (256 entries under the flag, all 0
+  without a VTEX; null without the flag), `MorrowindLandSquareMesh` (6,400 vertices for the 65 grid,
+  index ranges per quadrant), `TerrainTriangleTopology.MorrowindTextureSquares` (`ForGame(Morrowind)`; the vertex
+  shader rebuilds positions from a fifth grid root constant, `uSquareQuads`), `CellTerrainTextureSet.FromMorrowindSquares`
+  (base `1 - alpha`, partner `alpha`, which the shader's weighted sum makes `lerp(base, partner, alpha)`), a diffuse
+  scale of 16 repeats a cell, and the 2D map's `WorldMapMorrowindSquareBlitter` (the same alphas across the drawn
+  triangle; the single-cell detail view takes the cell's neighbours too, as the engine never draws a cell alone). Before, BMT gave each shared grid vertex one texture: squares sat 64 units west and south of nominal,
+  with 128-unit transitions, and textures repeated every 1,024 units. Pinned by MorrowindLandTexturingTests,
+  MorrowindLandSquareMeshTests, Tes3LandVtexTests and TerrainSurfaceTopologyTests. Inferred: that the alpha is the decal's weight (the
+  NetImmerse texture-stage setup for map slot 6 was not traced; nothing else in the land path reads it) and that a
+  square without a property draws the default texture through an ancestor's property. Not modelled: the game's
+  streaming state: 0x48e150 passes only neighbours inside the loaded 3 x 3 exterior grid, so a cell on its west column
+  or north row keeps its first-pass (or an older) border blend, fading to the default where the neighbour is not loaded,
+  until the grid moves; BMT draws every cell with its neighbours loaded. Nor a deleted LTEX: BMT still resolves a VTEX
+  index to it, where the engine draws the default (no master deletes one). Whether VHGT and VCLR follow DATA bits 0x01
+  and 0x02 the same way was not read.

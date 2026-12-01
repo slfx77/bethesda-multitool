@@ -220,7 +220,7 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
         commands.SetGraphicsRootShaderResourceView(GpuRootSignature12.Slots.PointLightsSrv, _cell.GPUVirtualAddress);
         commands.SetGraphicsRootShaderResourceView(GpuRootSignature12.Slots.PointLightTilesSrv, _cell.GPUVirtualAddress);
         uint[] grid = [BitConverter.SingleToUInt32Bits(-0.5f), BitConverter.SingleToUInt32Bits(-0.5f),
-            BitConverter.SingleToUInt32Bits(1f), 2];
+            BitConverter.SingleToUInt32Bits(1f), 2, 0];
         commands.SetGraphicsRoot32BitConstants(GpuRootSignature12.Slots.TerrainCellGridConstants, grid, 0);
         commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         BindGeometry(_geometry);

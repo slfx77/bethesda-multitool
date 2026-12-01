@@ -398,8 +398,10 @@ public sealed class CellLayerWeightTable
     }
 
     /// <summary>
-    ///     Build a weight table from Morrowind's flat <paramref name="vtexSize" />×<paramref name="vtexSize" />
-    ///     land-texture grid (resolved to LTEX FormIds; 0 = engine-default). Each of the
+    ///     Build a weight table from a flat <paramref name="vtexSize" />×<paramref name="vtexSize" />
+    ///     land-texture grid (resolved to LTEX FormIds; 0 = engine-default): Fallout 76's BTD grid, and Morrowind's only
+    ///     where no render cache names the game. Morrowind's own rule, read from Morrowind.exe, is
+    ///     <see cref="Terrain.MorrowindLandTexturing" />: this table's vertex ownership is not the engine's. Each of the
     ///     <paramref name="gridSize" />² vertices is assigned its grid cell's texture at weight 1; the
     ///     per-pixel bilinear sampling in the terrain shader then produces the shaped transitions —
     ///     unlike the 4-quadrant collapse, which paints whole quadrant blocks. Morrowind has no ATXT

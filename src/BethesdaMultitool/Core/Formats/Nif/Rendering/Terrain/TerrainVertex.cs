@@ -20,7 +20,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 ///     <para>
 ///         <b>Only the height is stored, not the position.</b> A LAND cell is a regular grid: X and Y
 ///         are <c>origin + index × spacing</c>, which the vertex shader rebuilds from
-///         <c>SV_VertexID</c> and four root constants. Eight bytes a vertex to carry a number the GPU
+///         <c>SV_VertexID</c> and five root constants. Eight bytes a vertex to carry a number the GPU
 ///         can derive in two instructions is the most expensive kind of redundancy — it is paid on
 ///         every cell, in every pass, for the whole session. See <see cref="TerrainCellGrid" /> for
 ///         why the reconstruction is bit-exact rather than merely close, which is what keeps cell

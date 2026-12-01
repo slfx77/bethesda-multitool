@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain;
 ///     The engines' LAND triangulation (docs/formats/landscape-triangulation-20261027.md): quadrant square (c, r),
 ///     counted from the quadrant's south-west vertex, is drawn south-west to north-east when c + r is even and
 ///     south-east to north-west when odd, in Fallout 3, New Vegas, Skyrim and Oblivion (read in each engine and
-///     independently verified). The games nobody has read keep the legacy fixed diagonal.
+///     independently verified). Morrowind draws the same checkerboard one 512-unit texture square at a time. The games
+///     nobody has read keep the legacy fixed diagonal.
 /// </summary>
 public sealed class TerrainSurfaceTopologyTests
 {
@@ -25,9 +26,37 @@ public sealed class TerrainSurfaceTopologyTests
         Assert.Equal(TerrainTriangleTopology.AlternatingCheckerboard, TerrainSurfaceTopology.ForGame(game));
     }
 
+    [Fact]
+    public void ForGame_MorrowindDrawsItsTextureSquares()
+    {
+        // Morrowind.exe builds one 5 x 5 NiTriShape per texture square (0x412bf0) from a triangle table split
+        // south-west to north-east when row + column is even (0x4ca3c0). Near miss: the fixed diagonal Morrowind kept
+        // while unread, and the plain checkerboard, whose shared vertices cannot carry each square's own blend.
+        Assert.Equal(TerrainTriangleTopology.MorrowindTextureSquares, TerrainSurfaceTopology.ForGame(BethesdaGame.Morrowind));
+        Assert.Equal(TerrainTriangleTopology.MorrowindTextureSquares,
+            TerrainSurfaceTopology.ForRenderCache(new WorldRenderCache { Game = BethesdaGame.Morrowind }));
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(3, 3, true)]
+    [InlineData(4, 1, false)]
+    [InlineData(63, 62, false)]
+    public void UsesSouthwestNortheastDiagonal_MorrowindSquaresAlternateWithTheCheckerboard(int x, int y, bool even)
+    {
+        // Square-local parity equals grid parity because squares start on multiples of 4. Near miss: a member that
+        // only the plain checkerboard alternates, which would draw Morrowind with the fixed diagonal again.
+        Assert.Equal(even, TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(
+            TerrainTriangleTopology.MorrowindTextureSquares, x, y));
+        Assert.Equal(even, TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(
+            TerrainTriangleTopology.AlternatingCheckerboard, x, y));
+        Assert.False(TerrainSurfaceTopology.UsesSouthwestNortheastDiagonal(
+            TerrainTriangleTopology.FixedSouthEastNorthWest, x, y));
+    }
+
     [Theory]
     [InlineData(BethesdaGame.Unknown)]
-    [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Fallout4)]
     [InlineData(BethesdaGame.Fallout76)]
     [InlineData(BethesdaGame.Starfield)]

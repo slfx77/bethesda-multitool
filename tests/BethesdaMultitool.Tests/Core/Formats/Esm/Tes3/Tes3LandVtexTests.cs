@@ -48,6 +48,74 @@ public class Tes3LandVtexTests
         Assert.Equal(256, seen.Count); // every storage value 0..255 appears exactly once
     }
 
+    [Theory]
+    [InlineData(7u, true)]
+    [InlineData(4u, true)]
+    [InlineData(5u, true)]
+    [InlineData(1u, false)]
+    [InlineData(3u, false)]
+    public void TheResolvedGridFollowsTheDataTextureFlag(uint dataFlags, bool gridKept)
+    {
+        // Morrowind.exe reads VTEX only under LAND DATA's 0x04 (0x4cac10, at 0x4cad3b) and runs no texture pass on a
+        // land without it. Near miss: the stored VTEX drawn whatever the flag. The stored indices stay either way.
+        var land = BuildLandWithSequentialVtex(dataFlags);
+        var draft = Tes3LandParser.Parse(land, land.Length)!;
+        Assert.Equal(dataFlags, draft.DataFlags);
+
+        var visual = Tes3RecordParser.BuildLandVisualData(draft, new Dictionary<int, uint> { [0] = 0xF0000001u });
+        Assert.NotNull(draft.TextureIndices);
+        // The record's own visual data stays either way, so a plugin LAND still replaces the master's in a merge.
+        Assert.NotNull(visual);
+        Assert.NotNull(visual.TextureIndices);
+        Assert.Equal(gridKept, visual.VtexTextureFormIds is not null);
+        if (gridKept)
+        {
+            Assert.Equal(0xF0000001u, visual.VtexTextureFormIds![0 * 16 + 1]); // stored 1 at (1, 0) names LTEX index 0
+            Assert.Equal(0u, visual.VtexTextureFormIds[0]); // stored 0: the default
+        }
+    }
+
+    [Fact]
+    public void TheTextureFlagWithoutVtexGivesAnAllDefaultGrid()
+    {
+        // 86 LANDs of the Steam masters set the flag without a VTEX: the engine keeps its -1 (default) grid and still
+        // blends those squares toward textured neighbours, so the grid exists, all 0. Near miss: null, which reads as
+        // "no texture pass".
+        var buf = new List<byte>();
+        AppendSub(buf, "INTV", Grid());
+        AppendSub(buf, "DATA", BitConverter.GetBytes(4u));
+        var land = buf.ToArray();
+        var draft = Tes3LandParser.Parse(land, land.Length)!;
+
+        var visual = Tes3RecordParser.BuildLandVisualData(draft, new Dictionary<int, uint>());
+        Assert.NotNull(visual);
+        Assert.Equal(new uint[256], visual.VtexTextureFormIds);
+        Assert.Null(draft.TextureIndices);
+    }
+
+    private static byte[] Grid()
+    {
+        var grid = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(grid, 7);
+        BinaryPrimitives.WriteInt32LittleEndian(grid.AsSpan(4), -3);
+        return grid;
+    }
+
+    private static byte[] BuildLandWithSequentialVtex(uint dataFlags)
+    {
+        var buf = new List<byte>();
+        AppendSub(buf, "INTV", Grid());
+        AppendSub(buf, "DATA", BitConverter.GetBytes(dataFlags));
+        var vtex = new byte[256 * 2];
+        for (var i = 0; i < 256; i++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(vtex.AsSpan(i * 2), (ushort)i);
+        }
+
+        AppendSub(buf, "VTEX", vtex);
+        return [.. buf];
+    }
+
     private static byte[] BuildLandWithSequentialVtex()
     {
         var buf = new List<byte>();

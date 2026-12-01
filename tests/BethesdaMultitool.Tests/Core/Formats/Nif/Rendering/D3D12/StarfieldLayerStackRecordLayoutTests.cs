@@ -131,7 +131,7 @@ public sealed class StarfieldLayerStackRecordLayoutTests
         Assert.Contains("ShaderVisibility.Pixel", parameter, StringComparison.Ordinal);
         Assert.Contains("terrainCellGrid, pointLightTiles, starfieldLayerStacks", rootSignature, StringComparison.Ordinal);
         Assert.Contains("public const int StarfieldLayerStacksSrv = 13;", rootSignature, StringComparison.Ordinal);
-        Assert.Contains("of which this signature now uses 25.", rootSignature, StringComparison.Ordinal);
+        Assert.Contains("of which this signature now uses 26.", rootSignature, StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(rootSignature, "new RootDescriptor1(11, 0)"));
     }
 

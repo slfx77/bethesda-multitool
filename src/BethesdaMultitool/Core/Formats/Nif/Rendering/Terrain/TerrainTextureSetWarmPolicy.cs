@@ -37,7 +37,16 @@ internal static class TerrainTextureSetWarmPolicy
     /// <summary>Resident bytes one cell's texture set occupies at <paramref name="gridSize" />.</summary>
     internal static long EstimateCellBytes(int gridSize)
     {
-        return (long)TerrainMeshBuilder.VertexCountFor(gridSize) * CellTerrainTextureSet.SlotVectors *
+        return EstimateCellBytes(gridSize, TerrainTriangleTopology.FixedSouthEastNorthWest);
+    }
+
+    /// <summary>
+    ///     Resident bytes one cell's texture set occupies at <paramref name="gridSize" /> drawn with
+    ///     <paramref name="topology" />: Morrowind's set holds a weight per square-mesh vertex (6,400 for 65).
+    /// </summary>
+    internal static long EstimateCellBytes(int gridSize, TerrainTriangleTopology topology)
+    {
+        return (long)TerrainMeshBuilder.VertexCountFor(gridSize, topology) * CellTerrainTextureSet.SlotVectors *
                VertexWeightBytes;
     }
 
@@ -45,6 +54,18 @@ internal static class TerrainTextureSetWarmPolicy
     internal static long EstimateWarmBytes(int gridSize, int cellCount)
     {
         return EstimateCellBytes(gridSize) * cellCount;
+    }
+
+    /// <summary>Total resident bytes a full warm of <paramref name="cellCount" /> cells drawn with <paramref name="topology" /> would cost.</summary>
+    internal static long EstimateWarmBytes(int gridSize, TerrainTriangleTopology topology, int cellCount)
+    {
+        return EstimateCellBytes(gridSize, topology) * cellCount;
+    }
+
+    /// <summary><see cref="ShouldWarm(int, int)" /> for cells drawn with <paramref name="topology" />.</summary>
+    internal static bool ShouldWarm(int gridSize, TerrainTriangleTopology topology, int cellCount)
+    {
+        return cellCount > 0 && gridSize > 0 && EstimateWarmBytes(gridSize, topology, cellCount) <= MaxWarmBytes;
     }
 
     /// <summary>

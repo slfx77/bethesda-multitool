@@ -750,7 +750,10 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         _cellHeightmapBitmap = WorldMapCellDetailRenderer.BuildCellHeightmapBitmap(
             MapCanvas, cell, _currentDefaultWaterHeight, _currentColorScheme,
             showWater: false, _currentLayer, _data, _data?.RenderCache,
-            CurrentTerrainShading(), CurrentHillshadeLightDir(), CurrentHillshadeZScale());
+            CurrentTerrainShading(), CurrentHillshadeLightDir(), CurrentHillshadeZScale(),
+            textureNeighbours: _currentLayer == WorldMapLayer.TerrainTextures
+                ? WorldMapMorrowindSquareBlitter.NeighbourIndex(_data?.RenderCache, GetActiveCells())
+                : null);
         _cellWaterBitmap = WorldMapCellDetailRenderer.BuildCellWaterBitmap(
             MapCanvas, cell, _currentDefaultWaterHeight, _currentLayer, _data?.RenderCache);
     }

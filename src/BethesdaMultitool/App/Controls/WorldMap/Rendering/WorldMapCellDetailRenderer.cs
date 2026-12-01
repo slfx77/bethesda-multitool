@@ -139,7 +139,8 @@ internal static class WorldMapCellDetailRenderer
         WorldRenderCache? cache = null,
         TerrainShadingOptions terrainShading = default,
         System.Numerics.Vector3? hillshadeLightDir = null,
-        float hillshadeZScale = WorldMapHillshadeRenderer.DefaultZScale)
+        float hillshadeZScale = WorldMapHillshadeRenderer.DefaultZScale,
+        IReadOnlyDictionary<(int gx, int gy), CellRecord>? textureNeighbours = null)
     {
         // A hidden LAND quadrant (CellRecord.HiddenLandQuadrants) draws no terrain here either.
         if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
@@ -160,7 +161,7 @@ internal static class WorldMapCellDetailRenderer
                     WorldMapLayerRenderer.RenderTerrainTexturesForCell(cell,
                         data is null ? null : LandscapeTexturePalette.GetOrCreate(data),
                         currentDefaultWaterHeight, showWater, cache,
-                        WorldMapLayerRenderer.MaxTexturePixelsPerCell, terrainShading),
+                        WorldMapLayerRenderer.MaxTexturePixelsPerCell, terrainShading, textureNeighbours),
                 WorldMapLayer.Slope =>
                     WorldMapLayerRenderer.RenderSlopeForCell(cell, currentDefaultWaterHeight, showWater, cache,
                         cellByGrid: null, lightDir: hillshadeLightDir, zScale: hillshadeZScale),

@@ -190,7 +190,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             {
                 if (!LandQuadrants.IsHidden(decoded.HiddenQuadrants, quadrant)) { expectedQuadrants++; }
             }
-            var set = TerrainCellCpuBuilder.BuildCellTextureSet((cx, cy), cell, sourceCells, gridSize);
+            var set = TerrainCellCpuBuilder.BuildCellTextureSet((cx, cy), cell, sourceCells, gridSize,
+                TerrainSurfaceTopology.ForGame(game));
             for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)
             {
                 requiredIds.Add(set is not null && slot < set.ActiveSlotCount ? set.SlotFormIds[slot] : 0);
