@@ -18,23 +18,27 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///             such); the levels that place it; its texture keys (Advanced).
 ///         </item>
 ///         <item>
-///             <c>BLVL</c>: its counts, bounds and water level; each LEVELS.TXT line naming it (code, name, far
-///             distance, flags, the sky sheet linked to its <c>BIMG</c>, haze table, ambient light, the water plane it
-///             turns on, the line as stored); its start marker and what chose it; its mesh list, each name linked to
-///             its <c>BMSH</c> with its placements and source; its lights; its drawn flats linked to their sprite's
-///             <c>BIMG</c>, and its markers by kind (<see cref="Bs6FlatRules" />); its talkers, each prefix linked to the
-///             <c>BTXT</c> of the talk table it opens, and the objects that set talk flags.
+///             <c>BLVL</c>: its counts, radius (the stored RADI, said to be half the stored box's diagonal where it is,
+///             as on every retail level that has both), bounds and water level; each LEVELS.TXT line naming it (code,
+///             name, far distance, flags, the sky sheet linked to its <c>BIMG</c>, haze table, ambient light, columns 8
+///             to 11 with the collision cell size, the water plane it turns on, the line as stored); its start marker
+///             and what chose it; its mesh list, each name linked to its <c>BMSH</c> with its placements and source;
+///             its lights; its drawn flats linked to their sprite's <c>BIMG</c>, and its markers by kind
+///             (<see cref="Bs6FlatRules" />), with a note on what a marker is; its talkers, each prefix linked to the
+///             <c>BTXT</c> of the talk table it opens, and the objects that set talk flags. A flat or a placed object
+///             is named by its IDNB as "flat 561" and "object 450".
 ///         </item>
 ///         <item>
 ///             <c>BTXT</c>: its size and lines; an item table's items as rows (each its stored keys); a talk table's
 ///             title and rows by the column numbers GAME.EXE reads (<see cref="BattlespireTalkTable" />), each row's
-///             cells with what a click on it reads where that differs (the action and the flag set from another line,
-///             SET1's further names never set, SET2 and SET3 never read), and the levels whose talkers open it; a
-///             talkcheck file's starts in the game's order, each with what the game does with its code, linked to its
-///             table.
+///             cells, the file lines a row spans and what a click on it runs where that differs (the action and the
+///             flag set from another line, SET1's further names never set, SET2 and SET3 never read), and the levels
+///             whose talkers open it; a talkcheck file's starts in the game's order, each with what the game does with
+///             its code (a talkcheck line no flag can make true marked as never firing, a range number an earlier row
+///             holds given to that row), linked to its table.
 ///         </item>
 ///         <item>
-///             <c>BIMG</c>: its decoded size and its images (size, frames, the frame period of an animated one, draw
+///             <c>BIMG</c>: its file size and its images (size, frames, the frame period of an animated one, draw
 ///             scale), and the meshes and levels that use it.
 ///         </item>
 ///     </list>
@@ -57,6 +61,9 @@ internal static class BattlespireRecordViews
 
     /// <summary>What a line break inside a talk table's cell is shown as.</summary>
     private const string LineBreak = " / ";
+
+    /// <summary>The stored owner tag of a talker or a talk flag under a FLAD (the other owner is OBJD).</summary>
+    private const string FlatOwner = "FLAD";
 
     /// <summary>What separates the words of a SET1 cell (a space or a line end).</summary>
     private static readonly char[] WordBreaks = [' ', '\r', '\n'];
@@ -202,19 +209,30 @@ internal static class BattlespireRecordViews
     {
         var view = new ClassicRecordViewBuilder(record);
         view.Section(ClassicRecordWords.Level);
-        view.Count(ClassicRecordWords.MeshList, "MeshesListed");
+        view.Count(ClassicRecordWords.Meshes, "MeshesListed");
         view.Count(ClassicRecordWords.Placements, "MeshesPlaced");
         view.Count(ClassicRecordWords.Unlisted, "Unlisted");
         view.ListCount(ClassicRecordWords.Lights, "Lights");
         view.Count(ClassicRecordWords.Flats, "Flats");
         view.ListCount(ClassicRecordWords.DrawnFlats, "DrawnFlats");
         view.ListCount(ClassicRecordWords.Markers, "Markers");
-        view.Number(ClassicRecordWords.Radius, "Radius");
+        var radius = ClassicRecordViewBuilder.NumberText(view.Read("Radius"));
+        var halfDiagonal = view.Read("RadiusHalfDiagonal") is true;
         var min = ClassicRecordViewBuilder.ValueText(view.Read("BoundsMin"));
         var max = ClassicRecordViewBuilder.ValueText(view.Read("BoundsMax"));
-        view.Row(ClassicRecordWords.Bounds, min is null || max is null
-            ? null
-            : ClassicRecordWords.Format(ClassicRecordWords.BoundsValue, min, max));
+        var bounded = min is not null && max is not null;
+
+        // RADI is one 32-bit number, half the diagonal of the stored BBOX (and CENT its midpoint) on all 43 retail
+        // levels that store the three (measure/m1_bounds.py of package BS-RECORDS-POLISH): L1's 393233 is 0x00060011
+        // only by chance. The source stores RadiusHalfDiagonal only where the level's own numbers hold that. The box is
+        // the level's as stored and bounds neither way: on all 43 a face lies more than 10,000 units past every
+        // placement (L1's y to -784814), and on 15 some OBJDs lie outside it (L1's by up to 1,314; m6_fixpass.py).
+        view.Row(ClassicRecordWords.Radius, halfDiagonal && radius is not null
+            ? ClassicRecordWords.Format(ClassicRecordWords.LevelRadiusValue, radius)
+            : radius);
+        view.Row(ClassicRecordWords.Bounds, bounded
+            ? ClassicRecordWords.Format(ClassicRecordWords.BoundsValue, min, max)
+            : null);
         view.Number(ClassicRecordWords.WaterLevel, "WaterLevel");
         view.Text(ClassicRecordWords.AuthoredIn, "AuthoredIn");
         view.Count(ClassicRecordWords.Views, "Views", true);
@@ -227,8 +245,10 @@ internal static class BattlespireRecordViews
         view.Section(ClassicRecordWords.Start);
         AddStart(view);
 
+        // The list repeats its section's word, as Lights' does, so both are folding headings (look 114, ticket B8); the
+        // count row above folds into it by the same word.
         view.Section(ClassicRecordWords.Meshes);
-        view.List(ClassicRecordWords.MeshList, Numbers(record, "Mesh")
+        view.List(ClassicRecordWords.Meshes, Numbers(record, "Mesh")
             .Select(number => MeshItem(view, Prefix("Mesh", number, 3), links))
             .ToList());
 
@@ -250,16 +270,22 @@ internal static class BattlespireRecordViews
             if (view.Read(prefix + "Kind") is string kind)
             {
                 markers.Add(ClassicRecordViewBuilder.Item(kind,
-                    ClassicRecordWords.Format(ClassicRecordWords.MarkerValue, name, id, position)));
+                    ClassicRecordWords.Format(ClassicRecordWords.MarkerFlatValue, name, id, position)));
                 continue;
             }
 
             drawn.Add(ClassicRecordViewBuilder.Item(name,
-                ClassicRecordWords.Format(ClassicRecordWords.FlatValue, id, position), Linked(links, image)));
+                ClassicRecordWords.Format(ClassicRecordWords.FlatAtValue, id, position), Linked(links, image)));
         }
 
         view.List(ClassicRecordWords.DrawnFlats, drawn);
-        view.List(ClassicRecordWords.ByKind, ClassicRecordViewBuilder.Pairs(view.Read("MarkerKinds"))
+        var kinds = ClassicRecordViewBuilder.Pairs(view.Read("MarkerKinds"));
+        if (kinds.Count > 0)
+        {
+            view.Row(ClassicRecordWords.Note, ClassicRecordWords.Get(ClassicRecordWords.MarkersNote));
+        }
+
+        view.List(ClassicRecordWords.ByKind, kinds
             .Select(pair => ClassicRecordViewBuilder.Item(pair.Name, pair.Value))
             .ToList());
         view.List(ClassicRecordWords.Markers, markers);
@@ -306,8 +332,8 @@ internal static class BattlespireRecordViews
 
             var image = view.Read(prefix + BattlespireRecordSource.ImageSuffix) as uint?;
             var row = new BattlespireLevelRow((int)line, text.Split('\t'));
-            var items = new List<RecordDetailListItem>
-            {
+            List<RecordDetailListItem> items =
+            [
                 Setting(ClassicRecordWords.LineNumber, line.ToString(CultureInfo.InvariantCulture)),
                 Setting(ClassicRecordWords.Code, row.Column(2)),
                 Setting(ClassicRecordWords.Name, row.Name),
@@ -321,14 +347,34 @@ internal static class BattlespireRecordViews
                         : null),
                 Setting(ClassicRecordWords.Haze, row.Column(BattlespireLevelRow.HazeColumn)),
                 Setting(ClassicRecordWords.Ambient, row.Column(BattlespireLevelRow.AmbientColumn)),
+                .. StoredColumns(row),
                 Setting(ClassicRecordWords.Water,
                     BattlespireWaterPlane.IsOn(row) && water is { } on && on != BattlespireWaterPlane.NoWater
                         ? ClassicRecordWords.Format(ClassicRecordWords.WaterOnValue,
                             on.ToString(CultureInfo.InvariantCulture))
                         : ClassicRecordWords.Get(ClassicRecordWords.WaterOffValue)),
                 Setting(ClassicRecordWords.AsStored, string.Join(FieldSeparator, row.Fields))
-            };
+            ];
             view.List(ClassicRecordWords.TableLine, items.Where(static item => item.Value.Length > 0).ToList());
+        }
+    }
+
+    /// <summary>
+    ///     A LEVELS.TXT line's columns 8 to 11, between the ambient and the display name (<c>nodes.l1</c>, 1500,
+    ///     4096, 80 on line 1), which "As stored" alone showed (look 114, ticket B6): column 10 by what GAME.EXE does
+    ///     with it, the collision cell size (<see cref="BattlespireLevelRow.CellSizeColumn" />); the others by their
+    ///     column number, as what reads them is not traced (<see cref="BattlespireLevelRow.NodesColumn" />). A column
+    ///     the line lacks leaves an empty item, which the list drops.
+    /// </summary>
+    private static IEnumerable<RecordDetailListItem> StoredColumns(BattlespireLevelRow row)
+    {
+        for (var column = BattlespireLevelRow.NodesColumn; column < BattlespireLevelRow.NameColumn; column++)
+        {
+            var value = row.Column(column) ?? string.Empty;
+            yield return column == BattlespireLevelRow.CellSizeColumn
+                ? Setting(ClassicRecordWords.CellSize, value)
+                : ClassicRecordViewBuilder.Item(ClassicRecordWords.Format(ClassicRecordWords.ColumnLabel,
+                    column.ToString(CultureInfo.InvariantCulture)), value);
         }
     }
 
@@ -350,7 +396,7 @@ internal static class BattlespireRecordViews
         }
 
         view.Row(ClassicRecordWords.StartMarker,
-            ClassicRecordWords.Format(ClassicRecordWords.MarkerValue, name, id, position));
+            ClassicRecordWords.Format(ClassicRecordWords.MarkerFlatValue, name, id, position));
         view.Row(ClassicRecordWords.ChosenBy, ClassicRecordViewBuilder.NumberText(chosen) is { } value
             ? ClassicRecordWords.Format(ClassicRecordWords.StartRecordValue, value)
             : ClassicRecordWords.Get(ClassicRecordWords.FirstStart));
@@ -471,9 +517,9 @@ internal static class BattlespireRecordViews
     ///     A talk table's title (as the game draws it), the note on how the game reads it, and its rows by the game's
     ///     column numbers (<see cref="BattlespireTalkTable.ColumnNames" />): each labeled by its Saycode (empty on a row
     ///     that only adds a reply), its value every other non-empty cell under its column's word (a line break inside a
-    ///     cell as " / "), column 0 and SET2 and SET3 marked as never read, then what a click on it reads where that
-    ///     differs from its cells (the action and the flag set from another line), the SET1 names after the first
-    ///     (never set) and the lines a row spans. The header's cells as stored go to the Advanced area.
+    ///     cell as " / "), column 0 and SET2 and SET3 marked as never read, then the file lines a row spans, what a
+    ///     click on it reads where that differs from its cells (the action and the flag set from another line) and the
+    ///     SET1 names after the first (never set). The header's cells as stored go to the Advanced area.
     /// </summary>
     private static void AddTalk(ClassicRecordViewBuilder view, GenericEsmRecord record)
     {
@@ -516,13 +562,15 @@ internal static class BattlespireRecordViews
                 parts.Add(ClassicRecordWords.Format(ClassicRecordWords.PairValue, word, value));
             }
 
-            AddClickParts(view, prefix, cells, parts);
+            // The file lines a row spans come before what a click reads, which they explain: WR1A2D's cells span
+            // lines 11 to 16, and a click reads its action from line 17 (look 118, ticket N1).
             var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Line"));
             if (ClassicRecordViewBuilder.NumberText(view.Read(prefix + "LastLine")) is { } last && line is not null)
             {
-                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkLinesValue, line, last));
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkSpanValue, line, last));
             }
 
+            AddClickParts(view, prefix, cells, parts);
             rows.Add(ClassicRecordViewBuilder.Item(cells.Length > 1 ? cells[1] : string.Empty,
                 string.Join(PartSeparator, parts)));
         }
@@ -530,7 +578,12 @@ internal static class BattlespireRecordViews
         view.List(ClassicRecordWords.Rows, rows);
     }
 
-    /// <summary>What a click on a reply row reads where it differs from the row's own cells.</summary>
+    /// <summary>
+    ///     What a click on a reply row reads where it differs from the row's own cells, said as what the click does
+    ///     (look 118, tickets N1 and N2): the action it runs instead of the row's DO THIS ACTION cell, and the flag it
+    ///     sets, named by a word of another line (DN1A9A's click sets a flag named DN1A9B, line 22's first word, not a
+    ///     reply).
+    /// </summary>
     private static void AddClickParts(ClassicRecordViewBuilder view, string prefix, string[] cells, List<string> parts)
     {
         if (view.Read(prefix + "PastFile") is true)
@@ -541,17 +594,26 @@ internal static class BattlespireRecordViews
         if (view.Read(prefix + "Action") is string action)
         {
             var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "ActionLine")) ?? string.Empty;
-            parts.Add(action.Length > 0
-                ? ClassicRecordWords.Format(ClassicRecordWords.TalkActionValue, line, action)
-                : ClassicRecordWords.Format(ClassicRecordWords.TalkNoActionValue, line));
+            var noVerb = view.Read(prefix + "ActionNoVerb") is true;
+            if (action.Length == 0)
+            {
+                parts.Add(ClassicRecordWords.Format(ClassicRecordWords.TalkClickNoActionValue, line));
+            }
+            else
+            {
+                // WR1A2D's click reads "TRUE", which no verb of the game takes: nothing happens (VERIFY 2.2).
+                parts.Add(ClassicRecordWords.Format(noVerb
+                    ? ClassicRecordWords.TalkClickNoVerbValue
+                    : ClassicRecordWords.TalkClickActionValue, line, action));
+            }
         }
 
         if (view.Read(prefix + "Set") is string set)
         {
             var line = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "SetLine")) ?? string.Empty;
             parts.Add(set.Length > 0
-                ? ClassicRecordWords.Format(ClassicRecordWords.TalkSetValue, set, line)
-                : ClassicRecordWords.Get(ClassicRecordWords.TalkNoSetValue));
+                ? ClassicRecordWords.Format(ClassicRecordWords.TalkClickSetValue, set, line)
+                : ClassicRecordWords.Get(ClassicRecordWords.TalkClickNoSetValue));
         }
 
         var setCell = cells.Length > BattlespireTalkTable.LastColumnRead ? cells[BattlespireTalkTable.LastColumnRead] : string.Empty;
@@ -567,7 +629,7 @@ internal static class BattlespireRecordViews
     }
 
     /// <summary>
-    ///     The records that open a talk table: each level whose talkers' prefixes open it (its talkers as "FLAD 579
+    ///     The records that open a talk table: each level whose talkers' prefixes open it (its talkers as "flat 579
     ///     (scamp)") and each talkcheck file read with it, linked.
     /// </summary>
     private static void AddTalkUsers(ClassicRecordViewBuilder view, GenericEsmRecord record, ClassicRecordLinks links)
@@ -632,10 +694,35 @@ internal static class BattlespireRecordViews
                 "missing" => ClassicRecordWords.Format(ClassicRecordWords.TalkMissingValue, code),
                 _ => code
             };
-            items.Add(ClassicRecordViewBuilder.Item(kind + " " + label, value));
+            items.Add(ClassicRecordViewBuilder.Item(kind + " " + label, StartValue(view, prefix, value)));
         }
 
         view.List(ClassicRecordWords.TalkStarts, items);
+    }
+
+    /// <summary>
+    ///     A start's value with what the game's reading adds (look 118, tickets N3 and N7): a talkcheck line no flag
+    ///     can make true says first that it never fires, and why when the game skips its words (SK1M's "SKNoTalk", a
+    ///     bare name: talk doc 7.1, 7.2); a range row says which of its numbers go to the earlier row that holds them,
+    ///     as the game takes the first row holding the number (SK1M's 63-76 gives 63 to 51-63).
+    /// </summary>
+    private static string StartValue(ClassicRecordViewBuilder view, string prefix, string outcome)
+    {
+        var shown = view.Read(prefix + "Never") switch
+        {
+            string { Length: > 0 } skipped =>
+                ClassicRecordWords.Format(ClassicRecordWords.TalkNeverFiresValue, skipped, outcome),
+            string => ClassicRecordWords.Format(ClassicRecordWords.TalkNeverTrueValue, outcome),
+            _ => outcome
+        };
+        if (view.Read(prefix + "Shared") is not string shared ||
+            view.Read(prefix + "SharedWith") is not string holders)
+        {
+            return shown;
+        }
+
+        return string.Join(PartSeparator, shown,
+            ClassicRecordWords.Format(ClassicRecordWords.TalkSharedValue, shared, holders));
     }
 
     /// <summary>A level's talkers, each prefix linked to its table's BTXT, then the objects that set talk flags.</summary>
@@ -664,20 +751,33 @@ internal static class BattlespireRecordViews
             var owner = ClassicRecordViewBuilder.ValueText(view.Read(prefix + "Owner")) ?? string.Empty;
             var id = ClassicRecordViewBuilder.NumberText(view.Read(prefix + "Id")) ?? string.Empty;
             flags.Add(ClassicRecordViewBuilder.Item(flag,
-                ClassicRecordWords.Format(ClassicRecordWords.TalkFlagValue, owner, id)));
+                ClassicRecordWords.Format(ClassicRecordWords.TalkFlagSetterValue, OwnerText(owner, id))));
         }
 
         view.List(ClassicRecordWords.TalkFlags, flags);
     }
 
-    /// <summary>A talker as "FLAD 579 (scamp)", or "OBJD 13" with no sprite, from a level's stored fields.</summary>
+    /// <summary>A talker as "flat 579 (scamp)", or "object 13" with no sprite, from a level's stored fields.</summary>
     private static string TalkerText(IReadOnlyDictionary<string, object?> fields, string prefix)
     {
         var owner = ClassicRecordViewBuilder.ValueText(fields.GetValueOrDefault(prefix + "Owner")) ?? string.Empty;
         var id = ClassicRecordViewBuilder.NumberText(fields.GetValueOrDefault(prefix + "Id")) ?? string.Empty;
+        var named = OwnerText(owner, id);
         return ClassicRecordViewBuilder.ValueText(fields.GetValueOrDefault(prefix + "Sprite")) is { } sprite
-            ? ClassicRecordWords.Format(ClassicRecordWords.TalkerSpriteValue, owner, id, sprite)
-            : ClassicRecordWords.Format(ClassicRecordWords.TalkerValue, owner, id);
+            ? ClassicRecordWords.Format(ClassicRecordWords.TalkerNamedValue, named, sprite)
+            : named;
+    }
+
+    /// <summary>
+    ///     The record a STRU record stands under, by its IDNB, as the drawn flats and markers name theirs (look 114,
+    ///     ticket B5: no IDNB, FLAD or OBJD in a value): a FLAD "flat 579", an OBJD "object 13"
+    ///     (<see cref="BattlespireTalkInstall.RecordsOf" /> reads STRU records under these two only).
+    /// </summary>
+    private static string OwnerText(string owner, string id)
+    {
+        return ClassicRecordWords.Format(owner == FlatOwner
+            ? ClassicRecordWords.FlatNumberValue
+            : ClassicRecordWords.ObjectNumberValue, id);
     }
 
     private static RecordDetailModel Image(GenericEsmRecord record, ClassicRecordLinks links)
@@ -685,7 +785,15 @@ internal static class BattlespireRecordViews
         var view = new ClassicRecordViewBuilder(record);
         view.Section(ClassicRecordWords.Image);
         view.Text(ClassicRecordWords.Source, "Source");
-        view.Bytes(ClassicRecordWords.DecodedSize, "Bytes");
+
+        // The stored count is the whole .BSI file as BSI.BSA unpacks it (577 entries are LZSS in the archive), its
+        // headers, palettes and tables included, and its frames may be line-table compressed: FIRE10's 22,054 bytes
+        // hold a DATA of 12,712 for 12 frames of 32 x 64 (look 114, ticket B9; measure/m2_bsi.py of package
+        // BS-RECORDS-POLISH). It is no count of pixels.
+        view.Row(ClassicRecordWords.FileSize, ClassicRecordViewBuilder.TryInteger(view.Read("Bytes"), out var bytes)
+            ? ClassicRecordWords.Format(ClassicRecordWords.BsiFileBytesValue,
+                bytes.ToString("N0", CultureInfo.InvariantCulture))
+            : null);
         var numbers = Numbers(record, "Image");
         if (numbers.Count == 1)
         {

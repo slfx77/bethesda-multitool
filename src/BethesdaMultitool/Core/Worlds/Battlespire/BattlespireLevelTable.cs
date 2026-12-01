@@ -43,6 +43,20 @@ internal sealed record BattlespireLevelRow(int Line, IReadOnlyList<string> Field
     /// <summary>Column 7: the level ambient.</summary>
     public const int AmbientColumn = 7;
 
+    /// <summary>
+    ///     Column 8, the first of the four columns between the ambient and the display name (<c>nodes.l1</c>, 1500,
+    ///     4096, 80 on line 1): a GAMEDATA file name (NODES.L1) or <c>xxxx</c>. The parser sub_69311 stores columns 9
+    ///     to 11 at record +0x34, +0x38 and +0x3C (docs/formats/battlespire-bsi-lighting-20261008.md section 6); what
+    ///     reads column 8, 9 or 11 is not traced.
+    /// </summary>
+    public const int NodesColumn = 8;
+
+    /// <summary>
+    ///     Column 10: the size of the collision cells GAME.EXE tests the 3 x 3 around the player in (sub_3de15;
+    ///     docs/formats/battlespire-game-exe-walk-20261010.md section 5).
+    /// </summary>
+    public const int CellSizeColumn = 10;
+
     /// <summary>Column 12: the display name.</summary>
     public const int NameColumn = 12;
 

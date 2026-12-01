@@ -77,6 +77,9 @@ public sealed class BattlespireRecordViewsRetailTests
         Assert.Contains(records.GenericRecords, record => record.FormId == LooseAnvil);
         AssertSharedPins(records);
         Assert.Equal("1", Row(Rows(records, Dmsc), "Placements outside the list").Value);
+
+        // The install loads as Battlespire, so the record tree and stats take its category table (look 114, ticket B1).
+        Assert.Same(BattlespireRecordCategories.Rows, ClassicRecordCategories.RowsFor(records));
     }
 
     /// <summary>
@@ -101,8 +104,8 @@ public sealed class BattlespireRecordViewsRetailTests
         Assert.DoesNotContain(records.GenericRecords, record => record.FormId == LooseAnvil);
         AssertSharedPins(records);
         var dmsc = Rows(records, Dmsc);
-        Assert.Equal(24, Row(dmsc, "Mesh list").TotalCount);
-        Assert.Equal("1 placed (in no mesh source)", Row(dmsc, "Mesh list").SubItems!
+        Assert.Equal(24, Row(dmsc, "Meshes").TotalCount);
+        Assert.Equal("1 placed (in no mesh source)", Row(dmsc, "Meshes").SubItems!
             .Single(item => item.Name == "scgrate").Value);
         Assert.DoesNotContain(dmsc, row => row.Name == "Placements outside the list");
     }
@@ -130,8 +133,14 @@ public sealed class BattlespireRecordViewsRetailTests
         var line = Assert.Single(one, row => row.Name == "LEVELS.TXT line").SubItems!;
         Assert.Equal("Lv1", Assert.Single(line, item => item.Name == "Code").Value);
         Assert.Equal("The Weir Gate", Assert.Single(line, item => item.Name == "Name").Value);
-        Assert.Equal("start, IDNB 561, at (-11, -61, -507)", Row(one, "Start marker").Value);
-        var meshes = Row(one, "Mesh list");
+        Assert.Equal("start, flat 561, at (-11, -61, -507)", Row(one, "Start marker").Value);
+        Assert.Equal("nodes.l1", Assert.Single(line, item => item.Name == "Column 8").Value);
+        Assert.Equal("4096", Assert.Single(line, item => item.Name == "Collision cell size").Value);
+        Assert.Equal("393233, half the diagonal of the bounds", Row(one, "Radius").Value);
+        Assert.Equal("from (-5728, -784814, -6995) to (5266, 1458, 6596)", Row(one, "Bounds").Value);
+        Assert.Equal("object 450 sets it when used",
+            Row(one, "Talk flags").SubItems!.Single(item => item.Name == "cogpage").Value);
+        var meshes = Row(one, "Meshes");
         Assert.Equal(319, meshes.TotalCount);
         var first = meshes.SubItems![0];
         Assert.Equal(("1blok1", "1 placed (3D.BSA)", (uint?)0x2000000A), (first.Name, first.Value, first.LinkedFormId));
@@ -144,14 +153,14 @@ public sealed class BattlespireRecordViewsRetailTests
         Assert.Equal((uint?)0x2300036C, drawn.First(item => item.Name == "flmw00").LinkedFormId);
 
         var five = Rows(records, LevelFive);
-        Assert.Equal("user, IDNB 635, at (333, -23, 20828)", Row(five, "Start marker").Value);
+        Assert.Equal("user, flat 635, at (333, -23, 20828)", Row(five, "Start marker").Value);
         Assert.Equal("a STRU record of kind 0x65 holding 0", Row(five, "Chosen by").Value);
         var settings = Assert.Single(five, row => row.Name == "LEVELS.TXT line").SubItems!;
         Assert.Equal(("l5sky.bsi", (uint?)0x23000753),
             Pair(Assert.Single(settings, item => item.Name == "Sky sheet")));
         Assert.Equal("on, at 91", Assert.Single(settings, item => item.Name == "Water").Value);
         Assert.Equal(("85 placed (3D.BSA)", (uint?)0x20000475),
-            Pair(Row(five, "Mesh list").SubItems!.Single(item => item.Name == "tree2")));
+            Pair(Row(five, "Meshes").SubItems!.Single(item => item.Name == "tree2")));
         Assert.Equal(2, Rows(records, Dmkk).Count(row => row.Name == "LEVELS.TXT line"));
 
         var flats = records.GenericRecords.Where(record => record.RecordType == BattlespireRecordSource.LevelRecordType)
@@ -163,15 +172,23 @@ public sealed class BattlespireRecordViewsRetailTests
         var talk = Rows(records, SeducerTalk);
         Assert.Equal(18, Row(talk, "Rows").TotalCount);
         Assert.Equal("SR3A11", Row(talk, "Rows").SubItems![0].Name);
+        Assert.Equal(("flat 588 (monster1)", "flat 706 (monster1)"),
+            (Row(talk, "Talkers").SubItems!.Single(item => item.Name == "L4").Value,
+                Row(talk, "Talkers").SubItems!.Single(item => item.Name == "L4_OLD").Value));
+        Assert.Equal("Seducer Oathkin", records.GenericRecords.Single(record => record.FormId == SeducerTalk).FullName);
         Assert.Equal(76, records.GenericRecords.Count(record => record.Fields.ContainsKey("TalkColumns")));
         AssertTalk(records);
         var items = Row(Rows(records, MagicItems), "Items");
         Assert.Equal(232, items.TotalCount);
         Assert.Equal("\u201Cof the Typos Sophia\u201D", items.SubItems![0].Name);
+        Assert.Equal("Name: \u201Cof the Typos Sophia\u201D",
+            records.GenericRecords.Single(record => record.FormId == MagicItems).FullName);
 
         Assert.Equal(24, Row(Rows(records, Wall35), "Meshes").SubItems!.Count);
         Assert.Equal(SkyLevels, Row(Rows(records, Sky1), "Levels").SubItems!.Select(item => item.Name));
         var fire = Rows(records, Fire10);
+        Assert.Equal("22,054 bytes: the .BSI file as BSI.BSA unpacks it, its headers and palettes included",
+            Row(fire, "File size").Value);
         Assert.Equal("32 x 64", Row(fire, "Image size").Value);
         Assert.Equal("12", Row(fire, "Frames").Value);
         Assert.Equal("71 ms a frame", Row(fire, "Frame period").Value);
@@ -192,11 +209,20 @@ public sealed class BattlespireRecordViewsRetailTests
     /// <summary>
     ///     The talk tables as GAME.EXE reads them (BS-TALK-VIEW, measured before the code by its own Python model:
     ///     measure/m5_rows.py, m7_records.py): 1,500 rows from 1,520 lines (20 continue a cell), 10 reply rows whose
-    ///     click reads another action than their own cell, 4 whose SET1 is read past a short line (DN1T's, DN1A9A setting
-    ///     DN1A9B and running MONSTERWANDER_120 from line 22, VERIFY 2.3), 1 whose SET1 lies past the end of the file
-    ///     (ZZ1T's ZZ1B1A, VERIFY 2.4: no action note for it), 82 talkcheck files read with a table and 2 the game never
-    ///     reads (ZN1F, ZN1M), 478 level talkers, 471 linked to a table (031, CF5 and DM3 open none). Near misses: 1,520
-    ///     rows (a row per line), ZN1M read, DN1A9A's SET1 empty, an 11th action note for ZZ1B1A ("line 0").
+    ///     click reads another action than their own cell, 4 whose SET1 is read past a short line (DN1T's, DN1A9A
+    ///     setting DN1A9B and running MONSTERWANDER_120 from line 22, VERIFY 2.3), 1 whose SET1 lies past the end of
+    ///     the file (ZZ1T's ZZ1B1A, VERIFY 2.4: no action note for it), 82 talkcheck files read with a table and 2 the
+    ///     game never reads (ZN1F, ZN1M), 478 level talkers, 471 linked to a table (031, CF5 and DM3 open none). Since
+    ///     BS-RECORDS-POLISH (its measure/m3_starts.py and m4_titles.py): the click notes say what a click runs
+    ///     (DN1A91, WR1A2D after its lines 11 to 16), 5 of the 10 moved actions run no verb (WR1A2D's "TRUE", ZN1A5A,
+    ///     VM1A2D, SK3A1D, SK2A1D), 8 talkcheck lines never fire (all bare names: SK1M's first, SKNoTalk), 2 range rows
+    ///     give a shared number to an earlier row (SK1M's and SK1F's 63-76). Since its fix pass (review M1, m4;
+    ///     measure/m6_fixpass.py): 72 talk tables are named by the title GAME.EXE draws, their Title row (DN1T "Dremora
+    ///     Rathine"), the 4 that draw none by their first line's cells (GH2T "Ghosts; file Gh2T.xls"), a talkcheck file
+    ///     by its first line's cells (SM1M), an item table as "Name: " and its first item (MG2_SPC, in
+    ///     AssertSharedPins). Near misses: 1,520 rows (a row per line), ZN1M read, DN1A9A's SET1 empty, an 11th action
+    ///     note for ZZ1B1A ("line 0"), HEAD's words ("the game sets DN1A9B (line 22)"), DN1T's name with its tabs or
+    ///     its cells joined ("Dremora Rathine; file DN1T.xls; ..."), GH2T unnamed, a click on "TRUE" said to run it.
     /// </summary>
     private static void AssertTalk(RecordCollection records)
     {
@@ -216,9 +242,46 @@ public sealed class BattlespireRecordViewsRetailTests
 
         var dagon = texts.Single(record => record.EditorId == "DN1T_TXT");
         var row = Row(Rows(records, dagon.FormId), "Rows").SubItems!.Single(item => item.Name == "DN1A91");
-        Assert.Contains("the game sets DN1A9B (line 22)", row.Value, StringComparison.Ordinal);
-        Assert.Contains("the game reads its action from line 22: \"MONSTERWANDER_120\"", row.Value,
+        Assert.Contains("a click sets a flag named DN1A9B, read from line 22 past this row's empty SET1 cell",
+            row.Value, StringComparison.Ordinal);
+        Assert.Contains("a click runs \"MONSTERWANDER_120\" from line 22 instead of this row's DO THIS ACTION cell",
+            row.Value, StringComparison.Ordinal);
+        Assert.Equal("Dremora Rathine", dagon.FullName);
+        Assert.Equal(72, texts.Count(record =>
+            record.Fields.GetValueOrDefault("TalkTitle") is string title && title == record.FullName));
+        Assert.Equal(4, texts.Count(record =>
+            record.Fields.ContainsKey("TalkColumns") && !record.Fields.ContainsKey("TalkTitle")));
+        Assert.Equal("Ghosts; file Gh2T.xls", texts.Single(record => record.EditorId == "GH2T_TXT").FullName);
+        Assert.Equal("Random Talk Tables; file SM1M.xls",
+            texts.Single(record => record.EditorId == "SM1M_TXT").FullName);
+
+        // WR1T's WR1A2D (VERIFY 2.2; look 118, ticket N1): its cells span lines 11 to 16, and a click reads line 17's
+        // "TRUE", which no verb takes. 5 of the 10 moved actions run no verb (measure/m6_fixpass.py).
+        var wraith = texts.Single(record => record.EditorId == "WR1T_TXT");
+        var verse = Row(Rows(records, wraith.FormId), "Rows").SubItems!
+            .Single(item => item.Value.StartsWith("Replycode: WR1A2D;", StringComparison.Ordinal));
+        Assert.EndsWith("its cells span lines 11 to 16 of the file; a click reads \"TRUE\" from line 17 instead of " +
+                        "this row's DO THIS ACTION cell: no verb the game knows, so nothing happens", verse.Value,
             StringComparison.Ordinal);
+        Assert.Equal(5, texts.Sum(record => record.Fields.Keys.Count(key =>
+            key.StartsWith("TalkRow", StringComparison.Ordinal) &&
+            key.EndsWith("ActionNoVerb", StringComparison.Ordinal))));
+
+        // The talkcheck lines that never fire (talk doc 7.2: 8, all bare names) and the range rows that share a number
+        // with an earlier row (SK1M's and SK1F's 63-76), measured by measure/m3_starts.py of package BS-RECORDS-POLISH.
+        Assert.Equal(8, texts.Sum(record => record.Fields.Keys.Count(key =>
+            key.StartsWith("TalkStart", StringComparison.Ordinal) &&
+            key.EndsWith("Never", StringComparison.Ordinal))));
+        Assert.Equal(2, texts.Sum(record => record.Fields.Keys.Count(key =>
+            key.StartsWith("TalkStart", StringComparison.Ordinal) &&
+            key.EndsWith("Shared", StringComparison.Ordinal))));
+        var scamp = Row(Rows(records, texts.Single(record => record.EditorId == "SK1M_TXT").FormId), "Talk starts")
+            .SubItems!;
+        Assert.Equal("talkcheck SKNoTalk", scamp[0].Name);
+        Assert.Equal("never fires: the game skips SKNoTalk, written without the ampersand a flag needs; it names " +
+                     "SK1A42: a status message, no conversation: It hisses and spits at you.", scamp[0].Value);
+        Assert.Equal("SK1A42: a status message, no conversation: It hisses and spits at you.; 63 goes to 51-63, the " +
+                     "first row that holds it", scamp.Single(item => item.Name == "random 63-76").Value);
 
         var levels = records.GenericRecords.Where(record => record.RecordType == BattlespireRecordSource.LevelRecordType)
             .ToList();
