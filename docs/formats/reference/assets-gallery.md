@@ -19,7 +19,7 @@ another reference file (the table in CLAUDE.md lists them).
 #   3XDO/3XDR tile relays out through DDXConv, judged by the model reader's DDX gate verdict (NifDdxRelayoutVerdict)
 #   on level 0: labeled approximate and never stored when level 0 is not exact; DDX tiles key on the DDXConv build and
 #   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) are declined, on the tile and in the pane.
-#   Oblivion's Xbox 360 XDDO/XDDC are rebuilt into a DDS (OB-X360-XDDO, <OBXDDO>; console-builds.md, Oblivion Xbox 360
+#   Oblivion's Xbox 360 XDDO/XDDC are rebuilt into a DDS (OB-X360-XDDO, `25f9f18d4`; console-builds.md, Oblivion Xbox 360
 #   textures): one tile per entry, an XDDO's texture or an XDDC set's first stored texture, exact and stored under
 #   DdsThumbnailProducer.OblivionXboxRecipe; a set's other names, normal and glow maps show only where a model or a
 #   world names them; a refused one is a failure with its reason, not a decline. TGA/BMP/TIFF/JPEG/GIF decode through
