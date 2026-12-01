@@ -67,7 +67,14 @@ internal sealed record TravelsSceneNeighbor(
 /// <param name="Neighbor">Where it stands.</param>
 /// <param name="Grid">Its cells (the walls' grid).</param>
 /// <param name="WallHeight">Its own art's wall height in units.</param>
-internal sealed record TravelsScenePart(TravelsSceneNeighbor Neighbor, TravelsInteriorGrid Grid, float WallHeight);
+/// <param name="EyeHeight">Its own art's eye height in units.</param>
+/// <param name="FloorPicture">Its own art's background picture (the art's floor picture).</param>
+internal sealed record TravelsScenePart(
+    TravelsSceneNeighbor Neighbor,
+    TravelsInteriorGrid Grid,
+    float WallHeight,
+    float EyeHeight,
+    string FloorPicture);
 
 /// <summary>
 ///     The maps a Stormhold or Dawnstar map's 3D scene shows beyond its passages, each where the game's step across

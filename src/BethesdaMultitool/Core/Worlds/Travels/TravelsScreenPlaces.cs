@@ -45,10 +45,6 @@ internal static class TravelsScreenPlaces
     /// <summary>The largest scale offered: a picture of at most 2,816 x 2,496 pixels.</summary>
     public const int MaximumFactor = 16;
 
-    // The order in which the maps beyond the passages claim a cell: the x edges first, as the game's cell read.
-    private static readonly TravelsEdge[] SamplerOrder =
-        [TravelsEdge.West, TravelsEdge.East, TravelsEdge.North, TravelsEdge.South];
-
     /// <summary>The map, cell and facing under an eye in a map's scene (see the type remarks), or null.</summary>
     /// <param name="shown">The map the scene shows.</param>
     /// <param name="neighbors">The maps the scene places beyond its passages.</param>
@@ -79,7 +75,8 @@ internal static class TravelsScreenPlaces
             return new TravelsScreenPlace(shown.Id, own.X, own.Y, facing);
         }
 
-        foreach (var edge in SamplerOrder)
+        // The order in which the maps beyond the passages claim a cell: the x edges first, as the game's cell read.
+        foreach (var edge in TravelsGameSnap.EdgeOrder)
         {
             foreach (var neighbor in neighbors)
             {

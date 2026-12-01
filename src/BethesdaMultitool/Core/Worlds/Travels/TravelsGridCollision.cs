@@ -50,8 +50,12 @@ internal sealed class TravelsGridCollision : ICameraCollisionProvider
     // The free 3D walk: only rock blocks (the owner's rule, see the type remarks).
     private const TravelsCellBits WalkBlocking = TravelsCellBits.Rock;
 
-    // S5 2.1: the game refuses a step on rock (1), a person (32) and a monster (2).
-    private const TravelsCellBits GameRefusing = TravelsCellBits.Rock | TravelsCellBits.Person | TravelsCellBits.Monster;
+    /// <summary>
+    ///     The cells the game refuses a step into (S5 2.1): rock (1), a person (32) and a monster (2); also the cells
+    ///     the Game lens never lands on (<see cref="TravelsLensCarryRules" />).
+    /// </summary>
+    internal const TravelsCellBits GameRefusing =
+        TravelsCellBits.Rock | TravelsCellBits.Person | TravelsCellBits.Monster;
 
     private readonly TravelsInteriorGrid _grid;
 

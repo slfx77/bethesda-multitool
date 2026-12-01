@@ -50,6 +50,12 @@ internal sealed record TravelsWorldSceneResult(
     public IReadOnlyList<string> Unfaded { get; init; } = Array.Empty<string>();
 
     /// <summary>
+    ///     What the UI thread's rules read of the scene (<see cref="TravelsSceneSnapshot" />, design d20 D28), or null
+    ///     for a result built without a source.
+    /// </summary>
+    public TravelsSceneSnapshot? Snapshot { get; init; }
+
+    /// <summary>
     ///     Whether the scene was built under the game's depth scale (<see cref="TravelsGameLens" />): a level start that
     ///     faces a side, the game's own background in place of the floor and ceiling (<see cref="TravelsGameBackground" />).
     /// </summary>
@@ -171,7 +177,7 @@ internal static class TravelsWorldSceneBuilder
     /// <param name="content">The provider that resolves the instances' model keys.</param>
     /// <param name="neighbors">
     ///     The maps beyond its passages (<see cref="TravelsSceneNeighbors.Find" />), with their grids and wall
-    ///     heights.
+    ///     heights (their eye heights and pictures are for the lens's snapshot; the scene does not read them).
     /// </param>
     /// <param name="gameLens">Whether the source draws the game's depth scale (a level, unturned start eye).</param>
     /// <param name="background">

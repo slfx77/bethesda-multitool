@@ -123,8 +123,8 @@ public sealed class TravelsWorldSceneNeighborsTests
         var content = new RecordingContent();
         TravelsScenePart[] parts =
         [
-            new(MapThreeNeighbor, Grid(DungeonSize, SouthEdgeCell), 139f),
-            new(HubBelowMapTwo, hubGrid, 120f)
+            Part(MapThreeNeighbor, Grid(DungeonSize, SouthEdgeCell), 139f),
+            Part(HubBelowMapTwo, hubGrid, 120f)
         ];
 
         var result = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map, Grid(DungeonSize, ReturnPassage),
@@ -158,8 +158,8 @@ public sealed class TravelsWorldSceneNeighborsTests
 
         TravelsScenePart[] oneWayHub =
         [
-            new(MapThreeNeighbor, Grid(DungeonSize, SouthEdgeCell), 139f),
-            new(HubBelowMapTwo with { Reciprocal = false }, hubGrid, 120f)
+            Part(MapThreeNeighbor, Grid(DungeonSize, SouthEdgeCell), 139f),
+            Part(HubBelowMapTwo with { Reciprocal = false }, hubGrid, 120f)
         ];
         var notWalked = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map,
             Grid(DungeonSize, ReturnPassage), layout, StormholdArt(2), new RecordingContent(), oneWayHub).Document;
@@ -197,8 +197,8 @@ public sealed class TravelsWorldSceneNeighborsTests
         Assert.NotNull(hubGrid);
         TravelsScenePart[] parts =
         [
-            new(MapTwoAboveHub, Grid(DungeonSize, SouthEdgeCell), 139f),
-            new(MapTwentyBesideHub, Grid(DungeonSize, WestEdgeCell), 139f)
+            Part(MapTwoAboveHub, Grid(DungeonSize, SouthEdgeCell), 139f),
+            Part(MapTwentyBesideHub, Grid(DungeonSize, WestEdgeCell), 139f)
         ];
 
         var result = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, hub, hubGrid, layout, StormholdArt(1),
@@ -368,7 +368,7 @@ public sealed class TravelsWorldSceneNeighborsTests
         var (layout, map) = Map(2);
         TravelsScenePart[] parts =
         [
-            new(MapThreeNeighbor with { Reciprocal = false }, Grid(DungeonSize, SouthEdgeCell), 139f)
+            Part(MapThreeNeighbor with { Reciprocal = false }, Grid(DungeonSize, SouthEdgeCell), 139f)
         ];
 
         var document = TravelsWorldSceneBuilder.Build(BethesdaGame.Stormhold, map, Grid(DungeonSize, ReturnPassage),
@@ -407,6 +407,16 @@ public sealed class TravelsWorldSceneNeighborsTests
         var map = layout.Map(id);
         Assert.NotNull(map);
         return (layout, map);
+    }
+
+    /// <summary>
+    ///     A shown neighbor with its wall height; its eye height and picture are the synthetic art's (the builder reads
+    ///     neither: only the lens's snapshot does).
+    /// </summary>
+    private static TravelsScenePart Part(TravelsSceneNeighbor neighbor, TravelsInteriorGrid grid, float wallHeight)
+    {
+        var art = StormholdArt(neighbor.MapId);
+        return new TravelsScenePart(neighbor, grid, wallHeight, art.EyeHeight, art.FloorPicture);
     }
 
     /// <summary>The synthetic Stormhold art of a map (every map cuts the same).</summary>

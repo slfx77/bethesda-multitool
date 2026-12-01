@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Travels;
 using BethesdaMultitool.Core.Modeling.Scene.Travels;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -41,6 +42,13 @@ internal readonly record struct TravelsSnapPart(int MapId, int OriginX, int Orig
 /// </remarks>
 internal static class TravelsGameSnap
 {
+    /// <summary>
+    ///     The order in which the maps beyond a scene's passages claim a scene cell, here and in <see
+    ///     cref="TravelsScreenPlaces.Locate" />: the x edges first, as the game's cell read past a corner of the hub.
+    /// </summary>
+    public static IReadOnlyList<TravelsEdge> EdgeOrder { get; } =
+        [TravelsEdge.West, TravelsEdge.East, TravelsEdge.North, TravelsEdge.South];
+
     /// <summary>The nearest accepted place to an eye (see the type remarks), or null.</summary>
     /// <param name="parts">The scene's maps, in their claiming order.</param>
     /// <param name="eye">The eye's world position.</param>

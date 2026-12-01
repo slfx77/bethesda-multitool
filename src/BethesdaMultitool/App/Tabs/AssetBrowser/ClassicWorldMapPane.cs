@@ -94,7 +94,9 @@ namespace BethesdaMultitool;
 ///         over again for each Stormhold or Dawnstar entry while Faithful is chosen. The camera follows the walk, and
 ///         the 2D map's focus with it, and a walk into a map the scene does not show opens that map's entry. The game
 ///         screen panel leaves the Settings meanwhile. Monsters and people block while the scene's Object cards are
-///         shown. Back in 3D the camera stands in the walk's cell in walk mode, in the walk's own map's entry.
+///         shown. Back in 3D (design d20 D26, <see cref="TravelsOriginalArtReturn" />), where the walk began the
+///         camera is put back exactly; elsewhere it stands in the walk's cell, in the walk's own map's entry; either
+///         way in the motion mode the 3D view had.
 ///     </para>
 ///     <para>
 ///         <b>Game's frame.</b> A Stormhold or Dawnstar scene states the game's view shape, 176 / 156
@@ -169,7 +171,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// </summary>
     private static readonly string MarkersSet = SceneLayerKinds.LayerId(SceneLayerKinds.Markers);
 
-    /// <summary>The native presenter whose camera the walk moves; its state changes apply a pending pose.</summary>
+    /// <summary>
+    ///     The native presenter whose camera the walk moves and whose state changes are followed: they apply the Game
+    ///     lens switch's carry, the split view asked again and a pending pose of the walk.
+    /// </summary>
     private NativeWorldScenePresenter? _coveredPresenter;
 
     /// <summary>Whether Faithful is chosen, for the app's run (<see cref="FaithfulFirst" /> at each start).</summary>
@@ -213,6 +218,26 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// </summary>
     private bool? _frameBeforeLens;
 
+    /// <summary>
+    ///     What the Game lens switch carries across the install's reopen (<see cref="TravelsLensCarryRules" />, design
+    ///     d20 D9): applied once the reopened scene is ready on the carried entry, dropped when another entry is ready
+    ///     first, another entry opens while no request is pending or the source closes in another way; null otherwise.
+    /// </summary>
+    private TravelsLensCarry? _lensCarry;
+
+    /// <summary>
+    ///     What was recorded when Original Art was chosen from the 3D view (<see cref="TravelsOriginalArtReturn" />,
+    ///     design d20 D26), until the return to 3D; null otherwise.
+    /// </summary>
+    private TravelsOriginalArtEntry? _originalArtEntry;
+
+    /// <summary>
+    ///     The entry that shows the 2D + 3D split view again once its scene is ready: one the walk opened, or the Game
+    ///     lens switch reopened, while the split view was shown (the host opens an entry in one view); given up when
+    ///     another entry opens or 2D is chosen; null otherwise.
+    /// </summary>
+    private string? _resplitEntry;
+
     /// <summary>The attached session, kept so that the Game lens switch can open its install again.</summary>
     private AssetBrowseSession? _session;
 
@@ -225,8 +250,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>A pose waiting for the presenter to be ready on the walk's scene.</summary>
     private CameraPose? _pendingPose;
 
-    /// <summary>Whether the pending pose also switches the 3D camera to walk mode.</summary>
-    private bool _pendingWalkMode;
+    /// <summary>Whether the pending pose is the return to 3D, which also applies <see cref="_returnMode" />.</summary>
+    private bool _pendingReturn;
 
     /// <summary>The Settings content of a Stormhold or Dawnstar map in 3D, created once.</summary>
     private StackPanel? _travelsSettings;
@@ -234,8 +259,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>The Faithful / 3D choice, created with the Settings content.</summary>
     private ClassicTravelsViewChoice? _viewChoice;
 
-    /// <summary>Whether the next applied pose switches the 3D camera to walk mode (the return to 3D).</summary>
-    private bool _walkModeOnNextPose;
+    /// <summary>
+    ///     Whether the next applied pose is the return to 3D, which also applies <see cref="_returnMode" />.
+    /// </summary>
+    private bool _returnOnNextPose;
+
+    /// <summary>The motion mode the return to 3D applies with its pose, or null to leave the mode as it is.</summary>
+    private CameraMotionMode? _returnMode;
 
     /// <summary>The map whose entry the walk opened, until that entry's scene is shown.</summary>
     private int? _walkOpenedMap;
@@ -461,8 +491,12 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _lastPose = null;
         _lastState = null;
         _pendingPose = null;
-        _pendingWalkMode = false;
-        _walkModeOnNextPose = false;
+        _pendingReturn = false;
+        _returnOnNextPose = false;
+        _returnMode = null;
+        _lensCarry = null;
+        _originalArtEntry = null;
+        _resplitEntry = null;
         CancelCatalogLoad();
         if (_sourceClose is null || _sourceClose.IsFaulted || _sourceClose.IsCanceled)
             _sourceClose = CloseSourceCoreAsync();
@@ -600,7 +634,8 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// <summary>
     ///     A presenter just created, with the Fog switch's state applied: with the fog off, its faded copy's layer set is
     ///     turned off and its plain copy's on before the first scene it shows (D9 ruling 5). The map's compass follows
-    ///     its camera from here on (the factory's one place where a presenter is created).
+    ///     its camera, and the pane its state (<see cref="FollowState" />), from here on (the factory's one place where
+    ///     a presenter is created).
     /// </summary>
     /// <param name="presenter">The presenter just created.</param>
     /// <returns>The same presenter.</returns>
@@ -612,7 +647,30 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
 
         _compass?.Follow(presenter);
+        FollowState(presenter);
         return presenter;
+    }
+
+    /// <summary>
+    ///     Follows a native presenter's state changes (<see cref="SceneStateChanged" />), once, leaving the presenter
+    ///     followed before: from its creation (<see cref="WithFog" />), so that a carry handed over before any
+    ///     Stormhold or Dawnstar entry was shown still sees the scene become ready, and again from the walk's view.
+    /// </summary>
+    /// <param name="native">The presenter.</param>
+    private void FollowState(NativeWorldScenePresenter native)
+    {
+        if (ReferenceEquals(native, _coveredPresenter))
+        {
+            return;
+        }
+
+        if (_coveredPresenter is { } previous)
+        {
+            previous.StateChanged -= SceneStateChanged;
+        }
+
+        native.StateChanged += SceneStateChanged;
+        _coveredPresenter = native;
     }
 
     /// <summary>
@@ -771,17 +829,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _walkView.Presented += WalkPresented;
         }
 
-        if (!ReferenceEquals(native, _coveredPresenter))
-        {
-            if (_coveredPresenter is { } previous)
-            {
-                previous.StateChanged -= SceneStateChanged;
-            }
-
-            native.StateChanged += SceneStateChanged;
-            _coveredPresenter = native;
-        }
-
+        FollowState(native);
         return true;
     }
 
@@ -844,9 +892,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         if (!_faithful)
         {
-            if (_walkModeOnNextPose && _walkOpenedMap == sceneMapId)
+            if (_returnOnNextPose && _walkOpenedMap == sceneMapId)
             {
-                // The return to 3D opened the walk's own map: its pose there, applied in walk mode once ready.
+                // The return to 3D opened the walk's own map: its pose there, with the planned mode, once ready.
                 view.Rescene(sceneMapId);
                 _walkSceneMap = sceneMapId;
                 _walkOpenedMap = null;
@@ -905,17 +953,20 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _lastState = null;
         _lastPose = null;
         _pendingPose = null;
-        _pendingWalkMode = false;
-        _walkModeOnNextPose = false;
+        _pendingReturn = false;
+        _returnOnNextPose = false;
+        _returnMode = null;
         view.Begin(source.Profile.Game, source.InstallRoot, source.CurrentGeneration, _gameLens, sceneMapId, eye,
             forward);
     }
 
     /// <summary>
-    ///     The user's choice: Faithful begins the walk at the 3D eye's cell and nearest facing, covers the 3D view and
-    ///     takes keyboard focus; 3D takes the cover back from the host and puts the 3D camera in the walk's cell in
-    ///     walk mode, first opening the walk's own map's entry when the scene shown is another map's (the hub's scene
-    ///     does not walk into its neighbors).
+    ///     The user's choice: Original Art records the 3D camera and its motion mode, begins the walk at the nearest
+    ///     place a player can stand to the 3D eye, covers the 3D view and takes keyboard focus; 3D takes the cover back
+    ///     from the host and plans the return (<see cref="TravelsOriginalArtReturn" />, design d20 D26): back where the
+    ///     walk began, in the scene it began in, the recorded camera exactly; else the 3D camera at the walk's pose,
+    ///     first opening the walk's own map's entry when the scene shown is another map's (the hub's scene does not
+    ///     walk into its neighbors). Either way the recorded mode comes back (Fly stays Fly), never a forced Walk.
     /// </summary>
     /// <param name="faithful">True for Faithful, false for 3D.</param>
     private void ViewChosen(bool faithful)
@@ -932,6 +983,9 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _faithful = true;
             UpdateTravelsSettings();
             var camera = _host?.Scene?.CaptureCamera();
+            _originalArtEntry = camera is null
+                ? null
+                : new TravelsOriginalArtEntry(camera, ModeOf(_coveredPresenter), sceneMapId, null);
             BeginWalk(view, source, sceneMapId, camera?.Pose.Position, camera?.Pose.Forward ?? -Vector3.UnitZ);
             // Set before SyncFaithful runs, else it begins again at the scene's start and the carried eye is lost.
             _walkSceneMap = sceneMapId;
@@ -948,11 +1002,29 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         // Best effort: the camera input takes keys once its own viewport has focus, which a click on the 3D view gives.
         _ = _coveredPresenter?.View.Focus(FocusState.Programmatic);
+        var plan = TravelsOriginalArtReturn.Plan(_originalArtEntry, _lastState, _walkSceneMap);
+        _originalArtEntry = null;
+        if (plan.Camera is { } recorded && _coveredPresenter is { IsReady: true } native &&
+            _walkSceneMap is { } shownMap &&
+            string.Equals(native.Presentation?.Entry.Id, TravelsWorldIds.Map(shownMap), StringComparison.Ordinal) &&
+            native.TryApplyCamera(recorded))
+        {
+            // Back where the walk began: the 3D camera as it was, in its own mode; no walk pose stays pending.
+            _pendingPose = null;
+            _pendingReturn = false;
+            _returnOnNextPose = false;
+            _returnMode = null;
+            ApplyMode(native, plan.Mode);
+            return;
+        }
+
+        _returnMode = plan.Mode;
         if (_lastState is { } state && state.MapId != _walkSceneMap && _host is { } host)
         {
-            // Walk mode needs the walk's own map: open its entry; the pose follows once that scene is ready.
-            _walkModeOnNextPose = true;
+            // The walk's pose needs the walk's own map: open its entry; the pose follows once that scene is ready.
+            _returnOnNextPose = true;
             _walkOpenedMap = state.MapId;
+            _resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;
             _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
             return;
         }
@@ -999,8 +1071,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
     /// <summary>
     ///     Applies the user's Game lens switch: the install is opened again with the game's depth scale at full strength
-    ///     (on) or without it (off), and the map shown opens again in 3D, at its start pose, which under the scale is a
-    ///     spot the game puts the player (a cell's middle, level, facing a side). While the switch is on, the Fog and Game's
+    ///     (on) or without it (off), and the map shown opens again in 3D with its camera carried (design d20 D9,
+    ///     <see cref="ReopenForLensAsync" />): on, at the lens spot nearest the 3D eye, a spot the game puts the player
+    ///     (47 units behind a cell's middle, level, facing a side); off, at the exact camera. While the switch is on,
+    ///     the Fog and Game's
     ///     frame switches are on and cannot be changed: the scale draws through the fog's faded copy only
     ///     (<c>TravelsGameLens</c>; <c>render classic-world</c> refuses <c>--game-lens</c> with <c>--no-fog</c>), and the
     ///     game's background is the 176 x 156 view, which only the frame shows in its own shape. Turning the lens on
@@ -1016,6 +1090,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         }
 
         _gameLens = lens;
+
+        // D9: what the reopened scene takes back, read before the Fog and frame switches below rebind the camera (a
+        // fog change cancels the camera's binding at once, so a later read would find no camera); a carry still
+        // waiting for the last reopen's scene is carried on, since that scene never gave its own camera.
+        var carry = _lensCarry is { } waiting && _source is { } open
+            ? waiting with { FromGeneration = open.CurrentGeneration }
+            : CarryFor(_host?.CurrentEntry?.Id);
         if (lens)
         {
             _fogBeforeLens = _fogged;
@@ -1049,14 +1130,18 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
         _viewChoice?.SetFogged(_fogged);
         _viewChoice?.SetFramed(_framed);
         _viewChoice?.SetLens(lens);
-        _ = ReopenForLensAsync();
+        _ = ReopenForLensAsync(carry);
     }
 
     /// <summary>
     ///     Closes the attached source and opens its install again (<see cref="Attach" /> applies the Game lens switch), with
-    ///     the entry shown requested again in 3D; nothing happens without an attached, open source.
+    ///     the entry shown requested again in 3D; nothing happens without an attached, open source. What the reopened
+    ///     scene takes back (<see cref="CarryFor" />, read by <see cref="LensChosen" /> before the Fog and frame
+    ///     switches change) is handed over after the attach, with the switch's state at that time
+    ///     (<see cref="ApplyLensCarry" />).
     /// </summary>
-    private async Task ReopenForLensAsync()
+    /// <param name="carry">What the reopened scene takes back, or null.</param>
+    private async Task ReopenForLensAsync(TravelsLensCarry? carry)
     {
         if (_disposed || _closingSource || _session is not { } session || _source is null)
         {
@@ -1077,7 +1162,142 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);
         }
 
+        _lensCarry = carry is null ? null : carry with { LensOn = _gameLens };
+        _resplitEntry = carry is { Split: true } ? carry.EntryId : null;
         SetShown(shown);
+    }
+
+    /// <summary>
+    ///     What the Game lens switch carries for the entry shown (design d20 D9): the attached source's generation, the
+    ///     switch's new state, the 3D camera and its motion mode when the presenter is ready on that entry, and whether
+    ///     the split view is shown; null without an entry or a source. Original Art and the walk's state are recorded
+    ///     as they are, though the switch is hidden in Original Art (its walk would keep its own camera).
+    /// </summary>
+    /// <param name="entryId">The entry shown, or null.</param>
+    /// <returns>The carry, or null.</returns>
+    private TravelsLensCarry? CarryFor(string? entryId)
+    {
+        if (entryId is null || _source is not { } source)
+        {
+            return null;
+        }
+
+        CameraNavigationState? camera = null;
+        CameraMotionMode? mode = null;
+        if (_host?.Scene is NativeWorldScenePresenter { IsReady: true } native &&
+            string.Equals(native.Presentation?.Entry.Id, entryId, StringComparison.Ordinal))
+        {
+            camera = native.CaptureCamera();
+            mode = ModeOf(native);
+        }
+
+        return new TravelsLensCarry(entryId, source.CurrentGeneration, _gameLens, camera, mode,
+            _host?.IsSplitView == true, _faithful, _lastState);
+    }
+
+    /// <summary>
+    ///     Applies the Game lens switch's carry (<see cref="TravelsLensCarryRules.Decide" />) to the presenter's
+    ///     current state: nothing while it waits; once applied or dropped it is forgotten. Applied: the camera it
+    ///     decides and the carried motion mode (the switch is hidden in Original Art, whose walk moves the camera, so
+    ///     a carry from it would keep the walk's camera).
+    /// </summary>
+    private void ApplyLensCarry()
+    {
+        if (_lensCarry is not { } carry || _disposed || _closingSource || _source is not { } source ||
+            _host?.Scene is not NativeWorldScenePresenter native)
+        {
+            return;
+        }
+
+        var entry = native.Presentation?.Entry;
+        var ready = native.IsReady;
+        TravelsSceneSnapshot? snapshot = null;
+        if (ready && carry.LensOn && entry is not null)
+        {
+            _ = source.TryGetTravelsSnapshot(entry.Id, out snapshot);
+        }
+
+        var decision = TravelsLensCarryRules.Decide(carry, ready, entry?.Id, entry?.SourceGeneration ?? -1,
+            source.CurrentGeneration, snapshot, ready ? native.CaptureCamera() : null);
+        if (decision.Verdict == TravelsCarryVerdict.Wait)
+        {
+            return;
+        }
+
+        _lensCarry = null;
+        if (decision.Verdict == TravelsCarryVerdict.Drop)
+        {
+            return;
+        }
+
+        if (!carry.OriginalArt && decision.Camera is { } camera && !native.TryApplyCamera(camera))
+        {
+            Logger.Instance.Warn("[Maps] The 3D camera could not be carried across the Game lens switch.");
+        }
+
+        ApplyMode(native, carry.Mode);
+    }
+
+    /// <summary>
+    ///     Shows the split view again on <see cref="_resplitEntry" /> once the presenter is ready on that entry of the
+    ///     attached source.
+    /// </summary>
+    private void Resplit()
+    {
+        if (_resplitEntry is not { } entryId || _host is not { } host || _source is not { } source ||
+            host.Scene is not NativeWorldScenePresenter { IsReady: true } native ||
+            native.Presentation?.Entry is not { } entry ||
+            !string.Equals(entry.Id, entryId, StringComparison.Ordinal) ||
+            entry.SourceGeneration != source.CurrentGeneration)
+        {
+            return;
+        }
+
+        _resplitEntry = null;
+        if (!host.IsSplitView)
+        {
+            _ = host.TrySetSplitView();
+        }
+    }
+
+    /// <summary>The presenter's camera motion mode, or null without a bound camera input.</summary>
+    /// <param name="native">The presenter, or null.</param>
+    /// <returns>The mode, or null.</returns>
+    private static CameraMotionMode? ModeOf(NativeWorldScenePresenter? native)
+    {
+        try
+        {
+            return native?.CameraInput?.Mode;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Puts the 3D camera in a motion mode: nothing for no mode, and Walk only where the scene can walk. A refusal
+    ///     is logged and the mode stays.
+    /// </summary>
+    /// <param name="native">The presenter.</param>
+    /// <param name="mode">The mode, or null.</param>
+    private static void ApplyMode(NativeWorldScenePresenter native, CameraMotionMode? mode)
+    {
+        if (mode is not { } wanted || (wanted == CameraMotionMode.Walk && !native.CanWalk) ||
+            native.CameraInput is not { } input)
+        {
+            return;
+        }
+
+        try
+        {
+            input.SetMode(wanted);
+        }
+        catch (Exception failure) when (failure is NotSupportedException or InvalidOperationException or
+                                            OperationCanceledException or AggregateException)
+        {
+            Logger.Instance.Warn("[Maps] The 3D camera could not take its motion mode: {0}", failure.Message);
+        }
     }
 
     /// <summary>
@@ -1095,7 +1315,13 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         _lastState = state;
         _lastPose = update.Pose;
-        if (!_faithful && !_walkModeOnNextPose)
+        if (_faithful && _originalArtEntry is { Start: null } entry)
+        {
+            // D26: the place the walk began at, which the return to 3D compares with where it ends.
+            _originalArtEntry = entry with { Start = state };
+        }
+
+        if (!_faithful && !_returnOnNextPose)
         {
             // In 3D the camera is the user's: an update of the hidden walk moves nothing.
             return;
@@ -1103,39 +1329,42 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
 
         if (update.Pose is { } pose)
         {
-            ApplyWalkCamera(pose, _walkModeOnNextPose);
+            ApplyWalkCamera(pose, _returnOnNextPose);
             return;
         }
 
         if (_faithful && state.MapId != _walkSceneMap && _walkOpenedMap != state.MapId && _host is { } host)
         {
-            // The scene shown does not show the walk's map: open that map's entry, where the walk is rescened.
+            // The scene shown does not show the walk's map: open that map's entry, where the walk is rescened (in
+            // the split view again when it was shown).
             _walkOpenedMap = state.MapId;
+            _resplitEntry = host.IsSplitView ? TravelsWorldIds.Map(state.MapId) : null;
             _ = SelectAsync(host, TravelsWorldIds.Map(state.MapId), WorldViewerMode.Scene3D);
         }
     }
 
     /// <summary>
     ///     Puts the 3D camera at a pose of the walk (<see cref="TravelsFaithfulWalk.Camera" />) once the presenter is
-    ///     ready on the walk's scene, else keeps the pose pending; with <paramref name="walkMode" /> also switches the
-    ///     camera to walk mode where the scene can walk. A refused pose is not retried: the next step brings a new one.
+    ///     ready on the walk's scene, else keeps the pose pending; for <paramref name="returning" /> (the return to 3D)
+    ///     also applies the planned motion mode (<see cref="_returnMode" />). A refused pose is not retried: the next
+    ///     step brings a new one.
     /// </summary>
     /// <param name="pose">The walk's pose in the scene.</param>
-    /// <param name="walkMode">Whether to switch the camera to walk mode.</param>
-    private void ApplyWalkCamera(CameraPose pose, bool walkMode)
+    /// <param name="returning">Whether the pose is the return to 3D.</param>
+    private void ApplyWalkCamera(CameraPose pose, bool returning)
     {
         if (_coveredPresenter is not { IsReady: true } native || _walkSceneMap is not { } sceneMap ||
             !string.Equals(native.Presentation?.Entry.Id, TravelsWorldIds.Map(sceneMap), StringComparison.Ordinal) ||
             native.CaptureCamera() is not { } current)
         {
             _pendingPose = pose;
-            _pendingWalkMode |= walkMode;
+            _pendingReturn |= returning;
             return;
         }
 
-        walkMode |= _pendingWalkMode;
+        returning |= _pendingReturn;
         _pendingPose = null;
-        _pendingWalkMode = false;
+        _pendingReturn = false;
         CameraNavigationState camera;
         try
         {
@@ -1147,52 +1376,79 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
-        if (!native.TryApplyCamera(camera) || !walkMode)
+        if (!native.TryApplyCamera(camera) || !returning)
         {
             return;
         }
 
-        _walkModeOnNextPose = false;
-        if (!native.CanWalk)
-        {
-            return;
-        }
-
-        try
-        {
-            native.CameraInput?.SetMode(CameraMotionMode.Walk);
-        }
-        catch (Exception failure) when (failure is NotSupportedException or InvalidOperationException or
-                                            OperationCanceledException)
-        {
-            Logger.Instance.Warn("[Maps] The 3D camera could not walk: {0}", failure.Message);
-        }
+        _returnOnNextPose = false;
+        var mode = _returnMode;
+        _returnMode = null;
+        ApplyMode(native, mode);
     }
 
-    /// <summary>Applies a pending pose of the walk when the presenter reports a new state (it may be ready now).</summary>
+    /// <summary>
+    ///     When the presenter reports a new state (it may be ready now): applies the Game lens switch's carry, shows
+    ///     the split view again where asked, and applies a pending pose of the walk.
+    /// </summary>
     /// <param name="sender">The presenter.</param>
     /// <param name="args">Unused.</param>
     private void SceneStateChanged(object? sender, EventArgs args)
     {
-        if (_pendingPose is { } pose && !_disposed && !_closingSource)
+        if (_disposed || _closingSource)
+        {
+            return;
+        }
+
+        ApplyLensCarry();
+        Resplit();
+        if (_pendingPose is { } pose)
         {
             ApplyWalkCamera(pose, false);
         }
     }
 
-    /// <summary>Covers the entry the host opened with the Faithful view while Faithful is chosen.</summary>
+    /// <summary>
+    ///     Covers the entry the host opened with the Faithful view while Faithful is chosen; another entry opened while
+    ///     no request of the pane is pending gives up the Game lens switch's carry and the split view asked for another
+    ///     entry.
+    /// </summary>
     /// <param name="sender">The host.</param>
     /// <param name="args">Unused.</param>
     private void HostEntryChanged(object? sender, WorldEntryChangedEventArgs args)
     {
+        if (_pending is null && _host?.CurrentEntry?.Id is { } shown)
+        {
+            // Another entry opened (not the reopen's own pending one): the carry and the split view asked for one entry
+            // give way to the user's choice.
+            if (_lensCarry is { } carry && !string.Equals(carry.EntryId, shown, StringComparison.Ordinal))
+            {
+                _lensCarry = null;
+            }
+
+            if (_resplitEntry is { } split && !string.Equals(split, shown, StringComparison.Ordinal))
+            {
+                _resplitEntry = null;
+            }
+        }
+
         SyncFaithful();
     }
 
-    /// <summary>Covers the entry with the Faithful view when the host shows it in 3D while Faithful is chosen.</summary>
+    /// <summary>
+    ///     Covers the entry with the Faithful view when the host shows it in 3D while Faithful is chosen; 2D chosen
+    ///     gives up the split view asked for an entry.
+    /// </summary>
     /// <param name="sender">The host.</param>
     /// <param name="args">Unused.</param>
     private void HostModeChanged(object? sender, EventArgs args)
     {
+        if (_host is { Mode: WorldViewerMode.Map2D, IsSplitView: false })
+        {
+            // The user chose 2D: the split view asked again for an entry gives way.
+            _resplitEntry = null;
+        }
+
         SyncFaithful();
     }
 

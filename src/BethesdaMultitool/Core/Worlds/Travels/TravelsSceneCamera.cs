@@ -120,6 +120,28 @@ internal static class TravelsSceneCamera
         return TravelsViewTable.ColumnWidth * (TravelsViewTable.ColumnCount - 2 * (cells - 1));
     }
 
+    /// <summary>
+    ///     The pose the game's depth scale reads for a cell and facing: the cell's middle moved
+    ///     <see cref="TravelsSceneUnits.HalfCell" /> - <see cref="BackEdgeClearance" /> (47) units back against the
+    ///     facing, at the eye height, looking level along the facing, unturned. <see cref="StartPose" /> under the game
+    ///     lens is this pose; the lens toggle's carry lands the camera on it (design d20 D9).
+    /// </summary>
+    /// <param name="origin">The map's north-west floor corner in the world.</param>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <param name="facing">The facing, 1 north, 2 east, 3 south, 4 west.</param>
+    /// <param name="eyeHeight">The eye height above the floor in units.</param>
+    /// <returns>The pose.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The facing is not 1 to 4.</exception>
+    public static CameraPose LensPose(Vector3 origin, int x, int y, int facing, float eyeHeight)
+    {
+        var ahead = TravelsWorldSceneBuilder.Forward(facing);
+        var middle = new Vector3(origin.X + TravelsSceneUnits.CellUnits * x + TravelsSceneUnits.HalfCell, eyeHeight,
+            origin.Z + TravelsSceneUnits.CellUnits * y + TravelsSceneUnits.HalfCell);
+        var eye = middle - ahead * (TravelsSceneUnits.HalfCell - BackEdgeClearance);
+        return new CameraPose(eye, ahead, TravelsWorldFrame.WorldUp);
+    }
+
     /// <summary>The start pose of a scene (see the type remarks).</summary>
     /// <param name="origin">The map's north-west floor corner in the world.</param>
     /// <param name="start">The start cell and facing.</param>
@@ -136,14 +158,14 @@ internal static class TravelsSceneCamera
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(art);
-        var ahead = TravelsWorldSceneBuilder.Forward(start.Facing);
-        var middle = new Vector3(origin.X + TravelsSceneUnits.CellUnits * start.X + TravelsSceneUnits.HalfCell,
-            art.EyeHeight, origin.Z + TravelsSceneUnits.CellUnits * start.Y + TravelsSceneUnits.HalfCell);
-        var eye = middle - ahead * (TravelsSceneUnits.HalfCell - BackEdgeClearance);
+        var lens = LensPose(origin, start.X, start.Y, start.Facing, art.EyeHeight);
         if (gameLens)
         {
-            return new CameraPose(eye, ahead, TravelsWorldFrame.WorldUp);
+            return lens;
         }
+
+        var ahead = TravelsWorldSceneBuilder.Forward(start.Facing);
+        var eye = lens.Position;
 
         // D9: the level direction turned left by TurnRadians, so that the game's faces center on its column 90.
         var turnedX = ahead.X * Math.Cos(TurnRadians) + ahead.Z * Math.Sin(TurnRadians);

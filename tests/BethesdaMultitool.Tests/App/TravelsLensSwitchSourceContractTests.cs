@@ -76,9 +76,9 @@ public sealed class TravelsLensSwitchSourceContractTests
             "_viewChoice.SetLensChosen(LensChosen);", "_viewChoice?.SetLens(_gameLens);", "UpdateTravelsSettings();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),
-            "_gameLens = lens;", "_ = ReopenForLensAsync();");
+            "_gameLens = lens;", "_ = ReopenForLensAsync(carry);");
         SourceContract.AssertOrderIgnoringWhitespace(
-            SourceContract.Extract(pane, "private async Task ReopenForLensAsync()", "\n    }\n"),
+            SourceContract.Extract(pane, "private async Task ReopenForLensAsync(TravelsLensCarry? carry)", "\n    }\n"),
             "var entryId = _host?.CurrentEntry?.Id;", "await CloseSourceAsync();", "Attach(session);",
             "_pending = new PendingEntry(entryId, WorldViewerMode.Scene3D, Explicit: true);", "SetShown(shown);");
     }
@@ -108,7 +108,7 @@ public sealed class TravelsLensSwitchSourceContractTests
             "if (_fogBeforeLens is { } fogged && fogged != _fogged)", "FogChosen(fogged);",
             "if (_frameBeforeLens is { } framed && framed != _framed)", "FrameChosen(framed);",
             "_fogBeforeLens = null;", "_frameBeforeLens = null;", "_viewChoice?.SetFogged(_fogged);",
-            "_viewChoice?.SetFramed(_framed);", "_viewChoice?.SetLens(lens);", "_ = ReopenForLensAsync();");
+            "_viewChoice?.SetFramed(_framed);", "_viewChoice?.SetLens(lens);", "_ = ReopenForLensAsync(carry);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void Open(ClassicWorldSource source)", "\n    }\n"),
             "_ = HideLayerSetsAsync(presenter, TravelsSceneFog.HiddenSets(source.HiddenLayerSets, _fogged));",
